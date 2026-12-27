@@ -213,14 +213,29 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         }
         var ended = 0;
         for (var instance : toEnd) {
-            if (instance.end()) {
+            if (endForOwner(instance)) {
                 ended++;
-            } else if (instance.state() == UpstreamServerInstance.State.RUNNING) {
-                // a refused signal: nothing ends this owner's instance again before the drain, so it is said
-                LOGGER.warn(WARN.UPSTREAM_SERVER_OUTLIVES_OWNER, instance.id(), owner.type().wireName(), owner.id());
             }
         }
         return ended;
+    }
+
+    /**
+     * Ends an instance because its owner ended. A refused signal is said in a WARN record, because nothing ends this
+     * owner's instance again before the drain; an end another caller has in progress is not a refusal and is not
+     * said.
+     *
+     * @return whether this call ended the instance
+     */
+    private static boolean endForOwner(UpstreamServerInstance instance) {
+        if (instance.end()) {
+            return true;
+        }
+        if (!instance.endInProgress() && instance.state() == UpstreamServerInstance.State.RUNNING) {
+            var owner = instance.owner();
+            LOGGER.warn(WARN.UPSTREAM_SERVER_OUTLIVES_OWNER, instance.id(), owner.type().wireName(), owner.id());
+        }
+        return false;
     }
 
     /**
@@ -414,7 +429,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         instance.markRunning();
         instance.startWatching();
         if (endedDuringStart) {
-            instance.end();
+            endForOwner(instance);
         }
         reservation.started().complete(instance);
     }

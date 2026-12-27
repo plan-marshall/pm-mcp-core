@@ -260,7 +260,7 @@ public final class WorkerEnding {
         var terminal = terminal(generation, cause, recorded);
         if (missing.contains(Effect.NOTIFY)) {
             // Recorded before the listener runs: a listener that fails is not called again by a retry of this end, and
-            // what the generation owned ends before a successor starts.
+            // what the generation owned is told to end before a successor starts.
             done(generationId, Effect.NOTIFY);
             notifyEnded(generationId);
         }

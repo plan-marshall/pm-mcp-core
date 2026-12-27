@@ -300,7 +300,8 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
 
     /**
      * @return the write set of an upstream server; a {@code write_paths} entry and a system temporary directory that
-     *         are the home or reach a credential location are added to {@code refused} instead
+     *         are the home, reach a credential location or hold the runtime base or {@code ~/.plan-marshall} are
+     *         added to {@code refused} instead
      */
     private List<Path> upstreamWrites(ProjectEnrolment enrolment, Path projectRoot, Path planMarshall, Path home,
             List<Path> refused) {
@@ -313,10 +314,12 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
             requireOutside(candidate, planMarshall, WRITE_PATHS);
             candidates.add(candidate);
         }
-        // a temporary directory that holds the home, as in a container whose home lies below /tmp, would grant it
+        // a temporary directory that holds the home, as in a container whose home lies below /tmp, would grant it,
+        // and one that holds the runtime base would grant the runtime's own state
         candidates.add(systemTemp);
         for (var candidate : candidates) {
-            if (CredentialLocations.refuses(candidate, home)) {
+            if (CredentialLocations.refuses(candidate, home) || contains(candidate, base)
+                    || contains(candidate, planMarshall)) {
                 refused.add(candidate);
             } else {
                 write.add(candidate);

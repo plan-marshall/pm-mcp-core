@@ -217,7 +217,8 @@ idle timer `UpstreamIdleTimer` and the refusals `UpstreamRefusal` are in `pm-run
 (ADRs `runtime-upstream/001` and `002`), with the integration guard `UpstreamServerIT` and the unit tests
 of the package. The owners report their end themselves: `WorkerEnding` tells a `WorkerEndListener` the generation id
 once (ADR `runtime-worker/046`) and `WorktreeRemovals` of `runtime.workspace` a removed worktree (ADR
-`runtime-workspace/002`); a start for a worker generation that already ended is refused (ADR `runtime-upstream/003`);
+`runtime-workspace/002`); a start for a worker generation that already ended is refused while the registry remembers it, the last `8192`
+(ADR `runtime-upstream/003`);
 the server's confinement is a listed read set without the build credential files and the home credential locations,
 with the ignored secret files listed (ADR `runtime-job/041`, `UpstreamServerConfinementTest`); and a template with
 `egress_hosts` and no proxy variable in its allowlist is refused, the proxy being advisory until `pm-exec` enforces the

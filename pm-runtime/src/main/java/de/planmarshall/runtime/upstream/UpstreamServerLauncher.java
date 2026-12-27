@@ -322,7 +322,8 @@ public final class UpstreamServerLauncher {
     }
 
     /**
-     * Lists the ignored secret files of the server's project and of a worktree it serves outside the project root. The
+     * Lists the ignored secret files of the server's project and of a worktree it serves outside the project root, also
+     * one a link below the project root leads to. The
      * listing is read at each start and kept nowhere, because a file written since the last start is as secret as an
      * older one.
      *
@@ -338,10 +339,23 @@ public final class UpstreamServerLauncher {
         var roots = new ArrayList<Path>();
         roots.add(root);
         var worktree = scope.worktree();
-        if (worktree != null && !worktree.toAbsolutePath().normalize().startsWith(root)) {
+        if (worktree != null && !resolved(worktree).startsWith(resolved(root))) {
             roots.add(worktree.toAbsolutePath().normalize());
         }
         return withheldFiles.withheldFiles(roots);
+    }
+
+    /**
+     * @return the path with its links followed, so a worktree reached through a link below the project root counts as
+     *         the checkout it is; the normalized path when it does not exist
+     */
+    private static Path resolved(Path path) {
+        var normalized = path.toAbsolutePath().normalize();
+        try {
+            return normalized.toRealPath();
+        } catch (IOException _) {
+            return normalized;
+        }
     }
 
     private static UpstreamServerInstance await(CompletableFuture<UpstreamServerInstance> started) throws IOException {

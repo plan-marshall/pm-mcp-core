@@ -214,6 +214,19 @@ class UpstreamServerConfinementTest {
     }
 
     @Test
+    @DisplayName("a system temporary directory that holds the runtime base is left out of the write set")
+    void aTemporaryDirectoryThatHoldsTheBaseIsNotWritable() {
+        var holdsBase = new JobConfinementComposer(base, base.getParent(), DEV, null);
+        var enrolment = enrolment(List.of(), List.of());
+
+        var confined = holdsBase.forUpstreamServer(enrolment, scope(null, null), List.of(), home);
+
+        assertFalse(confined.writePaths().stream().anyMatch(base::startsWith),
+                "no write path holds the runtime base");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, base.getParent().toString());
+    }
+
+    @Test
     @DisplayName("the ignored secret files it is given are the withheld list, logged and not passed to the launcher")
     void theWithheldFilesAreListedAndLogged() {
         // Contract: .env is a name on the compiled list of ignored secret files

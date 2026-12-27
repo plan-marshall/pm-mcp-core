@@ -327,6 +327,28 @@ class UpstreamServerLauncherTest {
     }
 
     @Test
+    @DisplayName("a worktree a link below the project root leads to is listed beside the root")
+    void aLinkedWorktreeOutsideTheRootIsListedToo() throws Exception {
+        var checkout = Files.createDirectories(temp.resolve(Generators.letterStrings(4, 12).next()));
+        var link = Files.createSymbolicLink(pool.projectRoot.resolve(Generators.letterStrings(4, 12).next()),
+                checkout);
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.SHARED, List.of(),
+                List.of(), "--stdio");
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        WithheldFilesPort port = createMock(WithheldFilesPort.class);
+        expect(port.withheldFiles(List.of(pool.projectRoot.toAbsolutePath().normalize(),
+                link.toAbsolutePath().normalize()))).andReturn(List.of()).once();
+        replay(port);
+
+        var instance = pool.launcher(catalogue, port).start(spec.reference(), UpstreamFixture.pin(catalogue),
+                pool.enrolment, UpstreamServerOwner.worktree(link));
+        pool.started.add(instance);
+
+        assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "the linked worktree's server starts");
+        verify(port);
+    }
+
+    @Test
     @DisplayName("a worktree outside the project root is listed for ignored secret files beside the root")
     void aWorktreeOutsideTheRootIsListedToo() throws Exception {
         var worktree = Files.createDirectories(temp.resolve(Generators.letterStrings(4, 12).next()));

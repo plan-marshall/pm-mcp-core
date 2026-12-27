@@ -18,8 +18,8 @@ import org.jspecify.annotations.Nullable;
  * MCP Servers): the instance the log lines name, the program its template starts and the worktree its owner is.
  * <p>
  * The program is the first element of the template's argument vector. An absolute one is granted like an enrolled
- * executable, with its installation prefix; a bare name is found on the path below the system locations, which the
- * read set holds already, and grants nothing of its own.
+ * executable, with its installation prefix. A template must name an absolute program: the launcher refuses any other
+ * ({@link PmExecLauncher}), so a bare name grants nothing here and starts no process.
  *
  * @param instanceId the id of the instance, named in the composer's log lines in the place of a job id
  * @param program    the first element of the template's argument vector; {@code null} for an empty vector

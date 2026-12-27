@@ -46,7 +46,12 @@ a removal from a move.
 == Consequences
 
 A removing site added later reports through the seam or leaves a `shared` server running until its idle timeout
-(`900` seconds) ends it; the idle timeout is therefore the bound for a missed report. The upstream registry is wired
+ends it. That is no bound in time: the timeout needs `900` seconds without a read, a write or a flush on the server's
+streams and a termination signal that is not refused, so a server that is still used after a missed report runs until
+the drain. The registry knows a worktree by its path: a server whose signal was refused at the removal is found again
+by a start for a worktree created at the same path, and a report that arrives after such a worktree started its server
+ends that server. `pm-runtime` reports synchronously after the release; the order of reports across the assembly's
+removing sites, or an identity of the checkout beside its path, is owed with their wiring. The upstream registry is wired
 as a listener by the assembly (`registry::worktreeRemoved`), owed outside.
 
 == Source

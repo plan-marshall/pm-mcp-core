@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -78,8 +80,9 @@ class UpstreamRefusalTest {
                         "a null template is refused"),
                 () -> assertThrows(NullPointerException.class,
                         () -> new UpstreamRefusal(null, reference, "detail"), "a null reason is refused"),
-                () -> assertEquals(List.of("template_unknown", "update_available", "catalogue_unreadable",
-                                "proxy_not_allowlisted"), reasons.stream().map(UpstreamRefusal.Reason::code).toList(),
+                () -> assertEquals(Set.of("template_unknown", "update_available", "catalogue_unreadable",
+                                "proxy_not_allowlisted"),
+                        reasons.stream().map(UpstreamRefusal.Reason::code).collect(Collectors.toSet()),
                         "the reason set is closed with these codes"));
     }
 }
