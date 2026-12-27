@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
+import de.planmarshall.provider.ci.ChangedFile;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.MergeMethod;
@@ -108,22 +109,27 @@ public final class ForgejoClient {
     }
 
     /**
-     * The changed paths of one pull request, with the page cap of the read.
+     * The changed files of one pull request, with the page cap of the read.
      *
-     * @param paths   the paths in Forgejo's order
+     * @param files   the files in Forgejo's order, a renamed one with its {@code previous_filename}
      * @param pageCap whether the page cap cut the list, so it is not the whole list
      * @param total   the total count the forge reported for the list ({@code X-Total-Count}); {@code null} when it
      *                reports none, in which case the caller has no count of its own
      */
-    public record FilesRead(List<String> paths, boolean pageCap, @Nullable Integer total) {
+    public record FilesRead(List<ChangedFile> files, boolean pageCap, @Nullable Integer total) {
 
         /**
-         * @param paths   the paths
+         * @param files   the files
          * @param pageCap whether the page cap cut the list
          * @param total   the total count the forge reported, or {@code null}
          */
         public FilesRead {
-            paths = List.copyOf(paths);
+            files = List.copyOf(files);
+        }
+
+        /** @return the changed paths, a renamed file with its new and its old one */
+        public List<String> paths() {
+            return ChangedFile.paths(files);
         }
     }
 
@@ -371,17 +377,17 @@ public final class ForgejoClient {
      * The forge caps the page size it serves (Forgejo serves at most 50 by default), so a page shorter than the
      * requested limit is not the end on its own: the read follows the {@code X-HasMore} answer while the forge reports
      * it, ends at the first page shorter than the limit only when the answer carries none, and stops when the
-     * accumulated paths reach the {@code X-Total-Count} the forge reported. A full page at the page cap is
-     * {@link FilesRead#pageCap()} {@code true}. The paths keep Forgejo's order; the {@code X-Total-Count} the read
+     * accumulated files reach the {@code X-Total-Count} the forge reported. A full page at the page cap is
+     * {@link FilesRead#pageCap()} {@code true}. The files keep Forgejo's order; the {@code X-Total-Count} the read
      * reports is the count the adapter compares against (the pull request's {@code changed_files} when the answer
      * carries none).
      *
      * @param index the pull-request index
-     * @return the paths, whether the page cap cut them and the total the forge reported; {@code FAILED} when a page is
+     * @return the files, whether the page cap cut them and the total the forge reported; {@code FAILED} when a page is
      *         not a JSON array or an entry carries no file name
      */
     public Result<FilesRead> pullRequestFiles(int index) {
-        var paths = new ArrayList<String>();
+        var files = new ArrayList<ChangedFile>();
         Integer total = null;
         for (int page = 1; page <= MAX_PAGES; page++) {
             Result<FilesPage> read = filesPage(index, page);
@@ -389,26 +395,26 @@ public final class ForgejoClient {
                 return read.asFailure();
             }
             FilesPage filesPage = Objects.requireNonNull(read.value());
-            paths.addAll(filesPage.paths());
+            files.addAll(filesPage.files());
             if (filesPage.total() != null) {
                 total = filesPage.total();
             }
-            if (endsRead(filesPage, total, paths.size())) {
-                return Result.ok(new FilesRead(paths, false, total));
+            if (endsRead(filesPage, total, files.size())) {
+                return Result.ok(new FilesRead(files, false, total));
             }
         }
-        return Result.ok(new FilesRead(paths, true, total));
+        return Result.ok(new FilesRead(files, true, total));
     }
 
     /**
      * @param page      the page just read
      * @param total     the total the forge reported, or {@code null}
-     * @param collected the paths collected so far
+     * @param collected the files collected so far
      * @return whether the read ends at this page: an empty page makes no progress, an explicit {@code X-HasMore: false}
      *         is the forge's end, and a page shorter than the limit ends the read only when no total names more
      */
     private static boolean endsRead(FilesPage page, @Nullable Integer total, int collected) {
-        if (page.paths().isEmpty()) {
+        if (page.files().isEmpty()) {
             return true;
         }
         if (page.endReported() && !page.hasMore()) {
@@ -421,22 +427,22 @@ public final class ForgejoClient {
     /**
      * One page of the changed-file listing, with the paging the forge reported for it.
      *
-     * @param paths       the page's paths in the forge's order
+     * @param files       the page's files in the forge's order
      * @param total       the total the forge reported for the list; {@code null} when it reported none
      * @param endReported whether the answer carried an {@code X-HasMore} header
      * @param hasMore     whether another page follows: the header's value where it was reported, otherwise whether the
      *                    page was full (which is no end of the read on its own)
      */
-    private record FilesPage(List<String> paths, @Nullable Integer total, boolean endReported, boolean hasMore) {
+    private record FilesPage(List<ChangedFile> files, @Nullable Integer total, boolean endReported, boolean hasMore) {
 
         /**
-         * @param paths       the paths
+         * @param files       the files
          * @param total       the total, or {@code null}
          * @param endReported whether the answer carried an {@code X-HasMore} header
          * @param hasMore     whether another page follows
          */
         FilesPage {
-            paths = List.copyOf(paths);
+            files = List.copyOf(files);
         }
     }
 
@@ -455,17 +461,19 @@ public final class ForgejoClient {
         if (!(Json.parseOrNull(response.body()).orElse(null) instanceof List<?> entries)) {
             return Result.of(Result.Outcome.FAILED, "a changed-file page is not a JSON array");
         }
-        var paths = new ArrayList<String>();
+        var files = new ArrayList<ChangedFile>();
         for (Object entry : entries) {
             Optional<String> path = Json.string(entry, "filename").filter(value -> !value.isEmpty());
             if (path.isEmpty()) {
                 return Result.of(Result.Outcome.FAILED, "a changed-file entry carries no file name");
             }
-            paths.add(path.get());
+            files.add(new ChangedFile(path.get(),
+                    Json.string(entry, "previous_filename").filter(value -> !value.isEmpty()).orElse(null),
+                    text(entry, "status").filter("renamed"::equals).isPresent()));
         }
         Optional<Boolean> header = answer.header(HAS_MORE).map(Boolean::parseBoolean);
         boolean hasMore = header.orElse(entries.size() >= PAGE_SIZE);
-        return Result.ok(new FilesPage(paths,
+        return Result.ok(new FilesPage(files,
                 answer.header(TOTAL_COUNT).flatMap(ForgejoClient::integer).orElse(null), header.isPresent(), hasMore));
     }
 

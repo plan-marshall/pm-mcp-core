@@ -64,6 +64,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.RemovalRequest;
 import de.planmarshall.core.store.MovedDocumentsCompletion.Completed;
 import de.planmarshall.core.store.MovedDocumentsCompletion.Held;
@@ -303,6 +304,8 @@ class MovedDocumentsCompletionTest {
                     () -> assertEquals(new Held(Held.Cause.ENTRY_EXISTS), outcome, "The move should wait"),
                     () -> assertTrue(Files.exists(original), "No original goes while the entry exists"),
                     () -> assertTrue(MovedDocuments.of(plan).isPresent(), "The plan should keep the record"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
         }
     }
 
@@ -505,19 +508,13 @@ class MovedDocumentsCompletionTest {
         void journalNotClosed() throws Exception {
             var original = document(1, null);
             createPlan(true);
-            AuditSink refusing = createMock(AuditSink.class);
-            refusing.append(anyObject(AuditEvent.class));
-            expectLastCall().andThrow(new UncheckedIOException(new IOException("no audit log"))).anyTimes();
-            replay(refusing);
+            var refusing = refusingAudit();
             var completion = new MovedDocumentsCompletion(workspace, refusing, clock);
 
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(workspace.lockKey());
                 transaction.acquire(plan.lockKey());
-                var write = ScopeTransaction.open(transaction, plan, refusing, clock);
-                write.replace("note.json", "{}".getBytes(UTF_8));
-                OrderedWrite.oweReconciled(write, RECONCILIATION);
-                write.commit();
+                writeOwed(transaction, refusing);
 
                 assertEquals(new Held(Held.Cause.FAILED), completion.complete(transaction, plan,
                         plan.resolve("sources")), "The move should be held");
@@ -549,6 +546,42 @@ class MovedDocumentsCompletionTest {
             assertEquals(1, audited.getValues().stream()
                             .filter(event -> "cross_scope_reconciled".equals(event.event())).count(),
                     "The recovery should hand the record over once");
+        }
+
+        private AuditSink refusingAudit() {
+            AuditSink refusing = createMock(AuditSink.class);
+            refusing.append(anyObject(AuditEvent.class));
+            expectLastCall().andThrow(new UncheckedIOException(new IOException("no audit log"))).anyTimes();
+            replay(refusing);
+            return refusing;
+        }
+
+        /** A write of the plan whose audit record the sink does not take. */
+        private void writeOwed(LockTransaction transaction, AuditSink refusing) {
+            var write = ScopeTransaction.open(transaction, plan, refusing, clock);
+            write.replace("note.json", "{}".getBytes(UTF_8));
+            OrderedWrite.oweReconciled(write, RECONCILIATION);
+            write.commit();
+        }
+
+        @Test
+        @DisplayName("an ended removal leaves the record alone while a write of the plan is still owed")
+        void removalEndedOverAnOwedWrite() throws Exception {
+            document(1, "docs/tracked.md");
+            createPlan(true);
+            var file = plan.resolve(MovedDocuments.FILE_NAME);
+            var before = Files.readString(file);
+            var refusing = refusingAudit();
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(plan.lockKey());
+                writeOwed(transaction, refusing);
+                new MovedDocumentsCompletion(workspace, refusing, clock).removalEnded(transaction, plan);
+            }
+
+            assertEquals(before, Files.readString(file), "The record should keep the tracked original");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
         }
 
         @ParameterizedTest(name = "still parses: {0}")
@@ -650,6 +683,22 @@ class MovedDocumentsCompletionTest {
 
         @Test
         @EnabledOnOs({OS.LINUX, OS.MAC})
+        @DisplayName("lies below a directory that became a link: the file there is kept and logged")
+        void directoryAboveIsALink() throws Exception {
+            var original = document(1, null);
+            createPlan(true);
+            var elsewhere = temp.resolve("elsewhere");
+            Files.move(originals, elsewhere);
+            Files.createSymbolicLink(originals, elsewhere);
+
+            var outcome = completed();
+
+            assertTrue(Files.exists(elsewhere.resolve(original.getFileName())), "The file behind the link should be kept");
+            assertKeptAndLogged(original, outcome);
+        }
+
+        @Test
+        @EnabledOnOs({OS.LINUX, OS.MAC})
         @DisplayName("cannot be deleted: it stays and is logged")
         void notDeletable() throws Exception {
             var original = document(1, null);
@@ -717,6 +766,129 @@ class MovedDocumentsCompletionTest {
 
             assertEquals(List.of(), outcome.kept(), "An original that is gone was not kept");
             LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, MovedDocumentsCompletion.class);
+        }
+    }
+
+    @Nested
+    @DisplayName("with an epic as the target")
+    class EpicTarget {
+
+        private JournalScope epic;
+        private EpicSources ledger;
+        private PendingEntryCreation creation;
+
+        @BeforeEach
+        void createLedger() throws IOException {
+            epic = JournalScope.epic(temp.resolve("base"), PROJECT, "epic-" + CoreGenerators.lowerCaseWords(3, 12).next());
+            Files.createDirectories(epic.journalFile().getParent());
+            // Layout contract: the shared epic worktree below the primary checkout
+            var worktree = Files.createDirectories(
+                    temp.toRealPath().resolve("primary/.marshall/local/worktrees/_epics"));
+            var resolver = new EpicLedgerResolver(worktree);
+            ledger = new EpicSources(resolver.ledgerDirectory(epic.scopeId()));
+            creation = new PendingEntryCreation(workspace, resolver);
+        }
+
+        /** Commits the new epic with its ledger copy, and the entry's deletion where it is asked for. */
+        private void createEpic(boolean deleteEntry) {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                transaction.acquire(epic.lockKey());
+                var workspaceWrite = ScopeTransaction.open(transaction, workspace, audit, clock);
+                var target = ScopeTransaction.open(transaction, epic, audit, clock);
+                creation.move(workspaceWrite, target, entryId);
+                target.commit();
+                if (deleteEntry) {
+                    workspaceWrite.commit();
+                }
+            }
+        }
+
+        private Outcome completeEpic(DirectoryForce force) {
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(workspace.lockKey());
+                transaction.acquire(epic.lockKey());
+                return new MovedDocumentsCompletion(workspace, audit, clock, force).complete(transaction, epic,
+                        ledger.directory());
+            }
+        }
+
+        @Test
+        @DisplayName("deletes the untracked original once the ledger holds its copy, and names the tracked one")
+        void untrackedAndTracked() throws Exception {
+            var untracked = document(1, null);
+            var tracked = document(2, "docs/tracked.md");
+            var content = Files.readAllBytes(untracked);
+            createEpic(true);
+            var copies = new ArrayList<Boolean>();
+
+            var outcome = completeEpic(directory -> copies.add(Files.exists(untracked)
+                    && Files.exists(ledger.directory().resolve(moved.getFirst().storedPath()))));
+
+            var request = new RemovalRequest(List.of(new RemovalRequest.Document("docs/tracked.md",
+                    moved.getLast().sha256())));
+            assertAll(
+                    () -> assertEquals(new Completed(request, List.of(untracked.toString()), List.of()), outcome,
+                            "The removal should name the tracked one"),
+                    () -> assertFalse(copies.contains(false), "The ledger should be forced before a deletion"),
+                    () -> assertFalse(copies.isEmpty(), "The directories of the ledger should be forced"),
+                    () -> assertFalse(Files.exists(untracked), "The untracked original should be deleted"),
+                    () -> assertTrue(Files.exists(tracked), "The tracked original is the landing's"),
+                    () -> assertArrayEquals(content, ledger.content(ledger.read().orElseThrow()
+                            .source("documents_1").orElseThrow().files().getFirst()), "The ledger should hold the document"),
+                    () -> assertEquals(request, MovedDocuments.of(epic).orElseThrow().removal(),
+                            "The tracked one stays recorded until it landed"));
+            LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN, MovedDocumentsCompletion.class);
+        }
+
+        @Test
+        @DisplayName("deletes nothing while the entry of the move exists")
+        void entryKept() throws Exception {
+            var original = document(1, null);
+            createEpic(false);
+
+            var outcome = completeEpic(SyncedFiles::forceDirectory);
+
+            assertAll(
+                    () -> assertEquals(new Held(Held.Cause.ENTRY_EXISTS), outcome, "The move should wait"),
+                    () -> assertTrue(Files.exists(original), "No original goes while the entry exists"),
+                    () -> assertTrue(MovedDocuments.of(epic).isPresent(), "The epic should keep the record"));
+        }
+
+        @Test
+        @DisplayName("keeps the original of a document whose copy left the ledger, logged")
+        void copyGone() throws Exception {
+            var original = document(1, null);
+            var other = document(2, null);
+            createEpic(true);
+            Files.delete(ledger.directory().resolve(moved.getFirst().storedPath()));
+
+            var outcome = completeEpic(SyncedFiles::forceDirectory);
+
+            assertAll(
+                    () -> assertEquals(new Completed(new RemovalRequest(List.of()), List.of(other.toString()),
+                            List.of(original.toString())), outcome, "One should be gone and one kept"),
+                    () -> assertTrue(Files.exists(original), "The original without a copy should be kept"),
+                    () -> assertFalse(Files.exists(other), "The other original should be deleted"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENT_NOT_DELETED.resolveIdentifierString());
+        }
+
+        @Test
+        @DisplayName("a ledger without the sources holds the move with its record, logged")
+        void ledgerWithoutSources() throws Exception {
+            var original = document(1, null);
+            createEpic(true);
+            Files.move(ledger.directory(), ledger.directory().resolveSibling("gone"));
+
+            var outcome = completeEpic(SyncedFiles::forceDirectory);
+
+            assertAll(
+                    () -> assertEquals(new Held(Held.Cause.NOT_DURABLE), outcome, "The move should be held"),
+                    () -> assertTrue(Files.exists(original), "The original should be kept"),
+                    () -> assertTrue(MovedDocuments.of(epic).isPresent(), "The next start should try again"));
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.MOVED_DOCUMENTS_HELD.resolveIdentifierString());
         }
     }
 

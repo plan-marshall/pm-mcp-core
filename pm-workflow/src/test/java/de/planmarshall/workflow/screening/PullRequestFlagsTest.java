@@ -28,6 +28,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -82,6 +83,25 @@ class PullRequestFlagsTest {
         @DisplayName("finds a rule file below the directory pattern and a path with the other separator")
         void directoryPattern(String path) {
             assertEquals(List.of(path), InstructionFiles.among(List.of(path)), "the rule file should be found");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"sub/.claude", "sub/.claude/rules", ".claude", ".claude/rules", "a/b/.CLAUDE/Rules",
+                "a\\.claude\\rules", "sub/.claude/rules/"})
+        @DisplayName("flags a directory of the patterns itself at any depth: a link or a submodule is that path alone")
+        void directoryItself(String path) {
+            var diff = Generators.letterStrings(10, 40).next();
+
+            assertTrue(flags(change("src/Main.java", path), Map.of(path, diff))
+                    .contains(new Flag(Reason.INSTRUCTION_FILE, path, diff)), "the directory should be flagged");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"sub/.claude-notes", "sub/.claude/rules.txt", "sub/.claude/rulesets", "sub/x.claude",
+                "sub/claude/rules", "rules", "sub/rules"})
+        @DisplayName("leaves a path that only starts or ends like such a directory (the matched control)")
+        void directoryOfAnotherName(String path) {
+            assertEquals(List.of(), flags(change(path), Map.of()), "another name should raise no flag");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -149,6 +169,36 @@ class PullRequestFlagsTest {
                             "without the setting it is an ordinary file"));
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".github", ".gitlab", ".vscode", ".VSCode", ".github/", "./.gitlab"})
+        @DisplayName("flags a directory above a protected path: a link or a submodule is that path alone")
+        void directoryAbove(String path) {
+            var diff = Generators.letterStrings(10, 40).next();
+
+            assertTrue(flags(change("src/Main.java", path), Map.of(path, diff))
+                    .contains(new Flag(Reason.PROTECTED_PATH, path, diff)), "the directory should be flagged");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"tools, tools/hooks", "a/b, a/b/c/hooks", "tools, tools\\hooks", ".marshall, .marshall/hooks"})
+        @DisplayName("flags a directory above the project's hooks directory")
+        void directoryAboveTheHooks(String path, String hooks) {
+            assertAll("the directory above the hooks",
+                    () -> assertEquals(List.of(new Flag(Reason.PROTECTED_PATH, path, null)),
+                            flags(new PullRequestChange(List.of(path), true, hooks), Map.of()),
+                            "the directory should be flagged"),
+                    () -> assertEquals(List.of(), flags(change(path), Map.of()),
+                            "without the setting it is an ordinary path"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".githubs", ".git", ".vscode-notes", "docs/.vscode", "src/.github", "tool", "tools/x"})
+        @DisplayName("leaves a path that only starts like such a directory or lies elsewhere (the matched control)")
+        void noDirectoryAbove(String path) {
+            assertEquals(List.of(), flags(new PullRequestChange(List.of(path), true, "tools/hooks"), Map.of()),
+                    "another path should raise no flag");
+        }
+
         @Test
         @DisplayName("leaves the team configuration to its open question, but not a path that climbs out of it")
         void teamConfiguration() {
@@ -165,6 +215,33 @@ class PullRequestFlagsTest {
             assertEquals(List.of(new Flag(Reason.CHANGED_FILES_INCOMPLETE, null, null)),
                     flags(new PullRequestChange(List.of("src/Main.java"), false, null), Map.of()),
                     "a cut list should be flagged");
+        }
+    }
+
+    @Nested
+    @DisplayName("over a renamed file, whose changed paths are the new and the old one")
+    class Renamed {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({".github/workflows/build.yml, PROTECTED_PATH", "sub/CLAUDE.md, INSTRUCTION_FILE"})
+        @DisplayName("flags the old path of a file renamed away, and an acceptance covers the diff shown for it")
+        void renamedAway(String oldPath, Reason reason) {
+            var diff = "rename from " + oldPath + "\nrename to docs/moved.txt";
+            var change = change("docs/moved.txt", oldPath);
+
+            var flags = flags(change, Map.of(oldPath, diff));
+
+            assertAll("the file renamed away",
+                    () -> assertEquals(List.of(new Flag(reason, oldPath, diff)), flags, "the old path is flagged"),
+                    () -> assertEquals(List.of(), PullRequestFlags.flags(change, Map.of(oldPath, diff),
+                            new FlaggedChanges("abc", flags).acceptances()), "the shown rename should be covered"));
+        }
+
+        @Test
+        @DisplayName("leaves a rename between two ordinary files (the matched control)")
+        void ordinaryRename() {
+            assertEquals(List.of(), flags(change("docs/new.md", "docs/old.md"), Map.of()),
+                    "an ordinary rename should raise no flag");
         }
     }
 

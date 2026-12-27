@@ -36,7 +36,8 @@ import org.jspecify.annotations.Nullable;
  * @param headSha           the commit at the head of the pull request
  * @param headRepositoryRef the repository the head branch lives in; {@code null} when the forge no longer knows it
  * @param headWritable      whether the credential can push to the head branch
- * @param changedPaths      the changed paths, in the provider's order
+ * @param changedPaths      the changed paths, in the provider's order; a renamed file counts with its new and its old
+ *                          path ({@link ChangedFile})
  * @param pathCompleteness  whether the changed-path list is the whole list, or why it is not
  * @since 0.1
  */
@@ -64,7 +65,10 @@ List<String> changedPaths, PathCompleteness pathCompleteness) {
          * outside the origin the provider is bound to, so the read stopped there.
          */
         PAGE_CAP,
-        /** Every page was read, but the forge returned fewer paths than the pull request changes. */
+        /**
+         * Every page was read, but the forge returned fewer paths than the pull request changes: fewer files than it
+         * counts, or a renamed file without the path it had before.
+         */
         PROVIDER_RESULT_CAP
     }
 

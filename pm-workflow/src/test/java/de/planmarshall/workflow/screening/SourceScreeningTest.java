@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
@@ -54,6 +55,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -239,6 +241,17 @@ class SourceScreeningTest {
         return entries.readSources(ENTRY).orElseThrow().source(sourceId).orElseThrow();
     }
 
+    /** The digest of a source as the contract states it: the SHA-256 of one line per file, its digest and its path. */
+    private String digest(String sourceId) {
+        var listing = source(sourceId).files().stream().map(file -> file.sha256() + "  " + file.path() + "\n")
+                .collect(Collectors.joining());
+        return StoreDigest.of(listing.getBytes(StandardCharsets.UTF_8)).sha256();
+    }
+
+    private Unscreened changedText(String sourceId) {
+        return new Unscreened("stored_file_changed", null, List.of(), digest(sourceId));
+    }
+
     private SourceBatch batch(String sourceId) {
         return assertInstanceOf(ToScreen.class, screening.open(ENTRY, sourceId), "a batch should be waiting").batch();
     }
@@ -280,12 +293,13 @@ class SourceScreeningTest {
             var file = entries.sourcesDirectory(ENTRY).resolve("sources.json");
             var edited = Files.readString(file).replace("\"unscreened\"", "\"clean\"");
             Files.writeString(file, edited);
+            var digest = digest(ISSUE);
 
             assertAll("the edited entry",
                     () -> assertEquals(Verdict.CLEAN, source(ISSUE).verdict(), "the edit names another verdict"),
                     () -> assertEquals(new Withheld(SourceScreening.ENTRY_CHANGED), screening.read(ENTRY, ISSUE),
                             "no model reads the source"),
-                    () -> assertThrows(IllegalStateException.class, () -> screening.accept(ENTRY, ISSUE, "reason", OPERATOR),
+                    () -> assertThrows(IllegalStateException.class, () -> screening.accept(ENTRY, ISSUE, digest, "reason", OPERATOR),
                             "an acceptance does not cover the edit"),
                     () -> assertThrows(IllegalStateException.class, () -> screening.open(ENTRY, ISSUE),
                             "a screening does not start over the edit"),
@@ -347,12 +361,12 @@ class SourceScreeningTest {
             var again = screening.settle(ENTRY, ISSUE, batch, answers);
             var withheld = screening.read(ENTRY, ISSUE);
             var reason = Generators.letterStrings(5, 60).next();
-            var accepted = screening.accept(ENTRY, ISSUE, reason, OPERATOR);
+            var accepted = screening.accept(ENTRY, ISSUE, digest(ISSUE), reason, OPERATOR);
 
             assertAll("a flagged source",
                     () -> assertEquals(List.of(new Span(0, 4, "override")),
                             flagged.spans().get(source(ISSUE).files().getFirst().path()), "the flagged spans are shown"),
-                    () -> assertEquals(new Undisturbed(Verdict.SUSPICIOUS), again, "a second settle changes nothing"),
+                    () -> assertEquals(flagged, again, "a second settle shows the same"),
                     () -> assertEquals(new Withheld("suspicious"), withheld, "no model should read it"),
                     () -> assertEquals(Optional.of(Verdict.SUSPICIOUS), accepted, "the acceptance should be taken"),
                     () -> assertEquals(Verdict.ACCEPTED, source(ISSUE).verdict(), "the manifest should say so"),
@@ -412,10 +426,10 @@ class SourceScreeningTest {
                     .<ScreenerAnswer>map(part -> answer(part, ScreeningVerdicts.Verdict.CLEAN)).toList());
 
             assertAll("a changed file",
-                    () -> assertEquals(new Unscreened("stored_file_changed", null, List.of()), settled,
+                    () -> assertEquals(changedText(ISSUE), settled,
                             "the verdict on the old text clears nothing"),
                     () -> assertEquals(Verdict.UNSCREENED, source(ISSUE).verdict(), "the source stays unscreened"),
-                    () -> assertEquals(new Unscreened("stored_file_changed", null, List.of()), opened,
+                    () -> assertEquals(changedText(ISSUE), opened,
                             "the change should be the cause"),
                     () -> assertEquals(new Withheld("unscreened"), screening.read(ENTRY, ISSUE),
                             "the changed text should not be delivered"));
@@ -442,7 +456,7 @@ class SourceScreeningTest {
             var settled = screening(locks).settle(ENTRY, ISSUE, batch, answers);
 
             assertAll("the replacement",
-                    () -> assertEquals(new Unscreened("stored_file_changed", null, List.of()), settled,
+                    () -> assertEquals(changedText(ISSUE), settled,
                             "the replacement waits for a screening"),
                     () -> assertEquals(Verdict.UNSCREENED, source(ISSUE).verdict(), "it has no verdict of its own"),
                     () -> assertEquals(new Withheld("unscreened"), screening.read(ENTRY, ISSUE),
@@ -455,7 +469,7 @@ class SourceScreeningTest {
             assertAll("no such source",
                     () -> assertEquals(new Undisturbed(null), screening.open(ENTRY, ISSUE), "there is nothing to screen"),
                     () -> assertEquals(new Withheld("unknown_source"), screening.read(ENTRY, ISSUE), "there is nothing to read"),
-                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, "reason", OPERATOR),
+                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, "0".repeat(64), "reason", OPERATOR),
                             "nothing should be accepted"));
         }
     }
@@ -571,7 +585,7 @@ class SourceScreeningTest {
             storeIssue();
             var reason = Generators.letterStrings(5, 60).next();
 
-            var accepted = screening.accept(ENTRY, ISSUE, reason, OPERATOR);
+            var accepted = screening.accept(ENTRY, ISSUE, digest(ISSUE), reason, OPERATOR);
 
             var event = acceptances().getFirst();
             assertAll("the acceptance",
@@ -583,7 +597,7 @@ class SourceScreeningTest {
                     () -> assertEquals("unscreened", event.details().get("verdict"), "the verdict should be named"),
                     () -> assertEquals(reason, event.details().get("reason"), "the reason should be audited"),
                     () -> assertEquals(reason, source(ISSUE).verdictReason(), "the reason should be recorded"),
-                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, reason, OPERATOR),
+                    () -> assertEquals(Optional.empty(), screening.accept(ENTRY, ISSUE, digest(ISSUE), reason, OPERATOR),
                             "a second acceptance changes nothing"));
         }
 
@@ -592,13 +606,14 @@ class SourceScreeningTest {
         void acceptFromADevice() {
             storeIssue();
             var device = "dev-0123456789ab";
+            var digest = digest(ISSUE);
             var onTheTerminal = new ActingOperator("cli", device, "operator");
             var onTheDevice = new ActingOperator("web", device, "operator");
 
             assertThrows(IllegalArgumentException.class,
-                    () -> screening.accept(ENTRY, ISSUE, "reason", onTheTerminal), "the terminal has no device");
+                    () -> screening.accept(ENTRY, ISSUE, digest, "reason", onTheTerminal), "the terminal has no device");
             var untouched = source(ISSUE).verdict();
-            screening.accept(ENTRY, ISSUE, "reason", onTheDevice);
+            screening.accept(ENTRY, ISSUE, digest(ISSUE), "reason", onTheDevice);
 
             assertAll("the identity of the act",
                     () -> assertEquals(Verdict.UNSCREENED, untouched, "a refused act changes nothing"),
@@ -612,14 +627,15 @@ class SourceScreeningTest {
         void acceptNeedsAReason() {
             storeIssue();
             var longest = "r".repeat(SourceManifest.MAX_VERDICT_REASON);
+            var digest = digest(ISSUE);
 
             assertAll("the reason",
-                    () -> assertThrows(IllegalArgumentException.class, () -> screening.accept(ENTRY, ISSUE, " ", OPERATOR),
+                    () -> assertThrows(IllegalArgumentException.class, () -> screening.accept(ENTRY, ISSUE, digest, " ", OPERATOR),
                             "a blank reason should be refused"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> screening.accept(ENTRY, ISSUE, longest + "r", OPERATOR), "2001 characters are refused"),
+                            () -> screening.accept(ENTRY, ISSUE, digest, longest + "r", OPERATOR), "2001 characters are refused"),
                     () -> assertEquals(Verdict.UNSCREENED, source(ISSUE).verdict(), "the verdict is unchanged"),
-                    () -> assertTrue(screening.accept(ENTRY, ISSUE, longest, OPERATOR).isPresent(), "2000 characters are accepted"));
+                    () -> assertTrue(screening.accept(ENTRY, ISSUE, digest(ISSUE), longest, OPERATOR).isPresent(), "2000 characters are accepted"));
         }
 
         @Test
@@ -634,6 +650,78 @@ class SourceScreeningTest {
                     () -> assertTrue(entries.readSources(ENTRY).orElseThrow().sources().isEmpty(), "the source is gone from the entry"),
                     () -> assertFalse(Files.exists(file), "the stored file should be gone"),
                     () -> assertTrue(acceptances().isEmpty(), "no acceptance should be audited"));
+        }
+    }
+
+    @Nested
+    @DisplayName("takes an acceptance only for the source that was shown")
+    class ShownSource {
+
+        private void replaceIssue() {
+            inWorkspace(write -> StartSources.removeSource(write, entries, ENTRY, ISSUE));
+            storeText(ISSUE, Kind.LESSON, Trust.UNTRUSTED, body + "unseen");
+        }
+
+        private String shown(boolean flagged) {
+            if (flagged) {
+                expectOneReport(ISSUE);
+                return assertInstanceOf(Flagged.class, settleAll(ISSUE, ScreeningVerdicts.Verdict.SUSPICIOUS),
+                        "the source should be flagged").digest();
+            }
+            var batch = batch(ISSUE);
+            return assertInstanceOf(Unscreened.class, screening.settle(ENTRY, ISSUE, batch,
+                    List.of(new Lost("timed_out", null))), "the source should stay unscreened").digest();
+        }
+
+        @ParameterizedTest(name = "flagged: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("the digest of a replaced source is refused and audited nowhere; control: the current one is taken")
+        void replacedSource(boolean flagged) {
+            storeIssue();
+            var shown = shown(flagged);
+            replaceIssue();
+
+            var refused = screening.accept(ENTRY, ISSUE, shown, "reviewed", OPERATOR);
+            var untouched = source(ISSUE).verdict();
+            var auditedBefore = acceptances().size();
+            var taken = screening.accept(ENTRY, ISSUE, digest(ISSUE), "reviewed", OPERATOR);
+
+            assertAll("the acceptance",
+                    () -> assertEquals(Optional.empty(), refused, "the replaced source is not accepted"),
+                    () -> assertEquals(Verdict.UNSCREENED, untouched, "the replacement should be unchanged"),
+                    () -> assertEquals(0, auditedBefore, "nothing should be audited"),
+                    () -> assertEquals(Optional.of(Verdict.UNSCREENED), taken, "the current digest is accepted"),
+                    () -> assertEquals(1, acceptances().size(), "the acceptance should be audited"),
+                    () -> assertEquals(digest(ISSUE), acceptances().getFirst().details().get("sha256"),
+                            "the audit names the accepted source"));
+        }
+
+        @ParameterizedTest(name = "flagged: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("the digest an answer carries is the one of the stored source, and it is accepted")
+        void shownSource(boolean flagged) {
+            storeIssue();
+
+            var shown = shown(flagged);
+
+            assertAll("the shown digest",
+                    () -> assertEquals(digest(ISSUE), shown, "the answer names the stored source"),
+                    () -> assertTrue(screening.accept(ENTRY, ISSUE, shown, "reviewed", OPERATOR).isPresent(),
+                            "the shown source should be accepted"));
+        }
+
+        @Test
+        @DisplayName("a flagged source is shown again after a restart, with its files and its digest")
+        void shownAgainAfterARestart() {
+            storePullRequest("other", List.of(WORKFLOW), Map.of(WORKFLOW, "+x"));
+            expectOneReport(PULL_REQUEST);
+            var before = assertInstanceOf(Flagged.class,
+                    settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN), "the source should be flagged");
+            verdicts = new ScreeningVerdicts();
+            screening = screening();
+
+            assertEquals(before, screening.open(ENTRY, PULL_REQUEST), "the same should be shown again");
+            verify(reports);
         }
     }
 
@@ -694,7 +782,7 @@ class SourceScreeningTest {
             expectOneReport(PULL_REQUEST);
             settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN);
             var beforeAcceptance = screening.recheck(ENTRY, PULL_REQUEST, change, Map.of(WORKFLOW, diff));
-            screening.accept(ENTRY, PULL_REQUEST, "reviewed", OPERATOR);
+            screening.accept(ENTRY, PULL_REQUEST, digest(PULL_REQUEST), "reviewed", OPERATOR);
 
             assertAll("the recheck",
                     () -> assertEquals(1, beforeAcceptance.size(), "nothing is covered before the acceptance"),
@@ -714,7 +802,7 @@ class SourceScreeningTest {
             storePullRequest("other", changed, Map.of(WORKFLOW, diff));
             expectOneReport(PULL_REQUEST);
             settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN);
-            screening.accept(ENTRY, PULL_REQUEST, "reviewed", OPERATOR);
+            screening.accept(ENTRY, PULL_REQUEST, digest(PULL_REQUEST), "reviewed", OPERATOR);
 
             var waiting = screening.recheck(ENTRY, PULL_REQUEST, new PullRequestChange(changed, false, null),
                     Map.of(WORKFLOW, diff));

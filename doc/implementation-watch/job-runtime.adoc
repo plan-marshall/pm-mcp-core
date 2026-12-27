@@ -737,7 +737,7 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-
 Hazard:: A single Unicode pass leaves smuggled characters that a removal exposes (nested tag sequences, an ANSI escape
 split by a removed code point); a silently dropped span hides what the validator did from the screener and the audit.
 Guard:: Covered: running the validator on its own output changes nothing, shown over generated attack texts, and images, raw
-HTML and links outside the allowlist are removed or neutralized with one reported change each (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/HostileMarkdownTest.java[`HostileMarkdownTest`],
+HTML, the titles of links and links outside the allowlist are removed or neutralized with one reported change each (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/HostileMarkdownTest.java[`HostileMarkdownTest`],
 link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/LinkRulesTest.java[`LinkRulesTest`]); no code point of a hidden-character class
 (link:../specification/job-runtime/03-parsers-and-gates.adoc#hidden-character-classes[Job Runtime § Hidden Characters]), lone
 surrogate or ANSI escape survives, each beside its matched control, and the Unicode stage refuses no text; no text hidden
