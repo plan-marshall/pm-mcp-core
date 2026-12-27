@@ -677,8 +677,8 @@ waits for an unknown reason and never for none.
 === Limitations
 
 * A build a worker runs inside a model state has no row of its own and counts as `models`.
-* A pause and an integrity hold that the end of the plan cut off leave no record, so their time counts for the wait below
-  them, or for the runtime.
+* A pause or an integrity hold that the end of the plan closed beside metrics that cannot be read has no row
+  (`PM_WORKFLOW-114`), so its time counts for the wait below it, or for the runtime.
 * The queue time comes from the queue task records, which the project keeps for a limited time. Where one is gone the
   queue time is not measured, and the time of `models` is not affected. Every moment without an attempt counts, the gap of
   a suspended task included.
@@ -999,8 +999,9 @@ address), so the project summary counts a shared workspace setup once however ma
 `NeedsOperator` in `core.service` composes the sources in the closed 14-kind order, applies the scope filter, marks a
 failed source as unavailable in `Summary.unavailableKinds()` from the source's `ownedKinds()` and announces a change
 once (link:../adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR 038] is the
-overview's own). Each entry waits since its oldest item: a question since its `asked` line, a waiver request since
-`requested_at`. A question whose `asked` line the log does not hold leaves the instant of its entry open.
+overview's own). Each entry waits since its oldest item: a decision since its `delivered` line, a question of the class
+`ask` or `setup` since its `asked` line, a waiver request since `requested_at`. A question whose `asked` line the log
+does not hold leaves the instant of its entry open.
 
 == Running Work and Project Detail (`RunningWork`, `ProjectDetail`)
 

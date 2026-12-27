@@ -199,7 +199,7 @@ final class PlanTimeReading {
         status.pauseRecord().map(PlanPauseRecord::reachedAt)
                 .ifPresent(reached -> waits.add(new Standing(WaitReason.PAUSED, reached, null)));
         status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()))
-                .filter(condition -> condition.raisedAt().isBefore(end))
+                .filter(condition -> !ended || condition.raisedAt().isBefore(end))
                 .ifPresent(condition -> waits.add(new Standing(WaitReason.INTEGRITY_HOLD, condition.raisedAt(),
                         new Subject(CONDITION, condition.kind()))));
         return List.copyOf(waits);

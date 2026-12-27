@@ -202,7 +202,10 @@ made again: a stop can have cut it off, and the report is written only when the 
 the tasks cannot be withdrawn, here and at the integrity abort. `EpicCancel.integrityAbort` makes its end good the same
 way: repeated on an epic that ended `cancelled` in `epic.aborted`, it writes no status and no audit record, withdraws
 the tasks, ends the workers and reports `epic.ended` unless the journal has the report; an epic that ended otherwise is
-refused `already_ended`. The release, the
+refused `already_ended`. An epic the operator cancelled has the same status and is told apart by its ledger: a cancel
+writes the status only behind the move into the archive, so an epic whose active ledger still stands is the abort's
+own. That is read from the active place alone (`EpicArchiveLedger.isArchived`); the archive is searched only when the
+active ledger is gone, so a damaged header of another archived epic does not stop the repeat. The release, the
 integrity abort and the settled archive cancel the epic's open decisions in the transaction that ends it
 (link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]).
 Tests: `EpicReleaseTest`, `EpicArchiveLedgerTest`.

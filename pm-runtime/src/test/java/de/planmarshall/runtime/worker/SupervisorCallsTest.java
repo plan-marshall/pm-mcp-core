@@ -903,6 +903,25 @@ class SupervisorCallsTest {
                         "the other plan's worker goes on"));
     }
 
+    @Test
+    @DisplayName("a pause asks no end of a worker that ended while the pause read the queue")
+    void aPauseLeavesAWorkerThatEndedMeanwhile() throws Exception {
+        var queue = QueueStore.ofProject(base, "project-a", new FileLockManager(AuditSinkDoubles.capturing()));
+        Files.createDirectories(queue.directory());
+        var ofThePlan = planTask(queue, fixture.plan);
+        var working = inTheCheckout(generation -> generation.withLeasedTask(ofThePlan));
+        // the read of the queue is the moment a supervision pass registers the worker's end in
+        var racing = new SupervisorCalls(supervisor, ending, recycling(ending, null), parameters,
+                _ -> RoleClass.WRITER, taskId -> {
+                    supervisor.replaced(working.advanceTo(WorkerLifecycle.LOST));
+                    return queue.read(taskId);
+                });
+
+        racing.planPaused(fixture.plan);
+
+        assertFalse(ending.endRequested(working.generationId()), "the ended worker gets no end request");
+    }
+
     private WorkerGeneration inTheCheckout(UnaryOperator<WorkerGeneration> change) {
         // a role of its own for each worker, since the checkout holds one warm worker of a role
         var role = fixture.role("role-" + (char) ('a' + checkoutRoles++), RoleClass.WRITER, RoleForm.WARM, 1);

@@ -44,8 +44,8 @@ import de.planmarshall.core.store.WorkerState;
  * table does not have from the generation's current state leaves that state as it is, so a call that arrives while the
  * generation is already ending never throws at the transport.
  * <p>
- * Every method holds this instance's monitor, but {@code planPaused}, which reads the queue and hands each worker to
- * the same end as a pass does. {@link SupervisionPass} takes the same monitor only to claim a
+ * Every method holds this instance's monitor. {@code planPaused} reads the queue before it takes it, and decides the
+ * end of each worker it found under it. {@link SupervisionPass} takes the same monitor only to claim a
  * generation's end and to record its result; the end work itself — the fence, the token revoke, the slot release and
  * the read of the terminal state — runs outside it, so a call or a deadline is dispatched while an end is written. The
  * terminal lifecycle is registered onto the generation the registry holds when the result is recorded, so a call that
@@ -74,7 +74,7 @@ public final class SupervisorCalls implements WorkerCalls {
     private final Map<String, LossSignal> losses = new HashMap<>();
     private final Map<String, String> roleDigests = new HashMap<>();
     private final Set<JobId> pausedBudgets = new HashSet<>();
-    private final PlanWorkerEnding.WorkerEnds pausing;
+    private final PlanWorkerEnding.TaskRead tasks;
 
     /**
      * The calls of a supervisor whose project has no task queue to read: a paused plan's workers are found by the plan
@@ -106,14 +106,15 @@ public final class SupervisorCalls implements WorkerCalls {
         this(supervisor, ending, recycling, parameters, roleClasses, Objects.requireNonNull(tasks, "tasks")::read);
     }
 
-    private SupervisorCalls(WorkerSupervisor supervisor, WorkerEnding ending, WorkerRecycling recycling,
+    /** The calls over the read of one queue record, which a test replaces. */
+    SupervisorCalls(WorkerSupervisor supervisor, WorkerEnding ending, WorkerRecycling recycling,
             WorkerParameters parameters, Function<String, RoleClass> roleClasses, PlanWorkerEnding.TaskRead tasks) {
         this.supervisor = Objects.requireNonNull(supervisor, "supervisor");
         this.ending = Objects.requireNonNull(ending, "ending");
         this.recycling = Objects.requireNonNull(recycling, "recycling");
         this.parameters = Objects.requireNonNull(parameters, "parameters");
         this.roleClasses = Objects.requireNonNull(roleClasses, "roleClasses");
-        this.pausing = PlanWorkerEnding.ending(supervisor, ending, tasks);
+        this.tasks = Objects.requireNonNull(tasks, "tasks");
     }
 
     @Override
@@ -319,13 +320,25 @@ public final class SupervisorCalls implements WorkerCalls {
      * <p>
      * The workers are found as the end of a plan finds them ({@link PlanWorkerEnding}): by the plan of the worktree
      * and by the scope of the task each holds, so a worker in the project checkout ends too; a chat's generation is
-     * spared. The queue is read outside this instance's monitor, which every worker call takes.
+     * spared. The queue is read outside this instance's monitor, which every worker call takes; the end of each
+     * worker found is decided under it, on the generation as the registry holds it then. The supervision pass
+     * registers a generation as terminal and removes its end request under the same monitor, so a worker that ended
+     * while the queue was read gets no end request that nothing would remove.
      */
     @Override
     public void planPaused(String planId) {
         Objects.requireNonNull(planId, "planId");
-        pausing.end(new PlanWorkerEnding.EndedScope(WorkerEndPort.EndRequest.Scope.PLAN, planId),
-                EndCause.PAUSE_AT_ONCE);
+        endTheLiving(PlanWorkerEnding.serving(supervisor,
+                new PlanWorkerEnding.EndedScope(WorkerEndPort.EndRequest.Scope.PLAN, planId),
+                EndCause.PAUSE_AT_ONCE, tasks));
+    }
+
+    private synchronized void endTheLiving(List<WorkerGeneration> found) {
+        for (var generation : found) {
+            supervisor.generation(generation.generationId())
+                    .filter(current -> !current.terminal())
+                    .ifPresent(current -> ending.forceEnd(current, EndCause.PAUSE_AT_ONCE));
+        }
     }
 
     @Override

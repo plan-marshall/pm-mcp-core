@@ -50,7 +50,9 @@ injected port or a caller-held transaction.
   or Forgejo starts from its own issue, merge request or pull request by number and by URL, with the URL grammar and
   the credential of that forge; the answered reference is compared with the same forge, so an answer that names
   another repository is still refused. The provider is one of `github`, `gitlab` and `forgejo`, any other value is
-  refused, and it never overrides a host whose forge is fixed. A repository without a provider, and every other host,
+  refused, and it never overrides a host whose forge is fixed. A fixed host is told by its whole name, so a host that
+  is only called `gitlab` takes its provider; the own host is told by its name without the port, because a URL
+  resolution asks with the name alone, while the port stays part of the repository a grant covers. A repository without a provider, and every other host,
   is read from its host name as before (`github.com`, `gitlab.com`, `codeberg.org`; any other host is its own key with the path grammar).
   They ask `GrantCheckPort` for another repository (`grant_missing`), read through `ProviderReadPort`
   and store untrusted, unscreened sources whose texts passed the level-1 validator (`IngestionValidationPort`; its

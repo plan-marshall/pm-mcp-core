@@ -564,15 +564,38 @@ class EpicCancelTest {
         @Test
         @DisplayName("an integrity abort of an epic the operator cancelled is refused and ends nothing again")
         void anAbortOfACancelledEpicIsRefused() throws Exception {
-            // an ordinary cancel leaves the status of an integrity abort and the ledger in the archive
+            // an ordinary cancel leaves the status of an integrity abort and has moved the ledger into the archive
             writeStatus(status().toBuilder().phase("aborted").state("epic.aborted").terminalReason("cancelled")
                     .build());
-            Files.createDirectories(archived);
+            Files.createDirectories(archived.getParent());
+            Files.move(active, archived);
             replay(workers, reports);
 
             var result = cancel(idlePlanEnds(), null).integrityAbort("breach");
 
             assertEquals(new Refused(EpicCancel.ALREADY_ENDED), result, "a cancelled epic is not aborted again");
+            verify(workers, reports);
+        }
+
+        @Test
+        @DisplayName("an abort is repeated beside an archived header of another epic that cannot be read")
+        void aRepeatedAbortReadsNoArchive() {
+            // the status of an abort whose ledger still stands in its active place
+            writeStatus(status().toBuilder().phase("aborted").state("epic.aborted").terminalReason("cancelled")
+                    .build());
+            resolver = createMock(EpicLedgerResolverPort.class);
+            expect(resolver.ledgerDirectory(epicId)).andReturn(active).anyTimes();
+            expect(resolver.existingArchivedDirectory(epicId))
+                    .andThrow(new IllegalStateException("An archived ledger header is unreadable")).anyTimes();
+            replay(resolver);
+            expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at))).andReturn(new EndResult.Ended(0));
+            expect(reports.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null);
+            replay(workers, reports);
+
+            var result = cancel(idlePlanEnds(), null).integrityAbort("breach");
+
+            assertInstanceOf(EpicCancel.IntegrityEnded.class, result, "the abort is made good beside it");
             verify(workers, reports);
         }
 

@@ -78,6 +78,23 @@ public final class WaitSlices {
     public List<WaitRow> close(ScopeTransaction transaction, WaitReason reason, MetricsRow.Phase phase,
             Instant startedAt, Instant endedAt) {
         Objects.requireNonNull(transaction, TRANSACTION);
+        var rows = rows(reason, phase, startedAt, endedAt);
+        store.append(transaction, rows);
+        return rows;
+    }
+
+    /**
+     * The rows of one ended wait, sliced like those {@link #close} appends, and not appended: a caller that closes
+     * several waits in one transaction appends their rows together, since a transaction takes one replacement of the
+     * store.
+     *
+     * @param reason    the wait's reason
+     * @param phase     the phase of the creating state
+     * @param startedAt the instant the wait was entered
+     * @param endedAt   the instant the wait was left
+     * @return the rows, in time order; empty when the span is shorter than one millisecond
+     */
+    public List<WaitRow> rows(WaitReason reason, MetricsRow.Phase phase, Instant startedAt, Instant endedAt) {
         Objects.requireNonNull(reason, "reason");
         Objects.requireNonNull(phase, PHASE);
         Objects.requireNonNull(startedAt, "startedAt");
@@ -100,7 +117,6 @@ public final class WaitSlices {
                     .startedAt(slice.startedAt())
                     .build());
         }
-        store.append(transaction, rows);
         return List.copyOf(rows);
     }
 

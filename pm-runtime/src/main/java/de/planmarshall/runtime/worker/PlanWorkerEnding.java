@@ -103,15 +103,28 @@ public final class PlanWorkerEnding implements WorkerEndPort {
     static WorkerEnds ending(WorkerSupervisor supervisor, WorkerEnding ending, TaskRead tasks) {
         return (scope, cause) -> {
             var ended = 0;
-            for (var generation : supervisor.generations()) {
-                var spared = cause == EndCause.PAUSE_AT_ONCE && generation.chat() != null;
-                if (!generation.terminal() && !spared && serves(supervisor, generation, scope, tasks)
-                        && ending.forceEnd(generation, cause)) {
+            for (var generation : serving(supervisor, scope, cause, tasks)) {
+                if (ending.forceEnd(generation, cause)) {
                     ended++;
                 }
             }
             return ended;
         };
+    }
+
+    /**
+     * The generations an end of the scope for the cause ends, as the registry and the queue show them at this moment:
+     * every non-terminal one that serves the scope, without the chat a pause at once spares. The list is a snapshot;
+     * a caller that must not end a generation another thread has ended since reads each one again under its own
+     * monitor.
+     */
+    static List<WorkerGeneration> serving(WorkerSupervisor supervisor, EndedScope scope, EndCause cause,
+            TaskRead tasks) {
+        return supervisor.generations().stream()
+                .filter(generation -> !generation.terminal())
+                .filter(generation -> cause != EndCause.PAUSE_AT_ONCE || generation.chat() == null)
+                .filter(generation -> serves(supervisor, generation, scope, tasks))
+                .toList();
     }
 
     /**

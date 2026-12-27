@@ -260,19 +260,21 @@ public class StartSources {
          *         {@code codeberg.org}), which no provider overrides, else the derived provider, else the host name
          */
         public String forge() {
-            var byHost = forgeOf(host);
-            return provider != null && !FORGES.contains(byHost) ? provider : byHost;
+            return fixedForge(host).orElse(provider != null ? provider : hostName(host));
         }
 
         /**
          * The forge of a host as this project reads it: the project's own host is its derived provider's, every other
          * host is read from its name as before.
          *
+         * The hosts are compared by their names: a URL resolution asks with the name alone, so a port of the
+         * project's host does not make it another host here. The port stays part of the repository a grant covers.
+         *
          * @param otherHost a host, with or without a port
          * @return the forge key
          */
         String forgeOfHost(String otherHost) {
-            return normalizeHost(otherHost).equals(host) ? forge() : forgeOf(otherHost);
+            return hostName(otherHost).equals(hostName(host)) ? forge() : forgeOf(otherHost);
         }
     }
 
@@ -789,8 +791,7 @@ public class StartSources {
      */
     private static boolean names(String answered, ResolvedReference ref, SourceUrl.Kind kind) {
         return SourceUrl.resolve(answered,
-                host -> Optional.of(normalizeHost(host).equals(normalizeHost(ref.host())) ? ref.forge()
-                        : forgeOf(host)))
+                host -> Optional.of(hostName(host).equals(hostName(ref.host())) ? ref.forge() : forgeOf(host)))
                 .url()
                 .filter(url -> url.kind() == kind && url.number() == ref.number()
                         && url.target().equalsIgnoreCase(ref.target()))
@@ -1183,16 +1184,23 @@ public class StartSources {
     }
 
     private static String forgeOf(String host) {
+        return fixedForge(host).orElseGet(() -> hostName(host));
+    }
+
+    /** The name of a host in lower case, without its port. */
+    private static String hostName(String host) {
         var name = normalizeHost(host);
         var colon = name.lastIndexOf(':');
-        if (colon > 0 && name.indexOf(':') == colon) {
-            name = name.substring(0, colon);
-        }
-        return switch (name) {
-            case "github.com" -> GITHUB;
-            case "gitlab.com" -> GITLAB;
-            case "codeberg.org" -> FORGEJO;
-            default -> name;
+        return colon > 0 && name.indexOf(':') == colon ? name.substring(0, colon) : name;
+    }
+
+    /** The forge of a host whose forge is fixed by its name; empty for every other host, whatever it is called. */
+    private static Optional<String> fixedForge(String host) {
+        return switch (hostName(host)) {
+            case "github.com" -> Optional.of(GITHUB);
+            case "gitlab.com" -> Optional.of(GITLAB);
+            case "codeberg.org" -> Optional.of(FORGEJO);
+            default -> Optional.empty();
         };
     }
 

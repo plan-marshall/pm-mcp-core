@@ -24,9 +24,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 
 import org.jspecify.annotations.Nullable;
@@ -35,7 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.store.PlanHistoryLine;
@@ -115,9 +117,21 @@ class CatalogueWaitsTest {
         assertEquals(StateWait.forReason(reason), job(SOME_STATE, primitiveId), "the primitive's group is the reason");
     }
 
+    static Stream<String> buildStatesOfTheCatalogue() {
+        return CatalogueWaits.STATES.entrySet().stream().filter(state -> state.getValue() == WaitReason.BUILD)
+                .map(Map.Entry::getKey).sorted();
+    }
+
+    @Test
+    @DisplayName("the catalogue names the three composite build states; the ids are the contract")
+    void theCatalogueNamesItsBuildStates() {
+        assertEquals(List.of("execute.verify-sweep", "finalize.pre-push-quality-gate", "land.verify-sweep"),
+                buildStatesOfTheCatalogue().toList(), "the build states of the catalogue");
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"execute.verify-sweep", "land.verify-sweep", "finalize.pre-push-quality-gate"})
-    @DisplayName("a composite state of the catalogue that runs several builds says so; the ids are the contract")
+    @MethodSource("buildStatesOfTheCatalogue")
+    @DisplayName("a composite state of the catalogue that runs several builds says so")
     void theCompositeBuildStatesRunSeveralJobs(String stateId) {
         assertEquals(StateWait.ofSeveralJobs(WaitReason.BUILD), composite(stateId, AwaitedEvent.JOB_SETTLED),
                 "the state runs several builds and has no writer");

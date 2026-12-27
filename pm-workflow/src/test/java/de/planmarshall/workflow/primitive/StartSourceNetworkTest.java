@@ -591,6 +591,27 @@ class StartSourceNetworkTest {
     }
 
     @Test
+    @DisplayName("Should read the own forge of a host with a port and of a host named like a forge from the provider")
+    void readsTheOwnForgeBesideAPortAndAForgeName() {
+        // the hosts, the provider ids and the URL grammars of the forges are the contract
+        var namedLikeAForge = new Repository("gitlab", "team", "repo", "forgejo");
+        var withPort = new Repository("git.example.com:8443", "team", "repo", "gitlab");
+
+        var pull = StartSources.resolvePullRequestReference("7", namedLikeAForge);
+        var issueNumber = StartSources.resolveIssueReference("7", withPort);
+        var issueUrl = StartSources.resolveIssueReference("https://git.example.com:8443/team/repo/-/issues/7",
+                withPort);
+
+        assertAll("the own forge beside a port and a forge name",
+                () -> assertEquals(new Resolved(new ResolvedReference("https://gitlab/team/repo/pulls/7", "gitlab",
+                        "team", "repo", 7, false, "forgejo")), pull, "the provider names the forge of the host"),
+                () -> assertEquals(new Resolved(new ResolvedReference(
+                        "https://git.example.com:8443/team/repo/-/issues/7", "git.example.com:8443", "team", "repo",
+                        7, false, "gitlab")), issueNumber, "a number keeps the port of the host"),
+                () -> assertEquals(issueNumber, issueUrl, "the own URL with the port resolves the same"));
+    }
+
+    @Test
     @DisplayName("Should keep a URL of another unknown host as it is today, also for a self-hosted project (control)")
     void keepsAnotherUnknownHost() {
         // the hosts and the URL grammar are the contract

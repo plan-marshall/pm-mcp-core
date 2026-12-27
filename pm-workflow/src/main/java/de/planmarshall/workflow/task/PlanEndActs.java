@@ -16,6 +16,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -25,6 +26,7 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -51,12 +53,14 @@ import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.TransactionJournal;
 import de.planmarshall.core.store.WaitReason;
+import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.WaitSlices;
 import de.planmarshall.workflow.epic.PlanFollow;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
 
 /**
  * The operator's end of a plan and the end transaction behind it (PM-WF-23, PM-WF-25; State Catalogue § Plan Terminal
@@ -88,6 +92,8 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * @since 0.1
  */
 public final class PlanEndActs implements ScopeEnd {
+
+    private static final CuiLogger LOGGER = new CuiLogger(PlanEndActs.class);
 
     private final Path base;
     private final String projectId;
@@ -514,18 +520,29 @@ public final class PlanEndActs implements ScopeEnd {
      * hold, each from its own beginning to the end, in the transaction of the end. {@link #endedStatus} drops the pause
      * record and the condition, so without the rows the reading of the time has nothing left to tell the wait by, and
      * it would count as the runtime's or a build's. A phase the metrics do not know gets no row.
+     *
+     * <p>The rows of both waits are appended in one step: a plan can be paused and held at once, and a transaction
+     * takes one replacement of the store. Metrics that cannot be read do not stop the end, since they can be the very
+     * store the integrity hold is about: the file stays as it is, the rows are not written, and the loss is logged.
      */
     private void closeWaits(ScopeTransaction transaction, JournalScope scope, WorkflowStatus status, Instant at) {
         var phase = MetricsRow.Phase.fromWireName(status.phase()).orElse(null);
         if (phase == null) {
             return;
         }
-        var waits = new WaitSlices(new MetricsStore(scope), sleepSpans);
+        var metrics = new MetricsStore(scope);
+        var waits = new WaitSlices(metrics, sleepSpans);
+        var rows = new ArrayList<WaitRow>();
         status.pauseRecord().map(PlanPauseRecord::reachedAt)
-                .ifPresent(reached -> waits.close(transaction, WaitReason.PAUSED, phase, reached, at));
+                .ifPresent(reached -> rows.addAll(waits.rows(WaitReason.PAUSED, phase, reached, at)));
         status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()))
-                .ifPresent(condition -> waits.close(transaction, WaitReason.INTEGRITY_HOLD, phase,
-                        condition.raisedAt(), at));
+                .ifPresent(condition -> rows.addAll(waits.rows(WaitReason.INTEGRITY_HOLD, phase,
+                        condition.raisedAt(), at)));
+        try {
+            metrics.append(transaction, rows);
+        } catch (StoreRefusal e) {
+            LOGGER.warn(e, WorkflowLogMessages.WARN.END_WAITS_UNRECORDED, scope.scopeId(), e.getMessage());
+        }
     }
 
     /**

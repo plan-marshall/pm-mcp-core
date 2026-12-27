@@ -122,10 +122,16 @@ public final class EpicArchiveLedger {
     }
 
     /**
-     * @return whether the ledger of the epic stands in the archive: the move an archive ends with has been made
+     * Whether the move an archive ends with has been made. An epic whose active ledger stands has not been moved, and
+     * that is told without a look into the archive: the headers of the other archived epics are not read then, so a
+     * damaged one of them does not fail the answer.
+     *
+     * @return whether the ledger of the epic stands in the archive and no longer in its active place
+     * @throws IllegalStateException if the active ledger is gone and an archived header could not be read
      */
     public boolean isArchived() {
-        return resolver.existingArchivedDirectory(epicId).filter(Files::isDirectory).isPresent();
+        return !Files.isDirectory(resolver.ledgerDirectory(epicId))
+                && resolver.existingArchivedDirectory(epicId).filter(Files::isDirectory).isPresent();
     }
 
     /**

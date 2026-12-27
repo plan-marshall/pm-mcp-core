@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
@@ -52,6 +53,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.service.AuditEvent;
@@ -97,6 +101,7 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.EpicPlanFollow;
 import de.planmarshall.workflow.epic.PlanFollow;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.plan.PlanTime;
 import de.planmarshall.workflow.plan.StateWaits;
 import de.planmarshall.workflow.plan.TimeGroup;
@@ -117,6 +122,7 @@ import de.planmarshall.workflow.testing.ScopeQuestions;
  * The plan and project ids, the channel, the device id, the lesson id and the instants are the fixture's contract.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Plan end acts")
 class PlanEndActsTest {
 
@@ -272,12 +278,15 @@ class PlanEndActsTest {
     }
 
     /** The time of an ended plan as its archive tells it: the archived status and the wait rows, with no history. */
+    private static List<WaitRow> waitRows(Ended.Done ended) {
+        var metrics = ended.archiveDirectory().resolve(MetricsStore.FILE_NAME);
+        return Files.exists(metrics) ? MetricsCodec.read(metrics, readBytes(metrics)).waitRows() : List.of();
+    }
+
     private static PlanTime timeOf(Ended.Done ended) {
         var mcp = ended.archiveDirectory().resolve("mcp");
         var status = WorkflowStatusCodec.read(mcp.resolve("status.json"), readBytes(mcp.resolve("status.json")));
-        var metrics = ended.archiveDirectory().resolve(MetricsStore.FILE_NAME);
-        var rows = Files.exists(metrics) ? MetricsCodec.read(metrics, readBytes(metrics)).waitRows()
-                : List.<WaitRow>of();
+        var rows = waitRows(ended);
         return PlanTime.of(PlanTime.Inputs.builder().status(status).history(List.of()).waitRows(rows)
                 .queueTasks(List.of()).sleepSpans(List.of()).holds(List.of())
                 .stateWaits(_ -> StateWaits.StateWait.NONE).asOf(AT).build());
@@ -327,6 +336,44 @@ class PlanEndActsTest {
                         "the hold is the one recorded reason"),
                 () -> assertEquals(Duration.between(created, AT), sum(time.split()),
                         "the groups add up to the span"));
+    }
+
+    @Test
+    @DisplayName("a plan that is paused and held ends, and both waits are recorded")
+    void endClosesAPauseAndAHoldTogether() {
+        var paused = Duration.ofSeconds(Generators.integers(7200, 86_400).next());
+        var held = Duration.ofSeconds(Generators.integers(60, 3600).next());
+        var reached = AT.minus(paused);
+        writeStatus(status(RUNNING_PHASE, new PlanPauseRecord(PlanPauseRecord.AFTER_TASK, reached, reached,
+                PlanPauseRecord.CLI, null), integrityHold(AT.minus(held)), null).toBuilder().createdAt(reached)
+                .phaseEnteredAt(reached).build());
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var done = assertInstanceOf(Ended.Done.class, end(), "the paused and held plan ends");
+
+        assertEquals(Map.of(WaitReason.PAUSED, paused.toMillis(), WaitReason.INTEGRITY_HOLD, held.toMillis()),
+                waitRows(done).stream().collect(Collectors.toMap(WaitRow::waitReason, WaitRow::durationMs)),
+                "each wait has its row");
+    }
+
+    @Test
+    @DisplayName("a held plan whose metrics cannot be read ends, keeps the file and logs the lost rows")
+    void endBesideUnreadableMetrics() throws IOException {
+        var metrics = new MetricsStore(JournalScope.plan(base, PROJECT, PLAN)).store();
+        Files.createDirectories(metrics.getParent());
+        // malformed JSON is the damage the hold is about
+        Files.writeString(metrics, "{");
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(AT.minus(Duration.ofHours(1))), null));
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var done = assertInstanceOf(Ended.Done.class, end(), "the plan ends beside the damaged metrics");
+
+        assertEquals("{", Files.readString(done.archiveDirectory().resolve(MetricsStore.FILE_NAME)),
+                "the damaged file stays as it is");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.END_WAITS_UNRECORDED.resolveIdentifierString());
     }
 
     @Test

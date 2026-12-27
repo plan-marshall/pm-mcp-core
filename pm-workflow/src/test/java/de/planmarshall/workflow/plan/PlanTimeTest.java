@@ -829,6 +829,18 @@ class PlanTimeTest {
                     () -> assertEquals(seconds(100), sum(time.split()), "the groups add up to the span"));
         }
 
+        @Test
+        @DisplayName("a breach raised at the instant of the reading holds a running plan (control)")
+        void breachRaisedNowHoldsARunningPlan() {
+            var status = running(STEP).toBuilder().pendingCondition(condition("integrity_breach", 200)).build();
+
+            var now = PlanTime.nowOf(inputs(status, List.of(entered(1, EXECUTE, STEP, 0)), List.of(), 200))
+                    .orElseThrow();
+
+            assertEquals(List.of(WaitReason.INTEGRITY_HOLD.wireName()),
+                    now.waits().stream().map(OpenWait::reason).toList(), "the hold of this instant is an open wait");
+        }
+
         private WorkflowStatus.PendingCondition condition(String kind, long raised) {
             var integrities = "integrity_breach".equals(kind)
                     ? List.of(new WorkflowStatus.Integrity("store_tampered", "mcp/metrics.json", DIGEST, null))

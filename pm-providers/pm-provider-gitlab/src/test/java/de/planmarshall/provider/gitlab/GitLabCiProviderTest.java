@@ -1469,8 +1469,8 @@ class GitLabCiProviderTest {
     @DisplayName("prView never takes a list with a rename that names no old path for the whole one")
     void renameWithoutOldPath(MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
-        primeSameProject(fixture, DEVELOPER);
-        prime(DIFFS_PATH, json(200, List.of(Map.of("new_path", "docs/moved.txt", "renamed_file", true))));
+        // the count names the one entry, so only the missing old path keeps the list from being whole
+        primeSameProjectWithDiffs(fixture, List.of(Map.of("new_path", "docs/moved.txt", "renamed_file", true)));
 
         PullRequest read = provider(server).prView(MERGE_REQUEST).value();
 
