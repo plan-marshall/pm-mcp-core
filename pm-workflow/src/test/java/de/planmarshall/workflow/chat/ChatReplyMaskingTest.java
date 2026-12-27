@@ -18,7 +18,6 @@ import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -98,6 +97,8 @@ class ChatReplyMaskingTest {
             "Authorization: Bearer abcdefghijklmnop then more ",
             "Authorization: Basic abcdefghijklmnop then more ",
             "say bearer abcdefghijklmnop then more ",
+            "say Bearer \"abcdefghijklmnop\" then more ",
+            "Authorization: Bearer `abcdefghijklmnop` then more ",
             "password=\"one two\nthree\nfour\nfive\" then more ",
             "--password 'one\ntwo\nthree\nfour' then more ",
             "pass=\"abc\ntoken=\"s3cret value\" then more\nand more ",
@@ -121,7 +122,27 @@ class ChatReplyMaskingTest {
 
         assertAll("a reply written character by character",
                 () -> assertEquals(masked(text), streamed(), "the announced pieces join to the masked text"),
-                () -> assertEquals(masked(text), stored().text(), "the stored turn holds the masked text"));
+                () -> assertEquals(masked(text), stored().text(), "the stored turn holds the masked text"),
+                () -> assertEquals(lineEnds(BuildLogText.stripAnsi(text)), lineEnds(stored().text()),
+                        "the stored turn keeps every line end"));
+    }
+
+    /** The line ends of a text in their order, every other character left out. */
+    private static String lineEnds(String text) {
+        return text.replaceAll("[^\r\n]", "");
+    }
+
+    @Test
+    @DisplayName("a piece that holds a quoted credential is masked in the stored turn and the delta (label: contract)")
+    void aPieceWithAQuotedCredentialIsMasked() {
+        var secret = Generators.letterStrings(12, 20).next();
+
+        reply.text("use password=\"" + secret + " " + secret + "\" for it ");
+
+        assertAll("a reply piece that holds a quoted credential",
+                () -> assertEquals("use password=\"" + SecretRedactor.REDACTED + "\" for it ", streamed(),
+                        "the delta holds the masked piece"),
+                () -> assertEquals(streamed(), stored().text(), "the stored turn holds what was announced"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -138,17 +159,21 @@ class ChatReplyMaskingTest {
 
         assertAll("a quoted credential over three line ends",
                 () -> assertEquals("", whileOpen, "neither the label nor the value is announced"),
-                () -> assertEquals(label + "\"" + SecretRedactor.REDACTED + "\" done ", streamed(),
+                () -> assertEquals(label + "\"" + SecretRedactor.REDACTED + "\n\n\n\" done ", streamed(),
                         "every line of the value is masked"),
                 () -> assertEquals(streamed(), stored().text(), "the stored turn holds what was announced"));
     }
 
-    @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"Bearer abcdefg", "key password=abc", "token sk-", "ghp_abcde", "password=\"one\ntwo\nthr",
-            "https://deploy:hunt", "-----BEGIN RSA PRIVATE KEY-----\nabc\nde", "Authorization: Bearer abc"})
-    @DisplayName("a stop and a failure keep no prefix of a secret the reply was cut in (the specified shapes)")
-    void anEndInsideASecretKeepsNoPrefix(String cut) {
+    @ParameterizedTest(name = "{0} keeps <{1}>")
+    @CsvSource(delimiter = '|', ignoreLeadingAndTrailingWhitespace = false, value = {"Bearer abcdefg|Bearer ",
+            "key password=abc|key ", "token sk-|", "ghp_abcde|", "password=\"one~two~thr|", "https://deploy:hunt|",
+            "-----BEGIN RSA PRIVATE KEY-----~abc~de|", "Authorization: Bearer abc|Authorization: "})
+    @DisplayName("a stop and a failure keep no prefix of a secret the reply was cut in (specified shapes, ~ a line end)")
+    void anEndInsideASecretKeepsNoPrefix(String form, String kept) {
+        var cut = form.replace('~', '\n');
         var before = Generators.letterStrings(12, 20).next() + " ";
+        // the whole stored text is compared: a search for a part of the secret would also find it in the letters before
+        var expected = before + (kept == null ? "" : kept);
         reply.text(before + cut);
         reply.stop();
         var stopped = stored().text();
@@ -158,10 +183,8 @@ class ChatReplyMaskingTest {
         reply.failed("lost");
         var failed = store.turns(chat.chatId(), chat.subject(), chat.scope()).getLast().text();
 
-        var secret = cut.substring(cut.lastIndexOf(cut.contains("\n") ? '\n' : ' ') + 1);
         assertAll("the text of a reply that ended inside a secret",
-                () -> assertFalse(stopped.contains(secret), "the stopped turn keeps no part of the secret"),
-                () -> assertEquals(before, stopped.substring(0, before.length()), "the text before it is kept"),
+                () -> assertEquals(expected, stopped, "the stopped turn ends before the secret"),
                 () -> assertEquals(stopped, failed, "a failure keeps what a stop keeps"));
     }
 
@@ -192,7 +215,7 @@ class ChatReplyMaskingTest {
 
         assertAll("a stream with a long BEGIN line",
                 () -> assertEquals("said ", before, "the undecided line is held back"),
-                () -> assertEquals("said [redacted] the tail goes on ", streamed(), "the pieces join to the whole text"),
+                () -> assertEquals("said [redacted]\n\n the tail goes on ", streamed(), "the pieces join to the whole text"),
                 () -> assertEquals(stored().text(), streamed(), "the stream and the stored turn agree"));
     }
 

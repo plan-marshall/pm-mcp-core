@@ -79,7 +79,8 @@ class PhaseExitCompletenessTest {
     @MethodSource("recordsBeforeTheLanding")
     @DisplayName("a landing completes its step as done in one closed firing, whatever the record held before")
     void landedStep(String before, @Nullable StepRecord current, List<Firing.Cause> causes) {
-        var landed = PhaseExitCompleteness.landed(current, instant(), 1);
+        var wrote = Generators.booleans().next();
+        var landed = PhaseExitCompleteness.landed(current, instant(), 1, wrote);
 
         assertAll(
                 () -> assertEquals(StepRecord.Outcome.DONE, landed.outcome(), "the landing step is done"),
@@ -89,7 +90,9 @@ class PhaseExitCompletenessTest {
                         "one firing holds the landing"),
                 () -> assertEquals(done(current) ? 0 : 1, landed.currentFiring().orElseThrow().loopBackIteration(),
                         "the firing belongs to the round that landed"),
-                () -> assertEquals(landed, PhaseExitCompleteness.landed(landed, instant(), 2),
+                () -> assertEquals(done(current) ? current.workPerformed() : wrote, landed.workPerformed(),
+                        "the landing says whether it wrote"),
+                () -> assertEquals(landed, PhaseExitCompleteness.landed(landed, instant(), 2, !wrote),
                         "a repeated landing changes nothing"));
     }
 

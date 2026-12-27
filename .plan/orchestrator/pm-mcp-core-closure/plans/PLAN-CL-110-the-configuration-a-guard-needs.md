@@ -6,7 +6,7 @@ lane: runbook
 runner: land-spec
 package: none (leftovers; `phase-sub-workflows` was closed by #1267)
 
-> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. It is full (eight deliverables, R22 item 3); a later leftover goes to PLAN-CL-114 or PLAN-CL-115.
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. It is full (eight deliverables, R22 item 3); a later leftover goes to PLAN-CL-116.
 
 ## First Instruction: Read The Standing Rules
 
@@ -84,29 +84,29 @@ One pull request, one commit per deliverable. Each deliverable first re-reads it
 ## Claim Labels
 
 - OBSERVED: `GuardSpec` carries keys only, and `WorkflowParser` refuses anything behind a key (`402609c59`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: GuardSpec; WorkflowParser:657; WorkflowParserRefusalTest:605
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: GuardSpec; WorkflowParser:657; WorkflowParserRefusalTest:605; no cited line changed since eb6aad3ed
 - OBSERVED: ADR `workflow-verify/006` calls the check a seam that waits for issue #71, and `WorkflowValidatorTest` lists it as one (`402609c59`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ADR workflow-verify/006, Decision 1; WorkflowValidatorTest:337-340
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ADR workflow-verify/006, Decision 1; WorkflowValidatorTest:337-340; no cited line changed since eb6aad3ed
 - OBSERVED: the clause stands in two unit files, `session-unit.pmwf` and `every-construct.pmwf`, and in three test classes (`402609c59`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: session-unit.pmwf:27; every-construct.pmwf:53; git grep of the clause
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: session-unit.pmwf:27; every-construct.pmwf:53; git grep of the clause; no cited line changed since eb6aad3ed
 - HYPOTHESIS: the domain of every key that may be named (an enum or a boolean, `derived.` keys included) can be read by the verifier; confirm at the configuration's key vocabulary, and report the keys for which it cannot.
   - verdict: unverifiable | checked_at: 19bd9a945 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: for the plan: the key vocabulary of the configuration
 - OBSERVED: `SanityRun.GitInput` names no order of its commits, and `AddedLinesStep` gives the plain key to the first equal redacted line (`19bd9a945`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SanityRun:237-241; AddedLinesStep:206-241
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SanityRun:237-241; AddedLinesStep:206-241; no cited line changed since eb6aad3ed
 - OBSERVED: `RemediationCommit.call` answers an empty call for a tree of leftovers alone, and no text names the exit (`19bd9a945`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: RemediationCommit:146-153; workflow-execute.adoc:386-
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: RemediationCommit:146-153; workflow-execute.adoc:386-; no cited line changed since eb6aad3ed
 - OBSERVED: `EpicAdmission.admit` counts every running row toward the scope and orders the candidates by position; the default of `parallelization_scope` is 1 (`8fe36a314`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EpicAdmission:167-190; CompiledDefaults:77
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EpicAdmission:167-190; CompiledDefaults:77; no cited line changed since eb6aad3ed
 - OBSERVED: `MachineConfigurationCodec` copies `project_defaults` through unread, and `MachineQualification.settings` falls back to the compiled levels where the object has no `qualification` (`8fe36a314`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: MachineConfigurationCodec:123-126; MachineQualification:146-154
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: MachineConfigurationCodec:123-126; MachineQualification:146-154; no cited line changed since eb6aad3ed
 - OBSERVED: `ShortLandingGitPrimitive.discard` answers a held index lock before it looks at the lock of a person (`8fe36a314`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ShortLandingGitPrimitive:483, :830-831
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ShortLandingGitPrimitive:483, :830-831; no cited line changed since eb6aad3ed
 - OBSERVED: `GitWithheldFiles` asks for the worktrees of every nested repository that has linked ones, and git-core's `worktreeList` opens the main worktree, which a bare repository lacks (`d662d87ad`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: GitWithheldFiles:93-96, :141-152; git-core JGitWorktreeOperations:794-821
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: GitWithheldFiles:93-96, :141-152; git-core JGitWorktreeOperations:794-821; no cited line changed since eb6aad3ed
 - OBSERVED: `WorkerSupervisor.startFailed` reports a refused `zero_tool` start and calls no guard, and no text says who ends its task (`d662d87ad`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: WorkerSupervisor startFailed; Model Work 03:131; no row in owed-outside.adoc
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkerSupervisor startFailed; Model Work 03:131; no row in owed-outside.adoc; no cited line changed since eb6aad3ed
 - OBSERVED: `StartFailureGuard.closeHeld` closes whenever its mark stands, a probe under way included (`d662d87ad`).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: StartFailureGuard:284-298
+  - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: StartFailureGuard:284-298; no cited line changed since eb6aad3ed
 
 ## Expected Surface
 
@@ -191,7 +191,8 @@ One pull request, one commit per deliverable. Each deliverable first re-reads it
 
 - Depends on: PLAN-CL-80
 - Waits outside this epic: none.
-- Overlaps: the worker's guide with `PLAN-CL-114` and `PLAN-CL-115` (`PLAN-CL-80` landed on 2026-12-26 and changed neither `WorkerSupervisor` nor `StartFailureGuard`); State Catalogue 03 and the owed register with other plans; `EpicNextWorkTest`, Model Work 08, Store Schemas 04 and `workflow-epic.adoc` with `PLAN-CL-108`; `MachineConfigurationCodec` and `EffectiveConfigKeysSchemaParityTest` with later plans of `pm-mcp-core-kit` (`PLAN-KIT-10` and `-12` landed). The gate decides at emit; the later plan merges `main` first.
+- Order: deliverable 8 comes last. `PLAN-CL-114` changes `WorkerActivityPump` and `PLAN-CL-108` changes `WorkerSupervisor`; if one of them has not merged when deliverable 8 begins, the run looks at its pull request, and it merges `main` before it starts that deliverable.
+- Overlaps: the worker's guide, `WorkerActivityPump` and its test with `PLAN-CL-114`; `WorkerSupervisor`, Model Work 08, Store Schemas 04 and `workflow-epic.adoc` with `PLAN-CL-108`; `AddedLinesStepTest`, Model Work 08, Store Schemas 13 and `workflow-epic.adoc` with `PLAN-CL-113` (`PLAN-CL-115` landed on 2026-12-27; `PLAN-CL-80` landed on 2026-12-26 and changed neither `WorkerSupervisor` nor `StartFailureGuard`); State Catalogue 03 and the owed register with other plans; `EpicNextWorkTest`, Model Work 08, Store Schemas 04 and `workflow-epic.adoc` with `PLAN-CL-108`; `MachineConfigurationCodec` and `EffectiveConfigKeysSchemaParityTest` with later plans of `pm-mcp-core-kit` (`PLAN-KIT-10` and `-12` landed). The gate decides at emit; the later plan merges `main` first.
 
 ## Hand-Off Command
 

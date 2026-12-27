@@ -1,0 +1,50 @@
+= ADR 016: A Held Task Withdrawn by a Revision Falls Back with `plan_revised`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-27
+
+== Context
+
+A plan can wait on a decision whose asking task holds its envelope for the answer (`awaiting_answer`). A revision of the
+plan from a chat that is applied at that wait makes the envelope stale, whether it keeps the task or removes it, so the
+task is withdrawn: it closes `asked`, its question is kept, and its attempt is not counted. The closed list
+`fallback_reason` of the queue task record had no value for that end. The nearest ones say something else:
+`hold_expired` that the hold's limit passed, `not_allowed` that the role allows no form.
+
+== Decision
+
+`queue-task.schema.json` gains the value `plan_revised` in `continuation.fallback_reason`, in place, and
+`QueueTaskRecord.FallbackReason` the constant `PLAN_REVISED`.
+
+* The value is written by one act of the task protocol of `pm-workflow`, the withdrawal of a held task for an
+  applied revision (link:../../../../pm-workflow/doc/adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc[ADR workflow-chat/005]).
+* The record keeps its shape: `status: closed`, `outcome: asked`, `question_id` set, the lease released, the
+  attempt ended `closed`, which spends no re-offer.
+* The format version stays 1. The digest of the schema is
+  `38762b12fa7c6bde6d59937afd678ed764e56dcec1f2f6121119d8b532e7df18`, and its pin in `ConfigFileKindPinTest`
+  names this ADR, as an in-place change of a version 1 schema requires.
+
+== Alternatives Considered
+
+* *Reuse `hold_expired`.* Rejected: a reader of the record, and the metrics that count expired holds, would take a
+  revision for a limit that passed.
+* *No reason, the continuation left as it is.* Rejected: a closed `asked` task whose continuation names no reason
+  reads as one that never fell back, and the recovery could not tell that the withdrawal was made.
+* *A new outcome beside `asked`.* Rejected: the next task carries the answer exactly as after every other fallback.
+* *Format version 2.* Rejected: a record written so far stays valid, and the product is before its first release.
+
+== Consequences
+
+* A consumer that maps the closed list (a client's label, a metric) meets one more value.
+* `ReplanRecord.FallbackReason` of the status is another list, the reasons of a re-planning's server fallback, and
+  does not change.
+
+== Source
+
+Plan `PLAN-CL-114` deliverable 2; store-schemas/16-task-queue.adoc § Continuation.

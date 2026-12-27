@@ -47,9 +47,14 @@ import de.planmarshall.runtime.job.JobEvidence.LogState;
  * Every read-out passes the redactor: {@link #readLines(long)} redacts the lines it answers and {@link #readWhole(long)}
  * the reading it hands on — the job's output, the reason it carries no report and an {@link Unavailable} detail — the
  * whole read after its size cap and both before the text leaves this class, so a credential the job printed reaches
- * neither a parser nor a model (Job Runtime § Pipeline and Subprocesses, the redaction of every read-out). A key block a
- * window carries only in part is masked from the window's start through its {@code END} line when that {@code END} is in
- * the window; a window that lies entirely inside the body and carries no marker of its own is the named residue.
+ * neither a parser nor a model (Job Runtime § Pipeline and Subprocesses, the redaction of every read-out). The window
+ * of a read is redacted as one text, so a value over several lines is masked in each of them, and a masked value keeps
+ * its line ends: a read answers as many lines as the log holds there, each at its place. The one read that masks
+ * nothing is {@link #readRawLines(long, long)}, for the activity pump of a worker, which takes each line as one JSON
+ * document, keeps it to itself and masks every value it maps; nothing of a log leaves the runtime through it
+ * unmasked. A key block a window carries only in part is masked from the window's start through its {@code END} line
+ * when that {@code END} is in the window; a window that lies entirely inside the body and carries no marker of its own
+ * is the named residue.
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Process-Group Creation via
  * the {@code pm-exec} Launcher, launch report; Outcome Derivation, row 5).
@@ -198,6 +203,30 @@ public record JobLog(Path path) {
      * @throws IllegalArgumentException if the offset is negative
      */
     public Read readLines(long offset, long until) {
+        return readLines(offset, until, true);
+    }
+
+    /**
+     * Reads the complete lines written between two byte offsets as the job wrote them: no line is masked. The offsets,
+     * the launch report and the states of a log that cannot be read are those of {@link #readLines(long, long)}.
+     * <p>
+     * This read is for a reader that takes each line as one document of its own and masks every value it hands on: the
+     * activity pump of a worker ({@code runtime.worker}), whose stream is one JSON document per line. A mask laid over
+     * such a line can break its document, and a quote one line opens would hide the lines behind it. A line answered
+     * here never leaves that reader: {@code JobLogTest} holds that no other class calls this method.
+     *
+     * @param offset the byte offset to start at
+     * @param until  the byte offset to end at, a {@link #length()} read before, or {@link Long#MAX_VALUE} for the end of
+     *               the log; one below {@code offset} answers no line
+     * @return the complete lines between the offsets, unmasked, and the offset to continue from, or why the log cannot be
+     *         read
+     * @throws IllegalArgumentException if the offset is negative
+     */
+    public Read readRawLines(long offset, long until) {
+        return readLines(offset, until, false);
+    }
+
+    private Read readLines(long offset, long until, boolean masked) {
         if (offset < 0) {
             throw new IllegalArgumentException("offset must not be negative: " + offset);
         }
@@ -220,9 +249,14 @@ public record JobLog(Path path) {
         var text = new String(bytes, 0, end + 1, StandardCharsets.UTF_8);
         var nextOffset = offset + end + 1;
         if (offset == 0 && LaunchReport.read(text) instanceof LaunchReport.Reported(var report, var output)) {
-            return new Lines(redactedLines(output, offset > 0), nextOffset, report);
+            return new Lines(lines(output, false, masked), nextOffset, report);
         }
-        return new Lines(redactedLines(text, offset > 0), nextOffset, null);
+        return new Lines(lines(text, offset > 0, masked), nextOffset, null);
+    }
+
+    /** The complete lines of a read-out: redacted, or as the job wrote them for the reader that masks what it maps. */
+    private static List<String> lines(String text, boolean tailWindow, boolean masked) {
+        return masked ? redactedLines(text, tailWindow) : text.lines().toList();
     }
 
     /**
