@@ -1,0 +1,45 @@
+= ADR core-discovery/015: The Files Below a Test Root Are No Files of the Project
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26
+
+== Context
+
+The list of the project's files (ADR core-discovery/014) left out build output and fixture directories by name. The crawl
+for modules also leaves out what lies below a test source root, unless a reactor names it. So a `site.css` below
+`src/test/resources` gave a Java project the ecosystem `javascript`, the technology `css`, and with them items of its
+default whitelist.
+
+== Decision
+
+One rule, `reactorOnlyTree`, decides for modules and for files: a directory below a build output, a test root or a fixture
+directory holds no file of the project.
+
+The files of a module a reactor names below such a directory do not count either. They never did. The module's own record
+shows its ecosystem and technologies, and a stylesheet in it is still material of a test.
+
+The rule needs every descriptor, because a test root can be declared. `ProjectFiles` therefore keeps the files per
+directory during the walk, each directory within the bound of 256 per technology, and applies the rule and the bound to the
+whole after the descriptors are read.
+
+== Alternatives Considered
+
+* Matching the names `src/test` in the walk: a declared test root would be missed, and the two answers could differ again.
+* Counting the files of a module a reactor names there: a sample project below `src/test/resources` that a build runs would
+  bring its ecosystems to the whole project through its files.
+
+== Consequences
+
+* A file excluded by this rule takes no place in the bound of 256.
+* A technology that is used only in tests is shown by a dependency of the module, not by a file.
+
+== Source
+
+PLAN-KIT-12 deliverable 8; link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-ecosystems-first[Kits § Ecosystems First].

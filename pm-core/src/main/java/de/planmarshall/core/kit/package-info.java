@@ -10,7 +10,8 @@
 /**
  * The kit's selection engine as plain values: the closed label vocabulary, the task labels closure and match rule,
  * the layer order, the {@code provides} check over an enabled set, the technology detection with its evidence, the
- * file attribution, the detected kit facts of a project, the labels of a deliverable, and the kit of a task.
+ * file attribution, the detected kit facts of a project, its default whitelist, the levels of the kit with their
+ * operations, the labels of a deliverable, and the kit of a task.
  * <p>
  * The vocabulary ({@link de.planmarshall.core.kit.KitVocabulary}) is the compiled seed built from
  * {@link de.planmarshall.core.domain.KitDeclaration}s plus operator technologies and aliases; it refuses a label on two
@@ -34,6 +35,13 @@
  * kit facts of one module record and {@link de.planmarshall.core.kit.DetectedKit} their union for a project, with what
  * the project's files show, within the machine's ecosystems; a module of another ecosystem is named, except one of
  * {@code docs}.
+ * <p>
+ * {@link de.planmarshall.core.kit.DefaultWhitelist} answers the whitelist of a project as a
+ * {@link de.planmarshall.core.kit.ProjectWhitelist}, whose cases keep the operator's choice, also of nothing, apart from the
+ * default. {@link de.planmarshall.core.kit.KitLevel} is what a level has in effect, computed from its choice and the
+ * {@link de.planmarshall.core.kit.KitOffer} of the level above; {@link de.planmarshall.core.kit.KitLevelOperations}
+ * changes the choice or refuses, with {@link de.planmarshall.core.kit.RefinesCheck} for an item that refines one of no
+ * higher layer.
  * <p>
  * {@link de.planmarshall.core.kit.DeliverableLabeller} derives the labels of a deliverable, each with its source, from
  * its module's kit facts and the files it changes, and takes the additions of the role {@code outline}.

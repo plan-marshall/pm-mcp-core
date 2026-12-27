@@ -23,13 +23,16 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.store.AtomicStoreFile;
@@ -405,5 +408,114 @@ class MachineConfigurationStoreTest {
                 () -> assertEquals(LockKey.machineConfiguration(base).lockFile(),
                         MachineConfigurationStore.file(base).lockKey().lockFile(),
                         "the store file uses the configuration lock"));
+    }
+
+    @Nested
+    @DisplayName("The machine's ecosystems")
+    class Ecosystems {
+
+        // 'java', 'docs' and 'general' are names of the closed axis, and '"java"' as a string is the defect.
+        private static final String DEFECT = "\"ecosystems\":\"java\"";
+
+        /** @return a document of every kind of member in the store's own spelling, with the given ecosystems member */
+        private String full(String member, long atRevision) {
+            return ("{\"format_version\":1,\"revision\":%d,\"max_build_slots\":%d,\"lsp_idle_timeout_seconds\":%d,"
+                    + "\"credentials\":{\"store\":\"os\"},%s,\"harnesses\":{\"default\":\"%s\"},"
+                    + "\"plan_defaults\":{\"landing\":\"%s\"}}").formatted(atRevision, maxBuildSlots, lspIdleTimeout,
+                    member, harness, landing);
+        }
+
+        @Test
+        @DisplayName("a write repairs a document whose ecosystems is a string and keeps every other member")
+        void repairs() throws Exception {
+            Files.writeString(file, full(DEFECT, revision), UTF_8);
+            var before = store.readEcosystems();
+
+            store.writeEcosystems(Set.of("docs"), before.revision());
+
+            var after = store.readEcosystems();
+            assertAll("the repaired document",
+                    () -> assertTrue(before.defectValue().orElse("").contains("ecosystems"),
+                            "the read names the defect of the member"),
+                    () -> assertEquals(Set.of("general"), before.ecosystems(),
+                            "an unreadable member offers general alone"),
+                    () -> assertEquals(new MachineEcosystems(Set.of("general", "docs"), null, revision + 1), after,
+                            "the written set reads back without a defect"),
+                    () -> assertEquals(full("\"ecosystems\":[\"general\",\"docs\"]", revision + 1),
+                            Files.readString(file, UTF_8), "every other member is unchanged"));
+        }
+
+        @Test
+        @DisplayName("an outdated revision is refused with the current reading, also over an invalid member")
+        void outdatedRevision() throws Exception {
+            var document = full(DEFECT, revision);
+            Files.writeString(file, document, UTF_8);
+            var ecosystems = Set.of("docs");
+            long stale = revision - 1;
+
+            var conflict = assertThrows(SettingsConflict.class, () -> store.writeEcosystems(ecosystems, stale),
+                    "a write against an older revision is refused");
+
+            assertAll("the refused write",
+                    () -> assertEquals(revision, conflict.currentRevision(), "the conflict names the current revision"),
+                    () -> assertEquals(store.readEcosystems(), conflict.currentValue(),
+                            "the conflict carries the current reading"),
+                    () -> assertEquals(document, Files.readString(file, UTF_8), "the document is left as it was"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"\"ecosystems\":[\"java\"]", DEFECT})
+        @DisplayName("another invalid member refuses the read and the write, beside a valid and an invalid set")
+        void otherInvalidMember(String member) throws Exception {
+            var document = full(member, revision).replace("\"max_build_slots\":" + maxBuildSlots,
+                    "\"max_build_slots\":\"many\"");
+            Files.writeString(file, document, UTF_8);
+            var ecosystems = Set.of("docs");
+
+            var read = assertThrows(StoreRefusal.class, store::readEcosystems, "the read refuses the document");
+            var write = assertThrows(StoreRefusal.class, () -> store.writeEcosystems(ecosystems, revision),
+                    "the write refuses the document");
+
+            assertAll("the refusals",
+                    () -> assertTrue(read.getMessage().contains("max_build_slots"), "the read names the member"),
+                    () -> assertTrue(write.getMessage().contains("max_build_slots"), "the write names the member"),
+                    () -> assertEquals(document, Files.readString(file, UTF_8), "the document is left as it was"));
+        }
+
+        @Test
+        @DisplayName("an invalid member still refuses the write of another setting")
+        void otherWriteStaysRefused() throws Exception {
+            var document = full(DEFECT, revision);
+            Files.writeString(file, document, UTF_8);
+            var providers = defaults();
+
+            assertThrows(StoreRefusal.class, () -> store.writeProviders(providers, revision),
+                    "only the member's own write repairs it");
+            assertEquals(document, Files.readString(file, UTF_8), "the document is left as it was");
+        }
+
+        @Test
+        @DisplayName("an absent document reads general alone and is created with the written set")
+        void absentDocument() {
+            var before = store.readEcosystems();
+
+            store.writeEcosystems(Set.of("java"), before.revision());
+
+            assertAll("a document that did not exist",
+                    () -> assertEquals(new MachineEcosystems(Set.of("general"), null, 0L), before,
+                            "an absent document is at revision 0"),
+                    () -> assertEquals(new MachineEcosystems(Set.of("general", "java"), null, 1L),
+                            store.readEcosystems(), "the created document holds the set"));
+        }
+
+        @Test
+        @DisplayName("a set with a value that is no ecosystem id is the caller's error, before the revision is read")
+        void invalidSet() {
+            var invalid = Set.of("Not An Id");
+
+            assertThrows(IllegalArgumentException.class, () -> store.writeEcosystems(invalid, revision),
+                    "an invalid set is refused as an argument");
+            assertFalse(Files.exists(file), "no document is created for it");
+        }
     }
 }

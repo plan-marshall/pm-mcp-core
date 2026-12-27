@@ -227,6 +227,17 @@ class EpicSettingsStoreTest {
     }
 
     @Test
+    @DisplayName("Should refuse a write that makes the document larger than the configuration reader takes")
+    void refusesTooLargeDocument() throws Exception {
+        var full = "{\"format_version\":1,\"revision\":1" + " ".repeat(64 * 1024 - 36) + "}";
+        Files.writeString(file, full, UTF_8);
+        var settings = new Settings(1, true, 0);
+
+        assertThrows(StoreRefusal.class, () -> store.write(settings, 1), "The write should be refused");
+        assertEquals(full, Files.readString(file, UTF_8), "A refused write should leave the document unchanged");
+    }
+
+    @Test
     @DisplayName("Should refuse to increment an exhausted revision")
     void refusesExhaustedRevision() throws Exception {
         Files.writeString(file, "{\"format_version\":1,\"revision\":" + Long.MAX_VALUE + "}", UTF_8);

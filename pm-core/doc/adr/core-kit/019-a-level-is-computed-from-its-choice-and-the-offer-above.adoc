@@ -1,0 +1,79 @@
+= ADR core-kit/019: A Level Is Computed From Its Choice and the Offer Above
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26
+
+== Context
+
+Each level of the kit picks from the level above and never adds to it. The choices are stored apart: the machine's
+registry, `kit` of the project, `kit.json` of the epic. A choice made yesterday can name what the level above no longer
+offers today. The operator's `allow` and `deny` need refusals, and must not build a `kit` that `ProjectKit.from` refuses
+(ADR core-config/017).
+
+Nothing checked that a `refines` names an item of a layer above. `KitOrder.order` throws for such a pair, first at a task.
+
+== Decision
+
+* `KitOffer` is what the level above offers: the items, per server its tools, which ids are shipped, which skills are the
+  project's own, and the machine's ecosystems. `KitLevel.of(kit, offer)` is what is in effect: the chosen items that are
+  offered and whose ecosystem the machine has, without those a replacement takes the place of, and the chosen tools that
+  are offered. It is computed on every read, so a narrower level above takes effect below without a write.
+* `KitOffer.forEpic(project)` offers an epic the items in effect in its project, with the tools the project allows, and the
+  project's own skills. A server the project brought is offered only while the project has it in effect. An epic without a selection has its project's level.
+* `KitLevelOperations.allow` and `deny` answer `KitChange.Changed` with the new value or `Refused` with a closed reason and
+  change nothing themselves. `allow` refuses `item_not_registered`, `ecosystem_not_on_machine`, `tool_not_offered`,
+  `replacement_invalid`, `provides_conflict` and `refines_invalid`, in this order. `check` holds a whole choice against the
+  same rules, or against a recorded one only what it adds: an item the level above took back stays recorded and stops no
+  other change.
+* The two last rules are asked of what is in effect now and of what is in effect once the machine has every ecosystem. An
+  item that waits for its ecosystem is switched on and comes back without another operation, and the refusal says that it
+  waits. A machine with some of the missing ecosystems is left to `check` after the change.
+* Tools are a choice of their own: a server switched on without tools has none, stated tools take the place of the recorded
+  ones, and an `allow` without tools keeps them.
+* A replaced item stays in `items`. It is out of effect while its replacement is in effect, and returns when the
+  replacement is denied. An item that takes its place back from the one in effect, or is denied, is taken out of its chain of replacements:
+  what it replaced is replaced by its successor. An item that newly replaces another one stands behind it in the chain, and
+  what it replaced before stands before both. So no circle can arise, and a removal brings back one of the chosen items.
+* A removal is refused only where it brings back an item that breaks a rule: with `provides_conflict` two items of one job,
+  with `refines_invalid` one that another item in effect may not refine. The operator denies the one or the other first.
+* Denying a shipped item records it in `switched_off`, or keeps its replacement where it has one, because the two exclude
+  each other. When that replacement goes, a shipped item that is not chosen is recorded in `switched_off`. Denying another
+  item leaves no trace.
+* A replacement counts only between two items of one job; two items without a job have none in common.
+* *Where a wrong `refines` is refused*: at the level operation, for the item that is switched on and for one that would be
+  refined by an item already there (`RefinesCheck`, reason `refines_invalid`). A `refines` nobody in the level holds is
+  valid. A pair that was there before does not refuse the change of another item; `check` reports it.
+
+== Alternatives Considered
+
+* Refusing a stored choice that exceeds the level above: a tool the server drops would make the project's configuration
+  unreadable until the operator edits it.
+* Removing the replaced item: the operator's choice of it would be lost with the replacement.
+* Refusing a wrong `refines` in the intake: the refined item can be in one project and not in another, and it can change
+  after the intake.
+* Reporting it as a finding of the task: every plan would meet it, far from the act that caused it.
+* `provides_conflict` for the wrong `refines` and for an invalid replacement: the two items have different jobs, and the
+  operator would look for a rival that does not exist.
+
+== Consequences
+
+* The operator channel lists four refusals of `kit allow`. `replacement_invalid` and `refines_invalid` are new there and
+  owed to `pm-mcp-clients` (`doc/plans/owed-outside.adoc`).
+* A caller reads what a level delivers from `KitLevel`, never from the stored `kit`.
+* A stored choice can come to hold two items of one job without an operation on it: the machine switches a shipped item off,
+  the project switches on another one of its job, and the machine switches the first on again. The offer does not say what
+  an item it lacks provides, so `allow` cannot see it. The same happens to an epic: its project denies an item, the epic
+  adopts one of its job, and the project allows the first again. `KitLevel` does not repair it. The act that changes the
+  machine asks `check` for every project and epic, and an act on a project for its epics (`doc/plans/owed-outside.adoc`); the `BoundSet` of a plan refuses what is left.
+
+== Source
+
+PLAN-KIT-12 deliverable 2; link:../../../../doc/specification/kits/04-levels-and-selection.adoc#kit-levels[Kits § The Levels],
+link:../../../../doc/specification/kits/03-labels-and-match.adoc#kit-provides[§ `provides`: One Job, One Item].
