@@ -28,6 +28,11 @@ import de.planmarshall.core.store.NarrativeLine;
  * The narrative of a plan, an epic or an entry (State Catalogue § The Subject's Narrative): every line derived from its
  * events, oldest first. The history resources read it from a point on, and the notices of the subject's chats are
  * written from it, so both tell the same lines.
+ * <p>
+ * It is complete only with the lines its caller keeps: those of a change no lasting record dates, the pause of a plan
+ * and its re-planning triggers among them ({@link NarrativeLines}). The status of a plan holds a pause and a pending
+ * trigger only until they are cleared, so a history composed from the status alone loses them, and a pause and a start
+ * within one reply would never be told.
  *
  * @param lines the lines, in the order of their instants; lines of one instant keep the order they were given in
  * @since 0.1
@@ -49,7 +54,9 @@ public record SubjectHistory(List<NarrativeLine> lines) {
     }
 
     /**
-     * Reads the narrative from a point on.
+     * Reads the narrative from a point on. The point is an instant and no line: every line of that instant is left
+     * out, so a reader passes on the instant of the last line of a read it took whole. Lines of one instant are told
+     * together and are told apart by key and arguments.
      *
      * @param since the point; {@code null} for the whole narrative
      * @return the lines after that instant, oldest first

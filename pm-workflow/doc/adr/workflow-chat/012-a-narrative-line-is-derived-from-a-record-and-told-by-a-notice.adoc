@@ -19,7 +19,7 @@ transcript, the fact `since_last_turn` of a turn's offer, and the history of a p
 
 `NarrativeLines` holds one pure function per event. Its input is a record of a store, never an announcement on the bus.
 
-* *Events with an instant of their own* give the same lines whenever they are read:
+* *Events with an instant of their own in a record that lasts* give the same lines whenever they are read:
 +
 [cols="2,3"]
 |===
@@ -32,19 +32,33 @@ the re-planning record of that version
 once, by its first question
 |`hold_opened`, `hold_cleared` |the intervals of the subject's holds
 |`waiver_granted`, `waiver_revoked` |the plan's waiver log
-|`plan_pausing`, `plan_paused` |the pause in the plan's status
-|`replan_triggered` |the pending trigger of the status and the triggers of the re-planning records
-|`row_staged`, `row_started`, `row_landed`, `row_failed`, `row_cancelled` |the epic's queue rows
+|`row_staged`, `row_started`, `row_landed`, `row_failed`, `row_cancelled` |the epic's queue rows; `row_failed` also
+from the end of the row's plan, its outcome and the instant that outcome was recorded
 |`register_added` |the epic's register, an item's opening
 |===
-* *Changes no record dates* are given as the state before and after with their instant: `task_ended`, `plan_started`,
-  `pr_opened`, `pr_merged`, `pr_closed`, `auto_changed`, `item_disposed`, `source_added`, `source_removed` and
-  `source_flagged`. The caller that makes the change keeps the line.
+* *Changes no lasting record dates* are given as the state before and after: `task_ended`, `plan_pausing`,
+  `plan_paused`, `plan_started`, `replan_triggered`, `pr_opened`, `pr_merged`, `pr_closed`, `auto_changed`,
+  `item_disposed`, `source_added`, `source_removed` and `source_flagged`. The caller derives the line where the change
+  is made and keeps it.
+* *The pause and the trigger are of that second kind* (amended 2026-12-27, `PLAN-CL-114`). The plan's status holds the
+  pause and the pending trigger with their instants, but the start clears the pause, and the end of the re-planning
+  unit clears the trigger; a task that steps out before a decision leaves no re-planning record of it. Read from the
+  status, the lines were lost with the start, and a pause and a start within one reply were never told. So
+  `paused(planId, before, after)` and `triggered(before, after)` take the pause and the pending trigger of the status
+  before and after a write of it and give the lines of what that write reached: `plan_pausing` for a new request,
+  `plan_paused` when its point is reached, `replan_triggered` for a trigger that was not pending before. No lasting
+  record of a pause is added for the narrative.
+* *`row_failed` carries the later of two instants*: the end of the row and the recording of its plan's outcome. The
+  line arises only when both are known; dated at the row's end alone it would lie before the point of a reader that
+  read between the two.
 * `SubjectHistory` orders the lines of all parts by their instants and reads them from a point on. `tell` writes those
   that arose since the chat opened as one notice; the store leaves out what the transcript tells already (ADR
   core-store/172).
 * `SinceLastTurn.after` reads the notices of the transcript after the turn the generation served last, which the caller
-  passes in. It is empty on a generation's first turn and holds empty lists where nothing happened.
+  passes in. It is empty on a generation's first turn and holds empty lists where nothing happened. The caller starts
+  the reply turn before it composes the fact: no notice is written while a reply is written, so a notice stands either
+  before that reply turn, in this fact, or behind it, in the next. Composed before the reply's start, the fact would
+  miss a notice written between the two, and so would the next one.
 * An event without a line is no input of any function: a task that starts, steps, checks, the footprint, tokens and
   progress are context only, and the workers' activity, metrics, runtime and device events, other subjects, reports and
   the chat's own events are left out.
@@ -60,7 +74,10 @@ once, by its first question
 == Consequences
 
 * The history of a plan or an epic is complete only with the lines of undated changes the assembly keeps; the row in
-  `owed-outside.adoc` names them.
+  `owed-outside.adoc` names them. A pause, its reaching and a trigger are among them, so the assembly derives them at
+  every write of a plan's status, also at those of the engine, which stamps the instant a pause is reached.
+* A reader's point is an instant. `since` leaves out every line of that instant, so lines of one instant are only told
+  together, and a client tells them apart by key and arguments.
 * `task_ended` is never told with the outcome `failed`, because a plan task has no such status; the catalogue keeps the
   value.
 * `decision_opened` names in `blocks` what the record of the question tells: the asking task, or the subject for a
@@ -74,5 +91,6 @@ once, by its first question
 
 == Source
 
-Plan `PLAN-CL-80-chat-narrative` deliverables 1 and 2; state-catalogue.adoc § The Subject's Narrative;
+Plan `PLAN-CL-80-chat-narrative` deliverables 1 and 2; plan `PLAN-CL-114` deliverable 3 (the pause, the trigger, the
+instant of `row_failed`, the order of the reply's start and the fact); state-catalogue.adoc § The Subject's Narrative;
 model-work/02-task-protocol.adoc § Since the Last Turn.

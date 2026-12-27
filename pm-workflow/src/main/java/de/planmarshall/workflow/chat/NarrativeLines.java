@@ -12,7 +12,6 @@ package de.planmarshall.workflow.chat;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -53,11 +52,15 @@ import de.planmarshall.workflow.plan.CompositionRecord;
  * Derives the lines of a subject's narrative from its events (State Catalogue § The Subject's Narrative): every key of
  * the closed catalogue has exactly one function here, and an event that is not in the catalogue yields no line.
  * <p>
- * The functions are pure, and read two kinds of events. A record that carries the instant of its event (a plan's
- * history, its compositions, questions, waivers and triggers, a hold's interval, an epic's rows and register) gives the
- * same lines whenever it is read. A change no record dates (a task's end, a pull request's state, the start of a paused
- * plan, the automatic mode, a review's disposition, an entry's sources) is given as the state before and after it with
- * its instant, and its caller keeps the line.
+ * The functions are pure, and read two kinds of events. A record that carries the instant of its event and lasts (a
+ * plan's history, its compositions, questions and waivers, a hold's interval, an epic's rows and register) gives the
+ * same lines whenever it is read. A change no lasting record dates (a task's end, a pull request's state, the pause of
+ * a plan and its start, a re-planning trigger, the automatic mode, a review's disposition, an entry's sources) is given
+ * as the state before and after it, and its caller derives the line where the change is made and keeps it.
+ * <p>
+ * The pause and the pending trigger stand in the plan's status with their instants, but only until the start and the
+ * end of the re-planning unit clear them: read from the status later, their lines would be gone, so they are of the
+ * second kind.
  * <p>
  * An argument is always an id, a number or a closed value. Where a record holds a text at that place (the reason of a
  * waiver, the verdict on a source, the statement of a finding), the line names the id or the kind instead.
@@ -252,23 +255,34 @@ public class NarrativeLines {
     }
 
     /**
-     * {@code plan_pausing}, {@code plan_paused}: the operator's pause of the plan. A pause that holds in the moment it
-     * was asked for is told as paused alone.
+     * {@code plan_pausing}, {@code plan_paused}: what a change of the plan's status did to the operator's pause. A
+     * pause that holds in the moment it was asked for is told as paused alone, and one that was asked for earlier is
+     * told as paused when the plan reaches its point.
+     * <p>
+     * The start clears the pause of the status, so the caller derives these lines with every write of the status and
+     * keeps them, as it keeps {@link #started(String, String, String, Instant)}; a pause read from the status later is
+     * lost with the start.
      *
      * @param planId the plan
-     * @param pause  the pause of its status
-     * @return the lines of what the pause has reached
+     * @param before the pause of its status before the change; {@code null} where the plan ran
+     * @param after  the pause of its status after it; {@code null} where the plan runs
+     * @return the lines of what the pause reached with this change; none where it reached nothing new
      */
-    public static List<NarrativeLine> paused(String planId, PlanPauseRecord pause) {
+    public static List<NarrativeLine> paused(String planId, @Nullable PlanPauseRecord before,
+            @Nullable PlanPauseRecord after) {
+        if (after == null) {
+            return List.of();
+        }
+        var told = before != null && before.requestedAt().equals(after.requestedAt()) ? before : null;
         var plan = new Ref(Ref.Kind.PLAN, planId);
         var lines = new ArrayList<NarrativeLine>();
-        var reached = pause.reachedAt();
-        if (!pause.requestedAt().equals(reached)) {
-            lines.add(NarrativeLine.of(Key.PLAN_PAUSING, pause.requestedAt(),
-                    Map.of(PLAN, planId, "point", pause.point()), plan));
+        var reached = after.reachedAt();
+        if (told == null && !after.requestedAt().equals(reached)) {
+            lines.add(NarrativeLine.of(Key.PLAN_PAUSING, after.requestedAt(),
+                    Map.of(PLAN, planId, "point", after.point()), plan));
         }
-        if (reached != null) {
-            lines.add(NarrativeLine.of(Key.PLAN_PAUSED, reached, act(planId, pause.channel(), pause.deviceId()),
+        if (reached != null && (told == null || told.reachedAt() == null)) {
+            lines.add(NarrativeLine.of(Key.PLAN_PAUSED, reached, act(planId, after.channel(), after.deviceId()),
                     plan));
         }
         return List.copyOf(lines);
@@ -295,15 +309,21 @@ public class NarrativeLines {
     }
 
     /**
-     * {@code replan_triggered}: a re-planning trigger was raised for the plan.
+     * {@code replan_triggered}: a change of the plan's status raised a re-planning trigger.
+     * <p>
+     * The end of the re-planning unit clears the pending trigger of the status, and a task that steps out before a
+     * decision leaves no record of it, so the caller derives this line with every write of the status and keeps it.
      *
-     * @param triggers the pending trigger of the plan's status and those of its re-planning records; a trigger given
-     *                 twice is one event
-     * @return a line per trigger, in the order given
+     * @param before the pending trigger of the status before the change; {@code null} where none was pending
+     * @param after  the pending trigger of the status after it; {@code null} where none is pending
+     * @return the line; empty where the change raised no trigger
      */
-    public static List<NarrativeLine> triggers(Collection<ReplanTrigger> triggers) {
-        return new LinkedHashSet<>(triggers).stream().map(trigger -> NarrativeLine.of(Key.REPLAN_TRIGGERED,
-                trigger.raisedAt(), Map.of("trigger", trigger.kind().wireName()))).toList();
+    public static Optional<NarrativeLine> triggered(@Nullable ReplanTrigger before, @Nullable ReplanTrigger after) {
+        if (after == null || after.equals(before)) {
+            return Optional.empty();
+        }
+        return Optional.of(NarrativeLine.of(Key.REPLAN_TRIGGERED, after.raisedAt(),
+                Map.of("trigger", after.kind().wireName())));
     }
 
     /**
@@ -336,12 +356,16 @@ public class NarrativeLines {
      * of the epic. A row that ends after its start landed or failed, and a failed one names the outcome of its plan,
      * never its own status; a row that ends before its start was cancelled. A row that pauses, is parked, superseded,
      * split, retired, transferred or resolved tells nothing more.
+     * <p>
+     * A failed row waits for the outcome of its plan, so its line arises only when the row has ended and the outcome
+     * is known. It carries the later of the two instants: dated at the row's end alone, it would lie before the point
+     * of a reader that read the history between the two, and that reader would never get it.
      *
-     * @param rows     the rows of the epic's queue
-     * @param outcomes the outcomes of the ended plans by their ids; a failed row without one is not told yet
+     * @param rows the rows of the epic's queue
+     * @param ends the ends of the ended plans by their ids; a failed row without one is not told yet
      * @return the lines, row by row
      */
-    public static List<NarrativeLine> rows(List<EpicQueueRow> rows, Map<String, PlanOutcome> outcomes) {
+    public static List<NarrativeLine> rows(List<EpicQueueRow> rows, Map<String, PlanEnd> ends) {
         var lines = new ArrayList<NarrativeLine>();
         for (var row : rows) {
             lines.add(row(Key.ROW_STAGED, row, row.stagedAt()));
@@ -353,7 +377,7 @@ public class NarrativeLines {
                 case MERGED, COMPLETED -> lines.add(row(Key.ROW_LANDED, row, row.updatedAt()));
                 case CANCELLED, ABANDONED, RETURNED -> {
                     if (startedAt != null) {
-                        failed(row, outcomes.get(row.planId())).ifPresent(lines::add);
+                        failed(row, ends.get(row.planId())).ifPresent(lines::add);
                     } else if (row.status() == EpicQueueRow.Status.CANCELLED) {
                         lines.add(row(Key.ROW_CANCELLED, row, row.updatedAt()));
                     }
@@ -371,16 +395,34 @@ public class NarrativeLines {
         return NarrativeLine.of(key, at, Map.of(PLAN, row.planId()), new Ref(Ref.Kind.PLAN, row.planId()));
     }
 
-    private static Optional<NarrativeLine> failed(EpicQueueRow row, @Nullable PlanOutcome outcome) {
-        if (outcome == null) {
+    private static Optional<NarrativeLine> failed(EpicQueueRow row, @Nullable PlanEnd end) {
+        if (end == null) {
             return Optional.empty();
         }
-        return switch (outcome) {
+        var at = end.at().isAfter(row.updatedAt()) ? end.at() : row.updatedAt();
+        return switch (end.outcome()) {
             case CANCELLED, ABANDONED, ABORTED, RETURNED, HANDED_BACK -> Optional.of(NarrativeLine.of(Key.ROW_FAILED,
-                    row.updatedAt(), Map.of(PLAN, row.planId(), OUTCOME, outcome.wireName()),
+                    at, Map.of(PLAN, row.planId(), OUTCOME, end.outcome().wireName()),
                     new Ref(Ref.Kind.PLAN, row.planId())));
             case MERGED, NO_CHANGE, RELEASED -> Optional.empty();
         };
+    }
+
+    /**
+     * The end of a plan as {@link #rows(List, Map)} reads it: the outcome a failed row names, and the instant from
+     * which that outcome is known.
+     *
+     * @param outcome the outcome of the plan
+     * @param at      the instant the outcome was recorded
+     * @since 0.1
+     */
+    public record PlanEnd(PlanOutcome outcome, Instant at) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public PlanEnd {
+            Objects.requireNonNull(outcome, OUTCOME);
+            Objects.requireNonNull(at, AT);
+        }
     }
 
     /**
