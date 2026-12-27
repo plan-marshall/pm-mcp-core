@@ -15,9 +15,11 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 
 import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.NeedsOperator;
 import de.planmarshall.core.spi.InFlightLandingStatePort;
@@ -53,12 +55,13 @@ public final class RunningWork {
      * @param tokens         the plan's tokens so far
      * @param createdAt      when the plan was created
      * @param phaseEnteredAt when the plan entered its current phase
+     * @param now            where the plan stands, from {@link PlanTime#nowOf}; {@code null} for a plan that ended
      * @since 0.1
      */
     @Builder
     public record PlanFacts(String planId, String title, String phase, String state,
     WorkflowStatus.Activity activity, NeedsOperator.Summary needsOperator, PlanTokens tokens,
-    Instant createdAt, Instant phaseEnteredAt) {
+    Instant createdAt, Instant phaseEnteredAt, PlanTime.@Nullable Now now) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public PlanFacts {
@@ -139,12 +142,15 @@ public final class RunningWork {
      * @param tokens         the plan's tokens so far
      * @param createdAt      when the plan was created
      * @param phaseEnteredAt when the plan entered its current phase
+     * @param stateEnteredAt when the plan entered its current state; {@code null} when its history does not name it
+     * @param firstWait      the plan's first open wait; {@code null} while nothing waits, and while the plan
+     *                       waits for something its state does not tell
      * @since 0.1
      */
     @Builder
     public record PlanEntry(String planId, String title, String phase, String state,
     WorkflowStatus.Activity activity, NeedsOperator.Summary needsOperator, PlanTokens tokens, Instant createdAt,
-    Instant phaseEnteredAt) {
+    Instant phaseEnteredAt, @Nullable Instant stateEnteredAt, PlanTime.@Nullable OpenWait firstWait) {
     }
 
     /**
@@ -272,6 +278,7 @@ public final class RunningWork {
     }
 
     private static PlanEntry planEntry(PlanFacts plan) {
+        var now = Optional.ofNullable(plan.now());
         return PlanEntry.builder()
                 .planId(plan.planId())
                 .title(plan.title())
@@ -282,6 +289,8 @@ public final class RunningWork {
                 .tokens(plan.tokens())
                 .createdAt(plan.createdAt())
                 .phaseEnteredAt(plan.phaseEnteredAt())
+                .stateEnteredAt(now.flatMap(PlanTime.Now::entered).orElse(null))
+                .firstWait(now.flatMap(PlanTime.Now::firstWait).orElse(null))
                 .build();
     }
 

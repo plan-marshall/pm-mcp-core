@@ -920,7 +920,9 @@ class OverdueWaitDetectorTest {
         @DisplayName("one item per overdue hold through NeedsOperatorSource and none without one")
         void contributionsCountOverdueHolds() {
             var first = hold(planStatus(), Hold.Cause.NO_CHANGE);
-            var second = hold(planStatus(), Hold.Cause.LONG_RUNNING);
+            var older = first.since().minusSeconds(60);
+            var second = hold(planStatus().createdAt(older).phaseEnteredAt(older).updatedAt(older),
+                    Hold.Cause.LONG_RUNNING);
 
             var one = new OverdueNeedsOperator(source(List.of(first)));
             var two = new OverdueNeedsOperator(source(List.of(first, second)));
@@ -934,6 +936,10 @@ class OverdueWaitDetectorTest {
                             "one overdue hold yields a count of one"),
                     () -> assertEquals(2L, two.contributions().getFirst().count(),
                             "two overdue holds yield a count of two"),
+                    () -> assertEquals(first.since(), one.contributions().getFirst().since(),
+                            "the entry waits since the hold began"),
+                    () -> assertEquals(older, two.contributions().getFirst().since(),
+                            "two holds wait since the older one began"),
                     () -> assertFalse(two.contributions().getFirst().address().isBlank(),
                             "the contributed entry carries an address"),
                     () -> assertTrue(none.contributions().isEmpty(), "no overdue hold contributes nothing"));

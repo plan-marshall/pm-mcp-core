@@ -13,6 +13,18 @@ line, no projection and no comparison with one.
 The plan-side value and its tests are in link:workflow-plan.adoc[the plan composition guide]; the design decision is
 link:../adr/workflow-plan/018-plan-and-epic-token-facts-per-population.adoc[ADR workflow-plan/018].
 
+== Where the time of an epic went
+
+`EpicTime.of(header, status, plans, deleted, asOf)` answers for an epic what `PlanTime` answers for a plan (Store Schemas §
+Where the Time Went): the epic's own span, from its creation to its end or to `asOf`; the time of that span in which at
+least one of its plans waited for the operator; and the split of each plan. The end is the `archived_at` of the header. An
+epic that ended without an archive, by a release or an integrity abort, has none, so its end is then the entry of the
+terminal phase in its machine status. Plans run at the same time, so their times are never added
+up: the operator's time is the union of the plans' `PlanTime.operator()` intervals. A plan the cleanup deleted leaves no
+intervals; `atLeast` then says that the union is a floor. The value is stored nowhere. `EpicTimeTest` covers the union, the
+floor and the ends of an epic; the decision is
+link:../adr/workflow-plan/047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR workflow-plan/047].
+
 == The declared surface of a queue row
 
 A queue row declares its expected surface as `declared_surface {paths, modules}` (Model Work § Staging-Time Surface
@@ -473,7 +485,8 @@ task's watch closure alike; every open finding while none exists). A watch turne
 `opened_at`, so its updating record is the moment it became open. `EpicRegisters` implements
 `NeedsOperatorSource` for the kind `findings`: one entry carrying the count and the address
 `/api/v1/epics/{epic_id}/registers/findings/items/{item_id}` of the first new finding while the count is above zero, and
-no entry at zero. A register write is refused when its lock is not the epic's, so a plan's scope cannot write one. Tests:
+no entry at zero. The entry waits since the oldest `updated_at` it counts: an open finding is written only when it is
+submitted and when a watch turns into it. A register write is refused when its lock is not the epic's, so a plan's scope cannot write one. Tests:
 `EpicRegistersTest`; design decision
 link:../adr/workflow-epic/010-the-registers-apply-the-submits-and-the-watch-check-is-a-value.adoc[ADR workflow-epic/010].
 

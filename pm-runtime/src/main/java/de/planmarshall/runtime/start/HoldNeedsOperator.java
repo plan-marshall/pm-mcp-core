@@ -77,7 +77,9 @@ public final class HoldNeedsOperator implements NeedsOperatorSource {
         for (var kind : Kind.values()) {
             var ofKind = grouped.get(kind);
             if (ofKind != null && !ofKind.isEmpty()) {
-                entries.add(new Entry(kind, ofKind.size(), address(ofKind.getFirst())));
+                entries.add(Entry.builder().kind(kind).count(ofKind.size()).address(address(ofKind.getFirst()))
+                        .since(NeedsOperatorSource.oldest(ofKind.stream().map(Hold::since).toList()).orElse(null))
+                        .build());
             }
         }
         return List.copyOf(entries);

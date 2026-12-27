@@ -37,11 +37,15 @@ class HoldNeedsOperatorTest {
     private static final String PLAN_ID = "plan-fixture";
 
     private static Hold hold(HoldKind kind, Hold.Cause cause, String holdId) {
+        return hold(kind, cause, holdId, AT);
+    }
+
+    private static Hold hold(HoldKind kind, Hold.Cause cause, String holdId, Instant since) {
         var builder = Hold.builder()
                 .holdId(holdId)
                 .kind(kind)
                 .cause(cause)
-                .since(AT)
+                .since(since)
                 .tried(List.of())
                 .scopeType(AuditRecord.Scope.PLAN)
                 .scopeId(PLAN_ID)
@@ -99,7 +103,7 @@ class HoldNeedsOperatorTest {
     @Test
     @DisplayName("two standing holds of one kind yield one entry with count two")
     void twoHoldsOfOneKindCountTwo() {
-        var first = hold(HoldKind.STALLED, Hold.Cause.NO_PROGRESS, "hold-1");
+        var first = hold(HoldKind.STALLED, Hold.Cause.NO_PROGRESS, "hold-1", AT.plusSeconds(60));
         var second = hold(HoldKind.STALLED, Hold.Cause.NO_PROGRESS, "hold-2");
 
         var entries = source(first, second).contributions();
@@ -109,6 +113,7 @@ class HoldNeedsOperatorTest {
                 () -> assertEquals(Kind.STALLED, entries.getFirst().kind(), "the entry is the stalled kind"),
                 () -> assertEquals(2L, entries.getFirst().count(), "the entry counts both stalled holds"),
                 () -> assertEquals("/api/v1/plans/" + PLAN_ID + "/holds/hold-1", entries.getFirst().address(),
-                        "the address names the first stalled hold"));
+                        "the address names the first stalled hold"),
+                () -> assertEquals(AT, entries.getFirst().since(), "the entry waits since the older hold began"));
     }
 }

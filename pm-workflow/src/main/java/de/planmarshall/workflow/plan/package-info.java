@@ -30,7 +30,9 @@
  * {@link de.planmarshall.workflow.plan.TaskDescriptionSubmission} (the method-axis task order and the description
  * submission with its cost sizing), {@link de.planmarshall.workflow.plan.TaskRevision} (the targeted task revision,
  * revalidation and loop-back budget) and {@link de.planmarshall.workflow.plan.PlanQGateVerdict} (the mechanical
- * task-bundle checks and the Q-Gate verdict).</li>
+ * task-bundle checks and the Q-Gate verdict);</li>
+ * <li>where the time of a plan went, {@link de.planmarshall.workflow.plan.PlanTime}, split into the closed
+ * {@link de.planmarshall.workflow.plan.TimeGroup}s.</li>
  * </ul>
  * The facts, the configuration and the waivers a composition reads arrive as values: nothing in this package reads a
  * store of the plan to compose an instance.

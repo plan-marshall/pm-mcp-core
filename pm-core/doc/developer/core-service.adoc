@@ -209,8 +209,11 @@ which is the engine's default when it is given no `progress` port.
   count the store cannot give is never `0`. `NeedsOperator.summarize(ScopeType, sources)` applies the scope filter:
   `fitsScope(scope, kind)` keeps `CREDENTIAL`, `BUNDLE_DRIFT` and `CLEANUP_DUE` for the machine scope only, excludes
   them from the plan, epic and project scopes, and excludes `DECISION`, `WAIVER_REQUEST`, `LANDING_FAILED` and
-  `FINDINGS` from the machine scope; the remaining kinds fit every scope. `mergeContributions` merges counts per
-  kind and address with `Math::max`, so a shared address is counted once. `HoldNeedsOperator` in `pm-runtime` answers
+  `FINDINGS` from the machine scope; the remaining kinds fit every scope. The counts merge per
+  kind and address with `Math::max`, so a shared address is counted once. An entry carries `since`, the instant from which
+  the oldest of its items waits, and the merged entry the oldest of them; where one source cannot tell, the merged instant
+  is open too, because the untold item may be the oldest. A changed instant alone is no change and announces nothing
+  (link:../adr/core-service/003-a-summary-says-since-when-its-oldest-item-waits.adoc[ADR 003]). `HoldNeedsOperator` in `pm-runtime` answers
   the five hold kinds, `PlanNeedsOperator` in `pm-workflow` answers the plan's kinds. A paused plan contributes its
   open decisions, operator waits, waiver requests and the workspace setups through `PlanNeedsOperator` exactly as a
   running plan does: a pause adds no kind of its own and shows by the plan's activity.

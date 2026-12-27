@@ -11,6 +11,7 @@ package de.planmarshall.workflow.plan;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -18,6 +19,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+
+
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.NeedsOperatorSource;
 import de.planmarshall.core.store.JournalScope;
@@ -162,56 +166,78 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
     @Override
     public List<Entry> contributions() {
         var path = records.scopePath();
-        var grouped = new EnumMap<Kind, List<String>>(Kind.class);
+        var grouped = new EnumMap<Kind, List<Item>>(Kind.class);
         classifyPlan(records.planQuestions(), path, grouped);
-        var workspaceSetups = new ArrayList<String>();
+        var workspaceSetups = new ArrayList<Item>();
         classifyWorkspace(records.workspaceQuestions(), records.workspacePath(), workspaceSetups);
         var waiverRequests = records.status().map(WorkflowStatus::waiverRequests).orElse(List.<WaiverRequest>of());
         for (var request : waiverRequests) {
             if (request.outcome() == null) {
-                add(grouped, Kind.WAIVER_REQUEST, path + "/waiver-requests/" + request.requestId());
+                add(grouped, Kind.WAIVER_REQUEST,
+                        new Item(path + "/waiver-requests/" + request.requestId(), request.requestedAt()));
             }
         }
         var entries = new ArrayList<Entry>();
         for (var kind : OWNED_KINDS) {
-            var addresses = grouped.get(kind);
-            if (addresses != null && !addresses.isEmpty()) {
-                entries.add(new Entry(kind, addresses.size(), addresses.getFirst()));
+            var items = grouped.get(kind);
+            if (items != null && !items.isEmpty()) {
+                entries.add(entry(kind, items));
             }
             if (kind == Kind.SETUP && !workspaceSetups.isEmpty()) {
-                entries.add(new Entry(Kind.SETUP, workspaceSetups.size(), workspaceSetups.getFirst()));
+                entries.add(entry(Kind.SETUP, workspaceSetups));
             }
         }
         return List.copyOf(entries);
     }
 
-    private static void classifyPlan(List<QuestionRecord> records, String path, Map<Kind, List<String>> grouped) {
+    /**
+     * One item that waits for the operator.
+     *
+     * @param address the local-API address of the item
+     * @param since   the instant from which it waits; {@code null} for a question whose asked line the log does not hold
+     */
+    private record Item(String address, @Nullable Instant since) {
+    }
+
+    private static Entry entry(Kind kind, List<Item> items) {
+        return Entry.builder().kind(kind).count(items.size()).address(items.getFirst().address())
+                .since(NeedsOperatorSource.oldest(items.stream().map(Item::since).toList()).orElse(null))
+                .build();
+    }
+
+    private static void classifyPlan(List<QuestionRecord> records, String path, Map<Kind, List<Item>> grouped) {
         var current = currentQuestions(records);
-        var asked = askedClasses(records);
+        var asked = askedLines(records);
         for (var entry : current.entrySet()) {
             if (entry.getValue().closes()) {
                 continue;
             }
-            switch (asked.get(entry.getKey())) {
-                case SETUP -> add(grouped, Kind.SETUP, path + "/setup/" + entry.getKey());
-                case ASK -> add(grouped, Kind.OPERATOR_WAIT, path + "/operator-waits/" + entry.getKey());
-                case null, default -> add(grouped, Kind.DECISION, path + "/decisions/" + entry.getKey());
+            var line = asked.get(entry.getKey());
+            var since = line == null ? null : line.at();
+            switch (line == null ? null : line.questionClass()) {
+                case SETUP -> add(grouped, Kind.SETUP, new Item(path + "/setup/" + entry.getKey(), since));
+                case ASK -> add(grouped, Kind.OPERATOR_WAIT,
+                        new Item(path + "/operator-waits/" + entry.getKey(), since));
+                case null, default -> add(grouped, Kind.DECISION,
+                        new Item(path + "/decisions/" + entry.getKey(), since));
             }
         }
     }
 
-    private static void classifyWorkspace(List<QuestionRecord> records, String workspacePath, List<String> setups) {
+    private static void classifyWorkspace(List<QuestionRecord> records, String workspacePath, List<Item> setups) {
         var current = currentQuestions(records);
-        var asked = askedClasses(records);
+        var asked = askedLines(records);
         for (var entry : current.entrySet()) {
-            if (!entry.getValue().closes() && asked.get(entry.getKey()) == QuestionRecord.QuestionClass.SETUP) {
-                setups.add(workspacePath + "/setup/" + entry.getKey());
+            var line = asked.get(entry.getKey());
+            if (!entry.getValue().closes() && line != null
+                    && line.questionClass() == QuestionRecord.QuestionClass.SETUP) {
+                setups.add(new Item(workspacePath + "/setup/" + entry.getKey(), line.at()));
             }
         }
     }
 
-    private static void add(Map<Kind, List<String>> grouped, Kind kind, String address) {
-        grouped.computeIfAbsent(kind, ignored -> new ArrayList<>()).add(address);
+    private static void add(Map<Kind, List<Item>> grouped, Kind kind, Item item) {
+        grouped.computeIfAbsent(kind, ignored -> new ArrayList<>()).add(item);
     }
 
     private static LinkedHashMap<String, QuestionRecord> currentQuestions(List<QuestionRecord> records) {
@@ -222,11 +248,12 @@ public final class PlanNeedsOperator implements NeedsOperatorSource {
         return current;
     }
 
-    private static LinkedHashMap<String, QuestionRecord.QuestionClass> askedClasses(List<QuestionRecord> records) {
-        var asked = new LinkedHashMap<String, QuestionRecord.QuestionClass>();
+    /** @return the first asked line of each question */
+    private static LinkedHashMap<String, QuestionRecord> askedLines(List<QuestionRecord> records) {
+        var asked = new LinkedHashMap<String, QuestionRecord>();
         for (var line : records) {
-            if (line.event() == QuestionEvent.ASKED && line.questionClass() != null) {
-                asked.putIfAbsent(line.questionId(), line.questionClass());
+            if (line.event() == QuestionEvent.ASKED) {
+                asked.putIfAbsent(line.questionId(), line);
             }
         }
         return asked;

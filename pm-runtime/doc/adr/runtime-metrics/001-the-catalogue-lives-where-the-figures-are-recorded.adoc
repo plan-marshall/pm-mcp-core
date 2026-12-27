@@ -25,7 +25,7 @@ number would misstate them.
 
 `MetricCatalogue` (`de.planmarshall.runtime.metrics`) holds the closed catalogue as data: twenty `MetricDefinition`s, one
 per numeric figure of the specification's table, and `inMemoryRegistry()` builds the registry over exactly them. The
-label `kind` carries the figure's closed partition — the thirteen `WaitReason`s of `work.waits` and the `hour`, `today`
+label `kind` carries the figure's closed partition — the `WaitReason`s of `work.waits` and the `hour`, `today`
 and `7d` windows of the models' figures — and `state` carries the state a row names. `work.waits` is a counter whose
 required label is `kind`; the registry refuses a wait recording without it, so a wait without a reason cannot be counted.
 

@@ -27,7 +27,7 @@ import de.planmarshall.core.store.WaitRow;
  * The writer seam of the {@code pm-workflow} waits (ADR {@code core-store/108}): a wait opens when the scope enters it
  * and closes when it leaves, and the closing transaction appends the {@code wait} rows of the span through the plan's
  * {@link MetricsStore}. The span is sliced by {@link PauseSlices} over the sleep spans the {@link SleepSpans} port
- * reads, so a sleep span inside a wait becomes a {@code paused} slice and the rest keeps the wait's own reason. The
+ * reads, so a sleep span inside a wait becomes an {@code asleep} slice and the rest keeps the wait's own reason. The
  * open instant is taken from the plan's own records by the caller, so a wait open over a restart closes with its true
  * beginning. A wait still open appends nothing.
  *

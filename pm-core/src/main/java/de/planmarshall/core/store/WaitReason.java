@@ -19,8 +19,8 @@ import java.util.Optional;
  * <p>
  * This is the one enum of the reasons. The typed {@code wait} row of the metrics store, the {@code kind} label of the
  * registry's {@code work.waits} figure and the writer seam of the workflow engine all use it, so a reason can neither be
- * misspelt nor invented at a call site (ADR {@code core-store/107}). The {@code paused} reason covers the operator's
- * pause and a sleep span the runtime observed, as the operator settled it on 2026-11-28 (later improvement L2).
+ * misspelt nor invented at a call site (ADR {@code core-store/107}). The operator's pause and a sleep span of the machine
+ * are two reasons, {@code paused} and {@code asleep}: only the first is the operator's own act.
  *
  * @since 0.1
  */
@@ -38,8 +38,10 @@ public enum WaitReason {
     REVIEW_BOT_WINDOW("review_bot_window"),
     /** Every operator wait of the plan: a decision, a waiver request, a consent, a choice. */
     OPERATOR_WAIT("operator_wait"),
-    /** The operator's pause, and a sleep span the runtime observed. */
+    /** The operator's pause, and nothing else. */
     PAUSED("paused"),
+    /** A sleep span of the machine the runtime observed; no poll was missed. */
+    ASLEEP("asleep"),
     /** The merge-queue landing wait. */
     MERGE_QUEUE("merge_queue"),
     /** The admission wait of the cross-plan merge mutex. */
@@ -65,13 +67,14 @@ public enum WaitReason {
     }
 
     /**
-     * @return whether an interval of this reason is deliberate — true for the operator wait, the pause, the prerequisite
-     *         wait and the review-bot rate window, and false for every poll miss (Job Runtime Specification § Wait
-     *         Attribution; the {@code deliberate} member of the {@code wait} row of {@code metrics.schema.json})
+     * @return whether an interval of this reason is deliberate — true for the operator wait, the pause, the sleep of
+     *         the machine, the prerequisite wait and the review-bot rate window, and false for every poll miss (Job Runtime
+     *         Specification § Wait Attribution; the {@code deliberate} member of the {@code wait} row of
+     *         {@code metrics.schema.json})
      */
     public boolean deliberate() {
         return switch (this) {
-            case OPERATOR_WAIT, PAUSED, PREREQUISITE, REVIEW_BOT_WINDOW -> true;
+            case OPERATOR_WAIT, PAUSED, ASLEEP, PREREQUISITE, REVIEW_BOT_WINDOW -> true;
             case BUILD, GIT, CI, MODEL_JOB, MERGE_QUEUE, MERGE_MUTEX, SERVER_RETRY, PROVIDER_RATE_LIMIT,
                 INTEGRITY_HOLD -> false;
         };

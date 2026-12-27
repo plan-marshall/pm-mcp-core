@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
@@ -76,6 +77,10 @@ import de.planmarshall.workflow.finalize.ChangeMap;
 import de.planmarshall.workflow.finalize.ChangeMapDelta;
 import de.planmarshall.workflow.finalize.ChangeSize;
 import de.planmarshall.workflow.finalize.OwnCallsSection.Listed;
+import de.planmarshall.workflow.plan.PlanTime;
+import de.planmarshall.workflow.plan.PlanTime.ReasonTime;
+import de.planmarshall.workflow.plan.StateWaits.StateWait;
+import de.planmarshall.workflow.plan.TimeGroup;
 import de.planmarshall.workflow.report.CompletionSections.Decision;
 import de.planmarshall.workflow.report.CompletionSections.Deliverables;
 import de.planmarshall.workflow.report.CompletionSections.PullRequest;
@@ -88,8 +93,8 @@ import de.planmarshall.workflow.report.PlanCompletionReport.Outcome;
  * read-only from the plan's archive entry and its records. Each of the eight outcomes yields its report with its
  * reason; the port-read sections and the fix-balance seam show their content from an EasyMock-filled port and are
  * shown as not built while nothing stands behind them; an archived plan yields the same report as when it ended; an
- * unended plan is refused with its state; a deleted plan answers its tombstone; and the pause is the sum the metrics
- * {@code wait} rows state, never a zero.
+ * unended plan is refused with its state; a deleted plan answers its tombstone; and the split of the plan's time, with the
+ * pause as one of its groups, comes from the metrics {@code wait} rows and is never a zero without one.
  * <p>
  * The status members, the phases, the tombstone and the history's event names are contract literals of the store
  * schemas; the ids, the state and the texts are generated or fixture values.
@@ -251,17 +256,77 @@ class PlanCompletionReportTest {
         }
 
         @Test
-        @DisplayName("slices a wait through the sleep spans it crossed into the pause it held")
-        void pauseFromSlicedSpans() {
+        @DisplayName("carries where the time went, and a sleep inside two overlapping waits counts once")
+        void carriesWhereTheTimeWent() {
             var planId = identifier("plan");
-            writePlan(planId, "completed", "merged", "merged", List.of(waitRow(WaitReason.CI, 2_000L)));
+            writePlan(planId, "completed", "merged", "merged",
+                    List.of(waitRow(WaitReason.CI, 0, 2_000), waitRow(WaitReason.ASLEEP, 2_000, 1_000),
+                            waitRow(WaitReason.CI, 3_000, 4_000),
+                            waitRow(WaitReason.PROVIDER_RATE_LIMIT, 1_000, 1_000),
+                            waitRow(WaitReason.ASLEEP, 2_000, 1_000),
+                            waitRow(WaitReason.PROVIDER_RATE_LIMIT, 3_000, 500)));
+
+            var time = time(built(read(planId)));
+
+            assertAll("where the time went",
+                    () -> assertEquals(Duration.ofHours(2), time.span().total(),
+                            "the span runs from the creation to the end"),
+                    () -> assertTrue(time.current().isEmpty(), "an ended plan has no open wait"),
+                    () -> assertEquals(Duration.ofMillis(1_000), time.split().time(TimeGroup.ASLEEP),
+                            "the sleep both waits contain counts once"),
+                    () -> assertEquals(Duration.ofMillis(6_000), time.split().time(TimeGroup.EXTERNAL),
+                            "the overlapping external waits count once"),
+                    () -> assertEquals(Duration.ofHours(2).minusMillis(7_000), time.split().time(TimeGroup.RUNTIME),
+                            "the rest of the span is the runtime's"),
+                    () -> assertTrue(time.reasons().contains(
+                                    new ReasonTime(WaitReason.ASLEEP, Duration.ofMillis(1_000), 1)),
+                            "the sleep is one wait in the sum per reason"));
+        }
+
+        @Test
+        @DisplayName("a sleep inside two overlapping pauses is taken off the pause once")
+        void overlappingWaitsShareOneSleep() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged",
+                    List.of(waitRow(WaitReason.PAUSED, 0, 2_000), waitRow(WaitReason.ASLEEP, 2_000, 1_000),
+                            waitRow(WaitReason.PAUSED, 3_000, 1_000), waitRow(WaitReason.CI, 0, 2_000),
+                            waitRow(WaitReason.ASLEEP, 2_000, 1_000), waitRow(WaitReason.CI, 3_000, 1_000)));
+
+            var built = built(read(planId));
+
+            assertAll("the pause",
+                    () -> assertEquals(new CompletionSection.Built<>(Duration.ofMillis(3_000)), built.pause(),
+                            "the pause is the time the operator held the plan"),
+                    () -> assertEquals(new CompletionSection.Built<>(time(built).split().time(TimeGroup.PAUSED)),
+                            built.pause(), "the pause is the group of the split"));
+        }
+
+        @Test
+        @DisplayName("ends at the entry of the terminal phase, not at a later write of the status")
+        void endsWithTheTerminalPhase() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of(waitRow(WaitReason.CI, 0, 500)));
+            writeStatus(planId, "completed", "merged", "merged", ENDED.plusSeconds(30));
+
+            var built = built(read(planId));
+
+            assertAll("the end instant",
+                    () -> assertEquals(Duration.ofHours(2), built.duration(), "a later write does not lengthen it"),
+                    () -> assertEquals(ENDED, time(built).span().endedAt(), "the span ends with the phase"));
+        }
+
+        @Test
+        @DisplayName("a sleep span inside a wait is no pause of the operator")
+        void sleepIsNoPause() {
+            var planId = identifier("plan");
+            writePlan(planId, "completed", "merged", "merged", List.of(waitRow(WaitReason.CI, 0, 2_000)));
             var spans = List.of(new SleepSpan(CREATED.plusMillis(500), Duration.ofMillis(800),
                     CREATED.plusMillis(2_000)));
 
             var sliced = built(read(planId, CompletionSections.unwired(), spans));
 
-            assertEquals(new CompletionSection.Built<>(Duration.ofMillis(800)), sliced.pause(),
-                    "the sleep span inside a CI wait is the pause the plan held");
+            assertEquals(new CompletionSection.Built<>(Duration.ZERO), sliced.pause(),
+                    "the sleep span inside a CI wait is no pause");
         }
 
         @Test
@@ -269,8 +334,8 @@ class PlanCompletionReportTest {
         void pauseFromWaitRows() {
             var planId = identifier("plan");
             writePlan(planId, "completed", "merged", "merged",
-                    List.of(waitRow(WaitReason.PAUSED, 1_000L), waitRow(WaitReason.PAUSED, 2_000L),
-                            waitRow(WaitReason.CI, 500L)));
+                    List.of(waitRow(WaitReason.PAUSED, 0, 1_000), waitRow(WaitReason.PAUSED, 5_000, 2_000),
+                            waitRow(WaitReason.CI, 8_000, 500)));
             var withoutWaits = identifier("plan");
             writePlan(withoutWaits, "completed", "merged", "merged", List.of());
 
@@ -281,7 +346,9 @@ class PlanCompletionReportTest {
                     () -> assertEquals(new CompletionSection.Built<>(Duration.ofMillis(3_000)), held.pause(),
                             "the pause is the sum of the paused wait rows"),
                     () -> assertEquals(new CompletionSection.NotBuilt<>(PlanCompletionReport.NO_WAIT_ROW),
-                            notBuilt.pause(), "a plan without a wait row reports the pause as not built"));
+                            notBuilt.pause(), "a plan without a wait row reports the pause as not built"),
+                    () -> assertEquals(new CompletionSection.NotBuilt<>(PlanCompletionReport.NO_WAIT_ROW),
+                            notBuilt.time(), "a plan without a wait row has no split"));
         }
     }
 
@@ -293,7 +360,7 @@ class PlanCompletionReportTest {
         @DisplayName("an archived plan yields the same report as when it ended")
         void archivedPlanYieldsTheSameReport() throws Exception {
             var planId = identifier("plan");
-            writePlan(planId, "completed", "returned", "returned", List.of(waitRow(WaitReason.PAUSED, 1_000L)));
+            writePlan(planId, "completed", "returned", "returned", List.of(waitRow(WaitReason.PAUSED, 0, 1_000)));
             var live = read(planId);
 
             var archive = store.directory(ProjectStore.Directory.ARCHIVE);
@@ -414,11 +481,18 @@ class PlanCompletionReportTest {
     /**
      * @param planId   the plan
      * @param sections the ports of the report
-     * @param spans    the sleep spans the pause is sliced by
+     * @param spans    the sleep spans the runtime observed
      * @return the report of the plan
      */
     private PlanCompletionReport read(String planId, CompletionSections sections, List<SleepSpan> spans) {
-        return PlanCompletionReport.read(planId, new PlanLocation(store), sections, spans);
+        return PlanCompletionReport.read(planId, new PlanLocation(store), sections,
+                new TimeSources(spans, _ -> List.of(), _ -> _ -> StateWait.NONE));
+    }
+
+    /** @return where the time of the plan went, which the caller expects to be built */
+    private static PlanTime time(PlanCompletionReport.Built report) {
+        return assertInstanceOf(CompletionSection.Built.class, report.time(), "the split of the time is built")
+                .content() instanceof PlanTime time ? time : fail("the section holds the plan's time");
     }
 
     /** @return the built report of the value, which the caller expects to be built */
@@ -495,6 +569,20 @@ class PlanCompletionReportTest {
      * @param reason  the reason of the outcome, or {@code null} when the history states none
      */
     private void writeStatus(String planId, String phase, @Nullable String outcome, @Nullable String reason) {
+        writeStatus(planId, phase, outcome, reason, ENDED);
+    }
+
+    /**
+     * Writes the status and the history line of a plan whose status was last written at the instant.
+     *
+     * @param planId    the plan
+     * @param phase     the phase the plan is in
+     * @param outcome   the outcome it ended with, or {@code null} while it runs
+     * @param reason    the reason of the outcome, or {@code null} when the history states none
+     * @param updatedAt the last write of the status
+     */
+    private void writeStatus(String planId, String phase, @Nullable String outcome, @Nullable String reason,
+            Instant updatedAt) {
         var directory = store.directory(ProjectStore.Directory.PLANS).resolve(planId);
         var status = WorkflowStatus.builder()
                 .scopeType(JournalScopeType.PLAN)
@@ -511,8 +599,8 @@ class PlanCompletionReportTest {
                 .activeTasks(Map.of())
                 .slots(Map.of())
                 .createdAt(CREATED)
-                .phaseEnteredAt(CREATED)
-                .updatedAt(ENDED)
+                .phaseEnteredAt(ENDED)
+                .updatedAt(updatedAt)
                 .outcome(outcome == null ? null : PlanOutcome.of(outcome).orElseThrow(
                         () -> new IllegalArgumentException("not a plan outcome: " + outcome)))
                 .retained(Map.of())
@@ -577,11 +665,11 @@ class PlanCompletionReportTest {
                 .build()));
     }
 
-    /** @return a paused wait row of the given duration, started at the plan's creation */
-    private static WaitRow waitRow(WaitReason reason, long durationMs) {
+    /** @return a wait row of the given duration, started the given milliseconds after the plan's creation */
+    private static WaitRow waitRow(WaitReason reason, long afterMs, long durationMs) {
         return WaitRow.builder().phase(MetricsRow.Phase.PHASE_5_EXECUTE).waitReason(reason)
-                .deliberate(reason == WaitReason.PAUSED)
-                .durationMs(durationMs).startedAt(CREATED).build();
+                .deliberate(reason.deliberate())
+                .durationMs(durationMs).startedAt(CREATED.plusMillis(afterMs)).build();
     }
 
     private static void write(Path file, byte[] document) {
