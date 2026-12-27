@@ -135,7 +135,7 @@ public final class CatalogueLoader {
     }
 
     static StagedPair pair(Path base, Path file) {
-        return new StagedPair(file, sidecar(file), LockKey.catalogues(base));
+        return new StagedPair(file, sidecar(file), LockKey.catalogues(base), JsonDocument.MAX_BYTES);
     }
 
     static Path machineFile(CatalogueRequest request) {
@@ -388,7 +388,8 @@ public final class CatalogueLoader {
             });
             if (lower != null) {
                 changed.addAll(lower.changedLevels());
-                overridden.putAll(lower.members());
+                // a second entry of the key at the same level replaces the first; that is no record of a level below
+                overridden.putAll(lower.changedLevels().contains(level) ? lower.overridden() : lower.members());
             }
             changed.add(level);
         } else {

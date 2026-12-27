@@ -27,7 +27,10 @@ the project level, under `locks/catalogues.lock`; switching a record on or off i
 revision 1 of the deleted file then passes for one based on the new file. That is accepted, because nothing here
 deletes a level file and the absent file leaves no revision to go on from.
 . The file the change would write is read by `CatalogueLoader` in the place of the file. The change is refused when
-the loader refuses anything it did not refuse before, at any level it reads. No rule of the loader is written twice.
+the loader refuses anything it did not refuse before, at any level it reads, and when it refuses the entry the change
+writes, also for a reason it refused that entry for before. No rule of the loader is written twice.
+  The entries of the key that the load refused one by one were not in force: the change removes them and joins nothing
+  of them into the entry it writes.
   The records the change starts from are the ones the load before it verified and parsed (`loadLocked` hands them
   out). The file is not read a second time: a hand editor takes no lock, and a file put in place between two reads
   would be written back under a sidecar that verifies.
@@ -39,7 +42,9 @@ the caller to.
 sidecar, or a marker for "no sidecar"), then both are applied. The marker is not empty: an empty companion is what a
 write leaves that stopped between creating the companion and writing it, and it is discarded as torn. Read as "no
 sidecar", it would remove the sidecar of a file that needs one, and the file would read as tampered. A staged pair with its companion is rolled forward,
-a staged file without one is discarded. The loader settles under the lock before it reads.
+a staged file without one is discarded. The loader settles under the lock before it reads. The pair has the bound of
+the level file's reader: the settle reads the companion first and no file above the bound, so staging that no write
+of the pair made is discarded without being read into memory.
 . A level file the loader refuses as a whole is written again only by a change that names it, and that change keeps
 none of its records.
 . The record of the change goes to `CatalogueAudit.operator` before anything is staged, without a value. The method

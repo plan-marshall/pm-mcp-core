@@ -43,6 +43,8 @@ import de.planmarshall.core.store.StagedPair.Step;
 @DisplayName("Staged pair")
 class StagedPairTest {
 
+    private static final int BOUND = 4096;
+
     private static final String HMAC = "0".repeat(64);
     /** Contract: the content of a companion that says the new state has no sidecar. */
     private static final byte[] NO_SIDECAR = "no-sidecar\n".getBytes(StandardCharsets.US_ASCII);
@@ -63,7 +65,7 @@ class StagedPairTest {
         file = directory.resolve("level.json");
         sidecar = directory.resolve("level.json.hmac");
         lockKey = LockKey.catalogues(directory);
-        pair = new StagedPair(file, sidecar, lockKey);
+        pair = new StagedPair(file, sidecar, lockKey, BOUND);
         locks = new RecordingLockManager();
         transaction = locks.openTransaction();
         transaction.acquire(lockKey);
@@ -149,9 +151,18 @@ class StagedPairTest {
                             () -> pair.write(transaction, content, NO_SIDECAR, id, StagedPair.StepHook.NONE),
                             "the marker is no sidecar to write"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new StagedPair(file, elsewhere, lockKey), "a sidecar elsewhere is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, () -> new StagedPair(file, file, lockKey),
-                            "the file is not its own sidecar"),
+                            () -> new StagedPair(file, elsewhere, lockKey, BOUND), "a sidecar elsewhere is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new StagedPair(file, file, lockKey, BOUND), "the file is not its own sidecar"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new StagedPair(file, sidecar, lockKey, 0), "a bound of zero is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> pair.write(transaction, new byte[BOUND + 1], null, id, StagedPair.StepHook.NONE),
+                            "content above the bound is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> pair.write(transaction, content, new byte[BOUND + 1], id,
+                                    StagedPair.StepHook.NONE),
+                            "a sidecar above the bound is refused"),
                     () -> assertFalse(Files.exists(file), "nothing was written by any of them"));
         }
     }
@@ -223,6 +234,42 @@ class StagedPairTest {
         }
 
         @Test
+        @DisplayName("discards a staged file above the bound of the pair, also with a companion that matches it")
+        void stagedFileAboveTheBoundIsDiscarded() throws Exception {
+            // no write of this pair staged it: a write refuses such content
+            var large = new byte[BOUND + 1];
+            var id = id();
+            Files.write(staged(file, id), large);
+            Files.write(staged(sidecar, id), sidecarOf(large));
+
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(List.of(new Settled(id, false)), settled, "the write is not completed"),
+                    () -> assertArrayEquals(old, Files.readAllBytes(file), "the file is as it was"),
+                    () -> assertEquals(List.of("level.json", "level.json.hmac"), names(), "no staged name is left"));
+        }
+
+        @Test
+        @DisplayName("discards a companion above the bound, with its staged file and when it is left alone")
+        void companionAboveTheBoundIsDiscarded() throws Exception {
+            var first = id();
+            Files.write(staged(file, first), content);
+            Files.write(staged(sidecar, first), new byte[BOUND + 1]);
+            var afterFirst = pair.settle(transaction);
+            var second = id();
+            Files.write(staged(sidecar, second), new byte[BOUND + 1]);
+
+            var afterSecond = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(List.of(new Settled(first, false)), afterFirst, "the pair is discarded"),
+                    () -> assertEquals(List.of(new Settled(second, false)), afterSecond, "the companion is discarded"),
+                    () -> assertArrayEquals(old, Files.readAllBytes(file), "the file is as it was"),
+                    () -> assertEquals(List.of("level.json", "level.json.hmac"), names(), "no staged name is left"));
+        }
+
+        @Test
         @DisplayName("discards a pair whose companion is empty, which a write leaves that stopped before writing it")
         void emptyCompanionIsTorn() throws Exception {
             // read as "no sidecar", it would remove the sidecar of a file that needs one
@@ -289,7 +336,8 @@ class StagedPairTest {
             Files.write(directory.resolve("level.json.tmp.notes"), content);
             Files.write(directory.resolve("level.json.tmp.x." + id().value()), content);
             var missing = directory.resolve("gone");
-            var absent = new StagedPair(missing.resolve("level.json"), missing.resolve("level.json.hmac"), lockKey);
+            var absent = new StagedPair(missing.resolve("level.json"), missing.resolve("level.json.hmac"), lockKey,
+                    BOUND);
 
             var settled = pair.settle(transaction);
 

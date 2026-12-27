@@ -663,6 +663,31 @@ class CatalogueLoaderTest {
         }
 
         @Test
+        @DisplayName("a second entry of the key at one replace level keeps the record of the level below")
+        void secondEntryOfAReplaceLevelKeepsTheRecordBelow(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            writeLevel(base, null, "demo",
+                    json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"first\"}".formatted(key)),
+                    json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"second\"}".formatted(key)));
+            var admitting = CatalogueDescriptor.builder().catalogue("demo").keyMember(KEY_MEMBER)
+                    .teamSettableMembers(Set.of()).sealedMembers(Set.of()).mergeMode(MergeMode.REPLACE)
+                    .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE)).refuseDuplicateKeys(false)
+                    .implementationMember(IMPLEMENTATION).implementations(Set.of("one-impl"))
+                    .validator(CatalogueLoaderTest::validate).build();
+
+            var record = CatalogueLoader.load(request(base, null, admitting,
+                    List.of(releaseRecord(key, "release-name", 1)), Set.of())).record(key).orElseThrow();
+
+            assertAll("The record below a replace level with two entries",
+                    () -> assertEquals("second", record.members().get("name").text().orElseThrow(),
+                            "the second entry is in force"),
+                    () -> assertEquals("release-name", record.overrides("name").orElseThrow().text().orElseThrow(),
+                            "the value below is the release's"),
+                    () -> assertEquals(1, record.overrides("count").orElseThrow().integerValue().orElseThrow(),
+                            "the release's dropped member is carried"));
+        }
+
+        @Test
         @DisplayName("a replace catalogue says the same about the record it replaced, dropped members included")
         void replaceCarriesTheReplacedRecord(@TempDir Path base) throws Exception {
             var key = Generators.letterStrings(3, 8).next();

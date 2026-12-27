@@ -94,10 +94,15 @@ class CatalogueChangeTest {
     }
 
     private static CatalogueDescriptor descriptor(MergeMode mode, CatalogueValidator validator) {
+        return descriptor(mode, validator, true);
+    }
+
+    private static CatalogueDescriptor descriptor(MergeMode mode, CatalogueValidator validator,
+            boolean refuseDuplicateKeys) {
         return CatalogueDescriptor.builder().catalogue(CATALOGUE).keyMember(KEY_MEMBER)
                 .teamSettableMembers(Set.of(SELECTED)).sealedMembers(Set.of(HOST)).mergeMode(mode)
                 .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE, CatalogueLevel.PROJECT))
-                .refuseDuplicateKeys(true).implementationMember("implementation")
+                .refuseDuplicateKeys(refuseDuplicateKeys).implementationMember("implementation")
                 .implementations(Set.of("one-impl")).validator(validator).build();
     }
 
@@ -372,6 +377,32 @@ class CatalogueChangeTest {
         }
 
         @Test
+        @DisplayName("of a key with a refused entry beside an applied one leaves out what the refused one says")
+        void leavesOutTheRefusedEntry() throws Exception {
+            // the catalogue admits a repeated key: the loader applies the first entry and refuses the second
+            Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
+            Files.writeString(file(CatalogueLevel.MACHINE), """
+                    {"format_version":1,"revision":1,"records":[{"bot_kind":"%s","count":2},\
+                    {"bot_kind":"%s","count":"bad","name":"ignored"}]}""".formatted(key, key));
+            var admitting = descriptor(MergeMode.PATCH, CatalogueChangeTest::validate, false);
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(admitting, CatalogueAudit.NONE))
+                    .level(CatalogueLevel.MACHINE).key(key).revision(1L).set(Map.of(COUNT, JsonNode.integer(3)))
+                    .clock(Clock.systemUTC()).build();
+            var before = CatalogueLoader.load(catalogue(admitting, CatalogueAudit.NONE));
+
+            var result = CatalogueChange.apply(request);
+
+            var loaded = CatalogueLoader.load(catalogue(admitting, CatalogueAudit.NONE));
+            assertAll(
+                    () -> assertEquals(JsonNode.string("shipped"), member(before, NAME), "the release named it"),
+                    () -> assertInstanceOf(Applied.class, result, "the change is written"),
+                    () -> assertEquals(JsonNode.integer(3), member(loaded, COUNT), "the change is in force"),
+                    () -> assertEquals(JsonNode.string("shipped"), member(loaded, NAME),
+                            "the refused entry's name is not in force"),
+                    () -> assertTrue(loaded.refused().isEmpty(), "the refused entry is gone"));
+        }
+
+        @Test
         @DisplayName("reports a tampered file of the other level once, not once per read of the change")
         void reportsATamperedFileOnce() throws Exception {
             applied(CatalogueLevel.MACHINE, null, Map.of(HOST, JsonNode.string("data.example")), Set.of(),
@@ -557,6 +588,24 @@ class CatalogueChangeTest {
     @Nested
     @DisplayName("The loader's rules before the write")
     class LoaderRules {
+
+        @Test
+        @DisplayName("a value the loader refuses is not written over one it refused for the same reason")
+        void refusedValueIsNotReplacedByAnother() throws Exception {
+            Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
+            Files.writeString(file(CatalogueLevel.MACHINE), """
+                    {"format_version":1,"revision":1,"records":[{"bot_kind":"%s","count":"bad"}]}""".formatted(key));
+            var before = Files.readAllBytes(file(CatalogueLevel.MACHINE));
+
+            var refused = refused(change(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.string("still-bad")),
+                    Set.of(), Set.of()));
+
+            assertAll(
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, refused.reason(), "the change is refused"),
+                    () -> assertEquals(1, refused.findings().size(), "the loader's finding is handed out"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.MACHINE)),
+                            "the level file is as it was"));
+        }
 
         static Stream<Arguments> invalidChanges() {
             return Stream.of(
@@ -795,6 +844,22 @@ class CatalogueChangeTest {
                             "the refusal names catalogue_tampered"),
                     () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.MACHINE)),
                             "the tampered file is left as found"));
+        }
+
+        @Test
+        @DisplayName("at the last revision but one is written again at the last revision, not at revision 1")
+        void keepsARevisionThatStillHasANext() throws Exception {
+            Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
+            // refused whole: records is no array
+            Files.writeString(file(CatalogueLevel.MACHINE),
+                    "{\"format_version\":1,\"revision\":%d,\"records\":7}".formatted(Long.MAX_VALUE - 1));
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(CatalogueAudit.NONE))
+                    .level(CatalogueLevel.MACHINE).key(key).set(Map.of(COUNT, JsonNode.integer(7)))
+                    .rewritesRefusedFile(true).clock(Clock.systemUTC()).build();
+
+            var applied = assertInstanceOf(Applied.class, CatalogueChange.apply(request), "the change is written");
+
+            assertEquals(Long.MAX_VALUE, applied.revision(), "the revision does not go back");
         }
 
         @Test

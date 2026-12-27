@@ -153,7 +153,8 @@ a marker where the new state has none (an empty companion is a torn one and is d
 companion is staged last, so a staged pair with its companion is complete and is rolled forward wherever the write
 stopped, and a staged file without one never replaced anything and is discarded. `CatalogueLoader.load` settles the
 stopped writes under the lock before it reads, and so does the next act; a caller that holds the lock itself calls
-`CatalogueLoader.settle` first. A read therefore finds the state before the write or the one after it, and never a
+`CatalogueLoader.settle` first. The pair carries the bound of the level file's reader (`JsonDocument.MAX_BYTES`): a
+staged file, a companion or a file in place above it is never read, and its staging is discarded. A read therefore finds the state before the write or the one after it, and never a
 file beside the sidecar of another write, which would read as tampered.
 
 *The audit record*: `CatalogueAudit.operator` receives the `Applied` record before the first byte is staged: the

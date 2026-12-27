@@ -304,7 +304,7 @@ public class CatalogueChange {
         }
         var base = (Base) start;
         var records = new ArrayList<>(base.records());
-        var notSet = changeRecord(request, records);
+        var notSet = changeRecord(request, records, refusedEntries(before.refused(), level));
         if (!notSet.isEmpty()) {
             return invalid("a member to unset is not set at the %s level".formatted(level.wireName()), notSet)
                     .orElseThrow();
@@ -317,7 +317,7 @@ public class CatalogueChange {
         var text = CanonicalJson.write(root);
         var content = text.getBytes(StandardCharsets.UTF_8);
         var after = CatalogueLoader.loadLocked(unreported, new Candidate(level, text));
-        var newFindings = newFindings(before.refused(), after.refused());
+        var newFindings = newFindings(request, before.refused(), after.refused());
         if (!newFindings.isEmpty()) {
             return Refused.builder().reason(Refusal.INVALID_ARGUMENTS)
                     .detail("the next read would refuse what the change writes").members(List.of())
@@ -400,7 +400,7 @@ public class CatalogueChange {
             var root = JsonDocument.parse(Files.readAllBytes(file), file.getFileName().toString());
             var revision = root.isObject() ? root.member(CatalogueLoader.REVISION_FIELD) : Optional.<JsonNode>empty();
             return revision.map(JsonNode::integerValue).filter(value -> value.isPresent() && value.getAsLong() >= 0
-                    && value.getAsLong() < Long.MAX_VALUE - 1).map(OptionalLong::getAsLong).orElse(0L);
+                    && value.getAsLong() < Long.MAX_VALUE).map(OptionalLong::getAsLong).orElse(0L);
         } catch (ProfileRefusal _) {
             return 0;
         }
@@ -411,22 +411,24 @@ public class CatalogueChange {
      * as the loader reads them: the first one alone in a catalogue that refuses a repeated key, whose later entries
      * are not in force and are dropped; else member by member in a patch catalogue and the last one in a replace
      * catalogue.
+     * An entry of the key that the load refused one by one ({@code refusedEntries} holds its index) was not in force:
+     * it is removed, and nothing of it is joined.
      *
      * @return the members to unset that the level does not set, sorted; empty when the change was made
      */
-    private static Set<String> changeRecord(Request request, List<JsonNode> records) {
+    private static Set<String> changeRecord(Request request, List<JsonNode> records, Set<Integer> refusedEntries) {
         var descriptor = request.catalogue().descriptor();
         var entry = new LinkedHashMap<String, JsonNode>();
         var position = -1;
+        var joined = false;
         for (var index = records.size() - 1; index >= 0; index--) {
             var stored = records.get(index);
             if (stored.isObject() && stored.member(descriptor.keyMember()).flatMap(JsonNode::text)
                     .filter(request.key()::equals).isPresent()) {
-                if (descriptor.refuseDuplicateKeys()) {
-                    entry.clear();
-                    entry.putAll(stored.members());
-                } else if (descriptor.mergeMode() == MergeMode.PATCH || position < 0) {
-                    stored.members().forEach(entry::putIfAbsent);
+                // an entry the loader refused was not in force: it goes, and nothing of it is joined
+                if (!refusedEntries.contains(index)) {
+                    join(descriptor, entry, stored, joined);
+                    joined = true;
                 }
                 position = index;
                 records.remove(index);
@@ -446,11 +448,45 @@ public class CatalogueChange {
         return Set.of();
     }
 
-    private static List<CatalogueFinding> newFindings(List<CatalogueFinding> before, List<CatalogueFinding> after) {
+    private static void join(CatalogueDescriptor descriptor, Map<String, JsonNode> entry, JsonNode stored,
+            boolean joined) {
+        if (descriptor.refuseDuplicateKeys()) {
+            entry.clear();
+            entry.putAll(stored.members());
+        } else if (descriptor.mergeMode() == MergeMode.PATCH || !joined) {
+            stored.members().forEach(entry::putIfAbsent);
+        }
+    }
+
+    /** The indexes of the entries of the level's file that the load refused one by one. */
+    private static Set<Integer> refusedEntries(List<CatalogueFinding> refused, CatalogueLevel level) {
+        var prefix = "/" + CatalogueLoader.RECORDS_FIELD + "/";
+        var indexes = new TreeSet<Integer>();
+        for (var finding : refused) {
+            var pointer = finding.pointer();
+            if (finding.level() == level && pointer != null && pointer.startsWith(prefix)) {
+                var end = pointer.indexOf('/', prefix.length());
+                var index = pointer.substring(prefix.length(), end < 0 ? pointer.length() : end);
+                if (!index.isEmpty() && index.length() < 10 && index.chars().allMatch(Character::isDigit)) {
+                    indexes.add(Integer.valueOf(index));
+                }
+            }
+        }
+        return indexes;
+    }
+
+    /**
+     * The findings of the candidate that the load before the change did not have. A finding on the entry the change
+     * writes is always new: that the entry was refused before, for the same reason, admits no value that is refused
+     * again.
+     */
+    private static List<CatalogueFinding> newFindings(Request request, List<CatalogueFinding> before,
+            List<CatalogueFinding> after) {
         var known = new ArrayList<>(before.stream().map(CatalogueChange::identity).toList());
         var added = new ArrayList<CatalogueFinding>();
         for (var finding : after) {
-            if (!known.remove(identity(finding))) {
+            var written = finding.level() == request.level() && request.key().equals(finding.key());
+            if (!known.remove(identity(finding)) || written) {
                 added.add(finding);
             }
         }

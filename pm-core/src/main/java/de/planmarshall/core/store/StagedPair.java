@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -107,14 +108,23 @@ public final class StagedPair {
     private final Path file;
     private final Path sidecar;
     private final LockKey lockKey;
+    private final long maxBytes;
 
     /**
-     * @param file    the store file
-     * @param sidecar its sidecar, a sibling of the file
-     * @param lockKey the key of the lock that guards both
-     * @throws IllegalArgumentException if the sidecar is no sibling of the file or is the file
+     * @param file     the store file
+     * @param sidecar  its sidecar, a sibling of the file
+     * @param lockKey  the key of the lock that guards both
+     * @param maxBytes the bound of the file's reader. A write refuses content above it, and a settle reads no file
+     *                 above it: a staged file, a companion or a file in place of that size is no part of a write of
+     *                 this pair, and its staging is discarded unread
+     * @throws IllegalArgumentException if the sidecar is no sibling of the file or is the file, or if the bound is
+     *                                  not positive
      */
-    public StagedPair(Path file, Path sidecar, LockKey lockKey) {
+    public StagedPair(Path file, Path sidecar, LockKey lockKey, long maxBytes) {
+        if (maxBytes <= 0) {
+            throw new IllegalArgumentException("The bound of a staged pair is positive: " + maxBytes);
+        }
+        this.maxBytes = maxBytes;
         this.file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
         this.sidecar = Objects.requireNonNull(sidecar, "sidecar").toAbsolutePath().normalize();
         this.lockKey = Objects.requireNonNull(lockKey, "lockKey");
@@ -133,7 +143,8 @@ public final class StagedPair {
      * @param transactionId  the id that names the staged files
      * @param hook           observes the steps
      * @throws InternalFaultException   if the transaction does not hold the lock; nothing was touched then
-     * @throws IllegalArgumentException if the sidecar content is empty or is the marker of "no sidecar"
+     * @throws IllegalArgumentException if the sidecar content is empty or is the marker of "no sidecar", or if the
+     *                                  content or the sidecar is above the bound of the pair
      * @throws UncheckedIOException     if a file cannot be written, moved or deleted; what was staged is left for
      *                                  {@link #settle}
      */
@@ -145,6 +156,9 @@ public final class StagedPair {
         Objects.requireNonNull(hook, "hook");
         if (sidecarContent != null && (sidecarContent.length == 0 || noSidecar(sidecarContent))) {
             throw new IllegalArgumentException("A sidecar is neither empty nor the marker of no sidecar");
+        }
+        if (content.length > maxBytes || sidecarContent != null && sidecarContent.length > maxBytes) {
+            throw new IllegalArgumentException("A staged pair holds at most %d bytes a file".formatted(maxBytes));
         }
         settle(transaction);
         var stagedFile = staged(file, transactionId);
@@ -169,7 +183,9 @@ public final class StagedPair {
      * companion is rolled forward when the companion is the marker of "no sidecar" or records the size and SHA-256 of
      * the staged file, and is discarded otherwise; a staged file without a companion is discarded; a companion whose
      * file was already replaced is applied when it is the marker or matches the file in place, and is discarded
-     * otherwise. An empty companion is a torn one: the write stopped before its content was there.
+     * otherwise. An empty companion is a torn one: the write stopped before its content was there. No file above the
+     * bound of the pair is read: its staging is discarded as it is, and a staged file is read only when its companion
+     * is there.
      *
      * @param transaction a transaction that holds the lock of the pair
      * @return what was done, one entry per stopped write; empty if nothing was staged or the directory does not exist
@@ -195,10 +211,11 @@ public final class StagedPair {
     private boolean settle(TransactionId transactionId) throws IOException {
         var stagedFile = staged(file, transactionId);
         var companion = staged(sidecar, transactionId);
-        var stagedContent = StoreSnapshot.read(stagedFile).content();
-        var companionContent = StoreSnapshot.read(companion).content();
-        if (stagedContent.isPresent()) {
-            if (companionContent.isPresent() && fits(companion, companionContent.get(), stagedContent.get())) {
+        // the companion first: a staged file without one is discarded unread, whatever its size
+        var companionContent = bounded(companion);
+        if (Files.isRegularFile(stagedFile, LinkOption.NOFOLLOW_LINKS)) {
+            var stagedContent = companionContent.isPresent() ? bounded(stagedFile) : Optional.<byte[]>empty();
+            if (stagedContent.isPresent() && fits(companion, companionContent.get(), stagedContent.get())) {
                 Files.move(stagedFile, file, StandardCopyOption.ATOMIC_MOVE);
                 SyncedFiles.forceDirectory(directory());
                 applyCompanion(companion, noSidecar(companionContent.get()));
@@ -209,9 +226,8 @@ public final class StagedPair {
             SyncedFiles.forceDirectory(directory());
             return false;
         }
-        var current = StoreSnapshot.read(file).content();
-        var completed = companionContent.isPresent() && current.isPresent()
-                && fits(companion, companionContent.get(), current.get());
+        var current = companionContent.isPresent() ? bounded(file) : Optional.<byte[]>empty();
+        var completed = current.isPresent() && fits(companion, companionContent.get(), current.get());
         if (completed) {
             applyCompanion(companion, noSidecar(companionContent.get()));
         } else {
@@ -219,6 +235,14 @@ public final class StagedPair {
             SyncedFiles.forceDirectory(directory());
         }
         return completed;
+    }
+
+    /** The content of a regular file within the bound; empty for a file that is absent, no regular file or larger. */
+    private Optional<byte[]> bounded(Path path) throws IOException {
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) || Files.size(path) > maxBytes) {
+            return Optional.empty();
+        }
+        return Optional.of(Files.readAllBytes(path));
     }
 
     private static boolean noSidecar(byte[] companionContent) {

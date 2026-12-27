@@ -529,8 +529,9 @@ draft is written, and a refusal names its item and writes nothing:
 |`invalid_rationale`
 |A rationale outside 1 to 2000 characters.
 
-|`hidden_characters`
-|A rationale with a character of the hidden-character table (`LedgerTextCheck`).
+|`invalid_link_args`
+|A rationale with a character of the hidden-character table (`LedgerTextCheck`); the reason of the refusal is
+`hidden_characters`.
 
 |`other_register_under_review`
 |The stored draft reviews the other register; the refusal names no item.

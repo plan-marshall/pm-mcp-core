@@ -188,8 +188,9 @@ with `introduced_by: null`, and the caller reports the detail
 *Balance.* `FixBalance.derive` gives one row per round with a fix commit, the size of the plan's change before its first
 fix and at its head, and the binary files, which count no lines. The size before the first fix is measured from the
 merge base of the base with the parent of the first fix commit, so that a base merged into the branch later adds
-nothing to it. The first fix commit is the earliest row of the first round that the head holds; without one the size is
-`unknown`. `Records.foreignCommits` says that the head can hold commits the plan did not make (the lanes `adopt` and
+nothing to it. The first fix commit is the earliest row of the first round that the head holds; where the plan has
+fixes and the head holds no commit of the first round, the size is `unknown`. A plan without any fix has no size
+before a fix of its own: it is the size at the landing. `Records.foreignCommits` says that the head can hold commits the plan did not make (the lanes `adopt` and
 `land`): a base that holds the head then leaves both sizes `unknown` instead of `+0 -0`. `net_worse` is a fix that introduced more findings than
 it cleared. A finding counts as cleared for the last round that carried it; while a later fix without a readable record may
 have carried it, the count is `unknown`. The figures are derived at each read and stored nowhere
