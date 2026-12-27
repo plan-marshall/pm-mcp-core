@@ -87,7 +87,7 @@ two records agree on what was asked.
 == Source
 
 * Operator decision of 2026-11-23 (question 1 of the runbook-lane outline)
-* link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#commit-attempt-caps[Timeouts & Budgets § Commit Sub-Process Attempt Caps]
+* link:../../../../doc/specification/timeouts/04-supervision-and-remediation.adoc#commit-attempt-caps[Timeouts & Budgets § Commit Sub-Process Attempt Caps]
 * link:../../../../doc/specification/state-catalogue/05-git-commit-and-push.adoc#state-git.stage-and-commit[State Catalogue § `git.stage-and-commit`]
 * link:../../../../doc/implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-28[Implementation Watch § PM-WATCH-DSL-28]
 * `pm-core/src/main/java/de/planmarshall/core/store/CommitAttemptCaps.java`,

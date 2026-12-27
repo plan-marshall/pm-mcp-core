@@ -69,7 +69,7 @@ runtime-worker/015).
 == Source
 
 * Plan PLAN-30, deliverable 13
-* link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Client Profiles §
+* link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Client Profiles §
   Profile Verification] (Runtime check on load)
 * `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`,
   `pm-runtime/src/main/java/de/planmarshall/runtime/worker/EligibilityVerdict.java`,

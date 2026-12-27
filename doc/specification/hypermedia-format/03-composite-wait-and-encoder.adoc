@@ -109,7 +109,7 @@ While the composite job runs, the daemon monitors the underlying jobs (the CI ru
 |_Any_
 |`watch_interrupted` / `cancelled`
 |`finalize.restart-watch`
-|A constituent job ended with a fate other than success (`killed`, for example on a runtime restart, `timed_out`, `indeterminate`, `refused`, `failed`): `watch_interrupted`, carrying `{constituent, fate}`. A cancellation of the composite job by the engine (an operator act that ends the plan) settles it `cancelled`: the act's transition into `plan.aborted` comes first, in the same transaction, so the plan never enters `finalize.restart-watch` on it, and the declared route of `cancelled` to that state exists only to satisfy Rule 2 (link:../workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL Specification, Static AST Verification Rules]); a pause with the point _now_ cancels it without routing, and the start enters the wait again (link:../runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime Lifecycle Specification, Pausing and Starting a Plan]). Every other constituent is cancelled, and the `auto` state `finalize.restart-watch` restarts the watch explicitly within the watch restart budget (link:../timeouts/01-job-budgets-and-waits.adoc#watch-restart-budget[Timeouts & Budgets Specification, Watch restart budget]); exhaustion enters `finalize.hand-back`.
+|A constituent job ended with a fate other than success (`killed`, for example on a runtime restart, `timed_out`, `indeterminate`, `refused`, `failed`): `watch_interrupted`, carrying `{constituent, fate}`. A cancellation of the composite job by the engine (an operator act that ends the plan) settles it `cancelled`: the act's transition into `plan.aborted` comes first, in the same transaction, so the plan never enters `finalize.restart-watch` on it, and the declared route of `cancelled` to that state exists only to satisfy Rule 2 (link:../workflow-dsl/04-ast-node-model.adoc#static-verification-rules[Workflow DSL Specification, Static AST Verification Rules]); a pause with the point _now_ cancels it without routing, and the start enters the wait again (link:../runtime-lifecycle/02-plan-pause-and-stalled-plans.adoc#plan-pause[Runtime Lifecycle Specification, Pausing and Starting a Plan]). Every other constituent is cancelled, and the `auto` state `finalize.restart-watch` restarts the watch explicitly within the watch restart budget (link:../timeouts/04-supervision-and-remediation.adoc#watch-restart-budget[Timeouts & Budgets Specification, Watch restart budget]); exhaustion enters `finalize.hand-back`.
 
 |`failed`
 |_Any_
@@ -148,17 +148,17 @@ While the composite job runs, the daemon monitors the underlying jobs (the CI ru
 
 |`passed`
 |`passed` / `not_run`
-|`completed` (every required bot participated at `HEAD`, 0 open findings) / `not_configured` (answered empty required set)
+|`completed` (every required bot participated at `HEAD`, 0 open findings) / `not_configured` (answered empty required set, 0 open findings)
 |`all_green`
 |`finalize.merge-gate`
-|Every concurrent gate succeeded cleanly, or the team answered that no review bot is required (recorded as `review_state: vacuous`); advances directly to the pre-merge barrier.
+|Every concurrent gate succeeded cleanly with zero open review findings, or the team answered that no review bot is required and no optional bot filed an open finding (recorded as `review_state: vacuous`); advances directly to the pre-merge barrier.
 
 |`passed`
 |`passed` / `not_run`
-|`completed` ($\ge 1$ open findings)
+|`completed` / `not_configured` ($\ge 1$ open findings)
 |`findings_open`
 |`finalize.remediate-review` (`call remediation.review-findings`)
-|Bot review findings were ingested into `findings.jsonl` and their texts passed the two-level guard as one batch of the firing. The unit's triage is one task of the firing over the findings not withheld by the screener, grouped by `(domain, rule_id)`, which submits one disposition per group with per-finding exceptions (`submit:triage-groups`; link:../phase-workflows/04-finalize-step-bands.adoc#_normative_step_catalogue_across_ordering_bands[Phase Workflows Specification, Unified Triage Hook]); its remedies (computed by `decide`, chosen by the `choose` task when several are offered) then cover the findings dispositioned `FIX` or still open, withheld ones included.
+|Bot review findings (from required or optional bots) were ingested into `findings.jsonl` and their texts passed the two-level guard as one batch of the firing. The unit's triage is one task of the firing over the findings not withheld by the screener, grouped by `(domain, rule_id)`, which submits one disposition per group with per-finding exceptions (`submit:triage-groups`; link:../phase-workflows/04-finalize-step-bands.adoc#_normative_step_catalogue_across_ordering_bands[Phase Workflows Specification, Unified Triage Hook]); its remedies (computed by `decide`, chosen by the `choose` task when several are offered) then cover the findings dispositioned `FIX` or still open, withheld ones included.
 
 |`passed`
 |`passed` / `not_run`

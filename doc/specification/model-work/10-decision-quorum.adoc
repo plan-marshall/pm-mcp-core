@@ -34,6 +34,10 @@ A part of the answer types `one` or `several` without a recommendation, or whose
 |`scope`
 |`0`.
 
+|`recipe.candidate` (`kind_recipe_candidate`)
+|`approach`
+|`0`.
+
 |Workspace setup choices (class `setup`; compiled, no declaration)
 |`external_fact`
 |`0`.
@@ -90,7 +94,7 @@ The unit declares in addition (`declare <name> = <value>`):
 |Declaration |Shipped |Compiled bounds |Meaning
 
 |`vote_wait_seconds`
-2+|link:../timeouts/01-job-budgets-and-waits.adoc#vote-wait[Timeouts & Budgets Specification, Vote Wait]
+2+|link:../timeouts/04-supervision-and-remediation.adoc#vote-wait[Timeouts & Budgets Specification, Vote Wait]
 |The bound of the adjudication from the set's creation.
 
 |`max_false_auto_percent`
@@ -137,7 +141,7 @@ Every question state runs the sub-workflow `adjudicate.decisions` (the project's
 . *Decide*: The server applies the decision rule (<<decision-rule>>) to the votes; the unit's ending transaction records the result on every record of the set (<<adjudication-record>>).
 . *End*: `decided` answers every question of the set with its agreed option (`channel: quorum`); the question state takes the outcome of that answer like any other. `escalated` hands the set to the operator as a decision with the votes attached, each option with its support (xref:06-envelopes-questions-deadlines.adoc#question-delivery[Delivery to the Operator]); the decision waits without a time limit.
 
-A question set is decided automatically only when every question of the set is decided by its kind's quorum; otherwise the whole set is delivered, so the questions of one creation stay together. The adjudication is bounded by the declared vote wait (link:../timeouts/01-job-budgets-and-waits.adoc#vote-wait[Timeouts & Budgets Specification, Vote Wait]), which is the deadline of the vote tasks themselves, counted from the set's creation: a vote task still open at its expiry closes `lost` with the reason `deadline_expired`, its worker is ended and fenced as in xref:03-supervision-and-recycling.adoc#ending[Ending a Worker], and the vote counts as without an answer, so the vote state awaits only the settling of its tasks. It never asks the operator anything of its own. It runs again for a set at most once per decision: after the operator answered _none fits_ to a decision a server rule raised or a quorum escalated, on the decision's next revision (xref:06-envelopes-questions-deadlines.adoc#decision-structure[The Decision Structure]). That run never decides: whatever its votes, the revision is delivered to the operator as a decision with them attached, and they are shown to the operator only. Ending the plan or the integrity abort while it runs cancels the vote tasks with the records.
+A question set is decided automatically only when every question of the set is decided by its kind's quorum; otherwise the whole set is delivered, so the questions of one creation stay together. The adjudication is bounded by the declared vote wait (link:../timeouts/04-supervision-and-remediation.adoc#vote-wait[Timeouts & Budgets Specification, Vote Wait]), which is the deadline of the vote tasks themselves, counted from the set's creation: a vote task still open at its expiry closes `lost` with the reason `deadline_expired`, its worker is ended and fenced as in xref:03-supervision-and-recycling.adoc#ending[Ending a Worker], and the vote counts as without an answer, so the vote state awaits only the settling of its tasks. It never asks the operator anything of its own. It runs again for a set at most once per decision: after the operator answered _none fits_ to a decision a server rule raised or a quorum escalated, on the decision's next revision (xref:06-envelopes-questions-deadlines.adoc#decision-structure[The Decision Structure]). That run never decides: whatever its votes, the revision is delivered to the operator as a decision with them attached, and they are shown to the operator only. Ending the plan or the integrity abort while it runs cancels the vote tasks with the records.
 
 [#blind-input]
 === Blind Input

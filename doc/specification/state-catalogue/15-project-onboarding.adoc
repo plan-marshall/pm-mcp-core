@@ -110,9 +110,9 @@ Declared in `project-onboarding.pmwf` (compiled only, never designable), the one
 |`workspace`
 |`call`
 |`project.kit` (`adopt`).
-|`call kit-intake` with the source `checkout:<path>@<commit>` of the chosen skill (xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]); a recorded item has the origin `project:<project_id>` and is offered preselected.
+|`call kit-intake` with the source `checkout:<path>@<commit>` of the chosen skill (xref:21-kit-intake-and-harnesses.adoc#state-catalogue-kit-intake[Kit Intake]); a recorded item has the origin `project:<project_id>` and is offered preselected.
 |`recorded`, `refused`, `rejected` -> `project.kit`.
-|xref:14-machine-onboarding.adoc#state-catalogue-kit-intake[Kit Intake]
+|xref:21-kit-intake-and-harnesses.adoc#state-catalogue-kit-intake[Kit Intake]
 
 |[[state-project.setup]]`project.setup`
 |`workspace`
