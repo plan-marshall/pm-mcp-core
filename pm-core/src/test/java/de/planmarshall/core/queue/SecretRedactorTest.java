@@ -522,10 +522,17 @@ class SecretRedactorTest {
             "Authorization: Bearer a/token= |Authorization: Bearer # ",
             "Bearer hun/token= hunter2secret|Bearer #token= #", "password=a/token=\"x y\" z|password=#token=\"#\" z",
             "Authorization: Token x-token='x y', z|Authorization: Token #token='#', z",
-            "password=hun --token x|password=hun --token #"})
-    @DisplayName("a value before the name of the next credential is masked at any length (# is the mask, specified shapes)")
-    void valueBeforeAName(String text, String masked) {
-        assertEquals(masked.replace("#", SecretRedactor.REDACTED), redactValue(text), "the start of the value is masked");
+            "password=hun --token x|password=hun --token #", "password=--token |password=# ", "--password --token |--password # ",
+            "Bearer --password |Bearer # ", "Authorization: Bearer --token |Authorization: Bearer # ",
+            "password=--token ~x|password=# ~x", "password=token= ;|password=# ;", "password=a/token= ,|password=# ,",
+            "Bearer password= ;|Bearer # ;", "password=token= abc|password=# abc", "password=token => f()|password=# => f()",
+            "password=token=> f()|password=# f()", "password=token= secret= ;|password=token= # ;"})
+    @DisplayName("a name splits a value only before a value of its own, and its start is masked (# is the mask, ~ a line end)")
+    void valueBeforeAName(String form, String masked) {
+        var text = form.replace('~', '\n');
+
+        assertEquals(masked.replace("#", SecretRedactor.REDACTED).replace('~', '\n'), redactValue(text),
+                "the start of the value is masked");
         assertTrue(redactValue(text + " ").startsWith(lastStableAnswer(text + " ")), "a growing text agrees with it");
     }
 

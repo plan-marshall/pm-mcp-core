@@ -140,9 +140,11 @@ line), for a flag as for an assignment. An unquoted value, the credential of an 
 `Authorization: Token token="x"` (HTTP token authentication), `password: --token x` and `secret: token: xyzw` keep the
 inner name and mask the last word. What stands before such a name is the start of a value that was cut, and is masked
 whatever its length (`Bearer abc/token= xyzw` becomes `Bearer [redacted]token= [redacted]`); the minimum lengths count
-for a whole value only. A label glued to its value (`secret: a/token=x`), or one no value follows, is masked with the
-value it stands in. The unquoted flags are read after the unquoted labels: in `--password password: xyzw` the label's
-value is masked first, and then the label as the value of the flag.
+for a whole value only. A name splits a value only when a value the forms mask follows it: a word behind a flag, a quote
+or at least four characters behind a label. So a label glued to its value (`secret: a/token=x`) is masked with the value
+it stands in, and so is a name without a value of its own (`password=--token`, `password=token= ;`,
+`password=token= abc`, `password=token => f()`). The unquoted flags are read after the unquoted labels: in
+`--password password: xyzw` the label's value is masked first, and then the label as the value of the flag.
 
 `redactGrowing` stops before a name at the end of the text, with or without its separator: only what follows shows
 whether its value stands in quotes. It waits behind the first word of `API key` too. The cost is that a reply's "the

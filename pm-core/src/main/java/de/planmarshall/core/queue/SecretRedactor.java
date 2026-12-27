@@ -184,23 +184,30 @@ public class SecretRedactor {
     private static final String CREDENTIAL_FLAG_NAMES =
             "password|passwd|passphrase|token|secret|auth-token|api-key|apikey|access-token|client-secret|otp";
 
-    /** Refuses a credential flag as a value: the word behind that flag is the credential. */
-    private static final String NO_FLAG = "(?!(?<![\\w-])--(?:" + CREDENTIAL_FLAG_NAMES + ")\\h)";
+    /** Refuses a credential flag as a value where a word follows it, since that word is the credential. */
+    private static final String NO_FLAG = "(?!(?<![\\w-])--(?:" + CREDENTIAL_FLAG_NAMES + ")\\h++\\S)";
+
+    /** A character of an unquoted assignment value. */
+    private static final String VALUE_CHARACTER = "[^\\s\"',;]";
+
+    /** The least length of an unquoted assignment value. */
+    private static final int VALUE_MINIMUM = 4;
 
     /** One credential label as a whole word. */
     private static final String LABEL = "(?<![a-z0-9])(?:" + String.join("|", ASSIGNMENT_LABELS) + ")" + LABEL_END;
 
     /**
      * Refuses a character at which the name of another credential starts: a flag, or a label whose own value stands in
-     * quotes or behind white space. A label no value follows is a part of the value it ends. An unquoted value ends
-     * before such a name. In {@code Authorization: Token token="x"} the label belongs to the quoted value, which no form
-     * reads without it.
+     * quotes or behind white space. An unquoted value ends before such a name. In
+     * {@code Authorization: Token token="x"} the label belongs to the quoted value, which no form reads without it. A
+     * name counts only before a value the forms mask, so behind white space the {@link #VALUE_MINIMUM} characters of an
+     * unquoted one; without it the name is a part of the value it stands in, which no form would mask otherwise.
      */
     private static final String NO_NAME = NO_FLAG + "(?!" + LABEL + "(?:" + SEPARATOR_HEAD + "\\\\*[\"']|" + MARK
-            + "(?:\\s*[:=]>?" + MARK + "\\s+|\\s+[:=]>?" + BEFORE_VALUE + ")\\S))";
+            + "(?:\\s*[:=]" + MARK + "\\s+|\\s+[:=]" + BEFORE_VALUE + ")" + VALUE_CHARACTER + "{" + VALUE_MINIMUM
+            + "}))";
 
-    /** An unquoted value of four characters and more. */
-    private static final String VALUE = value("[^\\s\"',;]", 4);
+    private static final String VALUE = value(VALUE_CHARACTER, VALUE_MINIMUM);
 
     private static final Pattern AUTH_HEADER = Pattern.compile(
             ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(" + AUTH_SCHEME + ")?" + VALUE);
