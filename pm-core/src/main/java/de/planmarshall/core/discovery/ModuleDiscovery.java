@@ -22,8 +22,10 @@ import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -35,6 +37,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -284,7 +287,31 @@ public final class ModuleDiscovery {
                 .map(facts -> detector.detect(facts, presentFiles(root, ignored, facts, detector.askedFiles(facts))))
                 .toList();
         return new DiscoveryOutcome.Discovered(new ModuleDiscoverySnapshot(
-                digest(treeDescriptors, refusedDescriptors), detected, diagnostics), projectFiles.values());
+                        digest(treeDescriptors, refusedDescriptors), detected, diagnostics),
+                projectFiles.values(reactorOnlyDirectories(root, descriptors, readable, reactor, catalog)));
+    }
+
+    /**
+     * A build output, a test root and a fixture directory hold a module only where a reactor names it, and no file of
+     * the project, also none of such a module. What holds for a directory holds for every one below it, so each is
+     * decided once.
+     */
+    private static Predicate<String> reactorOnlyDirectories(Path root, Map<String, Descriptor> descriptors,
+            Readable readable, Reactor reactor, Catalog catalog) {
+        var decided = new HashMap<Path, Boolean>();
+        decided.put(root, false);
+        return path -> {
+            var undecided = new ArrayDeque<Path>();
+            for (var directory = root.resolve(path); !decided.containsKey(directory); directory = directory
+                    .getParent()) {
+                undecided.push(directory);
+            }
+            for (var directory : undecided) {
+                decided.put(directory, decided.get(directory.getParent())
+                        || reactorOnlyTree(root, directory, descriptors, readable, reactor, catalog).isPresent());
+            }
+            return decided.get(root.resolve(path));
+        };
     }
 
     @SuppressWarnings("java:S2583") // the external seam may return null; the diagnostic names it
@@ -443,7 +470,7 @@ public final class ModuleDiscovery {
                         .ifPresent(content -> contents.put(path, content));
             }
         });
-        return new Readable(contents, thirdParty);
+        return new Readable(contents, thirdParty, new HashMap<>());
     }
 
     private static Set<String> modulePaths(Path root, Map<String, Descriptor> descriptors, Readable readable,
@@ -621,7 +648,7 @@ public final class ModuleDiscovery {
         if (descriptor == null || !readable.contents().containsKey(path)) {
             return false;
         }
-        for (var testRoot : pyprojectTestRoots(readable.contents().get(path), moduleRoot, path)) {
+        for (var testRoot : readable.declaredTestRoots(moduleRoot, path)) {
             var candidate = resolveTestRoot(moduleRoot, testRoot);
             if (candidate.isPresent() && candidate.get().startsWith(root)
                     && !candidate.get().equals(moduleRoot) && directory.startsWith(candidate.get())) {
@@ -650,15 +677,6 @@ public final class ModuleDiscovery {
             }
         }
         return true;
-    }
-
-    private static List<String> pyprojectTestRoots(byte[] content, Path moduleRoot, String path) {
-        try {
-            return PyprojectParser.parse(content, moduleRoot, path).testRoots();
-        } catch (DescriptorParseException _) {
-            // A malformed pyproject declares no test root; its own descriptor diagnostic is reported.
-            return List.of();
-        }
     }
 
     private static Optional<Path> resolveTestRoot(Path moduleRoot, String testRoot) {
@@ -959,7 +977,7 @@ public final class ModuleDiscovery {
                             && catalog.isDescriptor(file.getFileName().toString())) {
                         files.add(file);
                     }
-                    if (attributes.isRegularFile() && !isReactorOnly(root, file)) {
+                    if (attributes.isRegularFile()) {
                         projectFiles.add(path);
                     }
                     return FileVisitResult.CONTINUE;
@@ -989,17 +1007,6 @@ public final class ModuleDiscovery {
         }
         files.sort(Comparator.naturalOrder());
         return files;
-    }
-
-    /** A build output or a fixture directory holds a module only where a reactor names it, and no file of the project. */
-    private static boolean isReactorOnly(Path root, Path file) {
-        for (var segment : root.relativize(file.getParent())) {
-            var name = segment.toString();
-            if (matchesIgnoreCase(BUILD_OUTPUT_DIRECTORIES, name) || matchesIgnoreCase(FIXTURE_DIRECTORIES, name)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private static boolean skipDirectory(Path root, Path directory, Set<String> ignored) {
@@ -1253,8 +1260,26 @@ public final class ModuleDiscovery {
         }
     }
 
-    /** The descriptors a confined read accepted, and those refused as third-party content by their target. */
-    private record Readable(Map<String, byte[]> contents, Set<String> thirdParty) {
+    /**
+     * The descriptors a confined read accepted, those refused as third-party content by their target, and the test roots
+     * read from them so far, by the path of the pyproject file.
+     */
+    private record Readable(Map<String, byte[]> contents, Set<String> thirdParty,
+    Map<String, List<String>> testRoots) {
+
+        /** The test roots a pyproject file declares; the file is parsed once, because every directory below it asks. */
+        private List<String> declaredTestRoots(Path moduleRoot, String path) {
+            return testRoots.computeIfAbsent(path, _ -> pyprojectTestRoots(contents.get(path), moduleRoot, path));
+        }
+
+        private static List<String> pyprojectTestRoots(byte[] content, Path moduleRoot, String path) {
+            try {
+                return PyprojectParser.parse(content, moduleRoot, path).testRoots();
+            } catch (DescriptorParseException _) {
+                // A malformed pyproject declares no test root; its own descriptor diagnostic is reported.
+                return List.of();
+            }
+        }
     }
 
     /** The accumulating facts of one module path, merged across the build systems that attribute it. */

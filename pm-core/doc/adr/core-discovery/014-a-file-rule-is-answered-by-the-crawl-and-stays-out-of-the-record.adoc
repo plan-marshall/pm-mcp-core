@@ -34,8 +34,9 @@ answered which files a project has.
   The stored `files` stay evidence as before. They also hold directories (`src/main/java`), so a rule that names one of
   those is met by the directory.
 * `DiscoveryOutcome.Discovered` carries `files`, the project's files that a technology of the vocabulary claims by a
-  glob. The walk for the descriptors collects them, so what it leaves out is left out here too; build-output and fixture
-  directories are left out as well, whose descriptors are modules only where a reactor names them. No link is followed.
+  glob. The walk for the descriptors collects them, so what it leaves out is left out here too; build outputs, test
+  roots and fixture directories are left out as well, whose descriptors are modules only where a reactor names them
+  (ADR core-discovery/015). No link is followed.
   Per technology at most 256 files are kept, the nearest to the root first. The paths are relative to the crawled project
   root, as the module paths are, also where that root is nested in a repository; a caller gives the path claims it
   attributes them with in the same spelling.

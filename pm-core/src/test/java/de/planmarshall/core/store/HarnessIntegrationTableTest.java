@@ -27,9 +27,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * Pins the compiled {@link HarnessIntegrationTable} — both its protected project-configuration paths and its
- * instruction files — against the committed golden copy of the Harness Integration Table text. The golden copy names
- * the source path and the commit it was copied from (F-10); the sibling checkout is never read at test time.
+ * Pins the compiled {@link HarnessIntegrationTable} — its project skill directories, its protected project-configuration
+ * paths and its instruction files — against the committed golden copy of the Harness Integration Table text. The golden
+ * copy names the source path and the commit it was copied from (F-10); the sibling checkout is never read at test time.
  */
 @EnableGeneratorController
 @DisplayName("HarnessIntegrationTable: the compiled table pinned to the golden copy")
@@ -43,10 +43,13 @@ class HarnessIntegrationTableTest {
 
     private static final Pattern COMMIT_LINE = Pattern.compile("^// Commit: ([0-9a-f]{40}) .*$", Pattern.MULTILINE);
 
+    // the cell names the user directory, a slash and the project directory, each in backticks
+    private static final Pattern PROJECT_SKILLS = Pattern.compile(" / `([^`]+?)/?`");
+
     private static final Pattern BACKTICKED = Pattern.compile("`([^`]+)`");
 
     @Test
-    @DisplayName("the compiled table is pinned to the golden copy, provenance and both columns")
+    @DisplayName("the compiled table is pinned to the golden copy, provenance and every column")
     void pinsCompiledTableAgainstGoldenCopy() throws Exception {
         var golden = golden();
         var source = SOURCE_LINE.matcher(golden);
@@ -64,6 +67,8 @@ class HarnessIntegrationTableTest {
             var harness = harnesses.get(index);
             assertAll("Harness row " + row.profile(),
                     () -> assertEquals(row.profile(), harness.profile(), "the profile id matches the golden table"),
+                    () -> assertEquals(row.projectSkillDirectory(), harness.projectSkillDirectory(),
+                            "the project skill directory matches"),
                     () -> assertEquals(row.protectedProjectConfigurationPaths(),
                             harness.protectedProjectConfigurationPaths(),
                             "the protected project-configuration paths match"),
@@ -96,15 +101,20 @@ class HarnessIntegrationTableTest {
     @Test
     @DisplayName("a harness row refuses a blank profile and absent columns")
     void refusesIncompleteRow() {
+        var directory = "." + Generators.letterStrings(3, 10).next() + "/skills";
+
         assertAll("Harness row invariants",
+                () -> assertThrows(NullPointerException.class,
+                        () -> new HarnessIntegrationTable.Harness("claude", null, List.of(), List.of()),
+                        "an absent project skill directory is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new HarnessIntegrationTable.Harness(" ", List.of(), List.of()),
+                        () -> new HarnessIntegrationTable.Harness(" ", directory, List.of(), List.of()),
                         "a blank profile is refused by the row"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new HarnessIntegrationTable.Harness("claude", null, List.of()),
+                        () -> new HarnessIntegrationTable.Harness("claude", directory, null, List.of()),
                         "an absent project-configuration column is refused"),
                 () -> assertThrows(NullPointerException.class,
-                        () -> new HarnessIntegrationTable.Harness("claude", List.of(), null),
+                        () -> new HarnessIntegrationTable.Harness("claude", directory, List.of(), null),
                         "an absent instruction-files column is refused"));
     }
 
@@ -127,7 +137,9 @@ class HarnessIntegrationTableTest {
         assertEquals(0, cells.size() % 5, "the golden table holds complete five-column rows");
         var rows = new ArrayList<ParsedRow>();
         for (var index = 0; index < cells.size(); index += 5) {
-            rows.add(new ParsedRow(stripBackticks(cells.get(index)), backticked(cells.get(index + 3)),
+            var skills = PROJECT_SKILLS.matcher(cells.get(index + 2));
+            assertTrue(skills.find(), "the golden row names a project skill directory");
+            rows.add(new ParsedRow(stripBackticks(cells.get(index)), skills.group(1), backticked(cells.get(index + 3)),
                     instructionFiles(cells.get(index + 4))));
         }
         return List.copyOf(rows);
@@ -174,7 +186,7 @@ class HarnessIntegrationTableTest {
                 : trimmed;
     }
 
-    private record ParsedRow(String profile, List<String> protectedProjectConfigurationPaths,
-    List<String> instructionFiles) {
+    private record ParsedRow(String profile, String projectSkillDirectory,
+    List<String> protectedProjectConfigurationPaths, List<String> instructionFiles) {
     }
 }

@@ -305,4 +305,19 @@ class ProjectKitTest {
                 () -> assertFalse(SchemaValidation.validate(schema, document).isEmpty(),
                         "the closed schema should refuse the member"));
     }
+
+    @Test
+    @DisplayName("Should write the member it reads back, with its items also where there is none")
+    void roundTripsItsMember() {
+        var server = "s" + CoreGenerators.lowerCaseWords(4, 10).next();
+        var shipped = "shipped-" + CoreGenerators.lowerCaseWords(4, 10).next();
+        var kit = new ProjectKit(Set.of(server), Map.of(server, Set.of("read.page", "Click_2")),
+                Set.of("off-" + CoreGenerators.lowerCaseWords(4, 10).next()), Map.of(shipped, server));
+        var empty = ProjectKit.ofItems(List.of());
+
+        assertAll(
+                () -> assertEquals(kit, ProjectKit.from(kit.toNode()), "Every member should be read back"),
+                () -> assertEquals(empty, ProjectKit.from(empty.toNode()), "The empty choice should be read back"),
+                () -> assertTrue(empty.toNode().member("items").isPresent(), "An empty choice should name its items"));
+    }
 }

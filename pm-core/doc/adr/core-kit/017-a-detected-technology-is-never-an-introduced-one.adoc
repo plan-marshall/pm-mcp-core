@@ -1,0 +1,51 @@
+= ADR core-kit/017: A Detected Technology Is Never an Introduced One
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26
+
+== Context
+
+ADR core-kit/009 narrows a detected technology by the changed files and names the addition by the role `outline` as the way
+to the items of one that was narrowed out. ADR core-kit/010 makes an added technology that no changed file shows a
+finding, and asked only the labels left after that narrowing. So `sveltekit`, detected on the module and added for a
+deliverable that changes `*.ts` files, was reported as introduced: the two decisions excluded each other.
+
+Two cases of the file attribution (ADR core-kit/007) were open beside it. A tie between a path claim and a technology's
+glob brought neither side's ecosystem. And an operator's child technology with a narrower glob took the file from its
+parent, so the parent's other children lost the file that shows them.
+
+== Decision
+
+* The technologies the module record detects, and their parents, are held by the module. An addition of one of them is no
+  introduction and gives no finding, whether the changed files show it or not. The label carries the role's reason as its
+  source. ADR core-kit/010 stays in force for every other technology.
+* A tie brings the ecosystems every contender has, whichever of them the file belongs to, and no technology. The
+  ecosystem of a technology is its own, those of a module are the ones of its record; a module without a record has none,
+  and then the tie brings none.
+* A file shows a detected technology also where a child of it takes the file or is one of those that tie: the child is a
+  case of the parent.
+
+== Alternatives Considered
+
+* Dropping the finding for every addition of a technology without globs: a dependency the deliverable really introduces
+  would pass the gate without its build file.
+* All ecosystems of the contenders for a tie: a file that may be `markdown` or belong to a Java module would bring `docs`
+  and `java`, one of them wrongly.
+* Nothing for a tie: where every contender is of one ecosystem, the file's ecosystem is certain and only its owner is open.
+
+== Consequences
+
+* The role `outline` can bring back a detected technology for a deliverable whose files do not show it, and its reason is
+  shown beside the label.
+* The specification names the changed files, not the affected ones, as what an introduction is checked against.
+
+== Source
+
+PLAN-KIT-12 deliverable 7; link:../../../../doc/specification/kits/04-levels-and-selection.adoc#kit-task[Kits § Plan and Task: Automatic Selection].

@@ -65,6 +65,8 @@ class ConfigFileKindPinTest {
                 Pin.of("df59103fe1192a353a18e7bc3f39149421dabd71b12299ad81137f7a4baab1ef"));
         pins.put("de/planmarshall/runtime/job/project-script-output-v1.schema.json",
                 Pin.of("79c7f289ab25f13d1cfc0cf1922993d15885da633cfd9c751d7a9f3acb289760"));
+        pins.put("de/planmarshall/runtime/kit/kit-epic-selection.schema.json",
+                Pin.of("85b25dacf0958a8a3dee062b514d2f3a9cb5b5f8c501c27708be8e4d58ecb386"));
         pins.put("de/planmarshall/runtime/kit/kit-registry.schema.json",
                 Pin.changed("pm-runtime/doc/adr/runtime-kit/001-the-registry-is-one-closed-file-under-a-shipped-overlay.adoc",
                         "e97fb1596c9b13c19954b1bd24481f6932631d1361c1cadcd8609d3380333eaa"));

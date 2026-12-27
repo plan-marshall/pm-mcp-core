@@ -38,6 +38,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.kit.ItemLabels;
 import de.planmarshall.core.kit.KitVocabulary;
@@ -69,6 +70,11 @@ final class KitIntakeFixture {
     final Map<CredentialAccount, String> storedCredentials = new HashMap<>();
     /** Whether the next write of a store fails before it writes, once: the store's lock cannot be opened. */
     boolean nextStoreWriteFails;
+    /** The writes that still succeed before the one that fails. */
+    int storeWritesBeforeTheFailure;
+    /** What another writer does right after a credential was deleted, once. */
+    @Nullable
+    Runnable afterCredentialDelete;
     /** What happens to the stores between the start of the failing write and its failure. */
     Runnable beforeStoreWriteFails = () -> {
     };
@@ -103,7 +109,7 @@ final class KitIntakeFixture {
         });
         LockManager locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andAnswer(() -> {
-            if (nextStoreWriteFails) {
+            if (nextStoreWriteFails && storeWritesBeforeTheFailure-- <= 0) {
                 nextStoreWriteFails = false;
                 beforeStoreWriteFails.run();
                 throw new UncheckedIOException(new IOException(word()));
@@ -123,7 +129,13 @@ final class KitIntakeFixture {
         }).anyTimes();
         expect(secrets.delete(anyObject())).andAnswer(() -> {
             deletedCredentials.add(getCurrentArgument(0));
-            return storedCredentials.remove(getCurrentArgument(0)) != null;
+            var held = storedCredentials.remove(getCurrentArgument(0)) != null;
+            var otherWriter = afterCredentialDelete;
+            afterCredentialDelete = null;
+            if (otherWriter != null) {
+                otherWriter.run();
+            }
+            return held;
         }).anyTimes();
         vocabulary = new KitVocabularyStore(KitVocabularyStore.file(base), locks, KitVocabulary.seed(), registry);
     }

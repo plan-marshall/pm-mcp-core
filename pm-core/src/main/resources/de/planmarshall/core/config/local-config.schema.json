@@ -61,7 +61,7 @@
     "kit": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The project's whitelist of the kit (Kits Specification, The Levels; Store Schemas Specification, `kit`): the ids of the registry items the project switched on, per server the tools it allows, and per shipped item switched off or replaced its replacement. Absent means the onboarding proposal's shipped items whose labels match the project's detected ecosystems and technologies, never an item from outside the release.",
+      "description": "The project's whitelist of the kit (Kits Specification, The Levels; Store Schemas Specification, `kit`): the ids of the registry items the project switched on, per server the tools it allows, the shipped items it switched off, and per replaced item its replacement. Absent means the onboarding proposal's shipped items whose labels match the project's detected ecosystems and technologies, never an item from outside the release.",
       "properties": {
         "items": {
           "type": "array",
@@ -89,7 +89,7 @@
           "type": "object",
           "propertyNames": { "pattern": "^[a-z][a-z0-9-]{1,47}$" },
           "additionalProperties": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,47}$" },
-          "description": "Per shipped item id the id of the item that replaces it in the project's whitelist."
+          "description": "Per replaced item id the id of the item that replaces it in the project's whitelist."
         }
       }
     }
