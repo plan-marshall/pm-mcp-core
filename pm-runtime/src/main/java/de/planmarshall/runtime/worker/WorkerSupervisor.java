@@ -434,6 +434,25 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
+     * What declines a request before it claims a slot, verifies, composes or counts. The caller holds this supervisor's
+     * monitor.
+     *
+     * @param role    the role of the request
+     * @param askGate whether the eligibility gate is asked again
+     * @return {@code STOPPED_ADMITTING} when the drain began before this request of the batch, else
+     *         {@code HARNESS_INELIGIBLE} when the gate is asked and no longer admits the harness, else empty
+     */
+    private Optional<WorkerStartRefusal> refusalBeforeClaim(EffectiveRole role, boolean askGate) {
+        if (!admitting) {
+            return Optional.of(WorkerStartRefusal.STOPPED_ADMITTING);
+        }
+        if (askGate && !environment.eligibilityGate().admits(role.artifact().name(), role.harness())) {
+            return Optional.of(WorkerStartRefusal.HARNESS_INELIGIBLE);
+        }
+        return Optional.empty();
+    }
+
+    /**
      * Starts one request of an admitted batch: claims the model slot, verifies and composes outside the registry
      * monitor, waits for the harness's turn, then spawns and registers.
      * <p>
@@ -463,12 +482,9 @@ public final class WorkerSupervisor implements GradingWorkers {
         ModelSlots.Lease lease;
         WorkerLaunch launch;
         synchronized (this) {
-            if (!admitting) {
-                // the drain began before this request of the batch: it claims no slot, verifies, composes and counts
-                return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
-            }
-            if (askGate && !environment.eligibilityGate().admits(role.artifact().name(), harness)) {
-                return new StartOutcome.Declined(WorkerStartRefusal.HARNESS_INELIGIBLE, null);
+            var refusal = refusalBeforeClaim(role, askGate);
+            if (refusal.isPresent()) {
+                return new StartOutcome.Declined(refusal.get(), null);
             }
             var slots = request.chat() == null ? environment.slots() : chatSlots;
             var slot = slots.claim(generationId, role.artifact().name());
