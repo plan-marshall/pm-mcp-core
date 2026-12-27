@@ -17,7 +17,6 @@ import java.util.regex.Pattern;
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.SourceManifest.Kind;
@@ -30,7 +29,7 @@ import de.planmarshall.workflow.classification.LaneRoute.SignalName;
  * the {@code light} or the {@code deep} lane from the request, without a model and without discovery.
  * <p>
  * The router lives in {@code pm-workflow}'s classification package and reads no store: the request texts, the source
- * kinds, the recipe key, the effective compatibility and the team's minimum lane arrive as values in {@link Input}.
+ * kinds, the effective compatibility and the team's minimum lane arrive as values in {@link Input}.
  * A plan whose source is {@code local_changes} or {@code pr} has its lane from its source and is not routed
  * ({@link Optional#empty()}). The {@code lane_route} record goes through the {@link AuditSink} port the caller holds;
  * it is never written directly.
@@ -42,12 +41,11 @@ import de.planmarshall.workflow.classification.LaneRoute.SignalName;
  * line longer than {@value #MAX_LINE_LENGTH} characters is skipped, and the scan stops after {@value #MAX_SCAN_CHARS}
  * characters.
  * <p>
- * The signals are the specification's three: {@code S1} source (no source is pre-specified, a lesson, an epic row or
- * a recipe's plan counting as pre-specified, and the request is not concrete), {@code S4} compatibility (the effective
- * compatibility is {@code breaking}) and {@code S5} concreteness (the request is not concrete). The request is
- * concrete when its text holds a path reference ({@code [\w./-]+/[\w.-]+\.[A-Za-z0-9]+}) or a fenced code block. The
- * team's minimum lane {@code deep} routes {@code deep} whatever the signals say; the signals are still evaluated and
- * recorded.
+ * The signals are the specification's two: {@code S4} compatibility (the effective compatibility is {@code breaking})
+ * and {@code S5} concreteness (the request is not concrete). The request is concrete when its text holds a path
+ * reference ({@code [\w./-]+/[\w.-]+\.[A-Za-z0-9]+}) or a fenced code block. The kind of a source decides only whether
+ * the plan is routed at all: no signal reads it. The team's minimum lane {@code deep} routes {@code deep} whatever the
+ * signals say; the signals are still evaluated and recorded.
  *
  * @since 0.1
  */
@@ -66,12 +64,6 @@ public final class LaneRouter {
 
     /** A fenced code block opens on a line with at least three backticks or tildes, indented at most three spaces. */
     private static final Pattern FENCED_CODE = Pattern.compile("(?m)^ {0,3}(?:`{3,}|~{3,})");
-
-    /** The value of {@code S1} when a source of the plan is pre-specified. */
-    public static final String PRE_SPECIFIED = "pre_specified";
-
-    /** The value of {@code S1} when no source of the plan is pre-specified. */
-    public static final String NOT_PRE_SPECIFIED = "not_pre_specified";
 
     /** The value of {@code S5} when the request is concrete. */
     public static final String CONCRETE = "concrete";
@@ -111,8 +103,6 @@ public final class LaneRouter {
      * The values the router reads.
      *
      * @param sources       the kinds of the plan's sources; empty for a recipe's plan without sources
-     * @param recipeKey     the recipe key of a recipe's plan, which counts as a pre-specified source; {@code null}
-     *                      for every other plan
      * @param texts         the request text pieces the caller supplies in the specification's form: the original
      *                      input of {@code request.md} with its title line already excluded, and the stored text of
      *                      every source; the router scans exactly the pieces it receives
@@ -121,18 +111,13 @@ public final class LaneRouter {
      * @since 0.1
      */
     @Builder
-    public record Input(List<Kind> sources, @Nullable String recipeKey, List<String> texts,
-    Compatibility compatibility, Lane minimumLane) {
+    public record Input(List<Kind> sources, List<String> texts, Compatibility compatibility, Lane minimumLane) {
 
         /**
-         * @throws NullPointerException if a required component, a source kind or a text is {@code null}
-         * @throws IllegalArgumentException if a recipe key is blank
+         * @throws NullPointerException if a component, a source kind or a text is {@code null}
          */
         public Input {
             sources = List.copyOf(Objects.requireNonNull(sources, "sources"));
-            if (recipeKey != null && recipeKey.isBlank()) {
-                throw new IllegalArgumentException("'recipeKey' must not be blank");
-            }
             texts = List.copyOf(Objects.requireNonNull(texts, "texts"));
             Objects.requireNonNull(compatibility, "compatibility");
             Objects.requireNonNull(minimumLane, "minimumLane");
@@ -153,16 +138,12 @@ public final class LaneRouter {
         }
         var scanned = scanned(input.texts());
         var concrete = PATH_REFERENCE.matcher(scanned).find() || FENCED_CODE.matcher(scanned).find();
-        var preSpecified = input.recipeKey() != null || input.sources().contains(Kind.LESSON)
-                || input.sources().contains(Kind.EPIC_ROW);
-        var source = new Signal(SignalName.S1_SOURCE, preSpecified ? PRE_SPECIFIED : NOT_PRE_SPECIFIED,
-                !preSpecified && !concrete);
         var compatibility = new Signal(SignalName.S4_COMPATIBILITY, input.compatibility().wireName(),
                 input.compatibility() == Compatibility.BREAKING);
         var concreteness = new Signal(SignalName.S5_CONCRETENESS, concrete ? CONCRETE : NOT_CONCRETE, !concrete);
-        var fired = source.fired() || compatibility.fired() || concreteness.fired();
+        var fired = compatibility.fired() || concreteness.fired();
         var lane = input.minimumLane() == Lane.DEEP || fired ? Lane.DEEP : Lane.LIGHT;
-        return Optional.of(new LaneRoute(List.of(source, compatibility, concreteness), input.minimumLane(), lane));
+        return Optional.of(new LaneRoute(List.of(compatibility, concreteness), input.minimumLane(), lane));
     }
 
     /**
