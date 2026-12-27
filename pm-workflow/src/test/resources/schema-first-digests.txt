@@ -1,0 +1,6 @@
+# The first digest of every version of every versioned schema of this module, one line each: path, format version,
+# SHA-256. The list was begun on 2026-12-26 with the digests of that day. A new kind or a new version adds a line; no
+# line is ever changed or removed. A schema changed under its version keeps its line and names in its pin
+# (ConfigFileKindPinTest) the ADR that decided the change and names the new digest.
+de/planmarshall/workflow/plan/composition-record.schema.json 1 c988248eb381dcd72a55c82a31e90f2b25c25056f5cb6407468c9e674513b22d
+de/planmarshall/workflow/plan/plan-instance-header.schema.json 1 56cfc253136c9393612601e0521737e21ca6f5870806e83f993df97b5edd69a7

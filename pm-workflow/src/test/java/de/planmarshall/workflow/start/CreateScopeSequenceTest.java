@@ -34,7 +34,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +45,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -50,6 +56,7 @@ import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.CaptureRefPort;
+import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.JournalScope;
@@ -65,6 +72,7 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.primitive.StartGate;
+import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.workflow.start.CreateScopeFixture.FullStart;
 import de.planmarshall.workflow.start.CreateScopeFixture.Stopped;
 import de.planmarshall.workflow.start.CreateScopeSequence.Created;
@@ -339,11 +347,49 @@ class CreateScopeSequenceTest {
             assertInstanceOf(Created.class, outcome, "The plan of no epic should be created");
         }
 
-        @Test
+        private static Stream<Arguments> refusedRechecks() {
+            // One changed fact per reason, which are the contract; StartGateTest holds the decision of every reason.
+            return Stream.of(
+                    refusal(StartGate.MACHINE_NOT_ONBOARDED, facts -> facts.onboarding(MachineOnboarding.builder()
+                            .firstRunCompleted(false).state("onboard.harnesses").pendingSteps(List.of("harnesses"))
+                            .completedSteps(Set.of("language")).build())),
+                    refusal(StartGate.PROJECT_NOT_READY, facts -> facts.project(StartGate.ProjectFacts.builder()
+                            .enrolled(true).setupComplete(false).integrations(List.of()).build())),
+                    refusal(StartGate.CONFIG_DIRTY, facts -> facts.config(configured(StartGate.ConfigState.DIRTY))),
+                    refusal(StartGate.CONFIG_INVALID,
+                            facts -> facts.config(configured(StartGate.ConfigState.INVALID))),
+                    refusal(StartGate.PLAN_ID_TAKEN, facts -> facts.planLocation(
+                            _ -> PlanLocationPort.Location.DELETED)),
+                    refusal(StartGate.LIFECYCLE_CLOSED,
+                            facts -> facts.lifecycle(StartGate.LifecycleState.LIFECYCLE_CLOSED)),
+                    refusal(StartGate.ROW_NOT_LAUNCHABLE,
+                            facts -> facts.fromEpicRow(true).epicRowLaunchable(false)),
+                    refusal(StartGate.LESSON_UNAVAILABLE, facts -> facts.lessonRefusal("claimed")),
+                    refusal(StartGate.HEAD_NOT_WRITABLE,
+                            facts -> facts.prHeadRefusal(StartGate.HEAD_NOT_WRITABLE)),
+                    refusal(StartGate.NO_LOCAL_CHANGES,
+                            facts -> facts.fromLocalChanges(true).localChangesEmpty(true)),
+                    refusal(StartGate.LANDING_NOT_COMMITTING,
+                            facts -> facts.fromLocalChanges(true).landing("landing.files")));
+        }
+
+        private static Arguments refusal(String reason, Consumer<StartGate.RecheckInput.RecheckInputBuilder> changed) {
+            return Arguments.of(reason, changed);
+        }
+
+        private static StartGate.ConfigFacts configured(StartGate.ConfigState state) {
+            return StartGate.ConfigFacts.of(state, ".marshall/config/project.json");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("refusedRechecks")
         @DisplayName("is not written after a refused re-check, which writes nothing and calls no port")
-        void noneAfterRefusal() throws Exception {
+        void noneAfterRefusal(String reason, Consumer<StartGate.RecheckInput.RecheckInputBuilder> changed)
+                throws Exception {
             var start = new FullStart(fixture);
-            var closed = fixture.recheck(start.planId).lifecycle(StartGate.LifecycleState.LIFECYCLE_CLOSED).build();
+            var facts = fixture.recheck(start.planId);
+            changed.accept(facts);
+            var closed = facts.build();
             var request = fixture.request(start.entryId, start.status, start.captured).epicId(start.epicId)
                     .lessonId(start.lessonId).recheck(closed).build();
             CaptureRefPort captureRefs = createMock(CaptureRefPort.class);
@@ -356,7 +402,7 @@ class CreateScopeSequenceTest {
             verify(captureRefs, sink);
             var refused = assertInstanceOf(Refused.class, outcome, "The creation should be refused");
             assertAll(
-                    () -> assertEquals(StartGate.LIFECYCLE_CLOSED, refused.refusal().reason(),
+                    () -> assertEquals(reason, refused.refusal().reason(),
                             "The refusal should be the re-check's"),
                     () -> assertFalse(Files.exists(fixture.planDirectory(start.planId).resolve("mcp/status.json")),
                             "No plan record should be written"),

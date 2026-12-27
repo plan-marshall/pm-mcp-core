@@ -9,16 +9,16 @@
  */
 package de.planmarshall.core.spi;
 
-import static org.easymock.EasyMock.createMock;
-import static org.easymock.EasyMock.expect;
-import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -66,21 +66,23 @@ class StartPortsTest {
     }
 
     @Test
-    @DisplayName("Should answer the epic-row and plan-location presence predicates")
-    void answersPresencePredicates() {
-        EpicQueueRowPort rows = createMock(EpicQueueRowPort.class);
-        expect(rows.hasNonTerminalRow("plan-one")).andReturn(true);
-        replay(rows);
-        var empty = EpicQueueRowPort.empty();
-        PlanLocationPort taken = createMock(PlanLocationPort.class);
-        expect(taken.isFree("plan-one")).andReturn(false);
-        replay(taken);
+    @DisplayName("Should name the locations of a plan by their wire names")
+    void namesThePlanLocations() {
+        assertEquals(List.of("free", "live", "archived", "deleted", "unreadable"),
+                Arrays.stream(PlanLocationPort.Location.values()).map(PlanLocationPort.Location::wireName).toList(),
+                "The locations should carry their wire names");
+    }
 
-        assertTrue(rows.hasNonTerminalRow("plan-one"), "A present row should be reported");
-        assertFalse(empty.hasNonTerminalRow("plan-two"), "The empty port should report no row");
-        assertTrue(empty.nonTerminalPlanIds().isEmpty(), "The empty port should list no rows");
-        assertTrue(PlanLocationPort.free().isFree("plan-one"), "The free port should answer every id free");
-        assertFalse(taken.isFree("plan-one"), "A taken id should not be free");
+    @Test
+    @DisplayName("Should ship no port that admits what it did not read")
+    void portsHaveNoOpenDefault() {
+        var defaults = Stream.of(PlanLocationPort.class, EpicQueueRowPort.class, GrantCheckPort.class)
+                .flatMap(port -> Arrays.stream(port.getDeclaredMethods()))
+                .filter(method -> Modifier.isStatic(method.getModifiers()) && !method.isSynthetic())
+                .map(method -> method.getDeclaringClass().getSimpleName() + "." + method.getName()).toList();
+
+        // GrantCheckPort.none() grants nothing, so it fails closed.
+        assertEquals(List.of("GrantCheckPort.none"), defaults, "Only the closed default should be shipped");
     }
 
     @Test

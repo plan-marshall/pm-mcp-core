@@ -21,11 +21,14 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.SchemaValidation;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -41,8 +44,8 @@ class QualificationSettingsStoreTest {
     // Wire document of the operator's local configuration; the level and the revision are filled in per test.
     private static final String DOCUMENT_TEMPLATE = """
             {"format_version":1,"revision":%d,
-             "settings":{"commit_identity":{"name":"Oliver","email":"oliver@example.org"},
-                         "qualification":{"agreement_level":%d}},
+             "commit_identity":{"name":"Operator","email":"operator@example.org"},
+             "qualification":{"agreement_level":%d},
              "integrations":{"git":{"variant":"cli"}}}""";
 
     @TempDir
@@ -133,6 +136,34 @@ class QualificationSettingsStoreTest {
     }
 
     @Test
+    @DisplayName("a written document is valid against the schema of the local configuration, whatever it held before")
+    void writtenDocumentIsValid() throws Exception {
+        // The machine schema the local one refers to belongs to pm-runtime and is read as its file, for the test only.
+        var machine = Files.readString(Path.of(
+                "../pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json"), UTF_8);
+        var schema = SchemaValidation.compileResolving(
+                Map.of("https://cuioss.de/plan-marshall-mcp/schemas/machine-config.json", machine),
+                SchemaResource.text("de/planmarshall/core/config/local-config.schema.json"));
+        var settings = generatedSettings();
+
+        Files.writeString(file, document, UTF_8);
+        store.write(settings, revision);
+        var replaced = Files.readString(file, UTF_8);
+        Files.writeString(file, "{\"format_version\":1,\"revision\":%d}".formatted(revision), UTF_8);
+        store.write(settings, revision);
+        var added = Files.readString(file, UTF_8);
+
+        assertAll(
+                () -> assertEquals(List.of(), SchemaValidation.validate(schema, document),
+                        "control: the document of the operator is valid"),
+                () -> assertEquals(List.of(), SchemaValidation.validate(schema, replaced),
+                        "the document with the replaced block is valid"),
+                () -> assertEquals(List.of(), SchemaValidation.validate(schema, added),
+                        "the document with the added block is valid"),
+                () -> assertEquals(settings, store.read().settings(), "the added block is read back"));
+    }
+
+    @Test
     @DisplayName("a write against an older revision is refused and leaves the document unchanged")
     void staleRevision() throws Exception {
         Files.writeString(file, document, UTF_8);
@@ -211,7 +242,7 @@ class QualificationSettingsStoreTest {
     @Test
     @DisplayName("a document that is not readable is refused as a StoreRefusal naming it (malformed wire document)")
     void unreadableDocument() throws Exception {
-        Files.writeString(file, "{\"format_version\":1,\"revision\":1,\"settings\":42}", UTF_8);
+        Files.writeString(file, "{\"format_version\":1,\"revision\":1,\"qualification\":42}", UTF_8);
 
         var refusal = assertThrows(StoreRefusal.class, store::read, "an unreadable document should be refused");
         assertEquals(file, refusal.file(), "the refusal should name the file");

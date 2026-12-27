@@ -21,54 +21,54 @@ import java.util.Optional;
  */
 public enum IdentityGlyph {
 
-    /** star. */
-    STAR("star"),
-    /** moon. */
-    MOON("moon"),
-    /** sun. */
-    SUN("sun"),
-    /** cloud. */
-    CLOUD("cloud"),
-    /** bolt. */
-    BOLT("bolt"),
-    /** flame. */
-    FLAME("flame"),
-    /** leaf. */
-    LEAF("leaf"),
-    /** tree. */
-    TREE("tree"),
-    /** mountain. */
-    MOUNTAIN("mountain"),
-    /** wave. */
-    WAVE("wave"),
-    /** drop. */
-    DROP("drop"),
-    /** snowflake. */
-    SNOWFLAKE("snowflake"),
-    /** heart. */
-    HEART("heart"),
-    /** diamond. */
-    DIAMOND("diamond"),
-    /** circle. */
-    CIRCLE("circle"),
-    /** square. */
-    SQUARE("square"),
-    /** triangle. */
-    TRIANGLE("triangle"),
-    /** hexagon. */
-    HEXAGON("hexagon"),
     /** anchor. */
     ANCHOR("anchor"),
+    /** bolt. */
+    BOLT("bolt"),
+    /** bridge. */
+    BRIDGE("bridge"),
+    /** cloud. */
+    CLOUD("cloud"),
     /** compass. */
     COMPASS("compass"),
-    /** rocket. */
-    ROCKET("rocket"),
+    /** cup. */
+    CUP("cup"),
+    /** drop. */
+    DROP("drop"),
+    /** feather. */
+    FEATHER("feather"),
+    /** fish. */
+    FISH("fish"),
+    /** flame. */
+    FLAME("flame"),
+    /** gem. */
+    GEM("gem"),
     /** key. */
     KEY("key"),
-    /** shield. */
-    SHIELD("shield"),
-    /** bell. */
-    BELL("bell");
+    /** kite. */
+    KITE("kite"),
+    /** lantern. */
+    LANTERN("lantern"),
+    /** leaf. */
+    LEAF("leaf"),
+    /** moon. */
+    MOON("moon"),
+    /** mountain. */
+    MOUNTAIN("mountain"),
+    /** planet. */
+    PLANET("planet"),
+    /** rocket. */
+    ROCKET("rocket"),
+    /** shell. */
+    SHELL("shell"),
+    /** spark. */
+    SPARK("spark"),
+    /** sprout. */
+    SPROUT("sprout"),
+    /** tree. */
+    TREE("tree"),
+    /** wave. */
+    WAVE("wave");
 
     private final String wireName;
 

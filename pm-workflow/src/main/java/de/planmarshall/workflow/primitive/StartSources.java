@@ -118,6 +118,10 @@ public class StartSources {
     private static final String GITLAB = "gitlab";
     private static final String FORGEJO = "forgejo";
     private static final String UNKNOWN_FORGE = "unknown_forge";
+    private static final String MALFORMED_URL = "malformed_url";
+    private static final String NOT_HTTPS = "not_https";
+    private static final String URL_USER_INFO = "url_user_info";
+    private static final String DOTTED_SEGMENT = "dotted_segment";
     private static final String NOT_FOUND = "not_found";
     private static final String NOT_READABLE = "not_readable";
     private static final String DUPLICATE_SOURCE = "duplicate_source";
@@ -144,6 +148,8 @@ public class StartSources {
     private static final String URL_NAMES_NO = "the URL names no ";
     private static final String ISSUE_WORD = "issue";
     private static final String PULL_REQUEST_WORD = "pull request";
+    private static final String ANOTHER_REFERENCE = "the forge answered another reference than the one named, as for a "
+            + "moved or renamed repository";
 
     /**
      * The outcome of storing a source.
@@ -347,7 +353,7 @@ public class StartSources {
     /**
      * The reference cannot be resolved.
      *
-     * @param cause  the cause, for example {@code unknown_forge}
+     * @param cause  the cause, for example {@code malformed_url}
      * @param detail the detail the operator reads
      * @since 0.1
      */
@@ -377,7 +383,11 @@ public class StartSources {
         var resolution = SourceUrl.resolve(text, host -> Optional.of(forgeOf(host)));
         if (resolution.outcome() != SourceUrl.Outcome.RESOLVED) {
             var cause = switch (resolution.failure()) {
-                case UNKNOWN_FORGE, MALFORMED_URL, PATH, SEGMENTS -> UNKNOWN_FORGE;
+                case UNKNOWN_FORGE -> UNKNOWN_FORGE;
+                case MALFORMED_URL, PATH, SEGMENTS -> MALFORMED_URL;
+                case NOT_HTTPS -> NOT_HTTPS;
+                case USER_INFO -> URL_USER_INFO;
+                case DOTTED_SEGMENT -> DOTTED_SEGMENT;
                 case NON_NUMERIC, GRAMMAR, TAB, REPOSITORY -> NOT_READABLE;
                 case NUMBER_RANGE -> NOT_FOUND;
                 case NONE -> throw new IllegalStateException("A failed resolution carries a failure");
@@ -577,6 +587,9 @@ public class StartSources {
         if (!(read instanceof ProviderReadResult.Ok<?>(var answer)) || !(answer instanceof IssueView issue)) {
             throw new IllegalStateException("The provider read answered no issue view");
         }
+        if (!names(issue.url(), ref, SourceUrl.Kind.ISSUE)) {
+            return new StoreOutcome.Failed(SOURCE_ISSUE_FAILED, NOT_READABLE, ANOTHER_REFERENCE, null);
+        }
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException(PENDING_ENTRY_MISSING
                         .formatted(entryId)));
@@ -636,6 +649,10 @@ public class StartSources {
             throw new IllegalStateException("The reference resolver answered no reference");
         }
         if (ref.otherRepository()) {
+            if (!granted(ref, request.planId(), entryId, request.grants())) {
+                return new StoreOutcome.Failed(SOURCE_PR_FAILED, GRANT_MISSING,
+                        "no grant covers " + ref.target(), null);
+            }
             return new StoreOutcome.Failed(SOURCE_PR_FAILED, NOT_READABLE,
                     "the pull request is not in the project's repository", null);
         }
@@ -647,13 +664,17 @@ public class StartSources {
                 || !(answer instanceof PullRequestView pullRequest)) {
             throw new IllegalStateException("The provider read answered no pull-request view");
         }
+        if (!names(pullRequest.url(), ref, SourceUrl.Kind.PULL_REQUEST)) {
+            return new StoreOutcome.Failed(SOURCE_PR_FAILED, NOT_READABLE, ANOTHER_REFERENCE, null);
+        }
         if (pullRequest.state() != PullRequestView.State.OPEN) {
             return new StoreOutcome.Failed(SOURCE_PR_FAILED, PR_NOT_OPEN, "the pull request is not open", null);
         }
         if (!pullRequest.headWritable()) {
             return new StoreOutcome.Failed(SOURCE_PR_FAILED, HEAD_NOT_WRITABLE, pullRequest.headSha(), null);
         }
-        var authored = isOperatorAuthored(pullRequest, request.provider().credentialIdentity(ref.forge()));
+        var authored = isOperatorAuthored(pullRequest,
+                request.provider().credentialIdentity(ref.forge()).orElse(null));
         var manifest = entries.readSources(entryId)
                 .orElseThrow(() -> new IllegalArgumentException(PENDING_ENTRY_MISSING
                         .formatted(entryId)));
@@ -712,14 +733,27 @@ public class StartSources {
 
     /**
      * @param pullRequest the pull request
-     * @param identity    the credential identity, if any
-     * @return whether the operator's forge login authored the pull request
+     * @param identity    the credential identity; {@code null} where the forge reported none
+     * @return whether the operator's forge login authored the pull request; never without a login to compare, so a pull
+     *         request without an author stays untrusted
      */
-    public static boolean isOperatorAuthored(PullRequestView pullRequest, Optional<CredentialIdentity> identity) {
+    public static boolean isOperatorAuthored(PullRequestView pullRequest, @Nullable CredentialIdentity identity) {
         Objects.requireNonNull(pullRequest, "pullRequest");
-        Objects.requireNonNull(identity, "identity");
-        return identity.map(value -> value.effectiveOperatorLogin().equalsIgnoreCase(pullRequest.author()))
-                .orElse(false);
+        if (identity == null || pullRequest.author().isBlank()) {
+            return false;
+        }
+        return identity.effectiveOperatorLogin().equalsIgnoreCase(pullRequest.author());
+    }
+
+    /**
+     * Whether the answer of the forge names the reference that was resolved and granted. A forge follows the redirect
+     * of a renamed or transferred repository, so its answer can be the content of one no grant covers.
+     */
+    private static boolean names(String answered, ResolvedReference ref, SourceUrl.Kind kind) {
+        return SourceUrl.resolve(answered, host -> Optional.of(forgeOf(host))).url()
+                .filter(url -> url.kind() == kind && url.number() == ref.number()
+                        && url.target().equalsIgnoreCase(ref.target()))
+                .isPresent();
     }
 
     /**
@@ -805,26 +839,11 @@ public class StartSources {
         Objects.requireNonNull(transaction, PARAM_TRANSACTION);
         Objects.requireNonNull(lessonId, "lessonId");
         var resolution = store.get(transaction, lessonId);
-        return switch (resolution) {
-            case LessonResolution.Found found -> available(found.lesson());
-            case LessonResolution.EmptyShell _ -> unavailable("empty_shell");
-            default -> new LessonUnavailable(resolution.state().wireName());
-        };
-    }
-
-    private static LessonCheck available(Lesson lesson) {
-        var frontMatter = lesson.frontMatter();
-        if (frontMatter.status() == LessonFrontMatter.Status.RETIRED) {
-            return unavailable("retired");
+        var refusal = StartGate.lessonRefusal(resolution);
+        if (refusal.isEmpty() && resolution instanceof LessonResolution.Found found) {
+            return new LessonAvailable(found.lesson());
         }
-        if (frontMatter.claim() != null) {
-            return unavailable("claimed");
-        }
-        return new LessonAvailable(lesson);
-    }
-
-    private static LessonCheck unavailable(String cause) {
-        return new LessonUnavailable(cause);
+        return new LessonUnavailable(refusal.orElseGet(() -> resolution.state().wireName()));
     }
 
     /**

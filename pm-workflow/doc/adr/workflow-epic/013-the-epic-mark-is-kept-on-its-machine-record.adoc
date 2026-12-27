@@ -13,30 +13,29 @@ Accepted.
 
 An epic's identity mark is two letters and a colour that is a tone of the project's hue (`tone:1` to `tone:6`, the
 default) or one of the ten hue names. It is set at `start-epic.ready` and changed in the epic's settings, and it belongs
-to this machine's records, not to the git-tracked epic ledger (ADR core-store/126).
+to this machine's records, not to the git-tracked epic ledger (ADR core-store/165).
 
 == Decision
 
-* `EpicIdentityActs` owns the epic's identity mark: `propose(epicTitle, activeEpics)` is the read the form calls before the
-  act; `setAtStart(epicId, title, requested, activeEpics, events)` sets the mark at the start, where the epic does not
-  exist yet and the accepted mark travels into its creation;
-  `changeInSettings(store, headers, machineTerminalReason, requested, activeEpics, events)` writes the epic's
+* `EpicIdentityActs` owns the epic's identity mark: `propose(epicTitle, epics)` is the read the form calls before the act;
+  `setAtStart(epicId, title, requested, epics, write, events)` sets the mark at the start, where the epic does not exist
+  yet: the write it is given keeps the mark with the start's entry, and `start.create-scope` writes it to the record;
+  `changeInSettings(store, headers, machineTerminalReason, requested, epics, events)` writes the epic's
   machine-side record `epics/<epic_id>/identity.json` through `EpicIdentityStore` and leaves the previous mark in its
   answer. It takes the epic lock via `EpicIdentityStore.underLock`, reads the header there and refuses an ended
   header or a non-null `machineTerminalReason` snapshot (`act_not_available`, the stored mark untouched) before
   reading or writing the record, so the header guard and the write are one atomic step. The machine terminal reason
   is the caller's snapshot as in `EpicSettingsActs` (a released epic keeps its ledger header), so the engine lock
   covers the header and the record, not the machine status store; the assembly reads the status and runs the act
-  under its shared project serialization. The pair check uses the active epics the caller supplies; the assembly
-  serializes project-scoped mark acts and passes a fresh active set. `EpicSettingsActs.setIdentityMark` delegates to
+  under its shared project serialization. `EpicSettingsActs.setIdentityMark` delegates to
   the act. The act wire name is `set_identity_mark`.
 * The pair of the letters is unique among the active epics of the project; a pair in use is refused
   `identity_mark_in_use` with the free alternatives and nothing is written or announced. The epic's own pair is not a
   conflict in its settings. An accepted change calls the `IdentityMarkAnnouncer` port once with `epic.mark_changed`,
-  the epic id and the old and new pair. `changeInSettings` writes the record under the lock before calling the port;
-  `setAtStart` returns the accepted mark to the assembly that creates the record, and the assembly's announcer
-  implementation buffers the call and delivers it only after that creation succeeds (and does not throw).
-* The pair of an ended epic is free again because an ended epic is not among the active epics handed in, and an ended
+  the epic id and the previous and the new mark, after the write: `changeInSettings` writes the record under the lock,
+  `setAtStart` makes the write it is given.
+* The pair of an ended epic is free again: the act takes every epic of the project as `ProjectEpic` (the header, the
+  machine terminal reason and the mark) and leaves out the ended ones, a released epic among them, itself. An ended
   epic keeps its stored pair: the settings act never rewrites the record of an ended epic.
 
 == Alternatives Considered
@@ -50,11 +49,9 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/12
 * `EpicIdentityActsTest` pins the proposal read, the start and settings acts, the refusal, the old/new event, the
   self-pair acceptance, the free pair of an ended epic and the kept stored pair; `EpicIdentityStoreTest` pins the record
   itself.
-* The assembly wires the `IdentityMarkAnnouncer` port and the start creation that writes the accepted mark into
-  `epics/<epic_id>/identity.json`; its announcer implementation buffers announcements until the record creation
-  succeeds and does not throw, and it reads the machine terminal reason and runs the settings act under its shared
-  project serialization. The project-scoped mark acts likewise pass a fresh active set under that serialization so
-  two concurrent choices cannot both pass the snapshot pair check.
+* The assembly wires the `IdentityMarkAnnouncer` port, the owning write of `setAtStart` into the start's entry, and
+  `start.create-scope`, which writes the mark from there into `epics/<epic_id>/identity.json`. It reads the machine terminal reasons and runs the
+  mark acts of one project one after the other, so two concurrent choices cannot both pass the check of the pair.
 
 == Source
 

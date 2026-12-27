@@ -225,7 +225,7 @@ the status the transaction charges; `LoopBackBudget.attachFixCommit` writes the 
 another one; `LoopBackBudget.policyFix` with `REFUSED_UNCHANGED` appends none; `LoopBackBudget.renew` records
 `renewed_from` and keeps the list unchanged. The codec reads and writes the list in schema position;
 `PolicyCounterSchemaParityTest` pins the schema and the round record's bounds
-(link:../adr/core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/140],
+(link:../adr/core-store/169-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/169],
 link:../../../pm-workflow/doc/adr/workflow-verify/054-a-round-names-the-test-of-each-finding-and-takes-its-commit-once.adoc[ADR
 workflow-verify/054]).
 
@@ -367,8 +367,8 @@ from each record state, a terminal plan and a non-plan scope) and by `PlanPauseC
 round-tripped through the codec, with its three refusals naming the member); the pause
 act, the lock-free reader and the restart are tested in `pm-workflow` (`PlanActivityActsTest`, `StoredPlanPauseTest`,
 `EngineResumeTest`). The decision is
-link:../adr/core-store/104-the-pause-is-a-typed-member-and-the-stored-reader-derives-it-without-a-lock.adoc[ADR core-store
-104].
+link:../adr/core-store/170-the-pause-is-a-typed-member-and-the-stored-reader-derives-it-without-a-lock.adoc[ADR core-store
+170].
 
 === The Machine Scope
 
@@ -948,7 +948,7 @@ schema file `report-event.schema.json` declares, which the strict `ReportEventCo
 report sent), `read` (reports marked read, for every device of the machine) and `deleted` (read reports the cleanup
 deleted). A report's state, unread or read, is the fold of its events; the journal is appended by every report and read
 act, and the one rewrite of the journal is the cleanup's journaled swap of read reports
-(link:../adr/core-store/131-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/131]).
+(link:../adr/core-store/166-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/166]).
 
 The kinds are the closed catalogue of `ReportKind`, the fifteen kinds with their wire names. The subject and the
 body are message keys and arguments, never text of their own: the subject key is `report.subject.` and the body key
@@ -1488,7 +1488,7 @@ and case-sensitive, so a project-prefixed component, an unprefixed one and a cas
 sources (`plan` first, then the resolved references as identifiers only — a store path of a file is never a submit
 reference and a path-like reference is refused — never a caller path) and sets `derived_from_untrusted` from the
 writing task's untrusted text or a plan that read third-party content. No submitted member chooses a store, a route,
-the tool version or the audience; the validations and the derivation are one place (ADR `core-store/133`).
+the tool version or the audience; the validations and the derivation are one place (ADR `core-store/168`).
 
 **The upstream release.** `UpstreamRelease.release` renders the issue body of an `upstream` lesson from its stored
 record only — the component, the producing plan id of its creation revision's plan source, the recorded `tool_version`
@@ -2231,7 +2231,7 @@ The four build-only members — `head`, `dirty_paths`, `test_files` and `failed_
 `test_files.diff_digest` (anything but a 64-hex SHA-256), a blank or duplicate path in any of the three path lists and
 two `test_files` rows naming one path whatever their digests. The record and codec enforce all of those bounds;
 `change-ledger-record.schema.json` enforces the non-blank patterns, the build-only refusal and `uniqueItems` for
-identical entries, while the one-entry-per-path rule is carried by the record and codec (ADR `core-store/121`), and
+identical entries, while the one-entry-per-path rule is carried by the record and codec (ADR `core-store/171`), and
 `ChangeLedgerSchemaParityTest` pins the nested `test_files` members and the patterns of `head` and `diff_digest`
 beside the schema. A `build` or `baseline_red` row also records `modules`, the module scope of the run (empty for a
 whole-tree run and every other kind); the freshness gate accepts a module-scoped row only for a required footprint it
@@ -2242,7 +2242,7 @@ change ledger as `RemediationFixes`, the latest row per class and round. `PlanFi
 or archived, and answers its `FixBalance` (link:core-findings.adoc#_the_fixes_of_a_plan[`core.findings` § The Fixes of a
 Plan]). A store it cannot read makes the figures of that store unknown and no others.
 `QualificationSettings`, `QualificationSettingsCodec`, `QualificationSettingsStore`:: The operator's
-`settings.qualification` of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags
+member `qualification` at the root of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags
 — with the compiled defaults. The store reads the settings with the document's `revision`; a write names the revision
 the caller read, replaces that one member, copies every other member through, increments the document's revision and
 refuses an absent document or a revision the document has left behind with `StoreRefusal` outcome `conflict` (ADR 045,
@@ -3855,12 +3855,15 @@ key-creation lock from it. A project id outside the identifier pattern is an `Il
 becomes part of a path. The store does not create `enrolments/`.
 
 Every read and write takes the transaction and refuses it as an internal fault (`InternalFaultException`) unless it
-holds the project's own lock; the lock of another project does not count. Only `projectIds()` and
-`auditOwingProjectIds()` run without a lock: they list, and a decision rests on `EnrolmentCheck.verify` of `pm-runtime`
+holds the project's own lock; the lock of another project does not count. Only `projectIds()`, `auditOwingProjectIds()`
+and `stagedProjectIds()` run without a lock: they list, and a decision rests on `EnrolmentCheck.verify` of `pm-runtime`
 in a transaction that holds the project's lock.
 
 * `projectIds()` lists the enrolled projects: every file `<project_id>.json` with a valid id; sidecars, audit intents,
   staged and temporary files and anything else are not enrolments, and a missing directory lists none.
+* `stagedProjectIds()` lists the projects whose enrolment file a stopped write left staged, and
+  `stagedEnrolments(transaction, projectId)` reads what those files hold without touching them. The uniqueness of the
+  identity marks needs both: a staged first enrolment has no file yet, and a recovery completes it later.
 * `readFile` and `readSidecar` return the exact bytes, empty when the file does not exist; `decode(projectId, content)`
   reads them as the project's enrolment and refuses one whose `project_id` is not the name of its file as `unreadable`;
   `decodeSidecar` reads a sidecar record.
@@ -4339,7 +4342,7 @@ the non-goals, like the constraints and the assumptions, get their heading only 
 === The Evidence Class of the Refine Score
 
 _Specification: link:{spec}/phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[Phase Workflows § Six
-Quality Dimensions], Evidence Class; ADR core-store/132._
+Quality Dimensions], Evidence Class; ADR core-store/167._
 
 The evidence class of a refine score is derived at read time from the plan's own records and is never stored: no status
 member and no schema change carry it. `IntentAcceptance.evidenceClass(planId, roundAnswers)` takes the plan's identifier
@@ -4356,7 +4359,7 @@ score derives nothing by itself, and `RefineSubmission` refuses a payload that n
 Tested by `RefineSubmissionTest` (all six dimensions at `100` with an unanswered round, a `web` or `cli` answer, a
 quorum answer, another plan's answer, the class read twice with no store written, the facts entry, and the refused
 submitted class). The decision is
-link:../adr/core-store/132-the-evidence-class-is-derived-on-read-and-not-stored.adoc[ADR core-store/132].
+link:../adr/core-store/167-the-evidence-class-is-derived-on-read-and-not-stored.adoc[ADR core-store/167].
 
 == The Plan Overrides
 
@@ -5311,12 +5314,19 @@ Developer Guide § The Identity Mark Proposals]); the acts that set the mark and
 Guide § The Identity Mark Acts], link:../../../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_identity_mark[Epic
 Package Developer Guide § The Epic's Identity Mark]). `IdentityMarkEvent` (`project.mark_changed`, `epic.mark_changed`)
 and the `IdentityMarkAnnouncer` port live in `core.service`: an act calls the port once for an accepted change with the
-subject id and the old and new letters pair, and a refused pair announces nothing.
+subject id, the previous mark (`null` without one) and the new one as `AnnouncedMark` values: the letters, the colour and
+the glyph, so a change of the look alone is announced too. The call follows the write of the mark; a refused pair and a
+write that fails announce nothing.
+
+`Enrolments.enrol` of `pm-runtime` enforces the uniqueness on the write path as well: the pair of an active project is
+refused `identity_mark_in_use`
+(link:../../../pm-runtime/doc/developer/runtime-enrolment.adoc#_the_identity_mark_of_an_enrolment[Enrolments § The Identity
+Mark of an Enrolment]). A glyph of the earlier list that the clients no longer draw is read as no glyph.
 
 Tests: `ProjectMarkTest`, `EpicMarkTest`, `EnrolmentCodecTest` (the mark members), `EpicIdentityStoreTest`,
 `ProjectMarkProposalTest`, `EpicMarkProposalTest`, `IdentityMarkRulesTest`; design decisions
-link:../adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/126] and
-link:../adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015].
+link:../adr/core-store/165-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/165] and
+link:../adr/core-config/018-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/018].
 
 [#_the_plan_task_record]
 == The Plan-Task Record

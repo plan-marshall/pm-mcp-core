@@ -1,4 +1,4 @@
-= ADR core-store 104: The Operator's Pause Is a Typed Member and Its Stored Reader Derives It Without a Lock
+= ADR core-store 170: The Operator's Pause Is a Typed Member and Its Stored Reader Derives It Without a Lock
 :nofooter:
 
 == Status

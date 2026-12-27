@@ -578,34 +578,31 @@ the event). The epic's mark is kept on its machine-side record `epics/<epic_id>/
 machine store, never in the git-tracked epic ledger or the committed project configuration (`EpicIdentity`,
 `EpicIdentityCodec`, `EpicIdentityStore` in `core.store`;
 link:../../../pm-core/doc/developer/core-store.adoc#_the_identity_marks[Scope Stores Developer Guide § The Identity
-Marks]). `ActiveEpic(epicId, title, mark)` is the acts' view of one active epic of the project, its `mark` absent
-(`null`) for an unmarked record. `EpicSettingsActs.setIdentityMark` is the epic settings act; `EpicIdentityActs.changeInSettings`
-takes the epic lock, reads the header and refuses an ended header or non-null terminal-reason snapshot with
-`act_not_available` before reading or writing the record, then checks the pair and writes `EpicIdentityStore` under
-that same lock. The machine terminal reason is the caller's snapshot as in `EpicSettingsActs` (a released epic keeps
-its ledger header), so the engine's lock covers the header and the record, not the status store; the assembly reads
-the status and runs the act under its shared project serialization. The pair check uses the active epics the caller
-supplies; the assembly passes a fresh active set and serializes project-scoped mark acts. The assembly's start
-creation calls `EpicIdentityActs.setAtStart` and stores the accepted mark on the new record.
+Marks]). The acts take every epic of the project as `ProjectEpic(header, machineTerminalReason, mark)` and leave out the
+ended ones themselves, so the pair of an ended or a released epic is free again; an ended epic keeps its stored pair.
 
-The read the form calls before the act is `propose(epicTitle, activeEpics)`: the letters by `EpicMarkProposal` over the
-title and the active epics' titles, and the first of the six tones of the project's hue that no active epic of the
-project uses, repeating from the seventh active epic; a hue colour of an active epic takes no tone. The act wire name
-is `set_identity_mark` (`EpicIdentityActs.ACT_NAME`). `setAtStart(epicId, title, requested, activeEpics, events)` sets
-the mark at `start-epic.ready`, where the epic does not exist yet and the accepted mark travels into the creation;
-`changeInSettings(store, headers, machineTerminalReason, requested, activeEpics, events)` changes it in the epic's
-settings, writes the machine-side record and leaves the previous mark of the store in the answer; a pair in use among
-the other active epics of the project is refused `identity_mark_in_use` with the free alternatives and nothing is
-written or announced.
-An accepted change calls the `IdentityMarkAnnouncer` port once with `IdentityMarkEvent.EPIC_MARK_CHANGED`
-(`epic.mark_changed`), the epic id, the old letters pair (`null` at the start) and the new pair. `changeInSettings`
-writes the record under the lock before calling the port; `setAtStart` returns the accepted mark to the assembly
-that creates the record, and the assembly's announcer implementation buffers the call and delivers it only after the
-creation succeeds and must not throw. The pair of an ended epic is free again because ended epics are not among the
-active epics handed in, and an ended epic keeps its stored pair untouched.
+The read the form calls before the act is `propose(epicTitle, epics)`: the letters by `EpicMarkProposal` over the title
+and the active epics' titles, and the first of the six tones of the project's hue that no active epic of the project
+uses, repeating from the seventh active epic; a hue colour of an active epic takes no tone. The act wire name is
+`set_identity_mark` (`EpicIdentityActs.ACT_NAME`).
+
+* `setAtStart(epicId, title, requested, epics, write, events)` sets the mark at `start-epic.ready`, where the epic does
+  not exist yet. The write it is given keeps the mark with the start's entry; `start.create-scope` writes it from there to
+  the epic's record.
+* `changeInSettings(store, headers, machineTerminalReason, requested, epics, events)` changes it in the epic's settings;
+  `EpicSettingsActs.setIdentityMark` delegates to it. It takes the epic lock, reads the header and refuses an ended header
+  or a non-null terminal reason with `act_not_available` before it reads or writes the record, then checks the pair and
+  writes `EpicIdentityStore` under that same lock. The machine terminal reason is the caller's snapshot as in
+  `EpicSettingsActs` (a released epic keeps its ledger header): the engine's lock covers the header and the record, not
+  the status store, so the assembly reads the status and runs the acts of one project one after the other.
+
+A pair in use among the other active epics of the project is refused `identity_mark_in_use` with the free alternatives,
+and nothing is written or announced. An accepted change calls the `IdentityMarkAnnouncer` port once with
+`IdentityMarkEvent.EPIC_MARK_CHANGED` (`epic.mark_changed`), the epic id, the previous mark (`null` at the start) and the
+new one, whole, after the write.
 
 Tests: `EpicIdentityActsTest`; `IdentityMarkSpecificationTest` holds the specification to the act, refusal and event
 names. Design decisions
 link:../adr/workflow-epic/013-the-epic-mark-is-kept-on-its-machine-record.adoc[ADR workflow-epic/013] and
-link:../../../pm-core/doc/adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR
-core-store/126].
+link:../../../pm-core/doc/adr/core-store/165-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR
+core-store/165].

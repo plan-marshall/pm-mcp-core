@@ -28,6 +28,7 @@ import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.io.Serial;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -43,6 +44,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -98,6 +102,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.credentials.SecretStoreException.Reason;
+import de.planmarshall.runtime.enrolment.Enrolments.IdentityMarkInUseException;
 import de.planmarshall.runtime.enrolment.Enrolments.Release;
 import de.planmarshall.runtime.enrolment.Enrolments.ReleaseAct;
 import de.planmarshall.runtime.enrolment.Enrolments.ScopeActiveException;
@@ -333,7 +338,7 @@ class EnrolmentsTest {
         @DisplayName("enrol keeps the project's identity mark on the signed record")
         void keepsIdentityMark() {
             // A representative wire-format mark, kept literally as the contract value.
-            var mark = new ProjectMark("CR", IdentityColour.OCEAN, IdentityGlyph.STAR);
+            var mark = new ProjectMark("CR", IdentityColour.OCEAN, IdentityGlyph.ANCHOR);
             var marked = enrolment(false, null).toBuilder().mark(mark).build();
 
             var written = enrolments.enrol(marked, false);
@@ -2453,5 +2458,197 @@ class EnrolmentsTest {
                 () -> assertTrue(reported.isEmpty(), "the outcome keeps its own copy"),
                 () -> assertThrows(UnsupportedOperationException.class, reported::clear,
                         "the settled list is unmodifiable"));
+    }
+
+    @Nested
+    @DisplayName("the identity mark on the write path")
+    class IdentityMarkOnTheWritePath {
+
+        private static final String OTHER = "pm-mcp-other";
+
+        private final ProjectMark taken = CoreGenerators.projectMarks().next();
+
+        private ProjectEnrolment marked(String projectId, ProjectMark mark) {
+            return enrolment(projectId, false, null).toBuilder().mark(mark).build();
+        }
+
+        @Test
+        @DisplayName("a pair another active project holds is refused and nothing is written; another pair is enrolled")
+        void refusesAPairInUse() {
+            enrolments.enrol(marked(OTHER, taken), false);
+            var before = List.copyOf(events);
+            var requested = marked(PROJECT, taken);
+
+            var thrown = assertThrows(IdentityMarkInUseException.class, () -> enrolments.enrol(requested, false),
+                    "A pair in use should be refused");
+            var refusal = thrown.refusal().orElseThrow();
+            assertEquals(OTHER, refusal.owner(), "The refusal should name the holder");
+            assertEquals(PROJECT, thrown.projectId(), "The refusal should name the project");
+            LogAsserts.assertLogMessagePresent(TestLogLevel.WARN,
+                    WARN.ENROLMENT_MARK_IN_USE.format(PROJECT, refusal.message()));
+            assertFalse(Files.exists(store.file(PROJECT)), "A refused enrolment should write no file");
+            assertEquals(before, events, "A refused enrolment should record no write");
+
+            var free = new ProjectMark(CoreGenerators.projectMarks().otherThan(taken).letters(), taken.colour(),
+                    taken.glyph());
+            assertEquals(free, enrolments.enrol(marked(PROJECT, free), false).mark(),
+                    "Another pair of the same look should be enrolled");
+        }
+
+        @Test
+        @DisplayName("the pair of a released project is free, and the project is refused it when it comes back")
+        void pairOfAReleasedProjectIsFree() {
+            enrolments.enrol(marked(OTHER, taken), false);
+            enrolments.release(check, OTHER, new ReleaseAct("moved", ScopeEnd.Channel.CLI, null));
+
+            assertEquals(taken, enrolments.enrol(marked(PROJECT, taken), false).mark(),
+                    "The pair of a released project should be free");
+            var comesBack = marked(OTHER, taken);
+            assertThrows(IdentityMarkInUseException.class, () -> enrolments.enrol(comesBack, false),
+                    "The returning project should be refused the pair");
+        }
+
+        @Test
+        @DisplayName("a project is enrolled again with its own pair")
+        void ownPairIsNoConflict() {
+            enrolments.enrol(marked(PROJECT, taken), false);
+
+            assertEquals(taken, enrolments.enrol(marked(PROJECT, taken), true).mark(),
+                    "The project's own pair should be no conflict");
+        }
+
+        @Test
+        @DisplayName("the pair of a write that stopped after its staging is taken")
+        void stoppedWriteOfANeighbourHoldsItsPair() throws Exception {
+            enrolments.enrol(marked(OTHER, CoreGenerators.projectMarks().otherThan(taken)), false);
+            var transactionId = TransactionId.generate(Clock.systemUTC());
+            var content = EnrolmentCodec.write(marked(OTHER, taken));
+            writeOwnerOnly(staged(store.file(OTHER), transactionId), content);
+            writeOwnerOnly(staged(store.sidecar(OTHER), transactionId), signed(content));
+            var requested = marked(PROJECT, taken);
+
+            assertThrows(IdentityMarkInUseException.class, () -> enrolments.enrol(requested, false),
+                    "A staged mark should count as held");
+        }
+
+        @Test
+        @DisplayName("the pair of a stopped first enrolment is taken, although it owes no audit record any more")
+        void stoppedFirstEnrolmentHoldsItsPair() throws Exception {
+            var transactionId = TransactionId.generate(Clock.systemUTC());
+            var content = EnrolmentCodec.write(marked(OTHER, taken));
+            Files.createDirectories(store.directory());
+            writeOwnerOnly(staged(store.file(OTHER), transactionId), content);
+            writeOwnerOnly(staged(store.sidecar(OTHER), transactionId), signed(content));
+            var requested = marked(PROJECT, taken);
+
+            assertThrows(IdentityMarkInUseException.class, () -> enrolments.enrol(requested, false),
+                    "The staged first enrolment should hold its pair");
+        }
+
+        @Test
+        @DisplayName("a neighbour whose stopped write cannot be settled holds its pair and the staged one")
+        void unsettledNeighbourHoldsBothPairs() throws Exception {
+            var pending = CoreGenerators.projectMarks().otherThan(taken);
+            enrolments.enrol(marked(OTHER, taken), false);
+            var blocking = TransactionId.generate(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+            Files.createDirectories(staged(store.file(OTHER), blocking).resolve("in"));
+            var transactionId = TransactionId.generate(Clock.systemUTC());
+            var content = EnrolmentCodec.write(marked(OTHER, pending));
+            writeOwnerOnly(staged(store.file(OTHER), transactionId), content);
+            writeOwnerOnly(staged(store.sidecar(OTHER), transactionId), signed(content));
+
+            for (var mark : List.of(taken, pending)) {
+                var requested = marked(PROJECT, mark);
+                assertThrows(IdentityMarkInUseException.class, () -> enrolments.enrol(requested, false),
+                        "Neither pair of the neighbour should be free");
+            }
+        }
+
+        @Test
+        @DisplayName("a neighbour whose enrolment cannot be read holds no pair and blocks no enrolment")
+        void unreadableNeighbourHoldsNoPair() throws Exception {
+            enrolments.enrol(marked(OTHER, taken), false);
+            writeOwnerOnly(store.file(OTHER), "{".getBytes(StandardCharsets.UTF_8));
+
+            assertEquals(taken, enrolments.enrol(marked(PROJECT, taken), false).mark(),
+                    "An unreadable neighbour should not block");
+        }
+
+        @Test
+        @DisplayName("a neighbour edited outside the runtime holds the pair its file names")
+        void editedNeighbourHoldsItsPair() throws Exception {
+            enrolments.enrol(marked(OTHER, CoreGenerators.projectMarks().otherThan(taken)), false);
+            writeOwnerOnly(store.file(OTHER), EnrolmentCodec.write(marked(OTHER, taken)));
+            var requested = marked(PROJECT, taken);
+
+            assertThrows(IdentityMarkInUseException.class, () -> enrolments.enrol(requested, false),
+                    "The edited enrolment should hold its pair");
+        }
+
+        @Test
+        @DisplayName("a neighbour whose stopped write cannot be settled holds the pair of its enrolment on disk")
+        void unsettledNeighbourHoldsItsPair() throws Exception {
+            enrolments.enrol(marked(OTHER, taken), false);
+            Files.createDirectories(staged(store.file(OTHER), TransactionId.generate(Clock.systemUTC())).resolve("in"));
+            var requested = marked(PROJECT, taken);
+
+            assertThrows(IdentityMarkInUseException.class, () -> enrolments.enrol(requested, false),
+                    "The enrolment on disk should hold its pair");
+        }
+
+        @Test
+        @DisplayName("a re-baseline signs no pair another active project holds, but that of a released one")
+        void rebaselineRefusesAPairInUse() throws Exception {
+            enrolments.enrol(marked(OTHER, taken), false);
+            enrolments.enrol(marked(PROJECT, CoreGenerators.projectMarks().otherThan(taken)), false);
+            var signedBefore = Files.readAllBytes(store.sidecar(PROJECT));
+            var edited = marked(PROJECT, taken);
+            writeOwnerOnly(store.file(PROJECT), EnrolmentCodec.write(edited));
+            var before = List.copyOf(events);
+
+            assertThrows(IdentityMarkInUseException.class, () -> enrolments.rebaseline(PROJECT),
+                    "The edited pair should be refused");
+            assertArrayEquals(signedBefore, Files.readAllBytes(store.sidecar(PROJECT)), "Nothing should be signed");
+            assertEquals(before, events, "A refused re-baseline should record nothing");
+
+            writeOwnerOnly(store.file(PROJECT),
+                    EnrolmentCodec.write(edited.toBuilder().releasedAt(UNENROLLED_AT).build()));
+            enrolments.rebaseline(PROJECT);
+            assertEquals(taken, verify().mark(), "A released project holds no pair and is signed");
+        }
+
+        /**
+         * The neighbour's pair is written while this test holds the lock and the enrolment waits for it: the lock of
+         * the credential stores for a neighbour that is enrolled for the first time, which nobody can find before, and
+         * the neighbour's own lock for one whose enrolment changes.
+         */
+        @ParameterizedTest(name = "the neighbour is enrolled already: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("of two concurrent writes of one pair the second is refused")
+        void concurrentWriteIsRefused(boolean neighbourEnrolled) throws Exception {
+            enrolments.enrol(marked(PROJECT, CoreGenerators.projectMarks().otherThan(taken)), false);
+            if (neighbourEnrolled) {
+                enrolments.enrol(marked(OTHER, null), false);
+            }
+            var content = EnrolmentCodec.write(marked(OTHER, taken));
+            var requested = marked(PROJECT, taken);
+            var second = new FutureTask<>(() -> enrolments.enrol(requested, false));
+            var thread = Thread.ofPlatform().unstarted(second);
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(neighbourEnrolled ? store.lockKey(OTHER) : EnrolmentKey.creationLock(base));
+                thread.start();
+                while (!second.isDone() && thread.getState() != Thread.State.WAITING
+                        && thread.getState() != Thread.State.TIMED_WAITING) {
+                    Thread.onSpinWait();
+                }
+                writeOwnerOnly(store.file(OTHER), content);
+                writeOwnerOnly(store.sidecar(OTHER), signed(content));
+            }
+
+            var thrown = assertThrows(ExecutionException.class, () -> second.get(30, TimeUnit.SECONDS),
+                    "The second write should be refused");
+            assertInstanceOf(IdentityMarkInUseException.class, thrown.getCause(), "The pair should be in use");
+        }
     }
 }

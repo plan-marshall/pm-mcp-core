@@ -503,7 +503,7 @@ link:../pm-runtime/doc/adr/runtime-start/036-an-unreferenced-facts-snapshot-is-r
 link:../pm-runtime/doc/adr/runtime-config/009-cleanup-settings-resolve-each-value-with-its-source.adoc[ADR runtime-config/009],
 link:../pm-core/doc/adr/core-store/109-a-retained-journal-of-an-ended-plan-is-a-fault.adoc[ADR core-store/109],
 link:../pm-core/doc/adr/core-store/115-the-cleanup-journal-is-one-leaf-locked-journal.adoc[ADR core-store/115],
-link:../pm-core/doc/adr/core-store/131-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/131]
+link:../pm-core/doc/adr/core-store/166-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/166]
 
 [#PM-ARCH-11]
 === PM-ARCH-11: The Operator's Two Clients & Their Contract
@@ -536,6 +536,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/EpicSettingsCodec.java[
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartGateTest.java[StartGateTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourcesTest.java[StartSourcesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceOfferTest.java[StartSourceOfferTest],
+link:../pm-core/src/test/java/de/planmarshall/core/spi/StartPortsTest.java[StartPortsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceNetworkTest.java[StartSourceNetworkTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/StartSourceLessonLocalTest.java[StartSourceLessonLocalTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/InitOptionsNeedTest.java[InitOptionsNeedTest],
@@ -544,6 +546,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/config/CompiledDefaultsTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/config/EffectiveConfigurationResolverTest.java[EffectiveConfigurationResolverTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigHashTest.java[ConfigHashTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigCheckTest.java[ConfigCheckTest],
+link:../pm-core/src/test/java/de/planmarshall/core/testing/assertions/SchemaPinsTest.java[SchemaPinsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java[ConfigFileKindPinTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ConfigFileKindPinTest.java[pm-runtime ConfigFileKindPinTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ConfigFileKindPinTest.java[pm-workflow ConfigFileKindPinTest]
@@ -897,7 +900,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/LoopBackBudget
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/RemediationCommitTest.java[RemediationCommitTest]
 
 Documentation (the per-round record): link:../pm-core/doc/developer/core-store.adoc#_policy_counter_round_records[Scope Stores Developer Guide § Policy Counter Round Records],
-link:../pm-core/doc/adr/core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/140],
+link:../pm-core/doc/adr/core-store/169-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/169],
 link:../pm-workflow/doc/adr/workflow-verify/054-a-round-names-the-test-of-each-finding-and-takes-its-commit-once.adoc[ADR workflow-verify/054]
 
 Implementation (the fixes of a plan — a fix commit names its class and round in the change ledger; a located finding is
@@ -1474,7 +1477,7 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/R
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_evidence_class_of_the_refine_score[Scope Stores
 Developer Guide § The Evidence Class of the Refine Score],
-link:../pm-core/doc/adr/core-store/132-the-evidence-class-is-derived-on-read-and-not-stored.adoc[ADR core-store/132]
+link:../pm-core/doc/adr/core-store/167-the-evidence-class-is-derived-on-read-and-not-stored.adoc[ADR core-store/167]
 
 Implementation (the surgical bypass predicate of the Phase 3 Q-Gate with its `phase-3-outline:qgate-bypass` audit
 record, and the Q-Gate of the plan: its mechanical findings filed as findings of source `qgate` with their phase
@@ -2788,7 +2791,7 @@ link:../pm-core/doc/adr/core-store/087-the-commit-attempt-caps-are-a-member-of-t
 link:../pm-core/doc/adr/core-store/088-a-commit-is-a-kind-of-the-change-ledger.adoc[ADR core-store/088],
 link:../pm-core/doc/adr/core-store/089-the-freshness-reconcile-stamp-is-typed-through-the-status-codec.adoc[ADR core-store/089] (superseded),
 link:../pm-core/doc/adr/core-store/093-the-freshness-gate-derives-from-the-build-row-and-the-stamp-goes.adoc[ADR core-store/093],
-link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
+link:../pm-core/doc/adr/core-store/171-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/171],
 link:../pm-workflow/doc/adr/workflow-verify/043-the-commit-message-kind-is-a-single-submit-default.adoc[ADR workflow-verify/043]
 
 Implementation (the remediation unit contract in `RemediationInvariants` over the
@@ -3306,7 +3309,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_report_journal[Scope Stores Developer Guide § The Report
 Journal], link:../pm-runtime/doc/developer/runtime-start.adoc#_the_released_holds_report[Runtime Start Developer Guide § The
 Released Hold's Report], link:../pm-core/doc/adr/core-store/110-the-report-journal-is-one-leaf-locked-journal.adoc[ADR core-store/110],
-link:../pm-core/doc/adr/core-store/131-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/131]
+link:../pm-core/doc/adr/core-store/166-the-report-journal-is-rewritten-through-a-journaled-swap.adoc[ADR core-store/166]
 
 Implementation (the read side of the journal and the completion report: the unread list newest first and
 grouped by project, epic and plan with its count, the paged list of every state by cursor, marking one report, the ids
@@ -3536,7 +3539,7 @@ Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_operators_paus
 link:../pm-core/doc/developer/core-spi.adoc#_the_engine_ports[Primitive SPI § The Engine Ports],
 link:../pm-workflow/doc/developer/workflow-task.adoc#_the_operators_acts_on_a_plans_activity[Task Protocol § The Operator's Acts on a Plan's Activity],
 link:../pm-workflow/doc/developer/workflow-engine.adoc#_the_pause_points[Workflow Engine § The Pause Points],
-link:../pm-core/doc/adr/core-store/104-the-pause-is-a-typed-member-and-the-stored-reader-derives-it-without-a-lock.adoc[ADR core-store/104],
+link:../pm-core/doc/adr/core-store/170-the-pause-is-a-typed-member-and-the-stored-reader-derives-it-without-a-lock.adoc[ADR core-store/170],
 link:../pm-workflow/doc/adr/workflow-engine/029-the-pause-points-hold-in-the-engine.adoc[ADR workflow-engine/029],
 link:../pm-workflow/doc/adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task/007]
 
@@ -4300,7 +4303,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.jav
 link:../pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenceTest.java[ArchConstraintRecurrenceTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Scope Stores Developer Guide § The Lesson Store],
-link:../pm-core/doc/adr/core-store/133-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/133],
+link:../pm-core/doc/adr/core-store/168-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/168],
 link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134],
 link:../pm-core/doc/adr/core-store/136-upstream-pending-recurrence-and-duplicate-release.adoc[ADR core-store/136]
 
@@ -5720,7 +5723,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/JobSettlementTest.j
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc[Scope Stores Developer Guide],
 link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide],
-link:../pm-core/doc/adr/core-store/121-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/121],
+link:../pm-core/doc/adr/core-store/171-the-build-only-members-of-the-ledger-record.adoc[ADR core-store/171],
 link:../pm-core/doc/adr/core-build/022-the-baseline-proof-sources-and-the-fail-closed-attribution.adoc[ADR core-build/022],
 link:../pm-core/doc/adr/core-build/023-the-module-scope-of-a-build-row-is-closed-by-default.adoc[ADR core-build/023],
 link:../pm-runtime/doc/adr/runtime-job/040-the-change-ledger-row-step-is-the-single-row-writer.adoc[ADR runtime-job/040],
@@ -7582,7 +7585,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.jav
 link:../pm-core/src/test/java/de/planmarshall/core/store/ArchConstraintRecurrenceTest.java[ArchConstraintRecurrenceTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_lesson_store[Developer Guide § The Lesson Store],
-link:../pm-core/doc/adr/core-store/133-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/133],
+link:../pm-core/doc/adr/core-store/168-the-submit-is-the-single-writer-that-creates-a-lesson.adoc[ADR core-store/168],
 link:../pm-core/doc/adr/core-store/134-the-duplicate-key-is-component-and-normalised-rule-or-title.adoc[ADR core-store/134]
 
 Implementation (the recurrence of an `arch-constraint` lesson matches by component and normalised rule,
@@ -8817,11 +8820,11 @@ link:../pm-workflow/doc/developer/workflow-setup.adoc[Setup Gate Developer Guide
 link:../pm-workflow/doc/adr/workflow-setup/002-the-start-consults-the-gate-before-the-checkout.adoc[ADR workflow-setup/002],
 link:../pm-workflow/doc/adr/workflow-setup/003-the-setup-run-is-derived-from-server-facts.adoc[ADR workflow-setup/003]
 
-Implementation (the identity mark of a project and of an epic: the closed mark values, the proposal as a read, the refusal `identity_mark_in_use` of a pair in use with the free alternatives, the act `set_identity_mark` at the onboarding's `project.identity` (`ProjectOnboardingStart`), the epic start, the project and epic settings (`EpicSettingsActs`, `ProjectMarkActs`, `EpicIdentityActs`), the machine-side records and the events `project.mark_changed` and `epic.mark_changed`): link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectMark.java[ProjectMark], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicMark.java[EpicMark], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentity.java[EpicIdentity], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentityStore.java[EpicIdentityStore], link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectMarkProposal.java[ProjectMarkProposal], link:../pm-core/src/main/java/de/planmarshall/core/config/EpicMarkProposal.java[EpicMarkProposal], link:../pm-core/src/main/java/de/planmarshall/core/config/IdentityMarkRules.java[IdentityMarkRules], link:../pm-core/src/main/java/de/planmarshall/core/config/IdentityLetters.java[IdentityLetters], link:../pm-core/src/main/java/de/planmarshall/core/store/IdentityMarkRefusal.java[IdentityMarkRefusal], link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/ProjectOnboardingStart.java[ProjectOnboardingStart], link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/ProjectMarkActs.java[ProjectMarkActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicIdentityActs.java[EpicIdentityActs]
+Implementation (the identity mark of a project and of an epic: the closed mark values, the proposal as a read, the refusal `identity_mark_in_use` of a pair in use with the free alternatives, the act `set_identity_mark` at the onboarding's `project.identity` (`ProjectOnboardingStart`), the epic start, the project and epic settings (`EpicSettingsActs`, `ProjectMarkActs`, `EpicIdentityActs`), the machine-side records and the events `project.mark_changed` and `epic.mark_changed`): link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectMark.java[ProjectMark], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicMark.java[EpicMark], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentity.java[EpicIdentity], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentityStore.java[EpicIdentityStore], link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectMarkProposal.java[ProjectMarkProposal], link:../pm-core/src/main/java/de/planmarshall/core/config/EpicMarkProposal.java[EpicMarkProposal], link:../pm-core/src/main/java/de/planmarshall/core/config/IdentityMarkRules.java[IdentityMarkRules], link:../pm-core/src/main/java/de/planmarshall/core/config/IdentityLetters.java[IdentityLetters], link:../pm-core/src/main/java/de/planmarshall/core/store/IdentityMarkRefusal.java[IdentityMarkRefusal], link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/ProjectOnboardingStart.java[ProjectOnboardingStart], link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/ProjectMarkActs.java[ProjectMarkActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicIdentityActs.java[EpicIdentityActs], link:../pm-core/src/main/java/de/planmarshall/core/service/AnnouncedMark.java[AnnouncedMark], link:../pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/Enrolments.java[Enrolments] (the pair refused on the write path)
 
-Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectMarkTest.java[ProjectMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicMarkTest.java[EpicMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectMarkProposalTest.java[ProjectMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/EpicMarkProposalTest.java[EpicMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/IdentityMarkRulesTest.java[IdentityMarkRulesTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIdentityStoreTest.java[EpicIdentityStoreTest], link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectEnrolmentBuilderContractTest.java[ProjectEnrolmentBuilderContractTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectMarkActsTest.java[ProjectMarkActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectOnboardingStartTest.java[ProjectOnboardingStartTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicIdentityActsTest.java[EpicIdentityActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/IdentityMarkSpecificationTest.java[IdentityMarkSpecificationTest]
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectMarkTest.java[ProjectMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicMarkTest.java[EpicMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectMarkProposalTest.java[ProjectMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/EpicMarkProposalTest.java[EpicMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/IdentityMarkRulesTest.java[IdentityMarkRulesTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIdentityStoreTest.java[EpicIdentityStoreTest], link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectEnrolmentBuilderContractTest.java[ProjectEnrolmentBuilderContractTest], link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectMarkActsTest.java[ProjectMarkActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectOnboardingStartTest.java[ProjectOnboardingStartTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicIdentityActsTest.java[EpicIdentityActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/IdentityMarkSpecificationTest.java[IdentityMarkSpecificationTest]
 
-Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_identity_marks[`core.store` Developer Guide § The Identity Marks], link:../pm-core/doc/developer/core-config.adoc#_the_identity_mark_proposals[`core.config` Developer Guide § The Identity Mark Proposals], link:../pm-workflow/doc/developer/workflow-setup.adoc#_the_identity_mark_acts[Setup Gate Developer Guide § The Identity Mark Acts], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_identity_mark[Epic Package Developer Guide § The Epic's Identity Mark], link:../pm-core/doc/adr/core-store/126-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/126], link:../pm-core/doc/adr/core-config/015-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/015], link:../pm-workflow/doc/adr/workflow-setup/004-the-identity-mark-act-refusal-and-events.adoc[ADR workflow-setup/004], link:../pm-workflow/doc/adr/workflow-epic/013-the-epic-mark-is-kept-on-its-machine-record.adoc[ADR workflow-epic/013]
+Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_identity_marks[`core.store` Developer Guide § The Identity Marks], link:../pm-core/doc/developer/core-config.adoc#_the_identity_mark_proposals[`core.config` Developer Guide § The Identity Mark Proposals], link:../pm-workflow/doc/developer/workflow-setup.adoc#_the_identity_mark_acts[Setup Gate Developer Guide § The Identity Mark Acts], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_identity_mark[Epic Package Developer Guide § The Epic's Identity Mark], link:../pm-core/doc/adr/core-store/165-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/165], link:../pm-core/doc/adr/core-config/018-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/018], link:../pm-workflow/doc/adr/workflow-setup/004-the-identity-mark-act-refusal-and-events.adoc[ADR workflow-setup/004], link:../pm-workflow/doc/adr/workflow-epic/013-the-epic-mark-is-kept-on-its-machine-record.adoc[ADR workflow-epic/013]
 
 [#PM-EXT-9]
 === PM-EXT-9: Catalogues as Data

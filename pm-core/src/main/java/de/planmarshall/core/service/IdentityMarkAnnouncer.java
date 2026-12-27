@@ -13,14 +13,13 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The port that announces a changed identity mark to the open event streams of the subject, implemented by the
- * assembly. An act calls it once for every accepted change with the old and the new letters pair of the subject's
- * mark; the old pair is {@code null} when the subject had no mark (at its onboarding identity or start, on a restore,
- * or for a record written before marks existed). A refused pair announces nothing.
+ * assembly. An act calls it once for every accepted change with the whole old and new mark of the subject; the old mark
+ * is {@code null} when the subject had none (at its onboarding identity or start, or for a record written before marks
+ * existed). A refused pair announces nothing.
  * <p>
- * For the project mark acts and the epic start the call reports the accepted decision before the caller writes the
- * record; the assembly's implementation must buffer it and deliver it to the streams only after the owning write
- * succeeds and must not throw, so an unapplied change is never announced. The epic settings act has already written
- * its machine-side record under the lock when it calls the port.
+ * Every act calls it after the owning write of the mark returned, so a write that fails announces nothing and an
+ * implementation has nothing to buffer. The epic settings act calls it while it still holds the epic lock: an
+ * implementation must not throw and must not take a store lock.
  *
  * @since 0.1
  */
@@ -30,8 +29,8 @@ public interface IdentityMarkAnnouncer {
     /**
      * @param event     the event to announce
      * @param subjectId the id of the project or the epic whose mark changed
-     * @param oldLetters the letters pair before the change; {@code null} when the subject carried no mark
-     * @param newLetters the letters pair after the change
+     * @param previous  the mark before the change; {@code null} when the subject carried none
+     * @param current   the mark after the change
      */
-    void announce(IdentityMarkEvent event, String subjectId, @Nullable String oldLetters, String newLetters);
+    void announce(IdentityMarkEvent event, String subjectId, @Nullable AnnouncedMark previous, AnnouncedMark current);
 }
