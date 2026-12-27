@@ -50,12 +50,12 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 
 ## Open Defects
 
-- **The core cannot verify a composed plan with a pruned target, and only verified units run.** pm admits an outcome without a route where a prune record settles it (`InstancePruner.settledOutcomes`, `WorkflowValidator.verify(definition, settledByPrune)`); the rule `verify.outcomes` of the core refuses it, and a rule of a client can add a finding and take none away. The page of the move does not name it, and its measure (18 templates and the fixtures) cannot show it. Source: the reading at this decomposition, 2026-12-27. It blocks PLAN-SE-03, SE-05 and SE-06, not SE-01, SE-02 and SE-04. Owner: `cui-workflow`.
+- **The core cannot verify a composed plan with a pruned target, and only verified units run.** pm admits an outcome without a route where a prune record settles it (`InstancePruner.settledOutcomes`, `WorkflowValidator.verify(definition, settledByPrune)`); the rule `verify.outcomes` of the core refuses it, and a rule of a client can add a finding and take none away. The page of the move does not name it, and its measure (18 templates and the fixtures) cannot show it. Source: the reading at this decomposition, 2026-12-27. It blocks PLAN-SE-03, SE-05 and SE-06, not SE-01, SE-02 and SE-04. Owner: `cui-workflow`, reported as cuioss/cui-workflow#70 (point 1).
 
 ## Watches
 
 - **Operator decision owed:** the dependency `de.cuioss:workflow-core` (compile) with its test JAR (test) for `pm-workflow`. Trigger: before the emit of PLAN-SE-01.
-- **To tell `cui-workflow`** (an issue there or a message to its epic `workflow-implementation`; not sent): the outcome that a prune record settles (Open Defects), first because it blocks; the hold is needed at every state and not for pauses alone; WFP-5 and WFP-2 contradict each other in `RecipeRegistry`; the designer of the clients names the suffix too. Trigger: the operator's word; at the latest before the emit of PLAN-SE-03.
+- **cuioss/cui-workflow#70** (opened 2026-12-27 on the operator's word): the pruned outcome (blocks SE-03, SE-05, SE-06); whether a hold at every state is a supported use; WFP-2 against WFP-5, with the clients' texts. Trigger: an answer there; every emit of this epic.
 - The version of the core is a snapshot until `cui-workflow` releases 0.1.0, which waits for this epic. Trigger: the landing of PLAN-SE-07; then one change of the property.
 - The core moves: its pages are cited at `915b681`. Trigger: every emit; re-read what changed since.
 - Waits outside: PLAN-CL-110 (SE-01, SE-04), PLAN-CL-108 (SE-01, root POM), PLAN-CL-116 (SE-02), PLAN-KIT-16 (SE-06). Trigger: their landings.

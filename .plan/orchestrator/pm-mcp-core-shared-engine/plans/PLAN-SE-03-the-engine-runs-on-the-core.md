@@ -101,7 +101,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-01, PLAN-SE-02
-- Waits outside this epic: **the answer of `cui-workflow` to the pruned outcome.** The core has to admit an outcome that its client declares settled (for example as an argument of the verifier, or by a part of the dialect that sees the state), because only verified units run and a rule of a client cannot take a finding back. Without it no composed version with a pruned target runs on the core. The orchestrator checks at the emit that the version in use has the answer.
+- Waits outside this epic: **the answer of `cui-workflow` to the pruned outcome (cuioss/cui-workflow#70, point 1; point 2 there asks whether the hold at every state is a supported use).** The core has to admit an outcome that its client declares settled (for example as an argument of the verifier, or by a part of the dialect that sees the state), because only verified units run and a rule of a client cannot take a finding back. Without it no composed version with a pruned target runs on the core. The orchestrator checks at the emit that the version in use has the answer.
 - Overlaps: none known; every plan that changes `WorkflowEngine` after PLAN-SE-02.
 
 ## Hand-Off Command
