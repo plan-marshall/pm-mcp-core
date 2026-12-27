@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -88,7 +87,7 @@ class CutLogFileTest {
     @MethodSource("parsers")
     @DisplayName("files every failure of a whole file and never says so of a file the read cut")
     void cutFileNeverSaysThatEveryFailureIsFiled(String name, Function<Path, ParsedBuild> parse, String log,
-            @TempDir Path directory) throws IOException {
+            @TempDir Path directory) throws Exception {
         var whole = Files.writeString(directory.resolve("whole.log"), log);
         var cut = directory.resolve("cut.log");
         var filler = FILLER.repeat(BuildLogText.MAX_BYTES / FILLER.length() + 1);

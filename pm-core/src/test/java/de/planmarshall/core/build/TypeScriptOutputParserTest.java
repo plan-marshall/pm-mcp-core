@@ -96,7 +96,7 @@ class TypeScriptOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertFalse(TypeScriptOutputParser.parse(FIRST + SECOND, true).everyFailureFiled(),
                         "a cut log can have lost a failure"),
                 () -> assertFalse(TypeScriptOutputParser.parse(BuildLogFixtures.read(DIRECTORY,
-                        "npm-typescript-error-real.log"), true).everyFailureFiled(),
+                                "npm-typescript-error-real.log"), true).everyFailureFiled(),
                         "the recorded log can have lost one when cut"),
                 () -> assertFalse(TypeScriptOutputParser.parse(FIRST + "Found 1 error in src/a.ts:1\n" + SECOND
                                 + "Found 1 error. Watching for file changes.\n", true).everyFailureFiled(),
