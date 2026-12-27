@@ -208,15 +208,20 @@ public class StartSources {
     /**
      * The project's own repository.
      *
-     * @param host  the forge host, for example {@code github.com}
-     * @param owner the owner or organisation
-     * @param name  the repository name
+     * @param host     the forge host, for example {@code github.com}
+     * @param owner    the owner or organisation
+     * @param name     the repository name
+     * @param provider the project's derived provider (the derived fact {@code ci_provider}: {@code github},
+     *                 {@code gitlab}, {@code forgejo}), which names the forge of the host whatever the host is called,
+     *                 so a self-hosted forge is read by its own rules; {@code null} where the caller knows none, and
+     *                 the forge is then read from the host name
      * @since 0.1
      */
-    public record Repository(String host, String owner, String name) {
+    @Builder
+    public record Repository(String host, String owner, String name, @Nullable String provider) {
 
         /**
-         * @throws NullPointerException     if a component is {@code null}
+         * @throws NullPointerException     if a required component is {@code null}
          * @throws IllegalArgumentException if a component is blank
          */
         public Repository {
@@ -227,6 +232,23 @@ public class StartSources {
             if (host.isBlank() || owner.isBlank() || name.isBlank()) {
                 throw new IllegalArgumentException("A repository names its host, owner and name");
             }
+            if (provider != null) {
+                provider = provider.toLowerCase(Locale.ROOT);
+                if (provider.isBlank()) {
+                    throw new IllegalArgumentException("A derived provider is not blank");
+                }
+            }
+        }
+
+        /**
+         * A repository whose forge is read from its host name.
+         *
+         * @param host  the forge host
+         * @param owner the owner or organisation
+         * @param name  the repository name
+         */
+        public Repository(String host, String owner, String name) {
+            this(host, owner, name, null);
         }
 
         /** @return the repository's web base, without a trailing slash */
@@ -234,9 +256,20 @@ public class StartSources {
             return HTTPS + host + "/" + owner + "/" + name;
         }
 
-        /** @return the forge key of the host */
+        /** @return the forge key: the derived provider, or that of the host name where none is known */
         public String forge() {
-            return forgeOf(host);
+            return provider != null ? provider : forgeOf(host);
+        }
+
+        /**
+         * The forge of a host as this project reads it: the project's own host is its derived provider's, every other
+         * host is read from its name as before.
+         *
+         * @param otherHost a host, with or without a port
+         * @return the forge key
+         */
+        String forgeOfHost(String otherHost) {
+            return normalizeHost(otherHost).equals(host) ? forge() : forgeOf(otherHost);
         }
     }
 
@@ -249,20 +282,22 @@ public class StartSources {
      * @param name            the repository name
      * @param number          the issue or pull-request number
      * @param otherRepository whether the reference names another repository than the project's own
+     * @param forge           the forge key the reference was resolved with: the project's derived provider for a
+     *                        reference on its own host, else the key of the host name
      * @since 0.1
      */
     @Builder
     public record ResolvedReference(String url, String host, String owner, String name, int number,
-    boolean otherRepository) {
+    boolean otherRepository, String forge) {
+
+        /** @throws NullPointerException if the forge is {@code null} */
+        public ResolvedReference {
+            Objects.requireNonNull(forge, "forge");
+        }
 
         /** @return the repository target the grant check names */
         public String target() {
             return HTTPS + host + "/" + owner + "/" + name;
-        }
-
-        /** @return the forge key of the host */
-        public String forge() {
-            return forgeOf(host);
         }
     }
 
@@ -380,7 +415,7 @@ public class StartSources {
                     .canonicalUrl();
             return resolved(url, host, own.owner(), own.name(), number, own);
         }
-        var resolution = SourceUrl.resolve(text, host -> Optional.of(forgeOf(host)));
+        var resolution = SourceUrl.resolve(text, host -> Optional.of(own.forgeOfHost(host)));
         if (resolution.outcome() != SourceUrl.Outcome.RESOLVED) {
             var cause = switch (resolution.failure()) {
                 case UNKNOWN_FORGE -> UNKNOWN_FORGE;
@@ -411,7 +446,7 @@ public class StartSources {
         }
         boolean other = !host.equalsIgnoreCase(own.host()) || !owner.equalsIgnoreCase(own.owner())
                 || !name.equalsIgnoreCase(own.name());
-        return new Resolved(new ResolvedReference(url, host, owner, name, number, other));
+        return new Resolved(new ResolvedReference(url, host, owner, name, number, other, own.forgeOfHost(host)));
     }
 
     /**
@@ -750,7 +785,10 @@ public class StartSources {
      * of a renamed or transferred repository, so its answer can be the content of one no grant covers.
      */
     private static boolean names(String answered, ResolvedReference ref, SourceUrl.Kind kind) {
-        return SourceUrl.resolve(answered, host -> Optional.of(forgeOf(host))).url()
+        return SourceUrl.resolve(answered,
+                host -> Optional.of(normalizeHost(host).equals(normalizeHost(ref.host())) ? ref.forge()
+                        : forgeOf(host)))
+                .url()
                 .filter(url -> url.kind() == kind && url.number() == ref.number()
                         && url.target().equalsIgnoreCase(ref.target()))
                 .isPresent();

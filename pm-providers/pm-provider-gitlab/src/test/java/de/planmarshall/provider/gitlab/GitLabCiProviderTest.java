@@ -1061,6 +1061,8 @@ class GitLabCiProviderTest {
         body.put("source_project_id", sourceProjectId);
         body.put("target_project_id", fixture.targetProjectId());
         body.put("allow_collaboration", allowCollaboration);
+        // GitLab's wire format: the number of changed files as a string
+        body.put("changes_count", String.valueOf(fixture.paths().size()));
         return body;
     }
 
@@ -1112,6 +1114,18 @@ class GitLabCiProviderTest {
     private void primeMergeRequest(PullRequestFixture fixture, Map<String, Object> mergeRequest) {
         prime(MERGE_REQUEST_PATH, json(200, mergeRequest));
         prime(DIFFS_PATH, json(200, diffsBody(fixture.paths())));
+    }
+
+    /**
+     * Primes an open same-project merge request whose diffs are the given entries, with the {@code changes_count}
+     * that states exactly that many.
+     */
+    private void primeSameProjectWithDiffs(PullRequestFixture fixture, List<Map<String, Object>> diffs) {
+        var mergeRequest = mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false);
+        mergeRequest.put("changes_count", String.valueOf(diffs.size()));
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequest));
+        prime(DIFFS_PATH, json(200, diffs));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null));
     }
 
     private void primeProject(int id, Map<String, Object> project) {
@@ -1305,7 +1319,7 @@ class GitLabCiProviderTest {
 
     @ParameterizedTest(name = "changes_count {0} with page cap {1} is {2}")
     @DisplayName("prView names GitLab's diff limit as PROVIDER_RESULT_CAP, after the local PAGE_CAP")
-    @CsvSource({"'1000+', false, PROVIDER_RESULT_CAP", "'3', false, COMPLETE", "'1000+', true, PAGE_CAP"})
+    @CsvSource({"'1000+', false, PROVIDER_RESULT_CAP", "'1000+', true, PAGE_CAP"})
     // "1000+" is GitLab's wire format for a list its diff limit capped; the outcome names are the contract's
     void reportsProviderResultCap(String changesCount, boolean pageCapped, PullRequest.PathCompleteness expected,
             MockWebServer server) {
@@ -1327,6 +1341,30 @@ class GitLabCiProviderTest {
         assertAll("the completeness of changes_count " + changesCount,
                 () -> assertEquals(expected, read.pathCompleteness(), "the completeness follows the caps"),
                 () -> assertFalse(read.changedPaths().isEmpty(), "the listed paths are kept"));
+    }
+
+    @ParameterizedTest(name = "changes_count {0} over three entries is {1}")
+    @DisplayName("prView reads a list as complete only for a plain changes_count its three entries reach")
+    @CsvSource(nullValues = "absent", value = {"'87+', PROVIDER_RESULT_CAP", "'3000+', PROVIDER_RESULT_CAP",
+            "'', PROVIDER_RESULT_CAP", "absent, PROVIDER_RESULT_CAP", "'4', PROVIDER_RESULT_CAP",
+            "'3 ', PROVIDER_RESULT_CAP", "'99999999999', PROVIDER_RESULT_CAP", "'3', COMPLETE", "'2', COMPLETE"})
+    // the values are GitLab's wire format of changes_count: "<n>+" for a list one of its limits cut, empty while it
+    // still counts; the outcome names are the contract's
+    void readsOnlyAReachedPlainCountAsComplete(@Nullable String changesCount,
+            PullRequest.PathCompleteness expected, MockWebServer server) {
+        var fixture = CiGenerators.pullRequests().next();
+        var mergeRequest = mergeRequestBody(fixture, "opened", fixture.targetProjectId(), false);
+        mergeRequest.put("changes_count", changesCount);
+        prime(MERGE_REQUEST_PATH, json(200, mergeRequest));
+        prime(DIFFS_PATH, json(200, diffsBody(Generators.asCollectionGenerator(
+                Generators.letterStrings(5, 20)).set(3).stream().toList())));
+        primeProject(fixture.targetProjectId(), projectBody(PROJECT_PATH, DEVELOPER, null));
+
+        PullRequest read = provider(server).prView(MERGE_REQUEST).value();
+
+        assertAll("the completeness of changes_count " + changesCount,
+                () -> assertEquals(expected, read.pathCompleteness(), "only a reached count is complete"),
+                () -> assertEquals(3, read.changedPaths().size(), "the three listed paths are kept"));
     }
 
     @ParameterizedTest(name = "HTTP {0} is {1}")
@@ -1395,11 +1433,10 @@ class GitLabCiProviderTest {
     @DisplayName("prView names a renamed file with its new and its old path, and any other file once")
     void readsBothPathsOfARename(String oldPath, MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
-        primeSameProject(fixture, DEVELOPER);
         // old_path, new_path and renamed_file are the members GitLab answers a diff with
-        prime(DIFFS_PATH, json(200, List.of(
+        primeSameProjectWithDiffs(fixture, List.of(
                 Map.of("old_path", oldPath, "new_path", "docs/moved.txt", "renamed_file", true),
-                Map.of("old_path", "src/Main.java", "new_path", "src/Main.java", "renamed_file", false))));
+                Map.of("old_path", "src/Main.java", "new_path", "src/Main.java", "renamed_file", false)));
 
         PullRequest read = provider(server).prView(MERGE_REQUEST).value();
 
@@ -1414,9 +1451,9 @@ class GitLabCiProviderTest {
     @DisplayName("prView keeps a file name of white space alone, which git allows")
     void blankFileNames(MockWebServer server) {
         var fixture = CiGenerators.pullRequests().next();
-        primeSameProject(fixture, DEVELOPER);
-        prime(DIFFS_PATH, json(200, List.of(Map.of("new_path", "docs/moved.txt", "old_path", " ", "renamed_file", true),
-                Map.of("new_path", "\t", "old_path", "\t"))));
+        primeSameProjectWithDiffs(fixture,
+                List.of(Map.of("new_path", "docs/moved.txt", "old_path", " ", "renamed_file", true),
+                        Map.of("new_path", "\t", "old_path", "\t")));
 
         var read = provider(server).prView(MERGE_REQUEST);
 

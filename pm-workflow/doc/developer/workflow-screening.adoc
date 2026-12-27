@@ -150,7 +150,11 @@ An archived plan takes no further word. A flag without a diff stays uncovered he
 == Failure Modes
 
 * A screener that fails leaves the source `unscreened` with the cause; a retry screens what has no cached verdict.
-* A flagged-changes file that is gone or edited holds the source as `stored_file_changed`.
+* A flagged-changes file that is gone or edited holds the source as `stored_file_changed`. That holds for a source that
+  is `suspicious` already as well: `open` answers it `Unscreened` with `stored_file_changed` and no flags instead of
+  `Flagged` with an empty list, and `accept` takes no word for it, whether it is `suspicious` or `unscreened`, because
+  an acceptance covers the diffs that were shown and there are none to show. The operator removes the source and adds
+  it again (`SourceScreeningTest.FlaggedPullRequest`).
 * A check result that is `null` or holds no check was not read: it gives one `infra` envelope and routes `DECIDE`, never
   `RESOLVED`.
 * A clean rebase that names conflicted paths, and a decided analysis that names neither a failed condition nor a finding,
