@@ -69,6 +69,19 @@ excludes no member.
    condition on the member, so the codec types the shape and leaves the scope rule to the writers; `terminal_reason`
    is refused because the schema and the operator's decision name it as the epic's alone.
 
+== Amendment (PLAN-CL-108, 2026-12-27)
+
+The rule of the title is settled: `WorkflowStatus` refuses a non-null `title` on a scope that is not a plan
+(`'title' is kept for the plan scope only: <scope>`), as it refuses `terminal_reason` outside an epic, so such a document
+can neither be built nor read. The schema's description says "Plan scopes only" and "Null for the other scopes", an
+epic's title is its header's, and no caller of this repository starts another scope with a title
+(`WorkflowEngine.start(scopeType, scopeId, title)` is called with one for a plan alone). Alternative 3 below is therefore
+taken, and the sentences of the decision that leave the scope rule to the writers describe the state before this
+amendment. The schema file is unchanged: its description was the rule already.
+
+Two readers of `pm-runtime` read a title from an epic's status, which no writer ever set: `CleanupCheck` names no title
+for a due epic now, and `EpicDeletion` writes the tombstone with the title of its cleanup item.
+
 == Consequences
 
 * A document without `created_at` or `phase_entered_at` is a `StoreRefusal` naming the member, as the schema requires.

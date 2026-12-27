@@ -175,6 +175,7 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
      the registry's listener seam;
   ** link:doc/adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR 002] the handle is the instance value
      and its id is outside the job id.
+* link:doc/adr/runtime-security/[`doc/adr/runtime-security/`]: the verb the terminal client's entry pairs with.
 * link:doc/adr/runtime-web/[`doc/adr/runtime-web/`]: the activity served from a cursor and a pull stream.
 * link:doc/adr/runtime-worker/[`doc/adr/runtime-worker/`]: the worker supervisor: one per project and role, the protocol
   adapter, the worker state in the job record, the deadlines, the verification-record gate, idle, the activity recorder,

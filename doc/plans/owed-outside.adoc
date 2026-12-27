@@ -2114,12 +2114,6 @@ Items whose recipient repository has no package for them. The operator names the
 |`pm-mcp-clients` (the launcher `pm-exec`)
 |none
 
-|The task-lease half of `PM-WATCH-GEN-64`
-|PLAN-CL-55 deliverable 1 (Standing Constraints; H-17)
-|The refresh of the queue's task leases in `pm-runtime`; the merge holder's lease has its own refresh.
-|this repository (`pm-runtime`), `unowned` until a plan carries it
-|none
-
 |The self-review step and the retrospective's report engine
 |package `finalize-pipeline-and-merge`
 |The step `self_review` with its detectors over the plan's diff, and the engine that builds the retrospective's report from the selected aspects; the submission shape, the facts it reads and the aspect selection are in `pm-workflow`.
@@ -2160,5 +2154,17 @@ Items whose recipient repository has no package for them. The operator names the
 |PLAN-CL-108 deliverable 4 (ADR `workflow-epic/020`)
 |The report of a start the gate or the row read refused through `EpicNextWork.startRefused` with the refusal's reason, in place of `startFailed`; the `Pass.startCheck` of each reconciliation pass, which answers for a held row the reason `StartGate` or `EpicRowSourceRead` refuses its start with now; and the registration of the operator's act `retry` on such a hold over `RefusedStartHolds.retry`. Until then no refused start is held and no such hold is lifted by the server
 |`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The scenario of `PM-WATCH-DISP-39` over the epic's entities
+|PLAN-CL-108 deliverable 6 (watch item `PM-WATCH-DISP-39`)
+|The scenario test on the `decompose` entity of `epic.decompose` and `epic.recut` and on the `message` entity of `epic.ingest`: a refused `submit spec_section` answers `invalid_link_args` with the `detail` code `section_too_large` or `claim_section_unreadable` and writes nothing to `spec.md`. The engine half, `DecompositionSubmits`, is tested here
+|`plan-marshall-mcp` (`pm-mcp-server`, the unit `epic.pmwf`)
+|none
+
+|The static check and the scenario of `PM-WATCH-DISP-54`
+|PLAN-CL-108 deliverable 6 (watch item `PM-WATCH-DISP-54`)
+|The check over the compiled `epic.pmwf` and every project-owned epic unit that every `job llm` state routes `infeasible` and `lost` to `epic.active` with its item `held`, and the scenario of an `infeasible` landing analysis. The unit is compiled only and is not in this repository
+|`plan-marshall-mcp` (`pm-mcp-server`, the unit `epic.pmwf`)
 |none
 |===
