@@ -301,8 +301,10 @@ class UpstreamServerRegistryTest {
     @Test
     @DisplayName("a claim waits for a running termination and a refused signal keeps the one instance")
     void claimWaitsForTerminationAndRefusalKeepsOneInstance() throws Exception {
-        var spec = fixtureSpec(State.PER_WORKER, "--stdio");
-        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        // A worktree owner: a start for a worker generation whose end began is refused, not made to wait
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
+        var spec = fixtureSpec(State.SHARED, "--stdio");
+        var owner = UpstreamServerOwner.worktree(worktree);
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);

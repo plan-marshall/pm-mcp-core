@@ -54,8 +54,8 @@ import de.planmarshall.core.catalogue.ServerTemplate.State;
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.service.AuditEvent;
-import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.runtime.job.UpstreamServerScope;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.worker.DecoyServers;
@@ -126,9 +126,10 @@ class UpstreamServerIT {
         var initialize = UpstreamFixture.request(instance, "initialize");
         var arguments = UpstreamFixture.resultText(UpstreamFixture.request(instance, "fixture/argv"), "argv");
         var environment = UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"));
-        var jobConfinement = pool.confinement.forJob(pool.enrolment, JobId.random(JobId.Kind.CI), List.of(), null,
-                null, false);
-        var expectedLaunch = new ArrayList<>(jobConfinement.launcherArguments());
+        // Contract: /bin/sh is the program of the fixture template, the first element of its argument vector
+        var confinement = pool.confinement.forUpstreamServer(pool.enrolment,
+                new UpstreamServerScope(instance.id(), "/bin/sh", null), List.of());
+        var expectedLaunch = new ArrayList<>(confinement.launcherArguments());
         expectedLaunch.add("--");
         expectedLaunch.addAll(spec.argv());
 
@@ -140,7 +141,7 @@ class UpstreamServerIT {
                 () -> assertEquals(pool.systemTemp.toString(), environment.get("TMPDIR"),
                         "the allowlisted TMPDIR reaches the child"),
                 () -> assertEquals(expectedLaunch, UpstreamFixture.launches(pool.argsLog).getFirst(),
-                        "the launcher receives the job confinement and record argv"),
+                        "the launcher receives the confinement and record argv"),
                 () -> assertEquals(instance.pid(), UpstreamFixture.processGroup(instance.pid()),
                         "the child leads its own process group"));
         pool.registry.workerEnded(owner.id());

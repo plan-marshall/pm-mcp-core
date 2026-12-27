@@ -1,0 +1,53 @@
+= ADR runtime-upstream/004: The proxy is advisory, and a template with egress hosts must allowlist a proxy variable
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-27
+
+== Context
+
+The pool starts a `WorkerEgressProxy` over the `egress_hosts` of a template, and the server learns of it only through
+its environment: `JobEnvironmentComposer.forUpstreamServer` filters the base environment and the proxy rows to the
+template's `env` allowlist, so a template that does not name `HTTPS_PROXY` or `HTTP_PROXY` starts a server that
+never hears of the proxy. Nothing in this repository forces the child's traffic through the proxy: that is the network
+confinement of `pm-exec`, owed to `pm-mcp-clients`. A template with `egress_hosts` and no proxy variable therefore
+described a boundary nothing applied, and the start said nothing.
+
+== Decision
+
+* *Stated.* The proxy is advisory: the variable in the template's `env` allowlist is the only route from the server to
+  the proxy, a server may ignore it, and the enforcement that leaves the child no other route is `pm-exec`'s and owed
+  (`doc/plans/owed-outside.adoc`). The guide says so.
+* *Refused, not logged.* `UpstreamServerLauncher.start` refuses a template whose `egress_hosts` are not empty and
+  whose `env` allowlist names neither `HTTPS_PROXY` nor `HTTP_PROXY`, with the new closed reason
+  `proxy_not_allowlisted` of `UpstreamRefusal`, after the template verdict and before any reservation, proxy or
+  process. A template without `egress_hosts` needs no proxy variable, and one that names either variable starts.
+
+== Alternatives Considered
+
+Log a warning and start:: Not taken. The record is a contradiction in a catalogue file the operator ships; a warning at
+every start is read by nobody, and after `pm-exec` enforces the route such a server would have no network at all. A
+refusal names the template once, where it is corrected.
+
+Add the proxy variables whatever the allowlist says:: Not taken. The allowlist is the record's closed statement of what
+the server's environment holds (Job Runtime § Local Upstream MCP Servers); the runtime adds nothing to it.
+
+Require `HTTPS_PROXY` alone:: Not taken. A server that speaks plain HTTP to a local host reads `HTTP_PROXY`; either
+variable is a route to the proxy.
+
+== Consequences
+
+`UpstreamRefusal.Reason` has a fourth value; a consumer that maps the reasons (the assembly's upstream routes, owed
+outside) maps it too. A shipped template with `egress_hosts` and no proxy variable no longer starts; the content check
+of the shipped templates is the assembly's.
+
+== Source
+
+* PLAN-KIT-14 deliverable 5
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* `UpstreamServerLauncher.java`, `UpstreamRefusal.java`, `UpstreamServerLauncherTest.java`

@@ -768,10 +768,15 @@ environment and egress types through narrow seams rather than a second implement
 
 * `PmExecLauncher.launchPiped(Piped)` starts a pool process with piped `stdin` and `stdout`, discarded `stderr` and no
   job log; the launch report is not read because a pool process is no job.
-* `JobConfinementComposer.forUpstreamServer(ProjectEnrolment)` composes the confinement of a job of the project for a
-  process that has no job id: the project root, its `write_paths`, the system temporary directory and the device nodes
-  writable, the enumerated read set less the runtime base, the session bus and the engine sockets without the opt-in,
-  and no job-private directory or socket.
+* `JobConfinementComposer.forUpstreamServer(ProjectEnrolment, UpstreamServerScope, List<Path>)` composes the
+  confinement of a process that has no job id and is no job of the project
+  (link:../adr/runtime-job/041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR 041]): a listed read
+  set of the project root, the grants of `WorkerReadSet` for the home, the template's absolute program and the owner's
+  worktree, without any entry of `build_credential_files` and without a credential location of the home; the project
+  root, the system temporary directory (left out when it holds the home, the runtime base or `~/.plan-marshall`), the
+  device nodes and the `write_paths` that hold no credential location writable; the ignored secret files it is given as `withheldPaths`; and no job-private directory or socket. A project
+  root that cannot be confined this way is refused. `UpstreamServerScope` names the instance id (for the log), the
+  program and the worktree.
 * `JobEnvironmentComposer.forUpstreamServer(ProjectEnrolment, List<String>, String)` builds the base job environment
   and the egress proxy rows from scratch and filters them to the template record's `env` allowlist only; a variable
   outside the allowlist is absent in the child.
@@ -784,8 +789,9 @@ environment and egress types through narrow seams rather than a second implement
   in tests and confirms on a self-exit that no helper member of the group survived.
 
 These seams change no existing job behaviour and add no configuration key. See
-link:../adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001] and
-link:../adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002].
+link:../adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001],
+link:../adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002] and
+link:../adr/runtime-job/041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR runtime-job/041].
 
 == Pitfalls
 
