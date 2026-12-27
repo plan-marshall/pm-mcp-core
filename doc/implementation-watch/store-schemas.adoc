@@ -300,20 +300,6 @@ Guard:: The plan implementing this anchor decides the point (with the operator w
 the result in the specification and the requirement it touches, and deletes this item.
 Source:: `store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row`, `model-work/08-epic-coordination.adoc#git-distributed-epic-ledger`.
 
-[#PM-WATCH-STORE-55]
-=== PM-WATCH-STORE-55: Open: how a row refused at its start is recorded and retried
-
-Anchor:: link:../specification/store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row[Store Schemas § Queue Row] (`held`)
-Hazard:: Undecided: an operator act clears a held row (the acts `retry` and the row's own acts of the hold kind `held`),
-but the refusals of a row's start (`setup_required`, `plan_id_taken`, `lifecycle_closed`, `config_invalid`) are not
-among the held reasons, so a row the start refuses is retried on every pass of `epic.next-work` or stalls without a
-recorded reason. Options: (1) record each start refusal as a held reason with its own clearing event; (2)
-`epic.next-work` records the refusal as `held` and re-checks held start refusals on every settle. Recommendation: 2,
-server-side and without a new verb.
-Guard:: The plan implementing this anchor decides the point (with the operator where it changes scope), records
-the result in the specification and the requirement it touches, and deletes this item.
-Source:: `store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row`, `state-catalogue/01-conventions-generic-conditions.adoc#holds` (`held`).
-
 == Change Ledger Record (`change-ledger.jsonl`)
 
 [#PM-WATCH-STORE-9]

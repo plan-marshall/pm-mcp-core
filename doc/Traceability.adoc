@@ -2239,6 +2239,7 @@ the landing states, the units `epic.next-work`, `epic.analyze-landing` and `coor
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicReconciliation.java[EpicReconciliation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/PrerequisiteHolds.java[PrerequisiteHolds],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/RefusedStartHolds.java[RefusedStartHolds] (a refused start holds its row with the gate's reason, every pass asks again, `retry` lifts it; `lifecycle_closed` holds nothing),
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/FollowUpEdges.java[FollowUpEdges],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission],
@@ -2249,6 +2250,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/PullRequestO
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicReconciliationTest.java[EpicReconciliationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java[EpicEndedPlanReactionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest] (`reconciled`, two overlapping rows in one pass, the failed start, the restart),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RefusedStartHoldsTest.java[RefusedStartHoldsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicAdmissionTest.java[EpicAdmissionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RecutEvaluationTest.java[RecutEvaluationTest] (an applied proposal evaluated again, the hold lifted with its edge)
 
@@ -2256,7 +2258,8 @@ Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reconci
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reaction_on_an_ended_plan[§ The Reaction on an Ended Plan],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told],
 link:../pm-workflow/doc/adr/workflow-epic/017-a-handed-back-row-is-settled-from-one-observation.adoc[ADR workflow-epic/017],
-link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018]
+link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018],
+link:../pm-workflow/doc/adr/workflow-epic/020-a-refused-start-holds-its-row-and-every-run-asks-again.adoc[ADR workflow-epic/020]
 
 Implementation (of the epic decomposition's intent source claims, draft record and store, staged specification, checks,
 agreement, later runs, re-cut evaluation and operator-work guards):

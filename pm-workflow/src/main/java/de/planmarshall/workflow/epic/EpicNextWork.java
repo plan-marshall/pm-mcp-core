@@ -196,6 +196,26 @@ public final class EpicNextWork {
     }
 
     /**
+     * Takes back a start the gate or the row read refused, and holds its row with the refusal's reason
+     * ({@link RefusedStartHolds#refused}): the row counts as running no longer, and it is not admitted again while it
+     * is held. A refusal that holds no row, {@value RefusedStartHolds#LIFECYCLE_CLOSED} among them, leaves the row
+     * offered again, as {@link #startFailed(String)} does.
+     *
+     * @param planId the row whose start was refused
+     * @param reason the reason of the refusal
+     * @param at     the instant of the report
+     * @param holds  the holds of the epic's refused starts
+     * @return the hold that was written; empty when the refusal holds no row
+     */
+    public Optional<EpicQueueRow.Held> startRefused(String planId, String reason, Instant at,
+            RefusedStartHolds holds) {
+        Objects.requireNonNull(holds, "holds");
+        var held = holds.refused(planId, reason, at);
+        startFailed(planId);
+        return held;
+    }
+
+    /**
      * The inputs of one {@code epic.next-work} run.
      *
      * @param header             the epic header

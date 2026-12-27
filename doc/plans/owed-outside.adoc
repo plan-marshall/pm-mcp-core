@@ -2155,4 +2155,10 @@ Items whose recipient repository has no package for them. The operator names the
 |The inputs of `PlanTime.of` and the `TimeSources` of the completion report: the observed sleep spans, the queue task records of the plan, the open holds, and `StateWaits.over` with the instance units and the awaited events of the primitives; the machine status, the plans and the deleted plans of an epic for `EpicTime.of`; the writers of the reasons `ci`, `merge_queue`, `merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, without which their time is `unmeasured`.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The caller's half of the hold of a refused start
+|PLAN-CL-108 deliverable 4 (ADR `workflow-epic/020`)
+|The report of a start the gate or the row read refused through `EpicNextWork.startRefused` with the refusal's reason, in place of `startFailed`; the `Pass.startCheck` of each reconciliation pass, which answers for a held row the reason `StartGate` or `EpicRowSourceRead` refuses its start with now; and the registration of the operator's act `retry` on such a hold over `RefusedStartHolds.retry`. Until then no refused start is held and no such hold is lifted by the server
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
