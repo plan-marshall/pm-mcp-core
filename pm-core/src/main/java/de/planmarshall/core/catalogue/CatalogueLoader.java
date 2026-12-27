@@ -244,7 +244,7 @@ public final class CatalogueLoader {
      * records that were read of it go.
      */
     private record Source(Path file, @Nullable String candidate,
-            @Nullable Map<CatalogueLevel, List<JsonNode>> readInto) {
+    @Nullable Map<CatalogueLevel, List<JsonNode>> readInto) {
     }
 
     /** @return the revision of the file whose records were applied, or empty for a file refused whole */
