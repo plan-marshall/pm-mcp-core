@@ -10,10 +10,10 @@
 package de.planmarshall.core.guard.fixtures;
 
 /**
- * Control of the provider-neutrality guard: an enumeration outside {@code FindingSourceKind} with a constant of an
- * exempt name, on which the rule must fail, because the exemption covers the two store constants and nothing else.
+ * Control of the provider-neutrality guard: an enumeration with a constant named after a provider, on which the rule
+ * must fail, because no member of {@code pm-core} is exempt, a constant of a store vocabulary included.
  */
-public enum ExemptionScopeFixture {
-    /** The name of an exempt constant of {@code FindingSourceKind}, declared in another type. */
+public enum ProviderNamedMemberFixture {
+    /** A constant that names a provider, as the two review sources of the findings store once did. */
     GITHUB_PR
 }

@@ -140,7 +140,8 @@ class FindingTest {
     }
 
     private static Finding.FindingBuilder review() {
-        return base(FindingSourceKind.GITHUB_PR)
+        return base(FindingSourceKind.REVIEW)
+                .provider(PROVIDER)
                 .author(AUTHOR)
                 .botKind(BOT_KIND)
                 .reviewedCommitSha(HEAD)
@@ -505,13 +506,19 @@ class FindingTest {
         @Test
         @DisplayName("an analysis finding without a provider is refused")
         void analysisWithoutProvider() {
-            assertRefused(analysis().provider(null), "provider is required iff source is analysis");
+            assertRefused(analysis().provider(null), "provider is required iff source is analysis or review");
+        }
+
+        @Test
+        @DisplayName("a review finding without a provider is refused")
+        void reviewWithoutProvider() {
+            assertRefused(review().provider(null), "provider is required iff source is analysis or review");
         }
 
         @Test
         @DisplayName("a provider on a finding of another source is refused")
         void providerOnOtherSource() {
-            assertRefused(qgate().provider(PROVIDER), "provider is required iff source is analysis");
+            assertRefused(qgate().provider(PROVIDER), "provider is required iff source is analysis or review");
         }
 
         @ParameterizedTest(name = "\"{0}\"")

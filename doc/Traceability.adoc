@@ -1917,6 +1917,20 @@ link:../pm-core/doc/developer/core-findings.adoc[Findings Contract Developer Gui
 link:../pm-workflow/doc/adr/workflow-finalize/015-the-barrier-decides-over-ports.adoc[ADR workflow-finalize/015],
 link:../pm-core/doc/adr/core-findings/011-the-review-participation-record.adoc[ADR core-findings/011]
 
+Implementation (the one source `review` of a review comment, with the provider id of its forge, judged by the barrier
+for every forge alike and waived by `findings:review`):
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingSourceKind.java[FindingSourceKind],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/FindingSourceKey.java[FindingSourceKey],
+link:../pm-core/src/main/java/de/planmarshall/core/findings/Finding.java[Finding],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/BarrierPredicates.java[BarrierPredicates]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingSourceKeyTest.java[FindingSourceKeyTest],
+link:../pm-core/src/test/java/de/planmarshall/core/findings/FindingCodecTest.java[FindingCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/guard/ProviderNeutralityArchTest.java[ProviderNeutralityArchTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/BarrierPredicatesTest.java[BarrierPredicatesTest]
+
+Documentation (the one review source): link:../pm-core/doc/adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc[ADR core-findings/014]
+
 Implementation (the cross-plan merge mutex and its FIFO admission queue
 over the machine store `state/merge-queue.json`; the `git.branch-sync-state` probe and the `merge.sync-base`
 decision with the explicit push lease; the refusal routing, the dispatch choice and the server-rule retry budgets;

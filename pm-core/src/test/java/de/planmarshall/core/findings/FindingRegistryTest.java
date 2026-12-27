@@ -41,7 +41,9 @@ class FindingRegistryTest {
     // static: the "q" prefix keeps it apart from PROVIDER whatever the seed draws
     private static final String OTHER_PROVIDER = "q" + CoreGenerators.lowerCaseWords(3, 10).next();
     private static final FindingSourceKey ANALYSIS = FindingSourceKey.analysis(PROVIDER);
-    private static final FindingSourceKey REVIEW = FindingSourceKey.of(FindingSourceKind.GITLAB_MR);
+    // static: the "p" prefix makes the drawn word a provider id whatever the seed draws
+    private static final FindingSourceKey REVIEW =
+            FindingSourceKey.review("p" + CoreGenerators.lowerCaseWords(3, 10).next());
 
     private static FixtureSource source(FindingSourceKey key) {
         return new FixtureSource(key, Map.of());
@@ -106,7 +108,7 @@ class FindingRegistryTest {
             var registry = new FindingRegistry(List.of(), List.of());
 
             assertTrue(Arrays.stream(FindingSourceKind.values())
-                            .filter(kind -> kind != FindingSourceKind.ANALYSIS)
+                            .filter(kind -> !kind.carriesProvider())
                             .map(FindingSourceKey::of)
                             .allMatch(key -> registry.source(key).isEmpty() && registry.responder(key).isEmpty()),
                     "empty registry answers empty for all source kinds");

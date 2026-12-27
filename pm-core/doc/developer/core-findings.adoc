@@ -152,12 +152,18 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 pull request only and is at least 1. The same type is the scope of `FindingSource.fetch` and the target of
 `CodeAnalysisProvider.status` and `issues`, so one value describes what is asked about across both packages.
 
-`FindingSourceKey(kind, provider)` is built through `FindingSourceKey.of(kind)` or
-`FindingSourceKey.analysis(providerId)`. `kind` is a `FindingSourceKind`, the closed `source` vocabulary of the findings
-store; `provider` is set for `analysis` only and matches the provider-id pattern, which
+`FindingSourceKey(kind, provider)` is built through `FindingSourceKey.of(kind)`,
+`FindingSourceKey.analysis(providerId)` or `FindingSourceKey.review(providerId)`. `kind` is a `FindingSourceKind`, the
+closed `source` vocabulary of the findings store; `provider` is set for the two kinds that carry one
+(`FindingSourceKind.carriesProvider()`: `analysis` and `review`) and matches the provider-id pattern, which
 `FindingSourceKey.isProviderId(value)` checks and which the analysis result, the finding and the analysis registry
-share. The key mirrors the store's invariant (`provider` iff `source` is `analysis`): a finding is fetched and answered
-under the key it is stored under, and two code analysis providers are two keys.
+share. The key mirrors the store's invariant (`provider` iff `source` is `analysis` or `review`): a finding is fetched
+and answered under the key it is stored under, two code analysis providers are two keys, and so are two forges.
+
+A review comment has the one source `review`, whatever forge it came from; the forge is the provider id beside it
+(link:../adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc[ADR core-findings/014]). The names the
+store had before, one per forge, are refused by the schema and by `FindingCodec` as undeclared values: nothing reads
+them any more.
 
 == The Fixes of a Plan
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
@@ -212,7 +218,7 @@ empty, which is not an outcome of an operation.
 == Invariants and Failure Modes
 
 * *A nullable provider is tested through its type*: `FindingSourceKey.isProviderId` accepts a `@Nullable String`, and
-  a finding's `provider` is `@Nullable` exactly when its source is not `analysis`.
+  a finding's `provider` is `@Nullable` exactly when its source is neither `analysis` nor `review`.
 
 * *A transmission that did not fully succeed names its reason.* A `Transmission` carries a `TransmitReason` exactly
   when its outcome is neither `sent` nor `pending`; a `sent` or `pending` answer with a reason and every other outcome
@@ -223,10 +229,10 @@ empty, which is not an outcome of an operation.
   findings under one key and store them under another.
 * *Nothing in `pm-core` names a provider.* No class of `pm-core` depends on a provider package
   `de.planmarshall.provider..`, and no class, package or member name contains `github`, `gitlab`, `sonar` or `codeql`,
-  ignoring case. The single exemption is the constants `GITHUB_PR` and `GITLAB_MR` of `FindingSourceKind`, whose names
-  are fixed by the store's closed `source` vocabulary (`github_pr`, `gitlab_mr`) and name the kind of producer of a
-  finding, not a provider identity. A member of the same name in any other type is not exempt. A provider's name belongs
-  in its provider module and in the configuration.
+  ignoring case. Nothing is exempt: the store's `source` vocabulary names no forge, because a review comment has the
+  one source `review` and its forge is the provider id beside it
+  (link:../adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc[ADR core-findings/014]). A provider's
+  name belongs in its provider module and in the configuration.
 * *The package stays declarations, serialization and validation.* No class here makes a network call, writes a file or
   depends on a `core.store` class; the exact rule is stated in
   link:core-analysis.adoc#boundary[`core.analysis` § The Boundary Rule], which covers both packages.
@@ -258,7 +264,7 @@ a missing reason on every other outcome and a `null` outcome refused, every outc
 link:{test}/FindingScopeTest.java[`FindingScopeTest`]:: the commit and pull-request forms, the length and spelling of
 the commit, the number of a pull request, and the refusals of both.
 link:{test}/FindingSourceKeyTest.java[`FindingSourceKeyTest`]:: the key forms, the provider-id pattern and the invariant
-that a provider is set iff the source is `analysis`.
+that a provider is set iff the source is `analysis` or `review`, and that the old names of the review sources are gone.
 link:{test}/FindingsContractTest.java[`FindingsContractTest`], link:{test}/FindingRegistryTest.java[`FindingRegistryTest`]::
 the contracts through fixture implementations, registration by key, a duplicate key refused, and an unregistered or
 other-provider key empty.
@@ -309,8 +315,9 @@ reading optional members as absent, the strict refusals and the record's grammar
 
 * *A copied enumeration is wrong after the next schema change.* Link the enum constant; only the schema parity test
   compares the two, and it does so over the whole record.
-* *A finding without its provider is unanswerable.* The store's invariant is `provider` iff `source` is `analysis`;
-  a finding of an analysis without a provider cannot be routed back to the provider that reported it.
+* *A finding without its provider is unanswerable.* The store's invariant is `provider` iff `source` is `analysis` or
+  `review`; a finding of an analysis or of a review without a provider cannot be routed back to the provider that
+  reported it.
 * *An empty lookup is not a refusal.* `source(key)` returning empty means the runtime has no such provider; it is not a
   failed fetch and must not be reported as one.
 
