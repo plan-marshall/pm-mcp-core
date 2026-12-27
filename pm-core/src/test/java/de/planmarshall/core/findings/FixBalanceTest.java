@@ -109,6 +109,7 @@ class FixBalanceTest {
     /** The history of a plan with two landed fixes, whose sizes the port answers. */
     private void historyOfTwoFixes() {
         mergeBase(BASE, HEAD, BASE);
+        mergeBase(BASE, FIRST + "^", BASE);
         mergeBase(FIRST, HEAD, FIRST);
         mergeBase(SECOND, HEAD, SECOND);
         diff(BASE, FIRST + "^", textFile(beforeFix));
@@ -275,6 +276,7 @@ class FixBalanceTest {
         var newBase = "b".repeat(40);
         historyOfTwoFixes();
         mergeBase(newBase, HEAD, newBase);
+        mergeBase(newBase, FIRST + "^", newBase);
         diff(newBase, FIRST + "^", textFile(new Size(5, 1)));
         diff(newBase, HEAD, textFile(new Size(9, 2)));
 
@@ -286,6 +288,92 @@ class FixBalanceTest {
                         "the rows name the current commits"),
                 () -> assertEquals(new Size(5, 1), balance.sizeBeforeFix(), "the base's own lines are not counted"),
                 () -> assertEquals(new Size(9, 2), balance.sizeAtLanding(), "the landing counts the plan alone"));
+    }
+
+    @Test
+    @DisplayName("with the base merged into the branch after the first fix counts the plan's lines alone before it")
+    void baseMergedAfterTheFirstFixIsNotThePlans() {
+        // the base moved on and was merged into the branch behind the first fix: the merge base of the landed head is
+        // the newer base, which the parent of the first fix does not hold
+        var mergedBase = "b".repeat(40);
+        historyOfTwoFixes();
+        mergeBase(mergedBase, HEAD, mergedBase);
+        mergeBase(mergedBase, FIRST + "^", BASE);
+        diff(mergedBase, HEAD, textFile(atLanding));
+
+        var balance = derive(Records.builder().fixes(bothFixes()).findings(ledger).carried(Map.of())
+                .base(mergedBase).head(HEAD).build());
+
+        assertAll("the plan whose base was merged in",
+                () -> assertEquals(beforeFix, balance.sizeBeforeFix(), "the size before the fix is the plan's alone"),
+                () -> assertEquals(atLanding, balance.sizeAtLanding(), "the landing is measured as before"));
+    }
+
+    @Test
+    @DisplayName("a first round with two commits puts neither into the size before the fix")
+    void firstRoundOfTwoCommitsIsNoPartOfTheSizeBefore() {
+        var earlier = "a".repeat(40);
+        var beforeEarlier = new Size(beforeFix.linesAdded() + 1_000, beforeFix.linesRemoved());
+        historyOfTwoFixes();
+        mergeBase(earlier, HEAD, earlier);
+        mergeBase(BASE, earlier + "^", BASE);
+        diff(BASE, earlier + "^", textFile(beforeEarlier));
+        var fixes = new RemediationFixes(List.of(fix(firstRound, FIRST), fix(secondRound, SECOND)),
+                List.of(fix(firstRound, earlier), fix(firstRound, FIRST), fix(secondRound, SECOND)), List.of());
+
+        var balance = derive(records(fixes, Map.of()));
+
+        assertAll("the first round of two commits",
+                () -> assertEquals(beforeEarlier, balance.sizeBeforeFix(), "the size ends before the earlier commit"),
+                () -> assertEquals(List.of(FIRST, SECOND), balance.rounds().stream().map(Round::commitSha).toList(),
+                        "the rounds stay one row each"));
+    }
+
+    @Test
+    @DisplayName("passes over a row of the first round that a rebase replaced and measures before the replayed one")
+    void replacedRowOfTheFirstRoundIsPassedOver() {
+        var replaced = "a".repeat(40);
+        historyOfTwoFixes();
+        mergeBase(replaced, HEAD, BASE);
+        var fixes = new RemediationFixes(List.of(fix(firstRound, FIRST), fix(secondRound, SECOND)),
+                List.of(fix(firstRound, replaced), fix(firstRound, FIRST), fix(secondRound, SECOND)), List.of());
+
+        var balance = derive(records(fixes, Map.of()));
+
+        assertEquals(beforeFix, balance.sizeBeforeFix(), "the size ends before the replayed commit");
+    }
+
+    @Test
+    @DisplayName("where the head holds no commit of the first round the size before the fix stays unknown")
+    void noLandedCommitOfTheFirstRoundIsUnknown() {
+        // the second round is landed; its parent is no stand-in for the first fix, whose lines it would count
+        mergeBase(BASE, HEAD, BASE);
+        mergeBase(FIRST, HEAD, BASE);
+        mergeBase(SECOND, HEAD, SECOND);
+        diff(SECOND + "^", SECOND, textFile(secondSize));
+        diff(BASE, HEAD, textFile(atLanding));
+
+        var balance = derive(records(bothFixes(), Map.of()));
+
+        assertAll("a first round the head does not hold",
+                () -> assertNull(balance.sizeBeforeFix(), "the size before the fix is unknown"),
+                () -> assertEquals(atLanding, balance.sizeAtLanding(), "the size at the landing is read"));
+    }
+
+    @Test
+    @DisplayName("of a plan that took over commits and whose base holds the head states both sizes as unknown")
+    void takenOverCommitsAreNotMeasuredAsEmpty() {
+        // a plan of the lane adopt or land: its ledger names no commit, and its head holds those it took over
+        mergeBase(HEAD, HEAD, HEAD);
+        diff(HEAD, HEAD);
+        var records = Records.builder().fixes(new RemediationFixes(List.of(), List.of())).findings(ledger)
+                .carried(Map.of()).base(HEAD).uncommitted(true).foreignCommits(true).head(HEAD).build();
+
+        var balance = derive(records);
+
+        assertAll("a plan whose commits are not all its own",
+                () -> assertNull(balance.sizeAtLanding(), "the size at the landing is unknown"),
+                () -> assertNull(balance.sizeBeforeFix(), "the size before the fix is unknown"));
     }
 
     @Test
@@ -312,6 +400,7 @@ class FixBalanceTest {
     @DisplayName("states each figure whose read fails as unknown, never as 0")
     void failedReadIsUnknown() {
         mergeBase(BASE, HEAD, BASE);
+        mergeBase(BASE, FIRST + "^", BASE);
         mergeBase(FIRST, HEAD, FIRST);
         expect(git.diff(FIRST + "^", FIRST, List.of())).andReturn(new Failed<>("no pack"));
         expect(git.diff(BASE, FIRST + "^", List.of())).andReturn(new Failed<>("no pack"));
@@ -364,6 +453,7 @@ class FixBalanceTest {
     @DisplayName("names a binary file and counts no lines for it")
     void binaryFileIsNamed() {
         mergeBase(BASE, HEAD, BASE);
+        mergeBase(BASE, FIRST + "^", BASE);
         mergeBase(FIRST, HEAD, FIRST);
         // the counts beside the binary flag are no lines, whatever an adapter answers
         var binary = ChangedFile.builder().path("doc/logo.png").changeKind(ChangeKind.ADDED).binary(true)

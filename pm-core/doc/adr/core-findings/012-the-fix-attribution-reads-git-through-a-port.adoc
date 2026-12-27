@@ -26,8 +26,15 @@ and on no provider module, and `core.findings` may depend on no class of `core.s
   fix forward. Both give the same answer; tracing back needs one line and two reads per fix.
 * A fix is an ancestor of the head when it is the merge base of the two. A fix commit that no longer resolves is no
   ancestor, because a rebase replaced it and its replacement has a row of its own.
+* Every `commit` row of the origin `remediation_fix` is compared, the latest first, not the latest row of each round
+  (amended with PLAN-CL-113). A round with two commits wrote lines with both, and a finding raised at a head before a
+  rebase stands on the commit the rebase replaced: the latest row of the round finds neither. The `introduced_by` names
+  the round and the commit that wrote the line.
 * The answer has three values. `Introduced` names the fix, `NotIntroduced` says that there is none, and `Unread` says
-  that a fix later than every match could not be compared, or that a line of the change ledger could not be read. The
+  that a fix later than every match could not be compared, or that a line of the change ledger could not be read. A
+  finding with a path and a line and no `raised_at_head` is `Unread` too, and the detail names the missing head: it
+  stands on a line that a fix may have written, so "no fix" would be a claim nothing supports. A finding without a path
+  or a line has nothing to compare and stays `NotIntroduced`. The
   attribution names the latest fix, so an earlier one that wrote the line is no answer while a later one is unread.
   `FindingGrounding.check` files an `Unread` finding with `introduced_by: null` and hands the detail to its caller.
 * The fixes come in as `RemediationFixes`, a value of `core.findings` that `FixCommits` of `core.store` builds from the

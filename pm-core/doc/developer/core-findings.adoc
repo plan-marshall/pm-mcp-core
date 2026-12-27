@@ -168,22 +168,29 @@ them any more.
 == The Fixes of a Plan
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
 
-*Attribution.* `FindingGrounding.check` calls `FixAttribution.attribute` for every located finding it accepts. The fixes
-are compared from the latest one back:
+*Attribution.* `FindingGrounding.check` calls `FixAttribution.attribute` for every located finding it accepts. Every
+`commit` row of the origin `remediation_fix` is compared (`RemediationFixes.rows`), from the latest one back, not only
+the latest row of each round: the earlier commit of a round with two commits wrote lines too, and a finding raised
+before a rebase stands on the commit the rebase replaced.
 
 . A fix counts only when it is an ancestor of the finding's `raised_at_head`, or that commit itself.
 . The hunks between the fix and that head trace the finding's line back to the fix. A line inside one of them was written
   later and is no longer the fix's.
 . The finding belongs to the fix when the traced line lies on the new side of a hunk of the fix against its parent.
 
-The first match is the latest fix and becomes `introduced_by`. A finding without a path, a line or a head is not
-attributed. `Unread` says that, going back from the latest fix, one could not be compared before any matched, or that
-the change ledger holds an unreadable line. An earlier match is then not known to be the latest fix: the finding is filed
+The first match is the latest fix and becomes `introduced_by`, with the round and the commit that wrote the line. A
+finding without a path or a line is not attributed. `Unread` says that, going back from the latest fix, one could not be
+compared before any matched, that the change ledger holds an unreadable line, or that the finding has a path and a line
+and no `raised_at_head`; its detail then names the missing head. An earlier match is then not known to be the latest fix: the finding is filed
 with `introduced_by: null`, and the caller reports the detail
 (link:../adr/core-findings/012-the-fix-attribution-reads-git-through-a-port.adoc[ADR 012]).
 
 *Balance.* `FixBalance.derive` gives one row per round with a fix commit, the size of the plan's change before its first
-fix and at its head, and the binary files, which count no lines. `net_worse` is a fix that introduced more findings than
+fix and at its head, and the binary files, which count no lines. The size before the first fix is measured from the
+merge base of the base with the parent of the first fix commit, so that a base merged into the branch later adds
+nothing to it. The first fix commit is the earliest row of the first round that the head holds; without one the size is
+`unknown`. `Records.foreignCommits` says that the head can hold commits the plan did not make (the lanes `adopt` and
+`land`): a base that holds the head then leaves both sizes `unknown` instead of `+0 -0`. `net_worse` is a fix that introduced more findings than
 it cleared. A finding counts as cleared for the last round that carried it; while a later fix without a readable record may
 have carried it, the count is `unknown`. The figures are derived at each read and stored nowhere
 (link:../adr/core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR 013]). Four rules hold for every

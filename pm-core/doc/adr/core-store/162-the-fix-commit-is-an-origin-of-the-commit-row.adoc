@@ -30,7 +30,11 @@ the same reason an unplanned change that a fix made could not name the round tha
 * `ChainTailCommit` writes the member from the class and round its caller hands in, also on the row it owes for the
   commit of an earlier attempt, whether the repeated call ends `done` or `stepped_out`.
 * `FixCommits` reads the fixes (`RemediationFixes`): in ledger order, the latest row of a class and round, because the
-  row of a fix that a rebase replayed follows the row of the commit it replaced. A commit that does not resolve any more, and one whose state could not be read, stay
+  row of a fix that a rebase replayed follows the row of the commit it replaced. That is the fix commit of the round,
+  one per round. Beside it `RemediationFixes.rows` hands out every `commit` row of the origin, the earlier and the
+  replaced ones included (amended with PLAN-CL-113): the attribution of a finding compares all of them, and the size
+  before the first fix ends before the earliest row of the first round that the head holds, because a round with two
+  commits wrote lines with both. A commit that does not resolve any more, and one whose state could not be read, stay
   in the list with that state. The numbers of the ledger's unreadable lines are reported, because one of them may be a
   fix.
 * An unplanned change that a fix made carries the same `remediation` in `references.json`, with the provenance

@@ -846,6 +846,11 @@ class PlanInstanceHeaderTest {
                             "an unlisted argument source should be refused"),
                     () -> assertEquals(Optional.empty(), PlanInstanceHeader.Lane.fromWireName("fast"),
                             "an unlisted lane should be refused"),
+                    // contract: the lanes land and adopt take over commits the plan did not make
+                    () -> assertEquals(List.of(PlanInstanceHeader.Lane.LAND, PlanInstanceHeader.Lane.ADOPT),
+                            Arrays.stream(PlanInstanceHeader.Lane.values())
+                                    .filter(PlanInstanceHeader.Lane::holdsForeignCommits).toList(),
+                            "land and adopt alone hold foreign commits"),
                     () -> assertEquals(Optional.empty(), PlanInstanceHeader.Posture.fromWireName("max"),
                             "an unlisted posture should be refused"));
         }

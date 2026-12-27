@@ -2238,8 +2238,10 @@ whole-tree run and every other kind); the freshness gate accepts a module-scoped
 covers, while a whole-tree row covers every footprint. A `baseline_red` row's `gate_kind` must equal its
 `baseline.gate_kind`, and the record refuses a mismatch; the freshness gate compares both before accepting the row.
 `FixCommits`, `PlanFixBalance`:: The two readers of a plan's remediation fixes. `FixCommits` lists the fix commits of the
-change ledger as `RemediationFixes`, the latest row per class and round. `PlanFixBalance` reads a plan's directory, live
-or archived, and answers its `FixBalance` (link:core-findings.adoc#_the_fixes_of_a_plan[`core.findings` § The Fixes of a
+change ledger as `RemediationFixes`, the latest row per class and round, and beside them every row of a round.
+`PlanFixBalance` reads a plan's directory, live
+or archived, and answers its `FixBalance`; its port `CommitOwnership` answers whether the plan took over commits of
+another's, which the stores read here do not say (link:core-findings.adoc#_the_fixes_of_a_plan[`core.findings` § The Fixes of a
 Plan]). A store it cannot read makes the figures of that store unknown and no others.
 `QualificationSettings`, `QualificationSettingsCodec`, `QualificationSettingsStore`:: The operator's
 member `qualification` at the root of `local-config.json` — the agreement level, the allowed warm-fresh gap and the two skip flags

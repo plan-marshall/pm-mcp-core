@@ -69,7 +69,7 @@ public class FixAttribution {
     }
 
     /**
-     * The finding stands on no line of a fix, or it has no location to compare.
+     * The finding stands on no line of a fix, or it has no path or no line to compare.
      *
      * @since 0.1
      */
@@ -77,9 +77,10 @@ public class FixAttribution {
     }
 
     /**
-     * A fix that would win over every match found could not be compared, or a line of the change ledger that may name
-     * one could not be read. An earlier fix that wrote the line is not taken for the latest one then. The record is filed
-     * without an attribution, and the caller reports the detail.
+     * A fix that would win over every match found could not be compared, a line of the change ledger that may name
+     * one could not be read, or the finding has a path and a line and no {@code raised_at_head} to compare them at.
+     * An earlier fix that wrote the line is not taken for the latest one then. The record is filed without an
+     * attribution, and the caller reports the detail.
      *
      * @param detail what could not be read
      * @since 0.1
@@ -95,11 +96,14 @@ public class FixAttribution {
     /**
      * Compares a finding with the fix commits of its plan.
      *
-     * @param finding the finding; one without a {@code file_path}, a {@code line} or a {@code raised_at_head} is not
-     *                attributed
-     * @param fixes   the fix commits of the plan, in ledger order
+     * @param finding the finding; one without a {@code file_path} or a {@code line} is not attributed, and one with
+     *                both and without a {@code raised_at_head} is unread, because it has a line that a fix may have
+     *                written and no head to map it to
+     * @param fixes   the fixes of the plan; every row is compared, the latest first, so that the earlier commit of
+     *                a round with two commits and a commit of the history before a rebase are found
      * @param git     the port the lines are read through
-     * @return the latest fix whose lines the finding stands on, that there is none, or that it could not be read
+     * @return the latest fix commit whose lines the finding stands on, that there is none, or that it could not be
+     *         read
      * @throws NullPointerException if an argument is {@code null}
      */
     public static Attribution attribute(Finding finding, RemediationFixes fixes, FixDiffReader git) {
@@ -109,14 +113,17 @@ public class FixAttribution {
         var path = finding.filePath();
         var line = finding.line();
         var head = finding.raisedAtHead();
-        if (path == null || line == null || head == null) {
+        if (path == null || line == null) {
             return new NotIntroduced();
+        }
+        if (head == null) {
+            return new Unread("the finding names a line and no raised_at_head to compare it at");
         }
         if (!fixes.complete()) {
             return new Unread("the change ledger holds unreadable lines: " + fixes.unreadableLines());
         }
         var location = new Location(path, line, head);
-        for (var fix : fixes.commits().reversed()) {
+        for (var fix : fixes.rows().reversed()) {
             var answer = compare(fix, location, git);
             if (!(answer instanceof NotIntroduced)) {
                 return answer;

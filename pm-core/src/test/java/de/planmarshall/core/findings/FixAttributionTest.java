@@ -157,6 +157,38 @@ class FixAttributionTest {
     }
 
     @Test
+    @DisplayName("a line only the earlier commit of a round with two commits wrote is attributed to that round")
+    void earlierCommitOfARoundIsCompared() {
+        // the round recorded two rows; the latest one names the round in the balance and did not touch the line
+        var earlier = "a".repeat(40);
+        ancestor(earlier);
+        ancestor(FIRST);
+        diff(FIRST, HEAD);
+        diff(FIRST + "^", FIRST, changed(new Hunk(40, 1, 40, 1)));
+        diff(earlier, HEAD);
+        diff(earlier + "^", earlier, changed(FIX));
+        var fixes = new RemediationFixes(List.of(fix(firstRound, FIRST)),
+                List.of(fix(firstRound, earlier), fix(firstRound, FIRST)), List.of());
+
+        assertIntroducedBy(firstRound, earlier, attribute(11, fixes));
+    }
+
+    @Test
+    @DisplayName("a finding raised at a head before the rebase is attributed to the round by its replaced commit")
+    void headBeforeTheRebaseKeepsItsRound() {
+        // the rebase replayed the fix as FIRST; the finding's head holds the commit it replaced and not FIRST
+        var replaced = "a".repeat(40);
+        ancestor(replaced);
+        expect(git.mergeBase(FIRST, HEAD)).andReturn(new Read<>("b".repeat(40))).anyTimes();
+        diff(replaced, HEAD);
+        diff(replaced + "^", replaced, changed(FIX));
+        var fixes = new RemediationFixes(List.of(fix(firstRound, FIRST)),
+                List.of(fix(firstRound, replaced), fix(firstRound, FIRST)), List.of());
+
+        assertIntroducedBy(firstRound, replaced, attribute(11, fixes));
+    }
+
+    @Test
     @DisplayName("a fix after raised_at_head is not considered, the earlier one is")
     void laterFixIsNotConsidered() {
         ancestor(FIRST);
@@ -203,20 +235,42 @@ class FixAttributionTest {
         assertEquals(new NotIntroduced(), attribute(10, bothFixes()), "neither fix wrote a line of the file");
     }
 
+    private Finding withoutHead(String filePath, Integer line) {
+        return CoreGenerators.findings().next().toBuilder().source(FindingSourceKind.ANALYSIS).findingType(null)
+                .provider("sonar").security(null).submittedSeverity(null).filePath(filePath).line(line)
+                .raisedAtHead(null).build();
+    }
+
     @Test
-    @DisplayName("a finding without a path, a line or a head is not attributed, and git is not read")
+    @DisplayName("a finding without a path or a line is not attributed, with a head or without, and git is not read")
     void unlocatedFindingIsNotAttributed() {
         replay(git);
-        var withoutHead = CoreGenerators.findings().next().toBuilder().source(FindingSourceKind.ANALYSIS)
-                .findingType(null).provider("sonar").security(null).submittedSeverity(null).raisedAtHead(null).build();
 
         assertAll(
                 () -> assertEquals(new NotIntroduced(), FixAttribution.attribute(finding(null, null, HEAD), firstFix(),
                         git), "a finding without a path has no lines"),
                 () -> assertEquals(new NotIntroduced(), FixAttribution.attribute(finding(path, null, HEAD), firstFix(),
                         git), "a finding without a line is not compared"),
-                () -> assertEquals(new NotIntroduced(), FixAttribution.attribute(withoutHead, firstFix(), git),
-                        "a finding without a head is not compared"),
+                () -> assertEquals(new NotIntroduced(), FixAttribution.attribute(withoutHead(null, null), firstFix(),
+                        git), "no location and no head is not compared"),
+                () -> assertEquals(new NotIntroduced(), FixAttribution.attribute(withoutHead(path, null), firstFix(),
+                        git), "no line and no head is not compared"),
+                () -> verify(git));
+    }
+
+    @Test
+    @DisplayName("a finding with a path and a line and no raised_at_head is unread and names the missing head")
+    void locatedFindingWithoutAHeadIsUnread() {
+        replay(git);
+        var line = Generators.integers(1, 900).next();
+
+        var attribution = FixAttribution.attribute(withoutHead(path, line), firstFix(), git);
+
+        var unread = assertInstanceOf(Unread.class, attribution, "a located finding without a head is unread");
+        assertAll(
+                // the member name is the one of the finding record
+                () -> assertTrue(unread.detail().contains("raised_at_head"), "the detail names the missing head"),
+                () -> assertTrue(attribution.introducedBy().isEmpty(), "it is filed without an attribution"),
                 () -> verify(git));
     }
 

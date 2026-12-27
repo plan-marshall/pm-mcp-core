@@ -26,6 +26,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -64,6 +65,7 @@ class PlanFixBalanceTest {
     private static final String BASE = "0".repeat(40);
     private static final String FIX = "1".repeat(40);
     private static final String REPLAYED = "2".repeat(40);
+    private static final String REPLACED = "3".repeat(40);
     private static final String HEAD = "f".repeat(40);
     private static final RemediationRound ROUND = new RemediationRound(RemediationClass.BUILD_FAILURE, 1);
 
@@ -71,19 +73,20 @@ class PlanFixBalanceTest {
     Path base;
 
     private Path plan;
+    private ProjectStore store;
     private PlanFixBalance balances;
     private Size fixSize;
     private Size landed;
 
     @BeforeEach
     void writePlan() throws IOException {
-        var store = new ProjectStore(base, "project-" + CoreGenerators.lowerCaseWords(3, 10).next());
+        store = new ProjectStore(base, "project-" + CoreGenerators.lowerCaseWords(3, 10).next());
         plan = store.directory(ProjectStore.Directory.ARCHIVE).resolve("plan-" + CoreGenerators.lowerCaseWords(3, 8)
                 .next());
         Files.createDirectories(plan.resolve("mcp"));
         fixSize = new Size(Generators.integers(1, 90).next(), Generators.integers(1, 90).next());
         landed = new Size(Generators.integers(100, 900).next(), Generators.integers(1, 90).next());
-        balances = new PlanFixBalance(store, git());
+        balances = new PlanFixBalance(store, git(), _ -> false);
 
         var finding = CoreGenerators.findings().next().toBuilder().source(FindingSourceKind.QGATE).findingType(null)
                 .security(null).submittedSeverity(null).disposition(null).suppressReason(null).findingId("F-1");
@@ -112,6 +115,10 @@ class PlanFixBalanceTest {
         expect(git.mergeBase(FIX, HEAD)).andReturn(new Read<>(FIX)).anyTimes();
         expect(git.mergeBase(BASE, HEAD)).andReturn(new Read<>(BASE)).anyTimes();
         expect(git.diff(FIX + "^", FIX, List.of())).andReturn(new Read<>(List.of(changed(fixSize)))).anyTimes();
+        expect(git.mergeBase(REPLACED, REPLACED)).andReturn(new Read<>(REPLACED)).anyTimes();
+        expect(git.mergeBase(REPLACED, HEAD)).andReturn(new Read<>(BASE)).anyTimes();
+        expect(git.mergeBase(BASE, FIX + "^")).andReturn(new Read<>(BASE)).anyTimes();
+        expect(git.mergeBase(BASE, REPLAYED + "^")).andReturn(new Read<>(BASE)).anyTimes();
         expect(git.mergeBase(REPLAYED, REPLAYED)).andReturn(new Read<>(REPLAYED)).anyTimes();
         expect(git.mergeBase(REPLAYED, HEAD)).andReturn(new Read<>(REPLAYED)).anyTimes();
         expect(git.diff(REPLAYED + "^", REPLAYED, List.of())).andReturn(new Read<>(List.of(changed(landed))))
@@ -173,7 +180,8 @@ class PlanFixBalanceTest {
     @Test
     @DisplayName("names the replayed commit of a round after a rebase and measures the sizes with it")
     void replayedFixNamesTheCurrentCommit() throws Exception {
-        writeLines("change-ledger.jsonl", fixRow(FIX), fixRow(REPLAYED));
+        // the head holds the replayed commit and no longer the one the rebase replaced
+        writeLines("change-ledger.jsonl", fixRow(REPLACED), fixRow(REPLAYED));
 
         var balance = balances.read(plan);
 
@@ -198,6 +206,26 @@ class PlanFixBalanceTest {
                 () -> assertNull(merged.sizeAtLanding(), "the committed change is not measured as empty"),
                 () -> assertNull(merged.sizeBeforeFix(), "the size before the fix is unknown as well"),
                 () -> assertEquals(new Size(0, 0), unchanged.sizeAtLanding(), "a plan without a commit is empty"));
+    }
+
+    @Test
+    @DisplayName("of a plan that took over commits and whose base holds the head has two unknown sizes")
+    void takenOverCommitsLeaveBothSizesUnknown() throws Exception {
+        writeReferences(RealizedState.builder().state(ReferencesRecord.State.MEASURED).baseRef(HEAD)
+                .baseCommitsBehind(0).capturedAt(Instant.EPOCH).head(HEAD).filesTotal(0).insertionsTotal(0)
+                .deletionsTotal(0).build());
+        Files.delete(plan.resolve("change-ledger.jsonl"));
+        var asked = new ArrayList<Path>();
+
+        var adopted = new PlanFixBalance(store, git(), directory -> asked.add(directory)).read(plan);
+        var own = balances.read(plan);
+
+        assertAll("a plan of the lane adopt or land beside one of another lane",
+                () -> assertNull(adopted.sizeAtLanding(), "the size at the landing is unknown"),
+                () -> assertNull(adopted.sizeBeforeFix(), "the size before the fix is unknown"),
+                () -> assertEquals(List.of(plan), asked, "the ownership is asked for the plan"),
+                () -> assertEquals(new Size(0, 0), own.sizeAtLanding(), "control: an own plan changed nothing"),
+                () -> assertEquals(new Size(0, 0), own.sizeBeforeFix(), "control: both sizes are equal"));
     }
 
     @Test
