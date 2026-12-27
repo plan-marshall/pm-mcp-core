@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.Generators;
@@ -43,10 +44,14 @@ import de.planmarshall.core.store.MetricsRow.Phase;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
 import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.ReplanRecord;
+import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.SleepSpan;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
+import de.planmarshall.core.store.WaiverRequest;
+import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.plan.PlanTime.Inputs;
 import de.planmarshall.workflow.plan.PlanTime.OpenWait;
@@ -70,7 +75,9 @@ class PlanTimeTest {
     private static final String ASK = "execute.ask";
     private static final String TASK = "execute.task";
     private static final String STEP = "execute.next";
+    private static final String BUILD_STATE = "execute.build";
     private static final String UNKNOWN = "finalize.open-pr";
+    private static final String PREREQUISITE_STATE = "replan.await-prerequisite";
     private static final String DIGEST = "0123456789abcdef".repeat(4);
     private static final String GENERATION = "l-0000000000000001";
     private static final String QUEUE_TASK = "qt-0000000000000001";
@@ -79,6 +86,8 @@ class PlanTimeTest {
             CI_STATE, StateWait.forReason(WaitReason.CI),
             ASK, StateWait.forReason(WaitReason.OPERATOR_WAIT),
             TASK, StateWait.forReason(WaitReason.MODEL_JOB),
+            PREREQUISITE_STATE, StateWait.forReason(WaitReason.PREREQUISITE),
+            BUILD_STATE, StateWait.forReason(WaitReason.BUILD),
             STEP, StateWait.NONE);
 
     private static Instant at(long seconds) {
@@ -327,6 +336,33 @@ class PlanTimeTest {
         }
 
         @Test
+        @DisplayName("a row of another writer that ends before the state was left leaves the rest of the wait unmeasured")
+        void rowEndingEarlyHidesNoWait() {
+            var history = List.of(entered(1, FINALIZE, CI_STATE, 10), left(2, FINALIZE, CI_STATE, 60),
+                    entered(3, FINALIZE, STEP, 60));
+
+            var unmeasured = PlanTime.of(inputs(running(STEP), history, List.of(row(WaitReason.CI, 10, 20)), 100)).split()
+                    .unmeasuredPart().orElseThrow();
+
+            assertAll("the rest of the wait",
+                    () -> assertEquals(seconds(40), unmeasured.time(), "the time behind the row is not measured"),
+                    () -> assertEquals(Set.of(WaitReason.CI), unmeasured.reasons(), "the reason of the state is named"));
+        }
+
+        @Test
+        @DisplayName("a wait the machine slept into is recorded by the row behind the sleep")
+        void sleepOverTheEntryKeepsTheRecord() {
+            var history = List.of(entered(1, EXECUTE, ASK, 0), left(2, EXECUTE, ASK, 65), entered(3, EXECUTE, STEP, 65));
+            var rows = List.of(row(WaitReason.ASLEEP, 0, 20), row(WaitReason.OPERATOR_WAIT, 20, 60));
+
+            var split = PlanTime.of(inputs(running(STEP), history, rows, 100)).split();
+
+            assertAll("the wait behind the sleep",
+                    () -> assertEquals(Optional.empty(), split.unmeasuredPart(), "the wait has its record"),
+                    () -> assertEquals(seconds(40), split.time(TimeGroup.OPERATOR), "the wait counts as recorded"));
+        }
+
+        @Test
         @DisplayName("what follows a recorded wait up to the next line of the history is the runtime's work")
         void timeBehindARecordedWaitIsTheRuntimes() {
             var history = List.of(entered(1, EXECUTE, ASK, 0), left(2, EXECUTE, ASK, 65), entered(3, EXECUTE, UNKNOWN, 65),
@@ -394,6 +430,19 @@ class PlanTimeTest {
                     () -> assertEquals(seconds(200), sum(time.split()), "the parts add up to the span"),
                     () -> assertEquals(Optional.of(seconds(35)), time.phases().getFirst().split().queued(),
                             "the phase shows its queue time"));
+        }
+
+        @Test
+        @DisplayName("a task nobody took yet stands in the queue up to the instant of the answer")
+        void openTaskIsStillQueued() {
+            var open = task(10, 110).toBuilder().status(QueueTaskRecord.Status.QUEUED).outcome(null).closedAt(null).build();
+
+            var time = PlanTime.of(inputs(running(TASK), List.of(entered(1, EXECUTE, TASK, 10)), List.of(), 80).toBuilder()
+                    .queueTasks(List.of(open)).build());
+
+            assertAll("the queued task",
+                    () -> assertEquals(Optional.of(seconds(70)), time.split().queued(), "all of the wait is queue time"),
+                    () -> assertEquals(seconds(70), time.split().time(TimeGroup.MODELS), "the models keep all of it"));
         }
 
         @Test
@@ -494,8 +543,10 @@ class PlanTimeTest {
             var overdue = HoldInterval.builder().id("hold-1").kind("hold").openedAt(at(60)).reason("overdue").build();
             var closed = HoldInterval.builder().id("hold-0").kind("hold").openedAt(at(20)).closedAt(at(30))
                     .reason("stalled").build();
+            var named = HoldInterval.builder().id("hold-2").kind("hold").openedAt(at(70)).reason("ci").build();
             var plain = inputs(running(CI_STATE), List.of(entered(1, FINALIZE, CI_STATE, 10)), List.of(), 100);
             var held = plain.toBuilder().holds(List.of(closed, overdue)).build();
+            var both = PlanTime.nowOf(plain.toBuilder().holds(List.of(overdue, named)).build()).orElseThrow().waits();
 
             var waits = PlanTime.nowOf(held).orElseThrow().waits();
 
@@ -503,6 +554,7 @@ class PlanTimeTest {
                     () -> assertEquals(PlanTime.of(plain).split(), PlanTime.of(held).split(), "the split is the same"),
                     () -> assertEquals(List.of("ci", "overdue"), waits.stream().map(OpenWait::reason).toList(),
                             "the hold stands behind the wait"),
+                    () -> assertEquals(3, both.size(), "a hold with the wait's reason is listed too"),
                     () -> assertEquals(TimeGroup.EXTERNAL, waits.getLast().group(), "the time still counts as external"),
                     () -> assertEquals(new Subject("hold", "hold-1"), waits.getLast().subject(), "the open hold is named"));
         }
@@ -554,6 +606,87 @@ class PlanTimeTest {
             assertAll("the running job",
                     () -> assertEquals(TimeGroup.BUILD, wait.group(), "the job gives the group"),
                     () -> assertEquals(new Subject("job", "b-0000000000000001"), wait.subject(), "the running job is named"));
+        }
+
+        @ParameterizedTest
+        @CsvSource({"git, git, RUNTIME", "ci, ci, EXTERNAL", "build, build, BUILD"})
+        @DisplayName("the kind of the running job gives the reason and the group")
+        void kindOfTheJobGivesTheGroup(String kind, String reason, TimeGroup group) {
+            var settled = WorkflowStatus.JobEntry.builder().jobId("b-0000000000000001").kind("build").status("succeeded")
+                    .startedAt(at(11)).build();
+            var running = WorkflowStatus.JobEntry.builder().jobId("b-0000000000000002").kind(kind).status("queued")
+                    .startedAt(at(12)).build();
+            var status = running(UNKNOWN).toBuilder().activeJobs(Map.of("first", settled, "second", running)).build();
+
+            var wait = only(inputs(status, List.of(entered(1, EXECUTE, UNKNOWN, 10)), List.of(), 80));
+
+            assertAll("the wait for the job",
+                    () -> assertEquals(reason, wait.reason(), "the job's kind gives the reason"),
+                    () -> assertEquals(group, wait.group(), "the reason gives the group"),
+                    () -> assertEquals(new Subject("job", "b-0000000000000002"), wait.subject(),
+                            "a settled job is not waited for"));
+        }
+
+        @Test
+        @DisplayName("a build state names the job it is bound to")
+        void boundJobIsTheSubject() {
+            var status = running(BUILD_STATE).toBuilder()
+                    .activeJob(new WorkflowStatus.ActiveJob(BUILD_STATE, "b-0000000000000001")).build();
+
+            var wait = only(inputs(status, List.of(entered(1, EXECUTE, BUILD_STATE, 10)), List.of(), 80));
+
+            assertEquals(new Subject("job", "b-0000000000000001"), wait.subject(), "the bound job is the subject");
+        }
+
+        @Test
+        @DisplayName("a model wait names the task that has not ended")
+        void openTaskIsTheSubject() {
+            var tasks = Map.of("envelope-1", new WorkflowStatus.TaskEntry(QUEUE_TASK, "writer", "leased", null, null),
+                    "envelope-2", new WorkflowStatus.TaskEntry("qt-0000000000000002", "writer", "ended", "submitted", null));
+            var status = running(TASK).toBuilder().activeTasks(tasks).build();
+
+            var wait = only(inputs(status, List.of(entered(1, EXECUTE, TASK, 10)), List.of(), 80));
+
+            assertAll("the open model wait",
+                    () -> assertEquals(TimeGroup.MODELS, wait.group(), "the models are waited for"),
+                    () -> assertEquals(new Subject("task", QUEUE_TASK), wait.subject(), "the open task is the subject"));
+        }
+
+        @Test
+        @DisplayName("an operator wait names the open waiver request")
+        void openWaiverIsTheSubject() {
+            var answered = waiver("WR-0001", WaiverRequestOutcome.CANCELLED);
+            var status = running(ASK).toBuilder().waiverRequests(List.of(answered, waiver("WR-0002", null))).build();
+
+            var wait = only(inputs(status, List.of(entered(1, EXECUTE, ASK, 10)), List.of(), 80));
+
+            assertEquals(new Subject("waiver_request", "WR-0002"), wait.subject(), "the open request is the subject");
+        }
+
+        private WaiverRequest waiver(String id, WaiverRequestOutcome outcome) {
+            return WaiverRequest.builder().requestId(id).gate("gate").rationale("rationale")
+                    .requestedAt(at(5)).outcome(outcome).build();
+        }
+
+        @Test
+        @DisplayName("a prerequisite wait names what it waits for and how long it may take")
+        void prerequisiteIsTheSubject() {
+            var replan = ReplanRecord.builder().replanId("RP-1")
+                    .trigger(ReplanTrigger.builder().kind(ReplanTrigger.Kind.CEILING).evidenceKey("evidence")
+                            .checkpoint("execute.next").phase(EXECUTE).raisedAt(at(8)).build())
+                    .decidedBy(ReplanRecord.DecidedBy.TASK).queueTaskId(QUEUE_TASK)
+                    .action(ReplanRecord.Action.WAIT_FOR_PREREQUISITE).rationale("rationale")
+                    .prerequisite(ReplanRecord.Prerequisite.builder().kind(ReplanRecord.Prerequisite.Kind.PULL_REQUEST)
+                            .ref("17").waitStartedAt(at(10)).deadlineAt(at(3610)).build())
+                    .recordedAt(at(9)).build();
+            var status = running(PREREQUISITE_STATE).toBuilder().replans(List.of(replan)).build();
+
+            var wait = only(inputs(status, List.of(entered(1, EXECUTE, PREREQUISITE_STATE, 10)), List.of(), 80));
+
+            assertAll("the open prerequisite wait",
+                    () -> assertEquals(TimeGroup.OTHER_WORK, wait.group(), "other work is waited for"),
+                    () -> assertEquals(new Subject("pull_request", "17"), wait.subject(), "the prerequisite is named"),
+                    () -> assertEquals(seconds(3600), wait.expected(), "its deadline gives the expected duration"));
         }
 
         @Test

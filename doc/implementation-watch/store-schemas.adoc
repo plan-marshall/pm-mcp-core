@@ -884,8 +884,9 @@ Source:: design review.
 Anchor:: link:../specification/store-schemas/05-metrics-and-quality-report.adoc#time-went[Store Schemas § Where the Time Went]
 Hazard:: A wait of a plan is recorded only where the assembly hands the engine its writer. A reason nobody writes shows as
 `unmeasured` for every plan, so the operator reads that a plan spent hours in a wait nobody measured, or, where the state
-of the wait is not known as a waiting one either, that the runtime worked. A writer that begins its row later than the
-plan entered the state leaves the time before it, and what follows the row, `unmeasured`.
+of the wait is not known as a waiting one either, that the runtime worked. A writer whose
+rows do not cover the whole time between the line that entered the state and the one that left it leaves the rest
+`unmeasured`.
 Guard:: A plan driven through the assembly in every waiting state of the state catalogue answers with an unmeasured part
 of `0`: each reason of the table of the groups has at least one row. Matched control: with the writer of one reason taken
 away, the answer names that reason under `unmeasured`.

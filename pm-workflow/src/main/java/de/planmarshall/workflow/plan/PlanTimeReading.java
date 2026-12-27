@@ -49,9 +49,10 @@ import de.planmarshall.workflow.plan.TimePieces.Unrecorded;
  * One reading of a plan's records for {@link PlanTime}.
  * <p>
  * A closed wait is its row. A wait that is open, and one the end of the plan cut off, has no row and is taken from the
- * state it stands in. A state the plan left whose wait has no row is a wait nobody recorded. The engine closes the row
- * when it leaves the state and stamps the lines of the history at the end of that advance, so a row that began with the
- * state records its wait, and what lies between the end of the row and the next line is the runtime's work.
+ * state it stands in. A state the plan left whose wait has no row is a wait nobody recorded. The engine closes its row
+ * when it leaves the state and stamps the lines of the history at the end of that advance, so what lies between the end
+ * of such a row and the next line is the runtime's work. A row of another writer can end before its state was left, so
+ * what it does not cover stays unmeasured.
  *
  * @since 0.1
  */
@@ -61,7 +62,7 @@ final class PlanTimeReading {
     private static final String CONDITION = "condition";
     private static final String HOLD = "hold";
 
-    /** The reasons the engine itself records when it leaves a state; such a row begins with the state. */
+    /** The reasons the engine itself records, for the whole time between entering and leaving a state. */
     private static final Set<WaitReason> ENGINE_REASONS = Collections.unmodifiableSet(EnumSet.of(
             WaitReason.OPERATOR_WAIT, WaitReason.MODEL_JOB, WaitReason.BUILD, WaitReason.GIT,
             WaitReason.SERVER_RETRY));
@@ -145,7 +146,7 @@ final class PlanTimeReading {
                 .sorted(Comparator.comparing((Standing wait) -> TimeGroup.of(wait.reason()))
                         .thenComparing(Standing::since))
                 .forEach(wait -> waits.add(openWait(wait)));
-        waits.addAll(holds(groupNow(waits).orElse(null), List.copyOf(waits)));
+        waits.addAll(holds(groupNow(waits).orElse(null)));
         return Optional.of(new Now(PlanProcessTree.nodeId(callers, status.state()),
                 entered.map(PlanHistoryLine::at).orElse(null), waits));
     }
@@ -271,14 +272,15 @@ final class PlanTimeReading {
         return history.isEmpty() || openRest().isPresent() ? Optional.empty() : Optional.of(TimeGroup.RUNTIME);
     }
 
-    /** @return the open conditions and holds; one that is a wait of its own, as the integrity hold, is not repeated */
-    private List<OpenWait> holds(@Nullable TimeGroup group, List<OpenWait> waits) {
+    /** @return the open conditions and holds; the integrity hold is a wait of its own and is not repeated */
+    private List<OpenWait> holds(@Nullable TimeGroup group) {
         var open = new ArrayList<OpenWait>();
         var named = new HashSet<String>();
-        waits.forEach(wait -> named.add(wait.reason()));
         status.condition().ifPresent(condition -> {
             named.add(condition.kind());
-            if (!INTEGRITY_BREACH.equals(condition.kind())) {
+            if (INTEGRITY_BREACH.equals(condition.kind())) {
+                named.add(WaitReason.INTEGRITY_HOLD.wireName());
+            } else {
                 open.add(hold(group, condition.kind(), condition.raisedAt(), new Subject(CONDITION, condition.kind())));
             }
         });
@@ -317,13 +319,22 @@ final class PlanTimeReading {
         return found;
     }
 
-    /** @return whether a row began with the state: one of the state's own reason, or one the engine wrote for it */
+    /**
+     * @return whether the engine recorded the wait: its row begins with the state, or behind the sleep of the machine
+     *         that lay over the entry
+     */
     private boolean isRecorded(Rest rest) {
         var enteredAt = rest.entered().at().toEpochMilli();
+        var beginnings = new HashSet<Long>();
+        beginnings.add(enteredAt);
+        inputs.waitRows().stream()
+                .filter(row -> row.waitReason() == WaitReason.ASLEEP)
+                .map(PlanTimeReading::intervalOf)
+                .filter(sleep -> sleep.from() == enteredAt)
+                .forEach(sleep -> beginnings.add(sleep.to()));
         return inputs.waitRows().stream()
-                .filter(row -> row.startedAt().toEpochMilli() == enteredAt)
-                .map(WaitRow::waitReason)
-                .anyMatch(reason -> reason == rest.awaits().reason() || ENGINE_REASONS.contains(reason));
+                .filter(row -> ENGINE_REASONS.contains(row.waitReason()))
+                .anyMatch(row -> beginnings.contains(row.startedAt().toEpochMilli()));
     }
 
     /** @return the time the machine slept in the span, from the rows and from the spans the runtime still keeps */

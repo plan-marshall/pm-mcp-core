@@ -644,7 +644,8 @@ the runtime's own time only where the plan did not rest: a rest in a waiting sta
 
 * a wait that ended is its `WaitRow`. The row begins with the line that entered the state. The engine closes it when it
   leaves the state and stamps the lines of the history at the end of that advance, so the time between is the runtime's
-  work and no part of the wait. A writer in the assembly begins its row at the same instant;
+  work and no part of the wait. That holds for the reasons the engine writes. What the row of another writer does not
+  cover, because it began later than the state or ended earlier, stays unmeasured;
 * a wait that is open, and one the end of the plan cut off, has no row yet. It is taken from the last state of the history
   and counts to `asOf` or to the end, without the sleep spans inside it. A pause and an integrity hold are taken from the
   status the same way;

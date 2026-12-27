@@ -26,8 +26,9 @@ twice. Not every reason has a writer yet, so a plan can rest in a state whose wa
   comes right after the sleep, because that is the time they can shorten.
 * The time in a wait nobody recorded is `unmeasured`, with its reason or its node, and never `runtime`. What a state waits
   for is read from the composed unit of its history line; the reasons a composite job does not show stand in one table by
-  state id. A row that began with the state is its record; what follows it up to the next line of the history is the
-  runtime's work, because the engine stamps these lines at the end of the advance.
+  state id. What follows a row the engine wrote, up to the next line of the history, is the runtime's work,
+  because the engine stamps these lines at the end of the advance. What the row of another writer does not cover is
+  unmeasured: a state can wait for CI and the review bots together, and the row of one of them ends first.
 * `git` and `server_retry` belong to `runtime`, `integrity_hold` to `operator`. An overdue wait and an open condition do
   not change the group of the time under them.
 * A plan ends when it enters its terminal phase (`phase_entered_at`), not at the last write of its status: an integrity

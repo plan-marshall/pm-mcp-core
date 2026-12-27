@@ -154,7 +154,7 @@ final class TimePieces {
         }
     }
 
-    /** A wait shorter than a millisecond gets no row; it is no wait nobody recorded. */
+    /** A wait of up to a millisecond can have no row, because its writer drops it; it is no wait nobody recorded. */
     private static Piece withoutRounding(Piece piece) {
         return piece.group() == null && piece.interval().length() <= ROUNDING_MS
                 ? new Piece(piece.interval(), TimeGroup.RUNTIME, List.of()) : piece;
