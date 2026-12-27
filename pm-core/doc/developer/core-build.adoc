@@ -1126,7 +1126,10 @@ parser does not know can stand beside the old one the base explains. A builder t
   could not collect and ran no test at all. That is the limit of this rule: the tests of the files that were collected
   did not run either, and the log names none of them.
   The rows of ruff are read in its `concise` format only (`--output-format=concise`); its default format leaves a count
-  without filed lines.
+  without filed lines. The shipped `quality-gate` template of `pyproject` asks for that format
+  (link:core-buildsystem.adoc[Build-System Records Developer Guide], _The Shipped Catalogue_). A project that maps the
+  gate to a command of its own without the option gets a red without located findings, which stays a failed `build`
+  row.
 * *TAP and npm's own error blocks* leave it `false`. A TAP `not ok` can be a suite, so the count of the tests and the
   number of the lines do not compare, and npm states no number of errors.
 

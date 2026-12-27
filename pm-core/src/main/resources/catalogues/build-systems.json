@@ -89,7 +89,7 @@
         "module-tests": ["-m", "pytest", ["{module}"]],
         "integration-tests": ["-m", "pytest", "-m", "integration"],
         "verify": ["-m", "pytest"],
-        "quality-gate": ["-m", "ruff", "check", "."],
+        "quality-gate": ["-m", "ruff", "check", ".", "--output-format=concise"],
         "coverage": ["-m", "pytest", "--cov"],
         "install": ["-m", "pip", "install", "-e", "."]
       },
