@@ -95,9 +95,14 @@ class JobConfinementComposerTest {
         workerTemp = absolute();
     }
 
-    /** @return a generated absolute path outside the runtime base and the project */
+    /**
+     * The root is one no machine has: the composer looks its paths up, and macOS hands a lookup below {@code /home} to
+     * its automounter.
+     *
+     * @return a generated absolute path outside the runtime base and the project
+     */
     private static Path absolute() {
-        return Path.of("/home", words().next(), "." + words().next(), words().next());
+        return Path.of("/pm-absent", words().next(), "." + words().next(), words().next());
     }
 
     /** @return a generated plan worktree inside the project root */
