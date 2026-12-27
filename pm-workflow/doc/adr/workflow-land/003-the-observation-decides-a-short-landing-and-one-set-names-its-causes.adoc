@@ -36,6 +36,15 @@ landing that had ended.
 * `InFlightLanding` has a `landingId`. `ShortLandingStates` is keyed by it, every change is one atomic map step,
   `pullRequest` changes a landing in flight only, and `ended(landingId, exit)` takes the landing out for each of
   `landed`, `left`, `failed` and `given-up`. A failed landing is therefore no running work; a retry lists it again.
+* *A refused landing has an end of its own (amended 2026-12-27, `PLAN-CL-113` deliverable 4).* `Exit` gains `REFUSED`,
+  the fifth closed exit, so a landing that was refused leaves the in-flight view under its own name; `FAILED` means the
+  hold `landing_failed` alone. `WaitInput` gains `mergeRefusedForOtherHead`: a merge the provider refuses because the
+  pull request has another head ends the landing as `ShortLandingWait.Refused` with the cause
+  `pull_request_head_mismatch`, without a hold and without an act. Before this the wait knew only that the merge was
+  refused and answered the hold with `refused_merge`. The observation still decides first, a refused push beside it
+  still holds, and every other refused merge holds as before. `exitOf` names the exit of each result and of each
+  refusal of `ShortLanding`, so no caller chooses it. `LandingFailureCause` is unchanged: the cause of a refusal is no
+  cause of the hold.
 
 == Alternatives Considered
 
@@ -45,6 +54,12 @@ landing that had ended.
   may not depend on each other, so the shared type lives in `pm-core` and neither side can drift alone.
 * *Listing a failed landing until the operator acts.* Rejected: the release of a project lets a running landing
   finish first; a landing that waits for the operator would hold the release for an unbounded time. The hold shows it.
+* *A seventh cause of the hold for the head mismatch.* Rejected: State Catalogue § Short Landings routes
+  `await-merge` with this cause to `git-land-<kind>.refused`; a retry on a head the pull request no longer has cannot
+  succeed, so there is no act to offer and nothing for the operator to wait on.
+* *Recording a refused landing as `FAILED`.* Rejected: the release of a project waits for the in-flight view and reads
+  `FAILED` as the hold; since a landing is also refused `lifecycle_closed` (PLAN-CL-13), a refused landing left in the
+  view would hold up the very release that refused it.
 * *The wait reading the clock and the configuration itself.* Rejected: the decision stays a pure function the tests
   drive; the loop that owns the clock is the assembly's.
 
@@ -58,5 +73,6 @@ feed the view across a restart and the rendering of the hold are owed to the ass
 == Source
 
 * plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 5
+* plan `PLAN-CL-113-the-code-follows-the-corpus-review` (pm-mcp-core-closure), deliverable 4 (the refused end)
 * landing `PLAN-CL-82`, findings S8 to S11
 * State Catalogue § Short Landings and § Holds and Their Acts; requirement PM-WF-16

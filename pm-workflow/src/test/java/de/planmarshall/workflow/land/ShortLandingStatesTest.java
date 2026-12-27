@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 
 
@@ -65,9 +66,26 @@ class ShortLandingStatesTest {
                 () -> assertEquals(List.of(second), states.inFlight(), "the end of one leaves the other"));
     }
 
+    @Test
+    // the exit names are the closed ends of State Catalogue, Short Landings
+    @DisplayName("a refused landing leaves the view under its own exit, which is not the hold's")
+    void refusedIsAnExitOfItsOwn() {
+        var states = new ShortLandingStates();
+        var landing = landing(project(), UNIT, STARTED);
+        states.started(landing);
+
+        states.ended(landing.landingId(), ShortLandingWait.Exit.valueOf("REFUSED"));
+
+        assertAll("the refused end",
+                () -> assertEquals(List.of("LANDED", "FAILED", "LEFT", "GIVEN_UP", "REFUSED"),
+                        Arrays.stream(ShortLandingWait.Exit.values()).map(Enum::name).toList(),
+                        "the exits are the five closed ends"),
+                () -> assertEquals(List.of(), states.inFlight(), "a refused landing is not in flight"));
+    }
+
     @ParameterizedTest
     @EnumSource(ShortLandingWait.Exit.class)
-    @DisplayName("each of the four ends takes the landing out of the view")
+    @DisplayName("each of the five ends takes the landing out of the view")
     void everyEndLeavesTheView(ShortLandingWait.Exit exit) {
         var states = new ShortLandingStates();
         var landing = landing(project(), UNIT, STARTED);

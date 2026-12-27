@@ -20,9 +20,10 @@ import de.planmarshall.core.spi.InFlightLandingStatePort;
 
 /**
  * The in-flight landing state of a project's short landings (PM-WF-16; State Catalogue § Short Landings): a landing
- * is listed from its prepare until it ends as {@code landed}, {@code left}, {@code failed} or {@code given-up}, and
- * not after. A failed landing waits for the operator as the hold {@code landing_failed} and is no running work: the
- * release of a project waits for the landings in this view and never for one that waits for the operator. A retry
+ * is listed from its prepare until it ends as {@code landed}, {@code left}, {@code failed}, {@code given-up} or
+ * {@code refused}, and not after. A failed landing waits for the operator as the hold {@code landing_failed} and is no
+ * running work: the release of a project waits for the landings in this view and never for one that waits for the
+ * operator. A refused landing has ended and waits for nobody; left in the view it would hold up that release. A retry
  * starts the landing again and lists it again.
  * <p>
  * Each landing has its own identity, so two landings of one kind in one project stand side by side and the end of
@@ -70,7 +71,7 @@ public final class ShortLandingStates implements InFlightLandingStatePort {
     }
 
     /**
-     * Records the end of a landing: with each of the four exits it leaves the in-flight state.
+     * Records the end of a landing: with each of the five exits it leaves the in-flight state.
      *
      * @param landingId the identity of the landing
      * @param exit      how the landing ended
