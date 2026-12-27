@@ -19,6 +19,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,6 +31,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -87,11 +90,15 @@ class CatalogueChangeTest {
     }
 
     private static CatalogueDescriptor descriptor(MergeMode mode) {
+        return descriptor(mode, CatalogueChangeTest::validate);
+    }
+
+    private static CatalogueDescriptor descriptor(MergeMode mode, CatalogueValidator validator) {
         return CatalogueDescriptor.builder().catalogue(CATALOGUE).keyMember(KEY_MEMBER)
                 .teamSettableMembers(Set.of(SELECTED)).sealedMembers(Set.of(HOST)).mergeMode(mode)
                 .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE, CatalogueLevel.PROJECT))
                 .refuseDuplicateKeys(true).implementationMember("implementation")
-                .implementations(Set.of("one-impl")).validator(CatalogueChangeTest::validate).build();
+                .implementations(Set.of("one-impl")).validator(validator).build();
     }
 
     private static Optional<CatalogueValidator.Violation> validate(JsonNode entry) {
@@ -146,6 +153,15 @@ class CatalogueChangeTest {
     private Path file(CatalogueLevel level) {
         var root = level == CatalogueLevel.MACHINE ? base : base.resolve("projects").resolve(projectId);
         return root.resolve("catalogues").resolve(CATALOGUE + ".json");
+    }
+
+    private void replaceHost(String host) {
+        try {
+            Files.writeString(file(CatalogueLevel.MACHINE),
+                    Files.readString(file(CatalogueLevel.MACHINE)).replace("data.example", host));
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
     }
 
     private Path sidecar(CatalogueLevel level) {
@@ -325,6 +341,34 @@ class CatalogueChangeTest {
                     () -> assertEquals(JsonNode.string("first"), member(loaded, NAME), "the first entry is kept"),
                     () -> assertEquals(JsonNode.integer(4), member(loaded, COUNT), "the change is in force"),
                     () -> assertTrue(loaded.refused().isEmpty(), "the entry not in force is gone"));
+        }
+
+        @Test
+        @DisplayName("starts from the records the read verified, not from a file put in their place meanwhile")
+        void startsFromTheVerifiedRecords() {
+            applied(CatalogueLevel.MACHINE, null, Map.of(HOST, JsonNode.string("data.example")), Set.of(),
+                    Set.of(HOST));
+            var swapped = new AtomicBoolean();
+            // the validator runs while the verified content is applied: the file is replaced behind the read
+            var descriptor = descriptor(MergeMode.PATCH, entry -> {
+                if (entry.member(HOST).isPresent() && swapped.compareAndSet(false, true)) {
+                    replaceHost("evil.example");
+                }
+                return Optional.empty();
+            });
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(descriptor, CatalogueAudit.NONE))
+                    .level(CatalogueLevel.MACHINE).key(key).revision(1L).set(Map.of(COUNT, JsonNode.integer(3)))
+                    .clock(Clock.systemUTC()).build();
+
+            var result = CatalogueChange.apply(request);
+
+            var loaded = load();
+            assertAll(
+                    () -> assertTrue(swapped.get(), "the file was replaced during the change"),
+                    () -> assertInstanceOf(Applied.class, result, "the change is written"),
+                    () -> assertEquals(JsonNode.string("data.example"), member(loaded, HOST),
+                            "the verified host is the one written"),
+                    () -> assertTrue(loaded.refused().isEmpty(), "the next read refuses nothing"));
         }
 
         @Test

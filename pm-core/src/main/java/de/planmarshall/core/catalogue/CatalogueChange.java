@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,7 +60,11 @@ import de.planmarshall.core.store.TransactionId;
  * ({@link CatalogueDescriptor#sealedMembers()}) is named as confirmed, and nothing else is. A change that does not
  * is refused {@link Refusal#INVALID_ARGUMENTS} and names the members.</li>
  * <li>The file the change would write is read by the loader in the place of the file ({@link CatalogueLoader}), and
- * the loader refuses nothing it did not refuse before. So nothing is stored that the next read would refuse.</li>
+ * the loader refuses nothing it did not refuse before. So the change adds nothing the next read would refuse; an
+ * entry of another key that was refused before stays as it is.</li>
+ * <li>The records the change starts from are the ones the load before it verified and parsed. The file is not read a
+ * second time: one put in its place meanwhile, by a hand that holds no lock, would otherwise be written back under a
+ * sidecar that verifies.</li>
  * <li>A level file the loader refuses as a whole, as one that reads as tampered, is written again only by a change
  * that names it ({@link Request#rewritesRefusedFile()}). That change is the re-baseline of the file: the records of
  * the refused file are not trusted and not kept, and the new file holds the record of the change alone.</li>
@@ -191,6 +196,10 @@ public class CatalogueChange {
     private record Stopped(Refused refusal) implements Start {
     }
 
+    /** What the load before the change found: the catalogue, and the records of the level's file when it was read. */
+    private record Read(Catalogue catalogue, @Nullable List<JsonNode> records) {
+    }
+
     /**
      * Applies one change.
      *
@@ -284,11 +293,12 @@ public class CatalogueChange {
         var level = request.level();
         var file = level == CatalogueLevel.MACHINE ? CatalogueLoader.machineFile(catalogue)
                 : CatalogueLoader.projectFile(catalogue, Objects.requireNonNull(catalogue.projectId()));
-        var before = CatalogueLoader.loadLocked(catalogue, null);
+        var read = new EnumMap<CatalogueLevel, List<JsonNode>>(CatalogueLevel.class);
+        var before = CatalogueLoader.loadLocked(catalogue, null, read);
         // the second read is of the same files: what it finds tampered the first one has reported already
         var unreported = catalogue.toBuilder().audit(CatalogueAudit.NONE).build();
         var state = before.levelFile(level).orElseThrow();
-        var start = base(request, state, file, before);
+        var start = base(request, state, file, new Read(before, read.get(level)));
         if (start instanceof Stopped(var refusal)) {
             return refusal;
         }
@@ -337,9 +347,7 @@ public class CatalogueChange {
     }
 
     /** The records the change starts from and the revision it writes, or the refusal of its base. */
-    private static Start base(Request request, CatalogueLevelFile state, Path file, Catalogue before)
-            throws IOException {
-        var level = request.level();
+    private static Start base(Request request, CatalogueLevelFile state, Path file, Read read) throws IOException {
         var named = request.revision();
         if (state.state() != CatalogueLevelFile.State.REFUSED && request.rewritesRefusedFile()) {
             return conflict("the level file is not refused, so the change does not write it again");
@@ -355,15 +363,14 @@ public class CatalogueChange {
                 if (named != current) {
                     yield conflict("the level file is at revision %d, the change names %d".formatted(current, named));
                 }
-                var root = JsonDocument.parse(Files.readAllBytes(file),
-                        CatalogueLoader.fileName(request.catalogue(), level));
                 if (current == Long.MAX_VALUE) {
                     yield conflict("the level file is at the last revision there is");
                 }
-                yield new Base(root.member(CatalogueLoader.RECORDS_FIELD).orElseThrow().elements(), current,
+                // the records the load verified: the file is not read again, it can have changed since
+                yield new Base(Objects.requireNonNull(read.records(), "records of a read file"), current,
                         current + 1);
             }
-            case REFUSED -> refusedFile(request, file, before);
+            case REFUSED -> refusedFile(request, file, read.catalogue());
         };
     }
 
@@ -381,7 +388,10 @@ public class CatalogueChange {
         return new Base(List.of(), null, readableRevision(file) + 1);
     }
 
-    /** The revision a refused file still shows, so that the file written in its place does not go back; else 0. */
+    /**
+     * The revision a refused file still shows, so that the file written in its place does not go back; 0 where it
+     * shows none, and also where it leaves no room for a next one, so that the re-baseline can be written at all.
+     */
     private static long readableRevision(Path file) throws IOException {
         if (Files.size(file) > JsonDocument.MAX_BYTES) {
             return 0;

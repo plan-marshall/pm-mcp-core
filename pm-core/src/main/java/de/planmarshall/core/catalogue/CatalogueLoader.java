@@ -156,6 +156,20 @@ public final class CatalogueLoader {
     }
 
     static Catalogue loadLocked(CatalogueRequest request, @Nullable Candidate candidate) {
+        return loadLocked(request, candidate, null);
+    }
+
+    /**
+     * The load of {@link #loadLocked(CatalogueRequest, Candidate)} that also hands out what it read of each level file.
+     *
+     * @param request   the catalogue to load
+     * @param candidate the content that stands in for one level's file, or {@code null}
+     * @param readInto  receives the records of every level file that was read, as the load verified and parsed them,
+     *                  so that a writer starts from them and never reads the file a second time; or {@code null}
+     * @return the effective catalogue
+     */
+    static Catalogue loadLocked(CatalogueRequest request, @Nullable Candidate candidate,
+            @Nullable Map<CatalogueLevel, List<JsonNode>> readInto) {
         var descriptor = request.descriptor();
         var effective = new TreeMap<String, Working>();
         var refused = new ArrayList<CatalogueFinding>();
@@ -170,8 +184,8 @@ public final class CatalogueLoader {
             var file = level == CatalogueLevel.MACHINE ? machineFile(request)
                     : projectFile(request, Objects.requireNonNull(request.projectId()));
             var content = candidate != null && candidate.level() == level ? candidate.content() : null;
-            levelFiles.add(readLevel(request, new Site(level, fileName(request, level), ""), file, content, effective,
-                    refused));
+            levelFiles.add(readLevel(request, new Site(level, fileName(request, level), ""),
+                    new Source(file, content, readInto), effective, refused));
         }
         var records = new ArrayList<EffectiveRecord>();
         var switchedOff = new ArrayList<EffectiveRecord>();
@@ -207,15 +221,15 @@ public final class CatalogueLoader {
     }
 
     /** Reads one level's file and answers what it found of it: read with its revision, absent, or refused whole. */
-    private static CatalogueLevelFile readLevel(CatalogueRequest request, Site site, Path file,
-            @Nullable String candidate, Map<String, Working> effective, List<CatalogueFinding> refused) {
+    private static CatalogueLevelFile readLevel(CatalogueRequest request, Site site, Source source,
+            Map<String, Working> effective, List<CatalogueFinding> refused) {
         var level = site.level();
         var fileName = site.fileName();
-        if (candidate == null && !Files.isRegularFile(file)) {
+        if (source.candidate() == null && !Files.isRegularFile(source.file())) {
             return CatalogueLevelFile.absent(level);
         }
         var before = refused.size();
-        var revision = readLevelFile(request, site, new Source(file, candidate), effective, refused);
+        var revision = readLevelFile(request, site, source, effective, refused);
         if (revision.isPresent()) {
             return CatalogueLevelFile.read(level, revision.getAsLong());
         }
@@ -225,8 +239,12 @@ public final class CatalogueLoader {
         return CatalogueLevelFile.refused(level);
     }
 
-    /** Where the content of a level file comes from: the file, or the candidate that stands in for it. */
-    private record Source(Path file, @Nullable String candidate) {
+    /**
+     * Where the content of a level file comes from, the file or the candidate that stands in for it, and where the
+     * records that were read of it go.
+     */
+    private record Source(Path file, @Nullable String candidate,
+            @Nullable Map<CatalogueLevel, List<JsonNode>> readInto) {
     }
 
     /** @return the revision of the file whose records were applied, or empty for a file refused whole */
@@ -287,6 +305,10 @@ public final class CatalogueLoader {
             return OptionalLong.empty();
         }
         var records = root.member(RECORDS_FIELD).orElseThrow().elements();
+        var readInto = source.readInto();
+        if (readInto != null) {
+            readInto.put(level, records);
+        }
         var seenKeys = new HashSet<String>();
         for (var index = 0; index < records.size(); index++) {
             applyRecord(request, new Site(level, fileName, "/" + RECORDS_FIELD + "/" + index), records.get(index),

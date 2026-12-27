@@ -28,6 +28,9 @@ revision 1 of the deleted file then passes for one based on the new file. That i
 deletes a level file and the absent file leaves no revision to go on from.
 . The file the change would write is read by `CatalogueLoader` in the place of the file. The change is refused when
 the loader refuses anything it did not refuse before, at any level it reads. No rule of the loader is written twice.
+  The records the change starts from are the ones the load before it verified and parsed (`loadLocked` hands them
+  out). The file is not read a second time: a hand editor takes no lock, and a file put in place between two reads
+  would be written back under a sidecar that verifies.
 . A member of `sealedMembers` is written or removed only when the change names it in `confirmed`, and `confirmed`
 names nothing but such members the change sets or unsets. An unset needs the confirmation as a set does: it puts the
 value of the level below back in force, which switches a server template on again as surely as `enabled: true`. The act cannot see what the operator was shown; the exact list is what it can hold
