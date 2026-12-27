@@ -89,7 +89,8 @@ class DeriveVerificationTest {
     @DisplayName("draws no generated value before the seed of the test is set")
     void drawsNoValueBeforeTheSeed() {
         var constants = Arrays.stream(DeriveVerificationTest.class.getDeclaredFields())
-                .filter(field -> Modifier.isStatic(field.getModifiers())).map(Field::getName)
+                .filter(field -> Modifier.isStatic(field.getModifiers()) && !field.isSynthetic())
+                .map(Field::getName)
                 .collect(Collectors.toSet());
         var fresh = new DeriveVerificationTest();
 

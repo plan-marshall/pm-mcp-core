@@ -593,8 +593,9 @@ class AsciidocFormatterTest {
             var columns = "d,".repeat(50_000) + "d";
             var source = "[cols=\"" + columns + "\"]\n|===\n" + "|x\n".repeat(50_000) + "|===\n";
 
+            var timedName = documentName();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, documentName()),
+                    () -> AsciidocFormatter.format(source, timedName),
                     "The many-column table finishes within the bound");
 
             assertTrue(result.text().contains("|x\n"), "The table rows are kept in the formatted text");
@@ -620,8 +621,9 @@ class AsciidocFormatterTest {
         void fullyOccupiedRowspanRowIsSkippedInBulk() {
             var source = "[cols=\"1*d\"]\n|===\n.1000000+|x\n|y\n|===\n";
 
+            var timedName = documentName();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, documentName()),
+                    () -> AsciidocFormatter.format(source, timedName),
                     "The fully occupied rowspan finishes within the bound");
 
             assertTrue(result.text().contains(".1000000+|x\n"), "The first spanned cell is kept");
@@ -633,8 +635,9 @@ class AsciidocFormatterTest {
             var source = "[cols=\"50001*d\"]\n|===\n" + ".50000+|x\n".repeat(50_000)
                     + "|y\n".repeat(49_999) + "|===\n";
 
+            var timedName = documentName();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, documentName()),
+                    () -> AsciidocFormatter.format(source, timedName),
                     "The many active rowspans finish within the bound");
 
             assertTrue(result.text().contains("|y\n"), "The free-column rows are kept");
@@ -682,8 +685,9 @@ class AsciidocFormatterTest {
             }
             source.append("|y\n".repeat(19_999)).append("|===\n");
 
+            var timedName = documentName();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source.toString(), documentName()),
+                    () -> AsciidocFormatter.format(source.toString(), timedName),
                     "The mixed-expiry rowspans finish within the bound");
 
             assertTrue(result.text().contains("|y\n"), "The free-column rows are kept");
@@ -694,8 +698,9 @@ class AsciidocFormatterTest {
         void largeCellRepeatIsBounded() {
             var source = "[cols=\"1000000*d\"]\n|===\n" + "1000000*|x\n".repeat(50_000) + "|===\n";
 
+            var timedName = documentName();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, documentName()),
+                    () -> AsciidocFormatter.format(source, timedName),
                     "The repeated cells finish within the bound");
 
             assertTrue(result.text().contains("1000000*|x\n"), "The repeated cell lines are kept");
@@ -706,8 +711,9 @@ class AsciidocFormatterTest {
         void hugeColumnSpanIsLinear() {
             var source = "[cols=\"1000000*d\"]\n|===\n" + "1000000+|x\n".repeat(50_000) + "|===\n";
 
+            var timedName = documentName();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, documentName()),
+                    () -> AsciidocFormatter.format(source, timedName),
                     "The repeated huge spans finish within the bound");
 
             assertTrue(result.text().contains("1000000+|x\n"), "The spanned rows are kept in the formatted text");
@@ -721,8 +727,9 @@ class AsciidocFormatterTest {
             var source = "[separator=\"" + separator + "\"]\n|===\n" + huge + "\n|===\n"
                     + "Sentinel paragraph.\n* sentinel item\n";
 
+            var timedName = documentName();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, documentName()),
+                    () -> AsciidocFormatter.format(source, timedName),
                     "The hostile separator scan finishes within the bound");
 
             assertAll("The hostile table separator",
@@ -756,14 +763,15 @@ class AsciidocFormatterTest {
             var sentinel = "Sentinel paragraph.\n* sentinel item\n";
 
             var controlStart = System.nanoTime();
+            var timedName = documentName();
             var control = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(singleTable + sentinel, documentName()),
+                    () -> AsciidocFormatter.format(singleTable + sentinel, timedName),
                     "The single-table control finishes within the bound");
             var controlMillis = (System.nanoTime() - controlStart) / 1_000_000L;
 
             var manyStart = System.nanoTime();
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(manyTables + sentinel, documentName()),
+                    () -> AsciidocFormatter.format(manyTables + sentinel, timedName),
                     "The many-tables document finishes within the bound");
             var manyMillis = (System.nanoTime() - manyStart) / 1_000_000L;
 
@@ -819,11 +827,12 @@ class AsciidocFormatterTest {
             var source = "[separator=\"\\\"]\n|===\n" + huge + sentinel;
             var controlSource = "[separator=\"\\\"]\n|===\n" + controlText + sentinel;
 
+            var timedName = documentName();
             var control = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(controlSource, documentName()),
+                    () -> AsciidocFormatter.format(controlSource, timedName),
                     "The backslash-separator control finishes in time");
             var result = assertTimeoutPreemptively(Duration.ofSeconds(2),
-                    () -> AsciidocFormatter.format(source, documentName()),
+                    () -> AsciidocFormatter.format(source, timedName),
                     "The hostile backslash separator finishes in time");
 
             assertAll("The hostile backslash separator",

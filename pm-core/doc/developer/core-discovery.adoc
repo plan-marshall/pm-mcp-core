@@ -200,10 +200,10 @@ evidence of its technology and enters neither `files` nor the descriptor tree ha
 The lookup is `ModuleFiles`: `ModuleFiles.of(projectRoot, ignoredPaths)` takes the project root, canonical or not, and
 the git-ignored paths relative to it in any spelling a listing gives them (a trailing separator, a leading `./`), and
 `present(facts, asked)` answers which of the asked module-relative names are files of the module. A name that is
-absolute or not in its shortest form names no file, and no name asked means no read. The crawl calls it for the
-detection rules of the kit, and `ArchitectureQueries` for the applicability rules of the domains (_The Architecture
-Queries_ below); both are public, because the renderer of the assembly that evaluates `technique_preconditions` uses the
-same lookup. Add a further limit there, never in a caller: two lookups with different limits would let a file count for
+absolute, not in its shortest form or holds a step to a parent directory names no file, and no name asked means no
+read. The crawl calls it for the detection rules of the kit, and `ArchitectureQueries` for the applicability rules of
+the domains (_The Architecture Queries_ below); `of` and `present` are public, because the renderer of the assembly
+that evaluates `technique_preconditions` uses the same lookup. Add a further limit there, never in a caller: two lookups with different limits would let a file count for
 one rule and not for another.
 
 `DiscoveryOutcome.Discovered.files()` lists the project's files a technology claims by a glob, at most 256 per
@@ -408,7 +408,7 @@ without path claims.
   applicable to a discovered module), the resolver status reports and the enrichment completion status. A domain rule
   on a file (`file_exists`) is answered from the module's directory when the query runs: the names
   `DomainCatalog.askedFiles` gives are looked up through `ModuleFiles` with the ignored paths of the
-  `FileInventorySource`, and the rules are evaluated against the stored facts with what was found. Where the catalogue
+  `FileInventorySource`, which are relative to the project root as the module paths are, and the rules are evaluated against the stored facts with what was found. Where the catalogue
   has such a rule and the listing is not complete, the answer is `Indeterminate` with `file_listing_incomplete`; a
   catalogue without one causes no lookup and answers as before
   (link:../adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR

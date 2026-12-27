@@ -355,6 +355,7 @@ class ModuleFileRulesTest {
     static Stream<Arguments> pathsTheCrawlDoesNotRead() {
         return Stream.of(
                 Arguments.of("an ignored file", "marker.cfg", List.of("service/marker.cfg")),
+                Arguments.of("a name that leaves the module and comes back", "../service/marker.cfg", List.of()),
                 Arguments.of("a file of an ignored directory", "gen/marker.cfg", List.of("service/gen/")),
                 Arguments.of("a file of an npm tree", "node_modules/marker.cfg", List.of()),
                 Arguments.of("a file of a virtual environment", "venv/marker.cfg", List.of()),

@@ -179,6 +179,13 @@ class ArchitectureQueriesOverviewTest {
     private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
             FileInventorySource source, ArchitectureQueries.EnrolmentCheck enrolment,
             BuildMapReader.Reading buildMapReading, DomainCatalog catalog) {
+        return queries(root, modules, source, enrolment, buildMapReading, catalog,
+                new JsonValue.JsonObject(Map.of()));
+    }
+
+    private static ArchitectureQueries queries(Path root, List<DiscoveredModuleFacts> modules,
+            FileInventorySource source, ArchitectureQueries.EnrolmentCheck enrolment,
+            BuildMapReader.Reading buildMapReading, DomainCatalog catalog, JsonValue snapshotValue) {
         var ids = modules.stream().map(DiscoveredModuleFacts::moduleId).collect(Collectors.toSet());
         var roots = new LinkedHashMap<String, String>();
         for (var module : modules) {
@@ -194,7 +201,7 @@ class ArchitectureQueriesOverviewTest {
                 .buildMapReading(buildMapReading)
                 .fileInventorySource(source)
                 .domainCatalog(catalog)
-                .snapshotValue(new JsonValue.JsonObject(Map.of()))
+                .snapshotValue(snapshotValue)
                 .enrolment(enrolment)
                 .build());
     }
@@ -769,7 +776,8 @@ class ArchitectureQueriesOverviewTest {
         }
 
         @Test
-        @DisplayName("module shows the activated profile and the promoted skill of the rule, and keeps the stored facts")
+        @DisplayName("module shows the profile and the skills of the rule, whose optional one the lookup's facts "
+                + "promote, and keeps the stored facts")
         void moduleSeesTheFile(@TempDir Path root) throws Exception {
             var domain = moduleId();
             var id = moduleId();
@@ -917,7 +925,7 @@ class ArchitectureQueriesOverviewTest {
         }
 
         @Test
-        @DisplayName("without a rule on a file an incomplete listing changes no answer, and nothing is looked up")
+        @DisplayName("without a rule on a file an incomplete listing and an absent root change no answer")
         void withoutAFileRuleNothingChanges(@TempDir Path root) {
             var id = moduleId();
             var modules = List.of(module(id, id, Set.of("maven"), Set.of()));
@@ -941,7 +949,9 @@ class ArchitectureQueriesOverviewTest {
             var domain = moduleId();
             var id = moduleId();
             var modules = List.of(module(id, id, Set.of("maven"), Set.of("pom.xml")));
-            var queries = queries(root, modules, COMPLETE, fileCatalog(domain, DOCKERFILE));
+            var stored = ModuleDiscoveryFact.value(new ModuleDiscoverySnapshot("b".repeat(64), modules, List.of()));
+            var queries = queries(root, modules, COMPLETE, () -> true, reading(), fileCatalog(domain, DOCKERFILE),
+                    stored);
             var driftBefore = answered(queries.drift()).value();
             var domainsBefore = answered(queries.overview()).value().activeDomains();
             DiscoveryFixtures.file(root, id + "/" + DOCKERFILE, FROM);
@@ -952,6 +962,8 @@ class ArchitectureQueriesOverviewTest {
             assertAll("the record around an added file",
                     () -> assertEquals(List.of(), domainsBefore, "The domain is inactive before the file exists"),
                     () -> assertEquals(List.of(domain), domainsAfter, "The added file activates the domain"),
+                    () -> assertEquals(new DriftReport(List.of(), List.of()), driftBefore,
+                            "The stored record certifies the module unchanged"),
                     () -> assertEquals(driftBefore, driftAfter, "The drift answer does not know the file"));
         }
     }
@@ -961,6 +973,8 @@ class ArchitectureQueriesOverviewTest {
                 Arguments.of("a name that is not in its shortest form", "./marker.cfg", "marker.cfg", List.of()),
                 Arguments.of("a name with a parent step inside", "conf/../marker.cfg", "marker.cfg", List.of()),
                 Arguments.of("a file outside the module", "../shared/marker.cfg", "other.cfg", List.of()),
+                Arguments.of("a name that leaves the module and comes back", "../service/marker.cfg", "marker.cfg",
+                        List.of()),
                 Arguments.of("a git-ignored file", "marker.cfg", "marker.cfg", List.of("service/marker.cfg")),
                 Arguments.of("a file of an ignored directory", "gen/marker.cfg", "gen/marker.cfg",
                         List.of("service/gen/")),

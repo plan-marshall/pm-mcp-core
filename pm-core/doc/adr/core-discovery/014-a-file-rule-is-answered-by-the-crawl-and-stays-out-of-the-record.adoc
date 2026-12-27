@@ -27,10 +27,11 @@ answered which files a project has.
   is seen in the evidence of its technology: the lookup adds it neither to the `files` of the module record nor to the
   descriptor tree hash or the drift report. The list of the project's files below is collected on its own and can hold it
   too.
-* The name in a rule is untrusted text. One that is absolute or not in its shortest form (`./x`, `a/../x`) names no file,
-  so that the evidence is the file's one path. A file looked up counts when its path stays in the module's directory, it is a regular
-  file, and it and the file a link leads to lie in the project and in no tree the crawl leaves out: git-ignored paths,
-  third-party trees, version control and plan state. A link to another file of the project is followed.
+* The name in a rule is untrusted text. One that is absolute, not in its shortest form (`./x`, `a/../x`) or holds a
+  step to a parent directory (`../service/x`) names no file, so that the evidence is the file's one path. A file looked
+  up counts when its path stays in the module's directory, it is a regular file, and it and the file a link leads to
+  lie in the project and in no tree the crawl leaves out: git-ignored paths, third-party trees, version control and
+  plan state. A link to another file of the project is followed.
   The stored `files` stay evidence as before. They also hold directories (`src/main/java`), so a rule that names one of
   those is met by the directory.
 * `DiscoveryOutcome.Discovered` carries `files`, the project's files that a technology of the vocabulary claims by a
@@ -77,6 +78,10 @@ The answer needs no place in the record. It is looked up when the rule is evalua
   decision above hold for both: the same names are refused, and the same files do not count. The rule for build
   outputs, test roots and fixture directories (ADR core-discovery/015) holds for the list of the project's files alone;
   the lookup never asked it, and it does not ask it now.
+* With two callers the lookup refuses one name more: a name that holds a step to a parent directory, also one that
+  leaves the module and comes back (`../service/x` asked of the module `service`). Before, such a name passed as the
+  shortest form of itself and found the module's own file by a second path. The ignored paths the queries hand over
+  are those of the file listing, relative to the project root as the module paths are.
 * `ArchitectureQueries.overview` and `module` are the one place of this repository that evaluates the rules of the
   domains. They ask `DomainCatalog.askedFiles` for the names the `file_exists` predicates of the held domains name, the
   parents of an additive domain included, look those names alone up in each module's directory, and evaluate the rules

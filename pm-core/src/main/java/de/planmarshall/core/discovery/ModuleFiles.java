@@ -27,7 +27,8 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * A {@code file_exists} rule names a file the module record does not hold, because the crawl stores descriptors,
  * source and test directories, plugin names and link targets only. The crawl answers the detection rules of the kit
  * through this lookup, and {@link ArchitectureQueries} answers the applicability rules of the domains through it, so
- * both apply the same limits. A name is untrusted text: it names a file when it is relative and in its shortest form.
+ * both apply the same limits. A name is untrusted text: it names a file when it is relative, in its shortest form and
+ * without a step to a parent directory.
  * The file counts when its path stays in the module's directory, when it is a regular file, and when it and the file a
  * link leads to lie in the project and in no tree the crawl leaves out: a git-ignored path, a third-party tree, the
  * version control and the plan state.
@@ -49,8 +50,8 @@ public final class ModuleFiles {
 
     /**
      * @param projectRoot  the confined project root, canonical or not
-     * @param ignoredPaths the git-ignored paths, relative to the project root; a path that is blank, absolute or leaves
-     *                     the root is dropped, and a trailing separator is not part of a path
+     * @param ignoredPaths the git-ignored paths, relative to the project root; a path that is blank, absolute or starts
+     *                     with a step out of the root is dropped, and a trailing separator is not part of a path
      * @return the lookup over that project
      * @throws NullPointerException if the root or the paths are {@code null}
      */
@@ -67,7 +68,8 @@ public final class ModuleFiles {
     /**
      * @param facts the module whose directory is asked
      * @param asked the module-relative names the rules ask for
-     * @return the asked names that are files of the module; the names alone are looked up, so no name means no read
+     * @return the asked names that are files of the module; the names alone are looked up, so no name means no read,
+     *         and a module whose path the platform refuses holds none
      * @throws NullPointerException if the facts or the names are {@code null}
      */
     public Set<String> present(DiscoveredModuleFacts facts, Set<String> asked) {
@@ -76,7 +78,12 @@ public final class ModuleFiles {
         if (asked.isEmpty()) {
             return Set.of();
         }
-        var directory = root.resolve(facts.path()).normalize();
+        Path directory;
+        try {
+            directory = root.resolve(facts.path()).normalize();
+        } catch (InvalidPathException _) {
+            return Set.of();
+        }
         return asked.stream().filter(name -> isModuleFile(directory, name)).collect(Collectors.toUnmodifiableSet());
     }
 
@@ -87,13 +94,23 @@ public final class ModuleFiles {
         } catch (InvalidPathException _) {
             return false;
         }
-        if (relative.isAbsolute() || !relative.normalize().toString().equals(name)) {
+        if (relative.isAbsolute() || !relative.normalize().toString().equals(name) || hasParentStep(relative)) {
             return false;
         }
         var file = directory.resolve(relative).normalize();
         return file.startsWith(directory) && file.startsWith(root) && !isLeftOut(file)
                 && ConfinedFiles.canonicalUnder(root, file).filter(Files::isRegularFile)
                 .filter(canonical -> !isLeftOut(canonical)).isPresent();
+    }
+
+    /** A name that leaves the module and comes back, {@code ../service/x}, is one path of the file too many. */
+    private static boolean hasParentStep(Path relative) {
+        for (var segment : relative) {
+            if ("..".equals(segment.toString())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isLeftOut(Path file) {

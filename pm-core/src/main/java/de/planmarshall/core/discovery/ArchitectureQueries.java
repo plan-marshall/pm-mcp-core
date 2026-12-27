@@ -60,12 +60,14 @@ public final class ArchitectureQueries {
      * The inputs of one query service: the discovered modules, the merged graph, the owning-module lookup, the build
      * map, the file listing seam, the domain catalogue, the structural snapshot value and the enrolment port.
      *
-     * @param projectRoot        the confined project root, read for the persisted enrichment files
+     * @param projectRoot        the confined project root, read for the persisted enrichment files and for the files
+     *                           the domain rules ask for
      * @param modules            the discovered module facts
      * @param derivation         the merged Axis-C graph and its resolver status reports
      * @param owningModule       the owning-module lookup over the module roots and the surviving path claims
      * @param buildMapReading    the fail-closed read of the build map
-     * @param fileInventorySource the tracked and ignored paths behind the file-inventory seam
+     * @param fileInventorySource the tracked and ignored paths behind the file-inventory seam, relative to the
+     *                           project root as the module paths are
      * @param domainCatalog      the validated domain descriptors
      * @param snapshotValue      the {@code module_discovery} fact value the drift report compares against
      * @param enrolment          the enrolment port
@@ -227,8 +229,8 @@ public final class ArchitectureQueries {
     }
 
     /**
-     * The reason stated when a query needs the tracked listing and the source marks it incomplete or unavailable; it
-     * carries the cause with the closed reason identifier.
+     * The reason stated when a query needs the file listing, its tracked or its ignored paths, and the source marks
+     * it incomplete or unavailable; it carries the cause with the closed reason identifier.
      */
     public static final String FILE_LISTING_INCOMPLETE_REASON =
             "file_listing_incomplete: the tracked file listing is incomplete or unavailable";
