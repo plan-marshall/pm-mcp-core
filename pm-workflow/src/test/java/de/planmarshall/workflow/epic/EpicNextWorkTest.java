@@ -263,8 +263,6 @@ class EpicNextWorkTest {
         void archiveOutcomesServedWhileArchiving() {
             var epicId = id("epic-");
             ReportSink sink = createMock(ReportSink.class);
-            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
-                    .andReturn(null).times(1);
             replay(sink);
             var header = header(epicId, Lifecycle.TERMINAL, AT);
             var next = new EpicNextWork(PROJECT, epicId, sink,
@@ -285,8 +283,6 @@ class EpicNextWorkTest {
         void archiveOutcomesInPinnedOrder() {
             var epicId = id("epic-");
             ReportSink sink = createMock(ReportSink.class);
-            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
-                    .andReturn(null).times(1);
             replay(sink);
             var header = header(epicId, Lifecycle.TERMINAL, AT);
             var firstNext = new EpicNextWork(PROJECT, epicId, sink, Map.of(
@@ -318,8 +314,6 @@ class EpicNextWorkTest {
         void landedOutcomeSelectsByTerminalReason() {
             var epicId = id("epic-");
             ReportSink sink = createMock(ReportSink.class);
-            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
-                    .andReturn(null).times(2);
             replay(sink);
             var completed = header(epicId, Lifecycle.TERMINAL, AT);
             var cancelled = EpicHeader.builder()
@@ -358,8 +352,6 @@ class EpicNextWorkTest {
         void uncommittedAndUnlandedKeepNonTerminal() {
             var epicId = id("epic-");
             ReportSink sink = createMock(ReportSink.class);
-            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
-                    .andReturn(null).times(1);
             replay(sink);
             var header = header(epicId, Lifecycle.TERMINAL, AT);
             var steppedOut = new EpicNextWork(PROJECT, epicId, sink,
@@ -394,12 +386,10 @@ class EpicNextWorkTest {
         }
 
         @Test
-        @DisplayName("epic.ended is handed to ReportSink once for the landed archive")
-        void epicEndedReportedOnce() {
+        @DisplayName("the decision reports no end: the landed archive is reported by the settle that writes it")
+        void decisionReportsNoEnd() {
             var epicId = id("epic-");
             ReportSink sink = createMock(ReportSink.class);
-            expect(sink.report(eq(ReportKind.EPIC_ENDED), anyObject(), anyObject(), anyObject(), anyObject()))
-                    .andReturn(null).times(1);
             replay(sink);
             var header = header(epicId, Lifecycle.TERMINAL, AT);
             var next = new EpicNextWork(PROJECT, epicId, sink,
@@ -408,7 +398,7 @@ class EpicNextWorkTest {
             var first = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
             var second = next.run(runRequest(header, new EpicSettings(2, true, 0), List.of()));
 
-            assertAll("the once-only epic.ended report",
+            assertAll("the decision of a landed archive",
                     () -> assertEquals(Outcome.ARCHIVE_LANDED, first.outcome(),
                             "the landed archive selects archive_landed"),
                     () -> assertEquals(Outcome.ARCHIVE_LANDED, second.outcome(),

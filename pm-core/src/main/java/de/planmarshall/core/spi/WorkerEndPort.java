@@ -22,10 +22,11 @@ import lombok.Builder;
  * A request names its scope ({@link EndRequest.Scope#PLAN} or {@link EndRequest.Scope#EPIC}), its kind and its
  * instant, so a later act that ends workers for another reason adds a kind here without changing the method:
  * {@link #PAUSE_AT_ONCE} is the pause of a plan at once, which maps onto the runtime's {@code EndCause.PAUSE_AT_ONCE}
- * and its {@code JobRunner.CancelCause.PLAN_PAUSED_NOW}; {@link #CANCEL} is the epic cancel's worker end. The runtime
- * of {@code pm-runtime} implements the port; no class of {@code pm-core} does, and the assembly wires the
- * implementation. A kind the implementation maps onto no end cause is a {@link EndResult.Refused} value with a named
- * reason, never an exception and never a silently ignored request.
+ * and its {@code JobRunner.CancelCause.PLAN_PAUSED_NOW}; {@link #CANCEL} is the epic cancel's worker end and
+ * {@link #RELEASED} that of a plan or epic the release of its project ends. The runtime of {@code pm-runtime}
+ * implements the port; no class of {@code pm-core} does, and the assembly wires the implementation. A kind the
+ * implementation maps onto no end cause is a {@link EndResult.Refused} value with a named reason, never an exception
+ * and never a silently ignored request.
  *
  * @since 0.1
  */
@@ -38,11 +39,13 @@ public interface WorkerEndPort {
     String PLAN_ENDED = "plan_ended";
 
     /**
-     * The kind of a request that ends the workers and jobs of an epic because the operator cancelled it. The runtime's
-     * mapping of this kind onto the cancel end cause is added by {@code PLAN-CL-13} deliverable 2; until then the
-     * implementation refuses it as an unmapped kind.
+     * The kind of a request that ends the workers and jobs of an epic because the operator cancelled it, or because the
+     * resolution of an integrity hold aborted it.
      */
     String CANCEL = "cancel";
+
+    /** The kind of a request that ends the workers and jobs of a plan or an epic because its project is released. */
+    String RELEASED = "released";
 
     /**
      * Ends and fences the workers of the plan or epic and cancels its running jobs.
@@ -117,9 +120,10 @@ public interface WorkerEndPort {
     sealed interface EndResult permits EndResult.Ended, EndResult.Refused {
 
         /**
-         * The runtime ended the scope's workers and jobs; a plan or epic with none ends nothing and is no refusal.
+         * The runtime ended the scope's workers and jobs; a plan or epic with none ends nothing and is no refusal. A
+         * worker runs as a job, so an ended worker counts like a cancelled job.
          *
-         * @param jobsCancelled the number of the scope's jobs the request cancelled
+         * @param jobsCancelled the number of the scope's workers and other jobs the request ended
          * @since 0.1
          */
         record Ended(int jobsCancelled) implements EndResult {

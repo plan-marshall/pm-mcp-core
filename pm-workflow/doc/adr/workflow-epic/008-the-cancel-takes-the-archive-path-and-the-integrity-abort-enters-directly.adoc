@@ -23,9 +23,10 @@ the epic half of `ScopeEnd` is composed, and which stored `terminal_reason` the 
 **Epic-scope withdrawal.** `TaskProtocol.endEpic` withdraws the open tasks of the epic scope (`ScopeType.EPIC`) exactly
 as `endPlan` withdraws a plan's; `WorkerEndPort.EndRequest` names its scope (`PLAN` or `EPIC`, the three-argument
 constructor keeping the plan scope) and the cancel asks through `EndRequest.epic(epicId, CANCEL, at)`. The port gains
-the kind `cancel` only; the runtime maps it onto the cancel cause in `PLAN-CL-13`, and until then the implementation
-refuses it as `kind_unmapped`, while the task withdrawal and the archive commit and the result carries the refusal.
-The epic's open tasks and workers are therefore reached without bending the plan-scoped port.
+the kind `cancel`, which the runtime maps onto the end cause `cancelled`. The runtime selects by the scope of the request:
+an epic's workers by the scope of the queue task they hold or, for a chat, last served, and its jobs by their own scope
+(link:../../../../pm-runtime/doc/adr/runtime-worker/045-an-epics-worker-is-found-by-the-scope-of-its-queue-task.adoc[ADR
+runtime-worker/045]). Until PLAN-CL-13 it compared the epic's id with the plan of a worker and reached none.
 
 **Two classes in the assembly.** `EpicScopeEnd` in `workflow.epic` implements the epic half of `ScopeEnd` beside the
 plan half `PlanEndActs`; its `endPlan` refuses `not_offered`, its `cancelled` delegates to `EpicCancel` with the port's
@@ -58,7 +59,7 @@ collaborators; composing the two halves in the assembly keeps each class to its 
   the choices, refusals, worker request, direct entry and unchanged ledger bytes. A refused plan end fails closed before
   the epic's tasks, workers and ledger are touched; a plan already ended earlier in the same plan loop stays cancelled,
   since each plan end is its own transaction.
-* The `pm-runtime` mapping of `cancel` and the assembly endpoint remain `PLAN-CL-13` and `plan-marshall-mcp`.
+* The endpoint of the act is the assembly's (`plan-marshall-mcp`).
 
 == Source
 

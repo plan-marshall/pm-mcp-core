@@ -206,7 +206,19 @@ settled; a settled record carries the coarse mapping of the job's fate instead (
 |`LOST` |`lost` |`EXITED` (refined by the `LossSignal`) |yes |`LOST`
 |`OFF_TRACK` |`off_track` |`WITHDRAWN` |yes |`ENDED`
 |`START_FAILURE` |`start_failure` |`START_FAILURE` |no |`ENDED`
+|`PLAN_ENDED` |`plan_ended` |`WITHDRAWN` |no |`ENDED`
+|`CANCELLED` |`cancelled` |`WITHDRAWN` |no |`ENDED`
+|`RELEASED` |`released` |`WITHDRAWN` |no |`ENDED`
 |===
+
+link:{src}/PlanWorkerEnding.java[`PlanWorkerEnding`] implements the engine's `WorkerEndPort` and maps the kind of a
+request onto its cause: `pause_at_once`, `plan_ended`, `cancel` (`CANCELLED`) and `released`. It ends the workers and the
+jobs of the scope the request names. A plan's worker is found by the plan of its worktree, an epic's by the scope of the
+queue task it holds or, bound to a chat, last served
+(link:../adr/runtime-worker/045-an-epics-worker-is-found-by-the-scope-of-its-queue-task.adoc[ADR 045]). A queue record that
+cannot be read is logged (`PM_RUNTIME-179`) and ends no worker, and a worker whose task changed while the records were read
+goes on. A job record that cannot be read fails the call after the other jobs were cancelled. The answer counts the workers
+whose end was forced, not one whose exit had ended it, and the jobs whose cancel the runner accepted.
 
 A pause at once reaches the runner with `JobRunner.CancelCause.PLAN_PAUSED_NOW`; every other end reaches it with
 `SUPERVISOR_END`. The runner derives the job's fate and records the ended worker's usage as unmeasured.

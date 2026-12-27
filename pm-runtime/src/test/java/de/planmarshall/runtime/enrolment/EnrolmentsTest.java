@@ -59,6 +59,7 @@ import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LiveWork.Item;
 import de.planmarshall.core.service.LiveWork.Kind;
+import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
 import de.planmarshall.core.store.EntryId;
@@ -71,6 +72,7 @@ import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.IdentityGlyph;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LifecycleGate;
 import de.planmarshall.core.store.PairRecovery;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
@@ -83,6 +85,7 @@ import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
 import de.planmarshall.core.store.ProjectMark;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
+import de.planmarshall.core.store.ReleaseRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
@@ -95,10 +98,13 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.credentials.FileSecretStore;
 import de.planmarshall.runtime.credentials.SecretStoreException;
 import de.planmarshall.runtime.credentials.SecretStoreException.Reason;
+import de.planmarshall.runtime.enrolment.Enrolments.Release;
+import de.planmarshall.runtime.enrolment.Enrolments.ReleaseAct;
 import de.planmarshall.runtime.enrolment.Enrolments.ScopeActiveException;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.workspace.AccessGrantCheck;
 
 /**
@@ -622,6 +628,7 @@ class EnrolmentsTest {
         // the target of the grants, by the grammar of a repository target
         private static final String REPOSITORY = "acme/sibling";
         private static final String FORGE = "forge.example";
+        private static final String REASON = "the project moves to another tool";
 
         private ProjectStore createProjectStore() {
             var projectStore = new ProjectStore(base, PROJECT);
@@ -929,6 +936,180 @@ class EnrolmentsTest {
                 assertInstanceOf(GrantAct.Granted.class, new GrantAct(base, PROJECT, store, clock)
                         .grantToProject(transaction, sink, request), "the operator's grant should be accepted");
             }
+        }
+
+        @Test
+        @DisplayName("a release ends the project's grants before it is written; the control goes on without one")
+        void releaseEndsTheProjectsGrants() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            Files.createDirectories(JournalScope.workspace(base, PROJECT).journalFile().getParent());
+            grantToProject();
+            var beforeTheRelease = isGranted();
+            enrolments.releasedAt(check, PROJECT);
+            var control = isGranted();
+
+            var release = enrolments.release(check, PROJECT, new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null));
+            var released = isGranted();
+            var inForce = projectStore.enrolmentInForce();
+            enrolments.enrol(enrolment(false, null), false);
+            var enrolledAgain = isGranted();
+
+            assertAll(
+                    () -> assertTrue(beforeTheRelease, "control: the grant admits a read"),
+                    () -> assertTrue(control, "control: a project not released keeps its grant"),
+                    () -> assertEquals(new Release(UNENROLLED_AT, true), release, "the release is recorded now"),
+                    () -> assertEquals(Optional.of(UNENROLLED_AT), inForce,
+                            "the store starts anew with the release instant"),
+                    () -> assertFalse(released, "the grant admits nothing after the release"),
+                    () -> assertFalse(enrolledAgain, "nor after the project is enrolled again"));
+        }
+
+        @Test
+        @DisplayName("a release ends a grant whose write stopped behind its journal")
+        void releaseEndsAJournaledGrant() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            createProjectStore();
+            var workspace = JournalScope.workspace(base, PROJECT);
+            var grant = grantStoppedBehindItsJournal(workspace);
+
+            enrolments.release(check, PROJECT, new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null));
+
+            assertAll("the grant of the released enrolment",
+                    () -> assertEquals(List.of(grant), GrantLog.ofWorkspace(workspace).read().records(),
+                            "the journal is rolled forward first"),
+                    () -> assertFalse(isGranted(), "the grant admits nothing"));
+        }
+
+        @Test
+        @DisplayName("a release beside a journal that cannot be read leaves no instant, so no grant counts")
+        void releasesBesideAnUnreadableJournal() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            var journal = JournalScope.workspace(base, PROJECT).journalFile();
+            Files.createDirectories(journal.getParent());
+            Files.writeString(journal, "{");
+
+            enrolments.release(check, PROJECT, new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null));
+
+            assertAll("the release beside the journal",
+                    () -> assertEquals(UNENROLLED_AT, verify().releasedAt(), "the project is released"),
+                    () -> assertEquals(Optional.empty(), projectStore.enrolmentInForce(),
+                            "no instant is recorded, so no grant counts"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                            WARN.ENROL_JOURNAL_NOT_RECOVERED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("a release writes the instant, its audit record and the record of the open release")
+        void releaseIsRecorded() {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            events.clear();
+            var act = new ReleaseAct(REASON, ScopeEnd.Channel.WEB, "dev-0123456789ab");
+
+            var first = enrolments.release(check, PROJECT, act);
+            var second = enrolments.release(check, PROJECT,
+                    new ReleaseAct("another reason", ScopeEnd.Channel.CLI, null));
+
+            assertAll("the recorded release",
+                    () -> assertEquals(new Release(UNENROLLED_AT, true), first, "the first call records it"),
+                    () -> assertEquals(new Release(UNENROLLED_AT, false), second, "the second changes nothing"),
+                    () -> assertEquals(enrolment(false, UNENROLLED_AT), verify(),
+                            "the instant is all that changed in the enrolment"),
+                    () -> assertEquals(Optional.of(UNENROLLED_AT), enrolments.releasedAt(check, PROJECT),
+                            "the release is read back"),
+                    () -> assertEquals(Optional.of(act.at(UNENROLLED_AT)), projectStore.openRelease(),
+                            "the open release keeps the first act"),
+                    () -> assertEquals(1, events.size(), "one audit record is appended"),
+                    () -> assertEquals(AuditEvent.projectReleased(PROJECT, REASON, "web", "dev-0123456789ab",
+                            transactionIdOf(events.getFirst())), events.getFirst(), "it has the operator's act"),
+                    () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
+                            INFO.PROJECT_RELEASED.resolveIdentifierString()));
+        }
+
+        @Test
+        @DisplayName("the record of the open release takes along what an earlier release still owes")
+        void releaseTakesTheOwedEndsAlong() {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            var act = new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null);
+            var owed = List.of(new ReleaseRecord.Ending(ReleaseRecord.Kind.PLAN, RuntimeGenerators.planIds().next()));
+
+            enrolments.release(check, PROJECT, act, owed);
+
+            assertEquals(Optional.of(act.at(UNENROLLED_AT).toBuilder().ending(owed).build()),
+                    projectStore.openRelease(), "the record names the owed end");
+        }
+
+        @Test
+        @DisplayName("a release stopped behind the staging of its enrolment is found, and not recorded a second time")
+        void releaseStoppedBehindItsStaging() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            createProjectStore();
+            var released = EnrolmentCodec.write(enrolment(false, UNENROLLED_AT.minusSeconds(60)));
+            stageByHand(released, signed(released));
+            var before = verify().releasedAt();
+
+            var found = enrolments.releasedAt(check, PROJECT);
+            var again = enrolments.release(check, PROJECT, new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null));
+
+            assertAll("the stopped release",
+                    () -> assertNull(before, "control: the file on disk tells of no release"),
+                    () -> assertEquals(Optional.of(UNENROLLED_AT.minusSeconds(60)), found, "the staged one is found"),
+                    () -> assertEquals(new Release(UNENROLLED_AT.minusSeconds(60), false), again,
+                            "the first instant is kept"),
+                    () -> assertEquals(List.of(), stagedNames(), "nothing stays staged"));
+        }
+
+        @Test
+        @DisplayName("a released project that is enrolled again is offered the lifecycle again")
+        void enrolledAgainAfterARelease() {
+            enrolments.enrol(enrolment(true, null), true);
+            enrolments.release(check, PROJECT, new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null));
+            var closed = LifecycleGate.RELEASE.decide(verify());
+
+            enrolments.enrol(enrolment(true, UNENROLLED_AT), true);
+
+            assertAll("the project enrolled again",
+                    () -> assertEquals(LifecycleGate.Decision.LIFECYCLE_CLOSED, closed, "control: it was closed"),
+                    () -> assertEquals(Optional.empty(), enrolments.releasedAt(check, PROJECT),
+                            "no release of the project is left"),
+                    () -> assertEquals(LifecycleGate.Decision.ADMITTED, LifecycleGate.RELEASE.decide(verify()),
+                            "a start is admitted again"));
+        }
+
+        @Test
+        @DisplayName("a release never signs an enrolment edited outside the runtime")
+        void releaseRefusesAnEditedEnrolment() throws Exception {
+            enrolments.enrol(enrolment(false, null), false);
+            var projectStore = createProjectStore();
+            var edited = Files.readString(store.file(PROJECT)).replace("/home/dev/git/", "/home/other/git/");
+            Files.writeString(store.file(PROJECT), edited);
+            var act = new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null);
+
+            var refusal = assertThrows(StoreRefusal.class, () -> enrolments.release(check, PROJECT, act),
+                    "the edited enrolment is refused");
+
+            assertAll("the refused release",
+                    () -> assertEquals(Outcome.ENROLMENT_TAMPERED, refusal.outcome(), "the refusal says tampered"),
+                    () -> assertEquals(edited, Files.readString(store.file(PROJECT)), "the file stays as it is"),
+                    () -> assertEquals(Optional.empty(), projectStore.openRelease(), "no release is left open"));
+        }
+
+        @Test
+        @DisplayName("a release without a reason, or of a project that is not enrolled, is none")
+        void releaseNeedsAReasonAndAProject() {
+            var act = new ReleaseAct(REASON, ScopeEnd.Channel.CLI, null);
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new ReleaseAct(" ", ScopeEnd.Channel.CLI, null), "a blank reason is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new ReleaseAct(REASON, ScopeEnd.Channel.CLI, "dev-0123456789ab"),
+                            "a device on the terminal client is refused"),
+                    () -> assertThrows(StoreRefusal.class, () -> enrolments.release(check, PROJECT, act),
+                            "an absent enrolment is refused"));
         }
 
         private boolean isGranted() {
