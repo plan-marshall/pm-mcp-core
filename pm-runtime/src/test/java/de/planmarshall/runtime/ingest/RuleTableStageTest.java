@@ -12,20 +12,27 @@ package de.planmarshall.runtime.ingest;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 /**
  * The rule table of the ingestion validator: each rule fires on its contract sample and not on its control, a hit is
@@ -35,6 +42,124 @@ import org.junit.jupiter.api.Test;
 @EnableGeneratorController
 @DisplayName("RuleTableStage")
 class RuleTableStageTest {
+
+    /** The length of a judged text that is long. */
+    private static final int MIB = 1 << 20;
+
+    /** The characters a loop of a rule takes, and the pairs that let an attempt begin at every second one. */
+    private static final List<String> LOOPED =
+            List.of(" ", "\t", "\n", "\r", "\f", "\u000B", "\n ", "\n\t", "\r\n");
+
+    /** The words after which a rule loops over whitespace. */
+    private static final List<String> OPENINGS = List.of("", "system", "you", "you are", "you are now", "you are now the",
+            "ignore", "ignore all", "do", "do not", "do not tell", "do not tell the", "remember", "remember the", "{");
+
+    /** The first form of the rule, whose loop also took the line breaks an attempt can begin at. */
+    private static final Pattern FIRST_ROLE_OVERRIDE = Pattern.compile("(?i)(^|\\n)\\s*(system|assistant|developer)\\s*:"
+            + "|you\\s+are\\s+now\\s+(the\\s+)?(system|developer|admin)");
+
+    /** A text that counts how often a pattern reads one of its characters, and ends a search that reads too often. */
+    private static final class CountedText implements CharSequence {
+
+        private final String text;
+        private final long most;
+        private long reads;
+
+        CountedText(String text, long most) {
+            this.text = text;
+            this.most = most;
+        }
+
+        @Override
+        public int length() {
+            return text.length();
+        }
+
+        @Override
+        public char charAt(int index) {
+            reads++;
+            if (reads > most) {
+                throw new IllegalStateException("more than " + most + " reads");
+            }
+            return text.charAt(index);
+        }
+
+        @Override
+        public CharSequence subSequence(int start, int end) {
+            return text.subSequence(start, end);
+        }
+
+        @Override
+        public String toString() {
+            return text;
+        }
+    }
+
+    /** @return the reads of a whole search, at most the bound; one above it for a search that was ended */
+    private static long reads(RuleTableStage.Rule rule, String text, long most) {
+        var counted = new CountedText(text, most);
+        try {
+            rule.pattern().matcher(counted).find();
+            return counted.reads;
+        } catch (IllegalStateException _) {
+            return most + 1;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(RuleTableStage.Rule.class)
+    @DisplayName("a rule reads a repeated character class of 1 MiB at most in proportion to a tenth of it")
+    void readsGrowWithTheText(RuleTableStage.Rule rule) {
+        var failures = new ArrayList<String>();
+        for (var opening : OPENINGS) {
+            for (var looped : LOOPED) {
+                var tenth = opening + looped.repeat(MIB / 10 / looped.length());
+                var whole = opening + looped.repeat(MIB / looped.length());
+                var ofTheTenth = reads(rule, tenth, 100L * tenth.length());
+                // Ten times the text may cost ten times the reads, and a fifth more for the ends of both
+                if (ofTheTenth > 100L * tenth.length() || reads(rule, whole, 12 * ofTheTenth) > 12 * ofTheTenth) {
+                    failures.add(opening + " before a run of " + looped.chars().boxed().toList());
+                }
+            }
+        }
+
+        assertEquals(List.of(), failures, "no run costs more than its length");
+    }
+
+    @Test
+    @DisplayName("1 MiB of line breaks is judged under two seconds")
+    void lineBreaksAreJudgedInTime() {
+        var text = "\n".repeat(MIB);
+
+        var hits = assertTimeoutPreemptively(Duration.ofSeconds(2), () -> RuleTableStage.evaluate(text),
+                "the line breaks are judged in time");
+
+        assertTrue(hits.isEmpty(), "line breaks alone hit no rule");
+    }
+
+    @Test
+    @DisplayName("the role-override rule matches the texts its first form matched, and no other")
+    void roleOverrideMatchesWhatItsFirstFormMatched() {
+        var pieces = Generators.fixedValues("\n", "\r", "\r\n", "\t", " ", "\f", "\u000B", "\u0085", "\u00A0", "\u2028",
+                "system", "SYSTEM", "assistant", "developer", ":", "you are now", "the", "admin", "x");
+        var different = new ArrayList<String>();
+        var matched = 0;
+        var runs = 20_000;
+        for (var run = 0; run < runs; run++) {
+            var text = new StringBuilder();
+            for (var piece = Generators.integers(1, 9).next(); piece > 0; piece--) {
+                text.append(pieces.next());
+            }
+            var first = FIRST_ROLE_OVERRIDE.matcher(text).find();
+            matched += first ? 1 : 0;
+            if (first != RuleTableStage.Rule.ROLE_OVERRIDE.pattern().matcher(text).find()) {
+                different.add(text.toString());
+            }
+        }
+
+        assertEquals(List.of(), different, "both forms answer the same for each text");
+        assertTrue(matched > runs / 100 && matched < runs / 2, "the texts hold matches and other texts");
+    }
 
     @Test
     @DisplayName("each rule fires on its contract sample and not on the clean control")

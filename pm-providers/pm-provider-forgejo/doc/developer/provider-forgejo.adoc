@@ -96,7 +96,8 @@ the read succeeded and the number names no pull request, so a pull-request numbe
 
 `pullRequestFiles(index)` reads `.../pulls/{index}/files` in pages of `limit=100&page=N`. Forgejo sends no `Link` header,
 so the client pages by its own counter: the read ends at the first page shorter than the limit, and a full page at
-`MAX_PAGES` (50) is reported as `pageCap`. The caller compares the paths with the pull request's `changed_files`, which is
+`MAX_PAGES` (50) is reported as `pageCap`. A renamed file is one file with two paths, its `filename`
+and its `previous_filename`. The caller compares the files with the pull request's `changed_files`, which is
 Forgejo's own count of the change.
 
 `repository()` reads `GET /api/v1/repos/{owner}/{repo}` and answers the `permissions` object Forgejo reports for the
@@ -134,8 +135,8 @@ absent head, not writable.
 The changed paths are read in pages and the read follows the forge's own paging: `X-HasMore` while the answer carries it,
 the `X-Total-Count` as the end and as the count to compare against, and the short-page rule only where the answer carries
 neither. The completeness is `PAGE_CAP` when the client's page cap stopped the read, `PROVIDER_RESULT_CAP` when the read
-ended but the forge's total (or, without one, the pull request's `changed_files`) names more paths, and `COMPLETE`
-otherwise. A `404` of the file listing or of the repository read after the pull request was read is `FAILED` with a
+ended but the forge's total (or, without one, the pull request's `changed_files`) names more files, or when a file is `renamed` and
+names no `previous_filename`, as a Gitea before 1.22 answers it, and `COMPLETE` otherwise. A `404` of the file listing or of the repository read after the pull request was read is `FAILED` with a
 fixed reason, never `NOT_FOUND`, which would say the pull request does not exist. A path of one space is a valid file
 name and is kept.
 

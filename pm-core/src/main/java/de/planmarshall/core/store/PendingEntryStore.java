@@ -95,6 +95,7 @@ public final class PendingEntryStore {
 
     /** The name of the entry argument, shared by the null checks. */
     private static final String ENTRY_ID_ARGUMENT = "entryId";
+    private static final String TRANSACTION_ARGUMENT = "transaction";
     private static final String ENTRY_MISSING = "The pending entry %s does not exist";
 
     private final JournalScope scope;
@@ -562,6 +563,29 @@ public final class PendingEntryStore {
     }
 
     /**
+     * Reads the manifest of an entry's source directory from the bytes its recorded digest was verified for, for a caller
+     * that decides by it: an edit made outside the runtime after {@link #verify} is not read.
+     *
+     * @param transaction a transaction that holds the key of the workspace scope
+     * @param entryId     the entry
+     * @param auditSink   where the record of a roll-forward of the recovery is handed over
+     * @return the manifest; empty if it does not exist or is not the one the last transaction wrote
+     * @throws JournalScope.SymbolicLinkRefusal if its path passes through a symbolic link below the path base
+     * @throws StoreRefusal                     if the manifest, the journal or the sidecar is unreadable or of another
+     *                                          format version
+     * @throws UncheckedIOException             if the manifest exists and cannot be read
+     */
+    public Optional<SourceManifest> verifiedSources(LockTransaction transaction, EntryId entryId, AuditSink auditSink) {
+        Objects.requireNonNull(transaction, TRANSACTION_ARGUMENT);
+        Objects.requireNonNull(auditSink, "auditSink");
+        var file = sourcesStore(entryId);
+        return ScopeIntegrity.verify(transaction, scope, entryPath(entryId, SOURCE_MANIFEST),
+                auditSink) instanceof ScopeIntegrity.Verified verified
+                ? verified.content(scope).map(document -> SourceManifestCodec.read(file, document))
+                : Optional.empty();
+    }
+
+    /**
      * Lists the entries without a lock: every directory of {@code pending/} whose name parses as an entry id. Every
      * other name, a staged file of a transaction included, is not an entry.
      *
@@ -598,7 +622,7 @@ public final class PendingEntryStore {
      * @throws UncheckedIOException             if a file of the entry cannot be read
      */
     public Integrity verify(LockTransaction transaction, EntryId entryId, AuditSink auditSink) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION_ARGUMENT);
         Objects.requireNonNull(entryId, ENTRY_ID_ARGUMENT);
         Objects.requireNonNull(auditSink, "auditSink");
         var recorded = ScopeIntegrity.verify(transaction, scope, storePath(entryId), auditSink);
@@ -679,7 +703,7 @@ public final class PendingEntryStore {
     }
 
     private void requireOwnScope(ScopeTransaction transaction) {
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(transaction, TRANSACTION_ARGUMENT);
         if (!transaction.scope().equals(scope)) {
             throw new IllegalArgumentException("A transaction of %s does not write the pending entries of %s"
                     .formatted(transaction.scope().pathBase(), scope.pathBase()));

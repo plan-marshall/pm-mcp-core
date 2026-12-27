@@ -74,6 +74,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The Forgejo CI provider against a mock Forgejo API.
@@ -566,6 +567,64 @@ class ForgejoCiProviderTest {
                         "both changed-file pages are read"),
                 () -> assertEquals(PullRequest.PathCompleteness.COMPLETE, result.value().pathCompleteness(),
                         "the listing's total ends the read"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {".github/workflows/build.yml", "sub/CLAUDE.md"})
+    @DisplayName("ci.pr-view names a renamed file with its new and its old path, and counts it as one file")
+    void readsBothPathsOfARename(String oldPath) {
+        int index = number();
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, owner + "/" + name)));
+        // filename, previous_filename and status are the members Forgejo answers a renamed file with
+        routing.on("GET", filesPath(index), request -> Routing.response(200, """
+                [{"filename":"docs/moved.txt","previous_filename":"%s","status":"renamed"}]""".formatted(oldPath),
+                Map.of("X-Total-Count", "2")));
+        routing.on("GET", pullRequestPath(index) + "/files?limit=" + ForgejoClient.PAGE_SIZE + "&page=2",
+                request -> Routing.response(200, fileEntries(List.of("src/Main.java")), Map.of("X-Total-Count", "2")));
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        PullRequest read = provider.prView(new PullRequestRef(repository, index)).value();
+
+        assertAll("the renamed file",
+                () -> assertEquals(List.of("docs/moved.txt", oldPath, "src/Main.java"), read.changedPaths(),
+                        "the second path ends no paging"),
+                () -> assertEquals(PullRequest.PathCompleteness.COMPLETE, read.pathCompleteness(),
+                        "two of two files are the whole list"));
+    }
+
+    @Test
+    @DisplayName("ci.pr-view never takes a second path of a rename for a file the forge did not list")
+    void renameHidesNoMissingFile() {
+        int index = number();
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, owner + "/" + name)));
+        routing.on("GET", filesPath(index), request -> Routing.response(200,
+                "[{\"filename\":\"docs/moved.txt\",\"previous_filename\":\"a.txt\",\"status\":\"renamed\"}]",
+                Map.of("X-HasMore", "false", "X-Total-Count", "2")));
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        PullRequest read = provider.prView(new PullRequestRef(repository, index)).value();
+
+        assertEquals(PullRequest.PathCompleteness.PROVIDER_RESULT_CAP, read.pathCompleteness(),
+                "one of two files is no whole list");
+    }
+
+    @Test
+    @DisplayName("ci.pr-view never takes a list with a rename that names no old path for the whole one")
+    void renameWithoutOldPath() {
+        int index = number();
+        on("GET", pullRequestPath(index), json(200, pullRequestBody(index, "open", false, "main", commit(), commit(),
+                commit(), true, owner, owner + "/" + name)));
+        // A Gitea before 1.22 marks the rename and leaves previous_filename out
+        on("GET", filesPath(index), Routing.response(200,
+                "[{\"filename\":\"docs/moved.txt\",\"status\":\"renamed\"}]", Map.of("X-Total-Count", "1")));
+        on("GET", repositoryPath(owner, name), json(200, repositoryBody(true)));
+
+        PullRequest read = provider.prView(new PullRequestRef(repository, index)).value();
+
+        assertEquals(PullRequest.PathCompleteness.PROVIDER_RESULT_CAP, read.pathCompleteness(),
+                "the old path is missing from the list");
     }
 
     @Test
