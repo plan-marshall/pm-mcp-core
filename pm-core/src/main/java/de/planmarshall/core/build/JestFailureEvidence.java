@@ -32,6 +32,12 @@ import org.jspecify.annotations.Nullable;
  * teardown that failed ({@code Error: Jest: Got error running globalTeardown - …}), is counted nowhere, so a log with such
  * a line has no evidence. Neither has one with {@code No tests found, exiting with code 1}, nor one whose {@code
  * Snapshots:} line names an obsolete snapshot: Jest ends such a run with an error although no test failed.
+ * <p>
+ * A run that ended before its last suite has no evidence either. Each {@code Test Suites:} line states the suites that
+ * failed, were skipped and passed and their total, so a line whose parts are not its total names suites that did not
+ * run ({@code 1 failed, 1 of 3 total} after {@code --bail}), and the tests of those are stated nowhere. Jest leaves the
+ * skipped suites out of the number before {@code of}, so {@code 1 failed, 1 skipped, 4 passed, 5 of 6 total} is a whole
+ * run.
  *
  * @since 0.1
  */
@@ -50,9 +56,9 @@ class JestFailureEvidence {
 
     private static final Pattern NO_TESTS_FOUND = Pattern.compile("^\\s*+No tests found, exiting with code 1\\b");
 
-    private static final Pattern FAILED = Pattern.compile("\\b(\\d+) failed\\b");
-
-    private static final Pattern TOTAL = Pattern.compile("\\b\\d+ total\\b");
+    /** A {@code Test Suites:} line behind its prefix: the failed, the skipped and the passed suites and their total. */
+    private static final Pattern SUITES = Pattern.compile(
+            "^\\s*+(?:(\\d++) failed, )?(?:(\\d++) skipped, )?(?:(\\d++) passed, )?(?:\\d++ of )?(\\d++) total$");
 
     /**
      * @param title the title of a block
@@ -86,19 +92,34 @@ class JestFailureEvidence {
 
     private static boolean everySuiteIsFiled(List<String> lines, List<Diagnostic> failures) {
         var suiteLines = startingWith(lines, JestOutputParser.SUITES_PREFIX);
-        if (suiteLines.size() != startingWith(lines, JestOutputParser.TESTS_PREFIX).size()
-                || !suiteLines.stream().allMatch(line -> TOTAL.matcher(line).find())) {
+        if (suiteLines.size() != startingWith(lines, JestOutputParser.TESTS_PREFIX).size()) {
             return false;
         }
         var stated = new ArrayList<String>();
         for (var line : suiteLines) {
-            Matcher matcher = FAILED.matcher(line);
-            if (matcher.find()) {
+            Matcher matcher = SUITES.matcher(line.substring(JestOutputParser.SUITES_PREFIX.length()));
+            if (!matcher.matches() || !everySuiteRan(matcher)) {
+                return false;
+            }
+            if (matcher.group(1) != null) {
                 stated.add(matcher.group(1));
             }
         }
         long suites = failures.stream().map(Diagnostic::file).filter(Objects::nonNull).distinct().count();
         return StatedCount.agrees(stated, suites);
+    }
+
+    /** Whether the failed, the skipped and the passed suites of a line are as many as its total. */
+    private static boolean everySuiteRan(Matcher suites) {
+        try {
+            long parts = 0;
+            for (int group = 1; group <= 3; group++) {
+                parts = Math.addExact(parts, suites.group(group) == null ? 0 : Long.parseLong(suites.group(group)));
+            }
+            return parts == Long.parseLong(suites.group(4));
+        } catch (NumberFormatException | ArithmeticException _) {
+            return false;
+        }
     }
 
     private static List<String> startingWith(List<String> lines, String prefix) {

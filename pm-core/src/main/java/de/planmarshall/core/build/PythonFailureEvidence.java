@@ -35,6 +35,23 @@ import lombok.experimental.UtilityClass;
  * the user ended, a run that found no test, deselected all or states only skips, an unreached coverage threshold, a file or a
  * configuration a tool could not read, a file to reformat, a finding of unittest, pylint or pyright) leaves the log
  * without evidence. A tool whose output has none of these forms is not seen.
+ * <p>
+ * A run that broke off leaves the log without evidence as well, because the tests it did not reach are stated nowhere:
+ * <ul>
+ * <li>pytest that could not load a {@code conftest.py} ({@code ImportError while loading conftest '…'}), which prints
+ * neither a banner nor a count;</li>
+ * <li>an interpreter that does not find the tool ({@code <interpreter>: No module named pytest}, and so for mypy and
+ * ruff);</li>
+ * <li>an interpreter that died ({@code Fatal Python error: …}), a line that follows the progress dots of a quiet run or
+ * the file name of a verbose one, so it is looked for anywhere in a line. A test that prints such a line gives up the
+ * evidence of its log;</li>
+ * <li>pytest stopped by an option after its first failures ({@code !!! stopping after N failures !!!}, and the form of
+ * {@code pytest-xdist}): the count line of such a run agrees with what is filed, and the tests behind the stop did not
+ * run.</li>
+ * </ul>
+ * A collection that was interrupted ({@code Interrupted: N errors during collection}) keeps its evidence: pytest counts
+ * each file it could not collect as an error and files it, and it ran no test at all. That is the limit of this rule:
+ * the tests of the files that were collected did not run either, and the log names none of them.
  *
  * @since 0.1
  */
@@ -81,18 +98,21 @@ class PythonFailureEvidence {
             Pattern.compile("^[1-9]\\d*+ errors?, \\d"),
             Pattern.compile("FAIL Required test coverage of "),
             Pattern.compile("^Coverage failure: "),
-            Pattern.compile("^\\d+ files? would be reformatted"));
+            Pattern.compile("^\\d+ files? would be reformatted"),
+            Pattern.compile("^ImportError while loading conftest "),
+            Pattern.compile(": No module named (?:pytest|mypy|ruff)$"),
+            Pattern.compile("Fatal Python error: "));
 
     /** The banner of a pytest run that ended early. */
     private static final Pattern STOPPED = Pattern.compile("^!++ ");
 
     /**
-     * The two reasons to end early that are failures the run counts, as the whole banner: a test can end the run in the
-     * same words, which its banner names after the exception.
+     * The one reason to end early that is a failure the run counts completely, as the whole banner: a test can end the
+     * run in the same words, which its banner names after the exception. A run an option stopped after its first
+     * failures is none: the tests behind the stop did not run.
      */
-    private static final Pattern STOPPED_AT_A_FAILURE = Pattern
-            .compile("^!++ (?:(?:xdist\\.dsession\\.Interrupted: )?stopping after \\d++ failures?"
-                    + "|Interrupted: \\d++ errors? during collection) !++$");
+    private static final Pattern STOPPED_AT_A_FAILURE =
+            Pattern.compile("^!++ Interrupted: \\d++ errors? during collection !++$");
 
     /**
      * The diagnostics the parser filed, by the tool that reported them.

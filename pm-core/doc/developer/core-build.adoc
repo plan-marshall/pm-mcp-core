@@ -1088,6 +1088,11 @@ parser does not know can stand beside the old one the base explains. A builder t
   that found no test (`No tests found, exiting with code 1`). So does an obsolete
   snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console` and a
   `● Validation Warning:` block are filed, but they are no failures and count for neither number.
+  A run that ended before its last suite leaves it `false` as well: the failed, the skipped and the passed suites of each
+  `Test Suites:` line have to be as many as its total, so `Test Suites: 1 failed, 1 of 3 total`, which `--bail` prints,
+  names two suites whose tests are stated nowhere. Jest leaves the skipped suites out of the number before `of`, so
+  `1 failed, 1 skipped, 4 passed, 5 of 6 total` is a whole run. A `Test Suites:` line in another form is not read and
+  leaves the member `false`.
 * *pytest, mypy and ruff* share one log, and the pyproject parser sets the member by count (`PythonFailureEvidence`) when
   at least one of them failed and each one agrees: pytest's `failed` and `error` counts with the filed entries of each
   kind, `Found N errors in M files` with the filed errors of mypy, and `Found N errors.` with the filed findings of ruff.
@@ -1100,6 +1105,18 @@ parser does not know can stand beside the old one the base explains. A builder t
   `2 deselected in 0.19s`, `NO TESTS RAN`; `1 skipped in 0.04s` counts as one, because a module that skips itself prints the
   same), `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`,
   `ruff failed`, a directory without a file for mypy, a file to reformat, and a finding of unittest, pylint or pyright.
+  A run that broke off states the tests it did not reach nowhere, so it leaves the member `false` too: pytest that could
+  not load a `conftest.py` (`ImportError while loading conftest '…'`, which prints neither a banner nor a count), an
+  interpreter that does not find the tool (`<interpreter>: No module named pytest`, and so for `mypy` and `ruff`), an
+  interpreter that died (`Fatal Python error: …`), and pytest stopped by an option after its first failures
+  (`!!! stopping after 1 failures !!!` of `-x` and `--maxfail`, and
+  `!!! xdist.dsession.Interrupted: stopping after 1 failures !!!` of `pytest-xdist`), whose count line agrees with what
+  is filed although the tests behind the stop did not run. `Fatal Python error:` follows the progress dots of a quiet
+  run or the file name of a verbose one, so it is looked for anywhere in a line: a test that prints such a line gives up
+  the evidence of its log, and its red stays a failed `build` row. An interrupted collection
+  (`!!! Interrupted: 1 error during collection !!!`) keeps the evidence, because pytest counts and files each file it
+  could not collect and ran no test at all. That is the limit of this rule: the tests of the files that were collected
+  did not run either, and the log names none of them.
   The rows of ruff are read in its `concise` format only (`--output-format=concise`); its default format leaves a count
   without filed lines.
 * *TAP and npm's own error blocks* leave it `false`. A TAP `not ok` can be a suite, so the count of the tests and the
