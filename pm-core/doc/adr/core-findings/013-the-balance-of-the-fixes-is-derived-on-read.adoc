@@ -59,7 +59,7 @@ the policy counters, and the sizes in git.
 
 * link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution], link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#fix-size[Store Schemas § Fix Size]
 * xref:012-the-fix-attribution-reads-git-through-a-port.adoc[ADR 012],
-  link:../core-store/140-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/140],
+  link:../core-store/169-policy-counter-keeps-the-round-records-of-its-fixes.adoc[ADR core-store/169],
   link:../core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc[ADR core-store/162]
 * `pm-core/src/main/java/de/planmarshall/core/findings/FixBalance.java`,
   `pm-core/src/main/java/de/planmarshall/core/store/PlanFixBalance.java`

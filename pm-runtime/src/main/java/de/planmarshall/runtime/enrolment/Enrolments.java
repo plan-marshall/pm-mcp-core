@@ -17,15 +17,19 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import javax.crypto.SecretKey;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.ActiveIdentity;
+import de.planmarshall.core.config.IdentityMarkRules;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LiveWork;
@@ -34,6 +38,7 @@ import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.EnrolmentStore;
+import de.planmarshall.core.store.IdentityMarkRefusal;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PairRecovery;
@@ -150,6 +155,13 @@ public final class Enrolments {
      * Writes the project's enrolment file and its sidecar record. The written enrolment is a pilot exactly if
      * {@code pilot} is set, and is not released: enrolling a released project again clears its release.
      * <p>
+     * An enrolment with an identity mark is refused while another active project of the machine holds its letters pair
+     * ({@link IdentityMarkRules}); the pair of a released project is free. The credentials lock, which every write that
+     * makes a project active holds, and the enrolment locks of the enrolled projects, taken in the total lock order,
+     * keep two projects from being enrolled with one pair at the same time. A stopped write of another project is
+     * settled before its mark is read, and one that cannot be settled holds the pair on disk and the staged one; a
+     * project whose enrolment cannot be read is not active and holds no pair.
+     * <p>
      * The write creates the integrity key only if the key does not exist and no enrolment file exists. A key that is
      * absent from the active key source while enrolment files exist (typically after the key source was switched
      * between the keyring and the key file) is not replaced by a new one; the write is refused. A sidecar without any
@@ -181,6 +193,8 @@ public final class Enrolments {
      *                              {@code enrolment_tampered} if the integrity key is absent while enrolment files exist, naming the first enrolled
      *                              project and its {@code accept-edit} command; nothing was written then; as
      *                              {@code unreadable} if the store's identity record exists but cannot be read
+     * @throws IdentityMarkInUseException if another active project holds the letters pair of the enrolment's mark,
+     *                              logged ({@code PM_RUNTIME-181}); nothing of this enrolment was written then
      * @throws SecretStoreException if the integrity key cannot be read or created; nothing was written then
      * @throws UncheckedIOException if a file or the intent file cannot be written or the enrolment directory cannot be
      *                              listed; a file that cannot be written leaves the {@code enrolment_written} record
@@ -196,7 +210,7 @@ public final class Enrolments {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(projectStore.lockKey());
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
-            transaction.acquire(store.lockKey(projectId));
+            requireFreeMark(transaction, written, lockEveryEnrolment(transaction, projectId));
             var stored = storedEnrolment(transaction, projectId);
             var wasOpen = stored.filter(earlier -> earlier.buildNetwork() == ProjectEnrolment.BuildNetwork.OPEN)
                     .isPresent();
@@ -340,6 +354,61 @@ public final class Enrolments {
             transaction.acquire(store.lockKey(projectId));
             return Optional.ofNullable(settled(transaction, check, projectId).releasedAt());
         }
+    }
+
+    /**
+     * Acquires the enrolment locks of the project and of every other enrolled project. A project whose first write
+     * stopped has no enrolment file yet and is found by its staged file or by the audit record it owes. The staged
+     * files are listed first: a recovery that moves one into place meanwhile leaves a name the later listing holds.
+     *
+     * @return the other projects
+     */
+    private Set<String> lockEveryEnrolment(LockTransaction transaction, String projectId) {
+        var enrolled = new TreeSet<>(store.stagedProjectIds());
+        enrolled.addAll(store.auditOwingProjectIds());
+        enrolled.addAll(store.projectIds());
+        enrolled.add(projectId);
+        enrolled.stream().map(store::lockKey).sorted().forEach(transaction::acquire);
+        enrolled.remove(projectId);
+        return enrolled;
+    }
+
+    /** Refuses the mark of an enrolment that is to be signed while another active project holds its pair. */
+    private void requireFreeMark(LockTransaction transaction, ProjectEnrolment signed, Set<String> others) {
+        var mark = signed.mark();
+        if (mark == null || signed.isReleased()) {
+            return;
+        }
+        var projectId = signed.projectId();
+        var active = others.stream().flatMap(other -> settledEnrolments(transaction, other).stream())
+                .filter(other -> !other.isReleased()).map(Enrolments::identity).toList();
+        var refusal = IdentityMarkRules.pairInUse(projectId, mark.letters(), active);
+        if (refusal.isPresent()) {
+            LOGGER.warn(WARN.ENROLMENT_MARK_IN_USE, projectId, refusal.get().message());
+            throw new IdentityMarkInUseException(projectId, refusal.get());
+        }
+    }
+
+    private static ActiveIdentity identity(ProjectEnrolment enrolment) {
+        var mark = enrolment.mark();
+        return new ActiveIdentity(enrolment.projectId(), mark == null ? null : mark.letters());
+    }
+
+    /**
+     * The enrolment on disk once a stopped write of its pair is settled. A write that cannot be settled now is
+     * completed by a later recovery, which checks no other project: the enrolment it staged counts beside the one on
+     * disk.
+     */
+    private List<ProjectEnrolment> settledEnrolments(LockTransaction transaction, String projectId) {
+        var enrolments = new ArrayList<ProjectEnrolment>();
+        try {
+            store.recoverPair(transaction, projectId);
+        } catch (StoreRefusal | UncheckedIOException e) {
+            LOGGER.debug(e, "The stopped write of '%s' cannot be settled; its enrolment is read as it is", projectId);
+            enrolments.addAll(store.stagedEnrolments(transaction, projectId));
+        }
+        storedEnrolment(transaction, projectId).ifPresent(enrolments::add);
+        return enrolments;
     }
 
     /**
@@ -506,6 +575,8 @@ public final class Enrolments {
      *                              {@code format_newer} if it does not read strictly, as {@code enrolment_invalid} if
      *                              it violates the enrolment policy (logged {@code PM_RUNTIME-120} and audited, before
      *                              the key is read or anything is owed); nothing was written then
+     * @throws IdentityMarkInUseException if another active project holds the letters pair of the enrolment's mark,
+     *                              logged ({@code PM_RUNTIME-181}); nothing was signed then
      * @throws SecretStoreException if the integrity key cannot be read or created; nothing was written then
      * @throws UncheckedIOException if a staged file of a stopped write cannot be listed, read, moved or deleted
      *                              (nothing is signed then), if a file cannot be read or written or the intent file
@@ -520,7 +591,7 @@ public final class Enrolments {
         List<PairRecovery> settled;
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(EnrolmentKey.creationLock(store.base()));
-            transaction.acquire(store.lockKey(projectId));
+            var others = lockEveryEnrolment(transaction, projectId);
             settled = store.recoverPair(transaction, projectId);
             var snapshot = fileCheck.snapshot(file);
             var violation = snapshot.violation();
@@ -529,7 +600,9 @@ public final class Enrolments {
             }
             var content = snapshot.content()
                     .orElseThrow(() -> StoreRefusal.absent(file, ProjectEnrolment.FORMAT_VERSION));
-            requireCompliant(store.decode(projectId, content));
+            var reviewed = store.decode(projectId, content);
+            requireCompliant(reviewed);
+            requireFreeMark(transaction, reviewed, others);
             recorded = store.readSidecar(transaction, projectId).flatMap(bytes -> recordedDigest(projectId, bytes));
             var sidecar = EnrolmentHmac.sidecar(key.readOrCreate(), content);
             var event = AuditEvent.enrolmentRebaselined(projectId, newTransactionId());
@@ -794,6 +867,47 @@ public final class Enrolments {
             Objects.requireNonNull(file, "file");
             Objects.requireNonNull(current, "current");
             settled = List.copyOf(Objects.requireNonNull(settled, "settled"));
+        }
+    }
+
+    /**
+     * An enrolment refused with {@code identity_mark_in_use}, by {@code enrol} or {@code rebaseline}, because another
+     * active project of the machine holds the letters pair of its mark; it names the holder and the free pairs.
+     *
+     * @since 0.1
+     */
+    public static final class IdentityMarkInUseException extends RuntimeException {
+
+        /** The outcome code of the refusal. */
+        public static final String CODE = IdentityMarkRefusal.REASON;
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        /** The project whose enrolment was refused. */
+        private final String projectId;
+
+        /** The refusal; its record is not serializable, so it is not kept across serialization. */
+        private final transient @Nullable IdentityMarkRefusal refusal;
+
+        /**
+         * @param projectId the project whose enrolment was refused
+         * @param refusal   the refusal naming the holder and the free pairs
+         */
+        IdentityMarkInUseException(String projectId, IdentityMarkRefusal refusal) {
+            super("The enrolment of '%s' is refused with %s: %s".formatted(projectId, CODE, refusal.message()));
+            this.projectId = projectId;
+            this.refusal = refusal;
+        }
+
+        /** @return the project whose enrolment was refused */
+        public String projectId() {
+            return projectId;
+        }
+
+        /** @return the refusal naming the holder and the free pairs; empty only after it was deserialized */
+        public Optional<IdentityMarkRefusal> refusal() {
+            return Optional.ofNullable(refusal);
         }
     }
 

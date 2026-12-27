@@ -14,6 +14,7 @@ import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -247,6 +248,41 @@ class StartSourcesTest {
     }
 
     @Test
+    @DisplayName("Should remove a source of a nested directory with all its files and no file of another source")
+    void removesANestedSource() {
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        for (var number : List.of("41", "42")) {
+            var url = "https://github.com/plan-marshall/pm-mcp-core/issues/" + number;
+            expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(IssueView.builder().url(url)
+                    .title("An issue").body("The body").state("open").labels(List.of()).assignees(List.of())
+                    .publicIssue(true).build()));
+        }
+        replay(provider);
+        var kept = storedIssue("41", provider);
+        var nested = storedIssue("42", provider);
+
+        var removed = inWorkspace(tx -> StartSources.removeSource(tx, entries, entryId, nested.sourceId()));
+
+        var sources = entries.sourcesDirectory(entryId);
+        assertAll("the removed nested source",
+                () -> assertEquals(2, nested.files().size(), "control: the issue is stored as two files"),
+                () -> assertTrue(nested.files().stream().allMatch(file -> file.path().startsWith("issues/")),
+                        "control: both files are nested"),
+                () -> assertEquals(manifest(), removed.orElseThrow(), "The written manifest should be returned"),
+                () -> assertEquals(List.of(kept), manifest().sources(), "Only the other source should stay"),
+                () -> assertTrue(nested.files().stream().noneMatch(file -> Files.exists(sources.resolve(file.path()))),
+                        "Every file of the source should be deleted"),
+                () -> assertTrue(kept.files().stream().allMatch(file -> Files.exists(sources.resolve(file.path()))),
+                        "The files of the other source should stay"));
+    }
+
+    private SourceManifest.Source storedIssue(String number, ProviderReadPort provider) {
+        return assertInstanceOf(StoreOutcome.Stored.class, inWorkspace(tx -> StartSources.storeIssue(tx, entries,
+                entryId, request(number, null, GrantCheckPort.none(), provider), NOW)), "The issue should be stored")
+                .source();
+    }
+
+    @Test
     @DisplayName("Should refuse another repository without a grant through the port")
     void refusesAnotherRepositoryWithoutGrant() {
         GrantCheckPort grants = createMock(GrantCheckPort.class);
@@ -441,7 +477,7 @@ class StartSourcesTest {
                 tx, entries, entryId,
                 new SourceRequest("https://github.com/other/repo/pull/9", OWN, null, GrantCheckPort.none(), unread, IngestionDoubles.validator(), null),
                 NOW)), "A foreign pull request should fail the source");
-        assertEquals("not_readable", foreign.cause(), "A foreign pull request should be not_readable");
+        assertEquals("grant_missing", foreign.cause(), "A foreign pull request should need a grant");
 
         ProviderReadPort provider = createMock(ProviderReadPort.class);
         expect(provider.readPullRequest(url)).andReturn(ProviderReadResult.ok(pullRequest(url, true, "other")))
@@ -648,8 +684,8 @@ class StartSourcesTest {
                 tx, entries, entryId, request("abc", null, grants, provider), NOW)),
                 "An invalid pull request reference should fail");
 
-        assertEquals("unknown_forge", issue.cause(), "The issue failure should name its cause");
-        assertEquals("unknown_forge", pullRequest.cause(), "The pull request failure should name its cause");
+        assertEquals("malformed_url", issue.cause(), "The issue failure should name its cause");
+        assertEquals("malformed_url", pullRequest.cause(), "The pull request failure should name its cause");
         verify(provider, grants);
     }
 

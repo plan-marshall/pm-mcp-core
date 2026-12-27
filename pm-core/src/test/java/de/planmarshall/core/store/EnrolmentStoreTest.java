@@ -1305,6 +1305,43 @@ class EnrolmentStoreTest {
                             "The project's own staging should count"));
         }
 
+        @ParameterizedTest(name = "stopped after {0}")
+        @CsvSource({"FILE_STAGED, true", "SIDECAR_STAGED, true", "FILE_REPLACED, false", "SIDECAR_REPLACED, false"})
+        @DisplayName("a project is listed as staged while the enrolment file of a stopped write is staged")
+        void stagedProjects(EnrolmentStore.PairStep step, boolean staged) throws Exception {
+            assertTrue(store.stagedProjectIds().isEmpty(), "Without a stopped write no project is staged");
+
+            writeStopped(step, newer);
+            Files.writeString(store.directory()
+                    .resolve(SIBLING + ".json.tmp." + Generators.letterStrings(8, 12).next()), "{}");
+            Files.writeString(store.directory().resolve("Upper.json.tmp." + TransactionId.generate(Clock.systemUTC())),
+                    "{}");
+
+            assertEquals(staged ? Set.of(PROJECT) : Set.of(), store.stagedProjectIds(),
+                    "Only a staged enrolment file should count");
+        }
+
+        @Test
+        @DisplayName("the staged enrolments are read in order, one that cannot be read is left out and none is touched")
+        void stagedEnrolments() throws Exception {
+            write(store, old);
+            stage(PROJECT, EnrolmentCodec.write(newer), sidecarOf(newer).write(), Instant.EPOCH.plusSeconds(1));
+            stage(PROJECT, EnrolmentCodec.write(old), null, Instant.EPOCH.plusSeconds(3));
+            stage(PROJECT, "{".getBytes(StandardCharsets.UTF_8), null, Instant.EPOCH.plusSeconds(2));
+            Files.createDirectories(staged(store.file(PROJECT),
+                    TransactionId.generate(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))));
+            var before = names();
+
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(store.lockKey(PROJECT));
+                assertEquals(List.of(newer, old), store.stagedEnrolments(transaction, PROJECT),
+                        "The readable staged enrolments should be listed");
+                assertThrows(InternalFaultException.class, () -> store.stagedEnrolments(transaction, SIBLING),
+                        "The lock of another project should not count");
+            }
+            assertEquals(before, names(), "Nothing should be moved or deleted");
+        }
+
         @Test
         @DisplayName("the staged-write query is refused without the project's lock, another project's lock does not count")
         void stagedWriteWithoutLock() {

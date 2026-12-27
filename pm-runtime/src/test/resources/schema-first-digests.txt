@@ -1,0 +1,19 @@
+# The first digest of every version of every versioned schema of this module, one line each: path, format version,
+# SHA-256. The list was begun on 2026-12-26 with the digests of that day. A new kind or a new version adds a line; no
+# line is ever changed or removed. A schema changed under its version keeps its line and names in its pin
+# (ConfigFileKindPinTest) the ADR that decided the change and names the new digest.
+de/planmarshall/runtime/config/machine-config.schema.json 1 065183a472cf1617a8942cfbe46e1f35f44f534923c59d88abfb0fd8301048a8
+de/planmarshall/runtime/credentials/credential-file.schema.json 1 e19334e86403d32e1c087a8153f889516c5df1ce829995361e721c8d7d888349
+de/planmarshall/runtime/credentials/credential-store-move.schema.json 1 052fc6db6d0f342d5c7c44c3760d05a3af25275cbce4f49040d687ab83717587
+de/planmarshall/runtime/job/project-script-input-v1.schema.json 1 df59103fe1192a353a18e7bc3f39149421dabd71b12299ad81137f7a4baab1ef
+de/planmarshall/runtime/job/project-script-output-v1.schema.json 1 79c7f289ab25f13d1cfc0cf1922993d15885da633cfd9c751d7a9f3acb289760
+de/planmarshall/runtime/kit/kit-epic-selection.schema.json 1 85b25dacf0958a8a3dee062b514d2f3a9cb5b5f8c501c27708be8e4d58ecb386
+de/planmarshall/runtime/kit/kit-registry.schema.json 1 e97fb1596c9b13c19954b1bd24481f6932631d1361c1cadcd8609d3380333eaa
+de/planmarshall/runtime/kit/kit-vocabulary.schema.json 1 ff6008ebac96ffff056a43df379ce842b17e37bbc1e497d3ddb4d2270840b5cb
+de/planmarshall/runtime/launch/harnesses.schema.json 1 f43edc36de1c3d807b466302a48646d878bcd8cdfc7617b1a1a766ec95426ed0
+de/planmarshall/runtime/launch/host-tools.schema.json 1 40e82fab2a09630e5b34c43ca1241872b2c00cc3f7e05cc64ae97e1445224b2d
+de/planmarshall/runtime/launch/install-records.schema.json 1 fe8937a27a9a083b3eb7269db7f016455980d713e4e050bb77f83c17c3d97b54
+de/planmarshall/runtime/security/web-devices.schema.json 1 8e948e54a42b0679eb33f272986390141a7318ad0d492b168b0d5a90bbc1d63e
+de/planmarshall/runtime/start/login-environment.schema.json 1 7b98279fe49eb82db0b11c017fb148397f7cba371edfe784a76a56823540a117
+de/planmarshall/runtime/start/runtime.schema.json 1 9f8588fd297598cdd7af2e2d578c5c52d8a8b11ec9e730e9a33b204b6839280e
+de/planmarshall/runtime/start/upgrade.schema.json 1 0ca6d98cb22c7c187f073f7441c56a97c77680e701ec4246e327d8c14dbe1218

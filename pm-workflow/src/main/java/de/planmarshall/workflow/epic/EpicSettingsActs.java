@@ -140,20 +140,19 @@ public final class EpicSettingsActs {
      *
      * @param identity    the store of the epic's machine-side identity record
      * @param requested   the new identity mark
-     * @param activeEpics the active epics of the project, including this epic
+     * @param epics       the epics of the project, this epic and ended ones included
      * @param events      where the change is announced
      * @return the applied mark or the refusal
      * @throws NullPointerException if an argument or an element is {@code null}
      * @throws StoreRefusal         if the epic's header is absent or unreadable
      */
     public EpicIdentityActs.Result setIdentityMark(EpicIdentityStore identity, EpicMark requested,
-            List<EpicIdentityActs.ActiveEpic> activeEpics, IdentityMarkAnnouncer events) {
+            List<EpicIdentityActs.ProjectEpic> epics, IdentityMarkAnnouncer events) {
         Objects.requireNonNull(identity, "identity");
         Objects.requireNonNull(requested, "requested");
-        Objects.requireNonNull(activeEpics, "activeEpics");
+        Objects.requireNonNull(epics, "epics");
         Objects.requireNonNull(events, "events");
-        return EpicIdentityActs.changeInSettings(identity, store, machineTerminalReason, requested, activeEpics,
-                events);
+        return EpicIdentityActs.changeInSettings(identity, store, machineTerminalReason, requested, epics, events);
     }
 
     private Result apply(EpicAct act, String operation, String channel, @Nullable String deviceId, Instant at,

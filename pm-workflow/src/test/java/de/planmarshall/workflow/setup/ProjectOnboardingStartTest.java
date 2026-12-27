@@ -9,10 +9,8 @@
  */
 package de.planmarshall.workflow.setup;
 
-import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createStrictControl;
 import static org.easymock.EasyMock.expectLastCall;
-import static org.easymock.EasyMock.replay;
-import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -25,17 +23,20 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.AnnouncedMark;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
 import de.planmarshall.core.store.IdentityColour;
 import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectMark;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -51,8 +52,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @DisplayName("Project onboarding start")
 class ProjectOnboardingStartTest {
 
-    private static final String FIRST_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-    private static final String SECOND_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    private static final Instant RELEASED = Instant.parse("2026-12-20T10:00:00Z");
+
 
     /** A reason code and a detail of the checkout inspection, kept literally as the contract they are. */
     private static final String ROOT_CONFLICT = "enrolment_root_conflict";
@@ -135,78 +136,59 @@ class ProjectOnboardingStartTest {
     }
 
     @Test
-    @DisplayName("Should delegate the identity mark act and proposal to the project mark acts")
-    void identityMarkDelegates() {
-        var project = projectId();
-        var activeLetters = letters();
-        var active = List.of(new ProjectMarkActs.ActiveProject(otherProjectId(project),
-                new ProjectMark(activeLetters, colour(), null)));
-        var proposed = ProjectOnboardingStart.proposeIdentityMark(project, active);
-        var requestedLetters = otherLetters(activeLetters);
-        var requested = new ProjectMark(requestedLetters, colour(), null);
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, null, requestedLetters);
-        expectLastCall();
-        replay(events);
+    @DisplayName("Should propose the mark of an onboarding over the active projects alone")
+    void proposesTheIdentityMark() {
+        // the ids and pairs are the example of the specification
+        var clients = enrolment("pm-mcp-clients", new ProjectMark("CL", IdentityColour.INDIGO, null), null);
+        var archived = enrolment("pm-mcp-old", new ProjectMark("CR", IdentityColour.OCEAN, null), RELEASED);
 
-        var result = ProjectOnboardingStart.setIdentityMark(project, requested, active, events);
-
-        assertAll("the onboarding identity mark delegation",
-                () -> assertEquals(ProjectMarkActs.propose(project, active), proposed,
-                        "The proposal should come from the mark acts"),
-                () -> assertInstanceOf(ProjectMarkActs.Applied.class, result, "The mark act should be applied"));
-        verify(events);
+        assertEquals(new ProjectMark("CR", IdentityColour.OCEAN, null),
+                ProjectOnboardingStart.proposeIdentityMark("pm-mcp-core", List.of(clients, archived)),
+                "An archived project should not count");
     }
 
     @Test
-    @DisplayName("Should delegate the restore act with the stored previous mark")
-    void restoreIdentityMarkDelegates() {
-        var project = projectId();
-        var previousLetters = letters();
-        var requestedLetters = otherLetters(previousLetters);
-        var previous = new ProjectMark(previousLetters, colour(), null);
-        var requested = new ProjectMark(requestedLetters, colour(), null);
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, previousLetters, requestedLetters);
+    @DisplayName("Should set a free mark, write it and then announce it")
+    void setsAFreeMark() {
+        var project = CoreGenerators.projectEnrolments().next().projectId();
+        var requested = CoreGenerators.projectMarks().next();
+        var control = createStrictControl();
+        Consumer<ProjectMark> write = control.mock(Consumer.class);
+        IdentityMarkAnnouncer events = control.mock(IdentityMarkAnnouncer.class);
+        write.accept(requested);
         expectLastCall();
-        replay(events);
+        events.announce(IdentityMarkEvent.PROJECT_MARK_CHANGED, project, null, AnnouncedMark.of(requested));
+        expectLastCall();
+        control.replay();
 
-        var applied = assertInstanceOf(ProjectMarkActs.Applied.class,
-                ProjectOnboardingStart.restoreIdentityMark(project, requested, previous, List.of(), events),
-                "The restore wrapper should carry the previous mark");
+        var set = ProjectOnboardingStart.setIdentityMark(project, requested, List.of(), write, events);
 
-        assertAll("the restored previous pair",
-                () -> assertEquals(requested, applied.mark(), "The requested mark should be returned"),
-                () -> assertEquals(previous, applied.previous(), "The stored previous mark should be carried"));
-        verify(events);
+        assertEquals(new ProjectMarkActs.Applied(requested, null), set, "A new project has no old mark");
+        control.verify();
     }
 
-    private static String projectId() {
-        return CoreGenerators.lowerCaseWords(3, 12).next();
+    @Test
+    @DisplayName("Should refuse a pair in use")
+    void refusesAPairInUse() {
+        var project = CoreGenerators.projectEnrolments().next().projectId();
+        var requested = CoreGenerators.projectMarks().next();
+        var holder = enrolment(CoreGenerators.projectEnrolments().next().projectId(), requested, null);
+        var control = createStrictControl();
+        Consumer<ProjectMark> write = control.mock(Consumer.class);
+        IdentityMarkAnnouncer events = control.mock(IdentityMarkAnnouncer.class);
+        control.replay();
+
+        var set = assertInstanceOf(ProjectMarkActs.Refused.class,
+                ProjectOnboardingStart.setIdentityMark(project, requested, List.of(holder), write, events),
+                "The onboarding should refuse the used pair");
+
+        assertEquals(holder.projectId(), set.refusal().owner(), "The holder should be named");
+        control.verify();
     }
 
-    private static String otherProjectId(String taken) {
-        var other = projectId();
-        while (other.equals(taken)) {
-            other = projectId();
-        }
-        return other;
-    }
-
-    private static String letters() {
-        return Generators.strings(FIRST_LETTERS, 1, 1).next() + Generators.strings(SECOND_LETTERS, 1, 1).next();
-    }
-
-    private static String otherLetters(String taken) {
-        var other = letters();
-        while (other.equals(taken)) {
-            other = letters();
-        }
-        return other;
-    }
-
-    private static IdentityColour colour() {
-        return Generators.enumValues(IdentityColour.class).next();
+    private static ProjectEnrolment enrolment(String projectId, ProjectMark mark, @Nullable Instant releasedAt) {
+        return CoreGenerators.projectEnrolments().next().toBuilder().projectId(projectId).mark(mark)
+                .releasedAt(releasedAt).build();
     }
 
     private static WorkflowStatus machineStatus(String state, String onboardRun, String steps) {

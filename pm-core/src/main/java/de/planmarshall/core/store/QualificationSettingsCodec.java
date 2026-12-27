@@ -32,7 +32,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Reads and writes the {@code settings.qualification} member of a project's {@code local-config.json} (Store Schemas §
+ * Reads and writes the {@code qualification} member of a project's {@code local-config.json} (Store Schemas §
  * Operator Local Configuration).
  * <p>
  * The file is the operator's document and holds far more than these four values, so this codec never rewrites the
@@ -47,7 +47,7 @@ import org.jspecify.annotations.Nullable;
 public class QualificationSettingsCodec {
 
     private static final String FIELD_REVISION = "revision";
-    private static final String FIELD_SETTINGS = "settings";
+    private static final String SETTINGS = "settings";
     private static final String FIELD_QUALIFICATION = "qualification";
     private static final String FIELD_AGREEMENT_LEVEL = "agreement_level";
     private static final String FIELD_ALLOWED_GAP = "allowed_gap";
@@ -67,7 +67,7 @@ public class QualificationSettingsCodec {
 
         /** @throws NullPointerException if the settings are {@code null} */
         public Snapshot {
-            Objects.requireNonNull(settings, FIELD_SETTINGS);
+            Objects.requireNonNull(settings, SETTINGS);
         }
     }
 
@@ -103,7 +103,7 @@ public class QualificationSettingsCodec {
     public static byte[] write(Path file, byte[] document, QualificationSettings settings) {
         Objects.requireNonNull(file, "file");
         Objects.requireNonNull(document, "document");
-        Objects.requireNonNull(settings, FIELD_SETTINGS);
+        Objects.requireNonNull(settings, SETTINGS);
         var reader = new DocumentReader(file);
         try {
             reader.read(document, settings);
@@ -137,12 +137,10 @@ public class QualificationSettingsCodec {
                 var out = new ByteArrayOutputStream();
                 try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
                     generator.writeStartObject();
-                    var settingsSeen = copyTopLevel(parser, generator, replacement, seen);
+                    copyTopLevel(parser, generator, replacement, seen);
                     requireVersionAndRevision(seen);
-                    if (replacement != null && !settingsSeen) {
-                        generator.writeObjectFieldStart(FIELD_SETTINGS);
+                    if (replacement != null && !seen.contains(FIELD_QUALIFICATION)) {
                         writeQualification(generator, replacement);
-                        generator.writeEndObject();
                     }
                     generator.writeEndObject();
                 }
@@ -155,23 +153,21 @@ public class QualificationSettingsCodec {
             }
         }
 
-        /** Copies the top-level members, replacing the revision and the settings; answers whether settings were seen. */
-        private boolean copyTopLevel(JsonParser parser, JsonGenerator generator,
+        /** Copies the top-level members, replacing the revision and the qualification block. */
+        private void copyTopLevel(JsonParser parser, JsonGenerator generator,
                 @Nullable QualificationSettings replacement, HashSet<String> seen) throws IOException {
-            var settingsSeen = false;
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 var field = nextField(parser, seen);
                 switch (field) {
                     case FIELD_FORMAT_VERSION -> copyFormatVersion(parser, generator);
                     case FIELD_REVISION -> copyRevision(parser, generator, replacement);
-                    case FIELD_SETTINGS -> {
-                        settingsSeen = true;
-                        copySettings(parser, generator, replacement);
+                    case FIELD_QUALIFICATION -> {
+                        readQualification(parser);
+                        writeQualification(generator, replacement == null ? settings : replacement);
                     }
                     default -> copyMember(parser, generator, field);
                 }
             }
-            return settingsSeen;
         }
 
         private static void copyFormatVersion(JsonParser parser, JsonGenerator generator) throws IOException {
@@ -196,12 +192,6 @@ public class QualificationSettingsCodec {
             }
         }
 
-        private void copySettings(JsonParser parser, JsonGenerator generator,
-                @Nullable QualificationSettings replacement) throws IOException {
-            generator.writeFieldName(FIELD_SETTINGS);
-            readSettings(parser, generator, replacement);
-        }
-
         private static void copyMember(JsonParser parser, JsonGenerator generator, String field) throws IOException {
             generator.writeFieldName(field);
             generator.copyCurrentStructure(parser);
@@ -214,27 +204,6 @@ public class QualificationSettingsCodec {
             if (!seen.contains(FIELD_REVISION)) {
                 throw unreadable("'revision' is missing");
             }
-        }
-
-        private void readSettings(JsonParser parser, JsonGenerator generator,
-                @Nullable QualificationSettings replacement) throws IOException {
-            requireObject(parser, FIELD_SETTINGS);
-            generator.writeStartObject();
-            var seen = new HashSet<String>();
-            while (parser.nextToken() == JsonToken.FIELD_NAME) {
-                var field = nextField(parser, seen);
-                if (FIELD_QUALIFICATION.equals(field)) {
-                    readQualification(parser);
-                    writeQualification(generator, replacement == null ? settings : replacement);
-                    continue;
-                }
-                generator.writeFieldName(field);
-                generator.copyCurrentStructure(parser);
-            }
-            if (!seen.contains(FIELD_QUALIFICATION)) {
-                writeQualification(generator, replacement == null ? QualificationSettings.defaults() : replacement);
-            }
-            generator.writeEndObject();
         }
 
         private void readQualification(JsonParser parser) throws IOException {

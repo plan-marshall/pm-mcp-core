@@ -125,9 +125,9 @@ class EpicSettingsStoreTest {
         var name = Generators.letterStrings(3, 12).next();
         var email = name + "@example.org";
         Files.writeString(file, "{\"format_version\":1,\"revision\":5,"
-                + "\"settings\":{\"commit_identity\":{\"name\":\"" + name + "\",\"email\":\"" + email + "\"},"
+                + "\"settings\":{\"commit_identity\":{\"name\":\"" + name + "\",\"email\":\"" + email + "\"}},"
                 + "\"qualification\":{\"agreement_level\":75,\"allowed_gap\":4,\"skip_roles\":[\"review\"],"
-                + "\"skip_decisions\":true}},\"epic\":{\"parallelization_scope\":2,\"auto_start\":false,"
+                + "\"skip_decisions\":true},\"epic\":{\"parallelization_scope\":2,\"auto_start\":false,"
                 + "\"overlap_max_files\":3},\"integrations\":{\"git\":{\"variant\":\"cli\"}}}", UTF_8);
         var qualificationStore = new QualificationSettingsStore(storeFile, locks);
         var before = qualificationStore.read().settings();

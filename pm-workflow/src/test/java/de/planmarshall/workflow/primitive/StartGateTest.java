@@ -17,20 +17,25 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.spi.EpicQueueRowPort;
 import de.planmarshall.core.spi.PlanLocationPort;
 import de.planmarshall.core.store.EntryId;
+import de.planmarshall.core.store.LessonCodec;
 import de.planmarshall.core.store.LessonId;
 import de.planmarshall.core.store.LessonResolution;
 import de.planmarshall.core.store.LifecycleGate;
@@ -39,6 +44,7 @@ import de.planmarshall.core.store.SourceManifest.Kind;
 import de.planmarshall.core.store.SourceManifest.Source;
 import de.planmarshall.core.store.SourceManifest.SourceFile;
 import de.planmarshall.core.store.SourceManifest.Trust;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.workflow.primitive.StartGate.Act;
 import de.planmarshall.workflow.primitive.StartGate.ConfigFacts;
 import de.planmarshall.workflow.primitive.StartGate.ConfigState;
@@ -48,6 +54,7 @@ import de.planmarshall.workflow.primitive.StartGate.ProjectFacts;
 import de.planmarshall.workflow.primitive.StartGate.RecheckInput;
 import de.planmarshall.workflow.primitive.StartGate.Refused;
 import de.planmarshall.workflow.setup.MachineOnboarding;
+import de.planmarshall.workflow.testing.StartPortDoubles;
 
 /**
  * The start gate of {@code start.open} / {@code start-epic.open} and the re-check of {@code start.create-scope}: the
@@ -76,8 +83,8 @@ class StartGateTest {
 
     private static RecheckInput.RecheckInputBuilder recheck() {
         return RecheckInput.builder().act(Act.START_PLAN).onboarding(complete()).project(readyProject())
-                .config(ConfigFacts.clean()).planId("plan-one").planLocation(PlanLocationPort.free())
-                .epicQueueRows(EpicQueueRowPort.empty()).fromEpicRow(false).epicRowLaunchable(true)
+                .config(ConfigFacts.clean()).planId("plan-one").planLocation(StartPortDoubles.everyIdFree())
+                .epicQueueRows(StartPortDoubles.noRows()).fromEpicRow(false).epicRowLaunchable(true)
                 .lifecycle(LifecycleState.ADMITTED)
                 .manifest(SourceManifest.empty()).missingSourceIds(Set.of()).localChangesEmpty(false)
                 .landing("landing.pull-request");
@@ -254,31 +261,59 @@ class StartGateTest {
                 "An incomplete machine should refuse the re-check");
     }
 
-    @Test
-    @DisplayName("Should map a lesson resolution state to the re-check refusal")
-    void mapsLessonResolutionRefusal() {
-        var absent = StartGate.lessonRefusal(new LessonResolution.Absent(new LessonId("2026-12-18-00-001")));
-
-        assertEquals(Optional.of("absent"), absent, "An absent lesson should map to its state name");
+    private static Stream<Arguments> unavailableLessons() {
+        var id = new LessonId("2026-12-18-00-001");
+        var file = Path.of("2026-12-18-00-001.md");
+        var digest = new StoreDigest(1, SHA);
+        // The state names are the contract of the refusal.
+        return Stream.of(
+                Arguments.of(new LessonResolution.Absent(id), "absent"),
+                Arguments.of(new LessonResolution.PresentUnreadable(id, file, LessonCodec.UnreadableReason.values()[0],
+                        "no front matter"), "present_unreadable"),
+                Arguments.of(new LessonResolution.StoreTampered(id, file, digest, null), "store_tampered"),
+                Arguments.of(new LessonResolution.DeletedOutOfBand(id), "deleted_out_of_band"),
+                Arguments.of(new LessonResolution.Untracked(id, file), "untracked"));
     }
 
-    @Test
-    @DisplayName("Should refuse a deleted plan id through the plan-location port")
-    void refusesDeletedPlanId() {
+    @ParameterizedTest(name = "{1}")
+    @MethodSource("unavailableLessons")
+    @DisplayName("Should refuse a lesson in every state that is not found with the state's name")
+    void mapsLessonResolutionRefusal(LessonResolution resolution, String state) {
+        assertEquals(Optional.of(state), StartGate.lessonRefusal(resolution), "The refusal should name the state");
+    }
+
+    @ParameterizedTest
+    @EnumSource(mode = EnumSource.Mode.EXCLUDE, names = "FREE")
+    @DisplayName("Should refuse a taken plan id and name where the id was found")
+    void refusesTakenPlanId(PlanLocationPort.Location found) {
         PlanLocationPort location = createMock(PlanLocationPort.class);
-        expect(location.isFree("plan-gone")).andReturn(false);
+        expect(location.locate("plan-gone")).andReturn(found);
         replay(location);
 
-        var refusedDeleted = refused(StartGate.recheck(recheck().planId("plan-gone").planLocation(location)
-                .build()));
+        var taken = refused(StartGate.recheck(recheck().planId("plan-gone").planLocation(location).build()));
 
         verify(location);
-        assertEquals(StartGate.PLAN_ID_TAKEN, refusedDeleted.reason(),
-                "A deleted plan id should be taken and refused");
+        assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(), "An id that is not free should be refused");
+        assertEquals("plan-gone: " + found.wireName(), taken.detail(), "The refusal should name the id and the cause");
     }
 
     @Test
-    @DisplayName("Should refuse each remaining re-check cause and write nothing")
+    @DisplayName("Should start the plan of an epic's own row, whose id a plan outside the epic is refused")
+    void epicRowStartsItsOwnRow() {
+        EpicQueueRowPort rows = createMock(EpicQueueRowPort.class);
+        expect(rows.nonTerminalPlanIds()).andStubReturn(Set.of("plan-taken"));
+        replay(rows);
+        var fromTheRow = recheck().planId("plan-taken").epicQueueRows(rows).fromEpicRow(true).build();
+        var fromOutside = recheck().planId("plan-taken").epicQueueRows(rows).fromEpicRow(false).build();
+
+        assertInstanceOf(StartGate.Ready.class, StartGate.recheck(fromTheRow),
+                "The epic should start the plan of its own row");
+        assertEquals(StartGate.EPIC_POINTER_MISMATCH, refused(StartGate.recheck(fromOutside)).reason(),
+                "Control: another start should be refused the id");
+    }
+
+    @Test
+    @DisplayName("Should refuse each remaining re-check cause")
     void refusesEachRecheckCause() {
         var manifest = new SourceManifest(1, List.of(new Source("description_1", Kind.DESCRIPTION,
                 "description-1.md", "operator", Trust.TRUSTED,
@@ -295,8 +330,6 @@ class StartGateTest {
                 .build()));
         var invalidConfig = refused(StartGate.recheck(recheck().config(ConfigFacts.of(ConfigState.INVALID,
                 configFile)).build()));
-        var repeated = refused(StartGate.recheck(recheck().config(ConfigFacts.of(ConfigState.INVALID,
-                configFile)).build()));
 
         assertEquals(StartGate.LIFECYCLE_CLOSED, lifecycle.reason(), "A closed lifecycle should refuse");
         assertEquals(StartGate.SOURCE_MISSING, missingSource.reason(), "A missing source should refuse");
@@ -307,7 +340,8 @@ class StartGateTest {
                 "An empty local-changes capture should refuse");
         assertEquals(StartGate.LANDING_NOT_COMMITTING, landingFiles.reason(),
                 "Landing files should refuse a local-changes plan");
-        assertEquals(invalidConfig, repeated, "A repeated check should change nothing");
+        assertEquals(StartGate.CONFIG_INVALID, invalidConfig.reason(), "An invalid configuration should refuse");
+        assertEquals(configFile, invalidConfig.file(), "The refusal should name the invalid file");
     }
 
     @Test

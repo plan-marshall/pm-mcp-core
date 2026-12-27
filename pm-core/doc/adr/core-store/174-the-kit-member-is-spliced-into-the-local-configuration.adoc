@@ -1,4 +1,4 @@
-= ADR core-store/165: The `kit` Member Is Spliced Into the Local Configuration
+= ADR core-store/174: The `kit` Member Is Spliced Into the Local Configuration
 :toc: left
 :nofooter:
 

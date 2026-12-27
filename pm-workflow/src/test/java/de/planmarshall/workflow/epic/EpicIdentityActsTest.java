@@ -11,6 +11,7 @@ package de.planmarshall.workflow.epic;
 
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.createStrictControl;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
@@ -20,6 +21,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -27,6 +30,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.function.Consumer;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -34,6 +38,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.service.AnnouncedMark;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
@@ -48,8 +53,8 @@ import de.planmarshall.core.store.IdentityMarkRefusal;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.epic.EpicIdentityActs.ActRefused;
-import de.planmarshall.workflow.epic.EpicIdentityActs.ActiveEpic;
 import de.planmarshall.workflow.epic.EpicIdentityActs.Applied;
+import de.planmarshall.workflow.epic.EpicIdentityActs.ProjectEpic;
 import de.planmarshall.workflow.epic.EpicIdentityActs.Refused;
 import de.planmarshall.workflow.testing.LockDoubles;
 
@@ -63,6 +68,9 @@ class EpicIdentityActsTest {
 
     private static final Instant AT = Instant.parse("2026-12-18T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
+
+    /** The mark {@code IM} in the first tone, as the event carries it. */
+    private static final AnnouncedMark IM = new AnnouncedMark("IM", "tone:1", null);
 
     @TempDir
     Path base;
@@ -95,11 +103,19 @@ class EpicIdentityActsTest {
         return new EpicMark(letters, colour);
     }
 
+    private static ProjectEpic epic(String id, String title, EpicMark mark) {
+        return new ProjectEpic(header(id, title, EpicHeader.Lifecycle.ACTIVE), null, mark);
+    }
+
     private EpicHeader header(EpicHeader.Lifecycle lifecycle) {
+        return header(epicId, "Identity marks", lifecycle);
+    }
+
+    private static EpicHeader header(String id, String title, EpicHeader.Lifecycle lifecycle) {
         return EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION)
-                .epicId(epicId)
-                .title("Identity marks")
+                .epicId(id)
+                .title(title)
                 .createdAt(AT)
                 .sources(List.of())
                 .workstreams(List.of())
@@ -115,7 +131,7 @@ class EpicIdentityActsTest {
     @Test
     @DisplayName("the proposal read names the first free tone and the title letters")
     void proposalIsARead() {
-        var active = List.of(new ActiveEpic("epic-two", "Identity payments", mark("IP", EpicColour.TONE_1)));
+        var active = List.of(epic("epic-two", "Identity payments", mark("IP", EpicColour.TONE_1)));
 
         var proposed = EpicIdentityActs.propose("Identity marks", active);
 
@@ -128,31 +144,78 @@ class EpicIdentityActsTest {
     @DisplayName("setting the mark at start-epic.ready announces epic.mark_changed once")
     void setAtStartAnnouncesTheChange() {
         var requested = mark("IM", EpicColour.TONE_1);
-        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, null, "IM");
+        var control = createStrictControl();
+        Consumer<EpicMark> write = control.mock(Consumer.class);
+        IdentityMarkAnnouncer events = control.mock(IdentityMarkAnnouncer.class);
+        write.accept(requested);
         expectLastCall();
-        replay(events);
+        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, null, IM);
+        expectLastCall();
+        control.replay();
 
-        var result = EpicIdentityActs.setAtStart(epicId, "Identity marks", requested, List.of(), events);
+        var result = EpicIdentityActs.setAtStart(epicId, "Identity marks", requested, List.of(), write, events);
 
         var applied = assertInstanceOf(Applied.class, result, "The free mark is applied at the start");
         assertAll("the applied mark at start",
                 () -> assertEquals(requested, applied.mark(), "The requested mark is applied"),
                 () -> assertNull(applied.previous(), "No previous mark exists at the start"),
                 () -> assertEquals("set_identity_mark", EpicIdentityActs.ACT_NAME, "The act keeps its wire name"));
-        verify(events);
+        control.verify();
+    }
+
+    @Test
+    @DisplayName("a failing write at the start ends the act and announces nothing")
+    void failingWriteAtStartAnnouncesNothing() {
+        var requested = mark("IM", EpicColour.TONE_1);
+        var failure = new IllegalStateException("disk full");
+        var control = createStrictControl();
+        Consumer<EpicMark> write = control.mock(Consumer.class);
+        IdentityMarkAnnouncer events = control.mock(IdentityMarkAnnouncer.class);
+        write.accept(requested);
+        expectLastCall().andThrow(failure);
+        control.replay();
+        List<ProjectEpic> none = List.of();
+
+        assertEquals(failure, assertThrows(IllegalStateException.class,
+                () -> EpicIdentityActs.setAtStart(epicId, "Identity marks", requested, none, write, events),
+                "The write's failure should propagate"), "The write's own failure should be thrown");
+        control.verify();
+    }
+
+    @Test
+    @DisplayName("the pair of an ended epic is free by either record, although the epic is handed in")
+    void pairOfAnEndedEpicIsFree() {
+        var held = mark("IM", EpicColour.TONE_1);
+        var terminal = new ProjectEpic(header("epic-two", "Ended epic", EpicHeader.Lifecycle.TERMINAL), null, held);
+        var released = new ProjectEpic(header("epic-three", "Released epic", EpicHeader.Lifecycle.ACTIVE), "released",
+                held);
+        var epics = List.of(terminal, released);
+        store.write(new EpicIdentity(mark("I2", EpicColour.INDIGO)));
+        IdentityMarkAnnouncer events = createNiceMock(IdentityMarkAnnouncer.class);
+        replay(events);
+
+        assertAll("the pair of ended epics",
+                () -> assertInstanceOf(Applied.class, EpicIdentityActs.setAtStart("epic-new", "Other epic", held, epics,
+                        _ -> {
+                        }, events), "The start should take the freed pair"),
+                () -> assertInstanceOf(Applied.class,
+                        EpicIdentityActs.changeInSettings(store, headers, null, held, epics, events),
+                        "The settings should take the freed pair"),
+                () -> assertEquals(EpicColour.TONE_1, EpicIdentityActs.propose("Other epic", epics).colour(),
+                        "The proposal should reuse the freed tone"));
     }
 
     @Test
     @DisplayName("setting the mark at the start refuses a pair in use among the active epics")
     void setAtStartRefusesPairInUse() {
         var requested = mark("EO", EpicColour.TONE_3);
-        var active = List.of(new ActiveEpic("epic-two", "Epic one", mark("EO", EpicColour.TONE_2)));
+        var active = List.of(epic("epic-two", "Epic one", mark("EO", EpicColour.TONE_2)));
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
         replay(events);
 
         var refused = assertInstanceOf(Refused.class,
-                EpicIdentityActs.setAtStart(epicId, "Identity marks", requested, active, events),
+                EpicIdentityActs.setAtStart(epicId, "Identity marks", requested, active,
+                        _ -> fail("a refused mark is not written"), events),
                 "The pair in use should be refused at the start");
 
         assertAll("the start refusal",
@@ -170,10 +233,11 @@ class EpicIdentityActsTest {
         var previous = mark("IM", EpicColour.TONE_1);
         store.write(new EpicIdentity(previous));
         var requested = mark("I2", EpicColour.INDIGO);
-        var active = List.of(new ActiveEpic(epicId, "Identity marks", previous),
-                new ActiveEpic("epic-two", "Epic two", mark("EO", EpicColour.TONE_2)));
+        var active = List.of(epic(epicId, "Identity marks", previous),
+                epic("epic-two", "Epic two", mark("EO", EpicColour.TONE_2)));
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, "IM", "I2");
+        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, IM,
+                new AnnouncedMark("I2", "indigo", null));
         expectLastCall();
         replay(events);
 
@@ -193,8 +257,8 @@ class EpicIdentityActsTest {
     void usedPairRefusedWithFreeAlternatives() {
         var previous = mark("IM", EpicColour.TONE_1);
         store.write(new EpicIdentity(previous));
-        var active = List.of(new ActiveEpic(epicId, "Identity marks", previous),
-                new ActiveEpic("epic-two", "Epic one", mark("EO", EpicColour.TONE_2)));
+        var active = List.of(epic(epicId, "Identity marks", previous),
+                epic("epic-two", "Epic one", mark("EO", EpicColour.TONE_2)));
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
         replay(events);
 
@@ -225,7 +289,7 @@ class EpicIdentityActsTest {
 
         var refused = assertInstanceOf(ActRefused.class,
                 EpicIdentityActs.changeInSettings(store, headers, null, mark("I2", EpicColour.INDIGO),
-                        List.of(new ActiveEpic(epicId, "Identity marks", stored)), endedEvents),
+                        List.of(epic(epicId, "Identity marks", stored)), endedEvents),
                 "An ended epic should refuse the standing settings change");
 
         assertAll("the ended epic keeps its stored pair",
@@ -236,12 +300,13 @@ class EpicIdentityActsTest {
         verify(endedEvents);
 
         IdentityMarkAnnouncer startEvents = createMock(IdentityMarkAnnouncer.class);
-        startEvents.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, "epic-new", null, "IM");
+        startEvents.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, "epic-new", null, IM);
         expectLastCall();
         replay(startEvents);
         var applied = assertInstanceOf(Applied.class,
                 EpicIdentityActs.setAtStart("epic-new", "Other epic", mark("IM", EpicColour.TONE_1), List.of(),
-                        startEvents),
+                        _ -> {
+                        }, startEvents),
                 "The ended epic's pair is free among the active epics");
 
         assertEquals("IM", applied.mark().letters(), "The free pair is applied to the new epic");
@@ -253,9 +318,10 @@ class EpicIdentityActsTest {
     void ownPairIsNotAConflict() {
         var previous = mark("IM", EpicColour.TONE_1);
         store.write(new EpicIdentity(previous));
-        var active = List.of(new ActiveEpic(epicId, "Identity marks", previous));
+        var active = List.of(epic(epicId, "Identity marks", previous));
         IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
-        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, "IM", "IM");
+        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, IM,
+                new AnnouncedMark("IM", "ocean", null));
         expectLastCall();
         replay(events);
 

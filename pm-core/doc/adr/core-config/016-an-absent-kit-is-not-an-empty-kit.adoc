@@ -60,10 +60,12 @@ by effective key; no typed value carried the whitelist.
 * `ProjectKitTest` covers the typed read, the absent `Optional.empty()` against the present empty whitelist, a valid
   document against the schema, and a refusing fixture for each schema and cross-member rule under
   `pm-core/src/test/resources/de/planmarshall/core/config/kit/`.
-* `ConfigFileKindPinTest` pins the new digest of `local-config.schema.json` and names this ADR.
+* `ConfigFileKindPinTest` pins the new digest of `local-config.schema.json` and names this ADR. PLAN-KIT-12 corrected two
+  descriptions in it, for a replaced item that is not a shipped one, and no shape; the digest since then is
+  `1ebc9309af6921c31d9c2251c1556ceeb444e28c1a3fe3cc60a6f9f9b7904ff6`.
 * `pm-core/doc/developer/core-config.adoc` documents the member and the typed reader; the default whitelist of
   an absent `kit` is `DefaultWhitelist` of `core.kit` (ADR core-kit/018), and the write of `kit` is `ProjectKitStore` of
-  `core.store` (ADR core-store/165).
+  `core.store` (ADR core-store/174).
 
 == Source
 

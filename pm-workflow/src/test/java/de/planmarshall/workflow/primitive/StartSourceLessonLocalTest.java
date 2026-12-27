@@ -22,6 +22,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -30,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.AuditSink;
@@ -176,9 +179,41 @@ class StartSourceLessonLocalTest {
                 .cause(), "A retired lesson should report retired");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"absent", "untracked", "store_tampered", "deleted_out_of_band"})
+    @DisplayName("Should answer the choice of a lesson and the re-check of the start with one refusal per state")
+    void oneRefusalPerState(String state) throws Exception {
+        // The state names are the contract of the refusal; each state is made on the real store.
+        var lessonId = createLesson(false).frontMatter().lessonId();
+        var file = assertInstanceOf(LessonResolution.Found.class, lessonStore.get(lessonId), "Control: it is found")
+                .path();
+        switch (state) {
+            case "absent" -> lessonId = new LessonId("2020-01-01-00-001");
+            case "untracked" -> {
+                lessonId = new LessonId("2020-01-01-00-002");
+                Files.copy(file, file.resolveSibling(lessonId.value() + ".md"));
+            }
+            case "store_tampered" -> Files.writeString(file, Files.readString(file) + "changed");
+            default -> Files.delete(file);
+        }
+
+        LessonCheck check;
+        LessonResolution resolution;
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(lessons.lockKey());
+            var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
+            check = StartSources.checkLesson(lessonStore, tx, lessonId);
+            resolution = lessonStore.get(tx, lessonId);
+        }
+
+        assertEquals(state, assertInstanceOf(LessonUnavailable.class, check, "The lesson should be unavailable")
+                .cause(), "The choice should name the state");
+        assertEquals(Optional.of(state), StartGate.lessonRefusal(resolution), "The re-check should name the state");
+    }
+
     @Test
     @DisplayName("Should send a gone premise to the wait and each answer to its end")
-    void premiseBranches() {
+    void premiseBranches() throws Exception {
         var lesson = createLesson(false);
         var lessonId = lesson.frontMatter().lessonId();
 
@@ -195,9 +230,17 @@ class StartSourceLessonLocalTest {
         assertTrue(use.source().reference().contains("check"),
                 "The remedy reference should name its kind");
 
-        assertInstanceOf(StoreOutcome.None.class, StartSources.premiseAnswer(PremiseAnswer.REMOVE, lesson,
-                        premiseGone.evidence(), targets(null, lessonId, null), NOW),
-                "Remove should add nothing");
+        var manifestBefore = entries.readSources(entryId).orElseThrow();
+        var filesBefore = sourceFiles();
+        var remove = StartSources.premiseAnswer(PremiseAnswer.REMOVE, lesson, premiseGone.evidence(),
+                targets(null, lessonId, null), NOW);
+        assertEquals("source-lesson.done", assertInstanceOf(StoreOutcome.None.class, remove,
+                "Remove should add no source").target(), "Remove should end the lesson's unit");
+        assertEquals(manifestBefore, entries.readSources(entryId).orElseThrow(),
+                "Remove should leave the manifest as it was");
+        assertEquals(filesBefore, sourceFiles(), "Remove should leave the source files as they were");
+        assertEquals(lesson, assertInstanceOf(LessonResolution.Found.class, lessonStore.get(lessonId),
+                "Remove should keep the lesson").lesson(), "Remove should leave the lesson as it was");
 
         try (var lock = locks.openTransaction()) {
             lock.acquire(lessons.lockKey());
@@ -211,6 +254,43 @@ class StartSourceLessonLocalTest {
         assertTrue(resolution instanceof LessonResolution.Found found
                 && found.lesson().frontMatter().status() == LessonFrontMatter.Status.RETIRED,
                 "The lesson store should hold the retired lesson");
+    }
+
+    @Test
+    @DisplayName("Should fail the retirement of a lesson another plan claimed meanwhile and leave it claimed")
+    void retireOfALessonClaimedMeanwhile() {
+        var lesson = createLesson(false);
+        var lessonId = lesson.frontMatter().lessonId();
+        var claimant = "plan-" + CoreGenerators.lowerCaseWords(3, 10).next();
+        StoreOutcome outcome;
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(lessons.lockKey());
+            var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
+            lessonStore.claim(tx, lessonId, claimant, NOW);
+            tx.commit();
+        }
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(lessons.lockKey());
+            var tx = ScopeTransaction.open(lock, lessons, audit, CLOCK);
+            outcome = StartSources.premiseAnswer(PremiseAnswer.RETIRE, lesson, "missing: src/B.java",
+                    targets(tx, lessonId, null), NOW);
+        }
+
+        var failed = assertInstanceOf(StoreOutcome.Failed.class, outcome, "The claimed lesson should not retire");
+        var stored = assertInstanceOf(LessonResolution.Found.class, lessonStore.get(lessonId),
+                "The lesson should stay in the store").lesson().frontMatter();
+        assertAll("the refused retirement",
+                () -> assertEquals("source-lesson.choose", failed.stage(), "It should lead back to the choice"),
+                () -> assertEquals("claimed", failed.cause(), "It should name the claim as its cause"),
+                () -> assertEquals(claimant, failed.detail(), "It should name the claiming plan"),
+                () -> assertEquals(LessonFrontMatter.Status.ACTIVE, stored.status(), "The lesson should stay active"),
+                () -> assertEquals(claimant, stored.claim().planId(), "The claim should stay with its plan"));
+    }
+
+    private List<Path> sourceFiles() throws Exception {
+        try (var files = Files.walk(entries.sourcesDirectory(entryId))) {
+            return files.filter(Files::isRegularFile).sorted().toList();
+        }
     }
 
     @Test

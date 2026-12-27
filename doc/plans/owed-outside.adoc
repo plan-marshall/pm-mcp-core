@@ -1031,9 +1031,15 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp`
 |`domain-extensions-and-architecture`
 
+|The adapters and facts of the start's gate
+|`PLAN-CL-13` (project-release, from the landing of `PLAN-CL-59`; ADR `workflow-primitive/001`)
+|The adapters of `ProviderReadPort` (over the forge providers), `PlanLocationPort` (over `core.store.PlanLocation`, answering `UNREADABLE` for a location it cannot decide) and `EpicQueueRowPort` (over the epics' queue rows); the gathering of every fact of `StartGate.RecheckInput` in the transaction of the creation; the primitives that wrap the pure functions `StartGate`, `StartSourceOffer`, `StartSources` and `InitOptionsNeed`; the values of `EpicSettingsStore.MachineDefaults` from the machine's configuration; and the texts of the source causes `malformed_url`, `not_https`, `url_user_info` and `dotted_segment` in the clients.
+|`plan-marshall-mcp` and `pm-mcp-clients`
+|`start-from-clients`
+
 |The setting points of an identity mark
-|ADR `core-store/126` (the identity mark)
-|The operator acts and routes that set a project's and an epic's identity mark, and the write of the mark at the onboarding's `project.enrol` and at the epic's creation; the proposals, the checks and the records are in `pm-core`.
+|ADR `core-store/165` (the identity mark)
+|The operator acts and routes that set a project's and an epic's identity mark, over `ProjectMarkActs` and `EpicIdentityActs` of `pm-workflow`: each takes the enrolments of the machine (or the project's epics with their machine terminal reasons) and the owning write, and announces after that write. Owed with them: the read of the proposal for the form; the write of `epics/<epic_id>/identity.json` in the creation of the epic at `start.create-scope`; the answer for `Enrolments.IdentityMarkInUseException` at `project.enrol`, when another project took the pair meanwhile; and the client events `project.mark_changed` and `epic.mark_changed` with the whole mark, previous and new (letters, colour, glyph).
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 

@@ -167,8 +167,7 @@ public class StartSourceOffer {
     }
 
     private static boolean prOffered(Set<Kind> stored) {
-        return !stored.contains(Kind.PR) && stored.stream().noneMatch(
-                kind -> kind == Kind.ISSUE || kind == Kind.LESSON || kind == Kind.LOCAL_CHANGES);
+        return COMBINABLE_WITH_EXCLUSIVE.containsAll(stored);
     }
 
     @Nullable
@@ -194,8 +193,7 @@ public class StartSourceOffer {
         if (stored.contains(Kind.LOCAL_CHANGES)) {
             return new KindOffer(Kind.LOCAL_CHANGES, false, ALREADY_STORED);
         }
-        var combines = stored.stream().allMatch(COMBINABLE_WITH_EXCLUSIVE::contains);
-        return combines ? new KindOffer(Kind.LOCAL_CHANGES, true, null)
+        return COMBINABLE_WITH_EXCLUSIVE.containsAll(stored) ? new KindOffer(Kind.LOCAL_CHANGES, true, null)
                 : new KindOffer(Kind.LOCAL_CHANGES, false, COMBINES_ONLY_WITH_DESCRIPTION_AND_DOCUMENTS);
     }
 
