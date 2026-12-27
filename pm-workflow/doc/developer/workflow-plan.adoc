@@ -977,19 +977,20 @@ status from that one value (PLAN-CL-101 replaced `Records.waiverRequests()` by i
 An absent status contributes no waiver requests and an unreadable status throws, so the composer marks the plan's kinds
 unavailable. The plan reports its own setups as one `setup` entry
 under the address of its own first setup and the workspace setups as a separate `setup` entry under the workspace
-address, with the count of each; `NeedsOperator.mergeContributions` keeps its same-address dedupe (`Math::max` per
+address, with the count of each; `NeedsOperator` keeps its same-address dedupe (`Math::max` per
 address), so the project summary counts a shared workspace setup once however many plans a project has
 (link:../adr/workflow-plan/041-the-workspace-setup-is-counted-once-and-a-paused-plan-keeps-contributing.adoc[ADR 041]).
 `NeedsOperator` in `core.service` composes the sources in the closed 14-kind order, applies the scope filter, marks a
 failed source as unavailable in `Summary.unavailableKinds()` from the source's `ownedKinds()` and announces a change
 once (link:../adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR 038] is the
-overview's own).
+overview's own). Each entry waits since its oldest item: a question since its `asked` line, a waiver request since
+`requested_at`. A question whose `asked` line the log does not hold leaves the instant of its entry open.
 
 == Running Work and Project Detail (`RunningWork`, `ProjectDetail`)
 
 `RunningWork.list(facts, port)` derives the projects with running work from the facts read for each enrolled project:
 running plans (not in a terminal phase, with phase, state, a non-null activity, `needs_operator`, tokens, `created_at`,
-`phase_entered_at`), running epics, and the in-flight short landings of the three kinds (`git.land-removal`,
+`phase_entered_at`, and from `PlanTime.nowOf` the instant the state was entered and the first open wait), running epics, and the in-flight short landings of the three kinds (`git.land-removal`,
 `git.land-unit`, `git.land-setup`) read through the `InFlightLandingStatePort` of `core.spi`; a port read failure is
 the named refusal `in_flight_landing_unreadable`, and a landing kind outside `KINDS` is refused. A project whose plans,
 epics and landings are all absent is absent even when a workspace `needs_operator` entry exists: that entry is carried

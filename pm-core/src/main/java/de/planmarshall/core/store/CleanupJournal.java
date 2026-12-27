@@ -293,6 +293,7 @@ public final class CleanupJournal {
      * when a delete decision names them, its unchecked items.
      *
      * @param jobId         the store-assigned identity
+     * @param openedAt      the instant of the {@code job} event
      * @param items         the items of the job, in the order of the {@code job} event
      * @param state         the state derived from the events
      * @param decision      the first decision taken; {@code null} while no decision event exists
@@ -306,13 +307,15 @@ public final class CleanupJournal {
      * @since 0.1
      */
     @Builder
-    public record Job(CleanupJobId jobId, List<Item> items, JobState state, @Nullable Decision decision,
-    List<ItemRef> unchecked, Set<ItemRef> terminal, @Nullable Instant remindAt, @Nullable Instant at,
+    public record Job(CleanupJobId jobId, Instant openedAt, List<Item> items, JobState state,
+    @Nullable Decision decision, List<ItemRef> unchecked, Set<ItemRef> terminal, @Nullable Instant remindAt,
+    @Nullable Instant at,
     CleanupEvent.@Nullable Channel channel, @Nullable String deviceId) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Job {
             Objects.requireNonNull(jobId, JOB_ID);
+            Objects.requireNonNull(openedAt, "openedAt");
             items = List.copyOf(Objects.requireNonNull(items, ARG_ITEMS));
             Objects.requireNonNull(state, "state");
             unchecked = List.copyOf(Objects.requireNonNull(unchecked, "unchecked"));
@@ -478,7 +481,7 @@ public final class CleanupJournal {
 
         private final CleanupJobId jobId;
         private List<Item> items = List.of();
-        private boolean opened;
+        private @Nullable Instant openedAt;
         private @Nullable CleanupEvent decided;
         private final LinkedHashSet<ItemRef> terminal = new LinkedHashSet<>();
 
@@ -487,20 +490,20 @@ public final class CleanupJournal {
         }
 
         private boolean isOpened() {
-            return opened;
+            return openedAt != null;
         }
 
         private boolean apply(CleanupEvent event) {
             var kind = event.event();
             if (kind == Event.JOB) {
-                if (opened) {
+                if (openedAt != null) {
                     return false;
                 }
                 items = List.copyOf(Objects.requireNonNull(event.items()));
-                opened = true;
+                openedAt = event.at();
                 return true;
             }
-            if (!opened) {
+            if (openedAt == null) {
                 return false;
             }
             if (kind == Event.DECIDED) {
@@ -518,12 +521,14 @@ public final class CleanupJournal {
 
         private Job toJob() {
             var state = state();
+            var opened = Objects.requireNonNull(openedAt, "openedAt");
             if (decided == null) {
-                return Job.builder().jobId(jobId).items(items).state(state).decision(null).unchecked(List.of())
-                        .terminal(terminal).build();
+                return Job.builder().jobId(jobId).openedAt(opened).items(items).state(state).decision(null)
+                        .unchecked(List.of()).terminal(terminal).build();
             }
             return Job.builder()
                     .jobId(jobId)
+                    .openedAt(opened)
                     .items(items)
                     .state(state)
                     .decision(decided.decision())

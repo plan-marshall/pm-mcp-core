@@ -365,7 +365,8 @@ id; the first detection of an episode hands one `AuditEvent.planOverdue` record 
 cause `no_change` clears with the next observed change and a later stall is a new episode; a hold of cause
 `long_running` stands until the wait ends; a release announces `plan.hold_released`. The detector writes no store and
 the status gains no member. `OverdueNeedsOperator` implements `NeedsOperatorSource` for the kind `overdue` over the
-open holds, contributing one entry with the count and the address of the first, and none at zero. The acts
+open holds, contributing one entry with the count, the address of the first and the `since` of the oldest, and none at
+zero. The acts
 `observe_now` (the wait observes what it awaits at once through the `WaitObservation` port) and `cancel_run`
 (confirmed first; cancels the runs of the head through the `RunCancelPort` port) are offered beside the scope's
 cancel, audited with channel and device, and answered with the hold as it then stands; both port requests carry the
@@ -1272,7 +1273,7 @@ pending entry, an unread report, an archived plan with an undischarged owed item
 and an item of an open or postponed job; items that become due while a job is open wait for the next job; a remind
 whose `remind_at` has passed reopens as a new job of the same items with a new report; `never` is never due. An open job
 is contributed to the needs-operator summary as the kind `cleanup_due` through `NeedsOperatorSource` (`CleanupCheck`),
-and a decided job contributes none. `CleanupItemKind` maps the runtime kinds to the cleanup journal's kinds.
+since the instant of its `job` event (`CleanupJournal.Job.openedAt`), and a decided job contributes none. `CleanupItemKind` maps the runtime kinds to the cleanup journal's kinds.
 `CleanupCheckTest` pins the rules.
 
 `CleanupEngine` deletes the checked items of a job in state `deleting`, one by one, each in a transaction holding the

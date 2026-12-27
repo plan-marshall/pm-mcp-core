@@ -312,6 +312,8 @@ class EpicRegistersTest {
                 () -> assertFalse(newFindings.stream().anyMatch(item -> item.itemId().equals(openWatch.itemId())),
                         "an open watch is not a finding"),
                 () -> assertEquals(2, registers.newFindingsCount(), "the new findings count is two"),
+                () -> assertEquals(t2, registers.contributions().getFirst().since(),
+                        "the entry waits since the oldest new finding"),
                 () -> assertEquals(t0, turned.openedAt(), "the turned watch keeps its original opening"));
     }
 
@@ -334,7 +336,9 @@ class EpicRegistersTest {
                         "only the finding after the historical disposition is new"),
                 () -> assertFalse(newFindings.stream().anyMatch(item -> item.itemId().equals(earlier.itemId())),
                         "the older open finding is not new after the move"),
-                () -> assertEquals(1, registers.newFindingsCount(), "the count ignores the older finding"));
+                () -> assertEquals(1, registers.newFindingsCount(), "the count ignores the older finding"),
+                () -> assertEquals(t3, registers.contributions().getFirst().since(),
+                        "a turned watch waits since it became a finding"));
     }
 
     @Test
@@ -386,6 +390,8 @@ class EpicRegistersTest {
                 () -> assertEquals(1, offered.getFirst().count(), "the entry counts the new finding"),
                 () -> assertEquals("/api/v1/epics/" + epicId + "/registers/findings/items/" + fresh.itemId(),
                         offered.getFirst().address(), "the entry addresses the first new finding"),
+                () -> assertEquals(t1.plusSeconds(60), offered.getFirst().since(),
+                        "the entry waits since the finding was opened"),
                 () -> assertFalse(offered.getFirst().address().contains(open.itemId()),
                         "the older open finding is not the first new one"));
     }

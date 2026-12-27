@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -34,6 +35,7 @@ import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 import de.planmarshall.core.spi.InFlightLandingStatePort;
 import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
+import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
@@ -48,7 +50,7 @@ class RunningWorkTest {
     private static final Instant T0 = Instant.parse("2026-10-29T08:00:00Z");
     private static final NeedsOperator.Summary EMPTY = new NeedsOperator.Summary(List.of(), List.of());
     private static final NeedsOperator.Summary WAITING = new NeedsOperator.Summary(
-            List.of(new Entry(Kind.DECISION, 1, "/api/v1/plans/plan-1/decisions/Q-001")), List.of());
+            List.of(new Entry(Kind.DECISION, 1, "/api/v1/plans/plan-1/decisions/Q-001", T0)), List.of());
 
     private static String newPlanId() {
         return "plan-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
@@ -210,6 +212,39 @@ class RunningWorkTest {
                 "a landing kind outside KINDS is refused");
         assertEquals("Not a short-landing kind", refusal.getMessage().substring(0, 24),
                 "the refusal names the landing kind grammar");
+    }
+
+    @Test
+    @DisplayName("a running plan's row names since when its state stands and its first open wait")
+    void rowNamesItsStateAndFirstWait() {
+        var enteredAt = T0.plusSeconds(90);
+        var wait = PlanTime.OpenWait.builder().group(TimeGroup.EXTERNAL).reason(WaitReason.CI.wireName())
+                .since(enteredAt).build();
+        var second = PlanTime.OpenWait.builder().group(TimeGroup.BUILD).reason(WaitReason.BUILD.wireName())
+                .since(enteredAt).build();
+        var waiting = withNow(plan("plan-a", "phase-6-finalize", T0, EMPTY),
+                new PlanTime.Now("finalize.concurrent-wait", enteredAt, List.of(wait, second)));
+        var stepping = withNow(plan("plan-b", "phase-5-execute", T0, EMPTY),
+                new PlanTime.Now("execute.next", null, List.of()));
+        var facts = project("project-a", List.of(waiting, stepping), List.of(), EMPTY);
+
+        var plans = RunningWork.list(List.of(facts), port(List.of())).getFirst().runningPlans();
+
+        assertAll("the rows",
+                () -> assertEquals(enteredAt, plans.getFirst().stateEnteredAt(),
+                        "the row names the entry of the plan's state"),
+                () -> assertEquals(wait, plans.getFirst().firstWait(), "the row names the first open wait"),
+                () -> assertNull(plans.getLast().stateEnteredAt(), "an unknown entry stays unknown"),
+                () -> assertNull(plans.getLast().firstWait(), "a plan that waits for nothing has no wait"),
+                () -> assertEquals(plans, ProjectDetail.of(facts, "project.completed").plans(),
+                        "the project's page has the same rows"));
+    }
+
+    private static RunningWork.PlanFacts withNow(RunningWork.PlanFacts plan, PlanTime.Now now) {
+        return RunningWork.PlanFacts.builder().planId(plan.planId()).title(plan.title()).phase(plan.phase())
+                .state(plan.state()).activity(plan.activity()).needsOperator(plan.needsOperator())
+                .tokens(plan.tokens()).createdAt(plan.createdAt()).phaseEnteredAt(plan.phaseEnteredAt()).now(now)
+                .build();
     }
 
     @Test

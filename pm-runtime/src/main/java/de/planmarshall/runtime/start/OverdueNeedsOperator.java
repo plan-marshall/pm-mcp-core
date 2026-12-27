@@ -64,7 +64,9 @@ public final class OverdueNeedsOperator implements NeedsOperatorSource {
         if (holds.isEmpty()) {
             return List.of();
         }
-        return List.of(new Entry(OWNED_KIND, holds.size(), address(holds.getFirst())));
+        return List.of(Entry.builder().kind(OWNED_KIND).count(holds.size()).address(address(holds.getFirst()))
+                .since(NeedsOperatorSource.oldest(holds.stream().map(Hold::since).toList()).orElse(null))
+                .build());
     }
 
     private static String address(Hold hold) {

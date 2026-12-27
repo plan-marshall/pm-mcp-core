@@ -12,10 +12,13 @@ package de.planmarshall.core.service;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -47,24 +50,40 @@ class NeedsOperatorSourceTest {
     }
 
     @Test
+    @DisplayName("the oldest of the items is known only when every item tells since when it waits")
+    void oldestOfTheItems() {
+        var oldest = Instant.parse("2026-12-01T08:00:00Z");
+        var younger = oldest.plusSeconds(1);
+
+        assertAll("the oldest item",
+                () -> assertEquals(Optional.of(oldest), NeedsOperatorSource.oldest(List.of(younger, oldest)),
+                        "the oldest instant is the earliest"),
+                () -> assertEquals(Optional.empty(), NeedsOperatorSource.oldest(Arrays.asList(younger, null)),
+                        "an item that cannot tell hides the oldest"),
+                () -> assertEquals(Optional.empty(), NeedsOperatorSource.oldest(List.of()),
+                        "without an item there is no oldest"));
+    }
+
+    @Test
     @DisplayName("an entry carries a kind, a positive count and a non-blank address")
     void entryValidatesItsValues() {
         var address = "/api/v1/epics/epic-one/registers/findings/items/EI-1";
-        var entry = new Entry(Kind.FINDINGS, 1, address);
+        var entry = new Entry(Kind.FINDINGS, 1, address, null);
 
         assertAll("the entry",
                 () -> assertEquals(Kind.FINDINGS, entry.kind(), "the entry keeps its kind"),
                 () -> assertEquals(1, entry.count(), "the entry keeps its count"),
                 () -> assertEquals(address, entry.address(), "the entry keeps its address"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new Entry(Kind.FINDINGS, 0, address),
+                () -> assertTrue(entry.waitsSince().isEmpty(), "an entry may not know since when it waits"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new Entry(Kind.FINDINGS, 0, address, null),
                         "a zero count is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new Entry(Kind.FINDINGS, -1, address),
+                () -> assertThrows(IllegalArgumentException.class, () -> new Entry(Kind.FINDINGS, -1, address, null),
                         "a negative count is refused"),
-                () -> assertThrows(IllegalArgumentException.class, () -> new Entry(Kind.FINDINGS, 1, " "),
+                () -> assertThrows(IllegalArgumentException.class, () -> new Entry(Kind.FINDINGS, 1, " ", null),
                         "a blank address is refused"),
-                () -> assertThrows(NullPointerException.class, () -> new Entry(null, 1, address),
+                () -> assertThrows(NullPointerException.class, () -> new Entry(null, 1, address, null),
                         "a null kind is refused"),
-                () -> assertThrows(NullPointerException.class, () -> new Entry(Kind.FINDINGS, 1, null),
+                () -> assertThrows(NullPointerException.class, () -> new Entry(Kind.FINDINGS, 1, null, null),
                         "a null address is refused"));
     }
 }

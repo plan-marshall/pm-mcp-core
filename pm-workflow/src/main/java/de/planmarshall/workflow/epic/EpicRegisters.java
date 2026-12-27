@@ -514,7 +514,8 @@ public final class EpicRegisters implements NeedsOperatorSource {
 
     /**
      * Offers the epic's new findings as the kind {@code findings} while their count is above zero and nothing at zero;
-     * the address of the entry is the local-API address of the first new finding's item.
+     * the address of the entry is the local-API address of the first new finding's item. A finding waits since its last
+     * write, because an open one is written only when it is submitted and when a watch turns into it.
      *
      * @return one entry for the kind {@code findings}, or an empty list
      */
@@ -525,7 +526,9 @@ public final class EpicRegisters implements NeedsOperatorSource {
             return List.of();
         }
         var address = EPIC_REGISTER_PATH + epicId + "/registers/findings/items/" + findings.getFirst().itemId();
-        return List.of(new Entry(OWNED_KIND, findings.size(), address));
+        var since = NeedsOperatorSource.oldest(findings.stream().map(EpicRegisterItem::updatedAt).toList());
+        return List.of(Entry.builder().kind(OWNED_KIND).count(findings.size()).address(address)
+                .since(since.orElse(null)).build());
     }
 
     /**

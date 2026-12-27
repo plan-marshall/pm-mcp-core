@@ -9,8 +9,14 @@
  */
 package de.planmarshall.core.service;
 
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+
+import lombok.Builder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The port through which a store owner contributes the kinds of work that need the operator to the summary of a plan,
@@ -42,6 +48,17 @@ public interface NeedsOperatorSource {
      * @return the kinds this source owns, so a failed read names only the counts it left undetermined
      */
     List<Kind> ownedKinds();
+
+    /**
+     * @param instants since when each of the counted items waits; {@code null} for an item that cannot tell
+     * @return the oldest of them; empty when one of them cannot tell, because it may be the oldest, and when there is none
+     */
+    static Optional<Instant> oldest(List<@Nullable Instant> instants) {
+        if (instants.stream().anyMatch(Objects::isNull)) {
+            return Optional.empty();
+        }
+        return instants.stream().filter(Objects::nonNull).min(Comparator.naturalOrder());
+    }
 
     /**
      * The closed list of the kinds of what needs the operator, in the specification's order (Runtime &amp;
@@ -92,14 +109,18 @@ public interface NeedsOperatorSource {
     }
 
     /**
-     * One kind's contribution to the summary: its count and the address of the first item waiting.
+     * One kind's contribution to the summary: its count, the address of the first item waiting, and since when the oldest
+     * of its items waits.
      *
      * @param kind    the kind contributed
      * @param count   how many items of the kind wait; at least 1
      * @param address the local-API address of the first item waiting; not blank
+     * @param since   the instant from which the oldest of the counted items waits; {@code null} where the source cannot
+     *                tell
      * @since 0.1
      */
-    record Entry(Kind kind, long count, String address) {
+    @Builder
+    record Entry(Kind kind, long count, String address, @Nullable Instant since) {
 
         /**
          * @throws NullPointerException     if the kind or the address is {@code null}
@@ -114,6 +135,11 @@ public interface NeedsOperatorSource {
             if (address.isBlank()) {
                 throw new IllegalArgumentException("A contributed kind carries an address");
             }
+        }
+
+        /** @return the instant from which the oldest of the counted items waits; empty where the source cannot tell */
+        public Optional<Instant> waitsSince() {
+            return Optional.ofNullable(since);
         }
     }
 }

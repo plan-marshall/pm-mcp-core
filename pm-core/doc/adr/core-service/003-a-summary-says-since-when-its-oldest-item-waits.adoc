@@ -1,0 +1,46 @@
+= ADR 003: A Summary Says Since When Its Oldest Item Waits
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26.
+
+== Context
+
+The `needs_operator` summary named what waits for the operator and how many, not since when. The operator could not tell a
+question of a minute from one of two days, and a client had to open every address to find out. Each store owner has the
+instant in its own record. A summary is announced when it changes, and a client counts such an event as news.
+
+== Decision
+
+* `NeedsOperatorSource.Entry` carries `since`, the instant from which the oldest of the counted items waits. Each source
+  takes it from its own record: the `asked` line of a question, `requested_at` of a waiver request, the beginning of a
+  hold, the last write of an open finding, the `job` event of a cleanup job.
+* A source that cannot tell leaves it `null`, and `waitsSince()` is then empty. `NeedsOperatorSource.oldest` answers nothing
+  as soon as one item cannot tell, and `NeedsOperator` merges the sources by the same rule.
+* `NeedsOperator.announceChange` compares the kinds, the counts, the addresses and the unavailable kinds. An instant alone
+  is no change.
+
+== Alternatives Considered
+
+* *Take the oldest known instant when another item cannot tell.* Refused: the untold item may be older, and the summary
+  would state an age that is too short.
+* *Announce a changed instant.* Refused: the same number of items at the same address asks nothing new of the operator.
+* *The age in seconds.* Refused: it changes every second; a client computes it from the instant.
+
+== Consequences
+
+* A new source states the instant of its items, or leaves it open on purpose.
+* When the oldest of several items of one kind is settled and another arrives, count and address can stay the same. No event
+  tells the new instant then; the next read does.
+
+== Source
+
+The pull request of PLAN-CL-111 (`feature/cl-111-the-time-of-a-plan`), deliverable 4; ADR
+link:002-the-needs-operator-summary-is-composed-from-store-owner-sources.adoc[002];
+link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc[Runtime
+& Interaction Model § What Needs the Operator, at a Glance].
