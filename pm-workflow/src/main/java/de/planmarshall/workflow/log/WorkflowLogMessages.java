@@ -85,16 +85,17 @@ public final class WorkflowLogMessages {
                 .build();
 
         /**
-         * Logged when the recovery withdraws a task that still held its envelope for an answer although a revision of
-         * its plan from a chat was applied: the plan's commit was made and the daemon stopped before the withdrawal
-         * (ADR {@code workflow-chat/005}); names the queue task, the plan and the instant of the revision.
+         * Logged when the recovery withdraws a task that still waited for an answer, holding its envelope or
+         * suspended, although a revision of its plan from a chat was applied: the plan's commit was made and the
+         * withdrawal behind it stopped or failed (ADR {@code workflow-chat/005}); names the queue task, the plan and
+         * the instant of the revision.
          * <p>
          * The component is {@code TaskProtocol}.
          */
         public static final LogRecord HELD_TASK_WITHDRAWN_FOR_REVISION = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(5)
-                .template("Held task '%s' of plan '%s' withdrawn for the revision recorded at %s")
+                .template("Waiting task '%s' of plan '%s' withdrawn for the revision recorded at %s")
                 .build();
     }
 

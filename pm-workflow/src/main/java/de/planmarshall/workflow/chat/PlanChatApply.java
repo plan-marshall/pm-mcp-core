@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 
 import lombok.Builder;
@@ -284,21 +285,22 @@ public class PlanChatApply {
     /**
      * The decision a plan waits on at the boundary.
      *
-     * @param decisionId   the decision
-     * @param askingTaskId the plan task that asked it; {@code null} where a state asked
-     * @param held         whether that task holds its envelope for the answer ({@code awaiting_answer}) instead of
-     *                     having ended with its question
+     * @param decisionId     the decision
+     * @param askingTaskId   the plan task that asked it; {@code null} where a state asked
+     * @param waitsForAnswer whether that task waits for the answer in an envelope of its own, held
+     *                       ({@code awaiting_answer}) or suspended with its stored session ({@code suspended}),
+     *                       instead of having ended with its question
      */
-    public record AskedDecision(String decisionId, @Nullable String askingTaskId, boolean held) {
+    public record AskedDecision(String decisionId, @Nullable String askingTaskId, boolean waitsForAnswer) {
 
         /**
          * @throws NullPointerException     if the decision is {@code null}
-         * @throws IllegalArgumentException if a task is said to hold that is not named
+         * @throws IllegalArgumentException if a task is said to wait that is not named
          */
         public AskedDecision {
             Objects.requireNonNull(decisionId, "decisionId");
-            if (held && askingTaskId == null) {
-                throw new IllegalArgumentException("a held task is named");
+            if (waitsForAnswer && askingTaskId == null) {
+                throw new IllegalArgumentException("a task that waits for the answer is named");
             }
         }
     }
@@ -386,28 +388,37 @@ public class PlanChatApply {
 
     /**
      * What a revision does to the decision a plan waits on. The close of the decision is a write of the plan's scope
-     * and takes the apply's transaction; the withdrawal of the held task is a write of the task queue, another store,
-     * and is called after the commit of that transaction.
+     * and takes the apply's transaction; the withdrawal of the task that waits for the answer is a write of the task
+     * queue, another store, and is called after the commit of that transaction.
      */
     public interface DecisionWaitPort {
 
         /**
-         * Withdraws the task that holds its envelope for the answer: it ends {@code asked}, its attempt ends
-         * uncounted and its question is kept ({@code TaskProtocol.withdrawForRevision}, with the fallback reason
-         * {@code plan_revised}). Called after the commit of the apply's transaction, never inside it, and not at all
-         * where the commit fails. The plan's commit stands whatever the call does: an I/O failure of it is logged by
-         * the commit, any other failure reaches the caller of the commit although the revision is applied, and in
-         * both cases the recovery makes the withdrawal good. An adapter therefore answers a queue it cannot read by
-         * logging it, not by throwing. The adapter serializes the commit and this call, per plan, against the
-         * recovery and against the delivery of an answer and its acknowledgement for a task of the plan: an
-         * acknowledgement between the commit and the withdrawal would return the task to its work, where neither this
-         * call nor the recovery withdraws it.
+         * Withdraws the task that waits for the answer in an envelope made before the revision, whether it holds
+         * that envelope ({@code awaiting_answer}) or was suspended with its session ({@code suspended}): it ends
+         * {@code asked}, its question is kept and a running attempt ends uncounted
+         * ({@code TaskProtocol.withdrawForRevision}, with the fallback reason {@code plan_revised}). A suspended
+         * task is never resumed behind a revision: its session belongs to the old envelope. Called after the commit
+         * of the apply's transaction, never inside it, and not at all where the commit fails; it is the first action
+         * the boundary registers for that time, before the report of the revision and the epic's notice, so a
+         * failure of one of those does not skip it. The plan's commit stands whatever the call does: an I/O failure
+         * of it is logged by the commit, any other failure reaches the caller of the commit although the revision is
+         * applied, and in both cases the withdrawal is still owed while the daemon goes on. The adapter therefore
+         * runs the recovery ({@code TaskProtocol.withdrawRevised} with {@link PlanChatApply#lastRevision}) not at the
+         * start of the daemon alone but also before it delivers the answer to a question of a revised plan, and it
+         * reads what the act answers: the tasks it withdrew and those it left because their delivered-answer record
+         * cannot be read. An adapter answers a queue it cannot read by logging it, not by throwing. The adapter
+         * serializes the commit and this call, per plan, against the recovery and against the delivery of an answer
+         * and its acknowledgement for a task of the plan: an acknowledgement between the commit and the withdrawal
+         * would return the task to its work, where neither this call nor the recovery withdraws it.
+         * The adapter finds the queue task through the record of the question, which names the task that asked: a
+         * suspended task holds no lease and may stand in no {@code active_tasks} entry of the status.
          * Where the revision keeps the task, its decision stays open, and the port's owner offers the question's
-         * continuation again once the decision closes.
+         * continuation again, in a new task, once the decision closes.
          *
-         * @param taskId the held plan task
+         * @param taskId the plan task that waits for the answer
          */
-        void withdrawHeldTask(String taskId);
+        void withdrawWaitingTask(String taskId);
 
         /**
          * Closes the decision {@code withdrawn}.
@@ -453,22 +464,50 @@ public class PlanChatApply {
             store.update(transaction, current -> current.withQueuedRevision(null));
             return new Lapsed(queued);
         }
+        var revisionApplied = withdrawalBehindCommit(transaction, input.waiting(), boundary.decisions());
         var applied = ReplanApply.apply(scope, transaction, apply, ports);
         if (applied instanceof ReplanApply.Refused refused) {
             store.update(transaction, current -> current.withQueuedRevision(null));
             return Refused.of(refused);
         }
         var revised = (ReplanApply.Revised) applied;
+        revisionApplied.set(true);
         transaction.afterCommit(() -> boundary.follow().onRevision(apply.planId(), input.reason(),
                 chat.channel().wireName(), chat.deviceId(), apply.guards().at()));
-        return new Applied(revised, settleWait(transaction, input.waiting(), revised.removedTaskIds(),
+        return new Applied(revised, closeRemoved(transaction, input.waiting(), revised.removedTaskIds(),
                 boundary.decisions()).orElse(null));
+    }
+
+    /**
+     * Registers the withdrawal of the task that waits for the answer as the first action behind the commit, before
+     * the apply registers its report and the boundary the epic's notice: an action that fails with another failure
+     * than an I/O failure ends the actions behind it, and the withdrawal is not to be one of those. The action
+     * withdraws only once the answer says that the revision was applied; a refused revision withdraws nothing. The
+     * task is withdrawn whether the revision keeps it or removes it, so no task waits in an envelope the revision
+     * made stale.
+     *
+     * @return the switch the boundary sets once the revision is applied
+     */
+    private static AtomicBoolean withdrawalBehindCommit(ScopeTransaction transaction, @Nullable AskedDecision waiting,
+            DecisionWaitPort decisions) {
+        var revisionApplied = new AtomicBoolean();
+        if (waiting != null && waiting.waitsForAnswer()) {
+            var askingTaskId = Objects.requireNonNull(waiting.askingTaskId());
+            transaction.afterCommit(() -> {
+                if (revisionApplied.get()) {
+                    decisions.withdrawWaitingTask(askingTaskId);
+                }
+            });
+        }
+        return revisionApplied;
     }
 
     /**
      * The instant of the plan's last applied revision from a chat, read from the plan's own record: the last
      * re-planning record the operator decided. The recovery hands it to the task queue, which withdraws every task
-     * that still holds an envelope offered before it; a plan no chat revised owes no withdrawal.
+     * that still waits for an answer, held or suspended, in an envelope offered before it; a plan no chat revised
+     * owes no withdrawal. The recovery runs at the start of the daemon and before the answer to a question of the
+     * plan is delivered.
      *
      * @param status the status of the plan
      * @return the instant the revision was recorded; empty where no chat revised the plan
@@ -482,21 +521,18 @@ public class PlanChatApply {
     }
 
     /**
-     * Settles the decision wait an applied revision met: a held task is withdrawn whether it is kept or removed, so no
-     * task waits in an envelope the revision made stale, and the decision is closed only where its task is removed.
-     * The close is staged in the transaction; the withdrawal is registered for the time after its commit.
+     * Closes the decision an applied revision met where the revision removed the task that asked it; the close is
+     * staged in the transaction. The withdrawal of a task that waits for the answer is registered before the apply
+     * ({@link #withdrawalBehindCommit}).
      *
      * @return the closed decision; empty where it stays open or the plan waited on none
      */
-    private static Optional<String> settleWait(ScopeTransaction transaction, @Nullable AskedDecision waiting,
+    private static Optional<String> closeRemoved(ScopeTransaction transaction, @Nullable AskedDecision waiting,
             List<String> removedTaskIds, DecisionWaitPort decisions) {
         if (waiting == null || waiting.askingTaskId() == null) {
             return Optional.empty();
         }
         var askingTaskId = waiting.askingTaskId();
-        if (waiting.held()) {
-            transaction.afterCommit(() -> decisions.withdrawHeldTask(askingTaskId));
-        }
         if (!removedTaskIds.contains(askingTaskId)) {
             return Optional.empty();
         }

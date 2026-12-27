@@ -1210,28 +1210,33 @@ public final class TaskProtocol implements EntryTaskEndPort {
     }
 
     /**
-     * Withdraws a task that holds its envelope for an answer ({@code awaiting_answer}) because a revision of its plan
-     * was applied: the envelope was made before the revision. The task closes {@code asked} with the fallback reason
-     * {@code plan_revised}, its question is kept, its lease is released and its attempt ends {@code closed}, which
-     * spends no re-offer. The queue is another store than the plan's scope, so the caller calls this after the commit
-     * of the plan's transaction, never inside it.
+     * Withdraws a task that waits for an answer in its envelope because a revision of its plan was applied: the
+     * envelope was made before the revision. That is a task that holds its envelope ({@code awaiting_answer}) and a
+     * task suspended with its question ({@code suspended}), whose stored session belongs to the old envelope and is
+     * never resumed. The task closes {@code asked} with the fallback reason {@code plan_revised}, its question is
+     * kept, its session is dropped, its lease is released and a running attempt ends {@code closed}, which spends
+     * no re-offer; the attempt of a suspended task ended with its suspension and stays as it is. The queue is another
+     * store than the plan's scope, so the caller calls this after the commit of the plan's transaction, never inside
+     * it. The answer is that of the recovery, so a caller treats both alike: a task named as left is delivered no
+     * answer until a recovery withdrew it.
      *
-     * @param queueTaskId the held task
+     * @param queueTaskId the task that waits for the answer
      * @param at          the instant of the withdrawal
-     * @return the closed task; empty when the task does not hold, is closed already or its delivered-answer record
-     *         is unreadable
+     * @return the task withdrawn, and the task left because its delivered-answer record is unreadable; both empty
+     *         when the task does not wait for an answer or is closed already
      */
-    public Optional<QueueTaskRecord> withdrawForRevision(String queueTaskId, Instant at) {
+    public RevisionRecovery withdrawForRevision(String queueTaskId, Instant at) {
         Objects.requireNonNull(queueTaskId, ARG_QUEUE_TASK_ID);
         Objects.requireNonNull(at, "at");
-        return withdrawHeld(task -> task.queueTaskId().equals(queueTaskId), new ArrayList<>(), at).stream()
-                .findFirst();
+        var unreadable = new ArrayList<String>();
+        var withdrawn = withdrawWaiting(task -> task.queueTaskId().equals(queueTaskId), unreadable, at);
+        return new RevisionRecovery(withdrawn, unreadable);
     }
 
     /**
-     * What a recovery of the withdrawals of a revision did.
+     * What a withdrawal for a revision did, the live act's and the recovery's.
      *
-     * @param withdrawn  the tasks this call withdrew, in id order
+     * @param withdrawn  the tasks this call withdrew, in the order of the queue
      * @param unreadable the ids of the tasks the revision made stale whose delivered-answer record cannot be read: they
      *                   are not withdrawn, and the caller delivers them no answer and takes no acknowledgement of
      *                   them until the record is repaired and a recovery withdrew them
@@ -1255,14 +1260,16 @@ public final class TaskProtocol implements EntryTaskEndPort {
 
     /**
      * Makes good the withdrawals an applied revision of a plan still owes, for the recovery: every task of the scope
-     * that holds its envelope for an answer and whose current attempt was offered before the revision is withdrawn as
-     * {@link #withdrawForRevision(String, Instant)} withdraws one. The revision's instant is the plan's own record of
+     * that waits for an answer, held or suspended, and whose last attempt was offered before the revision is withdrawn
+     * as {@link #withdrawForRevision(String, Instant)} withdraws one. The revision's instant is the plan's own record of
      * it. A task offered after the revision holds an envelope of the revised plan and stays, and a task that was
      * withdrawn is closed, so a second call changes nothing and writes no record. The test is the offer of the
      * envelope and not the instant of the question: an envelope made before the revision is stale whenever its task
      * asked, so a task of the plan that was offered before the revision and asked behind it is withdrawn as well.
      * <p>
-     * The recovery runs before {@link #restartSweep} and before a wait of the plan's tasks is served. The sweep ends
+     * The recovery runs before {@link #restartSweep}, before a wait of the plan's tasks is served and before the
+     * answer to a question of the plan is delivered ({@link #answer}): a withdrawal that failed behind the commit
+     * while the daemon went on is made good there, and the answer then reaches no task of the old envelope. The sweep ends
      * the attempt of a dead generation as {@code restart} and returns the task to {@code queued} with its question,
      * and behind it the record no longer says whether the task held its envelope or had taken its answer and gone back
      * to its work, which keeps the continuation as well: the recovery cannot withdraw the one without closing the
@@ -1281,7 +1288,7 @@ public final class TaskProtocol implements EntryTaskEndPort {
         Objects.requireNonNull(revisedAt, "revisedAt");
         Objects.requireNonNull(at, "at");
         var unreadable = new ArrayList<String>();
-        var withdrawn = withdrawHeld(task -> task.scope().equals(scope) && task.currentAttempt()
+        var withdrawn = withdrawWaiting(task -> task.scope().equals(scope) && task.currentAttempt()
                 .filter(attempt -> attempt.offeredAt().isBefore(revisedAt)).isPresent(), unreadable, at);
         withdrawn.forEach(task -> LOGGER.info(WorkflowLogMessages.INFO.HELD_TASK_WITHDRAWN_FOR_REVISION,
                 task.queueTaskId(), scope.id(), revisedAt));
@@ -1289,21 +1296,22 @@ public final class TaskProtocol implements EntryTaskEndPort {
     }
 
     /**
-     * Closes every task the filter names that holds its envelope for an answer, and writes no other record.
+     * Closes every task the filter names that waits for an answer, held or suspended, and writes no other record.
      *
      * @param named      names the tasks to withdraw
-     * @param unreadable takes the ids of the named holders whose delivered-answer record cannot be read
+     * @param unreadable takes the ids of the named tasks whose delivered-answer record cannot be read
      * @param at         the instant of the withdrawal
      * @return the tasks withdrawn, in the order of the queue
      */
-    private List<QueueTaskRecord> withdrawHeld(Predicate<QueueTaskRecord> named, List<String> unreadable, Instant at) {
+    private List<QueueTaskRecord> withdrawWaiting(Predicate<QueueTaskRecord> named, List<String> unreadable,
+            Instant at) {
         var withdrawn = new ArrayList<QueueTaskRecord>();
         queue.updateAll(records -> {
             withdrawn.clear();
             unreadable.clear();
             var after = new ArrayList<QueueTaskRecord>(records.size());
             for (var task : records) {
-                after.add(withdrawnOrKept(task, holds(task) && named.test(task), unreadable, withdrawn, at));
+                after.add(withdrawnOrKept(task, waitsForAnswer(task) && named.test(task), unreadable, withdrawn, at));
             }
             return after;
         });
@@ -1324,11 +1332,13 @@ public final class TaskProtocol implements EntryTaskEndPort {
         return settled;
     }
 
-    /** Whether a task holds its envelope for an answer with a continuation that has not fallen back. */
-    private static boolean holds(QueueTaskRecord task) {
+    /**
+     * Whether a task waits for an answer in an envelope of its own, holding it or suspended with its session, with a
+     * continuation that has not fallen back.
+     */
+    private static boolean waitsForAnswer(QueueTaskRecord task) {
         var continuation = task.continuation();
-        return task.status() == Status.AWAITING_ANSWER && continuation != null
-                && continuation.fallbackReason() == null;
+        return canFallBack(task) && continuation != null && continuation.fallbackReason() == null;
     }
 
     private static boolean canFallBack(QueueTaskRecord task) {

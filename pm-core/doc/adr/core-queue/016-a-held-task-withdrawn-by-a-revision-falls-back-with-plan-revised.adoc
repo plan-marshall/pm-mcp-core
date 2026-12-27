@@ -7,13 +7,15 @@ Accepted
 
 == Date
 
-2026-12-27
+2026-12-27, amended 2026-12-28 (PLAN-CL-116: a suspended task is withdrawn with the same reason)
 
 == Context
 
 A plan can wait on a decision whose asking task holds its envelope for the answer (`awaiting_answer`). A revision of the
 plan from a chat that is applied at that wait makes the envelope stale, whether it keeps the task or removes it, so the
-task is withdrawn: it closes `asked`, its question is kept, and its attempt is not counted. The closed list
+task is withdrawn: it closes `asked`, its question is kept, and its attempt is not counted. A task that was suspended
+with its session once the hold passed its limit (`suspended`) waits in the same stale envelope and is withdrawn the
+same way, never resumed. The closed list
 `fallback_reason` of the queue task record had no value for that end. The nearest ones say something else:
 `hold_expired` that the hold's limit passed, `not_allowed` that the role allows no form.
 
@@ -22,10 +24,11 @@ task is withdrawn: it closes `asked`, its question is kept, and its attempt is n
 `queue-task.schema.json` gains the value `plan_revised` in `continuation.fallback_reason`, in place, and
 `QueueTaskRecord.FallbackReason` the constant `PLAN_REVISED`.
 
-* The value is written by one act of the task protocol of `pm-workflow`, the withdrawal of a held task for an
-  applied revision (link:../../../../pm-workflow/doc/adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc[ADR workflow-chat/005]).
-* The record keeps its shape: `status: closed`, `outcome: asked`, `question_id` set, the lease released, the
-  attempt ended `closed`, which spends no re-offer.
+* The value is written by one act of the task protocol of `pm-workflow`, the withdrawal of a task that waits for
+  its answer, held or suspended, for an applied revision (link:../../../../pm-workflow/doc/adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc[ADR workflow-chat/005]).
+* The record keeps its shape: `status: closed`, `outcome: asked`, `question_id` set, the lease released, a running
+  attempt ended `closed`, which spends no re-offer. The attempt of a suspended task ended `suspended` with its
+  suspension and stays so; its stored session is dropped from the continuation.
 * The format version stays 1. The digest of the schema is
   `38762b12fa7c6bde6d59937afd678ed764e56dcec1f2f6121119d8b532e7df18`, and its pin in `ConfigFileKindPinTest`
   names this ADR, as an in-place change of a version 1 schema requires.

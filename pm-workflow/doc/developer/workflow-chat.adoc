@@ -816,23 +816,33 @@ commit.
   outline is not revised yet, the outline phase writes it;
 . `PlanFollow.onRevision` tells the epic after the commit; `EpicPlanFollow` appends the `revised` record for an
   orchestrated plan and nothing for another;
-. when `BoundaryInput.waiting` names a decision with a held `awaiting_answer` task, `DecisionWaitPort` withdraws that
-  task, whether the revision removes it or keeps it. The queue is another store than the plan's scope, so the call is
-  made after the commit (`ScopeTransaction.afterCommit`) and not at all where the commit fails; the adapter calls
-  `TaskProtocol.withdrawForRevision`. Only where the asking task is among `Revised.removedTaskIds` the port also
+. when `BoundaryInput.waiting` names a decision whose asking task waits for the answer in its envelope
+  (`AskedDecision.waitsForAnswer`: held, `awaiting_answer`, or suspended with its session, `suspended`),
+  `DecisionWaitPort.withdrawWaitingTask` withdraws that task, whether the revision removes it or keeps it; a suspended
+  task is never resumed behind a revision. The queue is another store than the plan's scope, so the call is
+  made after the commit (`ScopeTransaction.afterCommit`) and not at all where the commit fails or the revision is
+  refused. It is registered before the apply registers its report and before the notice of step 4, so it is the
+  first of the boundary's actions behind the commit, and a report or a notice that throws does not skip it. The
+  adapter calls `TaskProtocol.withdrawForRevision` and finds the queue task through the record of the question,
+  not through `active_tasks`, where a suspended task may not stand. Only where the asking task is among `Revised.removedTaskIds` the port also
   closes the decision `withdrawn` (`removed_by_revision`), and that close is staged in the transaction. A decision a
   state asked, and one whose asking task the revision keeps, stay open.
 
-After a stop between the commit and the withdrawal the recovery makes it good once:
+After a stop between the commit and the withdrawal, and after a withdrawal that failed while the daemon went on, the
+recovery makes it good once:
 `PlanChatApply.lastRevision(status)` answers the instant of the plan's last re-planning record the operator decided,
-and `TaskProtocol.withdrawRevised(scope, revisedAt, at)` withdraws what the queue still holds from before it. A second
-recovery changes nothing. The recovery runs before the restart sweep and before a wait of the plan's tasks is served,
+and `TaskProtocol.withdrawRevised(scope, revisedAt, at)` withdraws what the queue still holds from before it, held or
+suspended. A second
+recovery changes nothing. The recovery runs before the restart sweep, before a wait of the plan's tasks is served and
+before the answer to a question of a revised plan is delivered, so that an answer reaches no task of the old envelope,
 since a holder the sweep returned to the queue can no longer be told from a task that took its answer, and its result
 names a task it could not withdraw because its delivered-answer record is unreadable; the adapter keeps answers and
 acknowledgements from such a task until a later recovery withdrew it. The adapter also serializes, per plan, the
 commit of a revision with its withdrawal against the recovery and against the delivery of an answer and its
-acknowledgement, so that no acknowledgement falls between the commit and the withdrawal. `PlanChatApplyTest` (`HeldTaskWithdrawal`) checks the order, the failed and the rolled-back
-commit and the record read; `TaskProtocolRevisionTest` checks the act and the recovery on real queue records.
+acknowledgement, so that no acknowledgement falls between the commit and the withdrawal. `PlanChatApplyTest` (`HeldTaskWithdrawal`) checks the order, a report and a notice that throw behind the commit, the
+refused revision, the failed and the rolled-back
+commit and the record read; `TaskProtocolRevisionTest` checks the act and the recovery on real queue records, for a
+held and for a suspended task, and with the real boundary over a queue whose write fails once behind the commit.
 
 A boundary that is retried after its commit answers `revision_not_queued` and tells the epic nothing a second time.
 
@@ -864,7 +874,7 @@ No caller in this repository wires these; the assembly `plan-marshall-mcp` does
 |the pause (form `after_task`) and start acts of the plan, with the chat as origin
 
 |`PlanChatApply.DecisionWaitPort`
-|the close of a decision as `withdrawn`, in the transaction handed in, and the withdrawal of a held task, called after the commit
+|the close of a decision as `withdrawn`, in the transaction handed in, and the withdrawal of a task that waits for the answer, held or suspended, called first after the commit
 
 |`PlanFollow`
 |`EpicPlanFollow` over the epic's queue store and its told port
