@@ -2185,4 +2185,28 @@ Items whose recipient repository has no package for them. The operator names the
 |The question's text in both clients, which shows what the acceptance means (a worker's shell reaches every host), the entry in the machine settings that withdraws it, and the line of the runtime status that shows it
 |`pm-mcp-clients` and `plan-marshall-mcp` (the web client)
 |none
+
+|What an end leaves behind: the workers of a plan, the gate of an opening and of a landing, an ended epic at the start
+|PLAN-CL-115 deliverable 1 (ADR `runtime-worker/045`, amendment; ADR `workflow-epic/019` and `core-store/164`, amended)
+|The project's `QueueStore` for the second constructor of `SupervisorCalls`, so that the pause the transport reports finds a plan's worker in the project checkout (`PlanWorkerEnding.ending` has it since PLAN-CL-13). The read of the enrolment for `LifecycleGate.decideLanding(projectId, enrolment)`: the store's verified read itself, never a copy read before the call. The opening of an entry asks `LifecycleGate.decide` under the workspace lock of the project, with the enrolment read under that lock, because the release records `released_at` under it: an opening that asks outside it can be admitted into a project released in between. At the start of the daemon, after the recovery of a project and before a plan is driven, every epic whose end was written is settled again: `EpicArchiveLedger.settleTerminal` for an archive and a cancel, `ProjectRelease.resume()` for a release, and a repeated `ScopeEnd.endEpic` with the reason `aborted` for an integrity abort, which makes good the withdrawal and the report `epic.ended`; the repeated operator's end of a plan (`PlanEndActs.end`) does the same for `plan.ended` and is still refused
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The end of an epic without an archive, and the letters of two epics
+|PLAN-CL-115 deliverable 2 (ADR `workflow-epic/019`; State Catalogue 09, `start.create-scope` for an epic)
+|The header lookup of `EndedWork.endedEpics(base, projectId, archivedAt)` (row "The `EndedWork.endedEpics` header lookup") answers the header's `archived_at` and nothing else: for an epic whose header has none, as a released one and one aborted for a breach, it answers empty, and the reader takes the end instant from the epic's machine status by itself; the assembly reads no status for it. `start.create-scope` for an epic writes `epics/<epic_id>/identity.json` through `EpicIdentityActs.writeAtCreation`, with the workspace lock of the project (`LockKey.workspace`) and a supplier that reads the project's epics, ended ones included, with the mark of each from its record at that moment; a `Refused` is the creation's `refused{identity_mark_in_use}` back to `start-epic.ready` with the free alternatives, and nothing of the epic is written before this check passed. Two changes in the settings (`EpicSettingsActs.setIdentityMark`) of one project are made one after the other: the assembly takes the same workspace lock around its read of the epics and the act
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|Where the time went: what has no writer, and what the wire form has no place for
+|PLAN-CL-115 deliverable 3 (watch item `PM-WATCH-STORE-70`; ADR `workflow-plan/047`, amended; rows "The wire form of where the time went" and "The wiring of where the time went")
+|Beside the six reasons of the row "The wiring of where the time went", no writer exists for the builds of the composite states `execute.verify-sweep`, `land.verify-sweep` and `finalize.pre-push-quality-gate` and for the gathering of a remediation: a writer adds one row per job, from the start of the job to its end, and the time of the state between its jobs stays `unmeasured`. `PlanEndActs` takes the observed sleep spans in its constructor, for the rows of a pause and of an integrity hold an end closes. The wire form has no place for four things `PlanTime` answers: a wait without a group (`OpenWait.group` is absent for a hold over unmeasured time), the nodes of an unmeasured wait (`Unmeasured.nodeIds`), the kind of a subject (`Subject.kind`), and a plan that waits for something its state does not tell (`Now` with no wait and an open state). `RunningWork.PlanFacts.now` must be filled from `PlanTime.nowOf`, else a row of running work carries neither `state_entered_at` nor `wait`. The instant of a `decision` in `NeedsOperatorSource.Entry.since` is that of its delivery, the `delivered_at` of the list of open decisions
+|`pm-mcp-clients` (`pm-api`) and `plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The project's own forge at a start, and a GitLab list that is not whole
+|PLAN-CL-115 deliverable 4 (`StartSources.Repository.provider`; `GitLabClient.MergeRequestPayload.listsEveryChange`)
+|The caller of `StartSources.storeIssue` and `storePullRequest` builds the `Repository` of `SourceRequest.own` with a fourth value, the project's derived provider (the derived fact `ci_provider` of link:../specification/domain-extensions/06-configuration.adoc[Domain Extensions § _Derived Providers_]); no class of this repository builds that record. Without it the forge is read from the host name as before, and a project on a self-hosted GitLab or Forgejo cannot start from its own issue or pull request. The `ProviderReadPort` it wires answers `credentialIdentity` and the reads for that provider id on the project's host. A GitLab merge request whose `changes_count` is no plain number that the read entries reach is `PROVIDER_RESULT_CAP` now, also below 1000 files, so the start flags it (`changed_files_incomplete`) where it read it as complete before
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===

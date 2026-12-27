@@ -492,7 +492,10 @@ created and updated instants, the ids of the re-planning records); `DecisionLog`
 |`ended_epic`
 |`EpicCoreReader.ended`
 |`EpicLedgerResolverPort` (the archived ledger where one exists, else the active one); `EpicHeaderStore` (title, the
-terminal reason or else the lifecycle as the outcome, created and archived instants, the completion review);
+terminal reason as the outcome, created and archived instants, the completion review); `WorkflowStatusStore` of the
+epic scope where the header has no terminal reason, as for a released epic and one aborted for a breach (its
+`terminal_reason` as the outcome and, on the line `Ended`, the instant it entered its terminal state; the lifecycle
+stands for the outcome only where the status has none either);
 `DecisionLog` of the epic scope (the decision ids)
 |===
 

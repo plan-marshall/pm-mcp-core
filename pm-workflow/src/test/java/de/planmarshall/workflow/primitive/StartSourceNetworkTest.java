@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
@@ -60,8 +61,10 @@ import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
+import de.planmarshall.workflow.primitive.StartSources.ReferenceRefused;
 import de.planmarshall.workflow.primitive.StartSources.Repository;
 import de.planmarshall.workflow.primitive.StartSources.Resolved;
+import de.planmarshall.workflow.primitive.StartSources.ResolvedReference;
 import de.planmarshall.workflow.primitive.StartSources.SourceRequest;
 import de.planmarshall.workflow.primitive.StartSources.StoreOutcome;
 import de.planmarshall.workflow.screening.IngestionDoubles;
@@ -558,6 +561,165 @@ class StartSourceNetworkTest {
         assertTrue(text.contains("\\\\\\b \\u0001"), "The stored JSON should escape other controls");
         var parsed = JsonDocument.parse(text.getBytes(StandardCharsets.UTF_8), "issue.json");
         assertTrue(parsed.isObject(), "The stored issue JSON should parse as an object");
+    }
+
+    @Test
+    @DisplayName("Should read the forge of a self-hosted project from its derived provider, by number and by URL")
+    void resolvesTheOwnForgeFromTheDerivedProvider() {
+        // the hosts, the provider ids and the URL grammars of the forges are the contract
+        var gitlab = new Repository("gitlab.example.com", "team", "repo", "gitlab");
+        var forgejo = new Repository("git.example.org", "team", "repo", "forgejo");
+
+        var issueNumber = StartSources.resolveIssueReference("7", gitlab);
+        var issueUrl = StartSources.resolveIssueReference("https://gitlab.example.com/team/repo/-/issues/7", gitlab);
+        var mergeNumber = StartSources.resolvePullRequestReference("7", gitlab);
+        var pullNumber = StartSources.resolvePullRequestReference("7", forgejo);
+        var pullUrl = StartSources.resolvePullRequestReference("https://git.example.org/team/repo/pulls/7", forgejo);
+
+        assertAll("the own forge of a self-hosted project",
+                () -> assertEquals(new Resolved(new ResolvedReference(
+                        "https://gitlab.example.com/team/repo/-/issues/7", "gitlab.example.com", "team", "repo", 7,
+                        false, "gitlab")), issueNumber, "a number is the GitLab issue URL"),
+                () -> assertEquals(issueNumber, issueUrl, "the own issue URL resolves the same"),
+                () -> assertEquals(new Resolved(new ResolvedReference(
+                        "https://gitlab.example.com/team/repo/-/merge_requests/7", "gitlab.example.com", "team",
+                        "repo", 7, false, "gitlab")), mergeNumber, "a number is the merge request URL"),
+                () -> assertEquals(new Resolved(new ResolvedReference(
+                        "https://git.example.org/team/repo/pulls/7", "git.example.org", "team", "repo", 7, false,
+                        "forgejo")), pullNumber, "a number is the Forgejo pull URL"),
+                () -> assertEquals(pullNumber, pullUrl, "the own pull URL resolves the same"));
+    }
+
+    @Test
+    @DisplayName("Should read the own forge of a host with a port and of a host named like a forge from the provider")
+    void readsTheOwnForgeBesideAPortAndAForgeName() {
+        // the hosts, the provider ids and the URL grammars of the forges are the contract
+        var namedLikeAForge = new Repository("gitlab", "team", "repo", "forgejo");
+        var withPort = new Repository("git.example.com:8443", "team", "repo", "gitlab");
+
+        var pull = StartSources.resolvePullRequestReference("7", namedLikeAForge);
+        var issueNumber = StartSources.resolveIssueReference("7", withPort);
+        var issueUrl = StartSources.resolveIssueReference("https://git.example.com:8443/team/repo/-/issues/7",
+                withPort);
+        var ipv6 = new Repository("[::1]:8443", "team", "repo", "gitlab");
+        var ipv6Number = StartSources.resolveIssueReference("7", ipv6);
+        var ipv6Url = StartSources.resolveIssueReference("https://[::1]:8443/team/repo/-/issues/7", ipv6);
+
+        assertAll("the own forge beside a port and a forge name",
+                () -> assertEquals(new Resolved(new ResolvedReference("https://gitlab/team/repo/pulls/7", "gitlab",
+                        "team", "repo", 7, false, "forgejo")), pull, "the provider names the forge of the host"),
+                () -> assertEquals(new Resolved(new ResolvedReference(
+                        "https://git.example.com:8443/team/repo/-/issues/7", "git.example.com:8443", "team", "repo",
+                        7, false, "gitlab")), issueNumber, "a number keeps the port of the host"),
+                () -> assertEquals(issueNumber, issueUrl, "the own URL with the port resolves the same"),
+                () -> assertInstanceOf(Resolved.class, ipv6Number, "an IPv6 host resolves its number"),
+                () -> assertEquals(ipv6Number, ipv6Url, "the own URL of an IPv6 host resolves the same"));
+    }
+
+    @Test
+    @DisplayName("Should keep a URL of another unknown host as it is today, also for a self-hosted project (control)")
+    void keepsAnotherUnknownHost() {
+        // the hosts and the URL grammar are the contract
+        var gitlab = new Repository("gitlab.example.com", "team", "repo", "gitlab");
+
+        var foreign = StartSources.resolvePullRequestReference("https://other.example.net/o/r/pull/3", gitlab);
+        var foreignGitLabPath = StartSources.resolveIssueReference(
+                "https://other.example.net/o/r/-/issues/3", gitlab);
+
+        assertAll("another unknown host",
+                () -> assertEquals(new Resolved(new ResolvedReference("https://other.example.net/o/r/pull/3",
+                                "other.example.net", "o", "r", 3, true, "other.example.net")), foreign,
+                        "the host stays its own forge key"),
+                () -> assertInstanceOf(ReferenceRefused.class, foreignGitLabPath,
+                        "the provider is not lent to another host"));
+    }
+
+    @Test
+    @DisplayName("Should let no provider override a host whose forge is fixed, and take none outside the three forges")
+    void keepsTheForgeOfAKnownHost() {
+        // the hosts and the provider ids are the contract
+        var mislabelled = new Repository("github.com", "team", "repo", "gitlab");
+
+        var number = StartSources.resolveIssueReference("7", mislabelled);
+
+        assertAll("a provider that contradicts the host",
+                () -> assertEquals(new Resolved(new ResolvedReference("https://github.com/team/repo/issues/7",
+                        "github.com", "team", "repo", 7, false, "github")), number, "github.com stays GitHub"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Repository("git.example.org", "team", "repo", "other.example.net"),
+                        "a provider outside the three is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new Repository("git.example.org", "team", "repo", "GitLab"),
+                        "a provider in another case is refused"));
+    }
+
+    @Test
+    @DisplayName("Should start a project on a self-hosted GitLab from its own issue, and Forgejo from its own pull")
+    void storesTheOwnSourcesOfSelfHostedForges() {
+        // the hosts, the provider ids and the URL grammars of the forges are the contract
+        var issueUrl = "https://gitlab.example.com/team/repo/-/issues/16";
+        var pullUrl = "https://git.example.org/team/repo/pulls/8";
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue(issueUrl)).andReturn(ProviderReadResult.ok(issueView(issueUrl))).times(2);
+        expect(provider.readPullRequest(pullUrl)).andReturn(ProviderReadResult.ok(pullRequestView(pullUrl, "operator")));
+        expect(provider.credentialIdentity("gitlab")).andReturn(Optional.empty()).anyTimes();
+        expect(provider.credentialIdentity("forgejo"))
+                .andReturn(Optional.of(new CredentialIdentity("forgejo", "operator", null)));
+        replay(provider);
+        var gitlab = new Repository("gitlab.example.com", "team", "repo", "gitlab");
+        var forgejo = new Repository("git.example.org", "team", "repo", "forgejo");
+
+        var byNumber = inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, new SourceRequest("16", gitlab,
+                null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW));
+        var byUrl = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId, new SourceRequest(issueUrl,
+                gitlab, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW));
+        var pull = inWorkspace(tx -> StartSources.storePullRequest(tx, entries, entryId, new SourceRequest("8",
+                forgejo, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW));
+
+        assertAll("the own sources of self-hosted forges",
+                () -> assertInstanceOf(StoreOutcome.Stored.class, byNumber, "the own issue stores by its number"),
+                () -> assertEquals("duplicate_source", assertInstanceOf(StoreOutcome.Failed.class, byUrl,
+                        "the URL names the stored issue").cause(), "the URL reaches the same issue"),
+                () -> assertInstanceOf(StoreOutcome.Stored.class, pull, "the own pull request stores"));
+        verify(provider);
+    }
+
+    @Test
+    @DisplayName("Should store the own issue of a self-hosted GitLab that listens on a port of its own")
+    void storesTheOwnIssueOfAHostWithAPort() {
+        // the host with its port, the provider id and the URL grammar are the contract
+        var issueUrl = "https://git.example.com:8443/team/repo/-/issues/16";
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue(issueUrl)).andReturn(ProviderReadResult.ok(issueView(issueUrl)));
+        expect(provider.credentialIdentity("gitlab")).andReturn(Optional.empty()).anyTimes();
+        replay(provider);
+        var gitlab = new Repository("git.example.com:8443", "team", "repo", "gitlab");
+
+        var stored = inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, new SourceRequest("16", gitlab,
+                null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW));
+
+        assertInstanceOf(StoreOutcome.Stored.class, stored, "the answer names the own issue beside the port");
+        verify(provider);
+    }
+
+    @Test
+    @DisplayName("Should still refuse an answer that names another repository of a self-hosted forge")
+    void refusesAnotherRepositoryOfASelfHostedForge() {
+        // the hosts, the provider id and the URL grammar are the contract
+        var url = "https://gitlab.example.com/team/repo/-/issues/16";
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue(url))
+                .andReturn(ProviderReadResult.ok(issueView("https://gitlab.example.com/team/other/-/issues/16")));
+        expect(provider.credentialIdentity("gitlab")).andReturn(Optional.empty()).anyTimes();
+        replay(provider);
+        var gitlab = new Repository("gitlab.example.com", "team", "repo", "gitlab");
+
+        var outcome = withoutCommit(tx -> StartSources.storeIssue(tx, entries, entryId, new SourceRequest("16", gitlab,
+                null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW));
+
+        assertEquals("not_readable", assertInstanceOf(StoreOutcome.Failed.class, outcome,
+                "an answer of another repository is refused").cause(), "the cause is not_readable");
+        verify(provider);
     }
 
     private static SourceRequest request(String reference, ProviderReadPort provider) {

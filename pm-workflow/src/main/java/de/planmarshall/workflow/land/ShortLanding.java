@@ -242,7 +242,9 @@ public class ShortLanding {
      * @param git           the short-landing git port
      * @param epicLanding   the epic landing port the pull request is opened through
      * @param lifecycle     what {@link LifecycleGate#decideLanding} answers for the project now; asked once, right
-     *                      before the port prepares
+     *                      before the port prepares. The gate looks at a running release first and reads the
+     *                      enrolment behind it, so the caller hands the gate the read of the enrolment and never
+     *                      a copy it read before
      * @return the outcome
      * @throws IllegalArgumentException if the landing variant is not one of the three
      */

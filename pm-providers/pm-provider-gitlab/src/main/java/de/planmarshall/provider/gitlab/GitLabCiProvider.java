@@ -251,7 +251,7 @@ public final class GitLabCiProvider implements CiProvider {
                 .headRepositoryRef(resolved.repositoryRef()).headWritable(resolved.writable())
                 .changedPaths(ChangedFile.paths(changed))
                 .pathCompleteness(completeness(diffs.complete(),
-                        payload.providerResultCap() || !ChangedFile.nameEveryPath(changed)))
+                        !payload.listsEveryChange(changed.size()) || !ChangedFile.nameEveryPath(changed)))
                 .build());
     }
 
@@ -856,8 +856,8 @@ public final class GitLabCiProvider implements CiProvider {
     /**
      * The completeness of the changed paths: {@code PAGE_CAP} when the local page cap stopped the read, which comes
      * first because the read then ended before GitLab's diff limit could be seen; {@code PROVIDER_RESULT_CAP} when the
-     * merge request states that GitLab's diff limit capped the list ({@code changes_count} {@code 1000+});
-     * {@code COMPLETE} otherwise.
+     * merge request does not state that the list is whole: its {@code changes_count} is no plain number
+     * ({@code 87+}, empty, absent) or is greater than the number of entries read; {@code COMPLETE} otherwise.
      */
     private static PullRequest.PathCompleteness completeness(boolean allPagesRead, boolean providerResultCap) {
         if (!allPagesRead) {

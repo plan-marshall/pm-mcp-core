@@ -38,9 +38,10 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * a generation and the job runner — and the assembly wires them; this class owns the mapping and the selection of the
  * scope's workers and jobs.
  * <p>
- * A plan's worker is found by the plan of its worktree, an epic's by the scope of the queue task it holds or, bound to
- * a chat, last served: a generation names no epic, and its job record belongs to the project. A task keeps its scope
- * when it is withdrawn, so the lookup answers also after the engine closed the epic's tasks.
+ * A worker is found by the scope of the queue task it holds or, bound to a chat, last served: a generation names no
+ * epic, it names its plan only when it runs in the plan's worktree, which does not exist before the plan executes, and
+ * its job record belongs to the project. A generation in a plan's worktree is found by that plan as well. A task keeps
+ * its scope when it is withdrawn, so the lookup answers also after the engine closed the scope's tasks.
  *
  * @since 0.1
  */
@@ -102,10 +103,8 @@ public final class PlanWorkerEnding implements WorkerEndPort {
     static WorkerEnds ending(WorkerSupervisor supervisor, WorkerEnding ending, TaskRead tasks) {
         return (scope, cause) -> {
             var ended = 0;
-            for (var generation : supervisor.generations()) {
-                var spared = cause == EndCause.PAUSE_AT_ONCE && generation.chat() != null;
-                if (!generation.terminal() && !spared && serves(supervisor, generation, scope, tasks)
-                        && ending.forceEnd(generation, cause)) {
+            for (var generation : serving(supervisor, scope, cause, tasks)) {
+                if (ending.forceEnd(generation, cause)) {
                     ended++;
                 }
             }
@@ -113,29 +112,55 @@ public final class PlanWorkerEnding implements WorkerEndPort {
         };
     }
 
-    private static boolean serves(WorkerSupervisor supervisor, WorkerGeneration generation, EndedScope scope,
+    /**
+     * The generations an end of the scope for the cause ends, as the registry and the queue show them at this moment:
+     * every non-terminal one that serves the scope, without the chat a pause at once spares. The list is a snapshot;
+     * a caller that must not end a generation another thread has ended since reads each one again under its own
+     * monitor.
+     */
+    static List<WorkerGeneration> serving(WorkerSupervisor supervisor, EndedScope scope, EndCause cause,
             TaskRead tasks) {
-        return switch (scope.type()) {
-            case PLAN -> scope.id().equals(generation.planId());
-            case EPIC -> epicTask(generation).flatMap(taskId -> read(tasks, taskId, generation))
-                    .filter(task -> task.scope().type() == QueueTaskRecord.ScopeType.EPIC
-                            && scope.id().equals(task.scope().id()))
-                    .isPresent() && keepsItsTask(supervisor, generation);
+        return supervisor.generations().stream()
+                .filter(generation -> !generation.terminal())
+                .filter(generation -> cause != EndCause.PAUSE_AT_ONCE || generation.chat() == null)
+                .filter(generation -> serves(supervisor, generation, scope, tasks))
+                .toList();
+    }
+
+    /**
+     * Whether a generation works for the scope. A plan's worker in the plan's worktree names its plan; every other one
+     * is found by the scope of its task: a plan has no worktree before its execution, so its worker in refine and
+     * outline and the worker of its chat run in the project checkout and name no plan.
+     */
+    static boolean serves(WorkerSupervisor supervisor, WorkerGeneration generation, EndedScope scope, TaskRead tasks) {
+        if (scope.type() == EndRequest.Scope.PLAN && scope.id().equals(generation.planId())) {
+            return true;
+        }
+        var type = switch (scope.type()) {
+            case PLAN -> QueueTaskRecord.ScopeType.PLAN;
+            case EPIC -> QueueTaskRecord.ScopeType.EPIC;
         };
+        return scopeTask(generation).flatMap(taskId -> read(tasks, taskId, generation))
+                .filter(task -> task.scope().type() == type && scope.id().equals(task.scope().id()))
+                .isPresent() && keepsItsTask(supervisor, generation);
     }
 
     /**
      * Whether a listed generation still works for the task whose record was read: the generations were listed before
-     * the reads, and a worker whose task closed meanwhile may hold one of another epic.
+     * the reads, and a worker whose task closed meanwhile may hold one of another scope.
      */
     private static boolean keepsItsTask(WorkerSupervisor supervisor, WorkerGeneration listed) {
-        return supervisor.generation(listed.generationId())
-                .filter(now -> epicTask(now).equals(epicTask(listed))).isPresent();
+        return supervisor.generation(listed.generationId()).filter(now -> holdsTheSameTask(now, listed)).isPresent();
+    }
+
+    /** Whether two readings of a generation name the same task of a scope, so the scope read for one holds for both. */
+    static boolean holdsTheSameTask(WorkerGeneration now, WorkerGeneration listed) {
+        return scopeTask(now).equals(scopeTask(listed));
     }
 
     /**
      * The queue record of a generation's task. One that cannot be read says nothing about its scope; it is logged, and
-     * the other workers of the epic are ended all the same.
+     * the other workers of the scope are ended all the same.
      */
     private static Optional<QueueTaskRecord> read(TaskRead tasks, String queueTaskId, WorkerGeneration generation) {
         try {
@@ -147,11 +172,11 @@ public final class PlanWorkerEnding implements WorkerEndPort {
     }
 
     /**
-     * The task that says which epic a generation works for: the one it holds, or the last one a chat's generation
-     * served, which waits for the next turn of the same chat. A generation of no chat that holds no task works for no
-     * scope.
+     * The task that says which plan or epic a generation works for: the one it holds, or the last one a chat's
+     * generation served, which waits for the next turn of the same chat. A generation of no chat that holds no task
+     * works for no scope.
      */
-    private static Optional<String> epicTask(WorkerGeneration generation) {
+    private static Optional<String> scopeTask(WorkerGeneration generation) {
         var leased = generation.leasedTask();
         if (leased != null) {
             return Optional.of(leased);

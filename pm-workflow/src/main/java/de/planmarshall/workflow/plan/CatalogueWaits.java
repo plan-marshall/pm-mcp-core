@@ -83,7 +83,8 @@ class CatalogueWaits {
             Function<String, Optional<AwaitedEvent>> awaited) {
         var named = STATES.get(stateId);
         if (named != null) {
-            return StateWait.forReason(named);
+            // The catalogue names a build only for the composite states that run several of them.
+            return named == WaitReason.BUILD ? StateWait.ofSeveralJobs(named) : StateWait.forReason(named);
         }
         if (job.composite()) {
             return awaited.apply(job.primitiveId()).map(CatalogueWaits::ofComposite).orElse(StateWait.UNKNOWN);
@@ -98,7 +99,8 @@ class CatalogueWaits {
             case TIME -> StateWait.forReason(WaitReason.SERVER_RETRY);
             case OPERATOR_WAIVER, OPERATOR_ACT, QUESTION_ANSWER -> StateWait.forReason(WaitReason.OPERATOR_WAIT);
             case TASK_SETTLED, MODEL_SUBMIT -> StateWait.forReason(WaitReason.MODEL_JOB);
-            case JOB_SETTLED, EXTERNAL_STATE -> StateWait.UNKNOWN;
+            case JOB_SETTLED -> StateWait.ofSeveralJobs(null);
+            case EXTERNAL_STATE -> StateWait.UNKNOWN;
         };
     }
 
