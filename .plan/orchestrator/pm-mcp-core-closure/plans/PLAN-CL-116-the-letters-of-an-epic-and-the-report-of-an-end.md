@@ -15,7 +15,7 @@ Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14,
 
 Plan parameters:
 
-- R06 developer documentation: `workflow-epic.adoc`, `workflow-task.adoc` and `workflow-primitive.adoc` of `pm-workflow/doc/developer/`, `runtime-start.adoc` of `pm-runtime/doc/developer/`, `provider-forgejo.adoc`. ADRs only for a design decision the constraints below do not settle.
+- R06 developer documentation: `workflow-epic.adoc`, `workflow-task.adoc`, `workflow-plan.adoc` and `workflow-primitive.adoc` of `pm-workflow/doc/developer/`, `runtime-start.adoc` of `pm-runtime/doc/developer/`, `provider-forgejo.adoc`. ADRs only for a design decision the constraints below do not settle.
 - R12 log message holder: none expected.
 - **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
 
@@ -25,12 +25,13 @@ PLAN-CL-115 landed on 2026-12-27. Two of its answers hold only as long as nothin
 
 ## Provenance
 
+- Deliverable 4: message `ui-improvements-orchestrator-010` of the clients' epic, points 3 and 5, read against the code by the orchestrator on 2026-12-27.
 - `landings/PLAN-CL-115.md` majors M1 and M2 and minors 1 to 4; merge commit `4abf79d0f`. Both majors were re-read by the orchestrator on 2026-12-27.
 - The audit record of the designer: #1305 (`85f4eab1b`), decision D2 of the document review.
 
 ## Deliverables
 
-Three deliverables, one pull request, one commit per deliverable, in this order. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
+Four deliverables, one pull request, one commit per deliverable, in this order. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
 1. **The creation of an epic keeps its letters from the check to the ledger (tests first, R10, R14).** (a) Verify first: re-read `EpicIdentityActs` (`writeAtCreation`, `setAtStart`, `changeInSettings`, `ProjectEpic`), `EpicHeaderStore.create`, `EpicIdentityStore`, State Catalogue 09 (the order of the creation, `start-epic.create`, `start-epic.adopt`), ADRs `workflow-epic/013` and `core-store/165`, the lock order of the workspace and the epic lock, and the row _The end of an epic without an archive, and the letters of two epics_ of `owed-outside.adoc` at the head of `main`. (b) Another epic is seen through its ledger header. The act holds the workspace lock only until `identity.json` is written, and nothing of the epic stands in the ledger by then, so a second creation finds the letters free. The act takes the write of the ledger as a step of its own: under the one workspace lock it reads the epics, checks the pair, has the ledger written, and writes the mark. A refusal comes before the first write. (c) That is also the order State Catalogue 09 asks for, first the ledger and then the machine store: a stop between the two leaves a ledger the start adopts, and never a machine directory without one. An adopted epic whose mark is missing reads as one without a mark, as today. (d) The owed row, the Javadoc and the guide name the step and the order. State Catalogue 09 says that two changes in the settings of one project are made one after the other. ADR `workflow-epic/013` records the check at the creation.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc, pm-dev-java:java-lombok
@@ -42,13 +43,17 @@ Three deliverables, one pull request, one commit per deliverable, in this order.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
-**Done when:** every case below fails at the merge base, unless it is marked as a control. (1) With a real lock and a reader that lists the epics from their ledger headers, two creations with the same letters that overlap give one epic and one refusal, and the refused one leaves neither a ledger nor a machine directory; a creation that stops behind the ledger leaves a ledger the reader lists, and no machine directory; the ledger is written before `identity.json`; controls: other letters pass, and a repeated creation is no conflict with itself. (2) A read `epic.ended` that is older than its duration is not due while `epics/<epic_id>/` stands and is due once a tombstone has replaced it, and the same for `plan.ended` with the live store and with the archive entry; an item whose store came back into question between the check and the deletion is skipped as `no_longer_due`; a store that cannot be read keeps the report; an integrity abort repeated after a cleanup reports nothing; controls: a read report of another kind is due as before, and an unread one never. (3) Each statement is found corrected, or reported as no longer false; no caller builds a `Repository` without saying its provider or that it has none.
+4. **The counter of the re-offers has its cap, and the votes of a quorum have one reason (tests first where code changes, R10).** (a) Verify first: re-read `PlanCounters`, `CompositeWaitEvaluator.WATCH_RESTART_BUDGET`, Timeouts 04 § _Re-offer budget_, Job Runtime 01 § _Wait Attribution_, `CatalogueWaits.of` and `WorkflowEngine.waitReasonOf` at the head of `main`. (b) The contract of the plan's resource names the re-offers of a running task among the counters that carry their cap, and Timeouts 04 fixes the budget at 3 for every task. `PlanCounters` answers without a cap, with the reason that the budget is an argument of the call. It answers the fixed value from one compiled constant; the callers that pass the budget keep their argument, and the owed row or the guide says that they pass this constant. (c) Job Runtime 01 counts the votes of a quorum under `operator_wait` and, as the tasks of a `job llm` state, under `model_job` too, although every wait has one reason. The code records `model_job`. The text follows it: while models vote the plan waits for models, and the operator is asked only once the adjudication escalates. The code does not change.
+   - Skills: pm-dev-java:java-core, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:** every case below fails at the merge base, unless it is marked as a control. (1) With a real lock and a reader that lists the epics from their ledger headers, two creations with the same letters that overlap give one epic and one refusal, and the refused one leaves neither a ledger nor a machine directory; a creation that stops behind the ledger leaves a ledger the reader lists, and no machine directory; the ledger is written before `identity.json`; controls: other letters pass, and a repeated creation is no conflict with itself. (2) A read `epic.ended` that is older than its duration is not due while `epics/<epic_id>/` stands and is due once a tombstone has replaced it, and the same for `plan.ended` with the live store and with the archive entry; an item whose store came back into question between the check and the deletion is skipped as `no_longer_due`; a store that cannot be read keeps the report; an integrity abort repeated after a cleanup reports nothing; controls: a read report of another kind is due as before, and an unread one never. (3) Each statement is found corrected, or reported as no longer false; no caller builds a `Repository` without saying its provider or that it has none. (4) The counter `re_offers.<task>` of a running task carries the cap 3 and no reason for a missing one, and a test holds the constant against the value of Timeouts 04; the text names one reason for the votes, and a control test shows that a plan in `adjudicate.vote` waits for `model_job`.
 
 ## Standing Constraints
 
 - **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
-- **Settled (Orchestrator, 2026-12-27):** the ledger is written inside the act and not before it, because a refused creation must write nothing and a half creation must be one the start adopts (~85 %). A lasting proof of a report is the report itself, kept as long as the end can be repeated, and not a new member of the status, because that needs no schema change and ends by itself (~80 %). The constructor goes and gets no replacement (~88 %, no shims before 1.0).
+- **Settled (Orchestrator, 2026-12-27):** the ledger is written inside the act and not before it, because a refused creation must write nothing and a half creation must be one the start adopts (~85 %). A lasting proof of a report is the report itself, kept as long as the end can be repeated, and not a new member of the status, because that needs no schema change and ends by itself (~80 %). The constructor goes and gets no replacement (~88 %, no shims before 1.0). The votes count as `model_job` (~85 %): the state is a `job llm` state, and the operator is not asked while it runs.
 - Out of scope: the callers of these acts in the assembly; two repeated ends that overlap and each write a report; the reason a repeated end carries.
 - **Operator decisions owed (R07):** none.
 - **A schema that changes under its version:** its pin becomes `Pin.changed(adr, digest)` in the `ConfigFileKindPinTest` of its module, and that ADR names the new digest; no line of `schema-first-digests.txt` changes (`CLAUDE.md`, Code Standards).
@@ -72,6 +77,10 @@ Three deliverables, one pull request, one commit per deliverable, in this order.
   - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: git grep at 4abf79d0f; QuestionLog:310; owed-outside.adoc
 - OBSERVED: The guide of the Forgejo adapter answers `COMPLETE` for a list without a count; the code answers `PROVIDER_RESULT_CAP`.
   - verdict: corroborated | checked_at: 4abf79d0f | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: provider-forgejo.adoc:136-139; ForgejoCiProvider.completeness
+- OBSERVED: `PlanCounters` answers `re_offers.<task>` without a cap, while Timeouts 04 fixes the budget at 3 and the contract asks for the cap.
+  - verdict: corroborated | checked_at: a45c501c2 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: PlanCounters:141-149; Timeouts 04:161-162; Runtime Model 01:192 (documentation)
+- OBSERVED: Job Runtime 01 names the votes of a quorum under `operator_wait`, and `CatalogueWaits` and `WorkflowEngine` give every `job llm` state `model_job`.
+  - verdict: corroborated | checked_at: a45c501c2 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: Job Runtime 01:168, :170; CatalogueWaits.of; WorkflowEngine.waitReasonOf; State Catalogue 13:33
 - HYPOTHESIS: the workspace lock may be held while the epic lock is taken for the header and for the mark; confirm at the lock order of `LockLevel` and at the guide.
 - HYPOTHESIS: `CleanupCheck` can look up the store of an epic and of a plan from the `ReportFrom` of the report; confirm at `ReportFrom`, and name a report that carries no project.
 
@@ -96,6 +105,10 @@ Three deliverables, one pull request, one commit per deliverable, in this order.
 - `pm-runtime/doc/adr/runtime-start/033-a-deletion-is-journaled-item-by-item.adoc`
 - `doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc`
 - `doc/specification/timeouts/03-retention-harness-config.adoc`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanCounters.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanCountersTest.java`
+- `pm-workflow/doc/developer/workflow-plan.adoc`
+- `doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc`
 - `doc/plans/owed-outside.adoc`
 - `doc/Traceability.adoc` [append]
 
