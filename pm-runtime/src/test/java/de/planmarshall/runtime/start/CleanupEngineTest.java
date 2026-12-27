@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -328,6 +329,71 @@ class CleanupEngineTest {
                 () -> assertEquals("no_longer_due", jobEvents(unreadJob).stream()
                                 .filter(event -> event.event() == Event.DELETED).findFirst().orElseThrow().reason(),
                         "the unread report is skipped as no_longer_due"));
+    }
+
+    private ReportId writeReadEnd(ReportKind kind, ReportFrom from) {
+        var reports = new ReportJournal(base, clock);
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(reports.lockKey());
+            var written = reports.append(transaction, audit::add, kind, from, Map.of(), Map.of(), null);
+            reports.markRead(transaction, audit::add, List.of(written.reportId()), ReportChannel.CLI, null);
+            return written.reportId();
+        }
+    }
+
+    private String reasonOfTheDeletedEvent(CleanupEvent opened) {
+        return jobEvents(opened).stream().filter(event -> event.event() == Event.DELETED).findFirst().orElseThrow()
+                .reason();
+    }
+
+    @Test
+    @DisplayName("the report of an end whose store came back before its turn is skipped as no_longer_due")
+    void endReportWhoseStoreCameBackIsSkipped() throws IOException {
+        var project = project();
+        var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var epicEnded = writeReadEnd(ReportKind.EPIC_ENDED, ReportFrom.epic(project, epicId));
+        var planEnded = writeReadEnd(ReportKind.PLAN_ENDED, ReportFrom.plan(project, planId));
+        var opened = formAndDelete(List.of(item(Kind.REPORT, epicEnded.value(), null, 30, NOW.minusSeconds(86400)),
+                item(Kind.REPORT, planEnded.value(), null, 30, NOW.minusSeconds(86400))));
+        var projectRoot = base.resolve("projects").resolve(project);
+        Files.writeString(Files.createDirectories(projectRoot.resolve("epics").resolve(epicId))
+                .resolve("status.json"), "{}");
+        Files.writeString(Files.createDirectories(projectRoot.resolve("archive").resolve(planId))
+                .resolve("status.json"), "{}");
+
+        engine().run(NOW);
+
+        var stored = new ReportJournal(base, clock).fold();
+        assertAll("the reports of the two ends",
+                () -> assertEquals(JobState.DONE, journal.fold().job(opened.jobId()).orElseThrow().state(),
+                        "the job reaches the done state"),
+                () -> assertTrue(stored.report(epicEnded).isPresent(), "the report epic.ended stays"),
+                () -> assertTrue(stored.report(planEnded).isPresent(), "the report plan.ended stays"),
+                () -> assertEquals(List.of("no_longer_due", "no_longer_due"), jobEvents(opened).stream()
+                        .filter(event -> event.event() == Event.DELETED).map(CleanupEvent::reason).toList(),
+                        "both items are skipped as no_longer_due"),
+                () -> assertTrue(audit.stream().noneMatch(event -> "cleanup_deleted".equals(event.event())),
+                        "a kept report writes no deletion record"));
+    }
+
+    @Test
+    @DisplayName("control: the report of an end is removed once only the tombstone of its store is left")
+    void endReportBehindATombstoneIsRemoved() throws IOException {
+        var project = project();
+        var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+        var epicEnded = writeReadEnd(ReportKind.EPIC_ENDED, ReportFrom.epic(project, epicId));
+        var opened = formAndDelete(List.of(item(Kind.REPORT, epicEnded.value(), null, 30,
+                NOW.minusSeconds(86400))));
+        Files.writeString(Files.createDirectories(base.resolve("projects").resolve(project).resolve("epics")
+                .resolve(epicId)).resolve("deleted.json"), "{}");
+
+        engine().run(NOW);
+
+        assertAll("the report behind the tombstone",
+                () -> assertTrue(new ReportJournal(base, clock).fold().report(epicEnded).isEmpty(),
+                        "the report of the end is gone"),
+                () -> assertNull(reasonOfTheDeletedEvent(opened), "the deletion carries no skip reason"));
     }
 
     @Test

@@ -339,9 +339,11 @@ logged.
 Every other end this class wrote is made good the same way when it is asked for again, the operator's end included, as
 after an unreadable queue record failed the withdrawal: the repeated call is still refused (`already_ended`, or
 `unknown_scope` once the plan is in the archive), the lesson claims end by the outcome the end wrote, and `plan.ended` is
-reported once. "Once" holds as long as the report journal keeps the report: the journal is the only record that the end
-was reported, so a repeated end behind a report that was read and removed reports again, and two calls that overlap
-before the report is written can each write one. The report of a repeated end carries the reason of the repeated call;
+reported once. "Once" holds because the report journal keeps the report: the journal is the only record that the end
+was reported, and the cleanup removes a read `plan.ended` or `epic.ended` only once the store the end can be repeated
+from is gone (the live store or the archive entry of the plan, the machine store of the epic; `EndReportProof` of
+`pm-runtime`), behind which a repeated end finds no end and reports nothing. Two calls that overlap before the report
+is written can each write one. The report of a repeated end carries the reason of the repeated call;
 the reason of the end itself is the audit record's. A plan whose archive is refused ends its tasks and workers and is
 reported in the same call, which then fails with the refusal of the archive. Where the withdrawal of the tasks fails
 first, on an unreadable queue record, the caller gets that failure, the workers still end, nothing is reported and the

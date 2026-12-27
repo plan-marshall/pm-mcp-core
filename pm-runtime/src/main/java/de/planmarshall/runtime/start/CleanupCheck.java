@@ -75,8 +75,9 @@ import de.planmarshall.runtime.config.CleanupSettings;
  * project's unenrolment) is older than its duration, taken from {@link CleanupSettings} (the project's own value for
  * plans, epics and project job logs; the machine's for machine job logs, reports and unenrolled projects);
  * {@code never} is never due. Never due are
- * live work, a pending entry, an unread report, an archived plan with an undischarged owed item, a kept item and an item
- * of an open, postponed or deleting job. Items that become due while a job is open or postponed wait for the next job.
+ * live work, a pending entry, an unread report, a read report {@code epic.ended} or {@code plan.ended} whose epic or plan
+ * still has the store its end can be repeated from ({@link EndReportProof}), an archived plan with an undischarged owed
+ * item, a kept item and an item of an open, postponed or deleting job. Items that become due while a job is open or postponed wait for the next job.
  * A remind whose {@code remind_at} has passed reopens as a new job of the same items with a new report.
  * <p>
  * An open job is offered to the {@code needs_operator} summary as the kind {@code cleanup_due} through
@@ -436,6 +437,10 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         for (var report : fold.reports()) {
             // unread reports are never due: only the read ones are candidates
             if (report.unread() || report.readAt() == null) {
+                continue;
+            }
+            // the report of an end is the proof that it was reported, as long as the end can be repeated
+            if (EndReportProof.stands(base, report.kind(), report.from())) {
                 continue;
             }
             out.add(new Due(CleanupItemKind.REPORT, new ItemRef(CleanupEvent.Kind.REPORT,

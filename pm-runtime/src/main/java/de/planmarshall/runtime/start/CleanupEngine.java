@@ -54,7 +54,9 @@ import de.planmarshall.core.store.UsageAggregateRowStore;
  * the item's scope under its lock, appending the item's {@code deleted} event (or {@code delete_failed} with its reason,
  * and the job continues) and, for an item actually removed, the audit record {@code cleanup_deleted} (category
  * {@code store}; kind, id, project where it has one, job id, channel and size). An item no longer due when its turn
- * comes is skipped with the {@code deleted} event carrying {@code no_longer_due}. A stop or crash resumes from the
+ * comes is skipped with the {@code deleted} event carrying {@code no_longer_due}; a read report {@code epic.ended} or
+ * {@code plan.ended} whose epic or plan has a store again by then is such an item ({@link EndReportProof}), because the
+ * report is the proof that the end was reported. A stop or crash resumes from the
  * journal: an item that already carries a terminal outcome is never processed twice.
  * <p>
  * The item kinds are the logs of ended work ({@code job_log}: the raw logs of settled jobs in the project and machine
@@ -277,23 +279,26 @@ public final class CleanupEngine {
         try (var inner = locks.openTransaction()) {
             inner.acquire(reports.lockKey());
             reports.recoverRewrite(inner);
-            var readableRead = reports.fold(inner).report(id)
-                    .filter(report -> !report.unread()).isPresent();
-            if (readableRead) {
-                auditDeleted(job, item, item.sizeBytes());
-            }
-            try {
-                removed = reports.removeRead(inner, auditSink, job.jobId(), List.of(id));
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException e) {
-                failure = reasonOf(e);
+            var readableRead = reports.fold(inner).report(id).filter(report -> !report.unread());
+            // the store of the end came back into question since the check: its report stays the proof of the end
+            if (readableRead.filter(report -> EndReportProof.stands(base, report.kind(), report.from()))
+                    .isEmpty()) {
+                if (readableRead.isPresent()) {
+                    auditDeleted(job, item, item.sizeBytes());
+                }
+                try {
+                    removed = reports.removeRead(inner, auditSink, job.jobId(), List.of(id));
+                    // cui-rewrite:disable InvalidExceptionUsageRecipe
+                } catch (RuntimeException e) {
+                    failure = reasonOf(e);
+                }
             }
         }
         if (failure != null) {
             recordFailed(transaction, job, item, failure);
             return;
         }
-        if (removed.reportIds().isEmpty()) {
+        if (removed == null || removed.reportIds().isEmpty()) {
             recordDeleted(transaction, job, item, NO_LONGER_DUE, 0);
         } else {
             appendDeleted(transaction, job, item, null);

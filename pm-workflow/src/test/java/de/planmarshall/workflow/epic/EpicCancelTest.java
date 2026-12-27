@@ -36,6 +36,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -63,6 +64,7 @@ import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.spi.WorkerEndPort.EndRequest;
 import de.planmarshall.core.spi.WorkerEndPort.EndResult;
+import de.planmarshall.core.store.CleanupJobId;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
@@ -71,6 +73,7 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ReportChannel;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
@@ -545,6 +548,50 @@ class EpicCancelTest {
                             "the abort is audited once"),
                     () -> assertInstanceOf(EpicCancel.IntegrityEnded.class, third,
                             "a third call answers the same"));
+            verify(workers, reports);
+        }
+
+        @Test
+        @DisplayName("an integrity abort repeated after the cleanup of the epic and of its report reports nothing")
+        void anIntegrityAbortRepeatedAfterACleanupReportsNothing() throws Exception {
+            var journal = new ReportJournal(base, Clock.fixed(at, ZoneOffset.UTC));
+            expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at))).andReturn(new EndResult.Ended(0))
+                    .once();
+            expect(reports.report(ReportKind.EPIC_ENDED, ReportFrom.epic(projectId, epicId),
+                    Map.of("epic_id", epicId), Map.of("terminal_reason", "cancelled"), "/api/v1/epics/" + epicId))
+                    .andAnswer(() -> {
+                        try (var transaction = locks.openTransaction()) {
+                            transaction.acquire(journal.lockKey());
+                            journal.append(transaction, events::add, ReportKind.EPIC_ENDED,
+                                    ReportFrom.epic(projectId, epicId), Map.of("epic_id", epicId),
+                                    Map.of("terminal_reason", "cancelled"), "/api/v1/epics/" + epicId);
+                        }
+                        return null;
+                    }).once();
+            replay(workers, reports);
+            var cancel = cancel(idlePlanEnds(), null);
+            cancel.integrityAbort("breach");
+            // the cleanup: the machine store is replaced by its tombstone, and only then is the read report due
+            var machineStore = JournalScope.epic(base, projectId, epicId).pathBase();
+            try (var walk = Files.walk(machineStore)) {
+                for (var path : walk.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.delete(path);
+                }
+            }
+            Files.writeString(Files.createDirectories(machineStore).resolve("deleted.json"), "{}");
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                var ended = journal.fold(transaction).reports().getFirst().reportId();
+                journal.markRead(transaction, events::add, List.of(ended), ReportChannel.CLI, null);
+                journal.removeRead(transaction, events::add, CleanupJobId.of(1), List.of(ended));
+            }
+
+            var repeated = cancel.integrityAbort("breach");
+
+            assertAll("the abort behind the cleanup",
+                    () -> assertEquals(new EpicCancel.Refused("unknown_scope"), repeated,
+                            "no end is found behind the tombstone"),
+                    () -> assertTrue(journal.fold().reports().isEmpty(), "the end is not reported again"));
             verify(workers, reports);
         }
 
