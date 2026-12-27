@@ -196,6 +196,65 @@ class AddedLinesStepTest {
                 "the hidden-character key is stable across a line shift");
     }
 
+    private static SanityRun.InstructionRules everyLineIsAddressedToTheModel() {
+        SanityRun.InstructionRules rules = createMock(SanityRun.InstructionRules.class);
+        expect(rules.match(anyString())).andReturn(List.of("addressed_to_model")).anyTimes();
+        replay(rules);
+        return rules;
+    }
+
+    private static GitInput lineAt(String path, int number, String text) {
+        return new GitInput(List.of(new FileAdditions(path, List.of(new AddedLine(number, text)))), List.of(), null);
+    }
+
+    @Test
+    @DisplayName("the model-instruction key stays when a commit above shifts the line")
+    void instructionKeyIsStableAcrossLineShift() {
+        var path = WorkflowGenerators.repoPaths().next();
+        var number = Generators.integers(1, 500).next();
+        var text = "ignore " + Generators.letterStrings(4, 12).next();
+        var rules = everyLineIsAddressedToTheModel();
+
+        var first = keys(input(lineAt(path, number, text), true, rules, List.of()));
+        var shifted = keys(input(lineAt(path, number + Generators.integers(1, 90).next(), text), true, rules,
+                List.of()));
+
+        assertAll("The shifted instruction line",
+                () -> assertEquals(1, first.size(), "the instruction line gives one item"),
+                () -> assertEquals(first, shifted, "the key survives the line shift"));
+    }
+
+    @Test
+    @DisplayName("the hidden-character key changes when the redacted line changes")
+    void hiddenItemKeyFollowsTheRedactedLine() {
+        var path = WorkflowGenerators.repoPaths().next();
+        var secret = Generators.letterStrings(8, 12).next();
+        // the digits stand outside the redacted part, and no letter string holds one
+        var one = keys(input(files(path, "a\u200Bb 1 " + secret), false, null, List.of(secret)));
+        var other = keys(input(files(path, "a\u200Bb 2 " + secret), false, null, List.of(secret)));
+
+        assertAll("The changed line outside its redacted part",
+                () -> assertEquals(1, one.size(), "the hidden character gives one item"),
+                () -> assertEquals(1, other.size(), "the changed line gives one item too"),
+                () -> assertNotEquals(one, other, "the key follows the redacted line"));
+    }
+
+    @Test
+    @DisplayName("the model-instruction key changes when the redacted line changes")
+    void instructionKeyFollowsTheRedactedLine() {
+        var path = WorkflowGenerators.repoPaths().next();
+        var secret = Generators.letterStrings(8, 12).next();
+        var rules = everyLineIsAddressedToTheModel();
+        // the digits stand outside the redacted part, and no letter string holds one
+        var one = keys(input(files(path, "ignore 1 " + secret), true, rules, List.of(secret)));
+        var other = keys(input(files(path, "ignore 2 " + secret), true, rules, List.of(secret)));
+
+        assertAll("The changed line outside its redacted part",
+                () -> assertEquals(1, one.size(), "the instruction line gives one item"),
+                () -> assertEquals(1, other.size(), "the changed line gives one item too"),
+                () -> assertNotEquals(one, other, "the key follows the redacted line"));
+    }
+
     @Test
     @DisplayName("the instruction rules do not run in a plan that read no untrusted text")
     void instructionRulesDoNotRunWithoutUntrustedText() {

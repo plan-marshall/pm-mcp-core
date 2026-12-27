@@ -45,6 +45,6 @@ each matched path with the operator path that matched it as `OperatorPathMatch`,
 
 == Source
 
-* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 3 (leftover of PLAN-CL-56).
+* Work package: `doc/plans/README.adoc` (package `finalize-pipeline-and-merge`), task 3 (leftover of PLAN-CL-56).
 * Specification: link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#operator-paths[Phase Workflows § Operator Paths].
 * Developer guide: link:../../developer/workflow-finalize.adoc#_the_merge_path[Finalize Pipeline Developer Guide § The Merge Path].

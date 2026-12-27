@@ -1028,7 +1028,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueNeedsOpera
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueActs.java[OverdueActs],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/WaitObservation.java[WaitObservation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RunCancelPort.java[RunCancelPort]
-(link:plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
+(link:plans/README.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-1[PM-WATCH-DSL-1],
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-4[PM-WATCH-DSL-4] and
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-5[PM-WATCH-DSL-5], which no package owns yet;
