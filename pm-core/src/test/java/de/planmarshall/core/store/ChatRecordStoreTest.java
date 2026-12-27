@@ -442,33 +442,10 @@ class ChatRecordStoreTest {
                 "a link does not lead a chat record into a ledger");
     }
 
-    @Test
-    @DisplayName("a closed chat that moved here with its entry is history: the decision opens a new chat in the plan")
-    void closedChatMovedWithItsEntryIsHistory() throws Exception {
-        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
-        Files.createDirectories(root.resolve("pending").resolve(entryId));
-        Files.createDirectories(root.resolve("plans").resolve(planId));
-        var decision = new Subject(SubjectKind.DECISION, decisionId);
-        var entryScope = new Scope(ScopeType.ENTRY, entryId);
-        var planScope = new Scope(ScopeType.PLAN, planId);
-        var inEntry = store.open(decision, entryScope, role);
-        store.close(decision, entryScope, State.ENDED);
-        Files.createDirectories(store.chatDirectory(decision, planScope));
-        Files.copy(store.recordPath(decision, entryScope), store.recordPath(decision, planScope));
-
-        var moved = store.current(decision, planScope);
-        var inPlan = store.open(decision, planScope, role);
-
-        assertAll(
-                () -> assertEquals(Optional.empty(), moved, "the moved record should be no chat of the plan"),
-                () -> assertNotEquals(inEntry.chatId(), inPlan.chatId(), "the plan's chat should be a new chat"),
-                () -> assertEquals(planScope, store.current(decision, planScope).orElseThrow().scope(),
-                        "the plan's record should name the plan"));
-    }
-
-    @Test
-    @DisplayName("an open chat of an entry found in a plan's directory is refused: the entry's chat is ended first")
-    void openChatMovedWithItsEntryIsRefused() throws Exception {
+    @ParameterizedTest
+    @EnumSource(State.class)
+    @DisplayName("a record of an entry found under a chat's own name in a plan is refused, open or closed")
+    void entryRecordUnderAChatsNameIsRefused(State state) throws Exception {
         var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
         Files.createDirectories(root.resolve("pending").resolve(entryId));
         Files.createDirectories(root.resolve("plans").resolve(planId));
@@ -476,11 +453,49 @@ class ChatRecordStoreTest {
         var entryScope = new Scope(ScopeType.ENTRY, entryId);
         var planScope = new Scope(ScopeType.PLAN, planId);
         store.open(decision, entryScope, role);
+        if (state != State.OPEN) {
+            store.close(decision, entryScope, state);
+        }
         Files.createDirectories(store.chatDirectory(decision, planScope));
         Files.copy(store.recordPath(decision, entryScope), store.recordPath(decision, planScope));
 
         assertThrows(StoreRefusal.class, () -> store.current(decision, planScope),
-                "an open record of another scope should be refused");
+                "a record of another scope should be refused");
+    }
+
+    @Test
+    @DisplayName("the records laid aside in a plan are read as the entry's history, and no chat of the plan is one")
+    void recordsLaidAsideAreTheEntrysHistory() throws Exception {
+        var entryId = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+        Files.createDirectories(root.resolve("pending").resolve(entryId));
+        Files.createDirectories(root.resolve("plans").resolve(planId));
+        var decision = new Subject(SubjectKind.DECISION, decisionId);
+        var entryScope = new Scope(ScopeType.ENTRY, entryId);
+        var planScope = new Scope(ScopeType.PLAN, planId);
+        store.open(decision, entryScope, role);
+        var ofEntry = store.close(decision, entryScope, State.ENDED);
+        var none = store.movedWithEntry(planScope);
+        var chatDirectory = Files.createDirectories(store.chatDirectory(decision, planScope));
+        var recordName = ChatRecordStore.recordFileName(decision);
+        Files.copy(store.recordPath(decision, entryScope),
+                chatDirectory.resolve(ChatRecordStore.nameInCreatedScope(recordName)));
+        var transcriptName = ChatTranscriptLocation.transcriptFileName(ofEntry.chatId());
+
+        var inPlan = store.open(decision, planScope, role);
+
+        assertAll(
+                () -> assertEquals(List.of(), none, "a plan without a moved record should hold no history"),
+                // The name is the contract of the layout: the entry's record under the prefix entry-.
+                () -> assertEquals("entry-chat-decision-" + decisionId + ".json",
+                        ChatRecordStore.nameInCreatedScope(recordName), "a record should be laid aside by name"),
+                () -> assertEquals(transcriptName, ChatRecordStore.nameInCreatedScope(transcriptName),
+                        "a transcript should keep its name"),
+                () -> assertEquals(List.of(ofEntry), store.movedWithEntry(planScope),
+                        "the entry's closed chat should be readable"),
+                () -> assertEquals(inPlan, store.current(decision, planScope).orElseThrow(),
+                        "the plan's chat should be the plan's record"),
+                () -> assertThrows(IllegalArgumentException.class, () -> store.movedWithEntry(entryScope),
+                        "an entry's scope should hold no moved record"));
     }
 
     @Test

@@ -4597,7 +4597,8 @@ parent directory, whereas `verify` reaches every store through `JournalScope.res
 below the path base. A caller that acts on an entry therefore verifies it under the lock first, and the periodic sweep
 does (link:../adr/core-store/084-the-move-carries-the-manifests-files-and-no-other.adoc[ADR 084]).
 
-The move copies the source files and the manifest into the new scope's `sources/`, the transcript into its `chat/`,
+The move copies the source files and the manifest into the new scope's `sources/`, the transcript into its `chat/`
+(a chat record among its files under the name `entry-<record name>`, ADR core-store/175),
 copies the decision store and deletes the entry's, moves the question log through `QuestionLog.moveEntryQuestions`, and
 composes `request.md` from the description texts and a reference to every other source; it creates the directories of
 the new scope first, because a transaction writes stores and not directories, and it refuses an entry that does not
@@ -4930,8 +4931,12 @@ taken for it. `closeChat(chat, state)` closes the chat a caller has read and com
 a chat opened after it is left open. The force
 is the package-private seam `DirectoryForce`, which a test replaces to make it fail. `write` writes a synced temporary file, renames
 it atomically and forces the directory; `current` reads through `StoreSnapshot` and refuses a record naming another
-subject or scope, with one exception: a closed record of the scope `entry` that moved into a plan or an epic with its
-entry is history there and is answered as no chat of the new scope; in an entry or the workspace it is refused. `openOfEntry(entryId)` lists the open records of
+subject or scope. A record that moves into a plan or an epic with its pending entry never lies at a chat's own name: the
+creation lays it aside as `entry-<record name>` (`nameInCreatedScope`), because the new scope's digest covers the copy
+and a chat opened later replaces its record outside a transaction, and `movedWithEntry(scope)` reads the records laid
+aside, the entry's history
+(link:../adr/core-store/175-the-chat-record-of-an-entry-is-laid-aside-in-the-scope-it-created.adoc[ADR core-store/175]).
+A repeated `closeChat` answers what the first close wrote, the retry of an unforced close included. `openOfEntry(entryId)` lists the open records of
 `pending/<entry_id>/chat`, the chat about the entry's start and the chats of its decisions, for the step that ends
 them before the entry moves or is deleted. It opens regular files only and refuses an entry's directory, its chat directory
 or a record that is a link or of another kind, and a record whose subject and scope name another file than the one it was read from.

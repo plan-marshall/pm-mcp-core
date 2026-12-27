@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -388,6 +389,44 @@ class PendingEntryCreationTest {
                 () -> assertTrue(discarded, "the entry directory should exist until the last act"),
                 () -> assertFalse(Files.exists(store.entryDirectory(entryId)), "the directory should be gone last"),
                 () -> assertEquals(Optional.empty(), store.read(entryId), "the record should be gone"));
+    }
+
+    @Test
+    @DisplayName("a chat opened over a decision's record that moved with its start leaves the plan's digests intact")
+    void chatOverAMovedRecordKeepsThePlanConsistent() throws Exception {
+        prepareEntry();
+        var records = new ChatRecordStore(workspace.pathBase());
+        // The decision id is the contract's form, D- and a number; the role names are the planning roles.
+        var decisionChat = new ChatRecord.Subject(ChatRecord.SubjectKind.DECISION,
+                "D-%04d".formatted(Generators.integers(1, 9999).next()));
+        var entryScope = new ChatRecord.Scope(ChatRecord.ScopeType.ENTRY, entryId.value());
+        var planScope = new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, planId);
+        var ofEntry = records.closeChat(records.open(decisionChat, entryScope, "refine"), ChatRecord.State.ENDED)
+                .orElseThrow();
+        move();
+        creation.finish(entryId);
+
+        var before = records.current(decisionChat, planScope);
+        var opened = records.open(decisionChat, planScope, "replan");
+        var verified = verifyPlan();
+
+        assertAll(
+                () -> assertEquals(Optional.empty(), before, "the plan should have had no chat of the decision"),
+                () -> assertEquals(planScope, opened.scope(), "the new chat should be the plan's"),
+                () -> assertNotEquals(ofEntry.chatId(), opened.chatId(), "the new chat should have its own id"),
+                () -> assertEquals(List.of(ofEntry), records.movedWithEntry(planScope),
+                        "the entry's closed chat should stay readable"),
+                () -> assertFalse(verified.isEmpty(), "the plan's stores should be verified"),
+                () -> assertEquals(List.of(), verified.stream()
+                        .filter(answer -> !(answer instanceof ScopeIntegrity.Verified)).toList(),
+                        "no store of the plan should differ from its digest"));
+    }
+
+    private List<ScopeIntegrity.Verification> verifyPlan() {
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(plan.lockKey());
+            return ScopeIntegrity.verifyAll(transaction, plan, audit);
+        }
     }
 
     @Test

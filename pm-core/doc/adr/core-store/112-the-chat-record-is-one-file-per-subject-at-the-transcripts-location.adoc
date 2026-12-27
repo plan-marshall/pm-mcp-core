@@ -72,6 +72,16 @@ that reads it; the turn-record section is the later turn plan's.
 * The close of a record whose directory could not be forced is remembered by the chat's id and cleared by the next
   open of the subject, so a record that was replaced is never taken for the unforced one.
 
+== Amendment (PLAN-CL-108, 2026-12-27)
+
+* A chat record that moves with its pending entry into the plan or epic it creates is laid aside there under the name
+  `entry-<record name>` and read by `ChatRecordStore.movedWithEntry`; `current` no longer answers a closed record of the
+  scope `entry` as no chat of a plan or an epic
+  (link:175-the-chat-record-of-an-entry-is-laid-aside-in-the-scope-it-created.adoc[ADR core-store/175]).
+* A repeated `closeChat` answers what the first close wrote: a chat closed in the state asked is answered as it is, and
+  the retry of a close whose directory could not be forced answers the remembered record in either closed state, without
+  a second write. Only a chat closed in another state with no such unforced close is refused.
+
 == Source
 
 Plan `PLAN-CL-75-chat-engine` deliverable 2; state-catalogue.adoc § Transcript (`state-catalogue.adoc:173`);

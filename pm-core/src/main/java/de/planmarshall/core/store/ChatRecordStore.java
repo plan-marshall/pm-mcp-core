@@ -33,6 +33,7 @@ import de.planmarshall.core.store.ChatRecord.Scope;
 import de.planmarshall.core.store.ChatRecord.ScopeType;
 import de.planmarshall.core.store.ChatRecord.State;
 import de.planmarshall.core.store.ChatRecord.Subject;
+import de.planmarshall.core.store.ChatRecord.SubjectKind;
 
 /**
  * The chat record store: one record {@code chat-<subject_kind>-<subject_id>.json} per subject at the subject's stated
@@ -65,6 +66,12 @@ public final class ChatRecordStore {
 
     /** The suffix of a record's file name inside the chat directory. */
     public static final String FILE_SUFFIX = ".json";
+
+    /**
+     * The prefix a record of a pending entry gets in the chat directory of the plan or epic the entry created: the
+     * record is laid aside there as history, under a name no chat is opened at.
+     */
+    public static final String ENTRY_HISTORY_PREFIX = "entry-";
 
     private static final String SUBJECT = "subject";
     private static final String SCOPE = "scope";
@@ -178,9 +185,9 @@ public final class ChatRecordStore {
     /**
      * @param subject a chat subject
      * @param scope   the subject's scope
-     * @return the current record of the subject; empty when none was written, and when the scope is a plan or an epic
-     *         and the record is the closed chat of a pending entry that moved here with the entry: that chat is
-     *         history of the entry, and the subject has had no chat in this scope yet
+     * @return the current record of the subject; empty when none was written. A record that moved here with a
+     *         pending entry is no record of this scope: the creation lays it aside under another name
+     *         ({@link #movedWithEntry})
      * @throws StoreRefusal     if the record exists and cannot be read or names another subject or scope
      * @throws UncheckedIOException if the record exists and cannot be read, including a link whose target is missing
      */
@@ -193,10 +200,6 @@ public final class ChatRecordStore {
             return Optional.empty();
         }
         var stored = ChatRecordCodec.read(path, content.get());
-        if (stored.subject().equals(subject) && movesFromAnEntry(scope.type())
-                && stored.scope().type() == ScopeType.ENTRY && !stored.isOpen()) {
-            return Optional.empty();
-        }
         if (!stored.subject().equals(subject) || !stored.scope().equals(scope)) {
             throw StoreRefusal.unreadable(path, ChatRecord.FORMAT_VERSION,
                     "the chat record names another subject or scope: " + subject.id(), null);
@@ -204,9 +207,65 @@ public final class ChatRecordStore {
         return Optional.of(stored);
     }
 
-    /** @return whether a pending entry, and its chats with it, moves into a scope of the type */
-    private static boolean movesFromAnEntry(ScopeType type) {
-        return type == ScopeType.PLAN || type == ScopeType.EPIC;
+    /**
+     * The name a file of a pending entry's chat directory has in the chat directory of the scope the entry creates.
+     * A chat record ({@code chat-<kind>-<id>.json}) is laid aside as {@code entry-chat-<kind>-<id>.json}: the new
+     * scope's transaction writes it, so the scope's digest covers it, and a chat of the new scope that has the same
+     * subject (a decision keeps its id) is opened at the record's own name and never replaces the covered file. Every
+     * other file, a transcript among them, keeps its name: a transcript is named by its chat id, which no later chat
+     * has.
+     *
+     * @param fileName the name of a file directly in the entry's chat directory
+     * @return the name of the file in the new scope's chat directory
+     */
+    public static String nameInCreatedScope(String fileName) {
+        Objects.requireNonNull(fileName, "fileName");
+        return isRecordName(fileName) ? ENTRY_HISTORY_PREFIX + fileName : fileName;
+    }
+
+    /**
+     * The chat records that moved into a plan or an epic with the pending entry that created it: the chat about the
+     * start and the chats of the start's decisions, as they were closed before the move. They are history of the
+     * entry and no chat of the scope; their transcripts lie beside them under their chat ids.
+     *
+     * @param scope the plan's or the epic's scope
+     * @return the records laid aside in the scope's chat directory, ordered by their file names; empty when the scope
+     *         was created from no entry with a chat
+     * @throws IllegalArgumentException if the scope is neither a plan's nor an epic's
+     * @throws StoreRefusal             if a record is a link, no regular file or unreadable
+     * @throws UncheckedIOException     if the directory or a record cannot be read
+     */
+    public List<ChatRecord> movedWithEntry(Scope scope) {
+        Objects.requireNonNull(scope, SCOPE);
+        var directory = switch (scope.type()) {
+            case PLAN -> chatDirectory(new Subject(SubjectKind.PLAN, scope.id()), scope);
+            case EPIC -> chatDirectory(new Subject(SubjectKind.EPIC, scope.id()), scope);
+            case ENTRY, WORKSPACE -> throw new IllegalArgumentException(
+                    "A pending entry moves into a plan or an epic, not into the scope " + scope.type().wireName());
+        };
+        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return List.of();
+        }
+        List<Path> files;
+        try (var listing = Files.list(directory)) {
+            files = listing.filter(file -> {
+                var name = String.valueOf(file.getFileName());
+                return name.startsWith(ENTRY_HISTORY_PREFIX)
+                        && isRecordName(name.substring(ENTRY_HISTORY_PREFIX.length()));
+            }).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The chat directory cannot be read: " + directory, e);
+        }
+        var moved = new ArrayList<ChatRecord>();
+        for (var file : files) {
+            if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                throw StoreRefusal.unreadable(file, ChatRecord.FORMAT_VERSION,
+                        "the chat record is a link or no regular file", null);
+            }
+            StoreSnapshot.read(file).content().map(content -> ChatRecordCodec.read(file, content))
+                    .ifPresent(moved::add);
+        }
+        return List.copyOf(moved);
     }
 
     /**
@@ -278,7 +337,10 @@ public final class ChatRecordStore {
     }
 
     private static boolean isRecordFile(Path file) {
-        var name = String.valueOf(file.getFileName());
+        return isRecordName(String.valueOf(file.getFileName()));
+    }
+
+    private static boolean isRecordName(String name) {
         return name.startsWith(FILE_PREFIX) && name.endsWith(FILE_SUFFIX);
     }
 
@@ -338,6 +400,13 @@ public final class ChatRecordStore {
     /**
      * Closes one chat a caller has read, and no other: the chat's id is compared under the lock that changes the
      * record, so a chat that was closed and followed by another one meanwhile leaves the other one untouched.
+     *
+     * <p>
+     * A repeated close answers what the first one wrote. A chat already closed in the state asked is answered as it
+     * is, and nothing is written. A close whose record was replaced but whose directory could not be forced threw,
+     * and is remembered by the chat's id: its retry, in either closed state, answers that record without a second
+     * write, so the caller completes the close it began. Only a chat that is closed in another state and has no such
+     * unforced close is refused.
      *
      * @param chat  the chat to close, as it was read
      * @param state the closed state, {@code ended} or {@code proposed}
