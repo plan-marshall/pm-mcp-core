@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 /**
  * The lifecycle gate of the release (PM-MIG-1): whether a project may create a plan or an epic.
@@ -32,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * The state lives in this process only and is never persisted, so a release that ends with the process before its
  * record leaves nothing behind and is asked for again.
  * <p>
- * A short landing asks {@link #decideLanding(ProjectEnrolment)} and not {@link #decide(ProjectEnrolment)}: it is no
+ * A short landing asks {@link #decideLanding(String, Supplier)} and not {@link #decide(ProjectEnrolment)}: it is no
  * creation of the plan lifecycle, so a project that is no pilot lands its setup and its units while the gate of the
  * release is closed, and only the release of the project closes it for landings.
  *
@@ -105,21 +106,40 @@ public final class LifecycleGate {
      * @return whether a plan or an epic may be created in the project
      */
     public Decision decide(ProjectEnrolment enrolment) {
-        if (decideLanding(enrolment) == Decision.LIFECYCLE_CLOSED) {
+        Objects.requireNonNull(enrolment, "enrolment");
+        if (enrolment.isReleased() || releasing.containsKey(enrolment.projectId())) {
             return Decision.LIFECYCLE_CLOSED;
         }
         return open || enrolment.pilot() ? Decision.ADMITTED : Decision.LIFECYCLE_CLOSED;
     }
 
     /**
-     * @param enrolment the enrolment of the project, read and verified
-     * @return whether a short landing may start in the project: refused while the project is being released and once it
-     *         is released, whatever the position of the gate and {@code pilot}
+     * Whether a short landing may start in the project: refused while the project is being released and once it is
+     * released, whatever the position of the gate and {@code pilot}.
+     * <p>
+     * The running release is looked at first and the enrolment is read after it. An enrolment read earlier can be older
+     * than a release that ended since: its hold is gone and its record is not in that copy, so the landing would be
+     * admitted into a released project. Read behind the look, the enrolment shows every release whose hold the look
+     * no longer found.
+     *
+     * @param projectId the project of the landing
+     * @param enrolment the read of the project's enrolment, verified; asked at most once, and not while a release
+     *                  holds the project
+     * @return whether the landing may start
+     * @throws NullPointerException     if an argument or the enrolment read is {@code null}
+     * @throws IllegalArgumentException if the enrolment read is one of another project
      */
-    public Decision decideLanding(ProjectEnrolment enrolment) {
+    public Decision decideLanding(String projectId, Supplier<ProjectEnrolment> enrolment) {
+        Objects.requireNonNull(projectId, "projectId");
         Objects.requireNonNull(enrolment, "enrolment");
-        return enrolment.isReleased() || releasing.containsKey(enrolment.projectId()) ? Decision.LIFECYCLE_CLOSED
-                : Decision.ADMITTED;
+        if (releasing.containsKey(projectId)) {
+            return Decision.LIFECYCLE_CLOSED;
+        }
+        var read = Objects.requireNonNull(enrolment.get(), "enrolment read");
+        if (!projectId.equals(read.projectId())) {
+            throw new IllegalArgumentException("The enrolment read is not the one of the project " + projectId);
+        }
+        return read.isReleased() ? Decision.LIFECYCLE_CLOSED : Decision.ADMITTED;
     }
 
     /**
