@@ -46,7 +46,8 @@ import de.planmarshall.core.store.StoreRefusal;
 /**
  * The one catalogue loader of the engine (Domain Extensions § One Mechanism): reads the release records and the machine
  * and project level files, verifies the HMAC sidecar of a sealed level file, merges level by level, validates every
- * effective record, and returns the effective {@link Catalogue} with its digest and its refused entries.
+ * effective record, and returns the effective {@link Catalogue} with its digest, its refused entries, the records a
+ * level switched off, and what it found of each level's file.
  * <p>
  * A level record that is invalid, names an unknown implementation or is an incomplete entry of an unknown key is refused
  * with its finding and the record of the level below stays in force. A retired key is ignored with its finding. A file
@@ -80,7 +81,7 @@ public final class CatalogueLoader {
 
     @Builder
     private record Working(Map<String, JsonNode> members, Map<String, CatalogueLevel> memberLevels,
-    Set<CatalogueLevel> changedLevels, boolean enabled) {
+    Set<CatalogueLevel> changedLevels, Map<String, JsonNode> overridden, boolean enabled) {
     }
 
     private record Site(CatalogueLevel level, String fileName, String pointer) {
@@ -110,29 +111,34 @@ public final class CatalogueLoader {
         var releaseFile = "classpath:/catalogues/" + descriptor.catalogue() + ".json";
         readRelease(request, releaseFile, effective, refused);
         var machineFile = request.base().resolve(CATALOGUE_DIRECTORY).resolve(descriptor.catalogue() + ".json");
-        readLevel(request, CatalogueLevel.MACHINE, "catalogues/" + descriptor.catalogue() + ".json", machineFile,
-                effective, refused);
+        var levelFiles = new ArrayList<CatalogueLevelFile>();
+        levelFiles.add(readLevel(request, CatalogueLevel.MACHINE, "catalogues/" + descriptor.catalogue() + ".json",
+                machineFile, effective, refused));
         if (request.projectId() != null) {
             if (!PROJECT_ID.matcher(request.projectId()).matches()) {
                 throw new IllegalArgumentException("Not a project id: " + request.projectId());
             }
             var projectFile = request.base().resolve("projects").resolve(request.projectId())
                     .resolve(CATALOGUE_DIRECTORY).resolve(descriptor.catalogue() + ".json");
-            readLevel(request, CatalogueLevel.PROJECT,
+            levelFiles.add(readLevel(request, CatalogueLevel.PROJECT,
                     "projects/" + request.projectId() + "/catalogues/" + descriptor.catalogue() + ".json",
-                    projectFile, effective, refused);
+                    projectFile, effective, refused));
         }
         var records = new ArrayList<EffectiveRecord>();
+        var switchedOff = new ArrayList<EffectiveRecord>();
         for (var entry : effective.entrySet()) {
             var working = entry.getValue();
-            if (!working.enabled()) {
-                continue;
+            var record = EffectiveRecord.builder().key(entry.getKey()).enabled(working.enabled())
+                    .members(working.members()).memberLevels(working.memberLevels())
+                    .changedLevels(working.changedLevels()).overridden(working.overridden()).build();
+            if (working.enabled()) {
+                records.add(record);
+            } else {
+                switchedOff.add(record);
             }
-            records.add(EffectiveRecord.builder().key(entry.getKey()).enabled(true).members(working.members())
-                    .memberLevels(working.memberLevels()).changedLevels(working.changedLevels()).build());
         }
         return Catalogue.builder().name(descriptor.catalogue()).digest(digest(records)).records(records)
-                .refused(refused).build();
+                .switchedOff(switchedOff).levelFiles(levelFiles).refused(refused).build();
     }
 
     private static void readRelease(CatalogueRequest request, String file, Map<String, Working> effective,
@@ -151,29 +157,46 @@ public final class CatalogueLoader {
         }
     }
 
-    private static void readLevel(CatalogueRequest request, CatalogueLevel level, String fileName, Path file,
-            Map<String, Working> effective, List<CatalogueFinding> refused) {
+    /** Reads one level's file and answers what it found of it: read with its revision, absent, or refused whole. */
+    private static CatalogueLevelFile readLevel(CatalogueRequest request, CatalogueLevel level, String fileName,
+            Path file, Map<String, Working> effective, List<CatalogueFinding> refused) {
         if (!Files.isRegularFile(file)) {
-            return;
+            return CatalogueLevelFile.absent(level);
         }
+        var before = refused.size();
+        var revision = readLevelFile(request, new Site(level, fileName, ""), file, effective, refused);
+        if (revision.isPresent()) {
+            return CatalogueLevelFile.read(level, revision.getAsLong());
+        }
+        if (refused.size() == before) {
+            throw new IllegalStateException("A level file that is not read is refused with a finding: " + fileName);
+        }
+        return CatalogueLevelFile.refused(level);
+    }
+
+    /** @return the revision of the file whose records were applied, or empty for a file refused whole */
+    private static OptionalLong readLevelFile(CatalogueRequest request, Site site, Path file,
+            Map<String, Working> effective, List<CatalogueFinding> refused) {
+        var level = site.level();
+        var fileName = site.fileName();
         var descriptor = request.descriptor();
         if (!descriptor.levels().contains(level)) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                     "the catalogue has no " + level.wireName() + " level"));
-            return;
+            return OptionalLong.empty();
         }
         byte[] bytes;
         try {
             if (Files.size(file) > JsonDocument.MAX_BYTES) {
                 refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                         "the level file is larger than the reader bound"));
-                return;
+                return OptionalLong.empty();
             }
             bytes = Files.readAllBytes(file);
         } catch (IOException e) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                     "the level file cannot be read: " + e.getMessage()));
-            return;
+            return OptionalLong.empty();
         }
         var sidecarPresent = Files.isRegularFile(sidecar(file));
         var verified = sidecarPresent && validSidecar(file, bytes, request.integrityKey());
@@ -182,7 +205,7 @@ public final class CatalogueLoader {
                     "the HMAC sidecar does not verify");
             refused.add(tampered);
             request.audit().security(tampered);
-            return;
+            return OptionalLong.empty();
         }
         JsonNode root;
         try {
@@ -190,17 +213,17 @@ public final class CatalogueLoader {
         } catch (ProfileRefusal refusal) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, refusal.pointer(),
                     refusal.detail()));
-            return;
+            return OptionalLong.empty();
         }
         if (containsSealed(root, descriptor.sealedMembers()) && !verified) {
             var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
                     "the HMAC sidecar is absent");
             refused.add(tampered);
             request.audit().security(tampered);
-            return;
+            return OptionalLong.empty();
         }
         if (!validLevelShape(root, descriptor, level, fileName, refused)) {
-            return;
+            return OptionalLong.empty();
         }
         var records = root.member(RECORDS_FIELD).orElseThrow().elements();
         var seenKeys = new HashSet<String>();
@@ -208,7 +231,9 @@ public final class CatalogueLoader {
             applyRecord(request, new Site(level, fileName, "/" + RECORDS_FIELD + "/" + index), records.get(index),
                     seenKeys, effective, refused);
         }
+        return root.member(REVISION_FIELD).orElseThrow().integerValue();
     }
+
 
     private static boolean validLevelShape(JsonNode root, CatalogueDescriptor descriptor, CatalogueLevel level,
             String fileName, List<CatalogueFinding> refused) {
@@ -272,6 +297,7 @@ public final class CatalogueLoader {
         var candidate = new LinkedHashMap<String, JsonNode>();
         var levels = new LinkedHashMap<String, CatalogueLevel>();
         var changed = new LinkedHashSet<CatalogueLevel>();
+        var overridden = new LinkedHashMap<String, JsonNode>();
         var replace = descriptor.mergeMode() == MergeMode.REPLACE || lower == null;
         if (replace) {
             record.members().forEach((name, value) -> {
@@ -280,13 +306,19 @@ public final class CatalogueLoader {
             });
             if (lower != null) {
                 changed.addAll(lower.changedLevels());
+                overridden.putAll(lower.members());
             }
             changed.add(level);
         } else {
             candidate.putAll(lower.members());
             levels.putAll(lower.memberLevels());
             changed.addAll(lower.changedLevels());
+            overridden.putAll(lower.overridden());
             record.members().forEach((name, value) -> {
+                var below = lower.members().get(name);
+                if (below != null) {
+                    overridden.put(name, below);
+                }
                 candidate.put(name, value);
                 levels.put(name, level);
             });
@@ -324,7 +356,7 @@ public final class CatalogueLoader {
         } else if (lower == null) {
             enabled = true;
         }
-        effective.put(key.get(), new Working(candidate, levels, changed, enabled));
+        effective.put(key.get(), new Working(candidate, levels, changed, overridden, enabled));
     }
 
     private static boolean containsSealed(JsonNode root, Set<String> sealedMembers) {

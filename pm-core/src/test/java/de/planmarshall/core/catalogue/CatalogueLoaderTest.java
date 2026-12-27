@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -22,6 +23,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -96,10 +98,15 @@ class CatalogueLoaderTest {
     }
 
     private static void writeLevel(Path base, String projectId, String name, JsonNode... records) throws Exception {
+        writeLevelAt(base, projectId, name, 1, records);
+    }
+
+    private static void writeLevelAt(Path base, String projectId, String name, long revision, JsonNode... records)
+            throws Exception {
         var directory = projectId == null ? base.resolve("catalogues")
                 : base.resolve("projects").resolve(projectId).resolve("catalogues");
         Files.createDirectories(directory);
-        var content = new StringBuilder("{\"format_version\":1,\"revision\":1,\"records\":[");
+        var content = new StringBuilder("{\"format_version\":1,\"revision\":" + revision + ",\"records\":[");
         for (var index = 0; index < records.length; index++) {
             if (index > 0) {
                 content.append(',');
@@ -463,6 +470,220 @@ class CatalogueLoaderTest {
                                 finding.pointer() != null && finding.pointer().endsWith("/records/1/bot_kind")),
                         "the duplicate pointer names the second key"),
                 () -> assertEquals(2, catalogue.refused().size(), "the invalid entry and the duplicate are reported"));
+    }
+
+    @Nested
+    @DisplayName("What an operator's client is shown")
+    class OperatorView {
+
+        @Test
+        @DisplayName("the answer carries the revision of each level file it read, and none for a level without one")
+        void carriesTheRevisionOfEachFileRead(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            var machineRevision = Generators.integers(2, 900).next();
+            var projectRevision = machineRevision + Generators.integers(1, 90).next();
+            writeLevelAt(base, null, "demo", machineRevision,
+                    json("{\"bot_kind\":\"%s\",\"count\":2}".formatted(key)));
+            var release = List.of(releaseRecord(key, "release-name", 1));
+
+            var withoutProjectFile = CatalogueLoader.load(request(base, "proj1", patch(), release, Set.of()));
+            writeLevelAt(base, "proj1", "demo", projectRevision,
+                    json("{\"bot_kind\":\"%s\",\"count\":3}".formatted(key)));
+            var withBoth = CatalogueLoader.load(request(base, "proj1", patch(), release, Set.of()));
+            var machineOnly = CatalogueLoader.load(request(base, null, patch(), release, Set.of()));
+
+            assertAll("The revisions of the level files",
+                    () -> assertEquals(List.of(CatalogueLevelFile.read(CatalogueLevel.MACHINE, machineRevision),
+                                    CatalogueLevelFile.absent(CatalogueLevel.PROJECT)),
+                            withoutProjectFile.levelFiles(), "a level without a file says so"),
+                    () -> assertTrue(withoutProjectFile.levelFile(CatalogueLevel.PROJECT).orElseThrow()
+                            .revisionRead().isEmpty(), "an absent file gives no number"),
+                    () -> assertEquals(List.of(CatalogueLevelFile.read(CatalogueLevel.MACHINE, machineRevision),
+                                    CatalogueLevelFile.read(CatalogueLevel.PROJECT, projectRevision)),
+                            withBoth.levelFiles(), "each file read carries its own revision"),
+                    () -> assertEquals(List.of(CatalogueLevelFile.read(CatalogueLevel.MACHINE, machineRevision)),
+                            machineOnly.levelFiles(), "a load without a project names no project file"),
+                    () -> assertTrue(machineOnly.levelFile(CatalogueLevel.PROJECT).isEmpty(),
+                            "a level that was not read is not answered"));
+        }
+
+        @Test
+        @DisplayName("a level whose file was refused whole says so and gives no number")
+        void refusedFileGivesNoRevision(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            Files.createDirectories(base.resolve("catalogues"));
+            Files.writeString(base.resolve("catalogues/demo.json"),
+                    "{\"format_version\":1,\"revision\":7,\"records\":{}}");
+            writeLevelAt(base, "proj1", "demo", 4,
+                    json("{\"bot_kind\":\"%s\",\"secret\":\"s\"}".formatted(key)));
+
+            var catalogue = CatalogueLoader.load(request(base, "proj1", descriptor(MergeMode.PATCH, Set.of("secret")),
+                    List.of(releaseRecord(key, "release-name", 1)), Set.of()));
+
+            assertAll("The refused level files",
+                    () -> assertEquals(List.of(CatalogueLevelFile.refused(CatalogueLevel.MACHINE),
+                                    CatalogueLevelFile.refused(CatalogueLevel.PROJECT)), catalogue.levelFiles(),
+                            "both refused files say so without a number"),
+                    () -> assertEquals(List.of(Code.CATALOGUE_RECORD_INVALID, Code.CATALOGUE_TAMPERED),
+                            catalogue.refused().stream().map(CatalogueFinding::code).toList(),
+                            "each refused file has its finding"),
+                    () -> assertEquals(CatalogueLevel.RELEASE,
+                            catalogue.record(key).orElseThrow().memberLevels().get("name"),
+                            "the record of the level below stays in force"));
+        }
+
+        @Test
+        @DisplayName("only a file that was read has a revision, and the release has no file")
+        void levelFileRefusesAWrongRevision() {
+            assertAll("The level file value",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new CatalogueLevelFile(CatalogueLevel.MACHINE, CatalogueLevelFile.State.READ, null),
+                            "a file that was read needs its revision"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> CatalogueLevelFile.read(CatalogueLevel.MACHINE, -1),
+                            "a negative revision is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new CatalogueLevelFile(CatalogueLevel.PROJECT, CatalogueLevelFile.State.ABSENT, 1L),
+                            "an absent file names no revision"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new CatalogueLevelFile(CatalogueLevel.PROJECT, CatalogueLevelFile.State.REFUSED, 1L),
+                            "a refused file names no revision"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> CatalogueLevelFile.absent(CatalogueLevel.RELEASE), "the release has no file"),
+                    // the state names are the contract of the published view
+                    () -> assertEquals(List.of("read", "absent", "refused"),
+                            Arrays.stream(CatalogueLevelFile.State.values())
+                                    .map(CatalogueLevelFile.State::wireName).toList(),
+                            "the states have their wire names"));
+        }
+
+        @Test
+        @DisplayName("a record switched off is handed out apart, and no reader of the records in force sees it")
+        void switchedOffRecordIsHandedOutApart(@TempDir Path base) throws Exception {
+            var off = "a" + Generators.letterStrings(3, 8).next();
+            var on = "b" + Generators.letterStrings(3, 8).next();
+            writeLevel(base, null, "demo",
+                    json("{\"bot_kind\":\"%s\",\"enabled\":false,\"count\":4}".formatted(off)));
+
+            var catalogue = CatalogueLoader.load(request(base, null, patch(),
+                    List.of(releaseRecord(off, "off-name", 1), releaseRecord(on, "on-name", 2)), Set.of()));
+            var shown = catalogue.switchedOff().getFirst();
+
+            assertAll("The switched-off record",
+                    () -> assertEquals(List.of(on), catalogue.keys(), "the keys in force leave it out"),
+                    () -> assertTrue(catalogue.record(off).isEmpty(), "the lookup in force does not find it"),
+                    () -> assertTrue(catalogue.records().stream().allMatch(EffectiveRecord::enabled),
+                            "every record in force is enabled"),
+                    () -> assertEquals(1, catalogue.switchedOff().size(), "one record is switched off"),
+                    () -> assertEquals(off, shown.key(), "the switched-off record keeps its key"),
+                    () -> assertFalse(shown.enabled(), "the switched-off record is not enabled"),
+                    () -> assertEquals("off-name", shown.members().get("name").text().orElseThrow(),
+                            "it carries the members of the levels below"),
+                    () -> assertEquals(CatalogueLevel.MACHINE, shown.memberLevels().get("enabled"),
+                            "the switch-off names the level that set it"),
+                    () -> assertEquals(CatalogueLevel.RELEASE, shown.memberLevels().get("name"),
+                            "an untouched member keeps its level"),
+                    () -> assertEquals(1, shown.overrides("count").orElseThrow().integerValue().orElseThrow(),
+                            "a member it set above carries the value below"));
+        }
+
+        @Test
+        @DisplayName("a catalogue refuses an enabled record among the switched-off ones and a level named twice")
+        void catalogueRefusesAMixedUpView() {
+            var enabled = EffectiveRecord.builder().key(Generators.letterStrings(3, 8).next()).enabled(true)
+                    .members(Map.of()).memberLevels(Map.of()).changedLevels(Set.of()).build();
+            var twice = List.of(CatalogueLevelFile.absent(CatalogueLevel.MACHINE),
+                    CatalogueLevelFile.refused(CatalogueLevel.MACHINE));
+            var withEnabled = List.of(enabled);
+            var disabled = List.of(EffectiveRecord.builder().key(enabled.key()).enabled(false).members(Map.of())
+                    .memberLevels(Map.of()).changedLevels(Set.of()).build());
+
+            assertAll("The catalogue's own check",
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Catalogue("demo", "0".repeat(64), List.of(), withEnabled, null, List.of()),
+                            "an enabled record is not switched off"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Catalogue("demo", "0".repeat(64), disabled, null, null, List.of()),
+                            "a disabled record is not in force"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new Catalogue("demo", "0".repeat(64), List.of(), null, twice, List.of()),
+                            "a level has one file"),
+                    () -> assertEquals(List.of(),
+                            new Catalogue("demo", "0".repeat(64), List.of(), null, null, List.of()).switchedOff(),
+                            "an absent list reads as none"));
+        }
+
+        @Test
+        @DisplayName("a member set above another level carries the value of the level below it")
+        void overriddenMemberCarriesTheValueBelow(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            writeLevel(base, null, "demo",
+                    json("{\"bot_kind\":\"%s\",\"name\":\"machine-name\",\"count\":2}".formatted(key)));
+            writeLevel(base, "proj1", "demo",
+                    json("{\"bot_kind\":\"%s\",\"count\":3,\"extra\":\"x\"}".formatted(key)));
+
+            var record = CatalogueLoader.load(request(base, "proj1", patch(),
+                    List.of(releaseRecord(key, "release-name", 1)), Set.of())).record(key).orElseThrow();
+
+            assertAll("The values below",
+                    () -> assertEquals(2, record.overrides("count").orElseThrow().integerValue().orElseThrow(),
+                            "the project's count carries the machine's"),
+                    () -> assertEquals("release-name", record.overrides("name").orElseThrow().text().orElseThrow(),
+                            "the machine's name carries the release's"),
+                    () -> assertTrue(record.overrides("extra").isEmpty(), "a member set at one level alone has none"),
+                    () -> assertTrue(record.overrides("tags").isEmpty(), "an untouched member has none"),
+                    () -> assertEquals(3, record.members().get("count").integerValue().orElseThrow(),
+                            "the effective value is the highest level's"));
+        }
+
+        @Test
+        @DisplayName("a replace catalogue says the same about the record it replaced, dropped members included")
+        void replaceCarriesTheReplacedRecord(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            writeLevel(base, null, "demo",
+                    json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"replaced\"}"
+                            .formatted(key)));
+            var replaced = json("{\"bot_kind\":\"%s\",\"implementation\":\"one-impl\",\"name\":\"base\",\"count\":5}"
+                    .formatted(key));
+
+            var record = CatalogueLoader.load(request(base, null, descriptor(MergeMode.REPLACE, Set.of()),
+                    List.of(replaced), Set.of())).record(key).orElseThrow();
+
+            assertAll("The replaced record",
+                    () -> assertEquals("base", record.overrides("name").orElseThrow().text().orElseThrow(),
+                            "the name carries the replaced value"),
+                    () -> assertEquals(5, record.overrides("count").orElseThrow().integerValue().orElseThrow(),
+                            "a dropped member is named with its value"),
+                    () -> assertFalse(record.members().containsKey("count"), "the dropped member is not in force"),
+                    () -> assertEquals(Set.of("bot_kind", "implementation", "name", "count"),
+                            record.overridden().keySet(), "every member of the replaced record is carried"));
+        }
+
+        @Test
+        // Golden literal: the SHA-256 of the canonical JSON of the one record in force, computed outside the loader
+        // (sha256sum of {"alpha":{"bot_kind":"alpha","count":1,"implementation":"one-impl","name":"base",
+        // "tags":["a","b"]}}); the digest enters config_hash, so it must not move.
+        @DisplayName("control: the digest stays the one over the records in force, whatever else the answer carries")
+        void digestStaysTheOneOfTheRecordsInForce(@TempDir Path base) throws Exception {
+            var golden = "5b97677c84539c88f415ec18dd59373fa18f703d21aff4975e9861af7466da85";
+            var release = List.of(releaseRecord("alpha", "base", 1), releaseRecord("beta", "other", 2));
+            var releaseOnly = CatalogueLoader.load(request(base, null, patch(),
+                    List.of(releaseRecord("alpha", "base", 1)), Set.of()));
+            writeLevelAt(base, null, "demo", 41, json("{\"bot_kind\":\"beta\",\"enabled\":false,\"count\":9}"),
+                    json("{\"bot_kind\":\"alpha\",\"count\":1}"));
+
+            var catalogue = CatalogueLoader.load(request(base, "proj1", patch(), release, Set.of()));
+
+            assertAll("The digest of the catalogue",
+                    () -> assertEquals(golden, releaseOnly.digest(), "the digest is the canonical one"),
+                    () -> assertEquals(golden, catalogue.digest(),
+                            "revisions, switched-off records and overrides leave it"),
+                    () -> assertEquals(List.of("beta"),
+                            catalogue.switchedOff().stream().map(EffectiveRecord::key).toList(),
+                            "the premise holds: a record is switched off"),
+                    () -> assertTrue(catalogue.record("alpha").orElseThrow().overrides("count").isPresent(),
+                            "the premise holds: a member is overridden"));
+        }
     }
 
     @Nested

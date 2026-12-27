@@ -37,9 +37,12 @@ implementation member and the closed compiled set of implementation ids, and the
 file, merges level by level, refuses an invalid record while the lower record stays in force, and returns the
 effective catalogue with its digest.
 
-|link:{src}/Catalogue.java[`Catalogue`], link:{src}/EffectiveRecord.java[`EffectiveRecord`]
+|link:{src}/Catalogue.java[`Catalogue`], link:{src}/EffectiveRecord.java[`EffectiveRecord`],
+link:{src}/CatalogueLevelFile.java[`CatalogueLevelFile`]
 |The effective catalogue and its published view: per catalogue its digest, per record its key, its switch, its
-members, the level of every member and the levels that changed it, and the refused entries with their findings.
+members, the level of every member, the value below a member that a level set above another, and the levels that
+changed it; the records a level switched off, apart from those in force; what the load found of each level's file;
+and the refused entries with their findings.
 
 |link:{src}/CatalogueFinding.java[`CatalogueFinding`]
 |One finding with its code (`catalogue_record_invalid`, `unknown_catalogue_record`, `retired_catalogue_record`,
@@ -66,9 +69,25 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
 * *Adding*: an entry whose key no lower level holds adds a complete record; an incomplete entry of an unknown key is
   refused `unknown_catalogue_record`. An entry of a retired key is ignored with `retired_catalogue_record`.
 * *Switch-off*: the reserved member `enabled` (default `true`) switches a record off at its level and above until a
-  higher level sets it `true` again. A switched-off record is absent from the effective catalogue.
+  higher level sets it `true` again. A switched-off record is absent from the records in force
+  (`Catalogue.records`, `record`, `keys`), which is all a reader that acts on a catalogue asks for
+  (`ReviewBotCatalogue`, `ServerTemplateCatalogue`, `ProviderCatalogue`). It is handed out apart, in
+  `Catalogue.switchedOff`, with its members and their levels, for the operator's client alone, which shows what was
+  switched off and where. The record refuses the mix-up itself: a disabled record among the records in force and an
+  enabled one among the switched-off ones are an `IllegalArgumentException`.
 * *Provenance*: every effective member carries its level (`release`, `machine`, `project`) and every record the levels
   that changed it.
+* *The value below*: a member a level set above another level carries the value of the level below it
+  (`EffectiveRecord.overridden`, `overrides(member)`): the project's value carries the machine's, the machine's the
+  release's. A member set at one level alone has none. In a `replace` catalogue a level's record takes the place of the
+  whole record below, so `overridden` holds every member of the replaced record: one that is also among `members` was
+  set again, one that is not was dropped by the replacement.
+* *The revision of a level file*: `Catalogue.levelFiles` says for the machine's level and, where the load names a
+  project, for the project's what the load found of the file (`CatalogueLevelFile`): `read` with the file's `revision`,
+  `absent`, or `refused` for a file refused whole (a wrong level, an unreadable or oversized file, a sidecar that does
+  not verify, a shape that is not a level file), whose finding is among the refused entries. Only a file that was read
+  gives a number; a load without a project names no project file. A client that changes a level names the revision it
+  read here.
 * *Degrade*: an invalid record of a level is refused with its finding (`catalogue_record_invalid`,
   `unknown_implementation`) and the record of the level below stays in force; a refusal is never total and never
   silent.
@@ -77,9 +96,14 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
   reported to the audit sink; the level below stays in force.
 * *Digest*: `CatalogueLoader.digest` is the SHA-256 over the canonical JSON of the effective records keyed by their
   key. `ConfigHash.compute` takes the digests by catalogue name, so a changed record changes `config_hash`; the
-  worker-launch catalogues (profiles, role sets and the model catalogue) stay outside it.
+  worker-launch catalogues (profiles, role sets and the model catalogue) stay outside it. The digest covers the
+  records in force and nothing else: the revisions, the switched-off records and the values below do not enter it, so
+  what the operator's view gained changes no `config_hash` (`CatalogueLoaderTest`, the golden digest).
 * *Published view*: `EffectiveConfiguration` carries `catalogues`, one entry per effective catalogue with its digest,
-  records, provenance and refused entries.
+  records, provenance and refused entries. The body of the local API's catalogue read
+  (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc[Runtime
+  Model § The Bodies of the Configuration Check and the Catalogue Acts]) is composed from the values above: `revision`
+  from the level file, `enabled`, and per member `level` and `overrides`.
 
 == The Catalogues of this Repository
 

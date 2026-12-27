@@ -8937,6 +8937,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.jav
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueDescriptor.java[CatalogueDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/Catalogue.java[Catalogue],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/EffectiveRecord.java[EffectiveRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLevelFile.java[CatalogueLevelFile],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueFinding.java[CatalogueFinding],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigHash.java[ConfigHash],
 link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfiguration.java[EffectiveConfiguration],
