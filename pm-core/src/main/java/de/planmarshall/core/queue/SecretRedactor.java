@@ -192,20 +192,21 @@ public class SecretRedactor {
 
     /**
      * Refuses a character at which the name of another credential starts: a flag, or a label whose own value stands in
-     * quotes or behind white space. An unquoted value ends before such a name. In {@code Authorization: Token token="x"}
-     * the label belongs to the quoted value, which no form reads without it.
+     * quotes or behind white space. A label no value follows is a part of the value it ends. An unquoted value ends
+     * before such a name. In {@code Authorization: Token token="x"} the label belongs to the quoted value, which no form
+     * reads without it.
      */
     private static final String NO_NAME = NO_FLAG + "(?!" + LABEL + "(?:" + SEPARATOR_HEAD + "\\\\*[\"']|" + MARK
-            + "(?:\\s*[:=]>?" + MARK + "\\s|\\s+[:=])))";
+            + "(?:\\s*[:=]>?" + MARK + "\\s+|\\s+[:=]>?" + BEFORE_VALUE + ")\\S))";
 
-    /** An unquoted value; possessive, since nothing follows it, so a long one costs no recursion. */
-    private static final String VALUE = "((?:" + NO_NAME + "[^\\s\"',;]){4,}+)";
+    /** An unquoted value of four characters and more. */
+    private static final String VALUE = value("[^\\s\"',;]", 4);
 
     private static final Pattern AUTH_HEADER = Pattern.compile(
             ASSIGNMENT_PREFIX + "authorization)" + LABEL_END + SEPARATOR + "(" + AUTH_SCHEME + ")?" + VALUE);
 
     private static final Pattern BEARER = Pattern.compile(
-            "(?iU)\\b(bearer" + MARK + "\\s+)((?:" + NO_NAME + "[\\w.~+/=-]){8,}+)");
+            "(?iU)\\b(bearer" + MARK + "\\s+)" + value("[\\w.~+/=-]", 8));
 
     /**
      * The credential labels as one pattern each: a label's own alternation stays small, so neither the regex nor the
@@ -380,6 +381,16 @@ public class SecretRedactor {
     private static final Pattern PEM_END = Pattern.compile("-----END [^-]*PRIVATE KEY(?: BLOCK)?-----");
 
     private static final List<Pattern> REPLACEMENTS = List.of(TOKEN_SHAPE, NPM_ACCESS_TOKEN);
+
+    /**
+     * An unquoted value as a capturing group: a run of its characters up to the name of the next credential. The minimum
+     * length keeps a short word readable, and it does not count before such a name: what stands there is the start of a
+     * value that was cut. The runs are possessive, since nothing is taken back, so a long value costs no recursion.
+     */
+    private static String value(String character, int minimum) {
+        var run = "(?:" + NO_NAME + character + ")";
+        return "(" + run + "{" + minimum + ",}+|" + run + "{1," + (minimum - 1) + "}+(?!" + NO_NAME + "))";
+    }
 
     private static Pattern assignment(String label) {
         return Pattern.compile(ASSIGNMENT_PREFIX + label + ")" + LABEL_END + SEPARATOR + NO_FLAG + VALUE);

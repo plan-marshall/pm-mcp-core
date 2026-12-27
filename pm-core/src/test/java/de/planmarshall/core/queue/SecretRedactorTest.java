@@ -26,6 +26,7 @@ import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.BuildLogText;
@@ -512,6 +513,19 @@ class SecretRedactorTest {
     void nextCredentialKeepsWhatNamesIt(String text) {
         assertFalse(redactValue(text).contains("hunter2secret"), "the credential is not readable");
         assertTrue(redactValue(text + " ").startsWith(lastStableAnswer(text + " ")), "a growing text does not show it");
+    }
+
+    @ParameterizedTest(name = "{0} becomes {1}")
+    @CsvSource(delimiter = '|', ignoreLeadingAndTrailingWhitespace = false, value = {
+            "Bearer hun/token= |Bearer # ", "password=a/token= |password=# ", "password=a/token = |password=# = ",
+            "Authorization: Bearer a/token= |Authorization: Bearer # ",
+            "Bearer hun/token= hunter2secret|Bearer #token= #", "password=a/token=\"x y\" z|password=#token=\"#\" z",
+            "Authorization: Token x-token='x y', z|Authorization: Token #token='#', z",
+            "password=hun --token x|password=hun --token #"})
+    @DisplayName("a value before the name of the next credential is masked at any length (# is the mask, specified shapes)")
+    void valueBeforeAName(String text, String masked) {
+        assertEquals(masked.replace("#", SecretRedactor.REDACTED), redactValue(text), "the start of the value is masked");
+        assertTrue(redactValue(text + " ").startsWith(lastStableAnswer(text + " ")), "a growing text agrees with it");
     }
 
     @ParameterizedTest(name = "{0}")
