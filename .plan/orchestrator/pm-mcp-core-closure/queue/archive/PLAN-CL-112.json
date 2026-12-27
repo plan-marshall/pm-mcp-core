@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-112",
+  "slug": "leftovers-of-the-source-intake-landing",
+  "workstream": "WS-10",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-112-leftovers-of-the-source-intake-landing",
+  "pr": "#1277",
+  "landing": "landings/PLAN-CL-112.md",
+  "seq": 112
+}
