@@ -74,7 +74,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * {@link JobSettlement#of(JobRecordStore, LockManager, java.util.Map)} by the assembly, which also supplies the
  * {@link GateInputs} adapter over the job's parsed build, footprint, coverage, side state and proof sources. The step
  * asks {@link TestScopeDivergence} whether the test selection of a gate that claims tests left tests of a modified
- * module out, applies the examined-population check of {@link FootprintLabels}, the side-state filter, the uncovered-changes join
+ * module out, applies the examined-population check of {@link FootprintLabels} (for a gate that claims no tests over
+ * npm modules alone or Python modules alone by the scope of the command, else by the modules the log names), the
+ * side-state filter, the uncovered-changes join
  * and the baseline verdict engine, persists the {@code gate_facts} in the job record, and stamps exactly one row: a
  * passing whole-tree gate with complete coverage gets its fresh {@code build} row once (never twice), an all-baseline
  * red gets its {@code baseline_red} row for the same {@code worktree_sha} and completes done with the degraded
@@ -438,9 +440,24 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return spawnedAt != null ? spawnedAt : job.createdAt();
     }
 
+    /**
+     * Why the examined population withholds the row, or {@code null} where it does not. A gate that claims tests, and
+     * every gate over a footprint of Maven or Gradle modules or of more than one family, is asked for the modules its
+     * log names. For a gate that claims no tests over modules of the npm family alone, or of the Python family alone,
+     * the scope of the command decides ({@link FootprintLabels#isCommandScoped(Collection)}): a command without a
+     * module covers every module of the footprint, and one scoped to a module covers that module, and only where the
+     * row states that scope.
+     */
     private @Nullable String populationProblem(GateInput input, boolean testEvidenceRequired) {
-        var population = populationEvaluator.evaluate(input.parsedBuild().examinedPopulation(),
-                input.footprintModules());
+        boolean byCommand = !TEST_GATES.contains(input.gateKind())
+                && FootprintLabels.isCommandScoped(input.footprintModules());
+        var moduleScope = input.selection().moduleScope();
+        if (byCommand && moduleScope != null && !input.derived().modules().equals(List.of(moduleScope))) {
+            return scopeNotStated(moduleScope);
+        }
+        var population = byCommand
+                ? FootprintLabels.evaluateCommandScope(moduleScope, input.footprintModules())
+                : populationEvaluator.evaluate(input.parsedBuild().examinedPopulation(), input.footprintModules());
         boolean testEvidence = !testEvidenceRequired || !CanonicalBuildVerb.MODULE_TESTS.wire().equals(input.gateKind())
                 || (input.parsedBuild().testCounts() instanceof TestCounts.Measured
                 && !input.parsedBuild().noTestsRan());
@@ -525,8 +542,11 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         var asked = scopeStated ? new TestScopeDivergence.Selection(null, selection.testFilters(),
                 selection.skipTests(), selection.skipTestCompilation()) : selection;
         var exclusion = Optional.ofNullable(TestScopeDivergence.detectExclusion(modifiedModules, asked).reason());
-        return scopeStated ? exclusion : exclusion.or(() -> Optional.of("the run was scoped to " + moduleScope
-                + " and the modules of its row do not state that scope"));
+        return scopeStated ? exclusion : exclusion.or(() -> Optional.of(scopeNotStated(moduleScope)));
+    }
+
+    private static String scopeNotStated(@Nullable String moduleScope) {
+        return "the run was scoped to " + moduleScope + " and the modules of its row do not state that scope";
     }
 
     private Outcome stampPassing(GateInput input) {

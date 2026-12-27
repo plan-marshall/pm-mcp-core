@@ -697,6 +697,28 @@ as `Unknown`; ruff and mypy findings certify lint or type checks only and never 
 population is module-level only: the logs carry no compiled-source inventory, so none is recorded and none is faked, and
 the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
 
+==== The scope of the command
+
+For one kind of run the log is not asked at all (ADR `core-build/019`, amendment of 2026-12-27; the operator's decision of
+2026-12-26). A gate that claims no tests — every gate that is not `test`, `module-tests`, `verify`, `coverage` or
+`integration-tests` — over a footprint whose modules are all of the npm family, or all of the Python family
+(`FootprintLabels.isCommandScoped`), examined what its command was scoped to (`FootprintLabels.evaluateCommandScope`):
+
+* a command that names no module covers every module of the footprint;
+* a command scoped to one module covers that module alone, and only where the row of the run names that module and no
+  other in `modules`. A scope the row does not state withholds the row, with the words the test-scope divergence uses
+  (`the run was scoped to <module> and the modules of its row do not state that scope`), and a scope that leaves a
+  footprint module out is `population MISSING_MODULES`.
+
+The reason is what these tools print. ESLint and `tsc` name no module, and mypy and ruff name the source folder of a
+module whose label comes from its test path, so the log of the shipped quality gate of an npm or a Python project could
+never cover its footprint: a passing run got no fresh row and a red that stood on the base no `baseline_red` row. Such a
+gate runs one command over the tree or over one module, and the adapter knows which (`GateInput.selection`), so the
+scope is the better evidence. The modules are compared by their paths, as the scope and the row name them, and not by
+the labels a log would print. Nothing changes for a gate that claims tests, for a footprint with a Maven or a Gradle
+module, whose logs name their modules, for a footprint of both families, where one command cannot have covered both,
+and for an empty footprint: there `PopulationCheck` reads the log as before.
+
 `FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
 (operator decision 2026-12-14): Maven -> POM project name; Gradle -> the full project path with the leading colon
 removed (`:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`), the same rule the Gradle parser prints;
@@ -1174,10 +1196,19 @@ that such a tool causes beside an old failure of a known one is the base's. And 
 file, as `warnings found and -Werror specified`, reads alike in every module, so the same error of a second module leaves
 no line of its own; the new warnings behind it do.
 
-The member is one condition of the row and not the only one. The TypeScript and the ESLint log name no examined module
-(ADR `core-build/019`), so the examined-population check withholds the row of their red before the member is read: such a
-red stays a failed `build` row, also where every failure is filed. A gate of Jest, pytest, mypy or ruff gets its
-`baseline_red` row when its log names the modules of the footprint.
+The member is one condition of the row and not the only one: the examined population is asked first (_The examined
+population_, _The scope of the command_). Under a gate that claims tests (`test`, `module-tests`, `verify`, `coverage`,
+`integration-tests`) the log has to name the modules of the footprint. The TypeScript and the ESLint log name none (ADR
+`core-build/019`), so their red under such a gate stays a failed `build` row, also where every failure is filed, and a
+gate of Jest or pytest gets its `baseline_red` row when its log names the modules of the footprint. Under a gate that
+claims no tests, as `quality-gate`, the scope of the command decides for a footprint of npm modules alone or of Python
+modules alone, so a red of ESLint, `tsc`, mypy or ruff that stands on the base gets its `baseline_red` row there.
+
+One trap remains under a gate that claims tests. The findings of mypy and ruff name the source folder of a module
+(`src/main.py` gives `src`), while the label of a Python module of the footprint comes from the path of its tests
+(`tests/test_main.py` gives `tests`). A log with such findings and a pytest run names both, so it passes; a log with the
+findings alone names `src`, which is not the label of the footprint, and its red stays a failed `build` row with
+`population MISSING_MODULES`.
 
 The rule gives up some rows that would be true: a Kotlin compile error (the compiler prints no count line), a dependency
 that a Gradle task could not resolve, an enforcer rule of Maven, a red of TAP or of npm itself, and a log whose tool

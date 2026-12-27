@@ -10,6 +10,7 @@
 package de.planmarshall.core.build;
 
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,12 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * absolute path, a backslash, or a Windows drive prefix);</li>
  * <li>two distinct projects resolve to the same label (for example {@code :a:core} and {@code :b:core}).</li>
  * </ul>
+ * <p>
+ * A gate that claims no tests is not asked for its log where every footprint module is of the npm family, or every one
+ * of the Python family ({@link #isCommandScoped(Collection)}): the logs of ESLint and {@code tsc} name no module, and
+ * mypy and ruff name the source folder of a module whose label comes from its test path. What such a run examined is
+ * what its command was scoped to ({@link #evaluateCommandScope(String, Collection)}; ADR {@code core-build/019},
+ * amendment of 2026-12-27).
  *
  * @since 0.1
  */
@@ -263,6 +270,51 @@ public class FootprintLabels {
             return PopulationCheck.evaluate(examined, labels);
         }
         return PopulationCheck.evaluate(ExaminedPopulation.unknown(), List.of());
+    }
+
+    /**
+     * Whether the scope of the command, and not the log, says which of these modules a gate without tests examined:
+     * there is at least one module, and all are of the npm family or all of the Python family. A footprint of Maven or
+     * Gradle modules, one of two families, an empty one and one with a blank module path are not.
+     *
+     * @param modules the footprint modules
+     * @return whether the population of a gate that claims no tests is decided by the scope of its command
+     */
+    public static boolean isCommandScoped(Collection<ModuleInput> modules) {
+        Objects.requireNonNull(modules, "modules");
+        var families = EnumSet.noneOf(BuildFamily.class);
+        for (ModuleInput module : modules) {
+            if (Objects.requireNonNull(module, "module").modulePath().isBlank()) {
+                return false;
+            }
+            families.add(module.buildFamily());
+        }
+        return families.equals(EnumSet.of(BuildFamily.JEST)) || families.equals(EnumSet.of(BuildFamily.PYTEST));
+    }
+
+    /**
+     * Checks the footprint modules against the scope of the command that ran: a command that names no module covers
+     * every module of the footprint, and one scoped to a module covers that module alone. The modules are compared by
+     * their paths, as the scope names them; whether the row of the run states that scope is the caller's question.
+     *
+     * @param moduleScope the module the command was scoped to, or {@code null} for a command over the whole tree
+     * @param modules     the footprint modules, for which {@link #isCommandScoped(Collection)} holds
+     * @return {@link PopulationCheck.Verdict#PASS} where the command covers every module, else
+     *         {@link PopulationCheck.Verdict#MISSING_MODULES} with the modules outside the scope
+     * @throws IllegalArgumentException if {@link #isCommandScoped(Collection)} does not hold for the modules, or the
+     *                                  scope is blank
+     */
+    public static PopulationCheck.Result evaluateCommandScope(@Nullable String moduleScope,
+            Collection<ModuleInput> modules) {
+        if (!isCommandScoped(modules)) {
+            throw new IllegalArgumentException("the scope of a command decides for npm or Python modules alone");
+        }
+        if (moduleScope != null && moduleScope.isBlank()) {
+            throw new IllegalArgumentException("the module scope of a command must not be blank");
+        }
+        var paths = modules.stream().map(ModuleInput::modulePath).toList();
+        var covered = moduleScope == null ? paths : List.of(moduleScope);
+        return PopulationCheck.evaluate(ExaminedPopulation.of(covered), paths);
     }
 
     private static Optional<String> deriveLabel(ModuleInput module) {

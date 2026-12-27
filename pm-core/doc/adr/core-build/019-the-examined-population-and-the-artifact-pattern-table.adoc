@@ -171,6 +171,38 @@ outline had to reuse it for the examined population or record here why the popul
 * The SERVICE end-to-end calls — the git operation in the assembly and the settlement step — stay owed outside this
   repository; the seam is tested with values.
 
+== Amendment of 2026-12-27
+
+The rule that a log has to name every module of the footprint could not be met by the shipped quality gates of an npm
+and of a Python project (the landing analysis of PLAN-AR-32; PLAN-AR-33, the operator's decision of 2026-12-26). The
+logs of ESLint and `tsc` name no module, so their population is `Unknown` by design, and the findings of mypy and ruff
+name the source folder (`src`) of a module whose label comes from the path of its tests (`tests`). A passing run of such
+a gate therefore got no fresh row, and a red that stood on the base never a `baseline_red` row.
+
+For a gate that claims no tests — every gate that is not `test`, `module-tests`, `verify`, `coverage` or
+`integration-tests` — whose footprint modules are all of the npm family, or all of the Python family, the scope of the
+command now decides in place of the log:
+
+* a command that names no module covers every module of the footprint;
+* a command scoped to one module covers that module alone, and only where the row of the run states that scope, which
+  is the rule the test-scope divergence already holds for a gate that claims tests.
+
+`FootprintLabels.isCommandScoped` names the case and `FootprintLabels.evaluateCommandScope` gives the verdict, by the
+paths of the modules; `ChangeLedgerRowStep` asks them before it stamps a row. The sentence above that such a gate "can
+never read its population as a pass" is read with this amendment: it still holds under a gate that claims tests.
+
+Three things were considered and not taken. To let the parsers of ESLint and `tsc` derive a module from the paths of
+their findings would make the population depend on which files have findings, and a clean run names none. To label a
+Python module by its source folder would break the label of every pytest run. And to apply the scope to every build
+system would give up the log of Maven and Gradle, which name the modules they built, also for a run that built fewer
+than its command asked for (a resumed reactor); the scope is evidence only where the log has none. A footprint of both
+families stays with the log as well, because one command of one build system cannot have covered the other.
+
+The risk that is accepted: the command is trusted to have run over what it names. A quality-gate script of a project
+that lints one folder alone still covers the whole footprint by this rule. The success marker and the exit code say
+that the command ended well, and the gate's own mapping says what it checks; that is the same trust a Maven lifecycle
+line gets. No format version changes: the row, its members and the gate facts are unchanged.
+
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, items 1 and 5]; link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#side-state[§ Untracked Side State]; link:../../../../doc/specification/timeouts/03-retention-harness-config.adoc#side-state-bound[Timeouts & Budgets § Untracked side state bound]
