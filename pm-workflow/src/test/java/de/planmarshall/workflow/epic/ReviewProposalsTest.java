@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -155,7 +154,7 @@ class ReviewProposalsTest {
     private EpicRegisterItem openWatch() {
         var planId = "plan-" + suffix;
         return accepted(registers.submit(new EpicRegisters.Submit(Register.WATCHES, text(10, 60), RULES,
-                new Origin(OriginKind.LANDING, planId), new Trigger(TriggerKind.LANDING, planId, List.of())), at,
+                        new Origin(OriginKind.LANDING, planId), new Trigger(TriggerKind.LANDING, planId, List.of())), at,
                 auditSink));
     }
 
@@ -460,8 +459,8 @@ class ReviewProposalsTest {
         var drop = openFinding();
         var reason = text(10, 60);
         var draft = new ReviewDraft(ReviewDraft.FORMAT_VERSION, Register.FINDINGS, List.of(
-                new Item(keep.itemId(), null, Disposition.keep(), EpicRegisterItemCodec.version(keep), null),
-                new Item(drop.itemId(), null, Disposition.drop(reason), EpicRegisterItemCodec.version(drop), null)),
+                        new Item(keep.itemId(), null, Disposition.keep(), EpicRegisterItemCodec.version(keep), null),
+                        new Item(drop.itemId(), null, Disposition.drop(reason), EpicRegisterItemCodec.version(drop), null)),
                 at);
         drafts.write(draft);
         var view = new WorkspaceView(Set.of(), Map.of(), Set.of());

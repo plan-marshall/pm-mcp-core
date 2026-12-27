@@ -17,7 +17,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.AuditSink;
@@ -263,7 +262,7 @@ public final class ReviewProposals {
                 var proposal = accepted.get(item.itemId());
                 draftItems.add(proposal == null ? item
                         : new Item(item.itemId(), proposal, item.disposition(), item.reviewedVersion(),
-                                item.origin()));
+                        item.origin()));
             }
         }
         for (var item : items) {
