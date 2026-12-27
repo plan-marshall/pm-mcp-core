@@ -50,8 +50,16 @@ the policy counters, and the sizes in git.
   commits, the sizes are `unknown` and the counts remain.
 * A self-review round and a loop-back iteration have no policy counter and so no record of the findings they carried.
   Their `findings_cleared` and `net_worse` are `unknown`, and a landing with such a fix has a missing fact.
-* When the merge base is the head itself, the sizes are `0` for a plan whose ledger holds no commit and `unknown` for
-  every other one, because the base was then read after the merge.
+* When the merge base is the head itself, the sizes are `0` for a plan whose ledger holds no commit and whose commits
+  are all its own, and `unknown` for every other one, because the base was then read after the merge. A plan of the lane
+  `adopt` or `land` took over commits its ledger does not name, so its empty ledger says nothing: both sizes are
+  `unknown` (amended with PLAN-CL-113). `core.store` cannot read the lane, which the instance header of the workflow
+  engine holds; `PlanFixBalance` asks its port `CommitOwnership`, and `Lane.holdsForeignCommits` is the answer.
+* The size before the first fix has a merge base of its own, that of the base with the parent of the first fix commit
+  (amended with PLAN-CL-113). Measured from the merge base of the landed head, it counted the lines of the base as the
+  plan's whenever the base was merged into the branch after the first fix. The first fix commit is the earliest row of
+  the first round that the head holds; where the head holds none, the size is `unknown`, because the parent of a later
+  round's commit would count the first fix.
 * The balance is read, never consulted: no gate, budget or re-planning trigger takes it. `FixBalanceFactsTest` holds the
   closed list of the classes of `pm-workflow` that name it.
 

@@ -15,15 +15,22 @@ import java.util.Objects;
 import lombok.Builder;
 
 /**
- * The commits of a plan's remediation fixes, one per class and round, in the order of its change ledger (Store Schemas
- * § Fix Attribution, PM-WF-7). The reader over the ledger is {@code core.store.FixCommits}.
+ * The commits of a plan's remediation fixes in the order of its change ledger (Store Schemas § Fix Attribution,
+ * PM-WF-7): one per class and round, and beside them every row a round recorded. The reader over the ledger is
+ * {@code core.store.FixCommits}.
+ * <p>
+ * A round has one fix commit, the latest row that names it, and the balance has one row per round. A round can record
+ * several rows all the same: a fix in two commits, and the commit a rebase replayed beside the one it replaced. The
+ * comparison of a finding with the fixes reads every row, and so does the search for the first fix commit, because
+ * the earlier commit of a round wrote lines too.
  *
- * @param commits         the fix commits, in ledger order
+ * @param commits         the fix commit of each class and round, in ledger order
+ * @param rows            every {@code commit} row of the origin {@code remediation_fix}, in ledger order
  * @param unreadableLines the numbers of the ledger's lines that could not be read; one of them may be a fix, so the list
  *                        is complete only without any
  * @since 0.1
  */
-public record RemediationFixes(List<FixCommit> commits, List<Long> unreadableLines) {
+public record RemediationFixes(List<FixCommit> commits, List<FixCommit> rows, List<Long> unreadableLines) {
 
     /** What the repository says about a recorded commit. */
     public enum CommitState {
@@ -59,7 +66,19 @@ public record RemediationFixes(List<FixCommit> commits, List<Long> unreadableLin
     /** @throws NullPointerException if a list or an element is {@code null} */
     public RemediationFixes {
         commits = List.copyOf(Objects.requireNonNull(commits, "commits"));
+        rows = List.copyOf(Objects.requireNonNull(rows, "rows"));
         unreadableLines = List.copyOf(Objects.requireNonNull(unreadableLines, "unreadableLines"));
+    }
+
+    /**
+     * The fixes of a plan whose rounds recorded one row each, so that the rows are the fix commits.
+     *
+     * @param commits         the fix commit of each class and round, in ledger order
+     * @param unreadableLines the lines of the ledger that could not be read
+     * @throws NullPointerException if a list or an element is {@code null}
+     */
+    public RemediationFixes(List<FixCommit> commits, List<Long> unreadableLines) {
+        this(commits, commits, unreadableLines);
     }
 
     /** @return whether every line of the ledger was read, so that no fix can be missing from the list */

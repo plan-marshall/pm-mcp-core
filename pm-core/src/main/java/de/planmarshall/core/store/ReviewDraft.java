@@ -41,8 +41,9 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
  * The draft is also the read-back guard: {@link #propose(String, Disposition)} holds a model's proposed change as a
  * value without changing the draft, {@link #accept(ProposedChange, String, ChatOrigin, Instant)} writes it as the
  * item's disposition, and {@link #discard(ProposedChange)} and {@link #instructAgain(ProposedChange)} leave the draft
- * unchanged. {@link #acceptRemaining(List, Map, Instant)} accepts the planning proposals of the remaining undecided
- * items in one act that must list exactly them with the proposal shown to the operator.
+ * unchanged. {@link #acceptRemaining(List, Map, Instant)} accepts the {@code keep} and {@code drop} proposals of the
+ * remaining undecided items in one act that must list exactly the undecided items with the proposal shown to the
+ * operator, and names the items a {@code promote} or {@code move_to_watches} proposal leaves open.
  * <p>
  * Every decided item carries its own reviewed version, {@link Item#reviewedVersion()}: the version
  * ({@link EpicRegisterItemCodec#version(EpicRegisterItem)}) of the register record the disposition was taken against. A later disposition of another item never changes it, so the
@@ -241,21 +242,23 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
     }
 
     /**
-     * Accepts the planning proposals of every remaining undecided item in one act that must list exactly those items
+     * Accepts the planning proposals of the remaining undecided items in one act that must list exactly those items
      * with the proposal shown to the operator: a {@code keep} proposal becomes a keep disposition and a {@code drop}
-     * proposal a drop with its rationale as the reason. A {@code promote} or {@code move_to_watches} proposal needs its
-     * drafted row or trigger and cannot be accepted this way. The confirmation binds to the shown proposal content, so
-     * a proposal that changed since it was shown is refused rather than silently accepted.
+     * proposal a drop with its rationale as the reason. An item proposed as {@code promote} or
+     * {@code move_to_watches} needs its drafted row or trigger: it stays undecided, and the answer names it. The
+     * confirmation binds to the shown proposal content, so a proposal that changed since it was shown refuses the
+     * whole act rather than being silently accepted. Where every listed item stays open nothing is decided: the answer
+     * holds this draft unchanged and names them all.
      *
-     * @param confirmed the items shown to the operator, with their proposals, exactly the remaining undecided items
-     * @param reviewed  per confirmed item id, the version of the register record shown to the operator
+     * @param confirmed the items shown to the operator, with their proposals, exactly the undecided items that have a
+     *                  proposal, whatever its kind
+     * @param reviewed  per accepted item id, the version of the register record shown to the operator
      * @param at        the instant of the write
-     * @return the changed draft
+     * @return the draft with the keep and drop proposals accepted, and the items left open
      * @throws IllegalArgumentException if the list does not name exactly the remaining proposals, a shown proposal
-     *                                  differs from the draft's, one is a promote or move_to_watches proposal, or a
-     *                                  confirmed item has no reviewed version
+     *                                  differs from the draft's, or an accepted item has no reviewed version
      */
-    public ReviewDraft acceptRemaining(List<Item> confirmed, Map<String, String> reviewed, Instant at) {
+    public Remaining acceptRemaining(List<Item> confirmed, Map<String, String> reviewed, Instant at) {
         Objects.requireNonNull(confirmed, "confirmed");
         Objects.requireNonNull(reviewed, "reviewed");
         Objects.requireNonNull(at, "at");
@@ -265,18 +268,28 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
         }
         requireConfirmedItems(confirmed, remaining);
         var changed = new ArrayList<Item>();
+        var leftOpen = new ArrayList<String>();
         for (var item : items) {
-            if (!remaining.containsKey(item.itemId())) {
-                changed.add(item);
-                continue;
+            var proposal = item.proposal();
+            var disposition = proposal == null || !remaining.containsKey(item.itemId()) ? Optional.<Disposition>empty()
+                    : fromProposal(proposal);
+            if (proposal != null && remaining.containsKey(item.itemId()) && disposition.isEmpty()) {
+                leftOpen.add(item.itemId());
             }
-            var reviewedVersion = reviewed.get(item.itemId());
-            if (reviewedVersion == null) {
-                throw new IllegalArgumentException("The confirmed item has no reviewed version: " + item.itemId());
-            }
-            changed.add(new Item(item.itemId(), item.proposal(), fromProposal(item.proposal()), reviewedVersion, null));
+            changed.add(disposition.isEmpty() ? item : accepted(item, disposition.get(), reviewed));
         }
-        return new ReviewDraft(formatVersion, register, changed, at);
+        if (leftOpen.size() == remaining.size()) {
+            return new Remaining(this, leftOpen);
+        }
+        return new Remaining(new ReviewDraft(formatVersion, register, changed, at), leftOpen);
+    }
+
+    private static Item accepted(Item item, Disposition disposition, Map<String, String> reviewed) {
+        var reviewedVersion = reviewed.get(item.itemId());
+        if (reviewedVersion == null) {
+            throw new IllegalArgumentException("The confirmed item has no reviewed version: " + item.itemId());
+        }
+        return new Item(item.itemId(), item.proposal(), disposition, reviewedVersion, null);
     }
 
     private Map<String, Item> remainingUndecided() {
@@ -317,12 +330,11 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
         }
     }
 
-    private static Disposition fromProposal(Proposal proposal) {
+    private static Optional<Disposition> fromProposal(Proposal proposal) {
         return switch (proposal.kind()) {
-            case KEEP -> Disposition.keep();
-            case DROP -> Disposition.drop(proposal.rationale());
-            case PROMOTE, MOVE_TO_WATCHES -> throw new IllegalArgumentException(
-                    "A %s proposal needs its drafted row or trigger".formatted(proposal.kind().wireName()));
+            case KEEP -> Optional.of(Disposition.keep());
+            case DROP -> Optional.of(Disposition.drop(proposal.rationale()));
+            case PROMOTE, MOVE_TO_WATCHES -> Optional.empty();
         };
     }
 
@@ -339,6 +351,24 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
             changed.add(item.itemId().equals(current.itemId()) ? change.apply(item) : item);
         }
         return new ReviewDraft(formatVersion, register, changed, at);
+    }
+
+    /**
+     * The answer of {@link #acceptRemaining(List, Map, Instant)}: the draft after the act and the items it left open.
+     *
+     * @param draft    the draft with the keep and drop proposals accepted; the draft before the act, unchanged, where
+     *                 every listed item stays open
+     * @param leftOpen the ids of the items proposed as {@code promote} or {@code move_to_watches}, which stay
+     *                 undecided, in the draft's order
+     * @since 0.1
+     */
+    public record Remaining(ReviewDraft draft, List<String> leftOpen) {
+
+        /** @throws NullPointerException if the draft, the list or an id is {@code null} */
+        public Remaining {
+            Objects.requireNonNull(draft, "draft");
+            leftOpen = List.copyOf(Objects.requireNonNull(leftOpen, "leftOpen"));
+        }
     }
 
     /**

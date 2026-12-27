@@ -89,7 +89,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * adds {@code security.reproduced_test}, in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-findings/009-the-finding-type-member-and-the-in-place-version-1-rollback.adoc} and
  * {@code pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc}, for
- * PLAN-CL-96 deliverables 2 and 6(a).</li>
+ * PLAN-CL-96 deliverables 2 and 6(a); and replaces the two forge-named review sources by the one source
+ * {@code review}, which carries its provider — decided by ADR
+ * {@code pm-core/doc/adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc}, which names the digest,
+ * for PLAN-CL-113 deliverable 2.</li>
  * <li>{@code de/planmarshall/core/domain/domain-descriptor-v1.schema.json}: aligns the {@code kit.skills} key grammar
  * and the skill short-name grammar on {@code [a-z0-9][a-z0-9-]{0,63}} in place under {@code format_version: 1} per R13
  * — decided by ADR
@@ -217,8 +220,8 @@ class ConfigFileKindPinTest {
                 Pin.changed("pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc",
                         "7fe9f1da2db55bd55f5902a5de47db72e0b27f5d0cf997676df8b9db51b118db"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
-                Pin.changed("pm-core/doc/adr/core-findings/010-the-reproduced-test-binding-and-the-held-seam-rules.adoc",
-                        "f33975b626eee209ce4729d6f36d740f9a3c5d740c964d3b979dbf7be4b6e2aa"));
+                Pin.changed("pm-core/doc/adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc",
+                        "6dc75751aedcd358eca21a39f9db5b63456ff5592e32b439604713fa592ab3f3"));
         pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
                 Pin.unversioned("the registry is a shipped reference list, a type plus codec without format_version",
                         "c47ade5bd7d1ce4e18846ed4e722d4e39cc87a0a67af3e68005eab8d85be8643"));
