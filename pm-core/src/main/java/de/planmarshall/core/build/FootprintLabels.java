@@ -58,6 +58,12 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
 @UtilityClass
 public class FootprintLabels {
 
+    /** The name of the module collection in the message of a null check. */
+    private static final String MODULES = "modules";
+
+    /** The name of one module in the message of a null check. */
+    private static final String MODULE = "module";
+
     /**
      * Build-tool families whose log parsers emit examined-module labels.
      *
@@ -162,7 +168,7 @@ public class FootprintLabels {
          */
         public static Optional<ModuleInput> fromDiscovery(DiscoveredModuleFacts module, BuildFamily buildFamily,
                 @Nullable String mavenProjectName, @Nullable String testPath) {
-            Objects.requireNonNull(module, "module");
+            Objects.requireNonNull(module, MODULE);
             Objects.requireNonNull(buildFamily, "buildFamily");
             String buildSystem = switch (buildFamily) {
                 case MAVEN -> "maven";
@@ -236,10 +242,10 @@ public class FootprintLabels {
      * @return the resolved distinct labels or {@link Resolution.Unknown#INSTANCE}
      */
     public static Resolution resolve(Collection<ModuleInput> modules) {
-        Objects.requireNonNull(modules, "modules");
+        Objects.requireNonNull(modules, MODULES);
         Map<String, String> labelOwners = new LinkedHashMap<>();
         for (ModuleInput module : modules) {
-            Objects.requireNonNull(module, "module");
+            Objects.requireNonNull(module, MODULE);
             Optional<String> mapped = deriveLabel(module);
             if (mapped.isEmpty()) {
                 return Resolution.Unknown.INSTANCE;
@@ -265,7 +271,7 @@ public class FootprintLabels {
      */
     public static PopulationCheck.Result evaluate(ExaminedPopulation examined, Collection<ModuleInput> modules) {
         Objects.requireNonNull(examined, "examined");
-        Objects.requireNonNull(modules, "modules");
+        Objects.requireNonNull(modules, MODULES);
         if (resolve(modules) instanceof Resolution.Resolved(var labels)) {
             return PopulationCheck.evaluate(examined, labels);
         }
@@ -275,16 +281,18 @@ public class FootprintLabels {
     /**
      * Whether the scope of the command, and not the log, says which of these modules a gate without tests examined:
      * there is at least one module, and all are of the npm family or all of the Python family. A footprint of Maven or
-     * Gradle modules, one of two families, an empty one and one with a blank module path are not.
+     * Gradle modules, one of two families, an empty one and one with a module path that is blank or that starts or ends
+     * with a blank are not: the scope is compared with the path as it stands, and {@code " web"} is another directory
+     * than {@code "web"}.
      *
      * @param modules the footprint modules
      * @return whether the population of a gate that claims no tests is decided by the scope of its command
      */
     public static boolean isCommandScoped(Collection<ModuleInput> modules) {
-        Objects.requireNonNull(modules, "modules");
+        Objects.requireNonNull(modules, MODULES);
         var families = EnumSet.noneOf(BuildFamily.class);
         for (ModuleInput module : modules) {
-            if (Objects.requireNonNull(module, "module").modulePath().isBlank()) {
+            if (!isPlainPath(Objects.requireNonNull(module, MODULE).modulePath())) {
                 return false;
             }
             families.add(module.buildFamily());
@@ -296,25 +304,32 @@ public class FootprintLabels {
      * Checks the footprint modules against the scope of the command that ran: a command that names no module covers
      * every module of the footprint, and one scoped to a module covers that module alone. The modules are compared by
      * their paths, as the scope names them; whether the row of the run states that scope is the caller's question.
+     * A scope that is blank, or that starts or ends with a blank, names no module of the footprint, whose paths have
+     * none: the population is then unknown.
      *
      * @param moduleScope the module the command was scoped to, or {@code null} for a command over the whole tree
      * @param modules     the footprint modules, for which {@link #isCommandScoped(Collection)} holds
-     * @return {@link PopulationCheck.Verdict#PASS} where the command covers every module, else
-     *         {@link PopulationCheck.Verdict#MISSING_MODULES} with the modules outside the scope
-     * @throws IllegalArgumentException if {@link #isCommandScoped(Collection)} does not hold for the modules, or the
-     *                                  scope is blank
+     * @return {@link PopulationCheck.Verdict#PASS} where the command covers every module,
+     *         {@link PopulationCheck.Verdict#MISSING_MODULES} with the modules outside the scope, and
+     *         {@link PopulationCheck.Verdict#UNKNOWN} for a scope that is no plain path
+     * @throws IllegalArgumentException if {@link #isCommandScoped(Collection)} does not hold for the modules
      */
     public static PopulationCheck.Result evaluateCommandScope(@Nullable String moduleScope,
             Collection<ModuleInput> modules) {
         if (!isCommandScoped(modules)) {
             throw new IllegalArgumentException("the scope of a command decides for npm or Python modules alone");
         }
-        if (moduleScope != null && moduleScope.isBlank()) {
-            throw new IllegalArgumentException("the module scope of a command must not be blank");
+        if (moduleScope != null && !isPlainPath(moduleScope)) {
+            return PopulationCheck.evaluate(ExaminedPopulation.unknown(), List.of());
         }
         var paths = modules.stream().map(ModuleInput::modulePath).toList();
         var covered = moduleScope == null ? paths : List.of(moduleScope);
         return PopulationCheck.evaluate(ExaminedPopulation.of(covered), paths);
+    }
+
+    /** Whether a path is not blank and neither starts nor ends with a blank, so that stripping it changes nothing. */
+    private static boolean isPlainPath(String path) {
+        return !path.isBlank() && path.equals(path.strip());
     }
 
     private static Optional<String> deriveLabel(ModuleInput module) {

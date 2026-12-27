@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.FootprintLabels.BuildFamily;
 import de.planmarshall.core.build.FootprintLabels.ModuleInput;
@@ -311,6 +312,10 @@ class FootprintLabelsTest {
                 Arguments.of("a Maven module", List.of(ModuleInput.maven("core", "Core")), false),
                 Arguments.of("a Gradle module", List.of(ModuleInput.gradle("app")), false),
                 Arguments.of("an npm module with a blank path", List.of(ModuleInput.jest(" ", null)), false),
+                Arguments.of("an npm module whose path starts with a blank",
+                        List.of(ModuleInput.jest("web", null), ModuleInput.jest(" web", null)), false),
+                Arguments.of("an npm module whose path ends with a blank", List.of(ModuleInput.jest("web ", null)),
+                        false),
                 Arguments.of("no module", List.of(), false));
     }
 
@@ -344,15 +349,22 @@ class FootprintLabelsTest {
     }
 
     @Test
-    @DisplayName("refuses a footprint the scope of a command does not decide, and a blank scope")
+    @DisplayName("refuses a footprint the scope of a command does not decide")
     void commandScopeRefusesWhatItDoesNotDecide() {
         var maven = List.of(ModuleInput.maven(modulePath(), "Core"));
-        var npm = List.of(ModuleInput.jest(modulePath(), null));
 
-        assertAll(
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> FootprintLabels.evaluateCommandScope(null, maven), "a Maven footprint is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> FootprintLabels.evaluateCommandScope(" ", npm), "a blank scope is refused"));
+        assertThrows(IllegalArgumentException.class, () -> FootprintLabels.evaluateCommandScope(null, maven),
+                "a Maven footprint is refused");
+    }
+
+    @ParameterizedTest(name = "[{index}] the scope \"{0}\"")
+    @ValueSource(strings = {" ", " %s", "%s "})
+    @DisplayName("a scope that is blank or differs from the path by a blank covers no module (path identity)")
+    void scopeThatIsNotThePathCoversNothing(String form) {
+        var path = modulePath();
+
+        var result = FootprintLabels.evaluateCommandScope(form.formatted(path), List.of(ModuleInput.jest(path, null)));
+
+        assertEquals(PopulationCheck.Verdict.UNKNOWN, result.verdict(), "the population stays unknown");
     }
 }

@@ -247,7 +247,7 @@ the count of its tool that it filed every failure:
   fewer suites than its total are now without evidence. An interrupted collection of pytest keeps it.
 * The lines npm prints after the failed script of a workspace were the marker of a second tool, so no red of the shipped
   npm module test (`npm test --workspace <module>`) had evidence. They are no such marker for Jest any more, where every
-  error line of npm belongs to such a block and a failing Jest run stands for each block (`NpmScriptFailure`). Every
+  error line of npm belongs to such a block and a failing Jest run stands for each block (`NpmScriptFailure`), which a passing run before the block ends. Every
   other error line of npm, and the same lines in a log of TypeScript or ESLint, keep the member `false`.
 * A `todo` test left the counts of Jest unread (ADR `core-build/003`, amendment of the same day), and a block
   `● Deprecation Warning:` counted as a failing test.

@@ -29,7 +29,7 @@ import org.jspecify.annotations.Nullable;
  * file is the path alone, without the run time Jest prints behind it for a slow suite ({@code (5.213 s)}). Each
  * closed block is a {@link Category#TEST_FAILURE} diagnostic carrying the suite, the line of the first stack frame and
  * the collected frames. The {@code Tests:} summary line supplies the counts, in the order Jest prints its parts: failed,
- * skipped, todo, passed and the total. A {@code todo} test did not run, so it counts as a skipped one.
+ * skipped, to-do, passed and the total. A to-do test did not run, so it counts as a skipped one.
  * <p>
  * A successful run whose summary reports at least one passed test and no failed test is the tool's positive success
  * marker ({@link #printsPassingSummary}). An unreadable or {@link TestCounts.Unmeasured unmeasured} summary, a measured
@@ -435,7 +435,7 @@ public class JestOutputParser {
     }
 
     /**
-     * The tests of a {@code Tests:} line that did not run: its skipped and its {@code todo} tests, which Jest counts
+     * The tests of a {@code Tests:} line that did not run: its skipped and its to-do tests, which Jest counts
      * apart and which are both in its total.
      *
      * @param summary a match of the summary pattern

@@ -100,7 +100,7 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
     @Test
     @DisplayName("reports a Tests summary the pattern cannot read as unmeasured")
     void reportsAnUnreadSummaryAsUnmeasured() {
-        // Contract: a part Jest does not print; the parts it prints are failed, skipped, todo and passed.
+        // Contract: a part Jest does not print; the parts it prints are failed, skipped, to-do and passed.
         ParsedBuild build = JestOutputParser.parse("PASS src/a.test.ts\nTests:       1 failed, 1 flaky, 2 total\n");
 
         assertAll(
@@ -110,7 +110,7 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertFalse(build.noTestsRan(), "An unmeasured population is no no-tests verdict"));
     }
 
-    // Recorded: the Tests: lines of Jest 30.5.2 on 2026-12-27; the todo part stands between skipped and passed.
+    // Recorded: the Tests: lines of Jest 30.5.2 on 2026-12-27; the to-do part stands between skipped and passed.
     @Test
     @DisplayName("counts the todo tests of a Tests summary as skipped (Jest wire format)")
     void todoTestsCountAsSkipped() {

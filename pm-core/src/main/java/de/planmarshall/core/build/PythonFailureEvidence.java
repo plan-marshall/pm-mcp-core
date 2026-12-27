@@ -138,7 +138,7 @@ class PythonFailureEvidence {
      * @return whether each tool filed as many failures as it states, with at least one in all
      */
     static boolean isComplete(List<String> lines, Filed filed) {
-        if (filed.isEmpty() || lines.stream().anyMatch(PythonFailureEvidence::isUncounted)) {
+        if (filed.isEmpty() || lines.stream().anyMatch(PythonFailureEvidence::statesAFailureOutsideTheCounts)) {
             return false;
         }
         return StatedCount.agrees(stated(lines, MYPY_COUNT), filed.mypy().size())
@@ -146,7 +146,15 @@ class PythonFailureEvidence {
                 && isPytestComplete(lines, filed);
     }
 
-    private static boolean isUncounted(String line) {
+    /**
+     * Whether a line states a failure that none of the counts of mypy, ruff and pytest includes: an error of a tool
+     * itself, a tool or an interpreter that ended before it counted, a run that an option stopped. Such a line takes
+     * the evidence from a log, and the meaning from the line of a clean check beside it.
+     *
+     * @param line one line of the log
+     * @return whether the line states such a failure
+     */
+    static boolean statesAFailureOutsideTheCounts(String line) {
         return UNCOUNTED.stream().anyMatch(pattern -> pattern.matcher(line).find())
                 || STOPPED.matcher(line).find() && !STOPPED_AT_A_FAILURE.matcher(line).find()
                 || ERROR_COUNT.matcher(line).find() && !MYPY_COUNT.matcher(line).matches()

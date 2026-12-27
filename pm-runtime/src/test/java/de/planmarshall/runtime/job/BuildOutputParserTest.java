@@ -557,6 +557,13 @@ class BuildOutputParserTest {
                         "Success: no issues found in 1 source file\nFound 1 error.\n"),
                 Arguments.of("a count in the form of neither tool",
                         "All checks passed!\nFound 3 errors (1 fixed, 2 remaining).\n"),
+                Arguments.of("a tool that did not start beside the passing line of the other",
+                        "/usr/bin/python: No module named mypy\nAll checks passed!\n"),
+                Arguments.of("an interpreter that died beside a passing line",
+                        "Fatal Python error: Segmentation fault\nSuccess: no issues found in 1 source file\n"),
+                Arguments.of("an error of ruff itself beside the passing line of mypy",
+                        "ruff failed\n  Cause: Failed to parse pyproject.toml\n"
+                                + "Success: no issues found in 2 source files\n"),
                 Arguments.of("a passing line that goes on", "All checks passed! (cached)\n"),
                 Arguments.of("no passing line", "ruff 0.17.8\n"));
     }

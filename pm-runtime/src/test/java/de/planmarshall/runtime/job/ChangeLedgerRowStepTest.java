@@ -2534,7 +2534,7 @@ class ChangeLedgerRowStepTest {
         assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
     }
 
-    // Recorded: the Tests: line of Jest 30.5.2 on 2026-12-27 for a passing run that holds a todo test.
+    // Recorded: the Tests: line of Jest 30.5.2 on 2026-12-27 for a passing run that holds a to-do test.
     @Test
     @DisplayName("a passing npm module test with a todo test gets its fresh row")
     void passingNpmModuleTestWithATodoIsFresh() {

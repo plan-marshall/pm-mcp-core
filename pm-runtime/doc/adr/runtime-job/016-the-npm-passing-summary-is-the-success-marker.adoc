@@ -72,7 +72,9 @@ PLAN-AR-33). Unlike `tsc` and ESLint, ruff and mypy print a line for a clean che
   log (recorded with ruff 0.17.8 and mypy 2.5.0). `PyprojectOutputParser` sets the marker of its parse by them.
 * They are no marker where the log files an error, where a tool prints a count of findings (`Found N errors`), or where
   ruff warns that it found no Python file (`warning: No Python files found under the given path(s)`, after which it
-  prints its passing line and exits `0`, although it checked nothing).
+  prints its passing line and exits `0`, although it checked nothing). Nor are they one beside a line that states a
+  failure outside every count (`/usr/bin/python: No module named mypy`, `ruff failed`, `Fatal Python error:`; the lines
+  `PythonFailureEvidence` knows): a tool that never started beside the clean line of the other one is no success.
 * They are markers only for a job whose verb claims no tests. For `test`, `module-tests`, `verify`, `coverage` and
   `integration-tests` the adapter admits the marker of the parse only where pytest's passing summary is in the log
   (`BuildLogParsers.pyproject`, `PyprojectOutputParser.printsPassingTestSummary`), so those verbs settle as before.

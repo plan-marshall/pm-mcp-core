@@ -305,9 +305,11 @@ fresh row; only a red of it is settled, by its findings. The pyproject parser ha
 two markers. A pytest summary that reports a passed count is one. The line of a clean check is the other:
 `All checks passed!` of ruff and `Success: no issues found in N source files` of mypy (recorded with ruff 0.17.8 and mypy
 2.5.0 on 2026-12-27). It is no marker where the log files an error, where a tool prints a count of findings
-(`Found N errors`, in the form of mypy, of ruff or of neither), or where ruff warns
-`warning: No Python files found under the given path(s)`: ruff then checked nothing and prints its passing line all the
-same. The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
+(`Found N errors`, in the form of mypy, of ruff or of neither), where ruff warns
+`warning: No Python files found under the given path(s)` (ruff then checked nothing and prints its passing line all the
+same), or where a line states a failure outside every count, as `PythonFailureEvidence` knows them
+(`/usr/bin/python: No module named mypy`, `ruff failed`, `Fatal Python error:`): a tool that never started beside the
+clean line of the other one is no success. The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
 claims tests (`test`, `module-tests`, `verify`, `coverage`, `integration-tests`) only where pytest's passing summary is
 in the log (`PyprojectOutputParser.printsPassingTestSummary`), the same means by which the install line is a marker
 for an install verb alone; `noTestsRan` reads pytest's marker alone, as before. ADR
@@ -718,6 +720,9 @@ For one kind of run the log is not asked at all (ADR `core-build/019`, amendment
 (`FootprintLabels.isCommandScoped`), examined what its command was scoped to (`FootprintLabels.evaluateCommandScope`):
 
 * a command that names no module covers every module of the footprint;
+* the scope is compared with the module paths as they stand: a footprint with a path that starts or ends with a blank is
+  left to the log, and a scope with such a blank leaves the population unknown, because `web` and `web` behind a blank
+  are two directories;
 * a command scoped to one module covers that module alone, and only where the row of the run names that module and no
   other in `modules`. A scope the row does not state withholds the row, with the words the test-scope divergence uses
   (`the run was scoped to <module> and the modules of its row do not state that scope`), and a scope that leaves a
@@ -1200,7 +1205,9 @@ print `npm ERR! Lifecycle script `test` failed with error:`, `npm ERR! Error: co
 `npm ERR!   in workspace: web@1.0.0` and `npm ERR!   at location: <path>` (recorded with 8.19.4, 9.9.4 and 10.2.0). A Jest
 log keeps its evidence where every error line of npm belongs to such a block, a block being its first line and each
 further line at most once with no other line between them, and a failing Jest run (a `Tests:` or a `Test Suites:` line
-with a failed count) stands before each block and after the block before it. Any other error line of npm
+with a failed count) stands before each block and after the block before it. The `Test Suites:` line of a run without a
+failed suite ends what an earlier run stated, so a block behind a passing run has no failing run of its own, also where
+an earlier run of the log failed and printed no block. Any other error line of npm
 (`npm error code ERESOLVE`), a block without a failing run of its own (two blocks after one failing run, a script that
 failed before Jest started) and the summary of an install leave the member `false` as before. The dispatch of a log to
 its parser does not change by this (`NpmTool.of`). The parsers of TypeScript and ESLint keep the strict rule, and lose

@@ -42,6 +42,9 @@ import lombok.experimental.UtilityClass;
  * failing run stands for (a script that failed before Jest started, or a second script of another tool) and the summary
  * of an install are findings Jest's parser does not read.
  * <p>
+ * A failing run stands for the block that follows it, not for a later one: the suites line of a run without a failed
+ * suite ends what an earlier run stated, so a block behind a passing run has no failing run of its own.
+ * <p>
  * One limit is accepted: the block names the script and not the tool. Where one script of a workspace runs Jest and then
  * a second tool whose failure has no form the parsers know, one block follows one failing Jest run and the log keeps its
  * evidence, as it would if npm printed nothing.
@@ -73,6 +76,9 @@ class NpmScriptFailure {
             Pattern.compile("^ {2}in workspace: \\S.*$"),
             Pattern.compile("^ {2}at location: \\S.*$"));
 
+    /** The start of the line with which Jest sums up the suites of one run. */
+    private static final String SUITES_LINE = "Test Suites:";
+
     /** A summary line of Jest that states at least one failed test or suite. */
     private static final Pattern FAILING_RUN =
             Pattern.compile("^\\s*+(?:Tests|Test Suites):.*\\b0*+[1-9]\\d*+ failed\\b");
@@ -93,7 +99,8 @@ class NpmScriptFailure {
             var npm = NPM_LINE.matcher(line);
             if (!npm.matches()) {
                 seen = null;
-                failingRun |= FAILING_RUN.matcher(line).find();
+                failingRun = FAILING_RUN.matcher(line).find()
+                        || failingRun && !line.stripLeading().startsWith(SUITES_LINE);
             } else if (FIRST_LINE.matcher(npm.group(1)).matches()) {
                 if (!failingRun) {
                     return false;

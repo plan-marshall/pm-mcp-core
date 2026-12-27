@@ -312,14 +312,17 @@ public class PyprojectOutputParser {
     }
 
     /**
-     * Whether ruff or mypy printed the line of a clean check and nothing takes its meaning away: no count of findings
-     * and no warning of ruff that it found no Python file.
+     * Whether ruff or mypy printed the line of a clean check and nothing takes its meaning away: no count of findings,
+     * no warning of ruff that it found no Python file, and no line with which a tool or the interpreter states a
+     * failure outside every count ({@link PythonFailureEvidence#statesAFailureOutsideTheCounts(String)}). The last
+     * holds a tool that never started beside the clean line of the other one.
      */
     private static boolean hasCleanCheck(List<String> lines) {
         boolean clean = false;
         for (String line : lines) {
             String stripped = line.stripTrailing();
-            if (FINDINGS_COUNT.matcher(stripped).find() || stripped.startsWith(RUFF_NO_FILES)) {
+            if (FINDINGS_COUNT.matcher(stripped).find() || stripped.startsWith(RUFF_NO_FILES)
+                    || PythonFailureEvidence.statesAFailureOutsideTheCounts(line)) {
                 return false;
             }
             clean |= RUFF_CLEAN.equals(stripped) || MYPY_CLEAN.matcher(stripped).matches();

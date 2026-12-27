@@ -207,6 +207,9 @@ class JestFailureEvidenceTest {
                         FAILING + ONE_FAILED + SCRIPT_FAILED.stripTrailing() + "\rnpm error code ERESOLVE\n"),
                 Arguments.of("a dependency npm could not resolve behind a Unicode line end",
                         FAILING + ONE_FAILED + "progress" + Character.toString(0x2028) + "npm error code ERESOLVE\n"),
+                Arguments.of("a failing run without a block, then a passing run and the block of another script",
+                        FAILING + ONE_FAILED + "PASS src/b.test.ts\n"
+                                + summary("1 passed, 1 total", "2 passed, 2 total") + SCRIPT_FAILED),
                 Arguments.of("a line of the block printed twice",
                         FAILING + ONE_FAILED + SCRIPT_FAILED + "npm error code 1\n"),
                 Arguments.of("a failed script beside the summary of an install",
