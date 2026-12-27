@@ -359,7 +359,7 @@ class PlanEndActsTest {
 
     @Test
     @DisplayName("a held plan whose metrics are a directory ends and logs the lost rows")
-    void endBesideMetricsThatAreNoFile() throws IOException {
+    void endBesideMetricsThatAreNoFile() throws Exception {
         // a directory in the place of the file cannot be read at all
         Files.createDirectories(new MetricsStore(JournalScope.plan(base, PROJECT, PLAN)).store());
         writeStatus(status(RUNNING_PHASE, null, integrityHold(AT.minus(Duration.ofHours(1))), null));
@@ -376,7 +376,7 @@ class PlanEndActsTest {
 
     @Test
     @DisplayName("a held plan whose metrics cannot be read ends, keeps the file and logs the lost rows")
-    void endBesideUnreadableMetrics() throws IOException {
+    void endBesideUnreadableMetrics() throws Exception {
         var metrics = new MetricsStore(JournalScope.plan(base, PROJECT, PLAN)).store();
         Files.createDirectories(metrics.getParent());
         // malformed JSON is the damage the hold is about
