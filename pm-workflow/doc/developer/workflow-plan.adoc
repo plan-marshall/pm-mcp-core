@@ -618,6 +618,66 @@ the floor a refused row produces, and a guard that neither record carries a limi
 link:../adr/workflow-plan/018-plan-and-epic-token-facts-per-population.adoc[ADR 018]: a plan's and an epic's token facts
 are carried per population, with no limit.
 
+== Where the Time of a Plan Went (`PlanTime`)
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-14[PM-WF-14]_
+
+`PlanTime.of(Inputs)` answers where the time of a running or an ended plan went (Store Schemas § Where the Time Went). It
+is a pure function over handed-in values and is stored nowhere:
+
+* `span`: from the creation of the plan to the entry of its terminal phase, or to `asOf` while it runs;
+* `split`: the time per `TimeGroup`, with the time a model task stood in the queue inside `MODELS`, and the part nobody
+  measured;
+* `reasons`: the time and the count per `WaitReason`; these may overlap and are never added;
+* `phases`: for every phase how often it ran, its time and its split;
+* `now`: for a running plan its state, the instant it was entered and its open waits. `PlanTime.nowOf` reads this part
+  alone; a row of running work takes it;
+* `operator`: the intervals behind the group `OPERATOR`, which an epic unites.
+
+=== How an Instant Finds Its Group
+
+`TimeGroup` is the one table of the groups and their reasons, and its declaration order is the order of precedence.
+`TimePieces` cuts the span at the ends of every wait and gives each piece to the first group that covers it, so the
+groups and the unmeasured part add up to the span to the millisecond, the unit of the wait rows. A piece no wait covers is
+the runtime's own time only where the plan did not rest: a rest in a waiting state without a record is `unmeasured`.
+
+`PlanTimeReading` finds the waits:
+
+* a wait that ended is its `WaitRow`;
+* a wait that is open, and one the end of the plan cut off, has no row yet. It is taken from the last state of the history
+  and counts to `asOf` or to the end, without the sleep spans inside it. A pause and an integrity hold are taken from the
+  status the same way;
+* a waiting state the plan left without a row is a wait nobody recorded. Its reason is named, or its node where the state
+  does not tell the reason;
+* open conditions and holds stand behind the waits of `now` and are no group: they name the group the time counts in
+  under them.
+
+`StateWaits` tells what a state waits for. `StateWaits.over(units, awaited)` reads the composed unit the history line names
+and decides by the behaviour of the state, as the engine does when it leaves it: links and questions wait for the
+operator, a model state for its tasks, a job by the group of its primitive. A composite job does not show what it waits
+for, so `CatalogueWaits.STATES` names the reason of these states of the state catalogue. A state whose unit cannot be read
+waits for an unknown reason and never for none.
+
+=== Extending It
+
+* A new `WaitReason` needs its group in `TimeGroup` and in the table of the specification; `PlanTimeTest` and
+  `TimeGroupSpecificationTest` fail until it has both.
+* A new composite job state that waits needs its entry in `CatalogueWaits.STATES`; without it its time is unmeasured under
+  the name of the node.
+
+=== Limitations
+
+* A build a worker runs inside a model state has no row of its own and counts as `models`.
+* A pause and an integrity hold that the end of the plan cut off leave no record, so their time counts for the wait below
+  them, or for the runtime.
+* The queue time comes from the queue task records, which the project keeps for a limited time. Where one is gone the
+  queue time is not measured, and the time of `models` is not affected. Every moment without an attempt counts, the gap of
+  a suspended task included.
+* A condition or a hold that ended leaves no interval in the answer.
+
+`PlanTimeTest` covers the cases above and proves the sum over generated intervals; `CatalogueWaitsTest` covers the lookup
+and holds the named states to the state catalogue. The decision is
+link:../adr/workflow-plan/047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR 047].
+
 == The Composed Set of Files
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25]_
 

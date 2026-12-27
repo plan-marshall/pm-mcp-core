@@ -1,0 +1,59 @@
+= ADR 047: Where the Time of a Plan Went Is One Computed Answer
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-26.
+
+== Context
+
+The operator asks where the time of a plan went. The records that answer it lie in several stores: the wait rows of the
+metrics store, the history, the status with the pause and the conditions, the queue task records and the sleep spans the
+runtime observed. Waits overlap: a provider's rate limit lies inside a CI wait, and a plan the operator paused can wait
+for an answer too. The completion report summed its pause by itself and counted a sleep inside two overlapping waits
+twice. Not every reason has a writer yet, so a plan can rest in a state whose wait no row records.
+
+== Decision
+
+* `PlanTime.of` computes the answer from handed-in values, for a running and for an ended plan. It is stored nowhere, and
+  every view takes it from there: the completion report, the rows of running work and the epic's figure.
+* Each instant counts once, in the first group of `TimeGroup` that covers it: `asleep`, `operator`, `paused`, `external`,
+  `build`, `other_work`, `models`, `runtime`. The groups and the unmeasured part add up to the span exactly. The operator
+  comes right after the sleep, because that is the time they can shorten.
+* The time in a wait nobody recorded is `unmeasured`, with its reason or its node, and never `runtime`. What a state waits
+  for is read from the composed unit of its history line; the reasons a composite job does not show stand in one table by
+  state id.
+* `git` and `server_retry` belong to `runtime`, `integrity_hold` to `operator`. An overdue wait and an open condition do
+  not change the group of the time under them.
+* A plan ends when it enters its terminal phase (`phase_entered_at`), not at the last write of its status: an integrity
+  finding can still write the status of an ended plan.
+* An epic adds none of its plans' times. Its figure is the union of the intervals in which a plan waited for the operator,
+  within the epic's own span, and a floor once a plan was deleted.
+
+== Alternatives Considered
+
+* *Store the figure when the plan ends.* Refused: a running plan needs it as well, and a stored figure is a second value
+  beside the rows it came from.
+* *Add up the seconds per reason.* Refused: waits overlap, so the sum exceeds the span.
+* *Count the time without a record as the runtime's.* Refused: it would present a missing writer as the runtime's work.
+* *Read the wait of a state from its id alone.* Refused: a composed plan holds units of the project and the operator, whose
+  states no table can name.
+
+== Consequences
+
+* A new wait reason needs a group before the build passes.
+* A reason without a writer shows as `unmeasured` until the assembly writes it; watch item `PM-WATCH-STORE-70` holds that
+  open.
+* The queue time inside `models` is known only while the queue task records exist.
+
+== Source
+
+The pull request of PLAN-CL-111 (`feature/cl-111-the-time-of-a-plan`), deliverables 2, 3 and 5;
+link:../../../../doc/specification/store-schemas/05-metrics-and-quality-report.adoc#time-went[Store Schemas § Where the
+Time Went];
+link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
+Runtime § Wait Attribution].
