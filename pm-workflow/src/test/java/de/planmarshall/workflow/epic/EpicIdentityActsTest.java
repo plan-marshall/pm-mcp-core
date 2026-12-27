@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.createStrictControl;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.getCurrentArgument;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -26,6 +27,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -33,9 +36,16 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
-import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -342,102 +352,203 @@ class EpicIdentityActsTest {
     }
 
     @Nested
-    @DisplayName("The creation of an epic checks its letters once more")
+    @DisplayName("The creation of an epic keeps its letters from the check to the ledger")
     class Creation {
 
-        private final List<String> steps = new ArrayList<>();
+        private final Map<LockKey, ReentrantLock> mutexes = new ConcurrentHashMap<>();
+        private final List<String> steps = new CopyOnWriteArrayList<>();
         private LockManager locks;
         private LockKey projectLock;
         private AuditSink auditSink;
+        private Path ledgerRoot;
 
+        /** The locks exclude for real: one {@link ReentrantLock} per key, held until the transaction closes. */
         @BeforeEach
         void locks() {
             projectLock = LockKey.workspace(base, projectId);
-            LockTransaction lock = createNiceMock(LockTransaction.class);
-            expect(lock.holds(anyObject(LockKey.class))).andStubReturn(true);
-            lock.acquire(projectLock);
+            ledgerRoot = base.resolve("ledger");
+            locks = createMock(LockManager.class);
+            expect(locks.openTransaction()).andAnswer(this::transaction).anyTimes();
+            auditSink = createNiceMock(AuditSink.class);
+            replay(locks, auditSink);
+        }
+
+        private LockTransaction transaction() {
+            var own = new ArrayList<ReentrantLock>();
+            LockTransaction transaction = createMock(LockTransaction.class);
+            transaction.acquire(anyObject(LockKey.class));
             expectLastCall().andAnswer(() -> {
-                steps.add("project lock");
+                var mutex = mutexOf((LockKey) getCurrentArgument(0));
+                mutex.lock();
+                own.add(mutex);
                 return null;
             }).anyTimes();
-            locks = createMock(LockManager.class);
-            expect(locks.openTransaction()).andReturn(lock).anyTimes();
-            auditSink = createNiceMock(AuditSink.class);
-            replay(lock, locks, auditSink);
+            expect(transaction.holds(anyObject(LockKey.class)))
+                    .andAnswer(() -> mutexOf((LockKey) getCurrentArgument(0)).isHeldByCurrentThread()).anyTimes();
+            transaction.close();
+            expectLastCall().andAnswer(() -> {
+                own.forEach(ReentrantLock::unlock);
+                own.clear();
+                return null;
+            }).anyTimes();
+            replay(transaction);
+            return transaction;
+        }
+
+        private ReentrantLock mutexOf(LockKey key) {
+            return mutexes.computeIfAbsent(key, _ -> new ReentrantLock());
         }
 
         private EpicIdentityStore storeOf(String id) {
             return new EpicIdentityStore(JournalScope.epic(base, projectId, id), locks, auditSink, CLOCK);
         }
 
-        /** The epics as a creation reads them under the lock: each with the mark its record holds by then. */
-        private List<ProjectEpic> read(String... ids) {
-            steps.add("read");
-            return Stream.of(ids).map(id -> new ProjectEpic(header(id, "Identity marks " + id,
-                    EpicHeader.Lifecycle.ACTIVE), null, storeOf(id).read().map(EpicIdentity::mark).orElse(null)))
-                    .toList();
+        private EpicHeaderStore headersOf(String id) {
+            return new EpicHeaderStore(ledgerRoot.resolve(id), LockKey.epic(base, projectId, id), locks);
+        }
+
+        private Path machineDirectoryOf(String id) {
+            return JournalScope.epic(base, projectId, id).pathBase();
+        }
+
+        /** The epics as the creation sees them: those with a ledger header, each with the mark of its record. */
+        private List<ProjectEpic> listed() {
+            steps.add("read under the lock: " + mutexOf(projectLock).isHeldByCurrentThread());
+            try (var directories = Files.list(ledgerRoot)) {
+                return directories.map(directory -> directory.getFileName().toString()).sorted()
+                        .flatMap(id -> headersOf(id).read().stream())
+                        .map(header -> new ProjectEpic(header, null,
+                                storeOf(header.epicId()).read().map(EpicIdentity::mark).orElse(null)))
+                        .toList();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+
+        /** The ledger write of a creation: the header of the epic, created when the ledger has none of it. */
+        private void writeLedger(String id, String title) {
+            steps.add("ledger of " + id + " before its record: " + Files.notExists(storeOf(id).store()));
+            try {
+                Files.createDirectories(ledgerRoot.resolve(id));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+            if (headersOf(id).read().isEmpty()) {
+                headersOf(id).create(header(id, title, EpicHeader.Lifecycle.ACTIVE));
+            }
+        }
+
+        private EpicIdentityActs.Result create(String id, String title, EpicMark requested) {
+            return EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf(id),
+                    new EpicIdentityActs.Created(id, title), requested, this::listed, () -> writeLedger(id, title));
         }
 
         @Test
-        @DisplayName("of two starts with the same letters the second creation is refused and writes nothing")
-        void theSecondCreationWithTheSameLettersIsRefused() {
+        @DisplayName("two overlapping creations with the same letters give one epic and one refusal")
+        void twoOverlappingCreationsGiveOneEpicAndOneRefusal() throws Exception {
             var letters = mark("IM", EpicColour.TONE_1);
-
-            var first = EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-first"),
-                    new EpicIdentityActs.Created("epic-first", "Identity marks"), letters,
-                    () -> read("epic-first", "epic-second"));
-            var second = EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-second"),
-                    new EpicIdentityActs.Created("epic-second", "Identity marks"),
-                    mark("IM", EpicColour.TONE_2), () -> read("epic-first", "epic-second"));
+            var second = new AtomicReference<Future<EpicIdentityActs.Result>>();
+            EpicIdentityActs.Result first;
+            EpicIdentityActs.Result other;
+            try (var pool = Executors.newSingleThreadExecutor()) {
+                first = EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-first"),
+                        new EpicIdentityActs.Created("epic-first", "Identity marks"), letters, this::listed, () -> {
+                            second.set(pool.submit(
+                                    () -> create("epic-second", "Identity marks", mark("IM", EpicColour.TONE_2))));
+                            awaitQueuedOrDone(second.get());
+                            writeLedger("epic-first", "Identity marks");
+                        });
+                other = second.get().get(30, TimeUnit.SECONDS);
+            }
+            var refused = other;
 
             assertAll(
-                    () -> assertEquals(new EpicIdentityActs.Applied(letters, null), first,
-                            "the first creation takes the letters"),
-                    () -> assertInstanceOf(EpicIdentityActs.Refused.class, second,
-                            "the second creation is refused"),
-                    () -> assertEquals("Identity marks epic-first",
-                            ((EpicIdentityActs.Refused) second).refusal().owner(),
+                    () -> assertEquals(new Applied(letters, null), first, "the first creation takes the letters"),
+                    () -> assertInstanceOf(Refused.class, refused, "the second creation is refused"),
+                    () -> assertEquals("Identity marks", ((Refused) refused).refusal().owner(),
                             "the refusal names the holder of the pair"),
-                    () -> assertTrue(storeOf("epic-second").read().isEmpty(),
-                            "a refused creation writes no record"),
+                    () -> assertTrue(Files.notExists(ledgerRoot.resolve("epic-second")),
+                            "a refused creation leaves no ledger"),
+                    () -> assertTrue(Files.notExists(machineDirectoryOf("epic-second")),
+                            "a refused creation leaves no machine directory"),
                     () -> assertEquals(Optional.of(new EpicIdentity(letters)), storeOf("epic-first").read(),
                             "the first epic keeps its mark"),
-                    () -> assertEquals(List.of("project lock", "read", "project lock", "read"), steps,
-                            "the epics are read under the project lock"));
+                    () -> assertEquals(List.of("read under the lock: true",
+                            "ledger of epic-first before its record: true", "read under the lock: true"), steps,
+                            "each reads under the lock, the ledger comes first"));
+        }
+
+        /** Waits until the other creation waits for the workspace lock, or has ended without waiting for it. */
+        private void awaitQueuedOrDone(Future<EpicIdentityActs.Result> other) {
+            var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            while (!other.isDone() && !mutexOf(projectLock).hasQueuedThreads() && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+        }
+
+        @Test
+        @DisplayName("a creation that stops behind the ledger leaves a listed ledger and no machine directory")
+        void aCreationThatStopsBehindTheLedgerLeavesALedgerAndNoMachineDirectory() {
+            var letters = mark("IM", EpicColour.TONE_1);
+            var firstStore = storeOf("epic-first");
+            var created = new EpicIdentityActs.Created("epic-first", "Identity marks");
+            Runnable stoppingLedger = () -> {
+                writeLedger("epic-first", "Identity marks");
+                throw new UncheckedIOException(new IOException("the creation stops behind the ledger"));
+            };
+
+            assertThrows(UncheckedIOException.class, () -> EpicIdentityActs.writeAtCreation(locks, projectLock,
+                    firstStore, created, letters, this::listed, stoppingLedger),
+                    "the stop of the ledger step ends the creation");
+
+            assertAll(
+                    () -> assertTrue(listed().stream().anyMatch(epic -> "epic-first".equals(epic.header().epicId())
+                            && epic.mark() == null), "the reader lists the ledger without a mark"),
+                    () -> assertTrue(Files.notExists(machineDirectoryOf("epic-first")),
+                            "a half creation leaves no machine directory"),
+                    () -> assertFalse(mutexOf(projectLock).isLocked(), "the workspace lock is released"));
+        }
+
+        @Test
+        @DisplayName("a refusal comes before the first write: the ledger step is not run")
+        void aRefusalComesBeforeTheFirstWrite() {
+            create("epic-first", "Identity marks", mark("IM", EpicColour.TONE_1));
+            steps.clear();
+
+            var second = create("epic-second", "Identity marks", mark("IM", EpicColour.TONE_2));
+
+            assertAll(
+                    () -> assertInstanceOf(Refused.class, second, "the second creation is refused"),
+                    () -> assertEquals(List.of("read under the lock: true"), steps,
+                            "a refused creation runs no ledger step"),
+                    () -> assertTrue(storeOf("epic-second").read().isEmpty(), "a refused creation writes no record"));
         }
 
         @Test
         @DisplayName("control: a creation with other letters passes beside the first")
         void aCreationWithOtherLettersPasses() {
-            EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-first"),
-                    new EpicIdentityActs.Created("epic-first", "Identity marks"), mark("IM", EpicColour.TONE_1),
-                    () -> read("epic-first", "epic-second"));
+            create("epic-first", "Identity marks", mark("IM", EpicColour.TONE_1));
             var other = mark("IP", EpicColour.TONE_2);
 
-            var second = EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-second"),
-                    new EpicIdentityActs.Created("epic-second", "Identity payments"), other,
-                    () -> read("epic-first", "epic-second"));
+            var second = create("epic-second", "Identity payments", other);
 
             assertAll(
-                    () -> assertEquals(new EpicIdentityActs.Applied(other, null), second,
+                    () -> assertEquals(new Applied(other, null), second,
                             "other letters pass the check of the creation"),
+                    () -> assertTrue(headersOf("epic-second").read().isPresent(), "the creation writes the ledger"),
                     () -> assertEquals(Optional.of(new EpicIdentity(other)), storeOf("epic-second").read(),
                             "the creation writes the record"));
         }
 
         @Test
-        @DisplayName("a repeated creation is no conflict with its own record")
+        @DisplayName("control: a repeated creation is no conflict with its own ledger and record")
         void aRepeatedCreationKeepsItsOwnPair() {
             var letters = mark("IM", EpicColour.TONE_1);
-            var created = new EpicIdentityActs.Created("epic-first", "Identity marks");
-            EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-first"), created, letters,
-                    () -> read("epic-first"));
+            create("epic-first", "Identity marks", letters);
 
-            var repeated = EpicIdentityActs.writeAtCreation(locks, projectLock, storeOf("epic-first"), created,
-                    letters, () -> read("epic-first"));
+            var repeated = create("epic-first", "Identity marks", letters);
 
-            assertEquals(new EpicIdentityActs.Applied(letters, null), repeated,
-                    "the epic's own pair is no conflict");
+            assertEquals(new Applied(letters, null), repeated, "the epic's own pair is no conflict");
         }
 
         @Test
@@ -449,7 +560,9 @@ class EpicIdentityActsTest {
             var letters = mark("IM", EpicColour.TONE_1);
 
             assertThrows(IllegalArgumentException.class, () -> EpicIdentityActs.writeAtCreation(locks, epicLock,
-                    firstStore, created, letters, List::of), "an epic lock is not one lock of the project");
+                    firstStore, created, letters, List::of, () -> steps.add("ledger")),
+                    "an epic lock is not one lock of the project");
+            assertTrue(steps.isEmpty(), "a refused lock runs no ledger step");
         }
     }
 }

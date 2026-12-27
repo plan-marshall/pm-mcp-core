@@ -53,9 +53,14 @@ import de.planmarshall.core.store.StoreRefusal;
  * <p>
  * The check at {@code start-epic.ready} is made over the epics that exist then, and an epic being started is none of
  * them: two starts see neither each other nor each other's letters. So the creation checks the pair once more
- * ({@link #writeAtCreation}), under the workspace lock of the project, over the epics it reads under that lock, and
- * writes the record only when the pair is still free. The workspace lock stands before every epic lock in the lock
- * order, so the record's own write on the epic lock is taken inside it.
+ * ({@link #writeAtCreation}), under the workspace lock of the project, over the epics it reads under that lock.
+ * Another epic is seen through its ledger header, so the creation writes the ledger of the new epic under that same
+ * lock, as a step it is handed: it reads the epics, checks the pair, has the ledger written and writes the record,
+ * and releases the lock only then. A refusal comes before the first write. The order of the two writes is the one of
+ * the creation (State Catalogue, {@code start.create-scope} for an epic): first the ledger, then the machine store,
+ * so a stop between the two leaves a ledger the start adopts and never a machine directory without one. The
+ * workspace lock stands before every epic lock in the lock order, so the header's and the record's own writes on the
+ * epic lock are taken inside it.
  *
  * @since 0.1
  */
@@ -208,31 +213,41 @@ public final class EpicIdentityActs {
     }
 
     /**
-     * Writes the mark of an epic that is being created ({@code start.create-scope}) to its machine-side record, and
-     * checks the pair once more before: under the workspace lock of the project it reads the epics of the project
-     * and refuses a pair another active epic took since {@link #setAtStart} accepted it, with the refusal that act
-     * gives. A refused creation writes nothing. Two creations of one project run one after the other on that lock, so
-     * the second reads the record the first wrote. The change was announced when the start accepted it; the creation
-     * announces nothing.
+     * Creates the ledger and the mark of an epic that is being created ({@code start.create-scope}), and checks the
+     * pair once more before: under the workspace lock of the project it reads the epics of the project, refuses a
+     * pair another active epic took since {@link #setAtStart} accepted it, with the refusal that act gives, then has
+     * the ledger of the new epic written and writes the mark to its machine-side record. All four steps run under the
+     * one lock, so a second creation of the project reads the header and the record the first wrote: without the
+     * ledger step inside, the first epic would be invisible to the second between its record and its ledger.
+     * <p>
+     * A refused creation writes nothing: the refusal comes before the ledger step. The ledger is written before the
+     * record, so a creation that stops between the two leaves a ledger without a machine directory, which the start
+     * adopts ({@code start-epic.adopt}); such an epic reads as one without a mark. What the ledger step throws ends
+     * the act with the record unwritten. The change was announced when the start accepted it; the creation announces
+     * nothing.
      *
      * @param locks       the lock manager of the runtime
      * @param projectLock the workspace lock of the project, {@link LockKey#workspace}
      * @param store       the store of the new epic's machine-side record
      * @param created     the id and the title of the epic being created
      * @param requested   the mark the start accepted
-     * @param epics       reads the epics of the project, ended ones included; called under the lock
+     * @param epics       reads the epics of the project from their ledger headers, ended ones included; called under
+     *                    the lock
+     * @param ledger      writes the ledger of the new epic, its header {@code epic.json} above all; called under the
+     *                    lock once the pair is free, before the record is written
      * @return the applied mark, or the refusal naming the holder and the free alternatives
      * @throws NullPointerException     if an argument, the list read or an element of it is {@code null}
      * @throws IllegalArgumentException if the lock is not a workspace lock
      */
     public static Result writeAtCreation(LockManager locks, LockKey projectLock, EpicIdentityStore store,
-            Created created, EpicMark requested, Supplier<List<ProjectEpic>> epics) {
+            Created created, EpicMark requested, Supplier<List<ProjectEpic>> epics, Runnable ledger) {
         Objects.requireNonNull(locks, "locks");
         Objects.requireNonNull(projectLock, "projectLock");
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(created, "created");
         Objects.requireNonNull(requested, PARAM_REQUESTED);
         Objects.requireNonNull(epics, EPICS);
+        Objects.requireNonNull(ledger, "ledger");
         if (projectLock.level() != LockLevel.WORKSPACE) {
             throw new IllegalArgumentException("The creation of an epic checks its letters under the workspace lock"
                     + " of the project, not under " + projectLock.level());
@@ -245,6 +260,7 @@ public final class EpicIdentityActs {
             if (refusal.isPresent()) {
                 return new Refused(refusal.get());
             }
+            ledger.run();
             store.write(new EpicIdentity(requested));
             return new Applied(requested, null);
         }
