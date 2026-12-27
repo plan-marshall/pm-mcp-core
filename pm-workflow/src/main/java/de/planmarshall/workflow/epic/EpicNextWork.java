@@ -206,13 +206,17 @@ public final class EpicNextWork {
      * @param at     the instant of the report
      * @param holds  the holds of the epic's refused starts
      * @return the hold that was written; empty when the refusal holds no row
+     * @throws de.planmarshall.core.store.StoreRefusal if the row cannot be read or written; the start is taken back
+     *                                                 all the same, so the row counts as running no longer
      */
     public Optional<EpicQueueRow.Held> startRefused(String planId, String reason, Instant at,
             RefusedStartHolds holds) {
         Objects.requireNonNull(holds, "holds");
-        var held = holds.refused(planId, reason, at);
-        startFailed(planId);
-        return held;
+        try {
+            return holds.refused(planId, reason, at);
+        } finally {
+            startFailed(planId);
+        }
     }
 
     /**

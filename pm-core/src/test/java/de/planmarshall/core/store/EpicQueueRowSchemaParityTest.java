@@ -337,9 +337,10 @@ class EpicQueueRowSchemaParityTest {
     void statusWithoutAnActIsRefused(String status) {
         var validator = SchemaValidation.compile(SchemaResource.text(SCHEMA));
         var document = withStatus(status);
+        var file = Path.of("plan-1.json");
+        var bytes = document.getBytes(UTF_8);
 
-        var refusal = assertThrows(StoreRefusal.class,
-                () -> EpicQueueRowCodec.read(Path.of("plan-1.json"), document.getBytes(UTF_8)),
+        var refusal = assertThrows(StoreRefusal.class, () -> EpicQueueRowCodec.read(file, bytes),
                 "the codec refuses the removed status");
         assertAll("the removed status",
                 () -> assertTrue(document.contains("\"status\":\"" + status + "\""),

@@ -55,6 +55,11 @@ wrote one.
 * A chat about a decision that outlived its start is a new chat of the plan or epic, with a new id; the entry's chat about
   the same decision is history.
 * The directory listing of an entry (`openOfEntry`) is unchanged: records are laid aside only in the created scope.
+* `movedWithEntry` is fail-closed over the whole history: one laid-aside file that cannot be read, or that is no
+  regular file, refuses the list (`StoreRefusal`) and not only its own entry.
+* A laid-aside record is history whatever its state. The creation ends an open chat of the entry before it moves the
+  record, so an open one among them is a creation that stopped half way; `movedWithEntry` returns it as it stands and
+  `current()` no longer sees it, so it blocks no chat of the created scope.
 
 == Source
 

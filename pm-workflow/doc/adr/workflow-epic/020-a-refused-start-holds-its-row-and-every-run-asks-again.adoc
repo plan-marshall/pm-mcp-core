@@ -56,6 +56,12 @@ options and recommended the second).
 * A pass whose caller hands in no `startCheck` lifts no such hold; only `retry` does then.
 * A refusal outside the list, as an unknown reason of a pull request's head, holds no row: the row is offered again, as
   after `startFailed`.
+* The check is asked with the row as it stands without its hold: a held row is never launchable, so a check that reads
+  the row's launchability would answer the hold itself, never lift a hold for `row_not_launchable`, and lift, start and
+  hold again a row held for a reason of the gate on every pass. The check runs under the epic's lock and writes
+  nothing; `EpicRowSourceRead.read`, which writes the sources of a start, is not that check.
+* `startRefused` takes the start back also when the hold cannot be written, so a row whose file is unreadable does not
+  count as running for the lifetime of the instance.
 * The caller's half is owed to `plan-marshall-mcp`: the report of a refusal through `startRefused`, the `startCheck` of
   each pass and the registration of `retry` (link:../../../../doc/plans/owed-outside.adoc[`owed-outside.adoc`]).
 

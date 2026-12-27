@@ -214,6 +214,7 @@ class DecisionScopesTest {
         var detail = Generators.nonBlankStrings().next();
 
         var role = CoreGenerators.effectiveRoles(DecisionScopes.PLAN_PLANNING_ROLE).next();
+        var withoutARole = new ChatRouting.Route.Disabled(DisabledReason.NO_PLANNING_ROLE, detail);
 
         assertAll("Every disabled reason of the routing has its role state",
                 () -> assertEquals(RoleState.QUALIFIES,
@@ -228,8 +229,7 @@ class DecisionScopesTest {
                 () -> assertEquals(RoleState.TOOL_SET_ADVISORY,
                         RoleState.of(new ChatRouting.Route.Disabled(DisabledReason.TOOL_SET_ADVISORY, detail)),
                         "an advisory route is advisory"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> RoleState.of(new ChatRouting.Route.Disabled(DisabledReason.NO_PLANNING_ROLE, detail)),
+                () -> assertThrows(IllegalArgumentException.class, () -> RoleState.of(withoutARole),
                         "a subject without a role has no role state"));
     }
 

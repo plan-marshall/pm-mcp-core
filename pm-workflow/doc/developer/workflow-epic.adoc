@@ -344,7 +344,8 @@ these things in this order:
   (`PrerequisiteHolds`, `Result.holdsLifted`).
 . The hold of a refused start is lifted for every row whose start `Pass.startCheck` answers as no longer refused for the
   held reason (`RefusedStartHolds`, named in `Result.holdsLifted` behind the others). A hold whose reason still stands
-  is not written, and a pass without a `startCheck` lifts none.
+  is not written, and a pass without a `startCheck` lifts none. The check is asked with the row without its hold, under
+  the epic's lock, and writes nothing.
 . Every row in `terminal.shipped` without a landing record is listed as `unlanded_shipped` (`Result.unlandedShipped`,
   stated also when it is empty) and gets the record `Pass.landingFacts` derives for it. A row made `merged` in step 3
   is such a row, so one pass settles row, landing facts and lesson.

@@ -64,12 +64,17 @@ public final class RefusedStartHolds {
     /**
      * Whether a start is still refused, asked for one held row. The caller answers it from the facts the gate reads:
      * the machine's onboarding, the project's readiness, the configuration, the plan's location, the row read.
+     * <p>
+     * The check is asked with the row as it would stand without its hold, because a held row is never launchable and
+     * would answer its own hold in place of the reason behind it. It runs under the epic's lock, inside the pass, so it
+     * reads and writes nothing of the ledger and starts nothing; an exception it throws ends the pass like a fault of
+     * the ledger, and the holds lifted before it stay lifted.
      */
     @FunctionalInterface
     public interface StartCheck {
 
         /**
-         * @param row a row held for a refused start
+         * @param row a row held for a refused start, handed in without its hold
          * @return the reason the start of the row is refused with now; empty when it is not refused
          */
         Optional<String> refusal(EpicQueueRow row);
@@ -179,6 +184,6 @@ public final class RefusedStartHolds {
 
     private static boolean stands(EpicQueueRow row, StartCheck check) {
         var held = Objects.requireNonNull(row.held(), "held");
-        return check.refusal(row).filter(held.reason()::equals).isPresent();
+        return check.refusal(row.withHeld(null, row.updatedAt())).filter(held.reason()::equals).isPresent();
     }
 }

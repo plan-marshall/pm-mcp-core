@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -49,6 +50,7 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.epic.EpicNextWork.RunRequest;
 import de.planmarshall.workflow.epic.EpicReconciliation.Pass;
 import de.planmarshall.workflow.primitive.StartGate;
@@ -58,6 +60,8 @@ import de.planmarshall.workflow.task.TestLocks;
 @DisplayName("The hold of a row whose start was refused")
 class RefusedStartHoldsTest {
 
+    // a fixed instant, only ever compared with itself and its offsets; the section, the done-when text and the
+    // channel "cli" below are fixture values of the row and pass grammar
     private static final Instant AT = Instant.parse("2026-12-27T09:00:00Z");
     private static final Clock CLOCK = Clock.fixed(AT, ZoneOffset.UTC);
 
@@ -274,6 +278,48 @@ class RefusedStartHoldsTest {
                     () -> assertNull(stored(planId).held(), "the hold ends with its reason"),
                     () -> assertEquals(AT.plusSeconds(20), stored(planId).updatedAt(), "the lift carries the instant of its pass"),
                     () -> assertEquals(List.of(planId), startedAfterwards, "the same run starts the row"));
+        }
+
+        @Test
+        @DisplayName("asks about the row without its hold, so a held row does not answer its own hold")
+        void theCheckSeesTheRowWithoutItsHold() {
+            createRow(planId, EpicQueueRow.Status.STAGED);
+            holds.refused(planId, StartGate.CONFIG_INVALID, AT);
+            var heldRow = stored(planId);
+            var other = "other-" + planId;
+            createRow(other, EpicQueueRow.Status.STAGED);
+            holds.refused(other, EpicRowSourceRead.ROW_NOT_LAUNCHABLE, AT);
+            // the launchability of a row: a held row is never launchable, whatever lies behind its hold
+            RefusedStartHolds.StartCheck asLaunchabilityAnswers = row -> {
+                if (row.held() != null) {
+                    return Optional.of(EpicRowSourceRead.ROW_NOT_LAUNCHABLE);
+                }
+                return row.planId().equals(planId) ? Optional.of(StartGate.CONFIG_INVALID) : Optional.empty();
+            };
+
+            var result = pass(asLaunchabilityAnswers, AT.plusSeconds(10));
+
+            assertAll("the check over the row without its hold",
+                    () -> assertEquals(heldRow, stored(planId), "the still refused row is not written"),
+                    () -> assertEquals(List.of(other), result.holdsLifted(), "only the launchable row is lifted"),
+                    () -> assertNull(stored(other).held(), "the hold of the launchable row ended"));
+        }
+
+        @Test
+        @DisplayName("takes the start back also when the hold cannot be written, so the row is offered again")
+        void aFailedHoldWriteStillTakesTheStartBack() throws IOException {
+            createRow(planId, EpicQueueRow.Status.STAGED);
+            var file = base.resolve("ledger").resolve(epicId).resolve("queue").resolve(planId + ".json");
+            var row = Files.readAllBytes(file);
+            runAndNameTheStarted();
+            // not a row document: the strict reader refuses it
+            Files.writeString(file, "{ no row");
+
+            assertThrows(StoreRefusal.class, () -> nextWork.startRefused(planId, StartGate.CONFIG_INVALID, AT, holds),
+                    "the unreadable row refuses the hold");
+            Files.write(file, row);
+
+            assertEquals(List.of(planId), runAndNameTheStarted(), "the row counts as running no longer");
         }
 
         @Test

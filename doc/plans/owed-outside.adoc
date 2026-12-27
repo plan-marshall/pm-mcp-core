@@ -1956,6 +1956,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`pm-operator kit explain --task <task_id>`, which shows per item of the task's kit the label that matched and its trace to the module record's evidence, a changed file or the reason of the role `outline`. The data is `TaskKit.selections()` with its `LabelMatch`es in `pm-core`; the endpoint that serves the recorded explanation is `plan-marshall-mcp`'s.
 |`pm-mcp-clients`
 |none
+
+|The acceptance of unenforced egress
+|the `Blocked outside` section of `job-confinement-and-environment`, written by PLAN-CL-01 deliverable 2
+|The operator answered the open question on 2026-12-25: the acceptance is the consent `accept_unenforced_egress` of the consent store, which PLAN-CL-108 deliverable 7 built here with its reader `UnenforcedEgressAcceptance` and the refusals of `ProfileWorkerEligibility` and `SelfCheckResult` that ask it. Owed: the self-check mode of `pm-exec` whose result those refusals read
+|`pm-mcp-clients` (`exec-hardening`)
+|`job-confinement-and-environment`
 |===
 
 == To `plan-marshall-documentation`
@@ -1982,6 +1988,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)
 |The concept `Job Confinement` in `doc/concepts/`, written from the Job Runtime sections the package tasks name, including Build Egress & Build Read Set.
 |`plan-marshall-documentation` (`doc/concepts/`)
+|none
+
+|The open question `unenforced-egress-acceptance`
+|PLAN-CL-108 deliverable 7
+|The open question is closed by a pull request of the documentation, with the operator's answer of 2026-12-25 (the consent store); the specification here no longer links to it
+|`plan-marshall-documentation`
 |none
 |===
 
@@ -2056,30 +2068,6 @@ Items only the operator can close, on their own host or in their own accounts.
 |The rows for the three host-probe requests (GitHub Enterprise `GET /api/v3/meta`, GitLab `GET /api/v4/version`, Forgejo and Gitea `GET /api/v1/version`, each unauthenticated and HTTPS only). The list is an operator-owned specification; that plan drafts the rows in its pull request and edits nothing.
 |the operator (the specification's owner)
 |`build-parsers-and-gate-honesty`
-
-|The acceptance of unenforced egress
-|the `Blocked outside` section of `job-confinement-and-environment`, written by PLAN-CL-01 deliverable 2
-|The operator answered the open question on 2026-12-25: the acceptance is the consent `accept_unenforced_egress` of the consent store, which PLAN-CL-108 deliverable 7 built here with its reader `UnenforcedEgressAcceptance` and the refusals of `ProfileWorkerEligibility` and `SelfCheckResult` that ask it. Owed: the self-check mode of `pm-exec` whose result those refusals read
-|`pm-mcp-clients` (`exec-hardening`)
-|`job-confinement-and-environment`
-
-|The consent state and the wiring of `accept_unenforced_egress`
-|PLAN-CL-108 deliverable 7 (ADR `core-config/019`)
-|The consent state that asks where the first worker would be refused `egress_unenforced`, offered with `yes_remember` and `no` only and never listed by an automatic onboarding run (`ConsentKind.listedByAutoRun()`); handing `UnenforcedEgressAcceptance` to `SupervisorEnvironment.EligibilityGate` and to the start of a `build` and a `project_script` job (`SelfCheckResult.buildEgressRefusal`); and the runtime status that shows `UnenforcedEgressAcceptance.current()` for as long as it holds
-|`plan-marshall-mcp` (`pm-mcp-server`)
-|none
-
-|The texts and the machine settings of `accept_unenforced_egress`
-|PLAN-CL-108 deliverable 7 (ADR `core-config/019`)
-|The question's text in both clients, which shows what the acceptance means (a worker's shell reaches every host), the entry in the machine settings that withdraws it, and the line of the runtime status that shows it
-|`pm-mcp-clients` and `plan-marshall-mcp` (the web client)
-|none
-
-|The open question `unenforced-egress-acceptance`
-|PLAN-CL-108 deliverable 7
-|The open question is closed by a pull request of the documentation, with the operator's answer of 2026-12-25 (the consent store); the specification here no longer links to it
-|`plan-marshall-documentation`
-|none
 
 |The live measurement of the worker activity
 |package `worker-activity`, closed by PLAN-CL-01 deliverable 1
@@ -2170,7 +2158,7 @@ Items whose recipient repository has no package for them. The operator names the
 
 |The caller's half of the hold of a refused start
 |PLAN-CL-108 deliverable 4 (ADR `workflow-epic/020`)
-|The report of a start the gate or the row read refused through `EpicNextWork.startRefused` with the refusal's reason, in place of `startFailed`; the `Pass.startCheck` of each reconciliation pass, which answers for a held row the reason `StartGate` or `EpicRowSourceRead` refuses its start with now; and the registration of the operator's act `retry` on such a hold over `RefusedStartHolds.retry`. Until then no refused start is held and no such hold is lifted by the server
+|The report of a start the gate or the row read refused through `EpicNextWork.startRefused` with the refusal's reason, in place of `startFailed`; the `Pass.startCheck` of each reconciliation pass, which answers for a held row the reason `StartGate` or the row read refuses its start with now. The check is asked with the row as it stands without its hold and runs under the epic's lock, so it reads and writes nothing: `EpicRowSourceRead.read` writes the sources of a start and is not that check; and the registration of the operator's act `retry` on such a hold over `RefusedStartHolds.retry`. Until then no refused start is held and no such hold is lifted by the server
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
@@ -2184,5 +2172,17 @@ Items whose recipient repository has no package for them. The operator names the
 |PLAN-CL-108 deliverable 6 (watch item `PM-WATCH-DISP-54`)
 |The check over the compiled `epic.pmwf` and every project-owned epic unit that every `job llm` state routes `infeasible` and `lost` to `epic.active` with its item `held`, and the scenario of an `infeasible` landing analysis. The unit is compiled only and is not in this repository
 |`plan-marshall-mcp` (`pm-mcp-server`, the unit `epic.pmwf`)
+|none
+
+|The consent state and the wiring of `accept_unenforced_egress`
+|PLAN-CL-108 deliverable 7 (ADR `core-config/019`)
+|The consent state that asks where the first worker would be refused `egress_unenforced`, offered with `yes_remember` and `no` only and never listed by an automatic onboarding run (`ConsentKind.listedByAutoRun()`); handing `UnenforcedEgressAcceptance` to `SupervisorEnvironment.EligibilityGate` and to the start of a `build` and a `project_script` job (`SelfCheckResult.buildEgressRefusal`); and the runtime status that shows `UnenforcedEgressAcceptance.current()` for as long as it holds
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The texts and the machine settings of `accept_unenforced_egress`
+|PLAN-CL-108 deliverable 7 (ADR `core-config/019`)
+|The question's text in both clients, which shows what the acceptance means (a worker's shell reaches every host), the entry in the machine settings that withdraws it, and the line of the runtime status that shows it
+|`pm-mcp-clients` and `plan-marshall-mcp` (the web client)
 |none
 |===

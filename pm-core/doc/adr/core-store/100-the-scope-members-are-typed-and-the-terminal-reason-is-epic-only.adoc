@@ -80,7 +80,9 @@ taken, and the sentences of the decision that leave the scope rule to the writer
 amendment. The schema file is unchanged: its description was the rule already.
 
 Two readers of `pm-runtime` read a title from an epic's status, which no writer ever set: `CleanupCheck` names no title
-for a due epic now, and `EpicDeletion` writes the tombstone with the title of its cleanup item.
+for a due epic now, and `EpicDeletion` writes the tombstone with the title of its cleanup item. The cleanup's own scan
+names none, so the tombstone of an epic it found carries no title, as before, when the status never held one; reading
+the title from the epic's header in the ledger is not part of this change.
 
 == Consequences
 
