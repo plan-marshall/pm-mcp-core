@@ -10,7 +10,7 @@ link:../Specification.adoc[Specification] » Workflow DSL & Engine (link:../Spec
 
 == Overview
 
-This document specifies the declarative Workflow Domain-Specific Language (DSL), Abstract Syntax Tree (AST) model, typed Java `Primitive<P, R>` execution contract, loop-back guard semantics, automated diagram generation, and the verification harnesses (including the out-of-band behavioural conformance harness for model-facing content) for *plan-marshall-mcp* (`PM-MCP`). The workflow engine and DSL reside in the plain-Java module `pm-workflow` on top of `pm-core`, with zero runtime framework dependencies, and are assembled into the native daemon by `pm-mcp-server` (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]).
+This document specifies the declarative Workflow Domain-Specific Language (DSL), Abstract Syntax Tree (AST) model, typed Java `Primitive<P, R>` execution contract, loop-back guard semantics, automated diagram generation, and the verification harnesses (including the out-of-band behavioural conformance harness for model-facing content) for *plan-marshall-mcp* (`PM-MCP`). The plan workflow dialect, composition, and domain verification reside in the plain-Java module `pm-workflow` on top of `pm-core` (and the generic workflow engine `de.cuioss:workflow-core` per link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#artifact-flow[Module Structure § Artifact Flow]), with zero runtime framework dependencies, and are assembled into the native daemon by `pm-mcp-server` (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]).
 
 == Traceability
 
