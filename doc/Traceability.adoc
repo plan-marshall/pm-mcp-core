@@ -8931,13 +8931,16 @@ Implementation (the one catalogue mechanism of `core.catalogue` — levels, key,
 member provenance, owner classes, sealed HMAC sidecar, findings and canonical digest — the catalogue digests in
 `config_hash` and `catalogues[]` of the published view, the lock `locks/catalogues.lock`, the review-bot records and
 their reader, the provider records and their reader, and the profile index of `ShippedProfiles`;
-the served `catalogues[]`, the operator acts and the native-binary test are owed
+the operator's act on a level file `CatalogueChange` with its staged pair of file and sidecar;
+the served `catalogues[]`, the routes of the operator acts and the native-binary test are owed
 outside; the domain, build-system and language-server records are the next paragraph):
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueDescriptor.java[CatalogueDescriptor],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/Catalogue.java[Catalogue],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/EffectiveRecord.java[EffectiveRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLevelFile.java[CatalogueLevelFile],
+link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueChange.java[CatalogueChange],
+link:../pm-core/src/main/java/de/planmarshall/core/store/StagedPair.java[StagedPair],
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueFinding.java[CatalogueFinding],
 link:../pm-core/src/main/java/de/planmarshall/core/config/ConfigHash.java[ConfigHash],
 link:../pm-core/src/main/java/de/planmarshall/core/config/EffectiveConfiguration.java[EffectiveConfiguration],
@@ -8983,6 +8986,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryReac
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesImpactDriftTest.java[ArchitectureQueriesImpactDriftTest],
 link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesFileNeighboursTest.java[ArchitectureQueriesFileNeighboursTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueLoaderTest.java[CatalogueLoaderTest],
+link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueChangeTest.java[CatalogueChangeTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/StagedPairTest.java[StagedPairTest],
 link:../pm-core/src/test/java/de/planmarshall/core/catalogue/CatalogueNativeImageTest.java[CatalogueNativeImageTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/catalogue/CatalogueNativeImageTest.java[pm-runtime CatalogueNativeImageTest],
 link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTest.java[ReviewBotCatalogueTest],
@@ -8992,6 +8997,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/RemovedSchemaMembersTes
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ProviderCatalogueTest.java[ProviderCatalogueTest]
 
 Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide],
+link:../pm-core/doc/adr/core-catalogue/007-a-level-file-is-written-by-one-act-as-a-staged-pair.adoc[ADR core-catalogue/007],
 link:../pm-core/doc/adr/core-catalogue/001-the-catalogue-mechanism-is-one-package.adoc[ADR core-catalogue/001],
 link:../pm-core/doc/adr/core-catalogue/002-the-sealed-catalogue-file-reuses-the-enrolment-sidecar.adoc[ADR core-catalogue/002],
 link:../pm-core/doc/adr/core-catalogue/003-the-effective-catalogue-digest-enters-config-hash.adoc[ADR core-catalogue/003],

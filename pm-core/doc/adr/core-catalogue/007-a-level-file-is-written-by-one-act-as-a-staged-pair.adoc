@@ -1,0 +1,69 @@
+= ADR 007: A level file is written by one act, as a staged pair with its sidecar
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-27
+
+== Context
+
+The specification gives a catalogue level file one writer, the runtime on the operator's acts, a revision that every
+write raises, and an HMAC sidecar where the file holds a member that decides what runs on the host or where data goes
+(Store Schemas § Catalogue Level Files, § Operator files and their revision; Domain Extensions § Operator Acts). On
+2026-12-26 no code wrote such a file: the loader read it, and the tests wrote it by hand. A writer in the assembly
+would have to repeat the loader's rules to know what the next read refuses, and a file and its sidecar are two
+renames, between which a stop leaves a file that reads as tampered.
+
+== Decision
+
+. `CatalogueChange` of `core.catalogue` is the one writer. It sets and unsets members of one record at the machine or
+the project level, under `locks/catalogues.lock`; switching a record on or off is the member `enabled`.
+. A change names the revision it is based on, and none for a file that does not exist. Any other base is refused
+`conflict`. The first write has revision 1.
+. The file the change would write is read by `CatalogueLoader` in the place of the file. The change is refused when
+the loader refuses anything it did not refuse before, at any level it reads. No rule of the loader is written twice.
+. A member of `sealedMembers` is written only when the change names it in `confirmed`, and `confirmed` names nothing
+but such members the change sets. The act cannot see what the operator was shown; the exact list is what it can hold
+the caller to.
+. File and sidecar are one staged pair (`StagedPair` of `core.store`): the file is staged, then its companion (the new
+sidecar, or an empty file for "no sidecar"), then both are applied. A staged pair with its companion is rolled forward,
+a staged file without one is discarded. The loader settles under the lock before it reads.
+. A level file the loader refuses as a whole is written again only by a change that names it, and that change keeps
+none of its records.
+. The record of the change goes to `CatalogueAudit.operator` before anything is staged, without a value. The method
+has a default that records nothing, so `CatalogueAudit` stays the functional interface the assembly implements.
+
+== Alternatives Considered
+
+* The transaction journal of the machine scope (`ScopeTransaction`): its path base is `machine/`, and the level files
+lie in `catalogues/` and `projects/<project_id>/catalogues/`, so they are no stores of that scope; and its recovery
+runs at start, while a level file must read right at the next load.
+* The pair of the enrolment store (`EnrolmentStore.recoverPair`): it is bound to the enrolment file names and its
+audit intents, and it has no form for a write that removes the sidecar. The staged pair follows its order and adds the
+empty companion.
+* Writing the sidecar first: a stop then leaves the old file beside the new sidecar, which reads as tampered as well.
+* Keeping the records of a tampered file in its re-baseline: they are what the HMAC no longer vouches for.
+* An audit record after the write: a stop in between would leave a write nobody recorded. A record of a write that did
+not happen is the smaller fault, and the revision of the file settles it.
+* A confirmation flag for the whole change: it would confirm members the operator was never shown.
+
+== Consequences
+
+* A load without the lock manager does not settle; its caller holds the lock and calls `CatalogueLoader.settle`.
+* The staged pair compares a staged sidecar with its file by size and SHA-256 and checks no HMAC. A planted staging
+can put a pair in place that the loader then refuses, which whoever can write there could do to the files directly.
+* A re-baseline loses the other records of the refused file; the operator sets them again.
+* The routes, the confirmation the operator sees, and the channel and device of the audit record are the assembly's
+(`doc/plans/owed-outside.adoc`).
+
+== Source
+
+PLAN-CL-113 deliverable 6;
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level
+Files];
+link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-operator-acts[Domain Extensions §
+Operator Acts].

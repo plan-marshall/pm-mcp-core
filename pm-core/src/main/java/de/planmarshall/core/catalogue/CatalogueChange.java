@@ -1,0 +1,466 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.catalogue;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalLong;
+import java.util.Set;
+import java.util.TreeSet;
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.catalogue.CatalogueDescriptor.MergeMode;
+import de.planmarshall.core.catalogue.CatalogueLoader.Candidate;
+import de.planmarshall.core.profile.CanonicalJson;
+import de.planmarshall.core.profile.JsonDocument;
+import de.planmarshall.core.profile.JsonNode;
+import de.planmarshall.core.profile.ProfileRefusal;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.store.EnrolmentSidecar;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.StagedPair;
+import de.planmarshall.core.store.StoreDigest;
+import de.planmarshall.core.store.TransactionId;
+
+/**
+ * The operator's act on a catalogue level file (Domain Extensions § Operator Acts, Store Schemas § Catalogue Level
+ * Files): it sets members of one record and unsets them, at the machine or the project level. Switching a record on
+ * or off is the member {@code enabled}.
+ * <p>
+ * The act runs under {@code locks/catalogues.lock} and writes nothing unless all of this holds:
+ * <ul>
+ * <li>The change names the revision of the level file it is based on, or none for a file that does not exist. An
+ * older revision is refused {@link Refusal#CONFLICT}, and so is a change against a file that appeared or went away
+ * since.</li>
+ * <li>The level is one the catalogue has, the key is not retired, and no member is one a team file sets or the key
+ * member. Each is refused {@link Refusal#INVALID_ARGUMENTS} by name.</li>
+ * <li>Every member the change sets that decides what runs on the host or where data goes
+ * ({@link CatalogueDescriptor#sealedMembers()}) is named as confirmed, and nothing else is. A change that does not
+ * is refused {@link Refusal#INVALID_ARGUMENTS} and names the members.</li>
+ * <li>The file the change would write is read by the loader in the place of the file ({@link CatalogueLoader}), and
+ * the loader refuses nothing it did not refuse before. So nothing is stored that the next read would refuse.</li>
+ * <li>A level file the loader refuses as a whole, as one that reads as tampered, is written again only by a change
+ * that names it ({@link Request#rewritesRefusedFile()}). That change is the re-baseline of the file: the records of
+ * the refused file are not trusted and not kept, and the new file holds the record of the change alone.</li>
+ * </ul>
+ * The record of the change goes to {@link CatalogueAudit#operator} first. Then the file and, where it holds a
+ * host-deciding member, its HMAC sidecar are written as one staged pair ({@link StagedPair}) with the revision raised
+ * by one; a file without such a member is written without a sidecar, and one in place is removed. A write that
+ * stops on the way is settled by the next act and by the next read that holds the lock, to the state before the write
+ * or the one after it.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class CatalogueChange {
+
+    /** Why a change was refused. */
+    public enum Refusal {
+
+        /** The level file is not at the revision the change names: {@code conflict} of the specification. */
+        CONFLICT,
+
+        /** The change itself is not allowed or not valid: {@code invalid_arguments} of the specification. */
+        INVALID_ARGUMENTS,
+
+        /** The loader refuses the level file as a whole, and the change does not name it. */
+        FILE_REFUSED
+    }
+
+    /**
+     * One change of one record at one level.
+     *
+     * @param catalogue           the catalogue as the loader reads it; it carries the lock manager, the integrity key
+     *                            and the audit port, and for the project level the project
+     * @param level               the level whose file is written
+     * @param key                 the key of the record
+     * @param revision            the revision of the level file the change is based on, or {@code null} for a file
+     *                            that does not exist or that the loader refuses as a whole
+     * @param set                 the members to set, with their values
+     * @param unset               the members to unset
+     * @param confirmed           the host-deciding members the operator confirmed with their values
+     * @param rewritesRefusedFile whether the change names a level file the loader refuses as a whole, to write it
+     *                            again
+     * @param clock               the clock of the transaction id
+     * @since 0.1
+     */
+    @Builder
+    public record Request(CatalogueRequest catalogue, CatalogueLevel level, String key, @Nullable Long revision,
+    @Nullable Map<String, JsonNode> set, @Nullable Set<String> unset, @Nullable Set<String> confirmed,
+    boolean rewritesRefusedFile, Clock clock) {
+
+        /** @throws NullPointerException if a required component is {@code null} */
+        public Request {
+            Objects.requireNonNull(catalogue, "catalogue");
+            Objects.requireNonNull(level, "level");
+            Objects.requireNonNull(key, "key");
+            set = set == null ? Map.of() : Map.copyOf(set);
+            unset = unset == null ? Set.of() : Set.copyOf(unset);
+            confirmed = confirmed == null ? Set.of() : Set.copyOf(confirmed);
+            Objects.requireNonNull(clock, "clock");
+        }
+    }
+
+    /** What became of a change. */
+    public sealed interface Result permits Applied, Refused {
+    }
+
+    /**
+     * A change that is written, and the record of it the audit port receives. It holds no value of a member.
+     *
+     * @param catalogue          the catalogue's name
+     * @param level              the level whose file was written
+     * @param file               the level file, relative to the base
+     * @param key                the key of the record
+     * @param set                the members the change set, sorted
+     * @param unset              the members the change unset, sorted
+     * @param confirmed          the host-deciding members the operator confirmed, sorted
+     * @param revisionBefore     the revision the change was based on, or {@code null} for a file that did not exist
+     *                           or was refused as a whole
+     * @param revision           the revision of the file as written
+     * @param rewroteRefusedFile whether the change wrote a refused level file again
+     * @since 0.1
+     */
+    @Builder
+    public record Applied(String catalogue, CatalogueLevel level, String file, String key, List<String> set,
+    List<String> unset, List<String> confirmed, @Nullable Long revisionBefore, long revision,
+    boolean rewroteRefusedFile) implements Result {
+
+        /** @throws NullPointerException if a required component is {@code null} */
+        public Applied {
+            Objects.requireNonNull(catalogue, "catalogue");
+            Objects.requireNonNull(level, "level");
+            Objects.requireNonNull(file, "file");
+            Objects.requireNonNull(key, "key");
+            set = List.copyOf(Objects.requireNonNull(set, "set"));
+            unset = List.copyOf(Objects.requireNonNull(unset, "unset"));
+            confirmed = List.copyOf(Objects.requireNonNull(confirmed, "confirmed"));
+        }
+    }
+
+    /**
+     * A change that wrote nothing.
+     *
+     * @param reason   why
+     * @param detail   what is wrong, for the operator
+     * @param members  the members the refusal names, sorted; empty where it names none
+     * @param findings the findings of the loader the refusal rests on; empty where it rests on none
+     * @since 0.1
+     */
+    @Builder
+    public record Refused(Refusal reason, String detail, List<String> members, List<CatalogueFinding> findings)
+            implements Result {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public Refused {
+            Objects.requireNonNull(reason, "reason");
+            Objects.requireNonNull(detail, "detail");
+            members = List.copyOf(Objects.requireNonNull(members, "members"));
+            findings = List.copyOf(Objects.requireNonNull(findings, "findings"));
+        }
+    }
+
+    private sealed interface Start permits Base, Stopped {
+    }
+
+    private record Base(List<JsonNode> records, @Nullable Long revisionBefore, long revision) implements Start {
+    }
+
+    private record Stopped(Refused refusal) implements Start {
+    }
+
+    /**
+     * Applies one change.
+     *
+     * @param request the change
+     * @return the written change, or why nothing was written
+     * @throws IllegalArgumentException if the catalogue carries no lock manager, or the project level is named
+     *                                  without a project
+     * @throws IllegalStateException    if the file needs a sidecar and the catalogue carries no integrity key, or the
+     *                                  directory of the level files is a symbolic link
+     * @throws UncheckedIOException     if the level file cannot be read or written
+     */
+    public static Result apply(Request request) {
+        return apply(request, StagedPair.StepHook.NONE);
+    }
+
+    static Result apply(Request request, StagedPair.StepHook hook) {
+        Objects.requireNonNull(request, "request");
+        var catalogue = request.catalogue();
+        var locks = catalogue.locks();
+        if (locks == null) {
+            throw new IllegalArgumentException("A change of a level file needs the lock manager");
+        }
+        if (request.level() == CatalogueLevel.PROJECT && catalogue.projectId() == null) {
+            throw new IllegalArgumentException("A change at the project level needs the project");
+        }
+        var refusal = refusedByName(request);
+        if (refusal.isPresent()) {
+            return refusal.get();
+        }
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(LockKey.catalogues(catalogue.base()));
+            CatalogueLoader.settle(transaction, catalogue);
+            return applyLocked(request, transaction, hook);
+        } catch (IOException e) {
+            throw new UncheckedIOException(
+                    "Level file cannot be changed: " + CatalogueLoader.fileName(catalogue, request.level()), e);
+        }
+    }
+
+    private static Optional<Result> refusedByName(Request request) {
+        var descriptor = request.catalogue().descriptor();
+        var level = request.level();
+        if (level == CatalogueLevel.RELEASE || !descriptor.levels().contains(level)) {
+            return invalid("the catalogue %s has no %s level an operator writes".formatted(descriptor.catalogue(),
+                    level.wireName()), Set.of());
+        }
+        if (request.key().isBlank()) {
+            return invalid("the change names no key", Set.of());
+        }
+        if (request.catalogue().retired().contains(request.key())) {
+            return invalid("the key %s is retired".formatted(request.key()), Set.of());
+        }
+        var named = new TreeSet<>(request.set().keySet());
+        named.addAll(request.unset());
+        if (named.isEmpty()) {
+            return invalid("the change names no member", Set.of());
+        }
+        if (named.contains(descriptor.keyMember())) {
+            return invalid("the key member is not changed", Set.of(descriptor.keyMember()));
+        }
+        var both = new TreeSet<>(request.set().keySet());
+        both.retainAll(request.unset());
+        if (!both.isEmpty()) {
+            return invalid("a member is set and unset at once", both);
+        }
+        var teamSettable = new TreeSet<>(named);
+        teamSettable.retainAll(descriptor.teamSettableMembers());
+        if (!teamSettable.isEmpty()) {
+            return invalid("a member the team file sets is not written to a level file", teamSettable);
+        }
+        var hostDeciding = new TreeSet<>(request.set().keySet());
+        hostDeciding.retainAll(descriptor.sealedMembers());
+        var unconfirmed = new TreeSet<>(hostDeciding);
+        unconfirmed.removeAll(request.confirmed());
+        if (!unconfirmed.isEmpty()) {
+            return invalid("a member that decides what runs on the host or where data goes is not confirmed",
+                    unconfirmed);
+        }
+        var overConfirmed = new TreeSet<>(request.confirmed());
+        overConfirmed.removeAll(hostDeciding);
+        if (!overConfirmed.isEmpty()) {
+            return invalid("a confirmed member is no host-deciding member the change sets", overConfirmed);
+        }
+        return Optional.empty();
+    }
+
+    private static Result applyLocked(Request request, LockTransaction transaction, StagedPair.StepHook hook)
+            throws IOException {
+        var catalogue = request.catalogue();
+        var level = request.level();
+        var file = level == CatalogueLevel.MACHINE ? CatalogueLoader.machineFile(catalogue)
+                : CatalogueLoader.projectFile(catalogue, Objects.requireNonNull(catalogue.projectId()));
+        var before = CatalogueLoader.loadLocked(catalogue, null);
+        var state = before.levelFile(level).orElseThrow();
+        var start = base(request, state, file, before);
+        if (start instanceof Stopped stopped) {
+            return stopped.refusal();
+        }
+        var base = (Base) start;
+        var records = new ArrayList<>(base.records());
+        var notSet = changeRecord(request, records);
+        if (!notSet.isEmpty()) {
+            return invalid("a member to unset is not set at the %s level".formatted(level.wireName()), notSet)
+                    .orElseThrow();
+        }
+        var document = new LinkedHashMap<String, JsonNode>();
+        document.put(CatalogueLoader.FORMAT_VERSION_FIELD, JsonNode.integer(CatalogueLoader.FORMAT_VERSION));
+        document.put(CatalogueLoader.REVISION_FIELD, JsonNode.integer(base.revision()));
+        document.put(CatalogueLoader.RECORDS_FIELD, JsonNode.array(records));
+        var root = JsonNode.object(document);
+        var content = CanonicalJson.write(root).getBytes(StandardCharsets.UTF_8);
+        var after = CatalogueLoader.loadLocked(catalogue, new Candidate(level, content));
+        var newFindings = newFindings(before.refused(), after.refused());
+        if (!newFindings.isEmpty()) {
+            return Refused.builder().reason(Refusal.INVALID_ARGUMENTS)
+                    .detail("the next read would refuse what the change writes").members(List.of())
+                    .findings(newFindings).build();
+        }
+        var sidecar = sidecar(catalogue, root, content);
+        var directory = Objects.requireNonNull(file.getParent(), "directory");
+        if (!Files.isDirectory(Objects.requireNonNull(directory.getParent()), LinkOption.NOFOLLOW_LINKS)) {
+            return invalid("the store %s does not exist".formatted(
+                    level == CatalogueLevel.PROJECT ? "of the project " + catalogue.projectId() : "of the machine"),
+                    Set.of()).orElseThrow();
+        }
+        if (Files.isSymbolicLink(directory)) {
+            throw new IllegalStateException("The directory of the level files is a symbolic link: " + directory);
+        }
+        Files.createDirectories(directory);
+        var applied = Applied.builder().catalogue(catalogue.descriptor().catalogue()).level(level)
+                .file(CatalogueLoader.fileName(catalogue, level)).key(request.key())
+                .set(sorted(request.set().keySet())).unset(sorted(request.unset()))
+                .confirmed(sorted(request.confirmed())).revisionBefore(base.revisionBefore())
+                .revision(base.revision())
+                .rewroteRefusedFile(state.state() == CatalogueLevelFile.State.REFUSED).build();
+        catalogue.audit().operator(applied);
+        CatalogueLoader.pair(catalogue.base(), file).write(transaction, content, sidecar.orElse(null),
+                TransactionId.generate(request.clock()), hook);
+        return applied;
+    }
+
+    /** The records the change starts from and the revision it writes, or the refusal of its base. */
+    private static Start base(Request request, CatalogueLevelFile state, Path file, Catalogue before)
+            throws IOException {
+        var level = request.level();
+        var named = request.revision();
+        if (state.state() != CatalogueLevelFile.State.REFUSED && request.rewritesRefusedFile()) {
+            return conflict("the level file is not refused, so the change does not write it again");
+        }
+        return switch (state.state()) {
+            case ABSENT -> named == null ? new Base(List.of(), null, 1)
+                    : conflict("the level file went away since revision " + named);
+            case READ -> {
+                var current = state.revisionRead().orElseThrow();
+                if (named == null) {
+                    yield conflict("the level file appeared, at revision " + current);
+                }
+                if (named != current) {
+                    yield conflict("the level file is at revision %d, the change names %d".formatted(current, named));
+                }
+                var root = JsonDocument.parse(Files.readAllBytes(file),
+                        CatalogueLoader.fileName(request.catalogue(), level));
+                yield new Base(root.member(CatalogueLoader.RECORDS_FIELD).orElseThrow().elements(), current,
+                        Math.addExact(current, 1));
+            }
+            case REFUSED -> refusedFile(request, file, before);
+        };
+    }
+
+    private static Start refusedFile(Request request, Path file, Catalogue before) throws IOException {
+        if (!request.rewritesRefusedFile()) {
+            var findings = before.refused().stream()
+                    .filter(finding -> finding.level() == request.level() && finding.key() == null).toList();
+            return new Stopped(Refused.builder().reason(Refusal.FILE_REFUSED)
+                    .detail("the level file is refused and is written again only by a change that names it")
+                    .members(List.of()).findings(findings).build());
+        }
+        if (request.revision() != null) {
+            return conflict("a refused level file has no revision a change is based on");
+        }
+        return new Base(List.of(), null, Math.addExact(readableRevision(file), 1));
+    }
+
+    /** The revision a refused file still shows, so that the file written in its place does not go back; else 0. */
+    private static long readableRevision(Path file) throws IOException {
+        if (Files.size(file) > JsonDocument.MAX_BYTES) {
+            return 0;
+        }
+        try {
+            var root = JsonDocument.parse(Files.readAllBytes(file), file.getFileName().toString());
+            var revision = root.isObject() ? root.member(CatalogueLoader.REVISION_FIELD) : Optional.<JsonNode>empty();
+            return revision.map(JsonNode::integerValue).filter(value -> value.isPresent() && value.getAsLong() >= 0
+                    && value.getAsLong() < Long.MAX_VALUE).map(OptionalLong::getAsLong).orElse(0L);
+        } catch (ProfileRefusal _) {
+            return 0;
+        }
+    }
+
+    /**
+     * Changes the entry of the key among the records of the level. The entries of one key are joined into one first,
+     * as the merge mode reads them: member by member in a patch catalogue, the last one in a replace catalogue.
+     *
+     * @return the members to unset that the level does not set, sorted; empty when the change was made
+     */
+    private static Set<String> changeRecord(Request request, List<JsonNode> records) {
+        var descriptor = request.catalogue().descriptor();
+        var entry = new LinkedHashMap<String, JsonNode>();
+        var position = -1;
+        for (var index = records.size() - 1; index >= 0; index--) {
+            var record = records.get(index);
+            if (record.isObject() && record.member(descriptor.keyMember()).flatMap(JsonNode::text)
+                    .filter(request.key()::equals).isPresent()) {
+                if (descriptor.mergeMode() == MergeMode.PATCH || position < 0) {
+                    record.members().forEach(entry::putIfAbsent);
+                }
+                position = index;
+                records.remove(index);
+            }
+        }
+        var notSet = new TreeSet<>(request.unset());
+        notSet.removeAll(entry.keySet());
+        if (!notSet.isEmpty()) {
+            return notSet;
+        }
+        request.unset().forEach(entry::remove);
+        entry.putAll(request.set());
+        entry.put(descriptor.keyMember(), JsonNode.string(request.key()));
+        if (entry.size() > 1) {
+            records.add(position < 0 ? records.size() : Math.min(position, records.size()), JsonNode.object(entry));
+        }
+        return Set.of();
+    }
+
+    private static List<CatalogueFinding> newFindings(List<CatalogueFinding> before, List<CatalogueFinding> after) {
+        var known = new ArrayList<>(before.stream().map(CatalogueChange::identity).toList());
+        var added = new ArrayList<CatalogueFinding>();
+        for (var finding : after) {
+            if (!known.remove(identity(finding))) {
+                added.add(finding);
+            }
+        }
+        return added;
+    }
+
+    /** What makes two findings the same one, whatever the index of their record in the file. */
+    private static List<Object> identity(CatalogueFinding finding) {
+        return Arrays.asList(finding.code(), finding.level(), finding.key(), finding.reason());
+    }
+
+    private static Optional<byte[]> sidecar(CatalogueRequest catalogue, JsonNode root, byte[] content) {
+        if (!CatalogueLoader.containsSealed(root, catalogue.descriptor().sealedMembers())) {
+            return Optional.empty();
+        }
+        var key = catalogue.integrityKey();
+        if (key == null) {
+            throw new IllegalStateException("A level file with a host-deciding member needs the integrity key");
+        }
+        return Optional.of(new EnrolmentSidecar(StoreDigest.of(content), CatalogueLoader.hmac(key, content)).write());
+    }
+
+    private static Optional<Result> invalid(String detail, Set<String> members) {
+        return Optional.of(Refused.builder().reason(Refusal.INVALID_ARGUMENTS).detail(detail)
+                .members(sorted(members)).findings(List.of()).build());
+    }
+
+    private static List<String> sorted(Set<String> names) {
+        return List.copyOf(new TreeSet<>(names));
+    }
+
+    private static Stopped conflict(String detail) {
+        return new Stopped(Refused.builder().reason(Refusal.CONFLICT).detail(detail).members(List.of())
+                .findings(List.of()).build());
+    }
+}

@@ -1,0 +1,264 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.store;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.Generators;
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.service.InternalFaultException;
+import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.store.StagedPair.Settled;
+import de.planmarshall.core.store.StagedPair.Step;
+
+/**
+ * A store file and its sidecar replaced as one staged pair: what a write leaves and what the settling of a stopped
+ * write does with each staging. The file names and the HMAC of 64 zeros are fixtures; the pair checks no HMAC.
+ */
+@EnableGeneratorController
+@DisplayName("Staged pair")
+class StagedPairTest {
+
+    private static final String HMAC = "0".repeat(64);
+
+    @TempDir
+    Path directory;
+
+    private Path file;
+    private Path sidecar;
+    private LockKey lockKey;
+    private StagedPair pair;
+    private RecordingLockManager locks;
+    private LockTransaction transaction;
+    private byte[] content;
+
+    @BeforeEach
+    void setUp() {
+        file = directory.resolve("level.json");
+        sidecar = directory.resolve("level.json.hmac");
+        lockKey = LockKey.catalogues(directory);
+        pair = new StagedPair(file, sidecar, lockKey);
+        locks = new RecordingLockManager();
+        transaction = locks.openTransaction();
+        transaction.acquire(lockKey);
+        content = Generators.letterStrings(10, 40).next().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] sidecarOf(byte[] document) {
+        return new EnrolmentSidecar(StoreDigest.of(document), HMAC).write();
+    }
+
+    private static TransactionId id() {
+        return TransactionId.generate(Clock.systemUTC());
+    }
+
+    private Path staged(Path target, TransactionId id) {
+        return target.resolveSibling(target.getFileName() + ".tmp." + id.value());
+    }
+
+    private List<String> names() throws Exception {
+        try (var entries = Files.list(directory)) {
+            return entries.map(entry -> entry.getFileName().toString()).sorted().toList();
+        }
+    }
+
+    @Nested
+    @DisplayName("A write")
+    class Write {
+
+        @Test
+        @DisplayName("puts the file and its sidecar in place and leaves no staged name")
+        void writesFileAndSidecar() throws Exception {
+            pair.write(transaction, content, sidecarOf(content), id(), StagedPair.StepHook.NONE);
+
+            assertAll(
+                    () -> assertArrayEquals(content, Files.readAllBytes(file), "the file has the new content"),
+                    () -> assertArrayEquals(sidecarOf(content), Files.readAllBytes(sidecar),
+                            "the sidecar is the one of the write"),
+                    () -> assertEquals(List.of("level.json", "level.json.hmac"), names(),
+                            "no staged name is left behind"));
+        }
+
+        @Test
+        @DisplayName("without a sidecar removes the one in place")
+        void removesTheSidecar() throws Exception {
+            pair.write(transaction, content, sidecarOf(content), id(), StagedPair.StepHook.NONE);
+            var next = Generators.letterStrings(41, 60).next().getBytes(StandardCharsets.UTF_8);
+
+            pair.write(transaction, next, null, id(), StagedPair.StepHook.NONE);
+
+            assertAll(
+                    () -> assertArrayEquals(next, Files.readAllBytes(file), "the file has the new content"),
+                    () -> assertEquals(List.of("level.json"), names(), "the sidecar and the staging are gone"));
+        }
+
+        @Test
+        @DisplayName("reports its steps in order")
+        void reportsItsSteps() {
+            var steps = new ArrayList<Step>();
+
+            pair.write(transaction, content, null, id(), steps::add);
+
+            assertEquals(List.of(Step.STAGED, Step.FILE_REPLACED, Step.SIDECAR_SETTLED), steps,
+                    "the three steps are reported in order");
+        }
+
+        @Test
+        @DisplayName("needs the lock, a sibling sidecar and a sidecar that is not empty")
+        void refusesWhatItCannotGuard() {
+            var unlocked = locks.openTransaction();
+            var elsewhere = directory.resolve("other").resolve("level.json.hmac");
+
+            assertAll(
+                    () -> assertThrows(InternalFaultException.class,
+                            () -> pair.write(unlocked, content, null, id(), StagedPair.StepHook.NONE),
+                            "a write without the lock is a fault"),
+                    () -> assertThrows(InternalFaultException.class, () -> pair.settle(unlocked),
+                            "a settling without the lock is a fault"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> pair.write(transaction, content, new byte[0], id(), StagedPair.StepHook.NONE),
+                            "an empty sidecar is refused"),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new StagedPair(file, elsewhere, lockKey), "a sidecar elsewhere is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> new StagedPair(file, file, lockKey),
+                            "the file is not its own sidecar"),
+                    () -> assertFalse(Files.exists(file), "nothing was written by any of them"));
+        }
+    }
+
+    @Nested
+    @DisplayName("The settling of a stopped write")
+    class Settle {
+
+        private byte[] old;
+
+        @BeforeEach
+        void writeTheOldState() {
+            old = Generators.letterStrings(61, 80).next().getBytes(StandardCharsets.UTF_8);
+            pair.write(transaction, old, sidecarOf(old), id(), StagedPair.StepHook.NONE);
+        }
+
+        @Test
+        @DisplayName("rolls a completely staged pair forward")
+        void rollsACompletePairForward() throws Exception {
+            var id = id();
+            Files.write(staged(file, id), content);
+            Files.write(staged(sidecar, id), sidecarOf(content));
+
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(List.of(new Settled(id, true)), settled, "the write is completed"),
+                    () -> assertArrayEquals(content, Files.readAllBytes(file), "the file has the new content"),
+                    () -> assertArrayEquals(sidecarOf(content), Files.readAllBytes(sidecar),
+                            "the sidecar is the one of the write"),
+                    () -> assertEquals(List.of("level.json", "level.json.hmac"), names(), "no staged name is left"));
+        }
+
+        @Test
+        @DisplayName("rolls a pair with an empty companion forward by removing the sidecar")
+        void rollsAPairWithoutSidecarForward() throws Exception {
+            var id = id();
+            Files.write(staged(file, id), content);
+            Files.write(staged(sidecar, id), new byte[0]);
+
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(List.of(new Settled(id, true)), settled, "the write is completed"),
+                    () -> assertArrayEquals(content, Files.readAllBytes(file), "the file has the new content"),
+                    () -> assertEquals(List.of("level.json"), names(), "the sidecar and the staging are gone"));
+        }
+
+        @Test
+        @DisplayName("discards a staged file without its companion, one with a foreign and one with a torn companion")
+        void discardsAnIncompleteStaging() throws Exception {
+            var alone = id();
+            Files.write(staged(file, alone), content);
+            var foreign = id();
+            Files.write(staged(file, foreign), content);
+            Files.write(staged(sidecar, foreign), sidecarOf(old));
+            var torn = id();
+            Files.write(staged(file, torn), content);
+            Files.writeString(staged(sidecar, torn), "{\"format_version\":1,");
+
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(3, settled.size(), "each stopped write is settled"),
+                    () -> assertTrue(settled.stream().noneMatch(Settled::completed), "none of them is completed"),
+                    () -> assertArrayEquals(old, Files.readAllBytes(file), "the file is as it was"),
+                    () -> assertArrayEquals(sidecarOf(old), Files.readAllBytes(sidecar), "the sidecar is as it was"),
+                    () -> assertEquals(List.of("level.json", "level.json.hmac"), names(), "no staged name is left"));
+        }
+
+        @Test
+        @DisplayName("applies a companion that is left alone when it matches the file in place")
+        void appliesACompanionOfAReplacedFile() throws Exception {
+            var id = id();
+            Files.write(file, content);
+            Files.write(staged(sidecar, id), sidecarOf(content));
+
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(List.of(new Settled(id, true)), settled, "the write is completed"),
+                    () -> assertArrayEquals(sidecarOf(content), Files.readAllBytes(sidecar),
+                            "the sidecar follows the file"));
+        }
+
+        @Test
+        @DisplayName("discards a companion that is left alone when it does not match the file in place")
+        void discardsACompanionOfAnotherFile() throws Exception {
+            var id = id();
+            Files.write(staged(sidecar, id), sidecarOf(content));
+
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(List.of(new Settled(id, false)), settled, "the staging is discarded"),
+                    () -> assertArrayEquals(sidecarOf(old), Files.readAllBytes(sidecar), "the sidecar is as it was"),
+                    () -> assertEquals(List.of("level.json", "level.json.hmac"), names(), "no staged name is left"));
+        }
+
+        @Test
+        @DisplayName("leaves a name that carries no transaction id, and answers nothing for a missing directory")
+        void leavesForeignNames() throws Exception {
+            Files.write(directory.resolve("level.json.tmp.notes"), content);
+            Files.write(directory.resolve("level.json.tmp.x." + id().value()), content);
+            var missing = directory.resolve("gone");
+            var absent = new StagedPair(missing.resolve("level.json"), missing.resolve("level.json.hmac"), lockKey);
+
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertTrue(settled.isEmpty(), "a foreign name is no stopped write"),
+                    () -> assertEquals(4, names().size(), "the foreign names are left alone"),
+                    () -> assertTrue(absent.settle(transaction).isEmpty(), "a missing directory holds nothing"));
+        }
+    }
+}

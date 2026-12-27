@@ -3205,6 +3205,12 @@ link:../../../pm-runtime/doc/developer/runtime-lock.adoc[`runtime.lock`].
 |The write of a store replaced by rename, and the lock-free read with what it can say about the content
 (<<_atomic_write_and_lock_free_read>>).
 
+|`StagedPair`
+|A store file and its integrity sidecar replaced as one pair under the lock of both: the file is staged, then its
+companion (the new sidecar, or an empty file for "no sidecar"), then both are applied; `settle` rolls a completely
+staged pair forward and discards an incomplete one. The catalogue level files are written through it
+(link:core-catalogue.adoc#the-operators-act[The Operator's Act on a Level File]).
+
 |`StoreRefusal`, `StrictJson`
 |The refusal of a store document or record, and the strict reading every JSON store codec shares (<<_format_versions>>).
 
