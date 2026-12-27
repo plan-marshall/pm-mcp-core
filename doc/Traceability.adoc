@@ -8696,6 +8696,19 @@ link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-u
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-6[PM-EXT-6]
 
+Implementation (an undeclared member of the machine's `project_defaults` refused by its name, on a read and on a write of the codec and by the reader of the qualification levels, the names taken from one list held against `$defs/settings` of `local-config.schema.json`):
+link:../pm-core/src/main/java/de/planmarshall/core/config/SharedSettings.java[SharedSettings],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/MachineQualification.java[MachineQualification]
+
+Verified by (an undeclared member of the machine's `project_defaults` refused by its name): link:../pm-core/src/test/java/de/planmarshall/core/config/SharedSettingsSchemaParityTest.java[SharedSettingsSchemaParityTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationCodecTest.java[MachineConfigurationCodecTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/model/MachineQualificationTest.java[MachineQualificationTest]
+
+Documentation (an undeclared member of the machine's `project_defaults` refused by its name): link:../pm-runtime/doc/developer/runtime-config.adoc[Runtime Configuration Developer Guide],
+link:../pm-workflow/doc/developer/workflow-model.adoc[Workflow Model Developer Guide],
+link:../pm-workflow/doc/adr/workflow-model/006-the-machine-qualification-block-is-read-whole-and-other-members-are-tolerated.adoc[ADR workflow-model/006]
+
 Implementation (the Server State bullet for the derived facts of a project: the cache `derived-facts.json`, its entry records with their kind, value, source, input digest, instant, state and failure, the strict codec, the closed kind enumeration and the registry that binds a kind to its value schema; the store with the input-digest recompute rule, the fixed network validity period, the `stale` and `failed` operations, the readings that fail closed and the model-facing exclusion of `agent_identity`; every other bullet is not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFacts.java[DerivedFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFact.java[DerivedFact],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFactKey.java[DerivedFactKey],
