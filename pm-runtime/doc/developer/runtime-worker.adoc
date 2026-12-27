@@ -186,6 +186,16 @@ link:{src}/WorkerEnding.java[`WorkerEnding`] is the one end path of every genera
   which the settlement wrote with the job's fate (ADR 017); the state writer writes it only for a record the settlement
   has not settled yet. The end is logged once per generation as `WORKER_GENERATION_ENDED`, also across a retry of a
   failed end, and a successor is started at most once when work remains.
+. Between the terminal state and the successor the end path tells its link:{src}/WorkerEndListener.java[`WorkerEndListener`],
+  when it was built with one (the constructor with four parameters; the one with three tells nobody), the id of the
+  generation that ended: the generation id, which is the job id of the worker job, never the stable worker name
+  (link:../adr/runtime-worker/046-the-end-path-tells-an-end-listener-once.adoc[ADR 046]). The listener is an effect of
+  the end like the others and is recorded before it is called, so a second `exited` call and a retry tell it once; that
+  holds until `completed(generationId)` drops the generation's request. A runtime exception of the listener is logged as
+  `PM_RUNTIME-182` (`WORKER_END_LISTENER_FAILED`) and never leaves the end path: the terminal state stands, the
+  successor starts and the listener is not called again. The assembly passes the upstream pool's
+  `UpstreamServerRegistry::workerEnded`, so a `per_worker` server ends with its generation
+  (link:runtime-upstream.adoc[Upstream Server Pool Developer Guide]).
 
 A detected loss takes the same path but forces at once: `end(generation, LossSignal)` does not wait for the grace. A
 drain, a pause at once and an off-track restart also reach the forced end through the drain participant or the

@@ -420,10 +420,13 @@ The two fail-closed predicates, the waiver lookup and the barrier evaluation are
 (link:../adr/workflow-finalize/015-the-barrier-decides-over-ports.adoc[ADR 015]):
 
 * `BarrierPredicates.unhandledFindings(findingsRead, waivers, evaluatedAt, lastEvaluatedAt)` evaluates Predicate 1
-  over every finding of a barrier source (`github_pr`, `gitlab_mr`, `analysis`) and every blocking finding of any
-  source. A finding is handled only with a terminal disposition (`FIX`, `SUPPRESS`, `ACCEPT`) on a terminal status
+  over every finding of a barrier source (`review`, `analysis`) and every blocking finding of any
+  source. A review comment has the one source `review` with the provider id of its forge, so the review findings of
+  every forge are judged alike (link:../../../pm-core/doc/adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc[ADR
+  core-findings/014]). A finding is handled only with a terminal disposition (`FIX`, `SUPPRESS`, `ACCEPT`) on a terminal status
   whose server-written `resolution` is not `pending`, and a finding with a `provider_ref` also needs
-  `transmit_outcome == sent`. A current `met` waiver of `findings:<class>` or `findings:<provider>` admits the finding
+  `transmit_outcome == sent`. A current `met` waiver of `findings:<class>` (`findings:review` for a review
+  finding) or, for an analysis finding, `findings:<provider>` admits the finding
   except a security finding (`security_audit` source or `security_guard_removed` type). The facts list each unhandled
   finding with its id, source, provider, severity, age and failing predicate, never a count alone. A findings read that
   cannot be evaluated is `indeterminate`, neither a pass nor a waivable failure. The result carries every `Resolution`

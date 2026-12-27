@@ -36,6 +36,12 @@ import de.planmarshall.core.spi.ShortLandingKind;
  * push or merge fail the landing, and a wait whose last progress lies further back than the stall bound of
  * {@code finalize.merge-queue-wait} ends as {@code timed_out}.
  * <p>
+ * One refused merge is no failure: a merge the provider refuses because the pull request has another head than the
+ * one the landing is for ends the landing as {@link Refused} with the cause
+ * {@value ShortLanding#PULL_REQUEST_HEAD_MISMATCH}, without a hold and without an act, as the same finding ends it
+ * before the wait ({@code git-land-<kind>.await-merge} to {@code .refused}). Every other refused merge and every
+ * refused push hold.
+ * <p>
  * The causes are the one closed set {@link LandingFailureCause}, which the hold record takes its names from. A
  * {@code unit} landing offers {@code retry} only; a {@code removal} and a {@code setup} landing also offer
  * {@code give_up}. A retry of the head that failed is not started again on its own; the operator's act starts it.
@@ -57,7 +63,10 @@ public class ShortLandingWait {
     /** The act of giving up a failed landing. */
     public static final String ACT_GIVE_UP = "give_up";
 
-    /** The closed exits of a short landing: each one takes the landing out of the in-flight view. */
+    /**
+     * The closed exits of a short landing: each one takes the landing out of the in-flight view. A refused landing
+     * leaves it as {@link #REFUSED}, never as {@link #FAILED}, which means the hold.
+     */
     public enum Exit {
         /** The landing landed: a merge commit was observed on the base branch. */
         LANDED,
@@ -66,7 +75,9 @@ public class ShortLandingWait {
         /** The change is left uncommitted in the primary checkout. */
         LEFT,
         /** The operator gave up the landing. */
-        GIVEN_UP
+        GIVEN_UP,
+        /** The landing was refused with its cause: no hold, and nothing waits for the operator. */
+        REFUSED
     }
 
     /**
@@ -77,6 +88,8 @@ public class ShortLandingWait {
      * @param observation           the provider's observation of the pull request
      * @param mergeCommandSucceeded what the merge command reported; recorded, never used to stamp
      * @param mergeRefused          whether the merge dispatch was refused
+     * @param mergeRefusedForOtherHead whether the provider refused the merge because the pull request has another
+     *                              head than {@code head}; only ever set together with {@code mergeRefused}
      * @param pushRefused           whether the push was refused
      * @param lastProgress          when the queue last showed progress for the head
      * @param now                   the moment of the decision
@@ -85,12 +98,13 @@ public class ShortLandingWait {
      */
     @Builder
     public record WaitInput(ShortLandingKind kind, String head, LandingOutcome.Observation observation,
-    boolean mergeCommandSucceeded, boolean mergeRefused, boolean pushRefused, Instant lastProgress, Instant now,
-    Duration stallBound) {
+    boolean mergeCommandSucceeded, boolean mergeRefused, boolean mergeRefusedForOtherHead, boolean pushRefused,
+    Instant lastProgress, Instant now, Duration stallBound) {
 
         /**
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the stall bound is negative
+         * @throws IllegalArgumentException if the stall bound is negative, or the merge is named refused for another
+         *                                  head without being refused
          */
         public WaitInput {
             Objects.requireNonNull(kind, "kind");
@@ -101,6 +115,9 @@ public class ShortLandingWait {
             Objects.requireNonNull(stallBound, "stallBound");
             if (stallBound.isNegative()) {
                 throw new IllegalArgumentException("The stall bound of the queue wait is never negative");
+            }
+            if (mergeRefusedForOtherHead && !mergeRefused) {
+                throw new IllegalArgumentException("A merge refused for another head is a refused merge");
             }
         }
     }
@@ -123,7 +140,7 @@ public class ShortLandingWait {
     }
 
     /** The closed result of a wait. */
-    public sealed interface Result permits Landed, Pending, Left, Failed, GivenUp, GiveUpRefused {
+    public sealed interface Result permits Landed, Pending, Left, Failed, Refused, GivenUp, GiveUpRefused {
     }
 
     /** The landing landed with its merge commit. */
@@ -166,6 +183,22 @@ public class ShortLandingWait {
         }
     }
 
+    /**
+     * The landing was refused during the wait and ends: no hold is shown and no act is offered.
+     *
+     * @param cause the cause of the refusal, {@value ShortLanding#PULL_REQUEST_HEAD_MISMATCH}
+     * @param head  the head the landing was for, which the pull request no longer has
+     * @since 0.1
+     */
+    public record Refused(String cause, String head) implements Result {
+
+        /** @throws NullPointerException if the cause or the head is {@code null} */
+        public Refused {
+            Objects.requireNonNull(cause, "cause");
+            Objects.requireNonNull(head, "head");
+        }
+    }
+
     /** The operator gave up the landing; it ends without a commit. */
     public record GivenUp() implements Result {
     }
@@ -199,7 +232,8 @@ public class ShortLandingWait {
     /**
      * Settles the landing from the observation taken on the head. The observation decides first: {@code merged} is
      * {@code landed} whatever a command answered, and an observed failure names its cause. While the pull request is
-     * open, a refused push or merge fails the landing, and a wait without progress past the stall bound ends as
+     * open, a refused push fails the landing; a merge refused because the pull request has another head ends it as
+     * {@link Refused}, every other refused merge fails it; and a wait without progress past the stall bound ends as
      * {@code timed_out}.
      *
      * @param input the wait inputs
@@ -222,6 +256,9 @@ public class ShortLandingWait {
         if (input.pushRefused()) {
             return failed(input, LandingFailureCause.REFUSED_PUSH);
         }
+        if (input.mergeRefusedForOtherHead()) {
+            return new Refused(ShortLanding.PULL_REQUEST_HEAD_MISMATCH, input.head());
+        }
         if (input.mergeRefused()) {
             return failed(input, LandingFailureCause.REFUSED_MERGE);
         }
@@ -229,6 +266,37 @@ public class ShortLandingWait {
             return failed(input, LandingFailureCause.TIMED_OUT);
         }
         return new Pending();
+    }
+
+    /**
+     * The exit a result of the wait records in the in-flight view ({@link ShortLandingStates#ended}): a refused
+     * landing ends as {@link Exit#REFUSED} and only a failed one, which shows the hold, as {@link Exit#FAILED}.
+     *
+     * @param result a result of {@link #settle} or {@link #giveUp}
+     * @return the exit, or empty while the landing has no end: a pending wait and a refused {@code give_up}
+     */
+    public static Optional<Exit> exitOf(Result result) {
+        Objects.requireNonNull(result, "result");
+        return switch (result) {
+            case Landed _ -> Optional.of(Exit.LANDED);
+            case Left _ -> Optional.of(Exit.LEFT);
+            case Failed _ -> Optional.of(Exit.FAILED);
+            case Refused _ -> Optional.of(Exit.REFUSED);
+            case GivenUp _ -> Optional.of(Exit.GIVEN_UP);
+            case Pending _, GiveUpRefused _ -> Optional.empty();
+        };
+    }
+
+    /**
+     * The exit a refusal of {@link ShortLanding} records in the in-flight view: a refused push shows the hold and
+     * ends as {@link Exit#FAILED} ({@link #holdOf}); every other refusal ends as {@link Exit#REFUSED}.
+     *
+     * @param refused the refusal of the prepare and commit
+     * @return the exit
+     */
+    public static Exit exitOf(ShortLanding.Refused refused) {
+        Objects.requireNonNull(refused, "refused");
+        return LandingFailureCause.REFUSED_PUSH.wireName().equals(refused.cause()) ? Exit.FAILED : Exit.REFUSED;
     }
 
     /**

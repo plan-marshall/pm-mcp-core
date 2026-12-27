@@ -152,32 +152,46 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 pull request only and is at least 1. The same type is the scope of `FindingSource.fetch` and the target of
 `CodeAnalysisProvider.status` and `issues`, so one value describes what is asked about across both packages.
 
-`FindingSourceKey(kind, provider)` is built through `FindingSourceKey.of(kind)` or
-`FindingSourceKey.analysis(providerId)`. `kind` is a `FindingSourceKind`, the closed `source` vocabulary of the findings
-store; `provider` is set for `analysis` only and matches the provider-id pattern, which
+`FindingSourceKey(kind, provider)` is built through `FindingSourceKey.of(kind)`,
+`FindingSourceKey.analysis(providerId)` or `FindingSourceKey.review(providerId)`. `kind` is a `FindingSourceKind`, the
+closed `source` vocabulary of the findings store; `provider` is set for the two kinds that carry one
+(`FindingSourceKind.carriesProvider()`: `analysis` and `review`) and matches the provider-id pattern, which
 `FindingSourceKey.isProviderId(value)` checks and which the analysis result, the finding and the analysis registry
-share. The key mirrors the store's invariant (`provider` iff `source` is `analysis`): a finding is fetched and answered
-under the key it is stored under, and two code analysis providers are two keys.
+share. The key mirrors the store's invariant (`provider` iff `source` is `analysis` or `review`): a finding is fetched
+and answered under the key it is stored under, two code analysis providers are two keys, and so are two forges.
+
+A review comment has the one source `review`, whatever forge it came from; the forge is the provider id beside it
+(link:../adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc[ADR core-findings/014]). The names the
+store had before, one per forge, are refused by the schema and by `FindingCodec` as undeclared values: nothing reads
+them any more.
 
 == The Fixes of a Plan
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-7[PM-WF-7]_
 
-*Attribution.* `FindingGrounding.check` calls `FixAttribution.attribute` for every located finding it accepts. The fixes
-are compared from the latest one back:
+*Attribution.* `FindingGrounding.check` calls `FixAttribution.attribute` for every located finding it accepts. Every
+`commit` row of the origin `remediation_fix` is compared (`RemediationFixes.rows`), from the latest one back, not only
+the latest row of each round: the earlier commit of a round with two commits wrote lines too, and a finding raised
+before a rebase stands on the commit the rebase replaced.
 
 . A fix counts only when it is an ancestor of the finding's `raised_at_head`, or that commit itself.
 . The hunks between the fix and that head trace the finding's line back to the fix. A line inside one of them was written
   later and is no longer the fix's.
 . The finding belongs to the fix when the traced line lies on the new side of a hunk of the fix against its parent.
 
-The first match is the latest fix and becomes `introduced_by`. A finding without a path, a line or a head is not
-attributed. `Unread` says that, going back from the latest fix, one could not be compared before any matched, or that
-the change ledger holds an unreadable line. An earlier match is then not known to be the latest fix: the finding is filed
+The first match is the latest fix and becomes `introduced_by`, with the round and the commit that wrote the line. A
+finding without a path or a line is not attributed. `Unread` says that, going back from the latest fix, one could not be
+compared before any matched, that the change ledger holds an unreadable line, or that the finding has a path and a line
+and no `raised_at_head`; its detail then names the missing head. An earlier match is then not known to be the latest fix: the finding is filed
 with `introduced_by: null`, and the caller reports the detail
 (link:../adr/core-findings/012-the-fix-attribution-reads-git-through-a-port.adoc[ADR 012]).
 
 *Balance.* `FixBalance.derive` gives one row per round with a fix commit, the size of the plan's change before its first
-fix and at its head, and the binary files, which count no lines. `net_worse` is a fix that introduced more findings than
+fix and at its head, and the binary files, which count no lines. The size before the first fix is measured from the
+merge base of the base with the parent of the first fix commit, so that a base merged into the branch later adds
+nothing to it. The first fix commit is the earliest row of the first round that the head holds; where the plan has
+fixes and the head holds no commit of the first round, the size is `unknown`. A plan without any fix has no size
+before a fix of its own: it is the size at the landing. `Records.foreignCommits` says that the head can hold commits the plan did not make (the lanes `adopt` and
+`land`): a base that holds the head then leaves both sizes `unknown` instead of `+0 -0`. `net_worse` is a fix that introduced more findings than
 it cleared. A finding counts as cleared for the last round that carried it; while a later fix without a readable record may
 have carried it, the count is `unknown`. The figures are derived at each read and stored nowhere
 (link:../adr/core-findings/013-the-balance-of-the-fixes-is-derived-on-read.adoc[ADR 013]). Four rules hold for every
@@ -212,7 +226,7 @@ empty, which is not an outcome of an operation.
 == Invariants and Failure Modes
 
 * *A nullable provider is tested through its type*: `FindingSourceKey.isProviderId` accepts a `@Nullable String`, and
-  a finding's `provider` is `@Nullable` exactly when its source is not `analysis`.
+  a finding's `provider` is `@Nullable` exactly when its source is neither `analysis` nor `review`.
 
 * *A transmission that did not fully succeed names its reason.* A `Transmission` carries a `TransmitReason` exactly
   when its outcome is neither `sent` nor `pending`; a `sent` or `pending` answer with a reason and every other outcome
@@ -223,10 +237,10 @@ empty, which is not an outcome of an operation.
   findings under one key and store them under another.
 * *Nothing in `pm-core` names a provider.* No class of `pm-core` depends on a provider package
   `de.planmarshall.provider..`, and no class, package or member name contains `github`, `gitlab`, `sonar` or `codeql`,
-  ignoring case. The single exemption is the constants `GITHUB_PR` and `GITLAB_MR` of `FindingSourceKind`, whose names
-  are fixed by the store's closed `source` vocabulary (`github_pr`, `gitlab_mr`) and name the kind of producer of a
-  finding, not a provider identity. A member of the same name in any other type is not exempt. A provider's name belongs
-  in its provider module and in the configuration.
+  ignoring case. Nothing is exempt: the store's `source` vocabulary names no forge, because a review comment has the
+  one source `review` and its forge is the provider id beside it
+  (link:../adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc[ADR core-findings/014]). A provider's
+  name belongs in its provider module and in the configuration.
 * *The package stays declarations, serialization and validation.* No class here makes a network call, writes a file or
   depends on a `core.store` class; the exact rule is stated in
   link:core-analysis.adoc#boundary[`core.analysis` § The Boundary Rule], which covers both packages.
@@ -258,7 +272,7 @@ a missing reason on every other outcome and a `null` outcome refused, every outc
 link:{test}/FindingScopeTest.java[`FindingScopeTest`]:: the commit and pull-request forms, the length and spelling of
 the commit, the number of a pull request, and the refusals of both.
 link:{test}/FindingSourceKeyTest.java[`FindingSourceKeyTest`]:: the key forms, the provider-id pattern and the invariant
-that a provider is set iff the source is `analysis`.
+that a provider is set iff the source is `analysis` or `review`, and that the old names of the review sources are gone.
 link:{test}/FindingsContractTest.java[`FindingsContractTest`], link:{test}/FindingRegistryTest.java[`FindingRegistryTest`]::
 the contracts through fixture implementations, registration by key, a duplicate key refused, and an unregistered or
 other-provider key empty.
@@ -309,8 +323,9 @@ reading optional members as absent, the strict refusals and the record's grammar
 
 * *A copied enumeration is wrong after the next schema change.* Link the enum constant; only the schema parity test
   compares the two, and it does so over the whole record.
-* *A finding without its provider is unanswerable.* The store's invariant is `provider` iff `source` is `analysis`;
-  a finding of an analysis without a provider cannot be routed back to the provider that reported it.
+* *A finding without its provider is unanswerable.* The store's invariant is `provider` iff `source` is `analysis` or
+  `review`; a finding of an analysis or of a review without a provider cannot be routed back to the provider that
+  reported it.
 * *An empty lookup is not a refusal.* `source(key)` returning empty means the runtime has no such provider; it is not a
   failed fetch and must not be reported as one.
 

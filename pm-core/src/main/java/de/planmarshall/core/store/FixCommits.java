@@ -10,6 +10,7 @@
 package de.planmarshall.core.store;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -28,9 +29,10 @@ import de.planmarshall.core.store.ChangeLedgerRecord.ChangeOrigin;
  * PM-WF-7): the {@code commit} rows of the origin {@code remediation_fix}, in ledger order.
  * <p>
  * For a fix that a rebase replayed, the assembly appends a row of the new commit, so the latest row of a class and round
- * is the fix and stands at its own place in the order. A commit that does not resolve any more stays in the list with that state,
- * and so does one whose state could not be read; neither is dropped. A line of the ledger that cannot be read could be a
- * fix as well, so its number is reported.
+ * is the fix and stands at its own place in the order. Every row is handed out beside the fixes, the replaced and the
+ * earlier ones included ({@link RemediationFixes#rows()}); the state of a commit is read once. A commit that does not
+ * resolve any more stays in the list with that state, and so does one whose state could not be read; neither is
+ * dropped. A line of the ledger that cannot be read could be a fix as well, so its number is reported.
  *
  * @since 0.1
  */
@@ -49,14 +51,20 @@ public class FixCommits {
             Function<String, CommitState> state) {
         Objects.requireNonNull(entries, "entries");
         Objects.requireNonNull(state, "state");
-        var latest = new LinkedHashMap<RemediationRound, ChangeLedgerRecord>();
+        var latest = new LinkedHashMap<RemediationRound, FixCommit>();
+        var rows = new ArrayList<FixCommit>();
+        var states = new HashMap<String, CommitState>();
         var unreadable = new ArrayList<Long>();
         for (var entry : entries) {
             switch (entry) {
                 case JsonlStoreFile.Accepted<ChangeLedgerRecord>(_, var row)
                 when row.changeOrigin() == ChangeOrigin.REMEDIATION_FIX -> {
+                    var fix = FixCommit.builder().remediation(row.remediation()).commitSha(row.commitSha())
+                            .recordedAt(row.recordedAt()).state(states.computeIfAbsent(row.commitSha(), state))
+                            .build();
+                    rows.add(fix);
                     latest.remove(row.remediation());
-                    latest.put(row.remediation(), row);
+                    latest.put(row.remediation(), fix);
                 }
                 case JsonlStoreFile.Accepted<ChangeLedgerRecord> _ -> {
                     // a row of another origin is no fix
@@ -64,10 +72,7 @@ public class FixCommits {
                 case JsonlStoreFile.Refused<ChangeLedgerRecord>(var line, _) -> unreadable.add(line);
             }
         }
-        var commits = latest.entrySet().stream().map(fix -> FixCommit.builder().remediation(fix.getKey())
-                .commitSha(fix.getValue().commitSha()).recordedAt(fix.getValue().recordedAt())
-                .state(state.apply(fix.getValue().commitSha())).build()).toList();
-        return new RemediationFixes(commits, unreadable);
+        return new RemediationFixes(List.copyOf(latest.values()), rows, unreadable);
     }
 
     /**

@@ -33,6 +33,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -104,7 +105,7 @@ class BarrierPredicatesTest {
                 .transmitOutcome(TransmitOutcome.SENT).transmitReason(null).transmitDisposition(null)
                 .respondedAt(null).resolveState(ResolveState.NOT_APPLICABLE)
                 .raisedAtHead(head()).reviewedCommitSha(null).createdAt(instant()).updatedAt(null);
-        if (source == FindingSourceKind.ANALYSIS) {
+        if (source.carriesProvider()) {
             builder.provider(provider());
         }
         if (source == FindingSourceKind.SECURITY_AUDIT) {
@@ -177,7 +178,7 @@ class BarrierPredicatesTest {
         @MethodSource("terminalDispositions")
         @DisplayName("a terminal disposition with a non-pending resolution handles the finding")
         void terminalDispositionHandles(Disposition disposition, FindingStatus status, Resolution resolution) {
-            var finding = handled(FindingSourceKind.GITHUB_PR, disposition, status, resolution);
+            var finding = handled(FindingSourceKind.REVIEW, disposition, status, resolution);
 
             var result = evaluate(finding, List.of());
 
@@ -189,7 +190,7 @@ class BarrierPredicatesTest {
         @Test
         @DisplayName("a FIX whose resolution is still pending fails the predicate")
         void pendingFixFails() {
-            var finding = handled(FindingSourceKind.GITHUB_PR, Disposition.FIX, FindingStatus.TRIAGED_FIX,
+            var finding = handled(FindingSourceKind.REVIEW, Disposition.FIX, FindingStatus.TRIAGED_FIX,
                     Resolution.PENDING);
 
             var result = evaluate(finding, List.of());
@@ -203,7 +204,7 @@ class BarrierPredicatesTest {
         @Test
         @DisplayName("an untriaged finding fails with the no-terminal-disposition reason")
         void untriagedFails() {
-            var finding = finding(FindingSourceKind.GITHUB_PR);
+            var finding = finding(FindingSourceKind.REVIEW);
 
             var result = evaluate(finding, List.of());
 
@@ -216,7 +217,7 @@ class BarrierPredicatesTest {
         @Test
         @DisplayName("a terminal disposition on a non-terminal status still fails")
         void nonTerminalStatusFails() {
-            var finding = finding(FindingSourceKind.GITHUB_PR).toBuilder()
+            var finding = finding(FindingSourceKind.REVIEW).toBuilder()
                     .disposition(Disposition.FIX).status(FindingStatus.OPEN).resolution(Resolution.FIXED).build();
 
             var result = evaluate(finding, List.of());
@@ -230,7 +231,7 @@ class BarrierPredicatesTest {
             var reference = new Finding.ProviderRef(Generators.integers(1, 999).next(),
                     Generators.letterStrings(3, 8).next(), Generators.letterStrings(3, 8).next(),
                     Finding.ProviderRef.CommentKind.REVIEW_THREAD, null);
-            var pending = handled(FindingSourceKind.GITHUB_PR, Disposition.FIX, FindingStatus.TRIAGED_FIX,
+            var pending = handled(FindingSourceKind.REVIEW, Disposition.FIX, FindingStatus.TRIAGED_FIX,
                     Resolution.FIXED).toBuilder().providerRef(reference).transmitOutcome(TransmitOutcome.PENDING)
                     .build();
             var sent = pending.toBuilder().transmitOutcome(TransmitOutcome.SENT).build();
@@ -255,7 +256,7 @@ class BarrierPredicatesTest {
         @Test
         @DisplayName("a non-blocking finding of a barrier source is still evaluated")
         void barrierSourceIsAlwaysConsidered() {
-            var finding = finding(FindingSourceKind.GITLAB_MR).toBuilder().blocking(false).build();
+            var finding = finding(FindingSourceKind.REVIEW).toBuilder().blocking(false).build();
 
             var result = evaluate(finding, List.of());
 
@@ -300,8 +301,8 @@ class BarrierPredicatesTest {
         @Test
         @DisplayName("a findings:<class> met waiver covers a finding of that class")
         void classWaiverCovers() {
-            var finding = finding(FindingSourceKind.GITHUB_PR);
-            var waiver = met(null, "findings:github_pr");
+            var finding = finding(FindingSourceKind.REVIEW);
+            var waiver = met(null, "findings:review");
 
             var result = evaluate(finding, List.of(waiver));
 
@@ -311,6 +312,38 @@ class BarrierPredicatesTest {
                             "the covered finding is listed"),
                     () -> assertEquals(waiver.waiverId(), result.coveredByWaiver().getFirst().waiverId(),
                             "the waiver id is recorded"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        // the provider ids of the three forges are the contract: one barrier for the review findings of all of them
+        @ValueSource(strings = {"github", "gitlab", "forgejo"})
+        @DisplayName("an open review finding of each forge holds the barrier, and findings:review lifts it")
+        void reviewFindingOfEachForgeIsJudgedAlike(String forge) {
+            var finding = finding(FindingSourceKind.REVIEW).toBuilder().provider(forge).blocking(false).build();
+            var waiver = met(null, "findings:review");
+
+            var held = evaluate(finding, List.of());
+            var waived = evaluate(finding, List.of(waiver));
+
+            assertAll("Review finding of " + forge,
+                    () -> assertEquals(Verdict.UNSATISFIED, held.verdict(), "the open review finding holds"),
+                    () -> assertEquals(finding.findingId(), held.unhandled().getFirst().findingId(),
+                            "the unhandled finding is the review finding"),
+                    () -> assertEquals(Verdict.SATISFIED, waived.verdict(), "the review waiver lifts the barrier"),
+                    () -> assertEquals(waiver.waiverId(), waived.coveredByWaiver().getFirst().waiverId(),
+                            "the covering waiver is recorded"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        // the old waiver keys, and a key by the forge: a review finding is waived by its class alone
+        @ValueSource(strings = {"findings:github_pr", "findings:gitlab_mr", "findings:github"})
+        @DisplayName("a review finding is waived by findings:review alone, never by an old key or by its forge")
+        void reviewFindingIsNotWaivedByAnOldKeyOrItsForge(String gate) {
+            var finding = finding(FindingSourceKind.REVIEW).toBuilder().provider("github").build();
+
+            var result = evaluate(finding, List.of(met(null, gate)));
+
+            assertEquals(Verdict.UNSATISFIED, result.verdict(), "no other key waives a review finding");
         }
 
         @Test
@@ -333,8 +366,8 @@ class BarrierPredicatesTest {
         @Test
         @DisplayName("a revoked waiver no longer covers the finding")
         void revokedWaiverDoesNotCover() {
-            var finding = finding(FindingSourceKind.GITHUB_PR);
-            var waiver = met(null, "findings:github_pr");
+            var finding = finding(FindingSourceKind.REVIEW);
+            var waiver = met(null, "findings:review");
             var revocation = revoked(waiver.waiverId());
 
             var result = evaluate(finding, List.of(waiver, revocation));
@@ -345,8 +378,8 @@ class BarrierPredicatesTest {
         @Test
         @DisplayName("a raise waiver never admits a finding failure")
         void raiseWaiverNeverAdmits() {
-            var finding = finding(FindingSourceKind.GITHUB_PR);
-            var raise = raise(null, "findings:github_pr");
+            var finding = finding(FindingSourceKind.REVIEW);
+            var raise = raise(null, "findings:review");
 
             var result = evaluate(finding, List.of(raise));
 
@@ -417,11 +450,11 @@ class BarrierPredicatesTest {
         @Test
         @DisplayName("the resolution figures tally every resolution with stated zeros")
         void resolutionFigures() {
-            var fixed = handled(FindingSourceKind.GITHUB_PR, Disposition.FIX, FindingStatus.RESOLVED,
+            var fixed = handled(FindingSourceKind.REVIEW, Disposition.FIX, FindingStatus.RESOLVED,
                     Resolution.FIXED);
             var accepted = handled(FindingSourceKind.SELF_REVIEW, Disposition.ACCEPT, FindingStatus.RESOLVED,
                     Resolution.ACCEPTED).toBuilder().blocking(false).build();
-            var open = finding(FindingSourceKind.GITHUB_PR);
+            var open = finding(FindingSourceKind.REVIEW);
 
             var result = BarrierPredicates.unhandledFindings(
                     new EvaluatedFindings(List.of(fixed, accepted, open)), List.of(), instant());

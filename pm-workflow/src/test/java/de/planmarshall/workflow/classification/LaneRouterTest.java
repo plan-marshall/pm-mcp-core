@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -56,7 +55,7 @@ class LaneRouterTest {
     private static final int MAX_LINE = 2_000;
 
     private static Input input(Kind source, String text, Compatibility compatibility, Lane minimumLane) {
-        return Input.builder().sources(List.of(source)).recipeKey(null).texts(List.of(text))
+        return Input.builder().sources(List.of(source)).texts(List.of(text))
                 .compatibility(compatibility).minimumLane(minimumLane).build();
     }
 
@@ -74,69 +73,52 @@ class LaneRouterTest {
     class Signals {
 
         @Test
-        @DisplayName("S1 source fires when no source is pre-specified and the request is not concrete")
-        void s1SourceFires() {
+        // Contract literals: the two signal names the specification's table of deep signals lists.
+        @DisplayName("The router evaluates the two signals S4 and S5 and no source signal")
+        void twoSignalsAndNoSourceSignal() {
             var route = LaneRouter.route(input(Kind.DESCRIPTION, freeText(), Compatibility.SMART_AND_ASK,
                     Lane.LIGHT)).orElseThrow();
 
-            var s1 = signal(route, SignalName.S1_SOURCE);
             assertAll(
-                    () -> assertTrue(s1.fired(), "the S1 signal should fire"),
-                    () -> assertEquals(LaneRouter.NOT_PRE_SPECIFIED, s1.value(), "S1 names no preselected source"),
-                    () -> assertEquals(Lane.DEEP, route.lane(), "a fired signal routes the deep lane"));
+                    () -> assertEquals(List.of("S4", "S5"),
+                            Arrays.stream(SignalName.values()).map(SignalName::wireName).toList(),
+                            "the signal vocabulary is S4 and S5"),
+                    () -> assertEquals(List.of("S4", "S5"),
+                            route.signals().stream().map(signal -> signal.name().wireName()).toList(),
+                            "the route carries S4 and S5 in order"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = Kind.class, names = {"LOCAL_CHANGES", "PR"}, mode = EnumSource.Mode.EXCLUDE)
+        @DisplayName("Control: the lane of every routed source follows S4, S5 and the minimum lane alone")
+        void laneIsDecidedByTwoSignalsForEverySource(Kind source) {
+            for (var compatibility : Compatibility.values()) {
+                for (var minimumLane : Lane.values()) {
+                    for (var concrete : List.of(true, false)) {
+                        var route = LaneRouter.route(input(source, concrete ? PATH_REFERENCE : freeText(),
+                                compatibility, minimumLane)).orElseThrow();
+                        var deep = minimumLane == Lane.DEEP || compatibility == Compatibility.BREAKING || !concrete;
+
+                        assertEquals(deep ? Lane.DEEP : Lane.LIGHT, route.lane(),
+                                "the lane of " + source + " follows S4, S5 and the minimum");
+                    }
+                }
+            }
         }
 
         @Test
-        @DisplayName("S1 source does not fire when a lesson is pre-specified")
-        void s1SourceDoesNotFireForLesson() {
-            var route = LaneRouter.route(input(Kind.LESSON, freeText(), Compatibility.SMART_AND_ASK,
-                    Lane.LIGHT)).orElseThrow();
-
-            var s1 = signal(route, SignalName.S1_SOURCE);
-            assertAll(
-                    () -> assertFalse(s1.fired(), "the S1 signal should not fire"),
-                    () -> assertEquals(LaneRouter.PRE_SPECIFIED, s1.value(), "S1 names the lesson source"));
-        }
-
-        @Test
-        @DisplayName("S1 source does not fire when an epic row is pre-specified")
-        void s1SourceDoesNotFireForEpicRow() {
-            var route = LaneRouter.route(input(Kind.EPIC_ROW, freeText(), Compatibility.SMART_AND_ASK,
-                    Lane.LIGHT)).orElseThrow();
-
-            var s1 = signal(route, SignalName.S1_SOURCE);
-            assertAll(
-                    () -> assertFalse(s1.fired(), "the S1 signal should not fire"),
-                    () -> assertEquals(LaneRouter.PRE_SPECIFIED, s1.value(),
-                            "the S1 signal should name the epic row source"));
-        }
-
-        @Test
-        @DisplayName("S1 source does not fire for a recipe's plan and the recipe still counts as pre-specified")
-        void s1SourceDoesNotFireForRecipe() {
-            var input = Input.builder().sources(List.of())
-                    .recipeKey(Generators.letterStrings(3, 12).next().toLowerCase(Locale.ROOT))
-                    .texts(List.of(freeText()))
+        @DisplayName("A plan without a source, as a recipe's plan is, is routed by the same two signals")
+        void planWithoutSourceIsRoutedAlike() {
+            var concrete = Input.builder().sources(List.of()).texts(List.of(PATH_REFERENCE))
+                    .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT).build();
+            var vague = Input.builder().sources(List.of()).texts(List.of(freeText()))
                     .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT).build();
 
-            var route = LaneRouter.route(input).orElseThrow();
-
             assertAll(
-                    () -> assertFalse(signal(route, SignalName.S1_SOURCE).fired(), "the S1 signal should not fire"),
-                    () -> assertEquals(LaneRouter.PRE_SPECIFIED, signal(route, SignalName.S1_SOURCE).value(),
-                            "the recipe source should be pre-specified"));
-        }
-
-        @Test
-        @DisplayName("S1 source does not fire when the request is concrete")
-        void s1SourceDoesNotFireForConcrete() {
-            var route = LaneRouter.route(input(Kind.DESCRIPTION, PATH_REFERENCE,
-                    Compatibility.SMART_AND_ASK, Lane.LIGHT)).orElseThrow();
-
-            assertAll(
-                    () -> assertFalse(signal(route, SignalName.S1_SOURCE).fired(), "the S1 signal should not fire"),
-                    () -> assertFalse(signal(route, SignalName.S5_CONCRETENESS).fired(),
-                            "the S5 signal should not fire"));
+                    () -> assertEquals(Lane.LIGHT, LaneRouter.route(concrete).orElseThrow().lane(),
+                            "a concrete plan without source routes light"),
+                    () -> assertEquals(Lane.DEEP, LaneRouter.route(vague).orElseThrow().lane(),
+                            "a vague plan without source routes deep"));
         }
 
         @ParameterizedTest
@@ -191,13 +173,13 @@ class LaneRouterTest {
         void headingDoesNotShortenTheReadText() {
             var document = "# " + Generators.letterStrings(3, 12).next() + "\n\n## "
                     + Generators.letterStrings(3, 12).next() + "\n\nSee " + PATH_REFERENCE + "\n";
-            var input = Input.builder().sources(List.of(Kind.DOCUMENTS)).recipeKey(null)
+            var input = Input.builder().sources(List.of(Kind.DOCUMENTS))
                     .texts(List.of(freeText(), document)).compatibility(Compatibility.SMART_AND_ASK)
                     .minimumLane(Lane.LIGHT).build();
 
             var route = LaneRouter.route(input).orElseThrow();
 
-            assertFalse(signal(route, SignalName.S1_SOURCE).fired(),
+            assertFalse(signal(route, SignalName.S5_CONCRETENESS).fired(),
                     "the path after the heading should make the request concrete");
         }
     }
@@ -209,7 +191,7 @@ class LaneRouterTest {
         @Test
         @DisplayName("The team minimum lane deep wins over a light route and the signals stay recorded")
         void deepMinimumWinsOverLightRoute() {
-            var input = Input.builder().sources(List.of(Kind.DESCRIPTION)).recipeKey(null)
+            var input = Input.builder().sources(List.of(Kind.DESCRIPTION))
                     .texts(List.of(PATH_REFERENCE)).compatibility(Compatibility.SMART_AND_ASK)
                     .minimumLane(Lane.DEEP).build();
 
@@ -311,13 +293,11 @@ class LaneRouterTest {
                     () -> assertEquals(AuditEvent.OUTCOME_SUCCEEDED, event.outcome(),
                             "the event records success"),
                     () -> assertEquals(route, expected, "the routed value matches the pure route"),
-                    () -> assertEquals(3, route.signals().size(), "the route carries all three signals"),
-                    () -> assertEquals(List.of(SignalName.S1_SOURCE, SignalName.S4_COMPATIBILITY,
-                                    SignalName.S5_CONCRETENESS), route.signals().stream().map(Signal::name).toList(),
+                    () -> assertEquals(2, route.signals().size(), "the route carries the two signals"),
+                    () -> assertEquals(List.of(SignalName.S4_COMPATIBILITY, SignalName.S5_CONCRETENESS),
+                            route.signals().stream().map(Signal::name).toList(),
                             "the signals keep specification order"),
                     () -> assertEquals(Map.ofEntries(
-                                    Map.entry(SignalName.S1_SOURCE.wireName(), LaneRouter.NOT_PRE_SPECIFIED),
-                                    Map.entry(recordFiredKey(SignalName.S1_SOURCE), false),
                                     Map.entry(SignalName.S4_COMPATIBILITY.wireName(),
                                             Compatibility.BREAKING.wireName()),
                                     Map.entry(recordFiredKey(SignalName.S4_COMPATIBILITY), true),
@@ -336,15 +316,13 @@ class LaneRouterTest {
         @Test
         @DisplayName("The record requires every signal exactly once in specification order")
         void recordRequiresEverySignal() {
-            var one = new Signal(SignalName.S1_SOURCE, LaneRouter.NOT_PRE_SPECIFIED, false);
-            var three = List.of(one, new Signal(SignalName.S4_COMPATIBILITY,
-                            Compatibility.SMART_AND_ASK.wireName(), false),
-                    new Signal(SignalName.S5_CONCRETENESS, LaneRouter.CONCRETE, false));
+            var one = new Signal(SignalName.S4_COMPATIBILITY, Compatibility.SMART_AND_ASK.wireName(), false);
+            var both = List.of(one, new Signal(SignalName.S5_CONCRETENESS, LaneRouter.CONCRETE, false));
 
             var missing = List.of(one);
-            var duplicates = new ArrayList<>(List.of(one, one, one));
-            var outOfOrder = new ArrayList<>(List.of(three.get(1), one, three.get(2)));
-            var nullSignal = Arrays.asList(one, null, three.get(2));
+            var duplicates = new ArrayList<>(List.of(one, one));
+            var outOfOrder = new ArrayList<>(List.of(both.get(1), one));
+            var nullSignal = Arrays.asList(one, null);
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
@@ -360,10 +338,10 @@ class LaneRouterTest {
                             () -> new LaneRoute(nullSignal, Lane.LIGHT, Lane.LIGHT),
                             "a null signal is refused"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> new LaneRoute(three, null, Lane.LIGHT),
+                            () -> new LaneRoute(both, null, Lane.LIGHT),
                             "a route without a minimum lane is refused"),
                     () -> assertThrows(NullPointerException.class,
-                            () -> new LaneRoute(three, Lane.LIGHT, null),
+                            () -> new LaneRoute(both, Lane.LIGHT, null),
                             "a route without a lane is refused"));
         }
     }
@@ -373,14 +351,12 @@ class LaneRouterTest {
     class Inputs {
 
         @Test
-        @DisplayName("The input refuses an absent value and a blank recipe key")
+        @DisplayName("The input refuses an absent value")
         void inputRefusesAbsentValues() {
             var withoutSources = Input.builder().texts(List.of()).compatibility(Compatibility.SMART_AND_ASK)
                     .minimumLane(Lane.LIGHT);
             var withoutTexts = Input.builder().sources(List.of()).compatibility(Compatibility.SMART_AND_ASK)
                     .minimumLane(Lane.LIGHT);
-            var blankRecipe = Input.builder().sources(List.of()).recipeKey(" ").texts(List.of())
-                    .compatibility(Compatibility.SMART_AND_ASK).minimumLane(Lane.LIGHT);
             var withoutCompatibility = Input.builder().sources(List.of()).texts(List.of()).minimumLane(Lane.LIGHT);
             var withoutMinimumLane = Input.builder().sources(List.of()).texts(List.of())
                     .compatibility(Compatibility.SMART_AND_ASK);
@@ -394,8 +370,6 @@ class LaneRouterTest {
                             "an input without sources is refused"),
                     () -> assertThrows(NullPointerException.class, withoutTexts::build,
                             "an input without texts is refused"),
-                    () -> assertThrows(IllegalArgumentException.class, blankRecipe::build,
-                            "a blank recipe key is refused"),
                     () -> assertThrows(NullPointerException.class, withoutCompatibility::build,
                             "an input without compatibility is refused"),
                     () -> assertThrows(NullPointerException.class, withoutMinimumLane::build,

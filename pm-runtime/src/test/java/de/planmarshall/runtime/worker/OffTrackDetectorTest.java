@@ -339,7 +339,8 @@ class OffTrackDetectorTest {
     void editChurn() {
         var role = role(Map.of(RoleArtifact.OffTrackSignal.EDIT_CHURN,
                 new RoleArtifact.OffTrackSetting(4.0, RoleArtifact.OffTrackAction.SHOW)));
-        var other = Generators.letterStrings(1, 12).next() + ".java";
+        // another path by construction: a second generated name can equal the first
+        var other = Generators.letterStrings(1, 12).next() + "-" + target;
         var four = List.of(fileChanged(1, ActivityEntry.Source.RUNTIME, target),
                 fileChanged(2, ActivityEntry.Source.RUNTIME, target),
                 fileChanged(3, ActivityEntry.Source.HARNESS, target),

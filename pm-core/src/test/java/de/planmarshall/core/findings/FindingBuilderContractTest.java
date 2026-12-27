@@ -32,7 +32,7 @@ class FindingBuilderContractTest {
     @Test
     @DisplayName("the finding builder builds the constructor's value and refuses alike")
     void shouldBuildFindingLikeTheConstructorAndRefuseAlike() {
-        var canonical = new Finding(Finding.FORMAT_VERSION, FINDING_ID, FindingSourceKind.GITHUB_PR, null, null, null,
+        var canonical = new Finding(Finding.FORMAT_VERSION, FINDING_ID, FindingSourceKind.COMPILER, null, null, null,
                 null, null, null, null, null, Severity.MAJOR, null, null, false, FindingStatus.OPEN, null, null,
                 null, null, null, Resolution.PENDING, null, null, null, null, "summary", null, null, null, null, null,
                 null, null, null, null, null, TransmitOutcome.PENDING, null, null, null, ResolveState.NOT_APPLICABLE,
@@ -63,14 +63,14 @@ class FindingBuilderContractTest {
                 () -> assertEquals(canonical, built, "the builder builds the constructor's value"),
                 () -> {
                     var fromConstructor = assertThrows(NullPointerException.class,
-                            () -> new Finding(Finding.FORMAT_VERSION, null, FindingSourceKind.GITHUB_PR, null, null, null,
+                            () -> new Finding(Finding.FORMAT_VERSION, null, FindingSourceKind.COMPILER, null, null, null,
                                     null, null, null, null, null, Severity.MAJOR, null, null, false, FindingStatus.OPEN,
                                     null, null, null, null, null, Resolution.PENDING, null, null, null, null, "summary",
                                     null, null, null, null, null, null, null, null, null, null, TransmitOutcome.PENDING,
                                     null, null, null, ResolveState.NOT_APPLICABLE, Instant.EPOCH, null),
                             "the constructor refuses a null finding id");
                     var incomplete = Finding.builder().formatVersion(Finding.FORMAT_VERSION)
-                            .source(FindingSourceKind.GITHUB_PR).summary("summary");
+                            .source(FindingSourceKind.COMPILER).summary("summary");
                     var fromBuilder = assertThrows(NullPointerException.class, incomplete::build,
                             "the builder refuses a missing finding id");
                     assertEquals(fromConstructor.getMessage(), fromBuilder.getMessage(),

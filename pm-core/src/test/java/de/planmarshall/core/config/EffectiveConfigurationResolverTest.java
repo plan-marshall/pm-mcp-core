@@ -83,6 +83,25 @@ class EffectiveConfigurationResolverTest {
     }
 
     @Test
+    // Contract literals: workflow.landing is the one team key with a machine value, and its values are wire names.
+    @DisplayName("Control: a derived value of a team key stands above the machine's value of that key")
+    void shouldPutTheDerivedValueAboveTheMachineValue() {
+        var resolution = EffectiveConfigurationResolver.resolve(
+                List.of(project("{\"format_version\":1}"), workflow("{\"format_version\":1}")),
+                operator("{\"format_version\":1,\"revision\":0}"),
+                Map.of("workflow.landing", new EffectiveConfigurationResolver.DerivedLevel(
+                        JsonNode.string("landing.main"), "current", "c".repeat(64))),
+                Map.of("workflow.landing", JsonNode.string("landing.files")), Map.of());
+
+        var landing = entry(resolution, "workflow.landing");
+        assertEquals(EffectiveConfigurationResolver.Source.DERIVED, landing.source(),
+                "The derived value should win over the machine value");
+        assertEquals("landing.main", landing.value().text().orElseThrow(),
+                "The derived value should be the effective value");
+        assertEquals("machine", landing.overrides(), "The derived value should override the machine level");
+    }
+
+    @Test
     @DisplayName("Should take the single derived merge method and the plan value above both chains")
     void shouldTakeTheSingleDerivedMethodAndThePlanValue() {
         var resolution = EffectiveConfigurationResolver.resolve(

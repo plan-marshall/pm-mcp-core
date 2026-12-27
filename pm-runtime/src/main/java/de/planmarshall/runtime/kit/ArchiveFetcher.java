@@ -85,6 +85,7 @@ public final class ArchiveFetcher {
 
     private static final int SHA_256_HEX_LENGTH = 64;
     private static final String TRANSFER_TIMED_OUT = "the transfer timed out";
+    private static final int MAX_CAUSE_DEPTH = 16;
 
     private static final HttpSecurityValidator PATH_PIPELINE;
     private static final HttpSecurityValidator PARAMETER_PIPELINE;
@@ -398,6 +399,26 @@ public final class ArchiveFetcher {
                 transfer.destinationDirectory().resolve(remote.expectedSha256() + ARCHIVE_SUFFIX));
     }
 
+    /** Whether the transfer ended by its bound: the watchdog fired, or the client's own timeout ended the body. */
+    private static boolean endedByTimeout(boolean watchdogFired, Throwable failure) {
+        return watchdogFired || causedByTimeout(failure);
+    }
+
+    /**
+     * Whether a failure of the transfer is the HTTP client's own timeout. The request carries the same bound as the
+     * watchdog of {@link #copyAndHash}, and a client whose request timeout covers the body can end the stream before
+     * the watchdog does, with an {@link IOException} that holds the timeout in its cause chain.
+     */
+    private static boolean causedByTimeout(Throwable failure) {
+        var seen = 0;
+        for (var cause = failure; cause != null && seen < MAX_CAUSE_DEPTH; cause = cause.getCause(), seen++) {
+            if (cause instanceof HttpTimeoutException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static Result timedOut() {
         return new Result.Refused(ArchiveFetchRefusal.TIMED_OUT, TRANSFER_TIMED_OUT);
     }
@@ -474,7 +495,7 @@ public final class ArchiveFetcher {
      * @return the hex SHA-256 of the bytes, or empty when the body exceeded {@code maxBytes}
      * @throws IOException on a stream, file or timeout failure
      */
-    private static Optional<String> copyAndHash(InputStream body, Path target, long maxBytes, Duration remaining)
+    static Optional<String> copyAndHash(InputStream body, Path target, long maxBytes, Duration remaining)
             throws IOException {
         if (remaining.isZero() || remaining.isNegative()) {
             throw new HttpTimeoutException(TRANSFER_TIMED_OUT);
@@ -511,7 +532,7 @@ public final class ArchiveFetcher {
                 throw new HttpTimeoutException(TRANSFER_TIMED_OUT);
             }
         } catch (IOException failure) {
-            if (timedOut.get()) {
+            if (endedByTimeout(timedOut.get(), failure)) {
                 throw new HttpTimeoutException(TRANSFER_TIMED_OUT);
             }
             throw failure;

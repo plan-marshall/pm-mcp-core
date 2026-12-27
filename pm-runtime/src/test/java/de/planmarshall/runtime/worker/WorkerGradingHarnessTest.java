@@ -57,6 +57,7 @@ import de.planmarshall.core.role.qualification.GradingHarness;
 import de.planmarshall.core.role.qualification.TokenTotal;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
+import de.planmarshall.runtime.workspace.WorktreeRemovals;
 
 /**
  * The grading adapter offers a corpus item as a task of the task protocol and runs it through the supervisor: one worker
@@ -483,6 +484,51 @@ class WorkerGradingHarnessTest {
         assertAll(
                 () -> assertTrue(answer.isEmpty(), "a refused checkout leaves the item ungraded"),
                 () -> assertTrue(tasks.isEmpty(), "no task is offered without a worktree"));
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a released item worktree is reported to the removal seam")
+    void releasedWorktreeIsReportedToTheRemovalSeam() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var worktree = fixture.workdir.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        replay(worktrees);
+        var removed = new ArrayList<Path>();
+        supervisor = fixture.supervisor();
+        var harness = QualificationService.harness(role, supervisor,
+                new WorkerEnding(supervisor.environment(), () -> false, () -> {
+                }), offers, worktrees, fixture.workdir, new WorktreeRemovals(List.of(removed::add)));
+
+        harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT));
+
+        assertEquals(List.of(worktree.toAbsolutePath().normalize()), removed,
+                "the seam hears the released worktree once");
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a release that failed is not reported to the removal seam")
+    void failedReleaseIsNotReportedToTheRemovalSeam() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var worktree = fixture.workdir.resolve("item-commit");
+        ItemWorktrees worktrees = createMock(ItemWorktrees.class);
+        expect(worktrees.checkout(anyObject(URI.class), anyString())).andReturn(Optional.of(worktree));
+        worktrees.release(worktree);
+        // Contract: the release port may fail with any runtime exception
+        expectLastCall().andThrow(new IllegalStateException(Generators.letterStrings(8, 24).next()));
+        replay(worktrees);
+        var removed = new ArrayList<Path>();
+        supervisor = fixture.supervisor();
+        var harness = new WorkerGradingHarness(role, supervisor,
+                new WorkerEnding(supervisor.environment(), () -> false, () -> {
+                }), offers, worktrees, fixture.workdir, new WorktreeRemovals(List.of(removed::add)));
+
+        harness.answer(offered(item(FIRST, null), RoleForm.FRESH, Checkout.ITEM_COMMIT));
+
+        assertTrue(removed.isEmpty(), "a checkout that stays is no removal");
         verify(worktrees);
     }
 

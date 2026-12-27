@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.SchemaValidation;
@@ -271,6 +272,94 @@ class FindingCodecTest {
                 () -> assertFalse(written.contains("finding_type"), "no finding_type member is written"),
                 () -> assertEquals(goldenNonMutationFinding(), FindingCodec.read(written.getBytes(UTF_8)),
                         "the golden bytes read back to the finding"));
+    }
+
+    private static Finding reviewFinding(String provider) {
+        return goldenNonMutationFinding().toBuilder().source(FindingSourceKind.REVIEW).provider(provider)
+                .phase(null).raisedAtHead(null).build();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    // the provider ids of the three forges are the contract: one source, review, for all of them
+    @ValueSource(strings = {"github", "gitlab", "forgejo"})
+    @DisplayName("a finding of source review with its provider is written, validates and reads back")
+    void reviewFindingWithProviderRoundTrips(String provider) {
+        var finding = reviewFinding(provider);
+
+        var document = new String(FindingCodec.write(finding), UTF_8);
+
+        assertAll(
+                () -> assertTrue(document.contains("\"source\":\"review\",\"provider\":\"" + provider + "\""),
+                        "the document names review and its provider"),
+                () -> assertEquals(List.of(), violations(schema, document),
+                        "the schema accepts review with a provider"),
+                () -> assertEquals(finding, FindingCodec.read(document.getBytes(UTF_8)),
+                        "the review finding reads back unchanged"));
+    }
+
+    @Test
+    @DisplayName("a finding of source review without a provider is refused by record, codec and schema")
+    void reviewFindingWithoutProviderIsRefused() {
+        var provider = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var document = new String(FindingCodec.write(reviewFinding(provider)), UTF_8);
+        var withoutProvider = document.replace("\"provider\":\"" + provider + "\"", "\"provider\":null");
+        var absentProvider = document.replace("\"provider\":\"" + provider + "\",", "");
+        var recordWithoutProvider = reviewFinding(provider).toBuilder().provider(null);
+
+        assertAll(
+                () -> assertNotEquals(document, withoutProvider, "the premise holds: the provider was replaced"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        recordWithoutProvider::build,
+                        "the record refuses review without a provider"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> FindingCodec.read(withoutProvider.getBytes(UTF_8)),
+                        "the codec refuses review with a null provider"),
+                () -> assertFalse(violations(schema, withoutProvider).isEmpty(),
+                        "the schema refuses review with a null provider"),
+                () -> assertFalse(violations(schema, absentProvider).isEmpty(),
+                        "the schema refuses review without the member"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    // the wire names of the two forge-specific sources that review replaced; pre-1.0, no reader stays for them
+    @ValueSource(strings = {"github_pr", "gitlab_mr"})
+    @DisplayName("the old names of the review sources are refused by the schema and by the codec")
+    void oldReviewSourceNamesAreRefused(String oldName) {
+        var provider = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var document = new String(FindingCodec.write(reviewFinding(provider)), UTF_8);
+        var withProvider = document.replace("\"source\":\"review\"", "\"source\":\"" + oldName + "\"");
+        var asItWasWritten = withProvider.replace("\"provider\":\"" + provider + "\"", "\"provider\":null");
+
+        assertAll(
+                () -> assertNotEquals(document, withProvider, "the premise holds: the source was replaced"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> FindingCodec.read(withProvider.getBytes(UTF_8)),
+                        "the codec refuses the old name with a provider"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> FindingCodec.read(asItWasWritten.getBytes(UTF_8)),
+                        "the codec refuses the old name as it was written"),
+                () -> assertFalse(violations(schema, withProvider).isEmpty(),
+                        "the schema refuses the old name with a provider"),
+                () -> assertFalse(violations(schema, asItWasWritten).isEmpty(),
+                        "the schema refuses the old name as it was written"));
+    }
+
+    @Test
+    @DisplayName("control: a finding of source analysis is written and read as before")
+    void analysisFindingIsJudgedAsBefore() {
+        var provider = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
+        var finding = goldenNonMutationFinding().toBuilder().source(FindingSourceKind.ANALYSIS).provider(provider)
+                .phase(null).raisedAtHead(null).build();
+        var document = new String(FindingCodec.write(finding), UTF_8);
+        var withoutProvider = document.replace("\"provider\":\"" + provider + "\"", "\"provider\":null");
+
+        assertAll(
+                () -> assertEquals(List.of(), violations(schema, document),
+                        "the schema accepts analysis with a provider"),
+                () -> assertEquals(finding, FindingCodec.read(document.getBytes(UTF_8)),
+                        "the analysis finding reads back unchanged"),
+                () -> assertFalse(violations(schema, withoutProvider).isEmpty(),
+                        "the schema refuses analysis without a provider"));
     }
 
     @Test

@@ -58,8 +58,8 @@ import de.planmarshall.core.store.WaiverRecord;
 public class BarrierPredicates {
 
     /** The finding sources whose every finding falls under Predicate 1. */
-    public static final Set<FindingSourceKind> BARRIER_SOURCES = Set.of(FindingSourceKind.GITHUB_PR,
-            FindingSourceKind.GITLAB_MR, FindingSourceKind.ANALYSIS);
+    public static final Set<FindingSourceKind> BARRIER_SOURCES = Set.of(FindingSourceKind.REVIEW,
+            FindingSourceKind.ANALYSIS);
 
     /** The name of Predicate 1 as the barrier facts and the remediation route carry it. */
     public static final String FINDINGS_UNTRIAGED = "findings_untriaged";

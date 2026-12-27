@@ -501,6 +501,69 @@ submitted and when a watch turns into it. A register write is refused when its l
 `EpicRegistersTest`; design decision
 link:../adr/workflow-epic/010-the-registers-apply-the-submits-and-the-watch-check-is-a-value.adoc[ADR workflow-epic/010].
 
+== The review proposals
+
+`ReviewProposals` opens the review of a register with the proposals of the planning role `decompose` (Model Work
+§ The Review; State Catalogue § Review, `review.open` and `review.propose`). It has two parts.
+
+The guard of `review.open` is `proposalMissing(items, register, draft)`: it answers whether an `open` item of the
+reviewed register has no proposal in the review's draft, and `withoutProposal` names those items in the register's
+order. An item the draft does not hold has none, and so has every open item while no draft is stored. An item that is
+kept, dropped or promoted asks for none, and the other register is judged by its own items.
+
+`submit(register, proposals)` takes the submit of the role: per item one of `keep`, `drop`, `promote` and
+`move_to_watches` with its rationale, each as the role sent it (`Submitted`). The whole submit is checked before the
+draft is written, and a refusal names its item and writes nothing:
+
+[cols="1,3",options="header"]
+|===
+|Code |Refused
+
+|`unknown_item`
+|The register holds no item of the id.
+
+|`item_not_in_register`
+|The item is in the other register.
+
+|`item_not_open`
+|The item is kept, dropped or promoted.
+
+|`duplicate_proposal`
+|The submit names the item twice, or the draft already holds a proposal for it.
+
+|`disposition_not_allowed`
+|`move_to_watches` in a review of the watches.
+
+|`invalid_kind`
+|A kind that is none of the four; `edit` is a disposition of the operator and no proposal.
+
+|`invalid_rationale`
+|A rationale outside 1 to 2000 characters.
+
+|`invalid_link_args`
+|A rationale with a character of the hidden-character table (`LedgerTextCheck`); the reason of the refusal is
+`hidden_characters`.
+
+|`other_register_under_review`
+|The stored draft reviews the other register; the refusal names no item.
+
+|`act_not_available`
+|The epic has ended (`EpicActGuard` over `EpicAct.REVIEW`); the refusal names no item.
+|===
+
+An accepted submit writes the draft in one scope transaction of `ReviewDraftStore` under the epic lock, after a
+pending journal of the scope was recovered. A draft that does not exist yet is created with every open item of the
+register, and an open item the stored draft does not hold yet is added. A submit writes proposals and never a
+disposition: an item's disposition, its reviewed version and its origin stay as the operator left them, and the
+register is not touched. A disposition stays the operator's, taken through the read-back guard of `ReviewDraft`
+(link:../adr/workflow-epic/011-a-model-proposal-becomes-a-disposition-only-through-the-read-back.adoc[ADR
+workflow-epic/011]).
+
+A job that ends `infeasible` or `lost` submits nothing, and a role may leave an item out: those items stay without a
+proposal, the review goes on with the reason shown, and the operator decides them as before. `ReviewCommit` needs no
+proposal for a disposition. The job `review-proposals`, its unit text and its prompt are the assembly's
+(link:../../../doc/plans/owed-outside.adoc[Owed outside]). Tests: `ReviewProposalsTest`.
+
 == The review commit
 
 `ReviewCommit` writes the dispositions of `review.json` to the ledger under the epic lock (Model Work
