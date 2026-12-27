@@ -16,6 +16,7 @@ import java.nio.file.AccessDeniedException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
@@ -168,9 +169,10 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
 
     /** Whether the directory holds a {@code SKILL.md}; one that nobody may look into is a failure and no other answer. */
     private static boolean isSkill(Path directory) {
+        var file = directory.resolve(KitDigests.SKILL_FILE);
         try {
-            return present(() -> Files.readAttributes(directory.resolve(KitDigests.SKILL_FILE), BasicFileAttributes.class,
-                    LinkOption.NOFOLLOW_LINKS)).filter(BasicFileAttributes::isRegularFile).isPresent();
+            return present(file, () -> Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS))
+                    .filter(BasicFileAttributes::isRegularFile).isPresent();
         } catch (IOException e) {
             throw new UncheckedIOException(UNREADABLE, e);
         }
@@ -187,22 +189,50 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
 
     /** The path with every link resolved; empty where it does not exist or lies outside of the checkout. */
     private static Optional<Path> resolved(Path root, Path path) throws IOException {
-        return present(path::toRealPath).filter(real -> real.startsWith(root));
+        return present(path, path::toRealPath).filter(real -> real.startsWith(root));
     }
 
     /**
      * What a path leads to. A missing entry, a broken or circular link and a file in the place of a directory are content
-     * of the repository, so there is nothing at the path; a path that may not be read says nothing about its content.
+     * of the repository, so there is nothing at the path. Every other failure says nothing about the content.
      */
-    private static <T> Optional<T> present(Read<T> read) throws IOException {
+    private static <T> Optional<T> present(Path path, Read<T> read) throws IOException {
         try {
             return Optional.of(read.read());
-        } catch (FileSystemException e) {
-            if (e instanceof AccessDeniedException) {
-                throw e;
-            }
+        } catch (NoSuchFileException _) {
             return Optional.empty();
+        } catch (FileSystemException e) {
+            if (!(e instanceof AccessDeniedException) && leadsNowhere(path)) {
+                return Optional.empty();
+            }
+            throw e;
         }
+    }
+
+    /** Whether a part of the path is a file where a directory should be, or a link that leads back to itself. */
+    private static boolean leadsNowhere(Path path) throws IOException {
+        for (var part = path; part != null; part = part.getParent()) {
+            if (isCircle(part) || !part.equals(path) && Files.isRegularFile(part)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isCircle(Path link) throws IOException {
+        var seen = new HashSet<Path>();
+        var at = link;
+        while (Files.isSymbolicLink(at)) {
+            if (!seen.add(at)) {
+                return true;
+            }
+            var next = at.resolveSibling(Files.readSymbolicLink(at)).normalize();
+            if (!next.equals(at) && next.startsWith(at)) {
+                return true;
+            }
+            at = next;
+        }
+        return false;
     }
 
     /** Reads the lock; it is repository content, so whatever is wrong with it is reported and stops no listing. */

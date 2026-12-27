@@ -180,11 +180,25 @@ class CheckoutSkillsTest {
         }
 
         @Test
-        @DisplayName("a file in the place of a directory and a link in a circle hide no other skill")
+        @DisplayName("a failure of the file system that no content explains is reported and hides no skill")
+        void otherFailure() throws Exception {
+            write(".agents/skills/" + name);
+            // A name above the limit of the file system is a failure that is neither a missing entry nor a refused access.
+            Files.createSymbolicLink(checkout.resolve(".agents/skills/unknown"), Path.of("x".repeat(300)));
+
+            assertThrows(UncheckedIOException.class, () -> CheckoutSkills.list(checkout, commit),
+                    "the failure should be reported");
+        }
+
+        @Test
+        @DisplayName("a file in the place of a directory and links in a circle hide no other skill")
         void brokenContent() throws Exception {
             Files.writeString(checkout.resolve(".claude"), word());
             Files.createDirectories(checkout.resolve(".opencode/skills"));
             Files.createSymbolicLink(checkout.resolve(".opencode/skills/circle"), Path.of("circle"));
+            Files.createSymbolicLink(checkout.resolve(".opencode/skills/there"), Path.of("back"));
+            Files.createSymbolicLink(checkout.resolve(".opencode/skills/back"), Path.of("there"));
+            Files.createSymbolicLink(checkout.resolve(".opencode/skills/deeper"), Path.of("deeper/inside"));
             write(".agents/skills/" + name);
 
             assertEquals(name, only().name(), "the readable skill should be listed");
