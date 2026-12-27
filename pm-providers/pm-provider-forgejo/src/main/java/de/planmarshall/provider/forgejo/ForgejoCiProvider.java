@@ -19,6 +19,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import de.planmarshall.provider.ci.ChangedFile;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.CiProvider;
 import de.planmarshall.provider.ci.CodeSearch;
@@ -670,8 +671,8 @@ public final class ForgejoCiProvider implements CiProvider {
     /**
      * The completeness of the changed paths: {@code PAGE_CAP} when the local page cap stopped a full page, which comes
      * first because the read then ended before Forgejo's own count could be compared; {@code PROVIDER_RESULT_CAP} when
-     * every page was read but the forge listed fewer paths than the pull request reports as changed; {@code COMPLETE}
-     * otherwise.
+     * every page was read but the forge listed fewer files than the pull request reports as changed, or a renamed one
+     * without its old path, as a Gitea before 1.22 does; {@code COMPLETE} otherwise.
      */
     private static PullRequest.PathCompleteness completeness(ForgejoClient.FilesRead listing,
             @Nullable Integer changedFiles) {
@@ -679,7 +680,7 @@ public final class ForgejoCiProvider implements CiProvider {
             return PullRequest.PathCompleteness.PAGE_CAP;
         }
         Integer total = listing.total() != null ? listing.total() : changedFiles;
-        return total != null && listing.paths().size() < total
+        return total != null && listing.files().size() < total || !ChangedFile.nameEveryPath(listing.files())
                 ? PullRequest.PathCompleteness.PROVIDER_RESULT_CAP
                 : PullRequest.PathCompleteness.COMPLETE;
     }

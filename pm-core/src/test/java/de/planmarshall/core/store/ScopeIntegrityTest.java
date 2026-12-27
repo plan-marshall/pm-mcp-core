@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -125,6 +126,26 @@ class ScopeIntegrityTest {
             write.append(WORK_LOG, bytes(first));
             write.commit();
         }
+    }
+
+    @Test
+    @DisplayName("a verified store answers its bytes only while they are the verified ones")
+    void contentOfAVerifiedStore() throws Exception {
+        Verified verified;
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            verified = assertInstanceOf(Verified.class, ScopeIntegrity.verify(transaction, scope, STATUS, audit),
+                    "the committed store should verify");
+        }
+        var unchanged = verified.content(scope).orElseThrow();
+        Files.writeString(scope.resolve(STATUS), newStatus);
+        var edited = verified.content(scope);
+        Files.delete(scope.resolve(STATUS));
+
+        assertAll("the content after the verification",
+                () -> assertArrayEquals(bytes(oldStatus), unchanged, "the verified bytes should be answered"),
+                () -> assertTrue(edited.isEmpty(), "an edited store should answer nothing"),
+                () -> assertTrue(verified.content(scope).isEmpty(), "a deleted store should answer nothing"));
     }
 
     private static byte[] bytes(String text) {

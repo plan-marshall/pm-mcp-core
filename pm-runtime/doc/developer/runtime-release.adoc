@@ -116,7 +116,7 @@ release again.
 |present
 |the same instant
 |Asks for everything in `ending` again, and for what lives. The engine repeats what follows the end of a scope that ended
-`released`: its tasks are withdrawn, its workers ended, the lessons of a plan released, and the end is reported when the
+`released`: its tasks are withdrawn, its workers ended, the lesson claims of a plan ended, and the end is reported when the
 journal has no report of it. A scope that ended otherwise is left alone. An item whose end was complete is not in
 `ending` any more.
 |===

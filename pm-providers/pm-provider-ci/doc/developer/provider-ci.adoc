@@ -562,9 +562,12 @@ pull request before it records the head; neither relies on an earlier value. It 
 
 === Changed Paths and Their Completeness
 
-`changedPaths` holds the paths in the provider's order. `pathCompleteness` says whether that is the whole list:
+`changedPaths` holds the paths in the provider's order. A renamed file is one entry of the forge's list (`ChangedFile`)
+with two paths, and both are changed paths, as the realized footprint of a plan counts them: a pull request that renames
+a workflow file away changes that file. A provider therefore compares the count the forge reports with the number of
+files, never with the number of paths. `pathCompleteness` says whether that is the whole list:
 `COMPLETE`, `PAGE_CAP` (the read stopped at its page cap) or `PROVIDER_RESULT_CAP` (every page was read, but the forge
-listed fewer files than the pull request changes). An incomplete list is a value, not a failure, and it must not be
+listed fewer files than the pull request changes, or a renamed file without its old path). An incomplete list is a value, not a failure, and it must not be
 stored as the full `declared_files` of the plan: the consumer reads the completeness value before it uses the list as
 the declared footprint, never the length of the list.
 

@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
+import de.planmarshall.provider.ci.ChangedFile;
 import de.planmarshall.provider.ci.CheckRuns;
 import de.planmarshall.provider.ci.Issue;
 import de.planmarshall.provider.ci.MergeMethod;
@@ -589,30 +590,31 @@ public final class GitLabClient {
      * {@code GET projects/{id}/merge_requests/{iid}/diffs} of GitLab 15.7 and later.
      *
      * @param iid the merge-request iid
-     * @return the new paths of the diffs in GitLab's order; {@code complete} is {@code false} when the page cap (or a
+     * @return the changed files in GitLab's order, each with its {@code old_path}; {@code complete} is {@code false} when the page cap (or a
      *         next link outside the origin) cut the list; {@code FAILED} when a page is not a JSON array or a diff
      *         carries no usable {@code new_path}, because the read compares no count against the list and a dropped
      *         diff would otherwise read as {@code complete}
      */
-    public Result<List<String>> mergeRequestDiffs(long iid) {
+    public Result<List<ChangedFile>> mergeRequestDiffs(long iid) {
         PagedResult pages = http.getAll(project + MERGE_REQUESTS + iid + "/diffs?per_page=100", MAX_PAGES);
         if (!pages.last().isOk()) {
             return Result.failed(pages.last());
         }
-        var paths = new ArrayList<String>();
+        var changed = new ArrayList<ChangedFile>();
         for (String page : pages.pages()) {
             if (!(Json.parseOrNull(page).orElse(null) instanceof List<?> diffs)) {
                 return Result.of(Result.Outcome.FAILED, "a merge-request diffs page is not a JSON array");
             }
             for (Object diff : diffs) {
-                Optional<String> path = text(diff, "new_path");
+                Optional<String> path = fileName(diff, "new_path");
                 if (path.isEmpty()) {
                     return Result.of(Result.Outcome.FAILED, "a merge-request diff carries no new path");
                 }
-                paths.add(path.get());
+                changed.add(new ChangedFile(path.get(), fileName(diff, "old_path").orElse(null),
+                        Json.bool(diff, "renamed_file")));
             }
         }
-        return Result.ok(List.copyOf(paths), pages.complete());
+        return Result.ok(List.copyOf(changed), pages.complete());
     }
 
     /**
@@ -1297,6 +1299,11 @@ public final class GitLabClient {
             case "closed", "locked" -> Optional.of(PullRequest.State.CLOSED);
             default -> Optional.empty();
         };
+    }
+
+    /** The name of a file, which can be white space alone. */
+    private static Optional<String> fileName(@Nullable Object json, String key) {
+        return Json.string(json, key).filter(value -> !value.isEmpty());
     }
 
     private static Optional<String> text(@Nullable Object json, String... keys) {

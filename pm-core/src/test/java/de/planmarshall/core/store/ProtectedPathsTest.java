@@ -79,9 +79,10 @@ class ProtectedPathsTest {
                 .sorted().toList();
 
         assertAll("The public surface of the matcher",
-                () -> assertEquals(List.of("inHooksDirectory/2/String,String", "isProtected/1/String", "isProtected/2/String,MatchInputs",
-                                "of/1/List", "of/2/List,MatchInputs"), signatures,
-                        "the matcher exposes its three methods and their inputs"),
+                () -> assertEquals(List.of("inHooksDirectory/2/String,String", "isAboveProtected/2/String,String",
+                                "isProtected/1/String", "isProtected/2/String,MatchInputs", "of/1/List",
+                                "of/2/List,MatchInputs"), signatures,
+                        "the matcher exposes its methods and their inputs"),
                 () -> assertFalse(publicMethods.stream().flatMap(method -> Arrays.stream(method.getParameterTypes()))
                                 .anyMatch(type -> type == Collection.class || type == Set.class),
                         "no public method takes a declared-files collection"));
@@ -302,6 +303,46 @@ class ProtectedPathsTest {
         var controls = List.of(".github", ".gitlab", ".vscode", ".github/workflowsx", ".huskyx");
 
         assertTrue(ProtectedPaths.of(controls).isEmpty(), "a parent or a sibling name is not a protected path");
+    }
+
+    @Test
+    @DisplayName("a long s in a name is the s a file system without case takes it for")
+    void longS() {
+        assertAll("the long s",
+                () -> assertTrue(ProtectedPaths.isProtected(".v\u017Fcode/tasks.json"), "the tasks are protected"),
+                () -> assertTrue(ProtectedPaths.isAboveProtected(".v\u017Fcode", null), "the tasks lie below it"),
+                () -> assertTrue(ProtectedPaths.isAboveProtected("tool\u017F", "tools/hooks"), "the hooks lie below it"),
+                () -> assertTrue(ProtectedPaths.inHooksDirectory("tools/hook\u017F/a", "tools/hooks"),
+                        "the hook lies in the directory"));
+    }
+
+    @Test
+    @DisplayName("a capital sharp s, a small one and a double s are one name to a full case fold")
+    void sharpS() {
+        assertAll("the sharp s",
+                () -> assertTrue(ProtectedPaths.inHooksDirectory("tools/STRA\u1E9EE/a", "tools/stra\u00DFe"),
+                        "the capital letter names the directory"),
+                () -> assertTrue(ProtectedPaths.inHooksDirectory("tools/strasse/a", "tools/STRA\u1E9EE"),
+                        "the double s names the directory"),
+                () -> assertFalse(ProtectedPaths.inHooksDirectory("tools/strase/a", "tools/stra\u00DFe"),
+                        "a single s names another directory"));
+    }
+
+    @Test
+    @DisplayName("a directory above a protected path or above the hooks directory is told apart from its neighbours")
+    void directoryAboveAProtectedPath() {
+        assertAll("the directories above",
+                () -> assertTrue(ProtectedPaths.isAboveProtected(".github", null), "the workflows lie below it"),
+                () -> assertTrue(ProtectedPaths.isAboveProtected("a\\..\\.VSCode", null), "the tasks lie below it"),
+                () -> assertTrue(ProtectedPaths.isAboveProtected("tools", "tools/hooks"), "the hooks lie below it"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected("tools", null), "no hooks directory is set"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected("tools/hooks", "tools/hooks"),
+                        "the hooks directory is not above itself"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected("tools", "../tools/hooks"),
+                        "the setting leaves the repository"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected(".githubs", null), "a longer name is another one"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected(".", null), "the root is no changed path"),
+                () -> assertFalse(ProtectedPaths.isAboveProtected("../.github", null), "a climbing path is protected"));
     }
 
     @ParameterizedTest(name = "{0}")
