@@ -42,14 +42,17 @@ class StartSourceOfferTest {
 
     private static final String COMMITTING = "landing.pull-request";
 
+    /** Every kind but a description and a document. */
+    private static final Set<Kind> OTHERS = EnumSet.complementOf(EnumSet.of(Kind.DESCRIPTION, Kind.DOCUMENTS));
+
     /** For each offered kind the stored kinds it does not combine with. */
     private static final Map<Kind, Set<Kind>> EXCLUDED_BY = Map.of(
             Kind.DESCRIPTION, Set.of(),
             Kind.DOCUMENTS, Set.of(),
             Kind.ISSUE, Set.of(Kind.PR, Kind.LOCAL_CHANGES),
             Kind.LESSON, Set.of(Kind.PR, Kind.LOCAL_CHANGES),
-            Kind.PR, Set.of(Kind.PR, Kind.ISSUE, Kind.LESSON, Kind.LOCAL_CHANGES, Kind.EPIC_ROW),
-            Kind.LOCAL_CHANGES, Set.of(Kind.LOCAL_CHANGES, Kind.ISSUE, Kind.LESSON, Kind.PR, Kind.EPIC_ROW));
+            Kind.PR, OTHERS,
+            Kind.LOCAL_CHANGES, OTHERS);
 
     private static Stream<Arguments> combinations() {
         var kinds = Kind.values();

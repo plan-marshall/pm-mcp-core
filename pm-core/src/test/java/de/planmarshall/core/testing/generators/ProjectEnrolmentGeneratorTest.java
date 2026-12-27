@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.store.EnrolmentCodec;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ProjectMark;
 
 @DisplayName("Project enrolment generator")
 @EnableGeneratorController
@@ -63,5 +64,17 @@ class ProjectEnrolmentGeneratorTest {
     @DisplayName("Should report the generated type")
     void shouldReportTheGeneratedType() {
         assertEquals(ProjectEnrolment.class, generator.getType(), "The generator names the enrolment type");
+    }
+
+    @Test
+    @DisplayName("The generator of its marks should yield another pair on request and report its type")
+    void shouldYieldAnotherPair() {
+        var marks = CoreGenerators.projectMarks();
+        var taken = marks.next();
+
+        assertAll("the generator of the marks",
+                () -> assertTrue(Stream.generate(() -> marks.otherThan(taken)).limit(200)
+                        .noneMatch(mark -> mark.letters().equals(taken.letters())), "The pair should be another one"),
+                () -> assertEquals(ProjectMark.class, marks.getType(), "The generator names the mark type"));
     }
 }

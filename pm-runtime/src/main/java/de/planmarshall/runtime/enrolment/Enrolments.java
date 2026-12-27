@@ -17,6 +17,7 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -158,7 +159,8 @@ public final class Enrolments {
      * ({@link IdentityMarkRules}); the pair of a released project is free. The credentials lock, which every write that
      * makes a project active holds, and the enrolment locks of the enrolled projects, taken in the total lock order,
      * keep two projects from being enrolled with one pair at the same time. A stopped write of another project is
-     * settled before its mark is read; a project whose enrolment cannot be read is not active and holds no pair.
+     * settled before its mark is read, and one that cannot be settled holds the pair on disk and the staged one; a
+     * project whose enrolment cannot be read is not active and holds no pair.
      * <p>
      * The write creates the integrity key only if the key does not exist and no enrolment file exists. A key that is
      * absent from the active key source while enrolment files exist (typically after the key source was switched
@@ -356,13 +358,15 @@ public final class Enrolments {
 
     /**
      * Acquires the enrolment locks of the project and of every other enrolled project. A project whose first write
-     * stopped has no enrolment file yet and is found by the audit record it owes.
+     * stopped has no enrolment file yet and is found by its staged file or by the audit record it owes. The staged
+     * files are listed first: a recovery that moves one into place meanwhile leaves a name the later listing holds.
      *
      * @return the other projects
      */
     private Set<String> lockEveryEnrolment(LockTransaction transaction, String projectId) {
-        var enrolled = new TreeSet<>(store.projectIds());
+        var enrolled = new TreeSet<>(store.stagedProjectIds());
         enrolled.addAll(store.auditOwingProjectIds());
+        enrolled.addAll(store.projectIds());
         enrolled.add(projectId);
         enrolled.stream().map(store::lockKey).sorted().forEach(transaction::acquire);
         enrolled.remove(projectId);
@@ -376,7 +380,7 @@ public final class Enrolments {
             return;
         }
         var projectId = signed.projectId();
-        var active = others.stream().map(other -> settledEnrolment(transaction, other)).flatMap(Optional::stream)
+        var active = others.stream().flatMap(other -> settledEnrolments(transaction, other).stream())
                 .filter(other -> !other.isReleased()).map(Enrolments::identity).toList();
         var refusal = IdentityMarkRules.pairInUse(projectId, mark.letters(), active);
         if (refusal.isPresent()) {
@@ -391,16 +395,20 @@ public final class Enrolments {
     }
 
     /**
-     * The enrolment on disk once a stopped write of its pair is settled. A write that cannot be settled leaves the
-     * enrolment as it is, and the pair it names is held.
+     * The enrolment on disk once a stopped write of its pair is settled. A write that cannot be settled now is
+     * completed by a later recovery, which checks no other project: the enrolment it staged counts beside the one on
+     * disk.
      */
-    private Optional<ProjectEnrolment> settledEnrolment(LockTransaction transaction, String projectId) {
+    private List<ProjectEnrolment> settledEnrolments(LockTransaction transaction, String projectId) {
+        var enrolments = new ArrayList<ProjectEnrolment>();
         try {
             store.recoverPair(transaction, projectId);
         } catch (StoreRefusal | UncheckedIOException e) {
             LOGGER.debug(e, "The stopped write of '%s' cannot be settled; its enrolment is read as it is", projectId);
+            enrolments.addAll(store.stagedEnrolments(transaction, projectId));
         }
-        return storedEnrolment(transaction, projectId);
+        storedEnrolment(transaction, projectId).ifPresent(enrolments::add);
+        return enrolments;
     }
 
     /**

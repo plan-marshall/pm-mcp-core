@@ -33,7 +33,8 @@ project configuration or the epic ledger, which the operator excluded.
   except for the 11 glyph names of the first list the clients do not draw, which are read as no glyph.
 * *The pair is unique on the write path* (added 2026-12-26, PLAN-CL-13): `Enrolments.enrol` and `rebaseline` refuse the
   pair of another active project, under the credentials lock and the locks of every enrolment, so a second writer cannot take it between
-  the check and the write. A neighbour's stopped write is settled first; an enrolment that cannot be read holds no pair,
+  the check and the write. A neighbour's stopped write is settled first, or its staged pair counts beside the one on
+  disk; an enrolment that cannot be read holds no pair,
   because it would otherwise block every other project of the machine.
 * *Epic record*: the epic's mark is the epic's machine-side record `epics/<epic_id>/identity.json` in the per-project
   machine store, not in the git-tracked `.marshall/epics/<epic_id>/` ledger. It is `EpicIdentity` (an optional

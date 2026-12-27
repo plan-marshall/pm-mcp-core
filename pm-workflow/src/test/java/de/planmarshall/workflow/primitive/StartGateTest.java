@@ -29,7 +29,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -283,11 +282,10 @@ class StartGateTest {
         assertEquals(Optional.of(state), StartGate.lessonRefusal(resolution), "The refusal should name the state");
     }
 
-    @ParameterizedTest(name = "{0}: {1}")
-    @CsvSource({"LIVE, plan-gone: live", "ARCHIVED, plan-gone: archived", "DELETED, plan-gone: deleted",
-            "UNREADABLE, plan-gone: unreadable"})
+    @ParameterizedTest
+    @EnumSource(mode = EnumSource.Mode.EXCLUDE, names = "FREE")
     @DisplayName("Should refuse a taken plan id and name where the id was found")
-    void refusesTakenPlanId(PlanLocationPort.Location found, String detail) {
+    void refusesTakenPlanId(PlanLocationPort.Location found) {
         PlanLocationPort location = createMock(PlanLocationPort.class);
         expect(location.locate("plan-gone")).andReturn(found);
         replay(location);
@@ -296,7 +294,7 @@ class StartGateTest {
 
         verify(location);
         assertEquals(StartGate.PLAN_ID_TAKEN, taken.reason(), "An id that is not free should be refused");
-        assertEquals(detail, taken.detail(), "The refusal should name the id and the cause");
+        assertEquals("plan-gone: " + found.wireName(), taken.detail(), "The refusal should name the id and the cause");
     }
 
     @Test

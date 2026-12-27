@@ -153,10 +153,12 @@ The act wire name is `set_identity_mark` (`ProjectMarkActs.ACT_NAME`). Each act 
 free alternatives (`IdentityMarkRules.pairInUse`); nothing is written or announced. Two projects may share the colour and
 the glyph; only the letters are unique.
 
-An accepted change is made in this order: the act calls `write` with the mark, the caller's write of the enrolment, and
-then the `IdentityMarkAnnouncer` port once with `project.mark_changed`, the project id, the previous mark (`null` when the
-project carried none) and the new one. A write that throws announces nothing. The write itself checks the pair again under
-its locks (link:../../../pm-runtime/doc/developer/runtime-enrolment.adoc#_the_identity_mark_of_an_enrolment[Enrolments § The
+An accepted change is made in this order: the act calls `write` with the mark, and then the `IdentityMarkAnnouncer` port
+once with `project.mark_changed`, the project id, the previous mark (`null` when the project carried none) and the new one.
+A `write` that throws announces nothing. What `write` does depends on the act. In the settings it is the write of the
+enrolment. At `project.identity` no enrolment exists yet: the onboarding only keeps the accepted mark there, so the event
+precedes the write, and the enrolment that carries the mark is written at `project.enrol`.
+Every write of an enrolment, `Enrolments.enrol`, checks the pair again under its locks (link:../../../pm-runtime/doc/developer/runtime-enrolment.adoc#_the_identity_mark_of_an_enrolment[Enrolments § The
 Identity Mark of an Enrolment]), because the act reads a snapshot.
 
 Tests: `ProjectMarkActsTest`; `IdentityMarkSpecificationTest` holds the specification to the act, refusal and event

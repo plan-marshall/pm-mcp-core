@@ -201,7 +201,7 @@ public class SchemaPins {
 
     private static Optional<String> adrFinding(String digest, Pin pin, @Nullable String first, Path repository) {
         var adr = pin.adr();
-        if (adr != null && (!adr.endsWith(".adoc") || !Files.isRegularFile(repository.resolve(adr)))) {
+        if (adr != null && !isAdrOf(repository, adr)) {
             return Optional.of("the pin names an ADR that is no file of the repository: " + adr);
         }
         if (pin.formatVersion() == null) {
@@ -219,6 +219,16 @@ public class SchemaPins {
         return read(repository.resolve(adr)).contains(digest) ? Optional.empty()
                 : Optional.of("changed under version " + pin.formatVersion() + " and the ADR does not name the digest "
                 + digest);
+    }
+
+    private static boolean isAdrOf(Path repository, String adr) {
+        var file = repository.resolve(adr);
+        try {
+            return adr.endsWith(".adoc") && Files.isRegularFile(file)
+                    && file.toRealPath().startsWith(repository.toRealPath());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The ADR should be readable: " + file, e);
+        }
     }
 
     private static Map<String, byte[]> schemas(Path root) {

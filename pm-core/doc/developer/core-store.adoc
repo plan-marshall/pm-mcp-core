@@ -3852,12 +3852,15 @@ key-creation lock from it. A project id outside the identifier pattern is an `Il
 becomes part of a path. The store does not create `enrolments/`.
 
 Every read and write takes the transaction and refuses it as an internal fault (`InternalFaultException`) unless it
-holds the project's own lock; the lock of another project does not count. Only `projectIds()` and
-`auditOwingProjectIds()` run without a lock: they list, and a decision rests on `EnrolmentCheck.verify` of `pm-runtime`
+holds the project's own lock; the lock of another project does not count. Only `projectIds()`, `auditOwingProjectIds()`
+and `stagedProjectIds()` run without a lock: they list, and a decision rests on `EnrolmentCheck.verify` of `pm-runtime`
 in a transaction that holds the project's lock.
 
 * `projectIds()` lists the enrolled projects: every file `<project_id>.json` with a valid id; sidecars, audit intents,
   staged and temporary files and anything else are not enrolments, and a missing directory lists none.
+* `stagedProjectIds()` lists the projects whose enrolment file a stopped write left staged, and
+  `stagedEnrolments(transaction, projectId)` reads what those files hold without touching them. The uniqueness of the
+  identity marks needs both: a staged first enrolment has no file yet, and a recovery completes it later.
 * `readFile` and `readSidecar` return the exact bytes, empty when the file does not exist; `decode(projectId, content)`
   reads them as the project's enrolment and refuses one whose `project_id` is not the name of its file as `unreadable`;
   `decodeSidecar` reads a sidecar record.

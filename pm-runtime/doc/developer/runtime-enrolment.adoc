@@ -389,8 +389,10 @@ _Requirements:_ link:{req}/15-extensions-and-recipes.adoc#PM-EXT-8[PM-EXT-8]
 `rebaseline` refuses to sign one. Nothing of that enrolment is written; the refusal is logged as `PM_RUNTIME-181` and not audited. The check runs under the lock of the credential
 stores and then the locks of every enrolment of the machine in sorted order, so of two concurrent writes one is refused.
 
-* A write of a neighbour that a stop cut off is settled before its pair is read. When it cannot be settled, the pair of the
-  enrolment on disk counts.
+* A write of a neighbour that a stop cut off is settled before its pair is read. A stopped first enrolment has no file yet
+  and is found by its staged file (`EnrolmentStore.stagedProjectIds`), also when it owes no audit record any more. When the
+  write cannot be settled, the pair of the enrolment on disk counts and the staged pair as well, because a later recovery
+  puts it in place without this check. A staged file that cannot be read holds no pair.
 * A released project holds no pair. It is refused when it is enrolled again and its pair has been taken since.
 * An enrolment that cannot be read holds no pair; it would otherwise block every other project. One that reads but does not
   verify, because it was edited outside the runtime, holds the pair it names.

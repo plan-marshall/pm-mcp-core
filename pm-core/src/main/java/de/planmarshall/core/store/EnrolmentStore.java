@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.UnaryOperator;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.log.CoreLogMessages.INFO;
@@ -191,7 +192,7 @@ public final class EnrolmentStore {
      * @throws UncheckedIOException if the directory exists and cannot be listed
      */
     public SortedSet<String> projectIds() {
-        return listProjectIds(SUFFIX);
+        return listProjectIds(SUFFIX, UnaryOperator.identity());
     }
 
     /**
@@ -203,13 +204,30 @@ public final class EnrolmentStore {
      * @throws UncheckedIOException if the directory exists and cannot be listed
      */
     public SortedSet<String> auditOwingProjectIds() {
-        return listProjectIds(SUFFIX + AuditIntentFile.SUFFIX);
+        return listProjectIds(SUFFIX + AuditIntentFile.SUFFIX, UnaryOperator.identity());
     }
 
-    private SortedSet<String> listProjectIds(String suffix) {
+    /**
+     * Lists the projects with a staged enrolment file of a stopped write, without a lock: every name
+     * {@code <project_id>.json.tmp.<transaction id>} that carries a valid project id. The staging of a first enrolment
+     * is found by it alone, once the audit record the write owed has been handed over.
+     *
+     * @return the ids of the projects with a staged enrolment file, sorted; empty if the directory does not exist
+     * @throws UncheckedIOException if the directory exists and cannot be listed
+     */
+    public SortedSet<String> stagedProjectIds() {
+        return listProjectIds(SUFFIX + TransactionId.STAGED_TMP, name -> TransactionId.ofSuffix(name)
+                .map(id -> name.substring(0, name.length() - id.value().length())).orElse(""));
+    }
+
+    /**
+     * @param suffix what follows the project id
+     * @param form   what of the name of a file the suffix ends
+     */
+    private SortedSet<String> listProjectIds(String suffix, UnaryOperator<String> form) {
         var ids = new TreeSet<String>();
         try (var entries = Files.list(directory)) {
-            entries.map(entry -> entry.getFileName().toString())
+            entries.map(entry -> form.apply(entry.getFileName().toString()))
                     .filter(name -> name.endsWith(suffix))
                     .map(name -> name.substring(0, name.length() - suffix.length()))
                     .filter(EnrolmentStore::isProjectId)
@@ -534,6 +552,38 @@ public final class EnrolmentStore {
                     "Stopped write of the enrolment of '%s' cannot be settled".formatted(projectId), e);
         }
         return List.copyOf(settled);
+    }
+
+    /**
+     * The enrolments the staged files of stopped writes hold, as they would be in place once {@link #recoverPair}
+     * completed them: for a caller that has to reckon with a write it could not settle. A staged file that cannot be
+     * read or decoded is left out, and nothing is moved or deleted.
+     *
+     * @param transaction a transaction that holds the project's lock
+     * @param projectId   the project
+     * @return the staged enrolments, in the order of the transaction ids; empty if nothing was staged
+     * @throws InternalFaultException if the transaction does not hold the project's lock
+     * @throws UncheckedIOException   if the directory exists and cannot be listed
+     */
+    public List<ProjectEnrolment> stagedEnrolments(LockTransaction transaction, String projectId) {
+        var file = file(projectId);
+        StoreLockGuard.requireHeld(transaction, file, lockKey(projectId));
+        try {
+            return stagedTransactions(projectId).stream().map(transactionId -> staged(file, transactionId))
+                    .map(staged -> stagedEnrolment(projectId, staged)).flatMap(Optional::stream).toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(
+                    "Staged writes of the enrolment of '%s' cannot be listed".formatted(projectId), e);
+        }
+    }
+
+    private Optional<ProjectEnrolment> stagedEnrolment(String projectId, Path staged) {
+        try {
+            return StoreSnapshot.read(staged).content().map(content -> decode(projectId, content));
+        } catch (StoreRefusal | UncheckedIOException e) {
+            LOGGER.debug(e, "The staged enrolment '%s' cannot be read", staged);
+            return Optional.empty();
+        }
     }
 
     private Optional<PairRecovery> settle(String projectId, TransactionId transactionId) throws IOException {

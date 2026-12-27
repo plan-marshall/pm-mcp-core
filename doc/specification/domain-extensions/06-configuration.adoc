@@ -219,14 +219,14 @@ A finding that is not a validation failure of its kind (`redundant_config_key`, 
 
 |Catalogue level files of the machine and of a project, `<PM_MCP_BASE>/catalogues/<catalogue>.json` and its project counterpart, with their HMAC sidecars where present (xref:07-catalogues.adoc#catalogue-levels[Catalogues as Data])
 |`format_version`, `revision`
-|the closed level-file schema of the catalogue mechanism and the record schema file of the catalogue; the codec is the run-time reader: `pm-core/src/main/resources/de/planmarshall/core/buildsystem/build-system-v1.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/catalogue/server-template-v1.schema.json`, `pm-runtime/src/main/resources/de/planmarshall/runtime/config/provider-v1.schema.json`, `pm-runtime/src/main/resources/de/planmarshall/runtime/lsp/language-server-v1.schema.json`
+|the closed level-file schema of the catalogue mechanism and the record schema file of the catalogue; the codec is the run-time reader: `pm-core/src/main/resources/de/planmarshall/core/buildsystem/build-system-v1.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/catalogue/server-template-v1.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/findings/review-bot-registry.schema.json`, `pm-runtime/src/main/resources/de/planmarshall/runtime/config/provider-v1.schema.json`, `pm-runtime/src/main/resources/de/planmarshall/runtime/lsp/language-server-v1.schema.json`
 |operator; `pm-operator catalogue`, the settings of the web app, and the verified acts that own a host-deciding member; on every computation of the effective catalogue
 |the record refused (`catalogue_record_invalid`, `unknown_catalogue_record`, `unknown_implementation`)
 |`degrade` per record: the lower level's record stays in force, reported with file, pointer and level; a sidecar mismatch leaves the whole file unused (`catalogue_tampered`), re-baselined by the act that wrote it; `config_hash`
 
 |Shipped catalogues (`classpath:/catalogues/<catalogue>.json`, the domain descriptors and the harness profiles with their index files) and the composition rules (xref:07-catalogues.adoc#catalogue-table[The Catalogues], <<config-snapshot>>)
 |`format_version`
-|closed schema files: those of the row above and `pm-core/src/main/resources/de/planmarshall/core/domain/domain-descriptor-v1.schema.json`
+|closed schema files: those of the row above, `pm-core/src/main/resources/de/planmarshall/core/domain/domain-descriptor-v1.schema.json` and `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`
 |the release; at build, every record validated and every `implementation` resolved
 |the build fails
 |none at run time: read in place from the binary

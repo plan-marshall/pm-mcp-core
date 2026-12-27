@@ -73,6 +73,28 @@ class SchemaPinsTest {
     }
 
     @Test
+    @DisplayName("an ADR counts below the repository only, not beside it and not by an absolute path")
+    void adrOfTheRepository() throws Exception {
+        var inside = Files.createDirectories(repository.resolve("checkout"));
+        var schemas = Files.createDirectories(inside.resolve("resources"));
+        Files.writeString(schemas.resolve(NAME), VERSION_1);
+        var first = List.of(NAME + " 1 " + digest(VERSION_2));
+        var text = "The digest is " + digest(VERSION_1) + ".";
+        var outside = Files.writeString(repository.resolve("001-decides.adoc"), text);
+        Files.writeString(inside.resolve("001-decides.adoc"), text);
+        var refused = NAME + ": the pin names an ADR that is no file of the repository: ";
+
+        for (var adr : List.of("../001-decides.adoc", outside.toAbsolutePath().toString())) {
+            assertEquals(List.of(refused + adr), SchemaPins.findings(schemas,
+                            Map.of(NAME, Pin.changed(adr, digest(VERSION_1))), first, inside),
+                    "an ADR outside the repository should fail");
+        }
+        assertEquals(List.of(), SchemaPins.findings(schemas,
+                        Map.of(NAME, Pin.changed("001-decides.adoc", digest(VERSION_1))), first, inside),
+                "an ADR of the repository should pass");
+    }
+
+    @Test
     @DisplayName("a schema without a version needs a reason, and no first digest")
     void unversionedSchema() throws Exception {
         assertEquals(List.of(), findings(UNVERSIONED, Pin.unversioned("a type plus codec", digest(UNVERSIONED))),

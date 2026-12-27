@@ -385,7 +385,8 @@ A pasted digest of a versioned kind does not pass either. Each module keeps `src
 `path version digest` per kind and version, begun on 2026-12-26 with the digests of that day. A new version adds a line, and
 no line ever changes, which the review of a change to that file holds, not a test. A schema without a `format_version` has
 no line there; its pin alone guards it. A schema whose digest is no longer the first one of its version was changed in place: its pin must
-name an ADR, and that file must exist and name the new digest. So a change in place takes three steps: the schema, the
+name an ADR, and that file must exist in the repository and name the new digest.
+So a change in place takes three steps: the schema, the
 pin with its ADR, and the digest in the ADR. `SchemaPinsTest` holds each refusal on a copied schema with its control.
 `ConfigFileReaderTest` compares the reader's open object key set
 with the workflow schema's one open object node.

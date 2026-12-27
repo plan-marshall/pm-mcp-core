@@ -2532,6 +2532,39 @@ class EnrolmentsTest {
         }
 
         @Test
+        @DisplayName("the pair of a stopped first enrolment is taken, although it owes no audit record any more")
+        void stoppedFirstEnrolmentHoldsItsPair() throws Exception {
+            var transactionId = TransactionId.generate(Clock.systemUTC());
+            var content = EnrolmentCodec.write(marked(OTHER, taken));
+            Files.createDirectories(store.directory());
+            writeOwnerOnly(staged(store.file(OTHER), transactionId), content);
+            writeOwnerOnly(staged(store.sidecar(OTHER), transactionId), signed(content));
+            var requested = marked(PROJECT, taken);
+
+            assertThrows(IdentityMarkInUseException.class, () -> enrolments.enrol(requested, false),
+                    "The staged first enrolment should hold its pair");
+        }
+
+        @Test
+        @DisplayName("a neighbour whose stopped write cannot be settled holds its pair and the staged one")
+        void unsettledNeighbourHoldsBothPairs() throws Exception {
+            var pending = CoreGenerators.projectMarks().otherThan(taken);
+            enrolments.enrol(marked(OTHER, taken), false);
+            var blocking = TransactionId.generate(Clock.fixed(Instant.EPOCH, ZoneOffset.UTC));
+            Files.createDirectories(staged(store.file(OTHER), blocking).resolve("in"));
+            var transactionId = TransactionId.generate(Clock.systemUTC());
+            var content = EnrolmentCodec.write(marked(OTHER, pending));
+            writeOwnerOnly(staged(store.file(OTHER), transactionId), content);
+            writeOwnerOnly(staged(store.sidecar(OTHER), transactionId), signed(content));
+
+            for (var mark : List.of(taken, pending)) {
+                var requested = marked(PROJECT, mark);
+                assertThrows(IdentityMarkInUseException.class, () -> enrolments.enrol(requested, false),
+                        "Neither pair of the neighbour should be free");
+            }
+        }
+
+        @Test
         @DisplayName("a neighbour whose enrolment cannot be read holds no pair and blocks no enrolment")
         void unreadableNeighbourHoldsNoPair() throws Exception {
             enrolments.enrol(marked(OTHER, taken), false);
@@ -2595,7 +2628,7 @@ class EnrolmentsTest {
         void concurrentWriteIsRefused(boolean neighbourEnrolled) throws Exception {
             enrolments.enrol(marked(PROJECT, CoreGenerators.projectMarks().otherThan(taken)), false);
             if (neighbourEnrolled) {
-                enrolments.enrol(marked(OTHER, CoreGenerators.projectMarks().otherThan(taken)), false);
+                enrolments.enrol(marked(OTHER, null), false);
             }
             var content = EnrolmentCodec.write(marked(OTHER, taken));
             var requested = marked(PROJECT, taken);
