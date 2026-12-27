@@ -42,7 +42,26 @@ member then waited for an apply that never came, and refused every later accept 
 * Amended 2026-12-27 (`PLAN-CL-114`): the landing record of `default:land-files` says whether the files were
   written. The transition that completes the step and goes on wrote them (`work_performed: true`, the exit `written`);
   the one that completes it and enters `finalize.hand-back` wrote nothing (`false`, the exit `not_applicable`). The
-  engine reads this from the target of the transition, because both exits complete the step `done`. The verifier refuses a `completes` clause on a transition into `finalize.hand-back` (Rule 9: the entry of that state records an open firing as failed), so a verified unit never takes the second form: there the step has no `done` record and the gap `files_not_applicable` says that nothing was written, which `LessonClaimEnd` reads as a release. The State Catalogue still gives the exit `not_applicable` that clause; the two are not reconciled here.
+  engine reads this from the target of the transition, because both exits complete the step `done`. The verifier refuses a `completes` clause on a transition into `finalize.hand-back` (Rule 9: the entry of that state records an open firing as failed), so a verified unit never takes the second form: there the step has no `done` record and the gap `files_not_applicable` says that nothing was written, which `LessonClaimEnd` reads as a release.
+* Amended 2026-12-28 (`PLAN-CL-116`): every way out of the run closes the window.
+** A plan returned at its adoption (`pr_not_open` of `finalize.adopt-pr`) composes its post-run-only version at
+   `finalize.next-step`, a state every plan enters. The port could not tell that entry from any other, because it was
+   asked by the entered state alone, so the version was never composed and the window stayed open. The engine now
+   tells the port the entry: the state entered, the state the transition left and the outcome it was chosen by
+   (`InstanceComposition.Entry`; for the return of a sub-workflow the calling state and the returned exit; neither
+   where the advance enters a state without a transition). The port answers the event `fallback` for the entry of
+   `finalize.next-step` from `finalize.adopt-pr` with `pr_not_open` and for no other entry of that state; the version
+   takes force in the same transaction, and `post_run_only` is set with it.
+** A plan paused `after_phase` rests at the state of the plan unit that calls the hand-back, between the exit
+   `hand_back` of execute (or `committed_work` of `plan.return`) and `finalize.hand-back`. The engine sets
+   `post_run_only` where it enters that call state too: a call whose callee is entered at `finalize.hand-back`. The
+   fact is read from the unit in force, not from the name of an exit, so every exit that leads there is covered.
+** A transition into `finalize.hand-back` completes no step whose firing is open: the entry of that state records
+   the open firing as `failed` (Workflow DSL, Rule 9), and the verifier refuses the clause. A step can be completed on
+   the way into the hand-back only where its firing has ended before, which is behind `finalize.merge-gate`, where
+   every firing ends (the `local_only` of `merge.gate-entry` completes `default:branch-cleanup` so). State Catalogue 18
+   gave the exits `local_only` of `finalize.land-main` and `not_applicable` of `finalize.land-files` such a clause
+   inside the open firing; both lost it, so the catalogue and the verifier say the same.
 
 == Alternatives Considered
 

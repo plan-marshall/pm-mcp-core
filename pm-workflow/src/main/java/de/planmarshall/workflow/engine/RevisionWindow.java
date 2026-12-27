@@ -36,9 +36,16 @@ import de.planmarshall.workflow.finalize.PhaseExitCompleteness;
  * Two ways out are judged by a lasting fact of the status and not by the state the plan stands in, because the plan
  * goes on in finalize behind each of them, through the post-run band: the landing by the record of its landing step,
  * {@code done}, and the hand-back and the return by the member {@code post_run_only}, which the engine sets where the
- * plan enters {@code finalize.hand-back} or a post-run-only instance version takes force ({@link #left}). So the
- * window is closed in every state a plan passes afterwards, also after a restart, and also for a returned plan, which
- * never enters {@code finalize.hand-back}.
+ * plan enters {@code finalize.hand-back} or the state that calls it, or a post-run-only instance version takes force
+ * ({@link #left}). So the window is closed in every state a plan passes afterwards, also after a restart, also for a
+ * plan a pause holds before the call of the hand-back, and also for a returned plan, which never enters {@code
+ * finalize.hand-back}: a plan returned at its adoption composes its post-run-only version at {@code
+ * finalize.next-step}, for which the composition port is told the state left and its outcome
+ * ({@link de.planmarshall.workflow.plan.InstanceComposition.Entry}).
+ * <p>
+ * A step is completed on the way into the hand-back only where its firing has ended before, which is behind {@code
+ * finalize.merge-gate}: inside an open firing the entry of {@code finalize.hand-back} records the step {@code failed},
+ * and the verifier refuses a {@code completes} clause there (Workflow DSL, Rule 9).
  * <p>
  * A plan that leaves the window lets its queued revision lapse. The engine clears {@code queued_revision} in the status
  * write of the transition that leaves it, because no task boundary needs to come after it: the merge step is completed,
@@ -108,9 +115,9 @@ public class RevisionWindow {
      * the step and goes on wrote them, and the one that completes it and enters {@code finalize.hand-back} wrote
      * nothing (State Catalogue § {@code finalize.land-files}, the exits {@code written} and {@code not_applicable}).
      * The record of {@code default:branch-cleanup} says nothing about its work. A verified unit never completes a step
-     * on a transition into {@code finalize.hand-back} (Rule 9 of the verifier), so there the second form does not
-     * occur: the step keeps no {@code done} record, and the gap {@code files_not_applicable} tells that nothing was
-     * written.
+     * of an open firing on a transition into {@code finalize.hand-back} (Rule 9 of the verifier), and the State
+     * Catalogue gives {@code not_applicable} no such clause, so there the second form does not occur: the step keeps no
+     * {@code done} record, and the gap {@code files_not_applicable} tells that nothing was written.
      *
      * @param status     the status the transition is taken in
      * @param transition the transition

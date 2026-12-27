@@ -2185,4 +2185,10 @@ Items whose recipient repository has no package for them. The operator names the
 |No class of this repository calls `QuestionLog.deliver`. The assembly writes the `delivered` line of a decision, for every question of the set, in the transaction that opens the operator's wait: for a decision with a quorum after the adjudication that escalates it, and again after every revision, with the revision the `revised` line of `NoneFitsAndLater` wrote here. `QuestionLog.deliveredAt` reads since when a decision waits for the operator from that line of the revision in force. Without it the decision is missing in the list of open decisions (`OpenDecisions`) and in the summary of what needs the operator (`PlanNeedsOperator`), which both leave out a decision that was asked or revised and not delivered since
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The server event of a returned adoption, and the units without a `completes` into the hand-back
+|PLAN-CL-116 deliverable 6 (`InstanceComposition.Entry`, `InstanceComposition.serverEventAt`; `RevisionWindow`; State Catalogue 18)
+|The assembly's `InstanceComposition` answers `serverEventAt` from the whole entry, not from the entered state alone: for `Entry(finalize.next-step, finalize.adopt-pr, pr_not_open)` the event `fallback`, whose version is post-run-only with the reason `returned`, and for every other entry of `finalize.next-step` nothing (an entry without a state left is a resumed state and composes nothing). The unit text of `finalize.land-main` (`local_only`) and of `finalize.land-files` (`not_applicable`) carries no `completes` clause on the transition into `finalize.hand-back`; a step is completed on the way into the hand-back only behind `finalize.merge-gate`. The call state of the plan unit that enters finalize at its entry `hand_back` needs nothing: the engine sets `post_run_only` there.
+|`plan-marshall-mcp` (`pm-mcp-server`, the composition adapter and the finalize unit text)
+|none
 |===

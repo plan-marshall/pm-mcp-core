@@ -1312,6 +1312,12 @@ public final class WorkflowEngine {
         /** The units of a version this advance composed, readable before its files are committed; {@code null} for none. */
         private @Nullable InstanceUnits justComposed;
 
+        /** The state the last transition left, until the state it leads to is entered; {@code null} without one. */
+        private @Nullable String leftStateId;
+
+        /** The outcome the last transition was chosen by; {@code null} with {@link #leftStateId}. */
+        private @Nullable String leftOutcome;
+
         /** The history lines of this advance, in the order the advance produced them. */
         private final List<Pending> lines = new ArrayList<>();
 
@@ -1437,6 +1443,8 @@ public final class WorkflowEngine {
          * reason the primitive's result carried, if any.
          */
         void leave(StateNode node, String outcome, @Nullable String reason) {
+            leftStateId = node.id();
+            leftOutcome = outcome;
             recordWaitOnLeave(node);
             record(PlanHistoryLine.Event.LEFT, node.id(), outcome, reason);
         }
@@ -1800,9 +1808,13 @@ public final class WorkflowEngine {
         /**
          * Makes the state current: its phase applies, the bindings of the state left are cleared, and a queued revision
          * lapses where the state lies outside the window of a revision. The hand-back is entered for good: the status
-         * says from here on that the plan left its run ({@code post_run_only}).
+         * says from here on that the plan left its run ({@code post_run_only}), and it says so already at the state
+         * that calls the hand-back, where a pause can hold the plan before the call is made.
          */
         private @Nullable Map<String, String> enter(StateNode node) {
+            var entry = new InstanceComposition.Entry(node.id(), leftStateId, leftOutcome);
+            leftStateId = null;
+            leftOutcome = null;
             var phase = phaseOf(unitOf(stack), node.id(), stack, status);
             var phaseEnteredAt = phase.equals(status.phase()) ? status.phaseEnteredAt() : clock.now();
             status = status.toBuilder()
@@ -1814,10 +1826,25 @@ public final class WorkflowEngine {
                     .activeJobs(Map.of())
                     .activeTasks(Map.of())
                     .build();
-            status = RevisionWindow.HAND_BACK.equals(node.id()) ? RevisionWindow.left(status)
-                    : RevisionWindow.keptOrLapsed(status);
+            status = entersTheHandBack(node) ? RevisionWindow.left(status) : RevisionWindow.keptOrLapsed(status);
             record(PlanHistoryLine.Event.ENTERED, node.id(), null);
-            return composeAtEntry(node);
+            return composeAtEntry(entry);
+        }
+
+        /**
+         * Whether the state is {@code finalize.hand-back} or the state that calls it: the call state the exit {@code
+         * hand_back} of a phase and {@code plan.return} lead to, whose callee is entered at the hand-back. A plan
+         * paused at {@code after_phase} rests at that call state before the call, and it has left its run there.
+         */
+        private boolean entersTheHandBack(StateNode node) {
+            if (RevisionWindow.HAND_BACK.equals(node.id())) {
+                return true;
+            }
+            if (!(node.behavior() instanceof StateBehavior.SubWorkflowCall call)) {
+                return false;
+            }
+            var callee = unitById(call.subWorkflowId());
+            return RevisionWindow.HAND_BACK.equals(callee.entryBindings().get(entryOf(callee, call)).stateId());
         }
 
         /**
@@ -1827,11 +1854,11 @@ public final class WorkflowEngine {
          * @return the facts of a refused composition, which the signal raises as {@code precondition_unmet}; {@code
          *         null} when the state composes no event or the version composed
          */
-        private @Nullable Map<String, String> composeAtEntry(StateNode node) {
+        private @Nullable Map<String, String> composeAtEntry(InstanceComposition.Entry entry) {
             if (composition == null || status.scopeType() != JournalScopeType.PLAN) {
                 return null;
             }
-            var event = composition.serverEventAt(node.id()).orElse(null);
+            var event = composition.serverEventAt(entry).orElse(null);
             if (event == null || event == CompositionEvent.START
                     || event.trigger() != CompositionEvent.Trigger.SERVER) {
                 return null;
