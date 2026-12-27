@@ -79,7 +79,7 @@ class UpstreamRefusalTest {
                 () -> assertThrows(NullPointerException.class,
                         () -> new UpstreamRefusal(null, reference, "detail"), "a null reason is refused"),
                 () -> assertEquals(List.of("template_unknown", "update_available", "catalogue_unreadable",
-                        "proxy_not_allowlisted"), reasons.stream().map(UpstreamRefusal.Reason::code).toList(),
+                                "proxy_not_allowlisted"), reasons.stream().map(UpstreamRefusal.Reason::code).toList(),
                         "the reason set is closed with these codes"));
     }
 }

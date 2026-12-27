@@ -20,7 +20,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -92,7 +91,7 @@ class UpstreamServerConfinementTest {
 
     @Test
     @DisplayName("the read set reaches neither ~/.m2/settings.xml nor ~/.ssh, and the project root stays readable")
-    void theReadSetReachesNoCredentialLocation() throws IOException {
+    void theReadSetReachesNoCredentialLocation() throws Exception {
         var settings = Files.createDirectories(home.resolve(".m2")).resolve("settings.xml");
         Files.createFile(settings);
         var ssh = Files.createDirectories(home.resolve(".ssh"));
@@ -134,7 +133,7 @@ class UpstreamServerConfinementTest {
 
     @Test
     @DisplayName("the template's absolute program and the owner's worktree are read, a bare program name grants nothing")
-    void theProgramAndTheWorktreeAreGranted(@TempDir Path install, @TempDir Path worktree) throws IOException {
+    void theProgramAndTheWorktreeAreGranted(@TempDir Path install, @TempDir Path worktree) throws Exception {
         var program = Files.createFile(Files.createDirectories(install.resolve(words().next()).resolve("bin"))
                 .resolve(words().next()));
         var enrolment = enrolment(List.of(), List.of());
@@ -158,7 +157,7 @@ class UpstreamServerConfinementTest {
 
     @Test
     @DisplayName("a worktree in a credential location or the runtime base is left out and named in the refusal")
-    void aRefusedWorktreeIsLeftOut() throws IOException {
+    void aRefusedWorktreeIsLeftOut() throws Exception {
         var ssh = Files.createDirectories(home.resolve(".ssh"));
         var inBase = base.resolve(words().next());
         var enrolment = enrolment(List.of(), List.of());
@@ -175,7 +174,7 @@ class UpstreamServerConfinementTest {
 
     @Test
     @DisplayName("a program below .plan-marshall of the home grants no read of that tree")
-    void aProgramInThePlanMarshallTreeGrantsNothing() throws IOException {
+    void aProgramInThePlanMarshallTreeGrantsNothing() throws Exception {
         // Contract: .plan-marshall is the protected tree of the home; bin is the directory an installation prefix has
         var tree = home.resolve(".plan-marshall");
         var program = Files.createFile(Files.createDirectories(tree.resolve("bin")).resolve(words().next()));
@@ -196,7 +195,7 @@ class UpstreamServerConfinementTest {
 
     @Test
     @DisplayName("a system temporary directory that holds the home is left out of the write set")
-    void aTemporaryDirectoryThatHoldsTheHomeIsNotWritable() throws IOException {
+    void aTemporaryDirectoryThatHoldsTheHomeIsNotWritable() throws Exception {
         var ssh = Files.createDirectories(home.resolve(".ssh"));
         var holdsHome = new JobConfinementComposer(base, home.getParent(), DEV, null);
         var apart = composer();

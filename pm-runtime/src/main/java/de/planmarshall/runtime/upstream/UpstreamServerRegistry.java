@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.upstream;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -28,7 +29,6 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 
-import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
