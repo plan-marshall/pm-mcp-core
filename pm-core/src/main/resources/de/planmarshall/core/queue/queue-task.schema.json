@@ -41,7 +41,7 @@
         "resume_until": { "type": ["string", "null"], "format": "date-time" },
         "suspended_digest": { "type": ["string", "null"], "pattern": "^[0-9a-f]{64}$" },
         "suspended_head": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}$" },
-        "fallback_reason": { "type": ["string", "null"], "enum": ["not_allowed", "hold_expired", "resume_expired", "session_missing", "configuration_changed", "harness_changed", "worktree_moved", "resume_unacknowledged", null] }
+        "fallback_reason": { "type": ["string", "null"], "enum": ["not_allowed", "hold_expired", "resume_expired", "session_missing", "configuration_changed", "harness_changed", "worktree_moved", "resume_unacknowledged", "plan_revised", null] }
       }
     },
     "lease": {

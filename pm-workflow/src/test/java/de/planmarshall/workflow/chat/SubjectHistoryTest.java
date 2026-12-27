@@ -9,6 +9,10 @@
  */
 package de.planmarshall.workflow.chat;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -16,7 +20,10 @@ import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +42,8 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.id.TurnId;
+import de.planmarshall.core.queue.QueueStore;
+import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatRecordStore;
 import de.planmarshall.core.store.ChatTranscriptStore;
@@ -44,18 +53,43 @@ import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.NarrativeLine;
 import de.planmarshall.core.store.NarrativeLine.Key;
+import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.ReplanRecord;
+import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.engine.ReplanFixtures;
+import de.planmarshall.workflow.engine.ReplanUnit;
+import de.planmarshall.workflow.task.PlanActivityActs;
+import de.planmarshall.workflow.task.TaskProtocol;
+import de.planmarshall.workflow.task.TestLocks;
 
 /**
  * The three readers of a subject's narrative (State Catalogue § The Subject's Narrative; Model Work § Since the Last
  * Turn): the notices of a chat, the role's next turn and the history read from a point on tell the same lines.
+ * <p>
+ * The pause, the start and the trigger are those of a real plan: the acts and the re-planning unit write its status,
+ * and the lines are derived where the status is written and kept. The keys of the lines are the contract of the
+ * catalogue.
  */
 @EnableGeneratorController
 @DisplayName("SubjectHistory and SinceLastTurn")
 class SubjectHistoryTest {
 
+    private static final String PREFIX = "chat.line.";
+
     @TempDir
     Path root;
+
+    @TempDir
+    Path runtime;
+
+    // The plan of the real records: its status is written by the acts and the re-planning unit themselves.
+    private ReplanFixtures plan;
+
+    private PlanActivityActs acts;
+
+    // The lines the caller derived where a change was made and keeps, since no record dates them.
+    private List<NarrativeLine> kept;
 
     private ChatTranscriptStore transcripts;
 
@@ -73,6 +107,58 @@ class SubjectHistoryTest {
         chat = new ChatRecordStore(root).open(new ChatRecord.Subject(ChatRecord.SubjectKind.PLAN, planId),
                 new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, planId), "replan");
         opened = Instant.ofEpochSecond(Generators.integers(1_700_000_000, 1_800_000_000).next());
+        plan = new ReplanFixtures(runtime);
+        var locks = new TestLocks();
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        expect(workers.end(anyObject())).andStubReturn(new WorkerEndPort.EndResult.Ended(0));
+        replay(workers);
+        acts = new PlanActivityActs(runtime, ReplanFixtures.PROJECT, locks, _ -> {
+                    // the audit of an act is not what the narrative reads
+                }, Clock.fixed(opened, ZoneOffset.UTC),
+                TaskProtocol.builder(QueueStore.ofProject(runtime, ReplanFixtures.PROJECT, locks), locks).build(),
+                workers);
+        kept = new ArrayList<>();
+    }
+
+    // The caller of the narrative: it derives the lines of a write of the status where it is made, and keeps them.
+    private void changed(Runnable change) {
+        var before = plan.status();
+        change.run();
+        var after = plan.status();
+        kept.addAll(NarrativeLines.paused(ReplanFixtures.PLAN, before.pauseRecord().orElse(null),
+                after.pauseRecord().orElse(null)));
+        kept.addAll(NarrativeLines.triggered(before, after));
+    }
+
+    private void pause(String point, int second) {
+        changed(() -> acts.pause(ReplanFixtures.PLAN, point, PlanPauseRecord.CLI, null,
+                opened.plusSeconds(second)));
+    }
+
+    // The engine stamps the instant a pause after a task or a phase holds from.
+    private void reached(int second) {
+        changed(() -> plan.update(status -> {
+            var pause = status.pauseRecord().orElseThrow();
+            return status.withPause(new PlanPauseRecord(pause.point(), pause.requestedAt(),
+                    opened.plusSeconds(second), pause.channel(), pause.deviceId()));
+        }));
+    }
+
+    private void start(int second) {
+        changed(() -> acts.start(ReplanFixtures.PLAN, PlanPauseRecord.CLI, null, opened.plusSeconds(second)));
+        kept.add(NarrativeLines.started(ReplanFixtures.PLAN, PlanPauseRecord.CLI, null, opened.plusSeconds(second)));
+    }
+
+    private SubjectHistory planHistory() {
+        return new SubjectHistory(kept);
+    }
+
+    private static List<String> keys(List<NarrativeLine> lines) {
+        return lines.stream().map(line -> line.key().wireName().substring(PREFIX.length())).toList();
+    }
+
+    private static List<Instant> instants(List<NarrativeLine> lines) {
+        return lines.stream().map(NarrativeLine::at).toList();
     }
 
     private NarrativeLine line(int second) {
@@ -121,21 +207,125 @@ class SubjectHistoryTest {
     }
 
     @Test
-    @DisplayName("the history from the chat's start equals the lines written, and from a later point the later ones")
+    @DisplayName("the history from the chat's start equals the lines written, before and after a start")
     void historyEqualsTheLinesWritten() {
-        history(1, 2).tell(transcripts, chat, opened);
+        kept.add(line(1));
+        pause(PlanPauseRecord.NOW, 2);
+        var paused = planHistory();
+        paused.tell(transcripts, chat, opened);
         answered(reply());
-        var history = history(3, 1, 2);
+        start(3);
+        kept.add(line(4));
+        var history = planHistory();
         history.tell(transcripts, chat, opened);
 
         var written = turns().stream().flatMap(turn -> turn.lines().stream()).toList();
 
         assertAll(
-                () -> assertEquals(List.of(line(1), line(2), line(3)), written, "every line is written once"),
+                () -> assertEquals(List.of("task_ended", "plan_paused"), keys(paused.since(opened)),
+                        "before the start the pause is told"),
+                () -> assertEquals(List.of("task_ended", "plan_paused", "plan_started", "task_ended"), keys(written),
+                        "every line is written once"),
                 () -> assertEquals(written, history.since(opened), "the history tells the lines written"),
                 () -> assertEquals(written, history.since(null), "without a point it is the whole narrative"),
-                () -> assertEquals(List.of(line(3)), history.since(line(2).at()), "a point leaves out its own line"),
-                () -> assertEquals(List.of(), history.since(line(3).at()), "after the last line there is none"));
+                () -> assertEquals(List.of("plan_started", "task_ended"), keys(history.since(opened.plusSeconds(2))),
+                        "a point leaves out its own line"),
+                () -> assertEquals(List.of(), history.since(line(4).at()), "after the last line there is none"));
+    }
+
+    @Test
+    @DisplayName("the history from a point before a pause names the pause after the plan was started")
+    void pauseNamedAfterTheStart() {
+        pause(PlanPauseRecord.AFTER_TASK, 1);
+        reached(2);
+        start(3);
+
+        var told = planHistory().since(opened);
+
+        assertAll(
+                () -> assertEquals(List.of("plan_pausing", "plan_paused", "plan_started"), keys(told),
+                        "the started plan still names its pause"),
+                () -> assertEquals(List.of(opened.plusSeconds(1), opened.plusSeconds(2), opened.plusSeconds(3)),
+                        instants(told), "each line has the instant of its change"));
+    }
+
+    @Test
+    @DisplayName("a pause and a start within one reply are told behind it")
+    void pauseAndStartWithinOneReply() {
+        var reply = reply();
+        pause(PlanPauseRecord.NOW, 1);
+        var whilePaused = planHistory().tell(transcripts, chat, opened);
+        start(2);
+        var whileStarted = planHistory().tell(transcripts, chat, opened);
+        answered(reply);
+
+        var behind = planHistory().tell(transcripts, chat, opened).orElseThrow();
+
+        assertAll(
+                () -> assertTrue(whilePaused.isEmpty(), "the pause is held while the reply is written"),
+                () -> assertTrue(whileStarted.isEmpty(), "the start is held while the reply is written"),
+                () -> assertEquals(List.of("plan_paused", "plan_started"), keys(behind.lines()),
+                        "the pause and the start are told behind it"),
+                () -> assertTrue(behind.turnId().number().compareTo(reply.turnId().number()) > 0,
+                        "the notice is a turn after the reply"));
+    }
+
+    @Test
+    @DisplayName("the history names a trigger after the task stepped out without a decision")
+    void triggerNamedAfterTheStepOut() {
+        var raised = new ArrayList<ReplanTrigger>();
+        changed(() -> raised.add(plan.pending(ReplanTrigger.Kind.INFEASIBLE)));
+        var trigger = raised.getFirst();
+        changed(() -> plan.committed(transaction -> {
+            ReplanUnit.steppedOutUndecided(plan.scope(), transaction);
+            return null;
+        }));
+
+        var told = planHistory().since(null);
+
+        assertAll(
+                () -> assertEquals(List.of("replan_triggered"), keys(told), "the cleared trigger is still named"),
+                () -> assertEquals(List.of(trigger.raisedAt()), instants(told),
+                        "the line has the instant it was raised"));
+    }
+
+    @Test
+    @DisplayName("the history names a trigger that one write of the status raised and judged")
+    void triggerRaisedAndJudgedWithinOneWrite() {
+        var judged = CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.FALLBACK);
+        var before = plan.status();
+        plan.update(status -> status.toBuilder().replans(List.of(judged)).build());
+        var after = plan.status();
+
+        var lines = NarrativeLines.triggered(before, after);
+
+        assertAll(
+                () -> assertEquals(List.of("replan_triggered"), keys(lines), "the judged trigger is told"),
+                () -> assertEquals(List.of(judged.trigger().raisedAt()), instants(lines),
+                        "the line has the instant it was raised"),
+                () -> assertTrue(NarrativeLines.triggered(after, after).isEmpty(),
+                        "a record that was there before tells nothing again"));
+    }
+
+    @Test
+    @DisplayName("a line that arises between a reply's start and its fact is in the next since_last_turn")
+    void lineBetweenAReplysStartAndItsFact() {
+        answered(reply());
+        var first = turns().getLast();
+        history(1).tell(transcripts, chat, opened);
+        var second = reply();
+        var between = history(1, 2).tell(transcripts, chat, opened);
+        var fact = SinceLastTurn.after(turns(), first.turnId()).orElseThrow();
+        answered(second);
+        history(1, 2).tell(transcripts, chat, opened);
+        reply();
+
+        var next = SinceLastTurn.after(turns(), second.turnId()).orElseThrow();
+
+        assertAll(
+                () -> assertTrue(between.isEmpty(), "the line is held while the reply is written"),
+                () -> assertEquals(List.of(line(1)), fact.lines(), "the fact holds what was told before the reply"),
+                () -> assertEquals(List.of(line(2)), next.lines(), "the held line is in the next fact"));
     }
 
     @Test
@@ -200,11 +390,11 @@ class SubjectHistoryTest {
     @Test
     @DisplayName("a decision's chat follows its decision's subject")
     void decisionFollowsItsSubject() {
-        var plan = new ChatSubject.Plan(planId);
-        var decision = ChatSubject.Decision.builder().decisionId("D-0007").subject(plan)
+        var followed = new ChatSubject.Plan(planId);
+        var decision = ChatSubject.Decision.builder().decisionId("D-0007").subject(followed)
                 .raiser(ChatSubject.Raiser.SERVER_RULE).build();
 
-        assertEquals(Optional.of(plan), SubjectHistory.followedBy(decision),
+        assertEquals(Optional.of(followed), SubjectHistory.followedBy(decision),
                 "the decision's chat tells the plan's narrative");
     }
 }

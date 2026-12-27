@@ -1,0 +1,71 @@
+= ADR 175: The Status Says That the Plan Left Its Run Without Landing
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-27
+
+== Context
+
+A plan that is handed back or returned does not end at once. It goes on in `phase-6-finalize` through the post-run
+band (metrics, the landing record, the archive), and its `outcome` is written only by the transaction that enters the
+terminal. A returned plan never enters `finalize.hand-back`: `plan.return` composes the post-run-only instance version
+and continues at `finalize.next-step`.
+
+Between the fallback and the terminal nothing in `mcp/status.json` said that the plan had left its run. The state is
+one a running plan stands in too, `merge_outcome` is derived at the archive, and the prune reason `handed_back` or
+`returned` is in the plan instance header, which the readers of the status do not open. The window of a revision from
+a chat (ADR workflow-engine/042) is decided from the status alone, by the engine in every advance, by the accept and
+the boundary of `PlanChatApply` and by `ChatReadBack.reconciled` after a restart. It was therefore open again in the
+post-run band: a revision was accepted there, and its boundary re-entered execute on a plan whose worktree is gone.
+
+== Decision
+
+`status.schema.json` gains one optional member of the plan scope, in place: `post_run_only` (boolean, default
+`false`).
+
+* `WorkflowStatus.postRunOnly` is `true` once the plan left its run for the post-run band without landing. The
+  engine of `pm-workflow` sets it in the transaction that enters `finalize.hand-back`, and in the one that puts a
+  post-run-only instance version in force (the composition events `fallback` and `empty_harvest`). Every later
+  status is built from that one, so the member is never taken back.
+* The record does not derive the member from its other members: no other member says it. Off the plan scope the
+  value is always `false`.
+* The codec writes the member only where it is `true`, after `follow_ups`, and reads an absent member as `false`. A
+  stored document of a plan in its run keeps its bytes.
+* The format version stays 1. The digest of the schema is
+  `96fd12f64c17f217bf2dd0f9051f7df8a9114b32329d2abda7c5fb4267e0d368`, and its pin in `ConfigFileKindPinTest`
+  names this ADR, as an in-place change of a version 1 schema requires.
+
+== Alternatives Considered
+
+* *Read the plan instance header where the window is decided.* Rejected: `ChatReadBack.reconciled` and the engine's
+  status write decide from the status alone, and the header of the version in force would have to be read in every
+  advance and at every restart.
+* *Write `outcome` or `merge_outcome` earlier.* Rejected: `outcome` is `null` before the terminal by the schema and
+  by `WorkflowStatus`, and whether a handed-back plan ends `handed_back` or `returned` is known only once the
+  hand-back has looked at the plan branch; `merge_outcome` comes from one observation of the provider at the archive.
+* *Judge the window by the gap records.* Rejected: a gap is also recorded for a plan that goes on to its merge (a
+  deferred or removed deliverable), so a gap does not tell a fallback.
+* *Record the landing step `failed` and read that.* Rejected: a failed landing step is also the state of a refused
+  merge that is tried again, which is inside the window.
+* *Format version 2.* Rejected: the member is optional, a document without it reads as before, and the product is
+  before its first release.
+
+== Consequences
+
+* A status with `post_run_only: true` takes no revision from a chat in any state, and an empty harvest, which runs
+  the same post-run-only form, takes none either.
+* A client that reads the status sees a member it may ignore.
+* A plan that fell back before this member existed and stands in the post-run band carries no member and is read as
+  in its run until it ends; nothing is released yet, so no such document is kept.
+
+== Source
+
+Plan `PLAN-CL-114` deliverable 1; store-schemas/02-workflow-state-store.adoc § Post-Run Only;
+phase-workflows/08-dynamic-re-planning.adoc § Revision from a Chat;
+link:../../../../pm-workflow/doc/adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc[ADR workflow-engine/042];
+link:153-the-status-says-that-the-outline-gate-passed-and-holds-the-queued-revision.adoc[ADR 153].

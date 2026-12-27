@@ -305,6 +305,40 @@ class QueuedRevisionTest {
     }
 
     @Nested
+    @DisplayName("the member post_run_only")
+    class PostRunOnly {
+
+        @Test
+        @DisplayName("is written where it is true, read back, and kept through every later status")
+        void writtenAndKept() {
+            var handedBack = read(document("outline.deep", "")).toBuilder().postRunOnly(true).build();
+            var stored = written(handedBack);
+            var later = read(stored).toBuilder().state("outline.review").build();
+
+            assertAll(
+                    () -> assertTrue(stored.contains("\"post_run_only\":true"), "the member is written"),
+                    () -> assertTrue(read(stored).postRunOnly(), "the member is read back"),
+                    () -> assertTrue(later.postRunOnly(), "a later status still says it"),
+                    () -> assertEquals(stored, written(read(stored)), "the document round-trips"));
+        }
+
+        @Test
+        @DisplayName("matched control: a plan in its run carries no member, and a workspace never says it")
+        void absentInTheRun() {
+            var running = read(document("outline.deep", ""));
+            var workspace = WorkflowStatusCodecTest.read(WorkflowStatusCodecTest.WORKSPACE).toBuilder()
+                    .postRunOnly(true).build();
+
+            assertAll(
+                    () -> assertFalse(running.postRunOnly(), "a plan in its run is not post-run only"),
+                    () -> assertFalse(written(running).contains("post_run_only"), "no member is written in the run"),
+                    () -> assertFalse(read(document("outline.deep", "\"post_run_only\":false,")).postRunOnly(),
+                            "a stored false is read as false"),
+                    () -> assertFalse(workspace.postRunOnly(), "a workspace has no post-run band"));
+        }
+    }
+
+    @Nested
     @DisplayName("the infeasible tasks a re-planning has answered")
     class AnsweredInfeasible {
 

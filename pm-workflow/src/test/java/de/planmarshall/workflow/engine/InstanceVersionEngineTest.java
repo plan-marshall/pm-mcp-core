@@ -611,7 +611,9 @@ class InstanceVersionEngineTest {
                     () -> assertEquals(2, store.read().orElseThrow().instanceVersion().intValue(),
                             "the fallback version took force"),
                     () -> assertEquals("s.fallback-composed", ((EngineStep.Ended) step).status().state(),
-                            "the transition was selected from the fallback version"));
+                            "the transition was selected from the fallback version"),
+                    () -> assertTrue(store.read().orElseThrow().postRunOnly(),
+                            "the status keeps that the plan was returned"));
         }
 
         @Test

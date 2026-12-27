@@ -1799,7 +1799,8 @@ public final class WorkflowEngine {
 
         /**
          * Makes the state current: its phase applies, the bindings of the state left are cleared, and a queued revision
-         * lapses where the state lies outside the window of a revision.
+         * lapses where the state lies outside the window of a revision. The hand-back is entered for good: the status
+         * says from here on that the plan left its run ({@code post_run_only}).
          */
         private @Nullable Map<String, String> enter(StateNode node) {
             var phase = phaseOf(unitOf(stack), node.id(), stack, status);
@@ -1813,7 +1814,8 @@ public final class WorkflowEngine {
                     .activeJobs(Map.of())
                     .activeTasks(Map.of())
                     .build();
-            status = RevisionWindow.keptOrLapsed(status);
+            status = RevisionWindow.HAND_BACK.equals(node.id()) ? RevisionWindow.left(status)
+                    : RevisionWindow.keptOrLapsed(status);
             record(PlanHistoryLine.Event.ENTERED, node.id(), null);
             return composeAtEntry(node);
         }
@@ -1886,7 +1888,9 @@ public final class WorkflowEngine {
 
         /**
          * Puts a composed version in force from here on: records it and its history line in the transaction, switches
-         * the units to the version's composed files, and leaves every counter and every history line as they are.
+         * the units to the version's composed files, and leaves every counter and every history line as they are. A
+         * post-run-only version (the events {@code fallback} and {@code empty_harvest}) is the plan's way out of its
+         * run, so the status says so from here on and a queued revision lapses.
          *
          * @param composing the transaction of the advance
          * @param composed  the composed version
@@ -1898,6 +1902,9 @@ public final class WorkflowEngine {
             justComposed = composition.unitsOf(composed);
             unitsInForce.clear();
             status = status.toBuilder().instanceVersion(version).build();
+            if (composed.instance().header().event().postRunOnly()) {
+                status = RevisionWindow.left(status);
+            }
             record(PlanHistoryLine.Event.INSTANCE, PlanInstanceComposer.PLAN_UNIT, null);
         }
 
