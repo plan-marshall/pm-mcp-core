@@ -1,0 +1,73 @@
+= ADR 020: A Refused Start Holds Its Row, and Every Run Asks Again
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-27
+
+== Context
+
+The State Catalogue said that a row the server cannot start is marked `held` with the reason, and named three reasons, those
+of the row read (`row_unknown`, `row_not_launchable`, `spec_unreadable`). No code wrote such a hold: a start the caller
+could not carry out was given back with `EpicNextWork.startFailed`, and the next pass admitted the row again. The
+refusals of the start gate (`machine_not_onboarded`, `project_not_ready`, `config_invalid`, `plan_id_taken` and the
+others of `StartGate`) were not among the held reasons at all. A row the gate refused was therefore started again on
+every pass of `epic.next-work`, or it stalled without a recorded reason (watch item `PM-WATCH-STORE-55`, which named two
+options and recommended the second).
+
+== Decision
+
+* *The report of a refused start writes the hold.* `EpicNextWork.startRefused(planId, reason, at, holds)` gives the
+  slot back as `startFailed` does and holds the row through `RefusedStartHolds.refused`, which writes
+  `held {reason, at}` under the epic's lock. A start that failed without a refusal is reported with `startFailed` as
+  before and writes nothing.
+* *The reasons are a closed list*, `RefusedStartHolds.REASONS`: the reasons of `StartGate` and the three of the row
+  read. The list is what tells such a hold from every other one, because a hold has the two members `reason` and `at`
+  and no kind. `RefusedStartHoldsTest.reasonsFollowTheStartGate` reads the constants of `StartGate` and fails when the
+  two differ.
+* *`lifecycle_closed` holds no row.* While a release waits for a landing the gate answers `lifecycle_closed`, and the
+  release can still be refused; a hold would outlive it. Nothing is written, and the row is offered again.
+* *Every run asks again.* The reconciliation pass of `epic.next-work` takes `Pass.startCheck`, which answers for one
+  held row the reason its start is refused with now. A hold whose reason is still the answer is not written; any other
+  answer lifts it (`Result.holdsLifted`), and the admission of the same run starts the row like any other. A start that is
+  refused for another reason by then is refused again by the start itself and held with that reason.
+* *The operator's act `retry` lifts the hold* (`RefusedStartHolds.retry`) without a look at its reason. No verb is
+  added.
+* *No other hold is touched.* A row held `prerequisite_ended` is neither asked about nor lifted here; `PrerequisiteHolds`
+  owns it.
+
+== Alternatives Considered
+
+* One held reason per refusal with a clearing event of its own (option 1 of the watch item): each refusal would need a
+  producer of its event in the assembly, and a missed event would leave the row held for ever.
+* A member `kind` on `held`: the shape of the queue row is closed, and the list of reasons already says what the kind
+  would.
+* Importing the constants of `StartGate`: the package `workflow.primitive` reads `workflow.epic` already, so the import
+  would close a cycle between the two. The test compares the two lists instead.
+* Asking the gate from inside `EpicNextWork`: it holds no store and no lock by design, and the facts of the gate are the
+  caller's.
+
+== Consequences
+
+* A pass whose caller hands in no `startCheck` lifts no such hold; only `retry` does then.
+* A refusal outside the list, as an unknown reason of a pull request's head, holds no row: the row is offered again, as
+  after `startFailed`.
+* The check is asked with the row as it stands without its hold: a held row is never launchable, so a check that reads
+  the row's launchability would answer the hold itself, never lift a hold for `row_not_launchable`, and lift, start and
+  hold again a row held for a reason of the gate on every pass. The check runs under the epic's lock and writes
+  nothing; `EpicRowSourceRead.read`, which writes the sources of a start, is not that check.
+* `startRefused` takes the start back also when the hold cannot be written, so a row whose file is unreadable does not
+  count as running for the lifetime of the instance.
+* The caller's half is owed to `plan-marshall-mcp`: the report of a refusal through `startRefused`, the `startCheck` of
+  each pass and the registration of `retry` (link:../../../../doc/plans/owed-outside.adoc[`owed-outside.adoc`]).
+
+== Source
+
+PLAN-CL-108 deliverable 4; link:../../../../doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#holds[State
+Catalogue § Holds]; link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row[Store
+Schemas § Queue Row]; link:../../../../doc/specification/model-work/08-epic-coordination.adoc#server-started-plans[Model
+Work § Server-Started Plans].

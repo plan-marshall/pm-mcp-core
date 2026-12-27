@@ -120,7 +120,7 @@ class EpicDeletionTest {
                 .usage(harnessUsage).durationMs(1000L).durationBasis(MetricsRow.DurationBasis.TASK)
                 .recordedAt(ENDED).build());
         var status = WorkflowStatus.builder().scopeType(JournalScopeType.EPIC).scopeId(epicId)
-                .title("Epic " + epicId).phase("epic").state("epic.archived").terminalReason("completed")
+                .phase("epic").state("epic.archived").terminalReason("completed")
                 .callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
                 .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of())
                 .createdAt(ENDED.minusSeconds(3600)).phaseEnteredAt(ENDED).updatedAt(ENDED).retained(Map.of()).build();
@@ -194,7 +194,7 @@ class EpicDeletionTest {
                         "the job reaches the done state"),
                 () -> assertEquals(List.of("deleted.json"), children(directory()), "only the tombstone remains"),
                 () -> assertEquals(epicId, tombstone.epicId(), "the tombstone names the epic"),
-                () -> assertEquals("Epic " + epicId, tombstone.title(), "the tombstone keeps the title"),
+                () -> assertEquals("Epic " + epicId, tombstone.title(), "the tombstone takes the title of the item"),
                 () -> assertEquals("completed", tombstone.terminalReason(), "the tombstone keeps the terminal reason"),
                 () -> assertEquals(ENDED, tombstone.endedAt(), "the tombstone keeps when it ended"),
                 () -> assertEquals(NOW, tombstone.deletedAt(), "the tombstone carries the deletion date"),

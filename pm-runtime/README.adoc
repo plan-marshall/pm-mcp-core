@@ -185,6 +185,7 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
      the worktree removal seam and
      link:doc/adr/runtime-job/041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR runtime-job/041]
      the listed read set of a server.
+* link:doc/adr/runtime-security/[`doc/adr/runtime-security/`]: the verb the terminal client's entry pairs with.
 * link:doc/adr/runtime-web/[`doc/adr/runtime-web/`]: the activity served from a cursor and a pull stream.
 * link:doc/adr/runtime-worker/[`doc/adr/runtime-worker/`]: the worker supervisor: one per project and role, the protocol
   adapter, the worker state in the job record, the deadlines, the verification-record gate, idle, the activity recorder,

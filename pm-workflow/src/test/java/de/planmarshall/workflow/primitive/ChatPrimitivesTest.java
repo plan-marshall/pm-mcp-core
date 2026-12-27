@@ -329,6 +329,7 @@ class ChatPrimitivesTest {
         ChatRouting.ReadOnlyContract contract = createMock(ChatRouting.ReadOnlyContract.class);
         expect(contract.confines()).andReturn(true).anyTimes();
         expect(contract.readOnlyToolSet(role.harness())).andReturn(Optional.of(ToolSet.ENFORCED)).anyTimes();
+        expect(contract.declaresResourceTools(role.harness())).andReturn(true).anyTimes();
         replay(resolver, lookup, contract);
         return new ChatRouting(resolver, lookup, contract);
     }

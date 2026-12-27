@@ -2087,7 +2087,7 @@ link:../pm-workflow/doc/adr/workflow-envelope/003-the-budget-is-resolved-from-pl
 link:implementation-watch/model-work.adoc#PM-WATCH-DISP-90[Implementation Watch § PM-WATCH-DISP-90]
 
 Implementation (the plan-task record, the envelope entity unit, the early ends and the closed `yield_reason`, the
-return evaluation and the next-envelope allocation, as pure library functions; the plan-task record
+return evaluation, in which every lost task takes the exit `hand_back`, and the next-envelope allocation, as pure library functions; the plan-task record
 lives beside `task-record.schema.json` in `pm-core` `core.store`, the state machine, return evaluation and allocator in
 `pm-workflow` `workflow.envelope`):
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
@@ -2239,6 +2239,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowCodecTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueStoreTest.java[EpicQueueStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParityTest.java[EpicQueueRowSchemaParityTest]
 
+Documentation (the closed status vocabulary of the row, twelve statuses each set by an act): link:../pm-core/doc/adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc[ADR core-store/176]
+
 Implementation (of the settings, launchability, admission, next work, epic-told and epic-row source read of PM-WF-15, the first half of PM-WATCH-DISP-37; the routes, unit text and the rest of the start transaction are owed outside): link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicSettingsSource.java[EpicSettingsSource], link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicToldPort.java[EpicToldPort], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettings.java[EpicSettings], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicLaunchability.java[EpicLaunchability], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPlanFollow.java[EpicPlanFollow], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRowSourceRead.java[EpicRowSourceRead]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicAdmissionTest.java[EpicAdmissionTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicPlanFollowTest.java[EpicPlanFollowTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicRowSourceReadTest.java[EpicRowSourceReadTest]
@@ -2260,6 +2262,7 @@ the landing states, the units `epic.next-work`, `epic.analyze-landing` and `coor
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicReconciliation.java[EpicReconciliation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/PrerequisiteHolds.java[PrerequisiteHolds],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/RefusedStartHolds.java[RefusedStartHolds] (a refused start holds its row with the gate's reason, a pass that is given a start check asks again, `retry` lifts it; `lifecycle_closed` holds nothing; the caller that reports a refusal, passes the check and registers `retry` is the assembly's and owed, link:plans/owed-outside.adoc[Owed Outside]),
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/FollowUpEdges.java[FollowUpEdges],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission],
@@ -2270,6 +2273,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/PullRequestO
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicReconciliationTest.java[EpicReconciliationTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicEndedPlanReactionTest.java[EpicEndedPlanReactionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicNextWorkTest.java[EpicNextWorkTest] (`reconciled`, two overlapping rows in one pass, the failed start, the restart),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RefusedStartHoldsTest.java[RefusedStartHoldsTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicAdmissionTest.java[EpicAdmissionTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/RecutEvaluationTest.java[RecutEvaluationTest] (an applied proposal evaluated again, the hold lifted with its edge)
 
@@ -2277,7 +2281,8 @@ Documentation: link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reconci
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_reaction_on_an_ended_plan[§ The Reaction on an Ended Plan],
 link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_decision_of_next_work_and_the_epic_told[§ The Decision of Next Work and the Epic Told],
 link:../pm-workflow/doc/adr/workflow-epic/017-a-handed-back-row-is-settled-from-one-observation.adoc[ADR workflow-epic/017],
-link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018]
+link:../pm-workflow/doc/adr/workflow-epic/018-the-ended-plan-reaction-takes-its-facts-as-values-and-a-follow-up-is-staged-or-stays-a-proposal.adoc[ADR workflow-epic/018],
+link:../pm-workflow/doc/adr/workflow-epic/020-a-refused-start-holds-its-row-and-every-run-asks-again.adoc[ADR workflow-epic/020]
 
 Implementation (of the epic decomposition's intent source claims, draft record and store, staged specification, checks,
 agreement, later runs, re-cut evaluation and operator-work guards):
@@ -6586,7 +6591,10 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java
 
 Documentation (the confinement and the environment): link:../pm-runtime/doc/developer/runtime-job.adoc#_confinement_and_environment[Developer Guide § Confinement and Job Environment (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-write-set[Developer Guide § The Write Set of a Worker (`runtime.job`)], link:../pm-runtime/doc/developer/runtime-job.adoc#worker-read-set[Developer Guide § The Read Set and the Socket List of a Worker (`runtime.job`)], link:../pm-core/doc/developer/core-profile.adoc#credential-locations[Harness Profiles Developer Guide § Readable Paths and the Credential-Location Rule (`core.profile`)], link:../pm-runtime/doc/adr/runtime-job/014-confinement-and-environment-composed-outside-the-launcher.adoc[ADR runtime-job/014], link:../pm-runtime/doc/adr/runtime-job/020-the-worker-write-set-follows-the-role-class.adoc[ADR runtime-job/020], link:../pm-runtime/doc/adr/runtime-job/021-the-worker-reads-only-its-listed-set.adoc[ADR runtime-job/021], link:../pm-runtime/doc/adr/runtime-job/022-the-socket-list-bounds-connect.adoc[ADR runtime-job/022], link:../pm-runtime/doc/adr/runtime-job/039-the-withheld-files-are-listed-and-logged-until-the-launcher-parses-them.adoc[ADR runtime-job/039], link:../pm-providers/pm-provider-git/doc/adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR provider-git/025], link:../pm-runtime/doc/adr/runtime-job/031-the-build-egress-proxy-is-the-worker-proxy-over-the-enrolment-hosts.adoc[ADR runtime-job/031], link:../pm-runtime/doc/adr/runtime-job/032-egress-activity-entries-are-shaped-and-deduplicated.adoc[ADR runtime-job/032], link:../pm-core/doc/adr/core-profile/021-the-credential-locations-are-a-closed-list.adoc[ADR core-profile/021], link:../pm-runtime/doc/developer/runtime-job.adoc#build-egress[Developer Guide § Build Egress and the Build Read Set]
 
-Implementation (the record of the worker egress: the job record's `egress` for a worker (`enforced` or `unenforced`) and for a `build` or `project_script` job (`enforced`, `open` or `unenforced`), `egress_hosts` for a build job, the worker block's `endpoints`, `profile_source` and `profile_digest`, and the `egress` activity entry of a refused destination produced by `WorkerEgressActivity` and masked like a link target; the worker's proxy in production with its stop when the generation ends; the enforcement itself and the launch-report member remain `pm-exec`'s and outside this repository): link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecord.java[JobRecord],
+Implementation (the record of the worker egress: the job record's `egress` for a worker (`enforced` or `unenforced`) and for a `build` or `project_script` job (`enforced`, `open` or `unenforced`), `egress_hosts` for a build job, the worker block's `endpoints`, `profile_source` and `profile_digest`, and the `egress` activity entry of a refused destination produced by `WorkerEgressActivity` and masked like a link target; the worker's proxy in production with its stop when the generation ends; the operator's acceptance of unenforced egress as the consent `accept_unenforced_egress`, read from the consent store at each call by `UnenforcedEgressAcceptance`, which counts an unreadable store as not accepted and which `ProfileWorkerEligibility` and the refusal methods of `SelfCheckResult` ask, as a supplier their caller passes, before a worker, a `build` or a `project_script` job is refused `egress_unenforced`; the wiring of the reader into the start paths is the assembly's and owed (link:plans/owed-outside.adoc[Owed Outside]); the enforcement itself and the launch-report member remain `pm-exec`'s and outside this repository): link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecord.java[JobRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/config/UnenforcedEgressAcceptance.java[UnenforcedEgressAcceptance],
+link:../pm-core/src/main/java/de/planmarshall/core/config/ConsentKind.java[ConsentKind],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SelfCheckResult.java[SelfCheckResult],
 link:../pm-core/src/main/java/de/planmarshall/core/store/JobRecordCodec.java[JobRecordCodec],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java[SubprocessJobRunner],
 link:../pm-core/src/main/java/de/planmarshall/core/queue/ActivityEntry.java[ActivityEntry],
@@ -7464,8 +7472,8 @@ carries them and not yet wired into the runtime `pm-mcpd`: the pure predicate th
 start, which honours a shipped profile and honours a machine or project profile's `worker.eligible: true`, non-null
 `zero_tool` or an `enforced` tool set only when the record's stages passed on the runtime's platform — the `paths` stage
 beside `faults` and `egress`, at least ten `faults` trials, a platform with a confinement, `isolation` for an enforced
-tool set, and an `egress` recorded `unenforced` only while the machine's acceptance holds (an input value that defaults
-to not accepted) — and refuses a record written on another platform or verified for another document, with the reason and
+tool set, and an `egress` recorded `unenforced` only while the machine's acceptance holds (the consent
+`accept_unenforced_egress`, asked at every verdict and not accepted by default) — and refuses a record written on another platform or verified for another document, with the reason and
 the stage (or the member) that decided it; and the probe workspace, the decoy servers and the verifying-binary check the
 record's stages attest): link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java[ProfileWorkerEligibility],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/worker/EligibilityVerdict.java[EligibilityVerdict],

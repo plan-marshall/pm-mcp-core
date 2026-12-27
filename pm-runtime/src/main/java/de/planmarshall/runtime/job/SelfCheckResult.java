@@ -20,8 +20,10 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord.Confinement;
 import de.planmarshall.core.store.JobRecord.Egress;
 import de.planmarshall.core.store.JobRecord.Seccomp;
@@ -274,20 +276,58 @@ public record SelfCheckResult(Map<Check, Outcome> checks) {
      * @return why the self-check refuses the job; empty when it established every needed mechanism
      */
     public Optional<Refusal> refusal(Set<Need> needs) {
+        return refusal(needs, () -> false);
+    }
+
+    /**
+     * The refusal of a job on a machine whose operator may have accepted unenforced egress (Job Runtime § Worker
+     * Egress): the acceptance is asked only when the job needs egress and the check did not establish it, and a job it
+     * admits records {@code unenforced} through {@link #egress(Egress)}.
+     *
+     * @param needs                    the mechanisms the job's profile needs
+     * @param unenforcedEgressAccepted whether the operator's acceptance of unenforced egress holds for the machine
+     * @return why the self-check refuses the job; empty when it established every needed mechanism, or the one it did
+     *         not establish is the egress the operator accepted
+     */
+    public Optional<Refusal> refusal(Set<Need> needs, BooleanSupplier unenforcedEgressAccepted) {
         Objects.requireNonNull(needs, "needs");
+        Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
         if (!positiveControlsHeld()) {
             return Optional.of(Refusal.POSITIVE_CONTROL_FAILED);
         }
         if (needs.contains(Need.FILESYSTEM) && !filesystemEnforced()) {
             return Optional.of(Refusal.CONFINEMENT_UNAVAILABLE);
         }
-        if (needs.contains(Need.EGRESS) && !egressEnforced()) {
+        if (needs.contains(Need.EGRESS) && !egressEnforced() && !unenforcedEgressAccepted.getAsBoolean()) {
             return Optional.of(Refusal.EGRESS_UNENFORCED);
         }
         if (needs.contains(Need.SECCOMP) && !seccompEnforced()) {
             return Optional.of(Refusal.SECCOMP_UNAVAILABLE);
         }
         return Optional.empty();
+    }
+
+    /**
+     * The refusal of a {@code build} or {@code project_script} job before its spawn (Job Runtime § Build Egress): on a
+     * machine whose egress check refused nothing such a job starts only with the open network of its enrolment, which
+     * asks for no enforcement, or with the operator's acceptance of unenforced egress, and it then records
+     * {@code unenforced}. Every other kind keeps the network its operation needs and is never refused here.
+     *
+     * @param kind                     the kind of the job
+     * @param openNetwork              whether the project's enrolment opts into {@code build_network: open}
+     * @param unenforcedEgressAccepted whether the operator's acceptance of unenforced egress holds for the machine;
+     *                                 asked only for a job this method would refuse otherwise
+     * @return {@link Refusal#EGRESS_UNENFORCED} for a job that must not start; empty otherwise
+     */
+    public Optional<Refusal> buildEgressRefusal(JobId.Kind kind, boolean openNetwork,
+            BooleanSupplier unenforcedEgressAccepted) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(unenforcedEgressAccepted, "unenforcedEgressAccepted");
+        var confinedKind = kind == JobId.Kind.BUILD || kind == JobId.Kind.PROJECT_SCRIPT;
+        if (!confinedKind || openNetwork || egressEnforced() || unenforcedEgressAccepted.getAsBoolean()) {
+            return Optional.empty();
+        }
+        return Optional.of(Refusal.EGRESS_UNENFORCED);
     }
 
     private static Map<Check, Outcome> checks(JsonParser parser) throws IOException {

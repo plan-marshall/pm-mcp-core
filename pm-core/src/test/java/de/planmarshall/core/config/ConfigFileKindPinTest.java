@@ -208,7 +208,9 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/config-workflow.schema.json",
                 Pin.of("520a533714ae3262e6a55a1c748bb4c3717535bbf596e8860498c3510b47f9fc"));
         pins.put("de/planmarshall/core/config/consents.schema.json",
-                Pin.of("44de7f7f2f1f0275a02d105b01851b6208ab746da48ff8ae97eab9989ed43222"));
+                Pin.changed(
+                        "pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc",
+                        "65037e470995dbfe389649b2769a24a81161917742d4f64fc7e4373bbf24c71b"));
         pins.put("de/planmarshall/core/config/local-config.schema.json",
                 Pin.changed("pm-core/doc/adr/core-config/016-an-absent-kit-is-not-an-empty-kit.adoc",
                         "1ebc9309af6921c31d9c2251c1556ceeb444e28c1a3fe3cc60a6f9f9b7904ff6"));
@@ -365,8 +367,9 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/quality-report.schema.json",
                 Pin.of("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc",
-                        "4757f23b54f5a987048851e0b12faa02ade5f5af0357c9c154542417d75c7b39"));
+                Pin.changed(
+                        "pm-core/doc/adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc",
+                        "807c8404d87f5775ef7bfea947bfbe511f317b3e6c1ffe6447b1b2f5bc03f375"));
         pins.put("de/planmarshall/core/store/references.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
                         "5c2fe307caf8a12e7ab8ca4f13048e0bff79e06ebd5e97fc34b06fd3f62ade69"));

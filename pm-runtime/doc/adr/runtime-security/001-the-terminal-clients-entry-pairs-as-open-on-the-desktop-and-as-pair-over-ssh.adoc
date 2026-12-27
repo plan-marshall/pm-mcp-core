@@ -1,0 +1,43 @@
+= ADR runtime-security/001: The Terminal Client's Entry Pairs as `open` on the Desktop and as `pair` Over SSH
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-27
+
+== Context
+
+A paired device records in `paired_by` the verb that issued the pairing code it redeemed, `pair` or `open`. While the
+store holds a device with `open`, `pm-operator web open` opens the app without pairing again. The description of the
+member in `web-devices.schema.json` said that the terminal client's entry "issues codes as pair does". The operator
+decided otherwise on 2026-12-25: the request for a pairing code carries `verb` with `pair` or `open`, and the entry
+sends `open` on the desktop and `pair` in an SSH session, because only a browser on the same desktop is the one a later
+`web open` would open.
+
+== Decision
+
+The description of `paired_by` says what the operator decided. The two values, the type and every other member of the
+schema are unchanged, so the format version stays 1; the file's SHA-256 is
+`e39b16884c77a89368173dd38fd5a87508c50d27e4b8f24560d51e3d92cc7238` (`ConfigFileKindPinTest` of `pm-runtime`, `Pin.changed`).
+
+== Alternatives Considered
+
+* A third value for the entry: the store would tell three origins apart although only one question is asked of it,
+  whether `web open` may skip the pairing.
+* Leaving the description: the schema would state a behaviour the clients do not have.
+
+== Consequences
+
+* No stored file changes its meaning: a device paired by the entry before the decision carries `pair` and is paired
+  again by the first `web open`.
+* The request member `verb` and the entry's choice between the two values are the clients' and the assembly's
+  (`pm-mcp-clients`, `plan-marshall-mcp`).
+
+== Source
+
+PLAN-CL-108 deliverable 6 (f); operator decision of 2026-12-25;
+link:../../developer/runtime-security.adoc[Authentication Seams (`runtime.security`)].

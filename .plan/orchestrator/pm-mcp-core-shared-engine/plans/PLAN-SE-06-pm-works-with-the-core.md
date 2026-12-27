@@ -1,0 +1,153 @@
+# PLAN-SE-06: pm reads, verifies and runs its units with the core
+
+epic: pm-mcp-core-shared-engine
+workstream: WS-04-the-switch
+lane: runbook
+runner: land-spec
+
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` completely (from the root of the `pm-mcp-core` checkout). This epic has no rules file of its own. The rules named here bind this plan as if they were written below; say in your first progress note that you read them, with the revision the file names, and repeat both in your landing message.
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R14, R15, R18, R19, R20.
+
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `915b681` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `915b681` and changes a point, report it before you build on it.
+
+Plan parameters:
+
+- R06 developer documentation: `workflow-unit.adoc`, `workflow-plan.adoc`, `workflow-engine.adoc`, `workflow-verify.adoc`, `workflow-dialect.adoc`; ADRs in the directory of the package that decides. R12: `WorkflowLogMessages`, only if a message changes its parameters.
+- **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
+
+## Objective
+
+Reading, verifying and running are switched to the core, and every reader of a unit outside the old packages reads the core's model. After this plan nothing in the product calls pm's own parser, general checks or interpreter. They are still there, so that the way back is one revert.
+
+## Deliverables
+
+One pull request unless a deliverable or the file limit says otherwise, one commit per deliverable. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
+
+1. **The loaders and the instance store read and print with the dialect (tests unchanged).** `unit`, `PlanInstanceStore`, `ComposedUnit`, `PlanInstanceComposer`, `PlanInstanceVersions` and `ReplanDeclarations`. A refusal keeps pm's rule id, place and log message; a stored instance text is byte-identical, so its digest is too.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+2. **The composition works on the core's model.** Pruning, the rules of the composition, the landing steps and the units of an instance read and build units of the core. The composed text of each lane and variant is byte-identical.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **The other readers of a unit read the core's model.** The process tree, its states and events, waits, time line and counters of `plan`; `ChatUnitContract` and `NarrativeLines`; `QuestionContinuation`; the units of `decision`; `RoleUse` and `ModelCaller` of `model`; `LandingMessage`; `InputValidator`. One typed reader in `dialect` answers what they ask of a step or a clause (the job, the roles, the question class, the completed step), so that no caller takes tokens apart.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+4. **Verification is one pass of the core, and the checks read its model.** Every caller of `WorkflowValidator` uses the verifier with pm's rule set. The plan checks and the invariants lose the projection.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+5. **The engine runs on the core.** The interpreter of PLAN-SE-03 is the one in force, and the public methods, events and steps of `WorkflowEngine` stay. A plan stored by the old interpreter in the middle of a run, one for each way to stand still (waiting, paused, with a condition, held at a call), goes on with the new one.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:** every test of `pm-workflow` is green, and no assertion is weakened; the golden files of PLAN-SE-02 and PLAN-SE-04 are met; a test finds no import of the old parser, printer, general checks and interpreter outside their own packages and `diagram`; the stored plans of deliverable 5 go on with the status the old interpreter would have written; `pm-core`, `pm-runtime` and the providers are unchanged.
+
+## Standing Constraints
+
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **What must not change (WFP-1, -3, -4, -5):** every unit reads, verifies, prints and runs the same; `status.json` and the golden files are byte-identical; `pm-core`, `pm-runtime` and the providers do not see the core.
+- **A dead end is reported and not built around.** If the core would have to know what a job, a role or a phase is, the plan stops and the decision "one core" goes back to the operator (cui-workflow ADR-0001). A missing piece of the core is asked for in `cuioss/cui-workflow` and named in the landing.
+- **Settled (Orchestrator, 2026-12-27):** one plan and not two, because a half switch leaves both models in the same callers (~75 %). If the 100-file limit of `land-spec` forces a split, the cut is behind deliverable 2.
+- **Operator decisions owed (R07):** none.
+- Out of scope: the deletion; the diagrams; the file suffix.
+- Where this spec asks that a test fails without the change, the failing run is made at the merge base with `origin/main`; no old commit is built.
+- ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
+- **The 100-file limit of `land-spec` (Setup 1):** where the estimate passes it, the run plans the split before the first commit, along the deliverables, and each part is green on its own.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin beyond what a deliverable names. No `catch` of `Exception` or `RuntimeException` beyond the sites ADR 035 records.
+- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included.
+- **Sonar:** issues are fixed in a pushed commit. The open-finding read at the head (issues plus security hotspots to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator before the merge.
+
+## Claim Labels
+
+- OBSERVED: 49 main classes outside the five packages import `workflow.ast`.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: git grep "import de.planmarshall.workflow.ast" at 8e6ef3ce8
+- OBSERVED: The digest of a sub-unit is taken of its text, so a text that prints differently would change the header of an instance.
+  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: PlanInstanceStore: mcp/units/<digest>.pmwf; SubUnitText
+- HYPOTHESIS: the tests that build a `WorkflowDefinition` by hand can take a unit from its text instead; count them at outline (164 test classes name a type of the old packages).
+
+## Expected Surface
+
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/DefaultUnitLoader.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/MachineUnitLoader.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProjectUnitLoader.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitResolver.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitValidation.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitPlacement.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/InstalledUnits.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/DesignableUnits.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/VerificationContext.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProductRegistries.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitFinding.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/unit/UnitLoadResult.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceComposer.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceStore.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceVersions.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/ComposedUnit.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/InstancePruner.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRules.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRule.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/LandingStepComposition.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/InstanceUnits.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstance.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessLayout.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessStates.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessTree.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessEvents.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanTimeline.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/CatalogueWaits.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanCounters.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/LanePhases.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/DiffSummary.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatUnitContract.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/NarrativeLines.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/question/QuestionContinuation.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/decision/AdjudicationUnit.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/decision/AdjudicationRecord.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/decision/CalibrationCheck.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumAvailability.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumCalibrationRun.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/decision/QuorumCalibrationValidity.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/model/RoleUse.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/model/ModelCaller.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/LandingMessage.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/input/InputValidator.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanDeclarations.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/EntityAddressResolver.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/CompiledInvariants.java`
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/dialect/`
+- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/`
+- OBSERVED: `pm-workflow/doc/developer/workflow-unit.adoc`
+- OBSERVED: `pm-workflow/doc/developer/workflow-plan.adoc`
+- OBSERVED: `pm-workflow/doc/developer/workflow-engine.adoc`
+- OBSERVED: `pm-workflow/doc/developer/workflow-verify.adoc`
+- `doc/Traceability.adoc` [append]
+- `doc/plans/owed-outside.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-SE-03, PLAN-SE-05
+- Waits outside this epic: PLAN-KIT-16 of `pm-mcp-core-kit` lands before or starts after: both change `plan/` and the instance header.
+- Overlaps: broad: it is emitted when no other plan of any epic runs in `pm-workflow`.
+
+## Hand-Off Command
+
+```text
+/land-spec .plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-06-pm-works-with-the-core.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests, and the pull request in another repository that a deliverable names. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
