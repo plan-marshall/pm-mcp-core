@@ -524,7 +524,9 @@ Instant createdAt, @Nullable Instant closedAt) {
         /** The worktree moved. */
         WORKTREE_MOVED("worktree_moved"),
         /** The resumed generation did not acknowledge the answer. */
-        RESUME_UNACKNOWLEDGED("resume_unacknowledged");
+        RESUME_UNACKNOWLEDGED("resume_unacknowledged"),
+        /** A revision of the plan was applied while the task held its envelope for the answer. */
+        PLAN_REVISED("plan_revised");
 
         private final String wireName;
 

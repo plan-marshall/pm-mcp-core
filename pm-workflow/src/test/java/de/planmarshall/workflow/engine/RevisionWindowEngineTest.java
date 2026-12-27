@@ -128,7 +128,40 @@ class RevisionWindowEngineTest {
                 () -> assertEquals("finalize.wait", status.state(), "the plan rests after the hand-back"),
                 () -> assertTrue(status.queued().isEmpty(), "the hand-back clears the queued revision"),
                 () -> assertEquals(Optional.of(queued), RevisionWindow.lapsed(before, status),
-                        "the lapse is told although the plan is back"));
+                        "the lapse is told although the plan is back"),
+                () -> assertTrue(status.postRunOnly(), "the status keeps that the plan was handed back"),
+                () -> assertFalse(RevisionWindow.contains(status), "the window stays closed behind the hand-back"));
+    }
+
+    // The step default:land-files and its exit `written` are the contract of State Catalogue § finalize.land-files.
+    @Test
+    @DisplayName("the landing record of finalize.land-files says that it wrote where the plan goes on to the next step")
+    void landFilesWrote() {
+        var status = advanced("finalize.land-files", """
+                state finalize.land-files
+                    auto test.step
+                        done -> finalize.wait
+                            completes default:land-files as done
+                        failed -> finalize.hand-back
+
+                state finalize.hand-back
+                    auto test.mark
+                        done -> finalize.wait
+                        failed -> finalize.wait
+
+                state finalize.wait
+                    composite_job test.backoff
+                        succeeded -> completed
+                        failed -> handed_back
+                        cancelled -> handed_back
+                """, queuedAt(FINALIZE, "finalize.land-files"));
+        var landing = status.steps().get("default:land-files");
+
+        assertAll(
+                () -> assertEquals(StepRecord.Outcome.DONE, landing.outcome(), "the hand-over step is done"),
+                () -> assertEquals(Boolean.TRUE, landing.workPerformed(), "the record says the files were written"),
+                () -> assertFalse(status.postRunOnly(), "a written hand-over entered no hand-back"),
+                () -> assertFalse(RevisionWindow.contains(status), "the landed plan is outside the window"));
     }
 
     @Test

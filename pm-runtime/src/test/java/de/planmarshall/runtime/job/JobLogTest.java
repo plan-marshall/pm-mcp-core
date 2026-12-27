@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.job;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.eq;
@@ -24,6 +25,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
@@ -49,6 +52,7 @@ import de.planmarshall.runtime.job.JobLog.Complete;
 import de.planmarshall.runtime.job.JobLog.Lines;
 import de.planmarshall.runtime.job.JobLog.Unavailable;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
+import de.planmarshall.runtime.worker.WorkerActivityPump;
 
 /**
  * The job log (PM-EXEC-4): it is read while the job still writes it, a read continues at the offset the previous read
@@ -376,6 +380,73 @@ class JobLogTest {
             assertAll(
                     () -> assertEquals(marker + "\n", reading.jobOutput(), "the tail of the log is answered"),
                     () -> assertEquals(Files.size(path), whole.length(), "the length is the real file length"));
+        }
+
+        @Test
+        @DisplayName("a quoted credential over several lines keeps the number and the place of the lines read")
+        void aValueOverLinesKeepsTheLines() throws Exception {
+            var value = "value " + line();
+            var after = "after " + line();
+            Files.writeString(path, "password=\"" + value + "\n" + value + "\n" + value + "\" done\n" + after + "\n",
+                    StandardCharsets.UTF_8);
+
+            var lines = assertInstanceOf(JobLog.Lines.class, log.readLines(0), "the lines are answered");
+            var whole = assertInstanceOf(Complete.class, log.readWhole(0), "the log is complete at the head");
+
+            assertAll("a log with a credential over three lines",
+                    () -> assertEquals(List.of("password=\"" + SecretRedactor.REDACTED, "", "\" done", after),
+                            lines.lines(), "every line of the log is answered at its place"),
+                    () -> assertEquals("password=\"" + SecretRedactor.REDACTED + "\n\n\" done\n" + after + "\n",
+                            whole.reading().jobOutput(), "the whole read keeps the line ends"));
+        }
+
+        @Test
+        @DisplayName("a key block keeps the number and the place of the lines read (the PEM markers: contract)")
+        void aKeyBlockKeepsTheLines() throws Exception {
+            var before = "before " + line();
+            var after = "after " + line();
+            Files.writeString(path, before + "\n-----BEGIN PRIVATE KEY-----\n" + line() + "\n-----END PRIVATE KEY-----\n"
+                    + after + "\n", StandardCharsets.UTF_8);
+
+            var lines = assertInstanceOf(JobLog.Lines.class, log.readLines(0), "the lines are answered");
+
+            assertEquals(List.of(before, SecretRedactor.REDACTED, "", "", after), lines.lines(),
+                    "the lines behind the block keep their place");
+        }
+
+        @Test
+        @DisplayName("the raw read answers the lines as the job wrote them, at the offsets of the masked read")
+        void theRawReadAnswersTheLinesAsWritten() throws Exception {
+            var first = "password=\"" + line();
+            var second = line() + "\" done";
+            Files.writeString(path, report + "\n" + first + "\n" + second + "\n", StandardCharsets.UTF_8);
+
+            var raw = assertInstanceOf(JobLog.Lines.class, log.readRawLines(0, Long.MAX_VALUE), "the lines are answered");
+            var masked = assertInstanceOf(JobLog.Lines.class, log.readLines(0), "the masked lines are answered");
+            var rest = assertInstanceOf(JobLog.Lines.class, log.readRawLines((report + "\n" + first + "\n").length(),
+                    Long.MAX_VALUE), "the rest is answered");
+
+            assertAll("a raw read of a log with a credential",
+                    () -> assertEquals(List.of(first, second), raw.lines(), "no line of the raw read is masked"),
+                    () -> assertEquals(masked.nextOffset(), raw.nextOffset(), "both reads go on at the same offset"),
+                    () -> assertEquals(masked.report(), raw.report(), "both reads take the launch report"),
+                    () -> assertEquals(masked.lines().size(), raw.lines().size(), "both reads answer as many lines"),
+                    () -> assertEquals(List.of(second), rest.lines(), "a later offset answers the later line"));
+        }
+
+        @Test
+        @DisplayName("no class but the worker's activity pump reads the lines of a job log unmasked")
+        void onlyThePumpReadsRawLines() {
+            var classes = new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                    .importPackages("de.planmarshall.runtime");
+
+            var result = noClasses().that().doNotHaveFullyQualifiedName(WorkerActivityPump.class.getName())
+                    .and().doNotHaveFullyQualifiedName(JobLog.class.getName())
+                    .should().callMethod(JobLog.class, "readRawLines", long.class, long.class)
+                    .because("a raw line of a worker does not leave runtime.worker")
+                    .evaluate(classes);
+
+            assertFalse(result.hasViolation(), "the raw read has no caller but the pump");
         }
 
         @Test

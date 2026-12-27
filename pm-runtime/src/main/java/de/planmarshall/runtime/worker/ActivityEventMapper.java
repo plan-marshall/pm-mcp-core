@@ -17,6 +17,7 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.BuildLogText;
 import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
@@ -25,6 +26,7 @@ import de.planmarshall.core.profile.ProfileStages;
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.ActivityEventMapping;
 import de.planmarshall.core.queue.ActivityEventMapping.KindMapping;
+import de.planmarshall.core.queue.SecretRedactor;
 import de.planmarshall.core.store.UsagePointers;
 
 /**
@@ -38,7 +40,9 @@ import de.planmarshall.core.store.UsagePointers;
  * <p>
  * The mapper reads only the pointers the profile declares: the tool's name and its target, never the whole argument
  * list, and the size and failure flag of a tool result, never its content. The journal masks what it writes; the mapper
- * never copies an undeclared value.
+ * never copies an undeclared value. The mapper is given the line as the worker wrote it: it masks a text, a
+ * target and a path whole before it cuts them to their bound, each for itself, so a credential in one line never costs
+ * another line its entry, and a cut never takes from a credential what makes it recognisable.
  *
  * @since 0.1
  */
@@ -104,8 +108,21 @@ public final class ActivityEventMapper {
      * @return the mapped activity, or empty when the line matches no mapping
      */
     public Optional<Mapped> map(@Nullable String line) {
+        return map(line, false);
+    }
+
+    /**
+     * Maps one line as {@link #map(String)}, for a line that follows a text which left a key block open
+     * ({@code SecretRedactor.leavesKeyBlockOpen}): the text of the line is masked up to the end of that block before
+     * anything else is masked in it or cut from it, so what follows the block in the same text stays.
+     *
+     * @param line         one line of the output stream; {@code null} or blank maps to nothing
+     * @param keyBlockOpen whether an earlier text of the same read left a key block open
+     * @return the mapped entry parts; empty when the line matches no mapping
+     */
+    public Optional<Mapped> map(@Nullable String line, boolean keyBlockOpen) {
         return event(line).flatMap(event -> switch (event.kind()) {
-            case TEXT -> text(event.root(), event.declaration());
+            case TEXT -> text(event.root(), event.declaration(), keyBlockOpen);
             case TOOL_CALL -> toolCall(event.root(), event.declaration());
             case TOOL_RESULT -> toolResult(event.root(), event.declaration());
             case FILE_CHANGED -> fileChanged(event.root(), event.declaration());
@@ -137,9 +154,11 @@ public final class ActivityEventMapper {
 
     /**
      * Reads the whole text of a line of the kind {@code text}, for the reply of a chat: a reply is not cut to the
-     * activity's bound (State Catalogue, The Reply as It Is Written), while {@link #map(String)} cuts it.
+     * activity's bound (State Catalogue, The Reply as It Is Written), while {@link #map(String)} cuts it. The answer
+     * is whole only for a line as the worker wrote it, which the activity pump alone holds
+     * ({@code WorkerActivityPump.ReplyFeed}): a line that was masked before may no longer be a document.
      *
-     * @param line the line of the output stream
+     * @param line the line of the output stream, unmasked
      * @return the text as the harness reported it, neither cut nor masked; empty for a line of any other kind
      */
     public Optional<String> wholeText(@Nullable String line) {
@@ -147,12 +166,30 @@ public final class ActivityEventMapper {
                 .flatMap(event -> reportedText(event.root(), event.declaration()));
     }
 
+    /**
+     * Reads the path of a line of the kind {@code file_changed} as the harness reported it, for the file-change
+     * observation, which compares it with the paths git names and writes nothing of it: a masked path would no longer
+     * match, and the same write would be reported twice.
+     *
+     * @param line the line of the output stream, unmasked
+     * @return the path, cut to its bound and not masked; empty for a line of any other kind
+     */
+    public Optional<String> changedPath(@Nullable String line) {
+        return event(line).filter(event -> event.kind() == ActivityEntry.Kind.FILE_CHANGED)
+                .flatMap(event -> resolve(event.root(), event.declaration().pathPointer()).flatMap(JsonNode::text))
+                .map(path -> cutChars(path, ActivityEntry.PATH_BOUND));
+    }
+
     private static Optional<String> reportedText(JsonNode root, KindMapping declaration) {
         return resolve(root, declaration.textPointer()).flatMap(JsonNode::text);
     }
 
-    private Optional<Mapped> text(JsonNode root, KindMapping declaration) {
-        var text = reportedText(root, declaration).orElse(null);
+    private Optional<Mapped> text(JsonNode root, KindMapping declaration, boolean keyBlockOpen) {
+        var text = reportedText(root, declaration)
+                .map(reported -> keyBlockOpen
+                        ? masked(SecretRedactor.redactKeyBlockContinuation(BuildLogText.stripAnsi(reported)))
+                        : masked(reported))
+                .orElse(null);
         if (text == null) {
             return Optional.empty();
         }
@@ -182,7 +219,7 @@ public final class ActivityEventMapper {
         for (var pointer : declaration.targetPointers()) {
             var found = resolve(root, pointer).flatMap(JsonNode::text).orElse(null);
             if (found != null) {
-                target = cutChars(found, 1000);
+                target = cutChars(masked(found), 1000);
                 break;
             }
         }
@@ -249,10 +286,19 @@ public final class ActivityEventMapper {
                 .truncated(false)
                 .tool(null)
                 .result(null)
-                .path(cutChars(path, 1000))
+                .path(cutChars(masked(path), 1000))
                 .stopReason(null)
                 .usage(null)
                 .build());
+    }
+
+    /**
+     * A value of a line with its escape sequences removed and its credentials masked. The mapper reads lines as the
+     * worker wrote them, and a cut can take from a credential what makes it recognisable (the {@code @} behind the
+     * password of a URL), so a value is masked whole, before it is cut to its bound.
+     */
+    private static String masked(String value) {
+        return SecretRedactor.redactText(BuildLogText.stripAnsi(value)).orElse(value);
     }
 
     /** Cuts by UTF-16 units, never splitting a surrogate pair: a target's or path's bound is its {@code length()}. */
