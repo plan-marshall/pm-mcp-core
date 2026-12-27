@@ -153,7 +153,7 @@ class ConsentGateTest {
                 ? gate(Consent.transcribeProvider(new Consent.ProviderBinding(
                         CoreGenerators.lowerCaseWords(4, 10).next(),
                         "https://" + CoreGenerators.lowerCaseWords(4, 10).next() + ".example"),
-                        NOW, Consent.Channel.CLI, null))
+                NOW, Consent.Channel.CLI, null))
                 : remembered(kind, "", List.of());
 
         assertAll(
