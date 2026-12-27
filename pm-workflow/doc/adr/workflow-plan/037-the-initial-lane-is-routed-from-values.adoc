@@ -13,7 +13,7 @@ Accepted.
 
 The initial planning lane (`light` or `deep`) is a deterministic rule of `init.classify`
 (link:../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#initial-lane-router[Phase Workflows §
-Initial Planning-Lane Router]): the request text, its path references, the concrete-request test and the signals `S1`,
+Initial Planning-Lane Router]): the request text, its path references, the concrete-request test and the signals
 `S4` and `S5`, plus the team's minimum lane. `pm-workflow` may not read stores, so the classifier cannot read
 `request.md`, the source manifest or the configuration itself, and the lane route is appended to `audit.jsonl` through
 the `AuditSink` port.
@@ -22,13 +22,20 @@ the `AuditSink` port.
 
 1. The router and its value live in `pm-workflow`'s classification package: `LaneRouter` computes the route and
    `LaneRoute` carries every signal with its value and whether it fired, the minimum lane and the lane.
-2. Every input arrives as a value (`LaneRouter.Input`: source kinds, recipe key, request text pieces, compatibility
+2. Every input arrives as a value (`LaneRouter.Input`: source kinds, request text pieces, compatibility
    and minimum lane). The router reads no store and no architecture resource, calls no model and discovers nothing.
 3. The request scan is bounded as the specification fixes: a line over 2,000 characters is skipped and the scan stops
    after 50,000 characters; no heading shortens the read text.
 4. A `local_changes` or `pr` plan is not routed, and the caller appends nothing for it.
 5. `LaneRoute.auditEvent()` builds the `lane_route` record of `audit.jsonl` and the caller writes it through
    `AuditSink`.
+6. *Two signals (amended 2026-12-27, `PLAN-CL-113` deliverable 3).* The router first had a third signal, `S1` source,
+   which fired when no source was pre-specified (a lesson, an epic row or a recipe's plan counted as pre-specified) and
+   the request was not concrete. It fired only where `S5` fired, so it decided no lane. The corpus review of 2026-12-26
+   removed it from the specification; `LaneRouter`, `LaneRoute` and the `lane_route` record follow: the members `S1`
+   and `S1_fired` are gone from the record, and so is the recipe key from `LaneRouter.Input`, which only `S1` read. No
+   plan changes its lane: `LaneRouterTest` proves over every routed source kind, compatibility, minimum lane and
+   concreteness that the lane follows `S4`, `S5` and the minimum lane alone.
 
 == Alternatives Considered
 
@@ -50,5 +57,6 @@ the `AuditSink` port.
 == Source
 
 * The plan `PLAN-CL-42` (`cl-42-initial-lane-router`), deliverable 1
+* The plan `PLAN-CL-113` (`cl-113-the-code-follows-the-corpus-review`), deliverable 3 (the two signals)
 * link:../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#initial-lane-router[Phase Workflows §
   Initial Planning-Lane Router]

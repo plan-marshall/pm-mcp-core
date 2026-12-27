@@ -26,12 +26,15 @@ disposition is still the old side; `discard(change)` and `instructAgain(change)`
 `promote` or `move_to_watches` proposal carries its drafted row or trigger in the disposition itself and is accepted
 through the same `propose`/`accept` path.
 
-`acceptRemaining(confirmed, at)` accepts the planning proposals of the remaining undecided items in one act that must
-list exactly those items with the proposals the operator was shown: an omitted remaining proposal, an extra or unknown
-id, a duplicate, an already decided item and a proposal that changed since it was shown are refused, so a newer draft
-can never silently replace the choice the operator confirmed. A `keep` proposal becomes a keep disposition and a `drop`
-proposal a drop with its rationale as the reason; a `promote` or `move_to_watches` proposal needs its drafted row or
-trigger and is refused there, to be handled through its own act.
+`acceptRemaining(confirmed, reviewed, at)` accepts the planning proposals of the remaining undecided items in one act
+that must list exactly the undecided items that have a proposal, whatever its kind, with the proposals the operator was
+shown: an omitted remaining proposal, an extra or unknown id, a duplicate, an already decided item and a proposal that
+changed since it was shown refuse the whole act, so a newer draft can never silently replace the choice the operator
+confirmed. A `keep` proposal becomes a keep disposition and a `drop` proposal a drop with its rationale as the reason.
+A `promote` or `move_to_watches` proposal needs its drafted row or trigger: its item stays undecided, to be handled
+through its own act, and the answer names it among the items left open (State Catalogue § Review, `review.item`;
+operator, 2026-12-26, answer R-1 to the clients). Until PLAN-CL-113 one such item refused the act for all. Where every
+listed item stays open, the answer holds the draft unchanged and names them all, so nothing is written.
 `ReviewCommit` reads only disposition members and never proposal members, so a model's proposal cannot reach the
 register without an accept.
 
@@ -45,16 +48,19 @@ register without an accept.
 3. *Let `acceptRemaining` invent a row or trigger for promote and move_to_watches proposals.* _Rejected_: a promoted
    row needs a drafted plan and its checked section, and a moved watch needs a trigger; inventing either would bypass
    the drafting and the operator's choice.
+4. *Refuse the whole act while one remaining proposal is a promote or a move_to_watches* (the rule until
+   PLAN-CL-113). _Rejected_ by the operator on 2026-12-26: a client could then offer `accept_remaining` only for a
+   register whose proposals are all keep or drop, and one drafted plan would block every other item.
 
 == Consequences
 
-* `ReviewDraftStoreTest` proves accept, instruct-again and discard, the unchanged item after a discard and the exact
-  listed act; `ReviewCommitTest` proves a draft holding only proposals writes no register record.
+* `ReviewDraftStoreTest` proves accept, instruct-again and discard, the unchanged item after a discard, the exact
+  listed act, the two kinds it decides and the two it names as left open; `ReviewCommitTest` proves a draft holding only proposals writes no register record.
 * `PLAN-CL-75`'s chat proposals enter the draft only through the disposition or rewrite accept of this guard.
 
 == Source
 
-* Work package `epic-review`, PLAN-CL-11 deliverable 2
+* Work package `epic-review`, PLAN-CL-11 deliverable 2; PLAN-CL-113 deliverable 1 (f)
 * link:../../../../doc/specification/model-work/08-epic-coordination.adoc#epic-review[Model Work § The Review]
 * link:../../../../doc/specification/state-catalogue/17-epic-decomposition-and-review.adoc#state-catalogue-review[State Catalogue § Review: `review`]
 * `pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java`,

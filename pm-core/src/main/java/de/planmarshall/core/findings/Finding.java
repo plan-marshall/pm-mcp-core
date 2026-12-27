@@ -37,8 +37,9 @@ import org.jspecify.annotations.Nullable;
  *                             {@code surviving_mutant} or {@code not_mutated}; {@code security_guard_removed} is
  *                             carried by a {@code self_review} or {@code security_audit} source; every other finding
  *                             carries {@code null}
- * @param provider             the id of the code analysis provider iff {@code source} is
- *                             {@link FindingSourceKind#ANALYSIS}; {@code null} otherwise
+ * @param provider             the id of the provider iff {@code source} is {@link FindingSourceKind#ANALYSIS} (the
+ *                             code analysis provider) or {@link FindingSourceKind#REVIEW} (the forge of the review
+ *                             comment); {@code null} otherwise
  * @param ciFailure            the failed check iff {@code source} is {@link FindingSourceKind#CI}; {@code null}
  *                             otherwise
  * @param phase                the phase the finding was filed against; required for
@@ -203,7 +204,8 @@ Instant createdAt,
     private static void checkSourceMembers(FindingSourceKind source, @Nullable String provider, CiFailure ciFailure,
             FindingPhase phase, String raisedAtHead, ProviderRef providerRef) {
         var analysis = source == FindingSourceKind.ANALYSIS;
-        requireThat(analysis == (provider != null), "provider is required iff source is analysis");
+        requireThat(source.carriesProvider() == (provider != null),
+                "provider is required iff source is analysis or review");
         requireThat(provider == null || FindingSourceKey.isProviderId(provider),
                 "provider must match the provider id pattern");
         requireThat((source == FindingSourceKind.CI) == (ciFailure != null),

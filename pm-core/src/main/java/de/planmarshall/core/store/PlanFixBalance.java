@@ -44,15 +44,36 @@ public final class PlanFixBalance {
 
     private final ProjectStore store;
     private final FixDiffReader git;
+    private final CommitOwnership ownership;
 
     /**
-     * @param store the project store that holds the plan
-     * @param git   the port the plan's repository is read through
+     * Answers whether the head of a plan can hold commits the plan did not make. The stores this reader reads do not
+     * say it: it is the lane of the plan, {@code adopt} and {@code land}, which the instance header of the workflow
+     * engine holds.
+     *
+     * @since 0.1
+     */
+    @FunctionalInterface
+    public interface CommitOwnership {
+
+        /**
+         * @param planDirectory the plan's directory, live or archived
+         * @return whether the plan took over commits of another's, so that its change ledger does not name every
+         *         commit of its head
+         */
+        boolean holdsForeignCommits(Path planDirectory);
+    }
+
+    /**
+     * @param store     the project store that holds the plan
+     * @param git       the port the plan's repository is read through
+     * @param ownership answers whether a plan's head can hold commits the plan did not make
      * @throws NullPointerException if an argument is {@code null}
      */
-    public PlanFixBalance(ProjectStore store, FixDiffReader git) {
+    public PlanFixBalance(ProjectStore store, FixDiffReader git, CommitOwnership ownership) {
         this.store = Objects.requireNonNull(store, "store");
         this.git = Objects.requireNonNull(git, "git");
+        this.ownership = Objects.requireNonNull(ownership, "ownership");
     }
 
     /**
@@ -88,7 +109,8 @@ public final class PlanFixBalance {
                 _, var accepted) && accepted.kind() != ChangeLedgerRecord.Kind.COMMIT);
         return FixBalance.derive(FixBalance.Records.builder().fixes(FixCommits.of(rows, git))
                 .findings(findings(planDirectory).orElse(null)).carried(carried(planDirectory)).base(base)
-                .uncommitted(uncommitted).head(head).build(), git);
+                .uncommitted(uncommitted).foreignCommits(ownership.holdsForeignCommits(planDirectory)).head(head)
+                .build(), git);
     }
 
     /** @return the current record of every finding; empty when a line of the ledger could not be read */

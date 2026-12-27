@@ -39,14 +39,17 @@ import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.EnrolmentSidecar;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.StagedPair;
 import de.planmarshall.core.store.StoreRefusal;
 
 /**
  * The one catalogue loader of the engine (Domain Extensions § One Mechanism): reads the release records and the machine
  * and project level files, verifies the HMAC sidecar of a sealed level file, merges level by level, validates every
- * effective record, and returns the effective {@link Catalogue} with its digest and its refused entries.
+ * effective record, and returns the effective {@link Catalogue} with its digest, its refused entries, the records a
+ * level switched off, and what it found of each level's file.
  * <p>
  * A level record that is invalid, names an unknown implementation or is an incomplete entry of an unknown key is refused
  * with its finding and the record of the level below stays in force. A retired key is ignored with its finding. A file
@@ -69,21 +72,31 @@ public final class CatalogueLoader {
     public static final String CATALOGUE_DIRECTORY = "catalogues";
 
     private static final String HMAC_ALGORITHM = "HmacSHA256";
-    private static final String HMAC_SUFFIX = ".hmac";
+    static final String HMAC_SUFFIX = ".hmac";
     private static final Pattern PROJECT_ID = Pattern
             .compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
-    private static final String FORMAT_VERSION_FIELD = "format_version";
-    private static final String REVISION_FIELD = "revision";
-    private static final String RECORDS_FIELD = "records";
-    private static final String ENABLED_MEMBER = "enabled";
+    static final String FORMAT_VERSION_FIELD = "format_version";
+    static final String REVISION_FIELD = "revision";
+    static final String RECORDS_FIELD = "records";
+    static final String ENABLED_MEMBER = "enabled";
     private static final Set<String> LEVEL_FILE_MEMBERS = Set.of(FORMAT_VERSION_FIELD, REVISION_FIELD, RECORDS_FIELD);
 
     @Builder
     private record Working(Map<String, JsonNode> members, Map<String, CatalogueLevel> memberLevels,
-    Set<CatalogueLevel> changedLevels, boolean enabled) {
+    Set<CatalogueLevel> changedLevels, Map<String, JsonNode> overridden, boolean enabled) {
     }
 
     private record Site(CatalogueLevel level, String fileName, String pointer) {
+    }
+
+    /**
+     * The content a level file is about to get, read in the place of the file: what {@link CatalogueChange} checks by
+     * the rules of the loader before it writes anything.
+     *
+     * @param level   the level whose file the content replaces
+     * @param content the document
+     */
+    record Candidate(CatalogueLevel level, String content) {
     }
 
     /**
@@ -97,42 +110,98 @@ public final class CatalogueLoader {
         if (request.locks() != null) {
             try (var transaction = request.locks().openTransaction()) {
                 transaction.acquire(LockKey.catalogues(request.base()));
-                return loadLocked(request);
+                settle(transaction, request);
+                return loadLocked(request, null);
             }
         }
-        return loadLocked(request);
+        return loadLocked(request, null);
     }
 
-    private static Catalogue loadLocked(CatalogueRequest request) {
+    /**
+     * Settles the stopped writes of the level files the request reads ({@link StagedPair#settle}), so that the read
+     * finds each file with the sidecar of the same write. {@link #load} does it for a request that carries the lock
+     * manager; a caller that holds the lock itself calls this first.
+     *
+     * @param transaction a transaction that holds {@link LockKey#catalogues(Path)}
+     * @param request     the load request
+     */
+    public static void settle(LockTransaction transaction, CatalogueRequest request) {
+        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(request, "request");
+        pair(request.base(), machineFile(request)).settle(transaction);
+        if (request.projectId() != null) {
+            pair(request.base(), projectFile(request, request.projectId())).settle(transaction);
+        }
+    }
+
+    static StagedPair pair(Path base, Path file) {
+        return new StagedPair(file, sidecar(file), LockKey.catalogues(base), JsonDocument.MAX_BYTES);
+    }
+
+    static Path machineFile(CatalogueRequest request) {
+        return request.base().resolve(CATALOGUE_DIRECTORY).resolve(request.descriptor().catalogue() + ".json");
+    }
+
+    static Path projectFile(CatalogueRequest request, String projectId) {
+        if (!PROJECT_ID.matcher(projectId).matches()) {
+            throw new IllegalArgumentException("Not a project id: " + projectId);
+        }
+        return request.base().resolve("projects").resolve(projectId).resolve(CATALOGUE_DIRECTORY)
+                .resolve(request.descriptor().catalogue() + ".json");
+    }
+
+    static String fileName(CatalogueRequest request, CatalogueLevel level) {
+        var name = "catalogues/" + request.descriptor().catalogue() + ".json";
+        return level == CatalogueLevel.PROJECT ? "projects/" + request.projectId() + "/" + name : name;
+    }
+
+    static Catalogue loadLocked(CatalogueRequest request, @Nullable Candidate candidate) {
+        return loadLocked(request, candidate, null);
+    }
+
+    /**
+     * The load of {@link #loadLocked(CatalogueRequest, Candidate)} that also hands out what it read of each level file.
+     *
+     * @param request   the catalogue to load
+     * @param candidate the content that stands in for one level's file, or {@code null}
+     * @param readInto  receives the records of every level file that was read, as the load verified and parsed them,
+     *                  so that a writer starts from them and never reads the file a second time; or {@code null}
+     * @return the effective catalogue
+     */
+    static Catalogue loadLocked(CatalogueRequest request, @Nullable Candidate candidate,
+            @Nullable Map<CatalogueLevel, List<JsonNode>> readInto) {
         var descriptor = request.descriptor();
         var effective = new TreeMap<String, Working>();
         var refused = new ArrayList<CatalogueFinding>();
         var releaseFile = "classpath:/catalogues/" + descriptor.catalogue() + ".json";
         readRelease(request, releaseFile, effective, refused);
-        var machineFile = request.base().resolve(CATALOGUE_DIRECTORY).resolve(descriptor.catalogue() + ".json");
-        readLevel(request, CatalogueLevel.MACHINE, "catalogues/" + descriptor.catalogue() + ".json", machineFile,
-                effective, refused);
+        var levelFiles = new ArrayList<CatalogueLevelFile>();
+        var levels = new ArrayList<>(List.of(CatalogueLevel.MACHINE));
         if (request.projectId() != null) {
-            if (!PROJECT_ID.matcher(request.projectId()).matches()) {
-                throw new IllegalArgumentException("Not a project id: " + request.projectId());
-            }
-            var projectFile = request.base().resolve("projects").resolve(request.projectId())
-                    .resolve(CATALOGUE_DIRECTORY).resolve(descriptor.catalogue() + ".json");
-            readLevel(request, CatalogueLevel.PROJECT,
-                    "projects/" + request.projectId() + "/catalogues/" + descriptor.catalogue() + ".json",
-                    projectFile, effective, refused);
+            levels.add(CatalogueLevel.PROJECT);
+        }
+        for (var level : levels) {
+            var file = level == CatalogueLevel.MACHINE ? machineFile(request)
+                    : projectFile(request, Objects.requireNonNull(request.projectId()));
+            var content = candidate != null && candidate.level() == level ? candidate.content() : null;
+            levelFiles.add(readLevel(request, new Site(level, fileName(request, level), ""),
+                    new Source(file, content, readInto), effective, refused));
         }
         var records = new ArrayList<EffectiveRecord>();
+        var switchedOff = new ArrayList<EffectiveRecord>();
         for (var entry : effective.entrySet()) {
             var working = entry.getValue();
-            if (!working.enabled()) {
-                continue;
+            var record = EffectiveRecord.builder().key(entry.getKey()).enabled(working.enabled())
+                    .members(working.members()).memberLevels(working.memberLevels())
+                    .changedLevels(working.changedLevels()).overridden(working.overridden()).build();
+            if (working.enabled()) {
+                records.add(record);
+            } else {
+                switchedOff.add(record);
             }
-            records.add(EffectiveRecord.builder().key(entry.getKey()).enabled(true).members(working.members())
-                    .memberLevels(working.memberLevels()).changedLevels(working.changedLevels()).build());
         }
         return Catalogue.builder().name(descriptor.catalogue()).digest(digest(records)).records(records)
-                .refused(refused).build();
+                .switchedOff(switchedOff).levelFiles(levelFiles).refused(refused).build();
     }
 
     private static void readRelease(CatalogueRequest request, String file, Map<String, Working> effective,
@@ -151,38 +220,71 @@ public final class CatalogueLoader {
         }
     }
 
-    private static void readLevel(CatalogueRequest request, CatalogueLevel level, String fileName, Path file,
+    /** Reads one level's file and answers what it found of it: read with its revision, absent, or refused whole. */
+    private static CatalogueLevelFile readLevel(CatalogueRequest request, Site site, Source source,
             Map<String, Working> effective, List<CatalogueFinding> refused) {
-        if (!Files.isRegularFile(file)) {
-            return;
+        var level = site.level();
+        var fileName = site.fileName();
+        if (source.candidate() == null && !Files.isRegularFile(source.file())) {
+            return CatalogueLevelFile.absent(level);
         }
+        var before = refused.size();
+        var revision = readLevelFile(request, site, source, effective, refused);
+        if (revision.isPresent()) {
+            return CatalogueLevelFile.read(level, revision.getAsLong());
+        }
+        if (refused.size() == before) {
+            throw new IllegalStateException("A level file that is not read is refused with a finding: " + fileName);
+        }
+        return CatalogueLevelFile.refused(level);
+    }
+
+    /**
+     * Where the content of a level file comes from, the file or the candidate that stands in for it, and where the
+     * records that were read of it go.
+     */
+    private record Source(Path file, @Nullable String candidate,
+    @Nullable Map<CatalogueLevel, List<JsonNode>> readInto) {
+    }
+
+    /** @return the revision of the file whose records were applied, or empty for a file refused whole */
+    private static OptionalLong readLevelFile(CatalogueRequest request, Site site, Source source,
+            Map<String, Working> effective, List<CatalogueFinding> refused) {
+        var file = source.file();
+        var text = source.candidate();
+        var candidate = text == null ? null : text.getBytes(StandardCharsets.UTF_8);
+        var level = site.level();
+        var fileName = site.fileName();
         var descriptor = request.descriptor();
         if (!descriptor.levels().contains(level)) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                     "the catalogue has no " + level.wireName() + " level"));
-            return;
+            return OptionalLong.empty();
         }
         byte[] bytes;
         try {
-            if (Files.size(file) > JsonDocument.MAX_BYTES) {
+            var size = candidate != null ? candidate.length : Files.size(file);
+            if (size > JsonDocument.MAX_BYTES) {
                 refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                         "the level file is larger than the reader bound"));
-                return;
+                return OptionalLong.empty();
             }
-            bytes = Files.readAllBytes(file);
+            bytes = candidate != null ? candidate : Files.readAllBytes(file);
         } catch (IOException e) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                     "the level file cannot be read: " + e.getMessage()));
-            return;
+            return OptionalLong.empty();
         }
-        var sidecarPresent = Files.isRegularFile(sidecar(file));
-        var verified = sidecarPresent && validSidecar(file, bytes, request.integrityKey());
+        // a candidate is written with the sidecar its content needs, so it reads as a file whose sidecar verifies
+        var sidecarPresent = candidate != null || Files.isRegularFile(sidecar(file));
+        var verified = candidate != null
+                || sidecarPresent && validSidecar(file, bytes, request.integrityKey());
         if (sidecarPresent && !verified) {
             var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
                     "the HMAC sidecar does not verify");
             refused.add(tampered);
             request.audit().security(tampered);
-            return;
+            return OptionalLong.empty();
         }
         JsonNode root;
         try {
@@ -190,24 +292,29 @@ public final class CatalogueLoader {
         } catch (ProfileRefusal refusal) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, refusal.pointer(),
                     refusal.detail()));
-            return;
+            return OptionalLong.empty();
         }
         if (containsSealed(root, descriptor.sealedMembers()) && !verified) {
             var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
                     "the HMAC sidecar is absent");
             refused.add(tampered);
             request.audit().security(tampered);
-            return;
+            return OptionalLong.empty();
         }
         if (!validLevelShape(root, descriptor, level, fileName, refused)) {
-            return;
+            return OptionalLong.empty();
         }
         var records = root.member(RECORDS_FIELD).orElseThrow().elements();
+        var readInto = source.readInto();
+        if (readInto != null) {
+            readInto.put(level, records);
+        }
         var seenKeys = new HashSet<String>();
         for (var index = 0; index < records.size(); index++) {
             applyRecord(request, new Site(level, fileName, "/" + RECORDS_FIELD + "/" + index), records.get(index),
                     seenKeys, effective, refused);
         }
+        return root.member(REVISION_FIELD).orElseThrow().integerValue();
     }
 
     private static boolean validLevelShape(JsonNode root, CatalogueDescriptor descriptor, CatalogueLevel level,
@@ -272,6 +379,7 @@ public final class CatalogueLoader {
         var candidate = new LinkedHashMap<String, JsonNode>();
         var levels = new LinkedHashMap<String, CatalogueLevel>();
         var changed = new LinkedHashSet<CatalogueLevel>();
+        var overridden = new LinkedHashMap<String, JsonNode>();
         var replace = descriptor.mergeMode() == MergeMode.REPLACE || lower == null;
         if (replace) {
             record.members().forEach((name, value) -> {
@@ -280,13 +388,21 @@ public final class CatalogueLoader {
             });
             if (lower != null) {
                 changed.addAll(lower.changedLevels());
+                // a second entry of the key at the same level replaces the first; that is no record of a level below
+                overridden.putAll(lower.changedLevels().contains(level) ? lower.overridden() : lower.members());
             }
             changed.add(level);
         } else {
             candidate.putAll(lower.members());
             levels.putAll(lower.memberLevels());
             changed.addAll(lower.changedLevels());
+            overridden.putAll(lower.overridden());
             record.members().forEach((name, value) -> {
+                var below = lower.members().get(name);
+                // a second entry of the key at the same level patches the first; that is no value of a level below
+                if (below != null && lower.memberLevels().get(name) != level) {
+                    overridden.put(name, below);
+                }
                 candidate.put(name, value);
                 levels.put(name, level);
             });
@@ -324,10 +440,10 @@ public final class CatalogueLoader {
         } else if (lower == null) {
             enabled = true;
         }
-        effective.put(key.get(), new Working(candidate, levels, changed, enabled));
+        effective.put(key.get(), new Working(candidate, levels, changed, overridden, enabled));
     }
 
-    private static boolean containsSealed(JsonNode root, Set<String> sealedMembers) {
+    static boolean containsSealed(JsonNode root, Set<String> sealedMembers) {
         if (sealedMembers.isEmpty() || !root.isObject()) {
             return false;
         }
@@ -343,7 +459,7 @@ public final class CatalogueLoader {
         return false;
     }
 
-    private static Path sidecar(Path file) {
+    static Path sidecar(Path file) {
         return file.resolveSibling(file.getFileName() + HMAC_SUFFIX);
     }
 
@@ -360,13 +476,20 @@ public final class CatalogueLoader {
             if (!sidecar.matches(document)) {
                 return false;
             }
-            var mac = Mac.getInstance(HMAC_ALGORITHM);
-            mac.init(key);
-            var computed = HexFormat.of().formatHex(mac.doFinal(document));
+            var computed = hmac(key, document);
             return MessageDigest.isEqual(computed.getBytes(StandardCharsets.US_ASCII),
                     sidecar.hmac().getBytes(StandardCharsets.US_ASCII));
         } catch (StoreRefusal | IOException e) {
             return false;
+        }
+    }
+
+    /** The HMAC-SHA-256 of a level file under the integrity key, in lowercase hexadecimal digits. */
+    static String hmac(SecretKey key, byte[] document) {
+        try {
+            var mac = Mac.getInstance(HMAC_ALGORITHM);
+            mac.init(key);
+            return HexFormat.of().formatHex(mac.doFinal(document));
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("The JDK provides no " + HMAC_ALGORITHM, e);
         }

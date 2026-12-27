@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.catalogue;
 
+import java.util.Objects;
+
 /**
  * The sink the catalogue loader reports a tampered sealed level file to (Store Schemas § Catalogue Level Files): the
  * assembly writes the {@code security} audit record. The loader holds no audit store of its own.
@@ -26,4 +28,17 @@ public interface CatalogueAudit {
      * @param finding the {@code catalogue_tampered} finding naming the file
      */
     void security(CatalogueFinding finding);
+
+    /**
+     * Receives the record of an operator's change of a level file ({@link CatalogueChange}), before the file is
+     * written. The assembly writes the {@code operator} audit record with the channel and the device of its request,
+     * which the act does not know. An implementation that throws stops the change before anything is written.
+     * <p>
+     * The default records nothing, as {@link #NONE} does.
+     *
+     * @param change what the change sets and unsets, without a value
+     */
+    default void operator(CatalogueChange.Applied change) {
+        Objects.requireNonNull(change, "change");
+    }
 }

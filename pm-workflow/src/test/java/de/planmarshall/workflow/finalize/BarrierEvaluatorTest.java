@@ -130,7 +130,8 @@ class BarrierEvaluatorTest {
 
     private static Finding untriagedFinding() {
         var base = CoreGenerators.findings().next();
-        return base.toBuilder().source(FindingSourceKind.GITHUB_PR).findingType(null).provider(null).security(null)
+        return base.toBuilder().source(FindingSourceKind.REVIEW).findingType(null)
+                .provider("p" + CoreGenerators.lowerCaseWords(3, 10).next()).security(null)
                 .submittedSeverity(null).blocking(true).status(FindingStatus.OPEN).disposition(null)
                 .suppressReason(null).resolution(Resolution.PENDING).providerRef(null)
                 .transmitOutcome(TransmitOutcome.SENT).raisedAtHead(head()).build();
@@ -346,7 +347,7 @@ class BarrierEvaluatorTest {
             var outcome = BarrierEvaluator.evaluate(input()
                     .headSha(head)
                     .findingsRead(new EvaluatedFindings(List.of(finding)))
-                    .waiverLines(List.of(met(id, "findings:github_pr"))).build());
+                    .waiverLines(List.of(met(id, "findings:review"))).build());
 
             assertAll("Findings waiver",
                     () -> assertEquals(Kind.PASS, outcome.kind(), "the waiver should admit the finding"),
@@ -651,7 +652,7 @@ class BarrierEvaluatorTest {
             var outcome = BarrierEvaluator.evaluate(input()
                     .headSha(head).worktreeSha(worktree).baseHead(baseHead).baseResultSource(source)
                     .findingsRead(new EvaluatedFindings(List.of(finding)))
-                    .waiverLines(List.of(met(id, "findings:github_pr")))
+                    .waiverLines(List.of(met(id, "findings:review")))
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
                     .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(fingerprint)))).build());
 
@@ -684,7 +685,7 @@ class BarrierEvaluatorTest {
             var outcome = BarrierEvaluator.evaluate(input()
                     .headSha(head).worktreeSha(worktree).baseHead(baseHead).baseResultSource(source)
                     .findingsRead(new EvaluatedFindings(List.of(finding)))
-                    .waiverLines(List.of(met(id, "findings:github_pr")))
+                    .waiverLines(List.of(met(id, "findings:review")))
                     .ciRead(new CiRead(CiCompleteness.COMPLETE, List.of(red)))
                     .baselineRows(List.of(new BaselineRow(check, worktree, Set.of(fingerprint)))).build());
 
@@ -878,7 +879,7 @@ class BarrierEvaluatorTest {
             var outcome = BarrierEvaluator.evaluate(input()
                     .headSha(head)
                     .findingsRead(new EvaluatedFindings(List.of(finding)))
-                    .waiverLines(List.of(met(id, "findings:github_pr")))
+                    .waiverLines(List.of(met(id, "findings:review")))
                     .ciRead(new CiRead(null, List.of())).build());
 
             assertAll("Indeterminate CI figures",

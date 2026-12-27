@@ -97,7 +97,7 @@ Planning Lanes]; ADR `workflow-plan/037`._
 
 `LaneRouter` routes a plan to `light` or `deep` without a model and without discovery. It lives in `pm-workflow`'s
 classification package and reads no store and no architecture resource: `LaneRouter.Input` hands every value in — the
-plan's source kinds (`SourceManifest.Kind`), the recipe key of a recipe's plan, the request text pieces, the effective
+plan's source kinds (`SourceManifest.Kind`), the request text pieces, the effective
 `compatibility` and the team's minimum lane. A plan whose source is `local_changes` or `pr` has its lane from its
 source and is not routed (`Optional.empty()`).
 
@@ -120,20 +120,22 @@ section is selected, so a heading inside an ingested document never shortens the
 |Concrete request |The scanned text holds a path reference of the pattern
 `[\w./-]+/[\w.-]+\.[A-Za-z0-9]+` or a fenced code block (` ``` ` or `~~~`, indented at most three spaces).
 
-|`S1` source |Fires when no source is pre-specified (a `lesson`, an `epic_row`, or a recipe's plan) and the request is
-not concrete. Its value is `pre_specified` or `not_pre_specified`.
-
 |`S4` compatibility |Fires when the effective compatibility is `breaking`. Its value is the compatibility wire name.
 
 |`S5` concreteness |Fires when the request is not concrete. Its value is `concrete` or `not_concrete`.
 
-|Lane |`deep` when `S1`, `S4` or `S5` fires or the minimum lane is `deep`; the signals are always evaluated and
+|Lane |`deep` when `S4` or `S5` fires or the minimum lane is `deep`; the signals are always evaluated and
 recorded, even when the minimum lane decides the lane.
 |===
 
-The signals are recorded in the specification's order `S1`, `S4`, `S5`; the audit record writes each signal's value
-under `S1`, `S4` and `S5` and whether it fired under `S1_fired`, `S4_fired` and `S5_fired`, beside `minimum_lane` and
+The signals are recorded in the specification's order `S4`, `S5`; the audit record writes each signal's value
+under `S4` and `S5` and whether it fired under `S4_fired` and `S5_fired`, beside `minimum_lane` and
 `lane`.
+
+The router has two signals. A third, `S1` (no pre-specified source and a request that is not concrete), was removed
+with the corpus review of 2026-12-26: it fired only where `S5` fired, so it never decided a lane, and no plan is routed
+otherwise without it. The kind of a source now decides only whether the plan is routed at all
+(link:../adr/workflow-plan/037-the-initial-lane-is-routed-from-values.adoc[ADR workflow-plan/037]).
 
 [#_the_surgical_bypass_of_the_q_gate]
 == The Surgical Bypass of the Q-Gate

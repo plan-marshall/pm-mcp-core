@@ -21,6 +21,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -112,6 +113,33 @@ class FixCommitsTest {
         assertEquals(List.of(replayedFirst.commitSha(), replayedSecond.commitSha()),
                 fixes.commits().stream().map(FixCommit::commitSha).toList(),
                 "each round names its replayed commit alone");
+    }
+
+    @Test
+    @DisplayName("hand out every row of a round beside its fix commit, in ledger order, and read a commit once")
+    void everyRowIsKept() {
+        var earlier = fix(commit(), first);
+        var later = fix(commit(), first);
+        var other = fix(commit(), second);
+        var repeated = fix(earlier.commitSha(), second);
+        var asked = new ArrayList<String>();
+
+        var fixes = FixCommits.of(ledger(earlier, row(commit(), ChangeOrigin.PLAN_CHANGE, null), later, other,
+                repeated), commit -> {
+            asked.add(commit);
+            return CommitState.RESOLVED;
+        });
+
+        assertAll("the rows of the fixes",
+                () -> assertEquals(List.of(earlier.commitSha(), later.commitSha(), other.commitSha(),
+                                earlier.commitSha()), fixes.rows().stream().map(FixCommit::commitSha).toList(),
+                        "every fix row is kept in ledger order"),
+                () -> assertEquals(List.of(first, first, second, second),
+                        fixes.rows().stream().map(FixCommit::remediation).toList(), "each row names its round"),
+                () -> assertEquals(List.of(later.commitSha(), earlier.commitSha()),
+                        fixes.commits().stream().map(FixCommit::commitSha).toList(),
+                        "the rounds stay one commit each"),
+                () -> assertEquals(3, asked.size(), "the state of a commit is read once"));
     }
 
     @Test

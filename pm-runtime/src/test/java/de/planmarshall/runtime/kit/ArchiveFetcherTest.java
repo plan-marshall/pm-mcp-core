@@ -9,12 +9,17 @@
  */
 package de.planmarshall.runtime.kit;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -26,9 +31,11 @@ import de.cuioss.test.mockwebserver.dispatcher.HttpMethodMapper;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcher;
 import de.cuioss.test.mockwebserver.dispatcher.ModuleDispatcherElement;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.URI;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -357,6 +364,43 @@ class ArchiveFetcherTest {
 
         assertRefused(result, ArchiveFetchRefusal.TIMED_OUT);
         assertEquals("timed_out", ArchiveFetchRefusal.TIMED_OUT.code(), "the refusal code is timed_out");
+    }
+
+    @Test
+    @DisplayName("a body the HTTP client ends by its own timeout counts as timed out, without waiting for a clock")
+    void clientTimeoutOfTheBodyIsATimeout() throws Exception {
+        var temporary = Files.createFile(destination.resolve(word()));
+        InputStream body = createMock(InputStream.class);
+        expect(body.read(anyObject(byte[].class)))
+                .andThrow(new IOException(word(), new IOException(new HttpTimeoutException(word()))));
+        replay(body);
+        var bound = Duration.ofHours(1);
+
+        var thrown = assertThrows(HttpTimeoutException.class,
+                () -> ArchiveFetcher.copyAndHash(body, temporary, 1024, bound),
+                "a timeout in the cause chain is a timeout");
+
+        // the message is the contract text of the refusal timed_out
+        assertEquals("the transfer timed out", thrown.getMessage(), "the timeout carries the transfer's text");
+    }
+
+    @Test
+    @DisplayName("a body that fails for another reason stays the failure it is")
+    void otherFailureOfTheBodyStaysAsItIs() throws Exception {
+        var temporary = Files.createFile(destination.resolve(word()));
+        var failure = new IOException(word(), new IllegalStateException(word()));
+        InputStream body = createMock(InputStream.class);
+        expect(body.read(anyObject(byte[].class))).andThrow(failure);
+        replay(body);
+        var bound = Duration.ofHours(1);
+
+        var thrown = assertThrows(IOException.class,
+                () -> ArchiveFetcher.copyAndHash(body, temporary, 1024, bound),
+                "another failure is thrown on");
+
+        assertAll(
+                () -> assertSame(failure, thrown, "the failure is the one of the stream"),
+                () -> assertFalse(thrown instanceof HttpTimeoutException, "the failure is not a timeout"));
     }
 
     @Test

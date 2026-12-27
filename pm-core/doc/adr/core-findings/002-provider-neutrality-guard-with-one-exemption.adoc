@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted
+Accepted. The single exemption (the third point of the decision) is superseded by
+link:014-a-review-comment-has-the-one-source-review.adoc[ADR 014]: the two constants are gone, and the guard has no
+exemption.
 
 == Date
 
@@ -18,7 +20,7 @@ Nothing in `pm-core` may name a single provider: the finding types carry `source
 
 * The ArchUnit test `ProviderNeutralityArchTest` keeps provider names out of the packages of `pm-core`. It is proven against control fixtures that must fail.
 * "Names a provider" is read as the identity of a provider module or analysis provider: a type, package or member name, or a dependency on a provider package.
-* The two wire constants `GITHUB_PR` and `GITLAB_MR` of the closed store vocabulary `FindingSourceKind` are the single named exemption.
+* The two wire constants of the pull-request and merge-request review sources of the closed store vocabulary `FindingSourceKind` were the single named exemption until ADR 014 replaced them by the one source `review`.
 
 Rationale not recorded.
 
