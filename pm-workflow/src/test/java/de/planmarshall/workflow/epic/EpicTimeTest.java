@@ -135,4 +135,16 @@ class EpicTimeTest {
                 () -> assertEquals(Duration.ofSeconds(25), released.operator(), "a wait counts up to that end"),
                 () -> assertEquals(Duration.ofSeconds(200), running.span().total(), "a running epic has no end"));
     }
+
+    @Test
+    @DisplayName("a clock that stepped back behind the creation gives an empty span, not a failure")
+    void aClockBehindTheCreationGivesAnEmptySpan() {
+        var header = epic().build();
+
+        var time = EpicTime.of(header, null, Map.of(), Set.of(), header.createdAt().minusSeconds(5));
+
+        assertAll("the epic's time",
+                () -> assertEquals(Duration.ZERO, time.span().total(), "the span is never negative"),
+                () -> assertEquals(Duration.ZERO, time.operator(), "nothing was waited for yet"));
+    }
 }

@@ -12,19 +12,24 @@ package de.planmarshall.workflow.plan;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.spi.HoldIntervals.HoldInterval;
+import de.planmarshall.core.store.CiWaitRecord;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PauseSlices;
 import de.planmarshall.core.store.PlanHistoryLine;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
@@ -43,7 +48,9 @@ import de.planmarshall.workflow.plan.TimePieces.Unrecorded;
  * One reading of a plan's records for {@link PlanTime}.
  * <p>
  * A closed wait is its row. A wait that is open, and one the end of the plan cut off, has no row and is taken from the
- * state it stands in. A state the plan left whose wait has no row is a wait nobody recorded.
+ * state it stands in. A state the plan left whose wait has no row is a wait nobody recorded. The engine closes the row
+ * when it leaves the state and stamps the lines of the history at the end of that advance, so a row that began with the
+ * state records its wait, and what lies between the end of the row and the next line is the runtime's work.
  *
  * @since 0.1
  */
@@ -52,6 +59,11 @@ final class PlanTimeReading {
     private static final String INTEGRITY_BREACH = "integrity_breach";
     private static final String CONDITION = "condition";
     private static final String HOLD = "hold";
+
+    /** The reasons the engine itself records when it leaves a state; such a row begins with the state. */
+    private static final Set<WaitReason> ENGINE_REASONS = Collections.unmodifiableSet(EnumSet.of(
+            WaitReason.OPERATOR_WAIT, WaitReason.MODEL_JOB, WaitReason.BUILD, WaitReason.GIT,
+            WaitReason.SERVER_RETRY));
 
     private final PlanTime.Inputs inputs;
     private final WorkflowStatus status;
@@ -70,7 +82,7 @@ final class PlanTimeReading {
         this.history = inputs.history().stream()
                 .sorted(Comparator.comparingLong(PlanHistoryLine::seq))
                 .toList();
-        this.rests = rests();
+        this.rests = readRests();
     }
 
     /**
@@ -132,7 +144,7 @@ final class PlanTimeReading {
                 .sorted(Comparator.comparing((Standing wait) -> TimeGroup.of(wait.reason()))
                         .thenComparing(Standing::since))
                 .forEach(wait -> waits.add(openWait(wait)));
-        waits.addAll(holds(groupNow(waits).orElse(null)));
+        waits.addAll(holds(groupNow(waits).orElse(null), List.copyOf(waits)));
         return Optional.of(new Now(PlanProcessTree.nodeId(callers, status.state()),
                 entered.map(PlanHistoryLine::at).orElse(null), waits));
     }
@@ -146,7 +158,7 @@ final class PlanTimeReading {
                 .findFirst();
     }
 
-    private List<Rest> rests() {
+    private List<Rest> readRests() {
         var found = new ArrayList<Rest>();
         PlanHistoryLine open = null;
         for (var line : history) {
@@ -174,7 +186,7 @@ final class PlanTimeReading {
         var waits = new ArrayList<Standing>();
         openRest().ifPresent(rest -> reasonOf(rest)
                 .ifPresent(reason -> waits.add(new Standing(reason, rest.entered().at(), subjectOf(reason, rest)))));
-        status.pauseRecord().map(pause -> pause.reachedAt())
+        status.pauseRecord().map(PlanPauseRecord::reachedAt)
                 .ifPresent(reached -> waits.add(new Standing(WaitReason.PAUSED, reached, null)));
         status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()))
                 .ifPresent(condition -> waits.add(new Standing(WaitReason.INTEGRITY_HOLD, condition.raisedAt(),
@@ -203,9 +215,11 @@ final class PlanTimeReading {
                 .min(Comparator.comparing(WorkflowStatus.JobEntry::startedAt));
     }
 
+    /** The binding of a composite job state names the state itself and no job, so its running job is asked for. */
     private Subject subjectOf(WaitReason reason, Rest rest) {
         var known = switch (reason) {
-            case BUILD, GIT, CI -> status.activeJobBinding().map(job -> new Subject("job", job.jobId()))
+            case BUILD, GIT, CI -> status.activeJobBinding().filter(job -> !job.jobId().equals(job.stateId()))
+                    .map(job -> new Subject("job", job.jobId()))
                     .or(() -> runningJob().map(job -> new Subject("job", job.jobId())));
             case MODEL_JOB -> status.activeTasks().values().stream()
                     .filter(task -> !"ended".equals(task.state()))
@@ -229,7 +243,7 @@ final class PlanTimeReading {
 
     private OpenWait openWait(Standing wait) {
         var watched = status.ciWait(status.state()).filter(_ -> isWatched(wait.reason()));
-        Duration expected = watched.map(watch -> watch.expectedDuration()).orElse(null);
+        Duration expected = watched.map(CiWaitRecord::expectedDuration).orElse(null);
         if (wait.reason() == WaitReason.PREREQUISITE) {
             expected = prerequisite().map(wanted -> Duration.between(wanted.waitStartedAt(), wanted.deadlineAt()))
                     .orElse(null);
@@ -239,7 +253,7 @@ final class PlanTimeReading {
                 .reason(wait.reason().wireName())
                 .since(wait.since())
                 .expected(expected)
-                .lastChange(watched.map(watch -> watch.lastObservedChange()).orElse(null))
+                .lastChange(watched.map(CiWaitRecord::lastObservedChange).orElse(null))
                 .subject(wait.subject())
                 .build();
     }
@@ -256,10 +270,11 @@ final class PlanTimeReading {
         return history.isEmpty() || openRest().isPresent() ? Optional.empty() : Optional.of(TimeGroup.RUNTIME);
     }
 
-    /** @return the open conditions and holds; the integrity hold is a wait of its own and is not repeated */
-    private List<OpenWait> holds(@Nullable TimeGroup group) {
+    /** @return the open conditions and holds; one that is a wait of its own, as the integrity hold, is not repeated */
+    private List<OpenWait> holds(@Nullable TimeGroup group, List<OpenWait> waits) {
         var open = new ArrayList<OpenWait>();
         var named = new HashSet<String>();
+        waits.forEach(wait -> named.add(wait.reason()));
         status.condition().ifPresent(condition -> {
             named.add(condition.kind());
             if (!INTEGRITY_BREACH.equals(condition.kind())) {
@@ -268,7 +283,7 @@ final class PlanTimeReading {
         });
         inputs.holds().stream()
                 .filter(interval -> interval.closedAt() == null)
-                .filter(interval -> !CONDITION.equals(interval.kind()) || !named.contains(reasonOf(interval)))
+                .filter(interval -> !named.contains(reasonOf(interval)))
                 .sorted(Comparator.comparing(HoldInterval::openedAt))
                 .forEach(interval -> open.add(hold(group, reasonOf(interval), interval.openedAt(),
                         new Subject(CONDITION.equals(interval.kind()) ? CONDITION : HOLD, interval.id()))));
@@ -291,7 +306,7 @@ final class PlanTimeReading {
         var found = new ArrayList<Unrecorded>();
         for (var rest : rests) {
             var left = rest.left();
-            if (rest.awaits().waits() && left != null) {
+            if (rest.awaits().waits() && left != null && !isRecorded(rest)) {
                 found.add(new Unrecorded(Interval.of(rest.entered().at(), left), rest.awaits().reason(), rest.nodeId()));
             }
         }
@@ -299,6 +314,15 @@ final class PlanTimeReading {
                 .ifPresent(rest -> found.add(new Unrecorded(Interval.of(rest.entered().at(), end), null,
                         rest.nodeId())));
         return found;
+    }
+
+    /** @return whether a row began with the state: one of the state's own reason, or one the engine wrote for it */
+    private boolean isRecorded(Rest rest) {
+        var enteredAt = rest.entered().at().toEpochMilli();
+        return inputs.waitRows().stream()
+                .filter(row -> row.startedAt().toEpochMilli() == enteredAt)
+                .map(WaitRow::waitReason)
+                .anyMatch(reason -> reason == rest.awaits().reason() || ENGINE_REASONS.contains(reason));
     }
 
     /** @return the time the machine slept in the span, from the rows and from the spans the runtime still keeps */

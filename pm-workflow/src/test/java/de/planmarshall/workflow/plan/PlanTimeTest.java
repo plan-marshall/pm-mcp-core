@@ -299,7 +299,7 @@ class PlanTimeTest {
         void decisionCutOffByTheEnd() {
             var history = List.of(entered(1, EXECUTE, ASK, 10));
 
-            var time = PlanTime.of(inputs(status("aborted", ASK, at(70)), history, List.of(), 5000));
+            var time = PlanTime.of(inputs(status("aborted", "plan.aborted", at(70)), history, List.of(), 5000));
 
             assertAll("the wait the end cut off",
                     () -> assertEquals(seconds(60), time.split().time(TimeGroup.OPERATOR), "it counts up to the end"),
@@ -313,7 +313,7 @@ class PlanTimeTest {
             var history = List.of(entered(1, FINALIZE, CI_STATE, 10), left(2, FINALIZE, CI_STATE, 60),
                     entered(3, FINALIZE, UNKNOWN, 60), left(4, FINALIZE, UNKNOWN, 65), entered(5, FINALIZE, STEP, 65));
 
-            var time = PlanTime.of(inputs(ended(100), history, List.of(row(WaitReason.PROVIDER_RATE_LIMIT, 20, 30)),
+            var time = PlanTime.of(inputs(ended(100), history, List.of(row(WaitReason.PROVIDER_RATE_LIMIT, 10, 20)),
                     100));
             var unmeasured = time.split().unmeasuredPart().orElseThrow();
 
@@ -323,6 +323,21 @@ class PlanTimeTest {
                     () -> assertEquals(Set.of(UNKNOWN), unmeasured.nodeIds(), "a state without a reason is named"),
                     () -> assertEquals(seconds(10), time.split().time(TimeGroup.EXTERNAL), "the recorded part counts"),
                     () -> assertEquals(seconds(45), time.split().time(TimeGroup.RUNTIME), "the rest is the runtime's"));
+        }
+
+        @Test
+        @DisplayName("what follows a recorded wait up to the next line of the history is the runtime's work")
+        void timeBehindARecordedWaitIsTheRuntimes() {
+            var history = List.of(entered(1, EXECUTE, ASK, 0), left(2, EXECUTE, ASK, 65), entered(3, EXECUTE, UNKNOWN, 65),
+                    left(4, EXECUTE, UNKNOWN, 90), entered(5, EXECUTE, STEP, 90));
+
+            var time = PlanTime.of(inputs(running(STEP), history,
+                    List.of(row(WaitReason.OPERATOR_WAIT, 0, 60), row(WaitReason.GIT, 65, 80)), 100));
+
+            assertAll("the recorded waits",
+                    () -> assertEquals(Optional.empty(), time.split().unmeasuredPart(), "both waits have their record"),
+                    () -> assertEquals(seconds(60), time.split().time(TimeGroup.OPERATOR), "the wait counts as recorded"),
+                    () -> assertEquals(seconds(40), time.split().time(TimeGroup.RUNTIME), "the rest is the runtime's"));
         }
 
         @Test
@@ -440,7 +455,8 @@ class PlanTimeTest {
         @DisplayName("a CI wait names its group, its beginning, its expected duration and its last change")
         void openCiWait() {
             var watch = new CiWaitRecord(seconds(600), at(12), at(30), at(40), null);
-            var status = running(CI_STATE).toBuilder().ciWaits(Map.of(CI_STATE, watch)).build();
+            var status = running(CI_STATE).toBuilder().ciWaits(Map.of(CI_STATE, watch))
+                    .activeJob(new WorkflowStatus.ActiveJob(CI_STATE, CI_STATE)).build();
             var inputs = inputs(status, List.of(entered(1, FINALIZE, CI_STATE, 10)), List.of(), 100);
 
             var now = PlanTime.nowOf(inputs).orElseThrow();
@@ -460,8 +476,10 @@ class PlanTimeTest {
         void integrityHoldIsTheOperators() {
             var condition = condition("integrity_breach", 50);
             var status = running(STEP).toBuilder().pendingCondition(condition).build();
+            var hold = HoldInterval.builder().id("hold-1").kind("hold").openedAt(at(50)).reason("integrity_hold").build();
 
-            var inputs = inputs(status, List.of(entered(1, EXECUTE, STEP, 0)), List.of(), 80);
+            var inputs = inputs(status, List.of(entered(1, EXECUTE, STEP, 0)), List.of(), 80).toBuilder()
+                    .holds(List.of(hold)).build();
 
             assertAll("the integrity hold",
                     () -> assertEquals(seconds(30), PlanTime.of(inputs).split().time(TimeGroup.OPERATOR),
@@ -527,7 +545,8 @@ class PlanTimeTest {
         void runningJobTellsTheReason() {
             var job = WorkflowStatus.JobEntry.builder().jobId("b-0000000000000001").kind("build").status("running")
                     .startedAt(at(12)).build();
-            var status = running(UNKNOWN).toBuilder().activeJobs(Map.of("compile", job)).build();
+            var status = running(UNKNOWN).toBuilder().activeJobs(Map.of("compile", job))
+                    .activeJob(new WorkflowStatus.ActiveJob(UNKNOWN, UNKNOWN)).build();
 
             var wait = only(inputs(status, List.of(entered(1, EXECUTE, UNKNOWN, 10)), List.of(), 80));
 

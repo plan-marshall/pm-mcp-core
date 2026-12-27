@@ -26,7 +26,8 @@ twice. Not every reason has a writer yet, so a plan can rest in a state whose wa
   comes right after the sleep, because that is the time they can shorten.
 * The time in a wait nobody recorded is `unmeasured`, with its reason or its node, and never `runtime`. What a state waits
   for is read from the composed unit of its history line; the reasons a composite job does not show stand in one table by
-  state id.
+  state id. A row that began with the state is its record; what follows it up to the next line of the history is the
+  runtime's work, because the engine stamps these lines at the end of the advance.
 * `git` and `server_retry` belong to `runtime`, `integrity_hold` to `operator`. An overdue wait and an open condition do
   not change the group of the time under them.
 * A plan ends when it enters its terminal phase (`phase_entered_at`), not at the last write of its status: an integrity
@@ -49,6 +50,8 @@ twice. Not every reason has a writer yet, so a plan can rest in a state whose wa
 * A new wait reason needs a group before the build passes.
 * A reason without a writer shows as `unmeasured` until the assembly writes it; watch item `PM-WATCH-STORE-70` holds that
   open.
+* A pause and an integrity hold that the end of the plan cut off leave no record: the end clears both from the status. That
+  time counts for what lies under it, which can be `runtime`.
 * The queue time inside `models` is known only while the queue task records exist.
 
 == Source

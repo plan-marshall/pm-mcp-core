@@ -143,7 +143,8 @@ public final class RunningWork {
      * @param createdAt      when the plan was created
      * @param phaseEnteredAt when the plan entered its current phase
      * @param stateEnteredAt when the plan entered its current state; {@code null} when its history does not name it
-     * @param firstWait      the plan's first open wait; {@code null} while nothing waits
+     * @param firstWait      the plan's first open wait; {@code null} while nothing waits, and while the plan
+     *                       waits for something its state does not tell
      * @since 0.1
      */
     @Builder

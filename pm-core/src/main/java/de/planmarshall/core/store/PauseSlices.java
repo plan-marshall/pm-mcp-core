@@ -23,11 +23,11 @@ import lombok.experimental.UtilityClass;
  * Attribution).
  * <p>
  * Every kept span that overlaps the interval becomes a slice with the wait reason {@link WaitReason#ASLEEP}, which
- * is deliberate because no poll was missed; the rest of the interval keeps the wait's own
- * reason and its own {@code deliberate}, an operator's pause like every other wait. Overlapping spans are merged, a span that lies outside the interval changes
- * nothing, and the slices are contiguous and sum to the interval. Each slice carries the members of the {@code wait} row
- * of {@code metrics.schema.json} — {@code wait_reason}, {@code deliberate}, {@code duration_ms} and {@code started_at};
- * the {@code phase} is the caller's.
+ * is deliberate because no poll was missed; the rest of the interval keeps the wait's own reason and its own
+ * {@code deliberate}, an operator's pause like every other wait. Overlapping spans are merged, a span that lies outside
+ * the interval changes nothing, and the slices are contiguous and sum to the interval. Each slice carries the members of
+ * the {@code wait} row of {@code metrics.schema.json} — {@code wait_reason}, {@code deliberate}, {@code duration_ms} and
+ * {@code started_at}; the {@code phase} is the caller's.
  * <p>
  * The derivation lives here, beside the typed {@code wait} row, so the workflow engine slices the waits of a plan by the
  * sleep spans its {@code core.spi} port reads as well as the runtime does (ADR {@code core-store/108}).

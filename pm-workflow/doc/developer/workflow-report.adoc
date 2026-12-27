@@ -74,7 +74,10 @@ from a wired reader is a measurement of "none".
   (link:../adr/workflow-report/002-the-marking-act-is-called-through-a-port.adoc[ADR 002]).
 * `markAllShown` names the unread reports of the journal at the moment of the call — the set the unread list shows.
 * `time` says where the time of the plan went (link:workflow-plan.adoc#_where_the_time_of_a_plan_went_plantime[`PlanTime`]),
-  as of the plan's end, so the live and the archived plan answer the same. The pause is the group `PAUSED` of that answer
+  as of the plan's end, so a plan answers the same before and after its archiving while the same records are there. The
+  sleep spans the runtime observed are kept in memory and the queue task records for a limited time: later, a sleep
+  outside every wait row counts for what lies under it, and the queue time is not measured. A pause the end of the plan
+  cut off has no row and is not in the figure. The pause is the group `PAUSED` of that answer
   and no sum of its own: a sleep span is no pause, and no CI wait is one.
 * With no `wait` row both sections are `NotBuilt`, never `0`. A plan that waited only on CI reports a measured pause of `0`.
 * The duration ends with the entry of the terminal phase. A later write of the status does not lengthen it

@@ -36,7 +36,7 @@ import de.planmarshall.workflow.plan.PlanTime.Unmeasured;
  */
 final class TimePieces {
 
-    /** The rest a wait row's truncation to whole milliseconds can leave at the end of its wait. */
+    /** The longest wait that can have no row although its writer saw it, because a row counts whole milliseconds. */
     private static final long ROUNDING_MS = 1L;
 
     private final List<Piece> pieces;
@@ -153,7 +153,7 @@ final class TimePieces {
         }
     }
 
-    /** A wait row ends up to a millisecond before its wait; that rest is no wait without a record. */
+    /** A wait shorter than a millisecond gets no row; it is no wait nobody recorded. */
     private static Piece withoutRounding(Piece piece) {
         return piece.group() == null && piece.interval().length() <= ROUNDING_MS
                 ? new Piece(piece.interval(), TimeGroup.RUNTIME, List.of()) : piece;

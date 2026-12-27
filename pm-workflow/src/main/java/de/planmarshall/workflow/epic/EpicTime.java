@@ -86,14 +86,15 @@ public record EpicTime(Span span, Duration operator, boolean atLeast, List<PlanS
         Objects.requireNonNull(header, "header");
         Objects.requireNonNull(asOf, "asOf");
         var endedAt = endOf(header, status);
-        var window = new TimeSpan(header.createdAt(), endedAt.orElse(asOf));
+        var until = endedAt.orElse(asOf);
+        var window = new TimeSpan(header.createdAt(), until.isBefore(header.createdAt()) ? header.createdAt() : until);
         var ordered = new TreeMap<>(plans);
         return EpicTime.builder()
                 .span(Span.builder()
                         .startedAt(window.from())
                         .endedAt(endedAt.orElse(null))
                         .asOf(asOf)
-                        .total(Duration.between(window.from(), window.to()))
+                        .total(window.length())
                         .build())
                 .operator(window.coveredBy(ordered.values().stream().flatMap(time -> time.operator().stream()).toList()))
                 .atLeast(!deleted.isEmpty())

@@ -154,7 +154,8 @@ List<TimeSpan> operator) {
      * @param nodeId    the node id of the state
      * @param enteredAt the instant the state was entered; {@code null} when the history does not name it
      * @param waits     the open waits: those of the plan in the order of their groups and then of their beginning, and
-     *                  behind them the open conditions and holds
+     *                  behind them the open conditions and holds; a wait whose reason the state does not tell is not among
+     *                  them, its time is unmeasured
      * @since 0.1
      */
     public record Now(String nodeId, @Nullable Instant enteredAt, List<OpenWait> waits) {
@@ -170,7 +171,7 @@ List<TimeSpan> operator) {
             return Optional.ofNullable(enteredAt);
         }
 
-        /** @return the first open wait; empty while nothing waits */
+        /** @return the first open wait; empty while nothing waits, or when the state does not tell what it waits for */
         public Optional<OpenWait> firstWait() {
             return waits.stream().findFirst();
         }
@@ -222,7 +223,8 @@ List<TimeSpan> operator) {
      *
      * @param groups       the time of every group, zero for one that did not occur
      * @param modelsQueued the part of the group {@link TimeGroup#MODELS} in which a model task stood in the queue without
-     *                     an attempt; {@code null} when the queue records of that time are gone
+     *                     an attempt; {@code null} when a model wait has no queue record left; a wait of several
+     *                     tasks of which one record is gone counts the others
      * @param unmeasured   the time in waits nobody recorded; {@code null} when there is none
      * @since 0.1
      */
@@ -326,6 +328,11 @@ List<TimeSpan> operator) {
             if (to.isBefore(from)) {
                 throw new IllegalArgumentException("the time span ends before it begins: %s < %s".formatted(to, from));
             }
+        }
+
+        /** @return its length in whole milliseconds, the unit every figure counts in */
+        public Duration length() {
+            return Duration.ofMillis(Interval.of(from, to).length());
         }
 
         /**

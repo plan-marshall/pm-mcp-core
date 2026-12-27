@@ -642,7 +642,9 @@ the runtime's own time only where the plan did not rest: a rest in a waiting sta
 
 `PlanTimeReading` finds the waits:
 
-* a wait that ended is its `WaitRow`;
+* a wait that ended is its `WaitRow`. The row begins with the line that entered the state. The engine closes it when it
+  leaves the state and stamps the lines of the history at the end of that advance, so the time between is the runtime's
+  work and no part of the wait. A writer in the assembly begins its row at the same instant;
 * a wait that is open, and one the end of the plan cut off, has no row yet. It is taken from the last state of the history
   and counts to `asOf` or to the end, without the sleep spans inside it. A pause and an integrity hold are taken from the
   status the same way;
@@ -653,15 +655,15 @@ the runtime's own time only where the plan did not rest: a rest in a waiting sta
 
 `StateWaits` tells what a state waits for. `StateWaits.over(units, awaited)` reads the composed unit the history line names
 and decides by the behaviour of the state, as the engine does when it leaves it: links and questions wait for the
-operator, a model state for its tasks, a job by the group of its primitive. A composite job does not show what it waits
-for, so `CatalogueWaits.STATES` names the reason of these states of the state catalogue. A state whose unit cannot be read
+operator, a model state for its tasks, a job by the group of its primitive. Some job states do not show what they wait
+for, the composite ones among them, so `CatalogueWaits.STATES` names their reason by the id of the state catalogue. A state whose unit cannot be read
 waits for an unknown reason and never for none.
 
 === Extending It
 
 * A new `WaitReason` needs its group in `TimeGroup` and in the table of the specification; `PlanTimeTest` and
   `TimeGroupSpecificationTest` fail until it has both.
-* A new composite job state that waits needs its entry in `CatalogueWaits.STATES`; without it its time is unmeasured under
+* A new job state of the catalogue whose primitive does not tell its wait needs its entry in `CatalogueWaits.STATES`; without it its time is unmeasured under
   the name of the node.
 
 === Limitations
@@ -672,6 +674,8 @@ waits for an unknown reason and never for none.
 * The queue time comes from the queue task records, which the project keeps for a limited time. Where one is gone the
   queue time is not measured, and the time of `models` is not affected. Every moment without an attempt counts, the gap of
   a suspended task included.
+* A model wait of several tasks of which one queue record is gone counts the queue time of the others.
+* An open wait whose reason nobody can tell is not among the open waits of `now`; its time is unmeasured.
 * A condition or a hold that ended leaves no interval in the answer.
 
 `PlanTimeTest` covers the cases above and proves the sum over generated intervals; `CatalogueWaitsTest` covers the lookup

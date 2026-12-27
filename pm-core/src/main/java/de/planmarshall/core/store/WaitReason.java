@@ -68,8 +68,9 @@ public enum WaitReason {
 
     /**
      * @return whether an interval of this reason is deliberate — true for the operator wait, the pause, the sleep of
-     *         the machine, the prerequisite wait and the review-bot rate window, and false for every poll miss (Job Runtime Specification § Wait
-     *         Attribution; the {@code deliberate} member of the {@code wait} row of {@code metrics.schema.json})
+     *         the machine, the prerequisite wait and the review-bot rate window, and false for every poll miss (Job Runtime
+     *         Specification § Wait Attribution; the {@code deliberate} member of the {@code wait} row of
+     *         {@code metrics.schema.json})
      */
     public boolean deliberate() {
         return switch (this) {

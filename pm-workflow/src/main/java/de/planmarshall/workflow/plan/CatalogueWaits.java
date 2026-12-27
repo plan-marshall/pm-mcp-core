@@ -26,7 +26,7 @@ import de.planmarshall.workflow.plan.StateWaits.StateWait;
 
 /**
  * The wait of a state by its behaviour, with the states of the state catalogue whose behaviour alone does not tell what
- * they wait for: a composite job watches a pull request, a queue or another plan, or runs several builds.
+ * they wait for: a job that watches a pull request, a queue or another plan, or that runs several builds.
  *
  * @since 0.1
  */
