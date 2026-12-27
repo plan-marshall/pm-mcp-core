@@ -96,7 +96,7 @@ public final class CatalogueLoader {
      * @param level   the level whose file the content replaces
      * @param content the document
      */
-    record Candidate(CatalogueLevel level, byte[] content) {
+    record Candidate(CatalogueLevel level, String content) {
     }
 
     /**
@@ -208,7 +208,7 @@ public final class CatalogueLoader {
 
     /** Reads one level's file and answers what it found of it: read with its revision, absent, or refused whole. */
     private static CatalogueLevelFile readLevel(CatalogueRequest request, Site site, Path file,
-            byte @Nullable [] candidate, Map<String, Working> effective, List<CatalogueFinding> refused) {
+            @Nullable String candidate, Map<String, Working> effective, List<CatalogueFinding> refused) {
         var level = site.level();
         var fileName = site.fileName();
         if (candidate == null && !Files.isRegularFile(file)) {
@@ -226,13 +226,15 @@ public final class CatalogueLoader {
     }
 
     /** Where the content of a level file comes from: the file, or the candidate that stands in for it. */
-    private record Source(Path file, byte @Nullable [] candidate) {
+    private record Source(Path file, @Nullable String candidate) {
     }
 
     /** @return the revision of the file whose records were applied, or empty for a file refused whole */
     private static OptionalLong readLevelFile(CatalogueRequest request, Site site, Source source,
             Map<String, Working> effective, List<CatalogueFinding> refused) {
         var file = source.file();
+        var text = source.candidate();
+        var candidate = text == null ? null : text.getBytes(StandardCharsets.UTF_8);
         var level = site.level();
         var fileName = site.fileName();
         var descriptor = request.descriptor();
@@ -243,21 +245,21 @@ public final class CatalogueLoader {
         }
         byte[] bytes;
         try {
-            var size = source.candidate() != null ? source.candidate().length : Files.size(file);
+            var size = candidate != null ? candidate.length : Files.size(file);
             if (size > JsonDocument.MAX_BYTES) {
                 refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                         "the level file is larger than the reader bound"));
                 return OptionalLong.empty();
             }
-            bytes = source.candidate() != null ? source.candidate() : Files.readAllBytes(file);
+            bytes = candidate != null ? candidate : Files.readAllBytes(file);
         } catch (IOException e) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                     "the level file cannot be read: " + e.getMessage()));
             return OptionalLong.empty();
         }
         // a candidate is written with the sidecar its content needs, so it reads as a file whose sidecar verifies
-        var sidecarPresent = source.candidate() != null || Files.isRegularFile(sidecar(file));
-        var verified = source.candidate() != null
+        var sidecarPresent = candidate != null || Files.isRegularFile(sidecar(file));
+        var verified = candidate != null
                 || sidecarPresent && validSidecar(file, bytes, request.integrityKey());
         if (sidecarPresent && !verified) {
             var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,

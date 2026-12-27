@@ -399,6 +399,11 @@ public final class ArchiveFetcher {
                 transfer.destinationDirectory().resolve(remote.expectedSha256() + ARCHIVE_SUFFIX));
     }
 
+    /** Whether the transfer ended by its bound: the watchdog fired, or the client's own timeout ended the body. */
+    private static boolean endedByTimeout(boolean watchdogFired, Throwable failure) {
+        return watchdogFired || causedByTimeout(failure);
+    }
+
     /**
      * Whether a failure of the transfer is the HTTP client's own timeout. The request carries the same bound as the
      * watchdog of {@link #copyAndHash}, and a client whose request timeout covers the body can end the stream before
@@ -527,7 +532,7 @@ public final class ArchiveFetcher {
                 throw new HttpTimeoutException(TRANSFER_TIMED_OUT);
             }
         } catch (IOException failure) {
-            if (timedOut.get() || causedByTimeout(failure)) {
+            if (endedByTimeout(timedOut.get(), failure)) {
                 throw new HttpTimeoutException(TRANSFER_TIMED_OUT);
             }
             throw failure;

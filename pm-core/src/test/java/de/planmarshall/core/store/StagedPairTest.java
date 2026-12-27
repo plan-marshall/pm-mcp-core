@@ -94,7 +94,7 @@ class StagedPairTest {
 
         @Test
         @DisplayName("puts the file and its sidecar in place and leaves no staged name")
-        void writesFileAndSidecar() throws Exception {
+        void writesFileAndSidecar() {
             pair.write(transaction, content, sidecarOf(content), id(), StagedPair.StepHook.NONE);
 
             assertAll(
@@ -107,7 +107,7 @@ class StagedPairTest {
 
         @Test
         @DisplayName("without a sidecar removes the one in place")
-        void removesTheSidecar() throws Exception {
+        void removesTheSidecar() {
             pair.write(transaction, content, sidecarOf(content), id(), StagedPair.StepHook.NONE);
             var next = Generators.letterStrings(41, 60).next().getBytes(StandardCharsets.UTF_8);
 
@@ -249,7 +249,8 @@ class StagedPairTest {
 
             assertAll(
                     () -> assertEquals(List.of(new Settled(id, false)), settled, "the write is not completed"),
-                    () -> assertArrayEquals(sidecarOf(old), Files.readAllBytes(sidecar), "the sidecar in place is kept"),
+                    () -> assertArrayEquals(sidecarOf(old), Files.readAllBytes(sidecar),
+                            "the sidecar in place is kept"),
                     () -> assertEquals(List.of("level.json", "level.json.hmac"), names(), "no staged name is left"));
         }
 

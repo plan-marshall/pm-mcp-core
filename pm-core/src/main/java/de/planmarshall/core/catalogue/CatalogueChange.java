@@ -289,8 +289,8 @@ public class CatalogueChange {
         var unreported = catalogue.toBuilder().audit(CatalogueAudit.NONE).build();
         var state = before.levelFile(level).orElseThrow();
         var start = base(request, state, file, before);
-        if (start instanceof Stopped stopped) {
-            return stopped.refusal();
+        if (start instanceof Stopped(var refusal)) {
+            return refusal;
         }
         var base = (Base) start;
         var records = new ArrayList<>(base.records());
@@ -304,8 +304,9 @@ public class CatalogueChange {
         document.put(CatalogueLoader.REVISION_FIELD, JsonNode.integer(base.revision()));
         document.put(CatalogueLoader.RECORDS_FIELD, JsonNode.array(records));
         var root = JsonNode.object(document);
-        var content = CanonicalJson.write(root).getBytes(StandardCharsets.UTF_8);
-        var after = CatalogueLoader.loadLocked(unreported, new Candidate(level, content));
+        var text = CanonicalJson.write(root);
+        var content = text.getBytes(StandardCharsets.UTF_8);
+        var after = CatalogueLoader.loadLocked(unreported, new Candidate(level, text));
         var newFindings = newFindings(before.refused(), after.refused());
         if (!newFindings.isEmpty()) {
             return Refused.builder().reason(Refusal.INVALID_ARGUMENTS)
@@ -408,14 +409,14 @@ public class CatalogueChange {
         var entry = new LinkedHashMap<String, JsonNode>();
         var position = -1;
         for (var index = records.size() - 1; index >= 0; index--) {
-            var record = records.get(index);
-            if (record.isObject() && record.member(descriptor.keyMember()).flatMap(JsonNode::text)
+            var stored = records.get(index);
+            if (stored.isObject() && stored.member(descriptor.keyMember()).flatMap(JsonNode::text)
                     .filter(request.key()::equals).isPresent()) {
                 if (descriptor.refuseDuplicateKeys()) {
                     entry.clear();
-                    entry.putAll(record.members());
+                    entry.putAll(stored.members());
                 } else if (descriptor.mergeMode() == MergeMode.PATCH || position < 0) {
-                    record.members().forEach(entry::putIfAbsent);
+                    stored.members().forEach(entry::putIfAbsent);
                 }
                 position = index;
                 records.remove(index);

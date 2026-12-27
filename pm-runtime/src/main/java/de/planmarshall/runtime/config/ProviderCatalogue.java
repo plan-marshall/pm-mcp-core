@@ -149,7 +149,7 @@ public final class ProviderCatalogue {
             var members = new LinkedHashMap<String, JsonNode>(node.members());
             var levels = new LinkedHashMap<String, CatalogueLevel>();
             members.keySet().forEach(name -> levels.put(name, CatalogueLevel.RELEASE));
-            var enabled = node.member("enabled").flatMap(JsonNode::booleanValue).orElse(true);
+            boolean enabled = node.member("enabled").flatMap(JsonNode::booleanValue).orElse(true);
             (enabled ? records : switchedOff).add(EffectiveRecord.builder().key(id).enabled(enabled)
                     .members(members).memberLevels(levels).changedLevels(Set.of(CatalogueLevel.RELEASE)).build());
         }

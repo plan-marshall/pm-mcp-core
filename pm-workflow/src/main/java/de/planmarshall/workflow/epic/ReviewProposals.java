@@ -183,8 +183,9 @@ public final class ReviewProposals {
             }
             var items = registerStore.current().items();
             var checked = check(register, submitted, items, stored);
-            if (checked.refusal() != null) {
-                return checked.refusal();
+            var rejected = checked.refusal();
+            if (rejected != null) {
+                return rejected;
             }
             if (checked.accepted().isEmpty()) {
                 return new Accepted(stored);

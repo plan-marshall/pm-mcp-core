@@ -217,7 +217,7 @@ class PlanFixBalanceTest {
         Files.delete(plan.resolve("change-ledger.jsonl"));
         var asked = new ArrayList<Path>();
 
-        var adopted = new PlanFixBalance(store, git(), directory -> asked.add(directory)).read(plan);
+        var adopted = new PlanFixBalance(store, git(), asked::add).read(plan);
         var own = balances.read(plan);
 
         assertAll("a plan of the lane adopt or land beside one of another lane",

@@ -94,11 +94,11 @@ class CatalogueChangeTest {
                 .implementations(Set.of("one-impl")).validator(CatalogueChangeTest::validate).build();
     }
 
-    private static Optional<CatalogueValidator.Violation> validate(JsonNode record) {
-        if (record.member(NAME).flatMap(JsonNode::text).isEmpty()) {
+    private static Optional<CatalogueValidator.Violation> validate(JsonNode entry) {
+        if (entry.member(NAME).flatMap(JsonNode::text).isEmpty()) {
             return Optional.of(CatalogueValidator.Violation.at("/name", "a name is required"));
         }
-        if (record.member(COUNT).filter(count -> !count.isInteger()).isPresent()) {
+        if (entry.member(COUNT).filter(count -> !count.isInteger()).isPresent()) {
             return Optional.of(CatalogueValidator.Violation.at("/count", "count must be an integer"));
         }
         return Optional.empty();
@@ -262,9 +262,9 @@ class CatalogueChangeTest {
         @DisplayName("hands the audit port the names of the change and no value, before the file is written")
         void handsTheRecordToTheAuditPort() {
             CatalogueAudit audit = EasyMock.createMock(CatalogueAudit.class);
-            var record = EasyMock.<Applied>newCapture();
+            var written = EasyMock.<Applied>newCapture();
             var fileAtAudit = new ArrayList<Boolean>();
-            audit.operator(EasyMock.capture(record));
+            audit.operator(EasyMock.capture(written));
             EasyMock.expectLastCall().andAnswer(() -> {
                 fileAtAudit.add(Files.exists(file(CatalogueLevel.MACHINE)));
                 return null;
@@ -279,11 +279,11 @@ class CatalogueChangeTest {
 
             EasyMock.verify(audit);
             assertAll(
-                    () -> assertEquals(result, record.getValue(), "the port receives the written change"),
-                    () -> assertEquals(List.of(COUNT, HOST), record.getValue().set(), "the set members are named"),
-                    () -> assertEquals(List.of(HOST), record.getValue().confirmed(), "the confirmed one is named"),
-                    () -> assertEquals("catalogues/demo.json", record.getValue().file(), "the level file is named"),
-                    () -> assertFalse(record.getValue().toString().contains(secret), "the record holds no value"),
+                    () -> assertEquals(result, written.getValue(), "the port receives the written change"),
+                    () -> assertEquals(List.of(COUNT, HOST), written.getValue().set(), "the set members are named"),
+                    () -> assertEquals(List.of(HOST), written.getValue().confirmed(), "the confirmed one is named"),
+                    () -> assertEquals("catalogues/demo.json", written.getValue().file(), "the level file is named"),
+                    () -> assertFalse(written.getValue().toString().contains(secret), "the record holds no value"),
                     () -> assertEquals(List.of(false), fileAtAudit, "the record comes before the file"));
         }
 

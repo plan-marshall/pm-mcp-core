@@ -231,7 +231,7 @@ List<String> binaryFiles, boolean complete) {
     private static Optional<String> firstLanded(List<String> commits, Measure measure) {
         for (var commit : commits) {
             var landed = measure.landed(commit);
-            if (landed.isEmpty() || landed.get()) {
+            if (landed.isEmpty() || Boolean.TRUE.equals(landed.get())) {
                 return landed.map(_ -> commit);
             }
         }
