@@ -3209,7 +3209,7 @@ link:../../../pm-runtime/doc/developer/runtime-lock.adoc[`runtime.lock`].
 
 |`StagedPair`
 |A store file and its integrity sidecar replaced as one pair under the lock of both: the file is staged, then its
-companion (the new sidecar, or an empty file for "no sidecar"), then both are applied; `settle` rolls a completely
+companion (the new sidecar, or a marker for "no sidecar"; an empty companion is torn), then both are applied; `settle` rolls a completely
 staged pair forward and discards an incomplete one. The catalogue level files are written through it
 (link:core-catalogue.adoc#the-operators-act[The Operator's Act on a Level File]).
 

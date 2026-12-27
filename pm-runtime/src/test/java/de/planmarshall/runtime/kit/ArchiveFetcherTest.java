@@ -374,9 +374,10 @@ class ArchiveFetcherTest {
         expect(body.read(anyObject(byte[].class)))
                 .andThrow(new IOException(word(), new IOException(new HttpTimeoutException(word()))));
         replay(body);
+        var bound = Duration.ofHours(1);
 
         var thrown = assertThrows(HttpTimeoutException.class,
-                () -> ArchiveFetcher.copyAndHash(body, temporary, 1024, Duration.ofHours(1)),
+                () -> ArchiveFetcher.copyAndHash(body, temporary, 1024, bound),
                 "a timeout in the cause chain is a timeout");
 
         // the message is the contract text of the refusal timed_out
@@ -391,9 +392,10 @@ class ArchiveFetcherTest {
         InputStream body = createMock(InputStream.class);
         expect(body.read(anyObject(byte[].class))).andThrow(failure);
         replay(body);
+        var bound = Duration.ofHours(1);
 
         var thrown = assertThrows(IOException.class,
-                () -> ArchiveFetcher.copyAndHash(body, temporary, 1024, Duration.ofHours(1)),
+                () -> ArchiveFetcher.copyAndHash(body, temporary, 1024, bound),
                 "another failure is thrown on");
 
         assertAll(

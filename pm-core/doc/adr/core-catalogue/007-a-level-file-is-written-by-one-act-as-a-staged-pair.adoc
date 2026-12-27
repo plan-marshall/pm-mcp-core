@@ -23,14 +23,19 @@ renames, between which a stop leaves a file that reads as tampered.
 . `CatalogueChange` of `core.catalogue` is the one writer. It sets and unsets members of one record at the machine or
 the project level, under `locks/catalogues.lock`; switching a record on or off is the member `enabled`.
 . A change names the revision it is based on, and none for a file that does not exist. Any other base is refused
-`conflict`. The first write has revision 1.
+`conflict`. The first write has revision 1. So does the first write after a file was deleted: a change based on
+revision 1 of the deleted file then passes for one based on the new file. That is accepted, because nothing here
+deletes a level file and the absent file leaves no revision to go on from.
 . The file the change would write is read by `CatalogueLoader` in the place of the file. The change is refused when
 the loader refuses anything it did not refuse before, at any level it reads. No rule of the loader is written twice.
-. A member of `sealedMembers` is written only when the change names it in `confirmed`, and `confirmed` names nothing
-but such members the change sets. The act cannot see what the operator was shown; the exact list is what it can hold
+. A member of `sealedMembers` is written or removed only when the change names it in `confirmed`, and `confirmed`
+names nothing but such members the change sets or unsets. An unset needs the confirmation as a set does: it puts the
+value of the level below back in force, which switches a server template on again as surely as `enabled: true`. The act cannot see what the operator was shown; the exact list is what it can hold
 the caller to.
 . File and sidecar are one staged pair (`StagedPair` of `core.store`): the file is staged, then its companion (the new
-sidecar, or an empty file for "no sidecar"), then both are applied. A staged pair with its companion is rolled forward,
+sidecar, or a marker for "no sidecar"), then both are applied. The marker is not empty: an empty companion is what a
+write leaves that stopped between creating the companion and writing it, and it is discarded as torn. Read as "no
+sidecar", it would remove the sidecar of a file that needs one, and the file would read as tampered. A staged pair with its companion is rolled forward,
 a staged file without one is discarded. The loader settles under the lock before it reads.
 . A level file the loader refuses as a whole is written again only by a change that names it, and that change keeps
 none of its records.
@@ -44,7 +49,7 @@ lie in `catalogues/` and `projects/<project_id>/catalogues/`, so they are no sto
 runs at start, while a level file must read right at the next load.
 * The pair of the enrolment store (`EnrolmentStore.recoverPair`): it is bound to the enrolment file names and its
 audit intents, and it has no form for a write that removes the sidecar. The staged pair follows its order and adds the
-empty companion.
+companion that says "no sidecar".
 * Writing the sidecar first: a stop then leaves the old file beside the new sidecar, which reads as tampered as well.
 * Keeping the records of a tampered file in its re-baseline: they are what the HMAC no longer vouches for.
 * An audit record after the write: a stop in between would leave a write nobody recorded. A record of a write that did

@@ -454,12 +454,13 @@ class ReviewDraftStoreTest {
         var reviewed = Map.of(draft.items().get(0).itemId(), version(), draft.items().get(2).itemId(), version());
         var withoutPromote = draft.items().stream().filter(item -> !item.equals(promote)).toList();
         var changed = draft.withProposal(promote.itemId(), new Proposal(Kind.PROMOTE, text(51, 60)), at);
+        var every = draft.items();
 
         var missing = assertThrows(IllegalArgumentException.class,
                 () -> draft.acceptRemaining(withoutPromote, reviewed, at),
                 "a list without the promote item is refused");
         var stale = assertThrows(IllegalArgumentException.class,
-                () -> changed.acceptRemaining(draft.items(), reviewed, at),
+                () -> changed.acceptRemaining(every, reviewed, at),
                 "a changed promote proposal refuses the act");
 
         assertAll("the refusals",

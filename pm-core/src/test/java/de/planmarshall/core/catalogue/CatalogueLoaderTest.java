@@ -595,18 +595,21 @@ class CatalogueLoaderTest {
             var twice = List.of(CatalogueLevelFile.absent(CatalogueLevel.MACHINE),
                     CatalogueLevelFile.refused(CatalogueLevel.MACHINE));
             var withEnabled = List.of(enabled);
+            var digest = "0".repeat(64);
+            List<EffectiveRecord> none = List.of();
+            List<CatalogueFinding> clean = List.of();
             var disabled = List.of(EffectiveRecord.builder().key(enabled.key()).enabled(false).members(Map.of())
                     .memberLevels(Map.of()).changedLevels(Set.of()).build());
 
             assertAll("The catalogue's own check",
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Catalogue("demo", "0".repeat(64), List.of(), withEnabled, null, List.of()),
+                            () -> new Catalogue("demo", digest, none, withEnabled, null, clean),
                             "an enabled record is not switched off"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Catalogue("demo", "0".repeat(64), disabled, null, null, List.of()),
+                            () -> new Catalogue("demo", digest, disabled, null, null, clean),
                             "a disabled record is not in force"),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new Catalogue("demo", "0".repeat(64), List.of(), null, twice, List.of()),
+                            () -> new Catalogue("demo", digest, none, null, twice, clean),
                             "a level has one file"),
                     () -> assertEquals(List.of(),
                             new Catalogue("demo", "0".repeat(64), List.of(), null, null, List.of()).switchedOff(),
@@ -634,6 +637,29 @@ class CatalogueLoaderTest {
                     () -> assertTrue(record.overrides("tags").isEmpty(), "an untouched member has none"),
                     () -> assertEquals(3, record.members().get("count").integerValue().orElseThrow(),
                             "the effective value is the highest level's"));
+        }
+
+        @Test
+        @DisplayName("a second entry of the key at one level patches the first and is no value of a level below")
+        void secondEntryOfALevelIsNoValueBelow(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            writeLevel(base, null, "demo", json("{\"bot_kind\":\"%s\",\"count\":2,\"extra\":\"a\"}".formatted(key)),
+                    json("{\"bot_kind\":\"%s\",\"count\":3,\"extra\":\"b\"}".formatted(key)));
+            var admitting = CatalogueDescriptor.builder().catalogue("demo").keyMember(KEY_MEMBER)
+                    .teamSettableMembers(Set.of()).sealedMembers(Set.of()).mergeMode(MergeMode.PATCH)
+                    .levels(Set.of(CatalogueLevel.RELEASE, CatalogueLevel.MACHINE)).refuseDuplicateKeys(false)
+                    .implementationMember(IMPLEMENTATION).implementations(Set.of("one-impl"))
+                    .validator(CatalogueLoaderTest::validate).build();
+
+            var record = CatalogueLoader.load(request(base, null, admitting,
+                    List.of(releaseRecord(key, "release-name", 1)), Set.of())).record(key).orElseThrow();
+
+            assertAll("The values below a level with two entries",
+                    () -> assertEquals(3, record.members().get("count").integerValue().orElseThrow(),
+                            "the second entry is in force"),
+                    () -> assertEquals(1, record.overrides("count").orElseThrow().integerValue().orElseThrow(),
+                            "the value below is the release's"),
+                    () -> assertTrue(record.overrides("extra").isEmpty(), "the first entry is no level below"));
         }
 
         @Test

@@ -128,8 +128,9 @@ It runs under `locks/catalogues.lock` and writes nothing unless all of this hold
 * *By name*: a level the catalogue does not have (the release level included), a retired key, the key member, a
   member a team file sets, a member that is set and unset at once, and a member to unset that the level does not set
   are refused `invalid_arguments`; the refusal names the member.
-* *The confirmation*: every member the change sets that is one of the descriptor's `sealedMembers` is named in
-  `confirmed`, and `confirmed` names nothing else. A list that names every host-deciding member "to be safe" is
+* *The confirmation*: every member the change sets or unsets that is one of the descriptor's `sealedMembers` is named
+  in `confirmed`, and `confirmed` names nothing else. An unset counts, because it puts the value of the level below
+  back in force. A list that names every host-deciding member "to be safe" is
   refused as well, so a confirmation always stands for a value the operator was shown.
 * *The loader's own rules*: the file the change would write is handed to `CatalogueLoader` in the place of the file,
   and the change is refused with the loader's findings when the loader refuses anything it did not refuse before, at
@@ -148,7 +149,7 @@ that holds none is written without, and a sidecar in place is removed.
 *One staged pair*: file and sidecar are replaced through
 link:../../src/main/java/de/planmarshall/core/store/StagedPair.java[`StagedPair`] of `core.store`. The new file is
 staged as `<file>.tmp.<transaction id>`, then its companion as `<file>.hmac.tmp.<transaction id>`: the new sidecar, or
-an empty file where the new state has none. Only then is the file renamed into place and the companion applied. The
+a marker where the new state has none (an empty companion is a torn one and is discarded). Only then is the file renamed into place and the companion applied. The
 companion is staged last, so a staged pair with its companion is complete and is rolled forward wherever the write
 stopped, and a staged file without one never replaced anything and is discarded. `CatalogueLoader.load` settles the
 stopped writes under the lock before it reads, and so does the next act; a caller that holds the lock itself calls

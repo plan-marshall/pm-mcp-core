@@ -300,7 +300,68 @@ class CatalogueChangeTest {
             assertThrows(IllegalStateException.class, () -> CatalogueChange.apply(request),
                     "the refusal of the port is thrown on");
 
-            assertFalse(Files.exists(file(CatalogueLevel.MACHINE)), "no file without its audit record");
+            assertAll(
+                    () -> assertFalse(Files.exists(file(CatalogueLevel.MACHINE)), "no file without its audit record"),
+                    () -> assertFalse(Files.exists(file(CatalogueLevel.MACHINE).getParent()),
+                            "no directory without its audit record"));
+        }
+
+        @Test
+        @DisplayName("of a key the level names twice starts from the entry in force, the first, and drops the other")
+        void startsFromTheEntryInForce() throws Exception {
+            // the catalogue refuses a repeated key: the loader applies the first entry and refuses the second
+            Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
+            Files.writeString(file(CatalogueLevel.MACHINE), """
+                    {"format_version":1,"revision":1,"records":[{"bot_kind":"%s","name":"first"},\
+                    {"bot_kind":"%s","name":"second","count":9}]}""".formatted(key, key));
+            var before = load();
+
+            applied(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.integer(4)), Set.of(), Set.of());
+
+            var loaded = load();
+            assertAll(
+                    () -> assertEquals(1, before.refused().size(), "the second entry was refused before"),
+                    () -> assertEquals(JsonNode.string("first"), member(before, NAME), "the first was in force"),
+                    () -> assertEquals(JsonNode.string("first"), member(loaded, NAME), "the first entry is kept"),
+                    () -> assertEquals(JsonNode.integer(4), member(loaded, COUNT), "the change is in force"),
+                    () -> assertTrue(loaded.refused().isEmpty(), "the entry not in force is gone"));
+        }
+
+        @Test
+        @DisplayName("reports a tampered file of the other level once, not once per read of the change")
+        void reportsATamperedFileOnce() throws Exception {
+            applied(CatalogueLevel.MACHINE, null, Map.of(HOST, JsonNode.string("data.example")), Set.of(),
+                    Set.of(HOST));
+            Files.writeString(file(CatalogueLevel.MACHINE),
+                    Files.readString(file(CatalogueLevel.MACHINE)).replace("data.example", "evil.example"));
+            var security = new ArrayList<CatalogueFinding>();
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(security::add))
+                    .level(CatalogueLevel.PROJECT).key(key).set(Map.of(COUNT, JsonNode.integer(3)))
+                    .clock(Clock.systemUTC()).build();
+
+            var result = CatalogueChange.apply(request);
+
+            assertAll(
+                    () -> assertInstanceOf(Applied.class, result, "the project level is written all the same"),
+                    () -> assertEquals(List.of(Code.CATALOGUE_TAMPERED),
+                            security.stream().map(CatalogueFinding::code).toList(), "one security record is made"));
+        }
+
+        @Test
+        @DisplayName("a file at the last revision there is refuses a change as a conflict instead of overflowing")
+        void refusesTheLastRevision() throws Exception {
+            Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
+            Files.writeString(file(CatalogueLevel.MACHINE),
+                    "{\"format_version\":1,\"revision\":%d,\"records\":[]}".formatted(Long.MAX_VALUE));
+            var before = Files.readAllBytes(file(CatalogueLevel.MACHINE));
+
+            var refused = refused(change(CatalogueLevel.MACHINE, Long.MAX_VALUE, Map.of(COUNT, JsonNode.integer(2)),
+                    Set.of(), Set.of()));
+
+            assertAll(
+                    () -> assertEquals(Refusal.CONFLICT, refused.reason(), "the change is refused conflict"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.MACHINE)),
+                            "the level file is as it was"));
         }
     }
 
@@ -522,6 +583,23 @@ class CatalogueChangeTest {
         }
 
         @Test
+        @DisplayName("is refused by name when it is unset without the confirmation, and the file stays as it is")
+        void isRefusedWhenUnsetWithoutConfirmation() throws Exception {
+            // the unset puts the value of the level below back in force, as a set of that value would
+            applied(CatalogueLevel.MACHINE, null, Map.of(HOST, JsonNode.string("data.example")), Set.of(),
+                    Set.of(HOST));
+            var before = Files.readAllBytes(file(CatalogueLevel.MACHINE));
+
+            var refused = refused(change(CatalogueLevel.MACHINE, 1L, Map.of(), Set.of(HOST), Set.of()));
+
+            assertAll(
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, refused.reason(), "refused invalid_arguments"),
+                    () -> assertEquals(List.of(HOST), refused.members(), "the unconfirmed member is named"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.MACHINE)),
+                            "the level file is as it was"));
+        }
+
+        @Test
         @DisplayName("is refused when the confirmation names a member the change does not set as host-deciding")
         void isRefusedWithAConfirmationOfSomethingElse() {
             var refused = refused(change(CatalogueLevel.MACHINE, null, Map.of(COUNT, JsonNode.integer(2)),
@@ -554,7 +632,7 @@ class CatalogueChangeTest {
 
             applied(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.integer(6)), Set.of(), Set.of());
             var sealed = load();
-            applied(CatalogueLevel.MACHINE, 2L, Map.of(), Set.of(HOST), Set.of());
+            applied(CatalogueLevel.MACHINE, 2L, Map.of(), Set.of(HOST), Set.of(HOST));
 
             var open = load();
             assertAll(

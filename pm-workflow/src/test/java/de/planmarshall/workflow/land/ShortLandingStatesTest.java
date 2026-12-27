@@ -29,7 +29,7 @@ import de.planmarshall.core.spi.InFlightLandingStatePort.InFlightLanding;
 
 /**
  * The in-flight view of the short landings (PM-WF-16): every landing has its own identity, is listed from its
- * prepare until one of its four ends, and is never brought back by a late report.
+ * prepare until one of its five ends, and is never brought back by a late report.
  */
 @EnableGeneratorController
 @DisplayName("ShortLandingStates")

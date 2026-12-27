@@ -225,10 +225,11 @@ public final class CatalogueLoader {
         return CatalogueLevelFile.refused(level);
     }
 
-    /** @return the revision of the file whose records were applied, or empty for a file refused whole */
+    /** Where the content of a level file comes from: the file, or the candidate that stands in for it. */
     private record Source(Path file, byte @Nullable [] candidate) {
     }
 
+    /** @return the revision of the file whose records were applied, or empty for a file refused whole */
     private static OptionalLong readLevelFile(CatalogueRequest request, Site site, Source source,
             Map<String, Working> effective, List<CatalogueFinding> refused) {
         var file = source.file();
@@ -291,7 +292,6 @@ public final class CatalogueLoader {
         }
         return root.member(REVISION_FIELD).orElseThrow().integerValue();
     }
-
 
     private static boolean validLevelShape(JsonNode root, CatalogueDescriptor descriptor, CatalogueLevel level,
             String fileName, List<CatalogueFinding> refused) {
@@ -374,7 +374,8 @@ public final class CatalogueLoader {
             overridden.putAll(lower.overridden());
             record.members().forEach((name, value) -> {
                 var below = lower.members().get(name);
-                if (below != null) {
+                // a second entry of the key at the same level patches the first; that is no value of a level below
+                if (below != null && lower.memberLevels().get(name) != level) {
                     overridden.put(name, below);
                 }
                 candidate.put(name, value);

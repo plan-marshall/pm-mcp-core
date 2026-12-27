@@ -11,11 +11,13 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,8 +33,8 @@ import de.planmarshall.core.service.LockTransaction;
  * <p>
  * A write stages the new file as {@code <file>.tmp.<transaction id>} and then its <em>companion</em> as
  * {@code <sidecar>.tmp.<transaction id>}, both synced and complete before the first rename. The companion is the new
- * sidecar, or an empty file where the new state has no sidecar. Then the file is renamed into place, and the companion
- * is renamed over the sidecar, or, where it is empty, the sidecar and the companion are deleted.
+ * sidecar, or a marker where the new state has no sidecar. Then the file is renamed into place, and the companion
+ * is renamed over the sidecar, or, where it is the marker, the sidecar and the companion are deleted.
  * <p>
  * The companion is staged last, so a staged pair with its companion is complete, and {@link #settle} rolls it forward
  * at whatever point the write stopped; a staged file without its companion never replaced anything and is discarded.
@@ -96,6 +98,12 @@ public final class StagedPair {
         }
     }
 
+    /**
+     * The content of a companion that says "the new state has no sidecar". It is not empty, because an empty companion
+     * is what a write leaves that stopped between creating the companion and writing it.
+     */
+    private static final byte[] NO_SIDECAR = "no-sidecar\n".getBytes(StandardCharsets.US_ASCII);
+
     private final Path file;
     private final Path sidecar;
     private final LockKey lockKey;
@@ -125,7 +133,7 @@ public final class StagedPair {
      * @param transactionId  the id that names the staged files
      * @param hook           observes the steps
      * @throws InternalFaultException   if the transaction does not hold the lock; nothing was touched then
-     * @throws IllegalArgumentException if the sidecar content is empty, which is the form of "no sidecar"
+     * @throws IllegalArgumentException if the sidecar content is empty or is the marker of "no sidecar"
      * @throws UncheckedIOException     if a file cannot be written, moved or deleted; what was staged is left for
      *                                  {@link #settle}
      */
@@ -135,15 +143,15 @@ public final class StagedPair {
         Objects.requireNonNull(content, "content");
         Objects.requireNonNull(transactionId, "transactionId");
         Objects.requireNonNull(hook, "hook");
-        if (sidecarContent != null && sidecarContent.length == 0) {
-            throw new IllegalArgumentException("An empty sidecar is the form of no sidecar");
+        if (sidecarContent != null && (sidecarContent.length == 0 || noSidecar(sidecarContent))) {
+            throw new IllegalArgumentException("A sidecar is neither empty nor the marker of no sidecar");
         }
         settle(transaction);
         var stagedFile = staged(file, transactionId);
         var companion = staged(sidecar, transactionId);
         try {
             SyncedFiles.writeNew(stagedFile, content);
-            SyncedFiles.writeNew(companion, sidecarContent == null ? new byte[0] : sidecarContent);
+            SyncedFiles.writeNew(companion, sidecarContent == null ? NO_SIDECAR : sidecarContent);
             SyncedFiles.forceDirectory(directory());
             hook.reached(Step.STAGED);
             Files.move(stagedFile, file, StandardCopyOption.ATOMIC_MOVE);
@@ -158,9 +166,10 @@ public final class StagedPair {
 
     /**
      * Settles the stopped writes of the pair, in the ascending order of their transaction ids: a staged file with its
-     * companion is rolled forward when the companion is empty or records the size and SHA-256 of the staged file, and
-     * is discarded otherwise; a staged file without a companion is discarded; a companion whose file was already
-     * replaced is applied when it is empty or matches the file in place, and is discarded otherwise.
+     * companion is rolled forward when the companion is the marker of "no sidecar" or records the size and SHA-256 of
+     * the staged file, and is discarded otherwise; a staged file without a companion is discarded; a companion whose
+     * file was already replaced is applied when it is the marker or matches the file in place, and is discarded
+     * otherwise. An empty companion is a torn one: the write stopped before its content was there.
      *
      * @param transaction a transaction that holds the lock of the pair
      * @return what was done, one entry per stopped write; empty if nothing was staged or the directory does not exist
@@ -192,7 +201,7 @@ public final class StagedPair {
             if (companionContent.isPresent() && fits(companion, companionContent.get(), stagedContent.get())) {
                 Files.move(stagedFile, file, StandardCopyOption.ATOMIC_MOVE);
                 SyncedFiles.forceDirectory(directory());
-                applyCompanion(companion, companionContent.get().length == 0);
+                applyCompanion(companion, noSidecar(companionContent.get()));
                 return true;
             }
             Files.deleteIfExists(companion);
@@ -204,7 +213,7 @@ public final class StagedPair {
         var completed = companionContent.isPresent() && current.isPresent()
                 && fits(companion, companionContent.get(), current.get());
         if (completed) {
-            applyCompanion(companion, companionContent.get().length == 0);
+            applyCompanion(companion, noSidecar(companionContent.get()));
         } else {
             Files.deleteIfExists(companion);
             SyncedFiles.forceDirectory(directory());
@@ -212,10 +221,17 @@ public final class StagedPair {
         return completed;
     }
 
-    /** An empty companion fits every file; a sidecar fits the file whose size and SHA-256 it records. */
+    private static boolean noSidecar(byte[] companionContent) {
+        return Arrays.equals(NO_SIDECAR, companionContent);
+    }
+
+    /** The marker of "no sidecar" fits every file; a sidecar fits the file whose size and SHA-256 it records. */
     private static boolean fits(Path companion, byte[] companionContent, byte[] content) {
-        if (companionContent.length == 0) {
+        if (noSidecar(companionContent)) {
             return true;
+        }
+        if (companionContent.length == 0) {
+            return false;
         }
         try {
             return EnrolmentSidecar.read(companion, companionContent).matches(content);

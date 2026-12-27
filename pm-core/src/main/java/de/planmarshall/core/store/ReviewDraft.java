@@ -271,26 +271,25 @@ public record ReviewDraft(int formatVersion, Register register, List<Item> items
         var leftOpen = new ArrayList<String>();
         for (var item : items) {
             var proposal = item.proposal();
-            if (proposal == null || !remaining.containsKey(item.itemId())) {
-                changed.add(item);
-                continue;
-            }
-            var disposition = fromProposal(proposal);
-            if (disposition.isEmpty()) {
+            var disposition = proposal == null || !remaining.containsKey(item.itemId()) ? Optional.<Disposition>empty()
+                    : fromProposal(proposal);
+            if (proposal != null && remaining.containsKey(item.itemId()) && disposition.isEmpty()) {
                 leftOpen.add(item.itemId());
-                changed.add(item);
-                continue;
             }
-            var reviewedVersion = reviewed.get(item.itemId());
-            if (reviewedVersion == null) {
-                throw new IllegalArgumentException("The confirmed item has no reviewed version: " + item.itemId());
-            }
-            changed.add(new Item(item.itemId(), proposal, disposition.get(), reviewedVersion, null));
+            changed.add(disposition.isEmpty() ? item : accepted(item, disposition.get(), reviewed));
         }
         if (leftOpen.size() == remaining.size()) {
             return new Remaining(this, leftOpen);
         }
         return new Remaining(new ReviewDraft(formatVersion, register, changed, at), leftOpen);
+    }
+
+    private static Item accepted(Item item, Disposition disposition, Map<String, String> reviewed) {
+        var reviewedVersion = reviewed.get(item.itemId());
+        if (reviewedVersion == null) {
+            throw new IllegalArgumentException("The confirmed item has no reviewed version: " + item.itemId());
+        }
+        return new Item(item.itemId(), item.proposal(), disposition, reviewedVersion, null);
     }
 
     private Map<String, Item> remainingUndecided() {

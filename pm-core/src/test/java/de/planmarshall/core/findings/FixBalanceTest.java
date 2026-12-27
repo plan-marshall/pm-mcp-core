@@ -344,6 +344,23 @@ class FixBalanceTest {
     }
 
     @Test
+    @DisplayName("where the read of an earlier row of the first round fails the size before the fix is unknown")
+    void failedReadOfAnEarlierRowIsUnknown() {
+        // the later commit of the round is landed, and its parent would count the lines of the earlier one
+        var earlier = "a".repeat(40);
+        historyOfTwoFixes();
+        expect(git.mergeBase(earlier, HEAD)).andReturn(new Failed<>("no pack")).anyTimes();
+        var fixes = new RemediationFixes(List.of(fix(firstRound, FIRST), fix(secondRound, SECOND)),
+                List.of(fix(firstRound, earlier), fix(firstRound, FIRST), fix(secondRound, SECOND)), List.of());
+
+        var balance = derive(records(fixes, Map.of()));
+
+        assertAll("an earlier row that could not be read",
+                () -> assertNull(balance.sizeBeforeFix(), "the size before the fix is unknown"),
+                () -> assertEquals(atLanding, balance.sizeAtLanding(), "the size at the landing is read"));
+    }
+
+    @Test
     @DisplayName("where the head holds no commit of the first round the size before the fix stays unknown")
     void noLandedCommitOfTheFirstRoundIsUnknown() {
         // the second round is landed; its parent is no stand-in for the first fix, whose lines it would count

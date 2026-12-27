@@ -217,10 +217,25 @@ List<String> binaryFiles, boolean complete) {
             return Optional.ofNullable(atLanding);
         }
         var firstRound = fixes.rows().stream().findFirst().map(FixCommit::remediation);
-        var parent = fixes.rows().stream().filter(row -> firstRound.filter(row.remediation()::equals).isPresent())
-                .map(FixCommit::commitSha).filter(measure::isLanded).findFirst().map(first -> first + "^");
-        return parent.flatMap(revision -> measure.mergeBaseWith(base, revision)
-                .flatMap(mergeBase -> measure.between(mergeBase, revision)));
+        var rows = fixes.rows().stream().filter(row -> firstRound.filter(row.remediation()::equals).isPresent())
+                .map(FixCommit::commitSha).toList();
+        return firstLanded(rows, measure).map(first -> first + "^")
+                .flatMap(revision -> measure.mergeBaseWith(base, revision)
+                        .flatMap(mergeBase -> measure.between(mergeBase, revision)));
+    }
+
+    /**
+     * @return the earliest of the commits that the head holds; empty when it holds none, and when it is not known of
+     *         an earlier one whether the head holds it, because a later commit would then count its lines
+     */
+    private static Optional<String> firstLanded(List<String> commits, Measure measure) {
+        for (var commit : commits) {
+            var landed = measure.landed(commit);
+            if (landed.isEmpty() || landed.get()) {
+                return landed.map(_ -> commit);
+            }
+        }
+        return Optional.empty();
     }
 
     private static Optional<Integer> introduced(RemediationRound round, @Nullable List<Finding> findings) {
@@ -296,6 +311,23 @@ List<String> binaryFiles, boolean complete) {
         boolean isLanded(String commit) {
             return head != null && git.mergeBase(commit, head) instanceof Read<String>(var base)
                     && base.equals(commit);
+        }
+
+        /**
+         * @return whether the plan's head holds the commit: {@code false} for one a rebase replaced, which is no
+         *         ancestor of the head or resolves no more; empty when the repository did not say
+         */
+        Optional<Boolean> landed(String commit) {
+            if (head == null) {
+                return Optional.empty();
+            }
+            return switch (git.mergeBase(commit, head)) {
+                case Read<String>(var base) -> Optional.of(base.equals(commit));
+                case FixDiffReader.Unresolved<String>(var revision)
+                when revision.equals(commit) && !revision.equals(head) -> Optional.of(false);
+                case FixDiffReader.Unresolved<String> _ -> Optional.empty();
+                case FixDiffReader.Failed<String> _ -> Optional.empty();
+            };
         }
 
         Optional<Size> ofFix(FixCommit fix) {

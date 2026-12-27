@@ -304,11 +304,12 @@ class FindingCodecTest {
         var document = new String(FindingCodec.write(reviewFinding(provider)), UTF_8);
         var withoutProvider = document.replace("\"provider\":\"" + provider + "\"", "\"provider\":null");
         var absentProvider = document.replace("\"provider\":\"" + provider + "\",", "");
+        var recordWithoutProvider = reviewFinding(provider).toBuilder().provider(null);
 
         assertAll(
                 () -> assertNotEquals(document, withoutProvider, "the premise holds: the provider was replaced"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> reviewFinding(provider).toBuilder().provider(null).build(),
+                        recordWithoutProvider::build,
                         "the record refuses review without a provider"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> FindingCodec.read(withoutProvider.getBytes(UTF_8)),
