@@ -82,7 +82,7 @@ class StartSourceNetworkTest {
     private static final String PROJECT = "pm-mcp-core";
     private static final Instant NOW = Instant.parse("2026-12-17T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
-    private static final Repository OWN = new Repository("github.com", "plan-marshall", "pm-mcp-core");
+    private static final Repository OWN = new Repository("github.com", "plan-marshall", "pm-mcp-core", null);
 
     @TempDir
     Path base;
@@ -144,11 +144,11 @@ class StartSourceNetworkTest {
                 "https://gitlab.com/team/repo/-/issues/9", OWN);
         var gitlabMerge = (Resolved) StartSources.resolvePullRequestReference(
                 "https://gitlab.com/team/repo/-/merge_requests/9", OWN);
-        var gitlabOwn = new Repository("gitlab.com", "team", "repo");
+        var gitlabOwn = new Repository("gitlab.com", "team", "repo", null);
         var gitlabNumber = (Resolved) StartSources.resolveIssueReference("42", gitlabOwn);
         var gitlabMergeNumber = (Resolved) StartSources.resolvePullRequestReference("42", gitlabOwn);
         var codeberg = (Resolved) StartSources.resolvePullRequestReference("7",
-                new Repository("codeberg.org", "team", "repo"));
+                new Repository("codeberg.org", "team", "repo", null));
         var subgroup = (Resolved) StartSources.resolveIssueReference(
                 "https://gitlab.com/team/sub/repo/-/issues/42", OWN);
         var withQuery = (Resolved) StartSources.resolveIssueReference(
@@ -194,7 +194,7 @@ class StartSourceNetworkTest {
         assertEquals("https://github.com:8443/plan-marshall/pm-mcp-core", ported.reference().target(),
                 "A non-default port should stay in the grant target");
         assertTrue(ported.reference().otherRepository(), "A different port should be another repository");
-        var defaultPortOwn = new Repository("github.com:443", "plan-marshall", "pm-mcp-core");
+        var defaultPortOwn = new Repository("github.com:443", "plan-marshall", "pm-mcp-core", null);
         var defaultPortUrl = (Resolved) StartSources.resolvePullRequestReference(
                 "https://github.com:443/plan-marshall/pm-mcp-core/pull/7", defaultPortOwn);
         assertFalse(defaultPortUrl.reference().otherRepository(),
@@ -299,9 +299,9 @@ class StartSourceNetworkTest {
         assertInstanceOf(Resolved.class, StartSources.resolveIssueReference(
                 "https://github.com/o/r/issues/1/", OWN), "A trailing slash should resolve");
         assertEquals("https://github.com/o/r",
-                new Repository("github.com", "o", "r").webBase(),
+                new Repository("github.com", "o", "r", null).webBase(),
                 "The repository web base should be the HTTPS base");
-        assertThrows(IllegalArgumentException.class, () -> new Repository("", "o", "r"),
+        assertThrows(IllegalArgumentException.class, () -> new Repository("", "o", "r", null),
                 "A blank repository host should be refused");
     }
 
@@ -378,7 +378,7 @@ class StartSourceNetworkTest {
         expect(provider.readIssue(url)).andReturn(ProviderReadResult.ok(issueView(url)));
         replay(provider);
 
-        var own = new Repository("gitlab.com", "team/sub", "repo");
+        var own = new Repository("gitlab.com", "team/sub", "repo", null);
         var stored = assertInstanceOf(StoreOutcome.Stored.class, inWorkspace(tx -> StartSources.storeIssue(tx,
                 entries, entryId, new SourceRequest(url, own, null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW)),
                 "The GitLab subgroup issue should store");
@@ -480,7 +480,7 @@ class StartSourceNetworkTest {
     void boundsAndDistinguishesIssueDirectoryKeys() {
         var longGroup = "g".repeat(61);
         var longProject = "p".repeat(121);
-        var longOwn = new Repository("gitlab.com", longGroup + "/" + longGroup, longProject);
+        var longOwn = new Repository("gitlab.com", longGroup + "/" + longGroup, longProject, null);
         var longUrl = "https://gitlab.com/" + longGroup + "/" + longGroup + "/" + longProject + "/-/issues/1";
         ProviderReadPort provider = createMock(ProviderReadPort.class);
         expect(provider.readIssue(longUrl)).andReturn(ProviderReadResult.ok(issueView(longUrl)));
@@ -496,12 +496,12 @@ class StartSourceNetworkTest {
         var first = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
                         entries, entryId,
                         new SourceRequest("https://gitlab.com/a-b/c/-/issues/22",
-                                new Repository("gitlab.com", "a-b", "c"), null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
+                                new Repository("gitlab.com", "a-b", "c", null), null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
                 "The first ambiguous repository should store"));
         var second = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
                         entries, entryId,
                         new SourceRequest("https://gitlab.com/a/b-c/-/issues/22",
-                                new Repository("gitlab.com", "a", "b-c"), null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
+                                new Repository("gitlab.com", "a", "b-c", null), null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
                 "The second ambiguous repository should store"));
 
         var json = bounded.source().files().stream().filter(file -> file.path().endsWith(".json"))
@@ -515,7 +515,7 @@ class StartSourceNetworkTest {
     @Test
     @DisplayName("Should refuse a case-equivalent duplicate as duplicate_source")
     void refusesCaseEquivalentDuplicate() {
-        var own = new Repository("github.com", "Owner", "Repo");
+        var own = new Repository("github.com", "Owner", "Repo", null);
         var firstUrl = "https://github.com/Owner/Repo/issues/21";
         var secondUrl = "https://github.com/owner/repo/issues/21";
         ProviderReadPort provider = createMock(ProviderReadPort.class);

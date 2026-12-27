@@ -697,7 +697,15 @@ point lies past the row's end still gets it.
 A reader's point is an instant, not a line: `since` leaves out every line of that instant. Two lines of one instant
 are therefore only told together, in the order they were given. A client passes on as its next point the instant of
 the last line of a read it took whole, never that of a line in the middle of one, and it tells two lines of one instant
-apart by key and arguments, never by the instant alone; so neither is lost and neither replaces the other.
+apart by key and arguments, never by the instant alone; so of two lines that are in the store neither replaces the
+other.
+
+A line the caller keeps (`plan_paused`, `replan_triggered`) can still be missed. It is kept behind the commit of the
+write it tells and carries the instant of that write, so in the store it can be younger than a line with a later
+instant: a reader that takes that later instant as its point before the line is kept never gets it. And a stop
+between the commit and the keeping loses the line, because the status no longer shows what it told. The engine
+cannot close either gap, since it keeps no line; the adapter keeps the lines of a commit before it serves a history
+read of that plan behind it (row "The chat narrative's history read" of the owed register).
 
 [#_since_the_last_turn]
 === Since the Last Turn

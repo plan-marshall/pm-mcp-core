@@ -76,7 +76,7 @@ import de.planmarshall.workflow.task.TestLocks;
 @DisplayName("The fetch of an external source")
 class StartSourceFetchTest {
 
-    private static final Repository OWN = new Repository("github.com", "plan-marshall", "pm-mcp-core");
+    private static final Repository OWN = new Repository("github.com", "plan-marshall", "pm-mcp-core", null);
     private static final String ISSUE = "https://github.com/plan-marshall/pm-mcp-core/issues/42";
     private static final String PULL_REQUEST = "https://github.com/plan-marshall/pm-mcp-core/pull/7";
 
