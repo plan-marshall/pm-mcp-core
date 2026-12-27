@@ -279,7 +279,7 @@ class PlanCompletionReportTest {
                     () -> assertEquals(Duration.ofHours(2).minusMillis(7_000), time.split().time(TimeGroup.RUNTIME),
                             "the rest of the span is the runtime's"),
                     () -> assertTrue(time.reasons().contains(
-                            new ReasonTime(WaitReason.ASLEEP, Duration.ofMillis(1_000), 1)),
+                                    new ReasonTime(WaitReason.ASLEEP, Duration.ofMillis(1_000), 1)),
                             "the sleep is one wait in the sum per reason"));
         }
 

@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Pattern;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -57,7 +58,7 @@ class TimeGroupSpecificationTest {
 
     @Test
     @DisplayName("are the groups of the code, in their order and with their reasons")
-    void tableMatchesTheCode() throws IOException {
+    void tableMatchesTheCode() throws Exception {
         var expected = Arrays.stream(TimeGroup.values())
                 .map(group -> new Row(group.wireName(), group.reasons().stream().map(WaitReason::wireName).sorted()
                         .toList()))
