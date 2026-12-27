@@ -15,8 +15,7 @@ import java.util.Objects;
 /**
  * The refusal of an identity mark whose letters pair is already in use among the active projects of the machine or
  * among the active epics of the project (Provenance item 5): the refusal names the holder of the pair and the free
- * alternatives, for example {@code "pm-mcp-core uses CR. Free pairs: CI, CN, C2."}. The restore act of an archived
- * project uses this same refusal.
+ * alternatives, for example {@code "pm-mcp-core uses CR. Free pairs: CI, CN, C2."}.
  *
  * @param owner     the id of the active project (or the title of the active epic) that holds the pair
  * @param letters   the requested pair that is in use

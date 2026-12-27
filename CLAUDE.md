@@ -89,7 +89,7 @@ its own pull request.
 Six modules publish their test scope as a `tests`-classified test JAR, built by `verify` and deployed with the
 `SNAPSHOT` like every other artifact of the repository. The five generator artifacts carry only their generator
 package, and `pm-core:tests` also the schema loader `SchemaResource` (ADR `doc/adr/016`), the assertion-message
-scanner (ADR `doc/adr/012`) and the shared routing helper `de.planmarshall.core.testing.routing` of the HTTP tests
+scanner and the check of the schema pins `SchemaPins` (ADR `doc/adr/012`) and the shared routing helper `de.planmarshall.core.testing.routing` of the HTTP tests
 (ADR `doc/adr/017`); `pm-runtime:tests` carries
 its whole test scope, because the assembly already consumes `TestBases` and the
 fakes there:
@@ -188,7 +188,9 @@ them with a fixture project below `src/guard-controls`:
   constructor refuses the generated placeholders needs its entry in that module's
   `src/test/resources/generated-builder-refusal-exceptions.txt` or `generated-builder-null-placeholders.txt`.
 - A schema file is pinned by its SHA-256 in the `ConfigFileKindPinTest` of its module (`pm-core`, `pm-workflow`,
-  `pm-runtime`): a change to a schema changes its pin, and a shape change under the same version names its ADR there.
+  `pm-runtime`): a change to a schema changes its pin. A shape change under the same version names its ADR there, and
+  that ADR names the new digest; a new version adds its line to `src/test/resources/schema-first-digests.txt`, in which
+  no line ever changes.
 - No method, a private one included, names in its signature a builder type Lombok generates in the same module: Javadoc
   reads that module's sources, where the type does not exist, and the Javadoc check of `verify -Ppre-commit` fails. Pass
   and return the built values. A builder type of another module is read from its compiled classes and passes.

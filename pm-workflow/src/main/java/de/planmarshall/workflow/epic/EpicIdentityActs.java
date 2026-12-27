@@ -12,6 +12,7 @@ package de.planmarshall.workflow.epic;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 
 import lombok.experimental.UtilityClass;
@@ -20,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.config.ActiveIdentity;
 import de.planmarshall.core.config.EpicMarkProposal;
 import de.planmarshall.core.config.IdentityMarkRules;
+import de.planmarshall.core.service.AnnouncedMark;
 import de.planmarshall.core.service.IdentityMarkAnnouncer;
 import de.planmarshall.core.service.IdentityMarkEvent;
 import de.planmarshall.core.store.EpicColour;
@@ -40,8 +42,10 @@ import de.planmarshall.core.store.StoreRefusal;
  * <p>
  * The mark is kept on the epic's machine-side record {@code epics/<epic_id>/identity.json}; the pair of the letters
  * is unique among the active epics of the project, and a used pair is refused with the free alternatives and
- * announces nothing. At the start the accepted mark travels into the epic's creation; in the settings the act writes
- * the record. The pair of an ended epic is free again and an ended epic keeps its stored pair.
+ * announces nothing. The acts are given the epics of the project, ended ones included, and read from the records of
+ * each whether it is active, so the pair of an ended epic is free again whatever list a caller hands in; an ended epic
+ * keeps its stored pair. Every act announces only after the owning write returned: at the start the write the caller
+ * hands in, in the settings the act's own write of the record.
  *
  * @since 0.1
  */
@@ -51,25 +55,27 @@ public final class EpicIdentityActs {
     /** The wire name of the act that sets an epic's identity mark. */
     public static final String ACT_NAME = "set_identity_mark";
 
-    private static final String ACTIVE_EPICS = "activeEpics";
-    private static final String ACTIVE_EPICS_ELEMENT = "activeEpics element";
+    private static final String EPICS = "epics";
 
     /**
-     * One active epic of the project as the acts read it.
+     * One epic of the project as the acts read it, ended ones included. Whether it is active is read from its records
+     * ({@link EpicActGuard#ended}), never claimed by the caller.
      *
-     * @param epicId the epic's id
-     * @param title  the epic's title, the source of the proposed letters
-     * @param mark   the epic's current mark; {@code null} when it carries none
+     * @param header                the epic's ledger header: its id, its title (the source of the proposed letters) and
+     *                              its lifecycle
+     * @param machineTerminalReason the terminal reason its machine scope records; {@code null} while it lives
+     * @param mark                  the epic's current mark; {@code null} when it carries none
      * @since 0.1
      */
-    public record ActiveEpic(String epicId, String title, @Nullable EpicMark mark) {
+    public record ProjectEpic(EpicHeader header, @Nullable String machineTerminalReason, @Nullable EpicMark mark) {
 
-        /**
-         * @throws NullPointerException if the epic id or the title is {@code null}
-         */
-        public ActiveEpic {
-            Objects.requireNonNull(epicId, "epicId");
-            Objects.requireNonNull(title, "title");
+        /** @throws NullPointerException if the header is {@code null} */
+        public ProjectEpic {
+            Objects.requireNonNull(header, "header");
+        }
+
+        private boolean isActive() {
+            return !EpicActGuard.ended(header, machineTerminalReason);
         }
     }
 
@@ -125,50 +131,52 @@ public final class EpicIdentityActs {
      * uses, repeating from the seventh active epic, and the letters by the proposal rule over the title and the
      * active epics of the project. This is a read the form calls before the act; it announces nothing.
      *
-     * @param epicTitle    the epic's title to propose the letters for
-     * @param activeEpics  the active epics of the project other than the one proposed
+     * @param epicTitle the epic's title to propose the letters for
+     * @param epics     the other epics of the project; ended ones do not count
      * @return the proposed epic mark
      * @throws NullPointerException if an argument or an element is {@code null}
      */
-    public static EpicMark propose(String epicTitle, List<ActiveEpic> activeEpics) {
+    public static EpicMark propose(String epicTitle, List<ProjectEpic> epics) {
         Objects.requireNonNull(epicTitle, "epicTitle");
-        Objects.requireNonNull(activeEpics, ACTIVE_EPICS);
-        var identities = identities(activeEpics);
+        Objects.requireNonNull(epics, EPICS);
         var colours = new ArrayList<EpicColour>();
-        for (var active : activeEpics) {
-            Objects.requireNonNull(active, ACTIVE_EPICS_ELEMENT);
-            if (active.mark() != null) {
-                colours.add(active.mark().colour());
+        for (var epic : epics) {
+            var mark = epic.mark();
+            if (epic.isActive() && mark != null) {
+                colours.add(mark.colour());
             }
         }
-        return EpicMarkProposal.propose(epicTitle, identities, colours);
+        return EpicMarkProposal.propose(epicTitle, identities(epics), colours);
     }
 
     /**
-     * Sets the epic's mark at {@code start-epic.ready}. The epic is not created yet, so the other active epics of the
-     * project are the ones handed in; the accepted mark travels into the epic's creation and announces
-     * {@code epic.mark_changed} with no old pair.
+     * Sets the epic's mark at {@code start-epic.ready}. The epic is not created yet, so the owning write keeps the mark
+     * with the start's entry, from which {@code start.create-scope} writes it to the epic's machine-side record; the
+     * accepted change announces {@code epic.mark_changed} with no old mark.
      *
-     * @param epicId       the id of the epic being started
-     * @param title        the title of the epic being started
-     * @param requested    the mark the operator took from the proposal or chose
-     * @param activeEpics  the active epics of the project other than the one started
-     * @param events       where the change is announced
+     * @param epicId    the id of the epic being started
+     * @param title     the title of the epic being started
+     * @param requested the mark the operator took from the proposal or chose
+     * @param epics     the epics of the project, ended ones included
+     * @param write     the owning write of the accepted mark; what it throws ends the act unannounced
+     * @param events    where the change is announced
      * @return the applied mark or the refusal
      * @throws NullPointerException if an argument or an element is {@code null}
      */
-    public static Result setAtStart(String epicId, String title, EpicMark requested, List<ActiveEpic> activeEpics,
-            IdentityMarkAnnouncer events) {
+    public static Result setAtStart(String epicId, String title, EpicMark requested, List<ProjectEpic> epics,
+            Consumer<EpicMark> write, IdentityMarkAnnouncer events) {
         Objects.requireNonNull(epicId, "epicId");
         Objects.requireNonNull(title, "title");
         Objects.requireNonNull(requested, "requested");
-        Objects.requireNonNull(activeEpics, ACTIVE_EPICS);
+        Objects.requireNonNull(epics, EPICS);
+        Objects.requireNonNull(write, "write");
         Objects.requireNonNull(events, "events");
-        var refusal = IdentityMarkRules.pairInUse(title, requested.letters(), identities(activeEpics));
+        var refusal = IdentityMarkRules.pairInUse(title, requested.letters(), identities(epics));
         if (refusal.isPresent()) {
             return new Refused(refusal.get());
         }
-        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, null, requested.letters());
+        write.accept(requested);
+        events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, epicId, null, AnnouncedMark.of(requested));
         return new Applied(requested, null);
     }
 
@@ -176,13 +184,13 @@ public final class EpicIdentityActs {
      * Changes the epic's mark in its settings under the epic lock: it reads the epic's header, refuses an ended epic
      * with {@code act_not_available} before touching the record, checks the pair in use among the other active epics
      * of the project (the epic's own pair is not a conflict with itself), writes the epic's machine-side record
-     * when accepted and announces {@code epic.mark_changed} once with the old and new pair.
+     * when accepted and announces {@code epic.mark_changed} once with the old and new mark.
      *
      * @param store                the store of the epic's machine-side record
      * @param headers              the store of the epic's header
      * @param machineTerminalReason the machine scope's terminal reason, or {@code null} while the epic lives
      * @param requested            the new mark
-     * @param activeEpics          the active epics of the project, including this epic
+     * @param epics                the epics of the project, this epic and ended ones included
      * @param events               where the change is announced
      * @return the applied mark or the refusal
      * @throws NullPointerException if an argument other than {@code machineTerminalReason} or an element is
@@ -190,32 +198,26 @@ public final class EpicIdentityActs {
      * @throws StoreRefusal         if the epic's header is absent or unreadable
      */
     public static Result changeInSettings(EpicIdentityStore store, EpicHeaderStore headers,
-            @Nullable String machineTerminalReason, EpicMark requested, List<ActiveEpic> activeEpics,
+            @Nullable String machineTerminalReason, EpicMark requested, List<ProjectEpic> epics,
             IdentityMarkAnnouncer events) {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(headers, "headers");
         Objects.requireNonNull(requested, "requested");
-        Objects.requireNonNull(activeEpics, ACTIVE_EPICS);
+        Objects.requireNonNull(epics, EPICS);
         Objects.requireNonNull(events, "events");
         return store.underLock(
-                () -> changeInSettingsLocked(store, headers, machineTerminalReason, requested, activeEpics, events));
+                () -> changeInSettingsLocked(store, headers, machineTerminalReason, requested, epics, events));
     }
 
     private static Result changeInSettingsLocked(EpicIdentityStore store, EpicHeaderStore headers,
-            @Nullable String machineTerminalReason, EpicMark requested, List<ActiveEpic> activeEpics,
+            @Nullable String machineTerminalReason, EpicMark requested, List<ProjectEpic> epics,
             IdentityMarkAnnouncer events) {
         var header = headers.read()
                 .orElseThrow(() -> StoreRefusal.absent(headers.store(), EpicHeader.FORMAT_VERSION));
         if (!EpicActGuard.offers(header, machineTerminalReason, EpicAct.SETTINGS)) {
             return new ActRefused(EpicActGuard.ACT_NOT_AVAILABLE);
         }
-        var others = new ArrayList<ActiveEpic>();
-        for (var active : activeEpics) {
-            Objects.requireNonNull(active, ACTIVE_EPICS_ELEMENT);
-            if (!header.epicId().equals(active.epicId())) {
-                others.add(active);
-            }
-        }
+        var others = epics.stream().filter(epic -> !header.epicId().equals(epic.header().epicId())).toList();
         var refusal = IdentityMarkRules.pairInUse(header.title(), requested.letters(), identities(others));
         if (refusal.isPresent()) {
             return new Refused(refusal.get());
@@ -223,17 +225,15 @@ public final class EpicIdentityActs {
         var previous = store.read().map(EpicIdentity::mark).orElse(null);
         store.write(new EpicIdentity(requested));
         events.announce(IdentityMarkEvent.EPIC_MARK_CHANGED, header.epicId(),
-                previous == null ? null : previous.letters(), requested.letters());
+                previous == null ? null : AnnouncedMark.of(previous), AnnouncedMark.of(requested));
         return new Applied(requested, previous);
     }
 
-    private static List<ActiveIdentity> identities(List<ActiveEpic> activeEpics) {
-        var identities = new ArrayList<ActiveIdentity>();
-        for (var active : activeEpics) {
-            Objects.requireNonNull(active, ACTIVE_EPICS_ELEMENT);
-            identities.add(new ActiveIdentity(active.title(),
-                    active.mark() == null ? null : active.mark().letters()));
-        }
-        return identities;
+    /** @return the active ones of the epics, by the state their records hold */
+    private static List<ActiveIdentity> identities(List<ProjectEpic> epics) {
+        return epics.stream().filter(ProjectEpic::isActive).map(epic -> {
+            var mark = epic.mark();
+            return new ActiveIdentity(epic.header().title(), mark == null ? null : mark.letters());
+        }).toList();
     }
 }

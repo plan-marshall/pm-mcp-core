@@ -349,9 +349,12 @@ public class StartGate {
         if (projectAndConfig instanceof Refused) {
             return projectAndConfig;
         }
-        var identifier = input.planId() == null ? null : input.planId();
-        if (identifier != null && !input.planLocation().isFree(identifier)) {
-            return Refused.builder().reason(PLAN_ID_TAKEN).detail(identifier).build();
+        var identifier = input.planId();
+        if (identifier != null) {
+            var location = input.planLocation().locate(identifier);
+            if (location != PlanLocationPort.Location.FREE) {
+                return Refused.builder().reason(PLAN_ID_TAKEN).detail(takenDetail(identifier, location)).build();
+            }
         }
         if (input.lifecycle() == LifecycleState.LIFECYCLE_CLOSED) {
             return Refused.builder().reason(LIFECYCLE_CLOSED).build();
@@ -443,6 +446,15 @@ public class StartGate {
     }
 
     /**
+     * @param planId   the taken plan id
+     * @param location where it was found
+     * @return the detail of {@link #PLAN_ID_TAKEN}: the id and the cause, for example {@code my-plan: deleted}
+     */
+    static String takenDetail(String planId, PlanLocationPort.Location location) {
+        return planId + ": " + location.wireName();
+    }
+
+    /**
      * Maps a lesson's resolution to the re-check's refusal reason, from the shipped refusals of
      * {@code LessonStore.claim}: {@code RETIRED}, {@code CLAIMED}, and every resolution state that is not
      * {@code found}. No new refusal state is added.
@@ -450,14 +462,10 @@ public class StartGate {
      * @param resolution the lesson's resolution
      * @return the refusal reason, or empty when the lesson is found and unclaimed
      */
-    public static Optional<String> lessonRefusal(
-            LessonResolution resolution) {
+    public static Optional<String> lessonRefusal(LessonResolution resolution) {
         Objects.requireNonNull(resolution, "resolution");
-        return switch (resolution) {
-            case LessonResolution.Found found -> frontMatterRefusal(found.lesson().frontMatter());
-            case LessonResolution.EmptyShell _ -> Optional.of("empty_shell");
-            default -> Optional.of(resolution.state().wireName());
-        };
+        return resolution instanceof LessonResolution.Found found ? frontMatterRefusal(found.lesson().frontMatter())
+                : Optional.of(resolution.state().wireName());
     }
 
     private static Optional<String> frontMatterRefusal(LessonFrontMatter frontMatter) {

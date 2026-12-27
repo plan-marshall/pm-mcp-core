@@ -1,4 +1,4 @@
-= ADR 121: The build-only members of the ledger record are refused outside build rows and bounded
+= ADR 171: The build-only members of the ledger record are refused outside build rows and bounded
 
 :nofooter:
 

@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.setup;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -17,6 +18,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -78,12 +82,20 @@ class IdentityMarkSpecificationTest {
         var store = read("store-schemas/11-enrolment-store.adoc");
 
         assertAll("the closed sets are stated in the enrolment store specification",
-                () -> assertTrue(Arrays.stream(IdentityGlyph.values())
-                                .allMatch(glyph -> store.contains(glyph.wireName())),
-                        "Every glyph wire name should be stated"),
-                () -> assertTrue(Arrays.stream(IdentityColour.values())
-                                .allMatch(colour -> store.contains(colour.wireName())),
-                        "Every identity colour wire name should be stated"));
+                () -> assertEquals(Arrays.stream(IdentityGlyph.values()).map(IdentityGlyph::wireName).toList(),
+                        namesAfter(store, "one of the 24 glyph names "), "The stated glyphs should be the closed set"),
+                () -> assertEquals(Arrays.stream(IdentityColour.values()).map(IdentityColour::wireName).toList(),
+                        namesAfter(store, "one of the ten identity colours "),
+                        "The stated colours should be the closed set"));
+    }
+
+    /** @return the names in code marks of the list that follows the phrase, which must be stated exactly once */
+    private static List<String> namesAfter(String document, String phrase) {
+        var parts = document.split(Pattern.quote(phrase), -1);
+        assertEquals(2, parts.length, "The set should be stated exactly once");
+        var list = Pattern.compile("(`[a-z]+`(, )?)+").matcher(parts[1]);
+        assertTrue(list.lookingAt(), "The list should follow its phrase");
+        return Pattern.compile("[a-z]+").matcher(list.group()).results().map(MatchResult::group).toList();
     }
 
     @Test

@@ -21,8 +21,8 @@ import de.planmarshall.core.store.IdentityMarkRefusal;
 /**
  * The refusal rule of identity marks (Provenance item 5): the letters pairs are unique among the active projects of the
  * machine and among the active epics of one project; the colour and the glyph need not be unique. A pair in use is
- * refused with the holder and the free alternatives, and every act that sets or restores a mark uses this one rule,
- * so the restore of an archived project is refused alike.
+ * refused with the holder and the free alternatives, and every act that sets a mark uses this one rule, also for a
+ * released project that is onboarded again.
  *
  * @since 0.1
  */

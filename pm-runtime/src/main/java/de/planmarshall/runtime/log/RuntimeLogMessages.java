@@ -1661,6 +1661,19 @@ public final class RuntimeLogMessages {
                 .identifier(180)
                 .template("Release of '%s' is recorded, but this did not end: %s")
                 .build();
+
+        /**
+         * Logged when an enrolment or a re-baseline is refused because another active project holds the letters pair of
+         * its identity mark; names the project and the refusal with the holder and the free pairs. Nothing of it was
+         * written.
+         * <p>
+         * The component is {@code Enrolments}.
+         */
+        public static final LogRecord ENROLMENT_MARK_IN_USE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(181)
+                .template("Enrolment of '%s' refused, its identity mark is in use: %s")
+                .build();
     }
 
     /** ERROR level messages. */

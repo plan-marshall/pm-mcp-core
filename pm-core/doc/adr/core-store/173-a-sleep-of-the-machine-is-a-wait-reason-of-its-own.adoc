@@ -29,6 +29,7 @@ row carries nothing else that names its origin.
 * `asleep` is `deliberate: true`, because no poll was missed while the machine slept.
 * The format version of `metrics.json` stays 1 and no stored row is rewritten. A row written before this change keeps
   `paused` for a sleep span, and no reader guesses which of the two it was.
+  The digest of the changed schema is `87cd5df0e1fbcff01c8bb0aba89d1f9ec6289e0f12d5147df7527fca337f7ace`.
 
 == Alternatives Considered
 

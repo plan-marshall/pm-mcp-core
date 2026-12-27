@@ -84,7 +84,7 @@ class ProjectEnrolmentBuilderContractTest {
     @Test
     @DisplayName("the builder builds an enrolment carrying the identity mark")
     void builderKeepsTheIdentityMark() {
-        var mark = new ProjectMark("CR", IdentityColour.INDIGO, IdentityGlyph.STAR);
+        var mark = new ProjectMark("CR", IdentityColour.INDIGO, IdentityGlyph.ANCHOR);
 
         var built = ProjectEnrolment.builder().projectId("pm-mcp-core")
                 .projectRoot("/home/dev/git/pm-mcp-core").enrolledAt(AT).pilot(false)

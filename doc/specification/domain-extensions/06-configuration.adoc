@@ -128,14 +128,14 @@ A finding that is not a validation failure of its kind (`redundant_config_key`, 
 
 |Team files `.marshall/config/{project,workflow,domains,build-map}.json` (link:../store-schemas/07-project-configuration.adoc#project-configuration-store[Project Configuration])
 |`format_version`
-|closed schema file of `pm-core`
+|closed schema files of `pm-core`: `pm-core/src/main/resources/de/planmarshall/core/config/config-project.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/config/config-workflow.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/config/config-domains.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/config/config-build-map.schema.json`
 |team; setup links and committed edits; on every computation of the effective configuration (§ 2), and by the check of a checkout (<<config-check>>)
 |`unknown_config_key`, also for a catalogue member the catalogue does not declare team-settable; the file invalid
 |`refuse_lifecycle`; repaired by a commit or `rewrite_config:<file>` (§ 3); `config_hash`, `config_drift`
 
 |Sanity-check files `.marshall/sanity/<check>.json` (link:../phase-workflows/09-sanity-check.adoc#sanity-check-storage[Sanity Check])
 |`format_version`
-|closed schema file of the module that writes it
+|closed schema files of `pm-core`: `pm-core/src/main/resources/de/planmarshall/core/store/sanity-markers.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/store/sanity-dependencies.schema.json`
 |team; the plan's commit on the operator's acceptance; as a team file
 |the file invalid
 |`refuse_lifecycle`; repaired by a commit; `config_hash`
@@ -156,7 +156,7 @@ A finding that is not a validation failure of its kind (`redundant_config_key`, 
 
 |Recipe descriptors `<recipe_id>.json` (link:05-recipes-and-extension-points.adoc#recipe-workflow[A Recipe Is a Workflow])
 |`format_version`
-|closed schema file of `pm-core`
+|closed schema file of `pm-core`: `pm-core/src/main/resources/de/planmarshall/core/recipe/recipe-descriptor-v1.schema.json`
 |team or operator; the designer; at load
 |the descriptor invalid
 |`degrade`: the recipe is not offered; a descriptor without its workflow, or the reverse, is refused
@@ -170,14 +170,14 @@ A finding that is not a validation failure of its kind (`redundant_config_key`, 
 
 |Operator files `local-config.json`, `machine-config.json`, `kit/registry.json`, `kit/vocabulary.json`, an epic's `kit.json`, `consents.json`, `role-assignments.json`, `model-catalogue.json`, `explorer.json` (link:../store-schemas/12-machine-stores.adoc#machine-config[Machine Stores], link:../store-schemas/08-project-configuration-local.adoc#local-config[Operator Local Configuration])
 |`format_version`, `revision`
-|closed schema files; the codec is the run-time reader, the schema its contract pinned by tests
+|closed schema files; the codec is the run-time reader, the schema its contract pinned by tests: `pm-core/src/main/resources/de/planmarshall/core/config/local-config.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/config/consents.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/config/role-assignments.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/config/model-catalogue.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/store/explorer.schema.json`, `pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json`, `pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-registry.schema.json`, `pm-runtime/src/main/resources/de/planmarshall/runtime/kit/kit-vocabulary.schema.json`
 |operator; the runtime on an act over the local API, `409 conflict` on an older `revision`; validated on write and on every read
 |the file invalid
 |`degrade`: source `invalid`, never folded into the defaults; a value outside its floor or cap is clamped and reported (link:../timeouts/03-retention-harness-config.adoc#configuration-keys[Configuration Keys]); `config_hash`
 
 |Role artifacts `<PM_MCP_BASE>/roles/`, `<PM_MCP_BASE>/projects/<project_id>/roles/` (link:../model-work/01-roles-and-configuration.adoc[Roles & Configuration])
 |`format_version`
-|closed schema file of `pm-core`, then the harness profile and the model catalogue
+|closed schema file of `pm-core`, then the harness profile and the model catalogue: `pm-core/src/main/resources/de/planmarshall/core/role/role-artifact-v1.schema.json`
 |operator; files the operator keeps; on every read
 |the role invalid
 |`degrade`: the role is undefined, with no fallback to a lower set, because a fallback would run another role than the one the operator wrote; its qualification goes stale on a change
@@ -191,49 +191,49 @@ A finding that is not a validation failure of its kind (`redundant_config_key`, 
 
 |Harness enrolment `<PM_MCP_BASE>/harnesses.json` with its HMAC sidecar (link:../store-schemas/11-enrolment-store.adoc#harness-enrolment-store[Harness Enrolment Store])
 |`format_version`
-|closed schema file of `pm-core`
+|closed schema file of `pm-runtime`: `pm-runtime/src/main/resources/de/planmarshall/runtime/launch/harnesses.schema.json`
 |operator; the harness enrolment; before every worker spawn
 |an undeclared entry member is refused; an undeclared root member is read past, because the sidecar's check over the exact bytes binds the file
 |`refuse_use`: the launch is refused and counts as a start failure of the role; re-baselined by a new enrolment of the harness, never `accept-edit`, because the file binds an executable's digest the operator cannot check by reading; the executable's digest per spawn
 
 |Host tools `<PM_MCP_BASE>/host-tools.json` with its HMAC sidecar (link:../store-schemas/12-machine-stores.adoc#host-tools-tampered-file[Tampered Host Tools])
 |`format_version`, `revision`
-|closed schema file
+|closed schema file of `pm-runtime`: `pm-runtime/src/main/resources/de/planmarshall/runtime/launch/host-tools.schema.json`
 |operator; the provider step of the onboarding; before every use
 |the file invalid
 |`refuse_use`: only the jobs that run a tool of the file; re-baselined by a new enrolment of the tool, for the reason of the harness enrolment
 
 |Credential files `<PM_MCP_BASE>/credentials/<key>.json` (link:../store-schemas/12-machine-stores.adoc#credential-store[Credential Store])
 |`format_version`
-|closed schema file
+|closed schema file of `pm-runtime`: `pm-runtime/src/main/resources/de/planmarshall/runtime/credentials/credential-file.schema.json`
 |operator; the runtime on the operator's act, never a template for hand editing; on read
 |refused naming the file and the field
 |`refuse_use`: the integration that needs the credential; the window `expiring`
 
 |Harness profiles and their verification records, compiled, of the machine and of a project (link:../harness-profiles/01-profile-schema.adoc#profile-sets[Profile Sets])
 |`schema_version` and `min_daemon_version` (`PM-CLIENT-5`): a profile is a published contract installed across releases, so it names the runtime it needs; the record carries `format_version` and `profile_schema_version`
-|closed schema files of `pm-core`; a profile is untrusted input
+|closed schema files of `pm-core`; a profile is untrusted input: `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/profile/endpoint-profile.schema.json`
 |operator; `pm-operator profile verify|install`; at load, against the bound record and the runtime's platform
 |refused
 |`degrade`: a profile whose `min_daemon_version` the runtime does not meet gives way to the profile of the next lower set; one without a passed record for the platform runs no worker; verified again per harness version
 
 |Catalogue level files of the machine and of a project, `<PM_MCP_BASE>/catalogues/<catalogue>.json` and its project counterpart, with their HMAC sidecars where present (xref:07-catalogues.adoc#catalogue-levels[Catalogues as Data])
 |`format_version`, `revision`
-|the closed level-file schema of the catalogue mechanism and the record schema file of the catalogue; the codec is the run-time reader
+|the closed level-file schema of the catalogue mechanism and the record schema file of the catalogue; the codec is the run-time reader: `pm-core/src/main/resources/de/planmarshall/core/buildsystem/build-system-v1.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/catalogue/server-template-v1.schema.json`, `pm-core/src/main/resources/de/planmarshall/core/findings/review-bot-registry.schema.json`, `pm-runtime/src/main/resources/de/planmarshall/runtime/config/provider-v1.schema.json`, `pm-runtime/src/main/resources/de/planmarshall/runtime/lsp/language-server-v1.schema.json`
 |operator; `pm-operator catalogue`, the settings of the web app, and the verified acts that own a host-deciding member; on every computation of the effective catalogue
 |the record refused (`catalogue_record_invalid`, `unknown_catalogue_record`, `unknown_implementation`)
 |`degrade` per record: the lower level's record stays in force, reported with file, pointer and level; a sidecar mismatch leaves the whole file unused (`catalogue_tampered`), re-baselined by the act that wrote it; `config_hash`
 
 |Shipped catalogues (`classpath:/catalogues/<catalogue>.json`, the domain descriptors and the harness profiles with their index files) and the composition rules (xref:07-catalogues.adoc#catalogue-table[The Catalogues], <<config-snapshot>>)
 |`format_version`
-|closed schema files
+|closed schema files: those of the row above, `pm-core/src/main/resources/de/planmarshall/core/domain/domain-descriptor-v1.schema.json` and `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`
 |the release; at build, every record validated and every `implementation` resolved
 |the build fails
 |none at run time: read in place from the binary
 
 |Install records `<PM_MCP_BASE>/state/install-records.json` of the harness bundles (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/harness-integration/02-bundle-manifest.adoc[Bundle Manifest])
 |`format_version`; the bundle manifest it records carries `schema_version` and `bundle_version` (`PM-DIST-2`)
-|closed; the manifest's schema is the specification's
+|closed schema file of `pm-runtime`; the manifest's schema is the specification's: `pm-runtime/src/main/resources/de/planmarshall/runtime/launch/install-records.schema.json`
 |server state written on the operator's install act; on `harness status`, update and remove
 |refused
 |`advisory`: the need `bundle_drift` (`bundle_outdated`, `bundle_modified`); fixed by `harness update`
