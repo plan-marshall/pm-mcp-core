@@ -929,12 +929,15 @@ class DomainDescriptorValidatorTest {
         assertAll(
                 () -> assertEquals(Outcome.DESCRIPTOR_INVALID, refusal.outcome(),
                         "The orphan kit skill record of another domain is invalid"),
+                () -> assertEquals(DomainDescriptorRefusal.Reason.ORPHAN_KIT_SKILL, refusal.reason(),
+                        "The refusal carries the orphan reason"),
                 () -> assertTrue(refusal.getMessage().contains("core"),
                         "The refusal names the orphan kit skill record"));
     }
 
     @Test
-    @DisplayName("a descriptor with the id of an enabled child of a disabled parent is refused")
+    @DisplayName("two enabled descriptors of one id are refused as a duplicate, though one is the child of a disabled"
+            + " parent and would be omitted")
     void duplicateIdWithDisabledParentIsRefused() {
         var disabledParent = minimalBuilder().domainId("parent").displayName("Parent").enabled(false).build();
         var child = minimalBuilder().domainId("child").displayName("Child").additiveTo("parent").build();
@@ -971,6 +974,8 @@ class DomainDescriptorValidatorTest {
         assertAll(
                 () -> assertEquals(Outcome.DESCRIPTOR_INVALID, refusal.outcome(),
                         "The orphan kit skill record is invalid"),
+                () -> assertEquals(DomainDescriptorRefusal.Reason.ORPHAN_KIT_SKILL, refusal.reason(),
+                        "The refusal carries the orphan reason"),
                 () -> assertTrue(refusal.getMessage().contains("ghost"),
                         "The refusal names the orphan kit skill record"));
     }

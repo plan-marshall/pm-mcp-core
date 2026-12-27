@@ -30,6 +30,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -91,6 +92,15 @@ class CatalogueNativeImageTest {
             .collect(Collectors.toMap(ConfigFileReader.Kind::schemaResource, _ -> ACCESSOR_ONLY,
                     (first, _) -> first, TreeMap::new));
 
+    /**
+     * The closed list of the schema literals in {@code src/main} that name no file of this module, each with the
+     * source that holds it. The one entry is {@code CompiledDefaults.MACHINE_CONFIG_SCHEMA}, the owner label of the
+     * schema {@code pm-runtime} ships. A further one is a misspelled or moved schema until it is listed here with
+     * its reason.
+     */
+    private static final List<String> UNSHIPPED_LITERALS =
+            List.of("CompiledDefaults.java: de/planmarshall/core/config/machine-config.schema.json");
+
     @Test
     @DisplayName("every shipped catalogue resource is named in the native-image resource configuration")
     void everyShippedCatalogueIsRegistered() throws Exception {
@@ -109,6 +119,38 @@ class CatalogueNativeImageTest {
 
         assertFalse(loaded.isEmpty(), "The derived schema population is not empty");
         assertTrue(missing.isEmpty(), "Every loaded schema is registered");
+    }
+
+    @Test
+    @DisplayName("a schema literal that names no shipped file is accepted only from the closed list")
+    void unshippedLiteralsAreTheClosedList() throws Exception {
+        var unshipped = unshippedLiterals(Path.of(SOURCES), Path.of(RESOURCES));
+
+        assertEquals(UNSHIPPED_LITERALS, unshipped, "Only the listed literals name no shipped schema");
+    }
+
+    @Test
+    @DisplayName("negative control: a planted literal that names no shipped file is reported, a shipped one is not")
+    void plantedUnshippedLiteralIsReported(@TempDir Path planted) throws Exception {
+        // the package, the file names and the two spellings of a literal are the shapes the scan reads
+        var sources = Files.createDirectories(planted.resolve("java/de/planmarshall/core/planted"));
+        var resources = Files.createDirectories(planted.resolve("resources/de/planmarshall/core/planted"));
+        Files.writeString(resources.resolve("shipped-v1.schema.json"), "{}");
+        Files.writeString(sources.resolve("Planted.java"), """
+                package de.planmarshall.core.planted;
+
+                final class Planted {
+                    static final String SHIPPED = "shipped-v1.schema.json";
+                    static final String MISSPELLED = "shiped-v1.schema.json";
+                    static final String ELSEWHERE = "de/planmarshall/core/other/shipped-v1.schema.json";
+                }
+                """);
+
+        var unshipped = unshippedLiterals(planted.resolve("java"), planted.resolve("resources"));
+
+        assertEquals(List.of("Planted.java: de/planmarshall/core/other/shipped-v1.schema.json",
+                "Planted.java: de/planmarshall/core/planted/shiped-v1.schema.json"), unshipped,
+                "The two literals without a file are reported");
     }
 
     static Stream<String> exemptSchemas() {
@@ -307,6 +349,27 @@ class CatalogueNativeImageTest {
             }
         }
         return breaches;
+    }
+
+    /** @return every schema literal of the sources that resolves to no file below the resources, with its file */
+    private static List<String> unshippedLiterals(Path sourceRoot, Path resourceRoot) throws IOException {
+        var unshipped = new TreeSet<String>();
+        try (var sources = Files.walk(sourceRoot)) {
+            for (var file : sources.filter(path -> path.toString().endsWith(".java")).toList()) {
+                var text = Files.readString(file);
+                var packageName = PACKAGE.matcher(text);
+                var packagePath = packageName.find() ? packageName.group(1).replace('.', '/') : "";
+                var matcher = SCHEMA_LITERAL.matcher(text);
+                while (matcher.find()) {
+                    var literal = matcher.group(1);
+                    var resolved = literal.contains("/") ? literal : packagePath + "/" + literal;
+                    if (!Files.isRegularFile(resourceRoot.resolve(resolved))) {
+                        unshipped.add(file.getFileName() + ": " + resolved);
+                    }
+                }
+            }
+        }
+        return List.copyOf(unshipped);
     }
 
     private static List<String> loadedSchemas(Map<String, String> exemptions) throws IOException {

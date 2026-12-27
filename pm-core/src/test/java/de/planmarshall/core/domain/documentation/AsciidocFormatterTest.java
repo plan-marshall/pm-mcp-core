@@ -328,15 +328,22 @@ class AsciidocFormatterTest {
         }
 
         @Test
-        @DisplayName("keeps a nested table unchanged while protecting its closing delimiter")
+        @DisplayName("keeps a nested table unchanged: a paragraph line stands before its closing delimiter and"
+                + " before the outer one, and only the protection of the closer leaves each without a blank line")
         void nestedTableClosingDelimiterControl() {
-            var source = "|===\na|\n!===\n!continued\n!===\n|===\n";
-            var result = AsciidocFormatter.format(source, "nested-closing.adoc");
+            // the document bodies are the contract: an AsciiDoc cell holds the paragraph line, and a closer follows
+            var beforeTheNestedCloser = "|===\na|\n!===\na!foo\ncontinued text\n!===\n|===\n";
+            var beforeTheOuterCloser = "|===\na|\n!===\n!foo\n!===\ntext after the nested table\n|===\n";
+            var nested = AsciidocFormatter.format(beforeTheNestedCloser, "nested-closing.adoc");
+            var outer = AsciidocFormatter.format(beforeTheOuterCloser, "outer-closing.adoc");
 
             assertAll("The nested table control",
-                    () -> assertEquals(source, result.text(), "The nested table stays unchanged"),
-                    () -> assertTrue(findingsWithRule(result.findings(), "format.blank-line").isEmpty(),
-                            "No blank-line finding is reported for the nested table"));
+                    () -> assertEquals(beforeTheNestedCloser, nested.text(), "The nested closer stays attached"),
+                    () -> assertTrue(findingsWithRule(nested.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding is reported for the nested table"),
+                    () -> assertEquals(beforeTheOuterCloser, outer.text(), "The outer closer stays attached"),
+                    () -> assertTrue(findingsWithRule(outer.findings(), "format.blank-line").isEmpty(),
+                            "No blank-line finding before the outer closer"));
         }
 
         @ParameterizedTest(name = "quoted separator {0}")
