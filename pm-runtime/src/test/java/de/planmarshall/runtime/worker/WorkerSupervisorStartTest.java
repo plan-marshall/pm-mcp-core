@@ -414,8 +414,8 @@ class WorkerSupervisorStartTest {
                 () -> assertEquals(3, outcomes.size(), "every request of the batch has an outcome"),
                 () -> assertEquals(1, started(outcomes), "the request in flight starts its worker"),
                 () -> assertEquals(2, outcomes.stream()
-                        .filter(outcome -> outcome instanceof StartOutcome.Declined declined
-                                && declined.reason() == WorkerStartRefusal.HARNESS_INELIGIBLE).count(),
+                                .filter(outcome -> outcome instanceof StartOutcome.Declined declined
+                                        && declined.reason() == WorkerStartRefusal.HARNESS_INELIGIBLE).count(),
                         "the later requests are declined as ineligible"),
                 () -> assertEquals(1, fixture.claimed.size(), "no later request claims a model slot"),
                 () -> assertEquals(1, fixture.starts.size(), "no later request starts a worker"));
