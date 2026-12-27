@@ -15,12 +15,14 @@ link:../adr/workflow-plan/018-plan-and-epic-token-facts-per-population.adoc[ADR 
 
 == Where the time of an epic went
 
-`EpicTime.of(header, plans, deleted, asOf)` answers for an epic what `PlanTime` answers for a plan (Store Schemas § Where the
-Time Went): the epic's own span, from its creation to its archiving or to `asOf`; the time of that span in which at least one
-of its plans waited for the operator; and the split of each plan. Plans run at the same time, so their times are never added
+`EpicTime.of(header, status, plans, deleted, asOf)` answers for an epic what `PlanTime` answers for a plan (Store Schemas §
+Where the Time Went): the epic's own span, from its creation to its end or to `asOf`; the time of that span in which at
+least one of its plans waited for the operator; and the split of each plan. The end is the `archived_at` of the header. An
+epic that ended without an archive, by a release or an integrity abort, has none, so its end is then the entry of the
+terminal phase in its machine status. Plans run at the same time, so their times are never added
 up: the operator's time is the union of the plans' `PlanTime.operator()` intervals. A plan the cleanup deleted leaves no
 intervals; `atLeast` then says that the union is a floor. The value is stored nowhere. `EpicTimeTest` covers the union, the
-floor and the archived epic; the decision is
+floor and the ends of an epic; the decision is
 link:../adr/workflow-plan/047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR workflow-plan/047].
 
 == The declared surface of a queue row

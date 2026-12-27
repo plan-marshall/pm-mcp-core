@@ -69,13 +69,20 @@ class EpicTimeTest {
                 .asOf(at(200)).build());
     }
 
+    private static WorkflowStatus epicStatus(String phase, Instant phaseEnteredAt) {
+        return WorkflowStatus.builder().scopeType(JournalScopeType.EPIC).scopeId("epic-one").phase(phase)
+                .state("epic.next-work").callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of()).createdAt(T0)
+                .phaseEnteredAt(phaseEnteredAt).updatedAt(phaseEnteredAt).retained(Map.of()).build();
+    }
+
     @Test
     @DisplayName("two plans waiting at overlapping times cost the epic their union, not their sum")
     void overlappingWaitsAreAUnion() {
         var first = plan(FIRST, 10, 40);
         var second = plan(SECOND, 30, 60);
 
-        var time = EpicTime.of(epic().build(), Map.of(SECOND, second, FIRST, first), Set.of(), at(200));
+        var time = EpicTime.of(epic().build(), null, Map.of(SECOND, second, FIRST, first), Set.of(), at(200));
 
         assertAll("the epic's time",
                 () -> assertEquals(Duration.ofSeconds(50), time.operator(), "the overlapping waits count once"),
@@ -93,7 +100,7 @@ class EpicTimeTest {
     @Test
     @DisplayName("a deleted plan makes the operator's time a floor")
     void aDeletedPlanMakesAFloor() {
-        var time = EpicTime.of(epic().build(), Map.of(FIRST, plan(FIRST, 10, 40)), Set.of(GONE), at(200));
+        var time = EpicTime.of(epic().build(), null, Map.of(FIRST, plan(FIRST, 10, 40)), Set.of(GONE), at(200));
 
         assertAll("the epic's time",
                 () -> assertTrue(time.atLeast(), "a plan without records makes a floor"),
@@ -106,11 +113,26 @@ class EpicTimeTest {
     void anArchivedEpicEndsWithItsArchiving() {
         var archived = epic().archivedAt(at(35)).build();
 
-        var time = EpicTime.of(archived, Map.of(FIRST, plan(FIRST, 10, 40)), Set.of(), at(200));
+        var time = EpicTime.of(archived, null, Map.of(FIRST, plan(FIRST, 10, 40)), Set.of(), at(200));
 
         assertAll("the epic's time",
                 () -> assertEquals(Duration.ofSeconds(35), time.span().total(), "the span ends at the archiving"),
                 () -> assertEquals(at(35), time.span().endedAt(), "the end is the archiving"),
                 () -> assertEquals(Duration.ofSeconds(25), time.operator(), "a wait counts within the epic's span"));
+    }
+
+    @Test
+    @DisplayName("an epic that ended without an archive ends with its terminal status, and one that runs does not")
+    void anEpicEndedWithoutAnArchiveEndsWithItsStatus() {
+        var header = epic().build();
+        var plans = Map.of(FIRST, plan(FIRST, 10, 40));
+
+        var released = EpicTime.of(header, epicStatus("aborted", at(35)), plans, Set.of(), at(200));
+        var running = EpicTime.of(header, epicStatus("epic", at(35)), plans, Set.of(), at(200));
+
+        assertAll("the end of the epic",
+                () -> assertEquals(at(35), released.span().endedAt(), "a released epic ends with its status"),
+                () -> assertEquals(Duration.ofSeconds(25), released.operator(), "a wait counts up to that end"),
+                () -> assertEquals(Duration.ofSeconds(200), running.span().total(), "a running epic has no end"));
     }
 }

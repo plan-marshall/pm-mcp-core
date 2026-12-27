@@ -14,12 +14,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+
+import org.jspecify.annotations.Nullable;
 
 import lombok.Builder;
 
 import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.plan.PlanTime;
 import de.planmarshall.workflow.plan.PlanTime.Span;
 import de.planmarshall.workflow.plan.PlanTime.Split;
@@ -32,7 +36,7 @@ import de.planmarshall.workflow.plan.PlanTime.TimeSpan;
  * Plans of an epic run at the same time, so their times are never added up: two plans that wait for the operator in the
  * same hour cost the epic that hour once. The figure is computed from handed-in values and stored nowhere.
  *
- * @param span     the span of the epic, from its creation to its archiving, or to the instant of the answer
+ * @param span     the span of the epic, from its creation to its end, or to the instant of the answer while it runs
  * @param operator the time of the span in which at least one plan waited for the operator
  * @param atLeast  whether {@code operator} is a floor, because a plan was deleted and left no intervals
  * @param plans    the split of every plan that still has its records, by plan id
@@ -70,21 +74,24 @@ public record EpicTime(Span span, Duration operator, boolean atLeast, List<PlanS
      * Computes the figure.
      *
      * @param header  the epic
+     * @param status  the epic's workflow status, which alone tells the end of an epic that ended without an archive (a
+     *                release, an integrity abort); {@code null} where this machine holds none
      * @param plans   where the time of each plan of the epic went, by plan id, the archived plans included
      * @param deleted the plans of the epic the cleanup deleted
      * @param asOf    the instant of the answer
      * @return where the epic's time went
      */
-    public static EpicTime of(EpicHeader header, Map<String, PlanTime> plans, Set<String> deleted, Instant asOf) {
+    public static EpicTime of(EpicHeader header, @Nullable WorkflowStatus status, Map<String, PlanTime> plans,
+            Set<String> deleted, Instant asOf) {
         Objects.requireNonNull(header, "header");
         Objects.requireNonNull(asOf, "asOf");
-        var archivedAt = header.archivedAt();
-        var window = new TimeSpan(header.createdAt(), archivedAt == null ? asOf : archivedAt);
+        var endedAt = endOf(header, status);
+        var window = new TimeSpan(header.createdAt(), endedAt.orElse(asOf));
         var ordered = new TreeMap<>(plans);
         return EpicTime.builder()
                 .span(Span.builder()
                         .startedAt(window.from())
-                        .endedAt(archivedAt)
+                        .endedAt(endedAt.orElse(null))
                         .asOf(asOf)
                         .total(Duration.between(window.from(), window.to()))
                         .build())
@@ -95,5 +102,11 @@ public record EpicTime(Span span, Duration operator, boolean atLeast, List<PlanS
                                 plan.getValue().split()))
                         .toList())
                 .build();
+    }
+
+    private static Optional<Instant> endOf(EpicHeader header, @Nullable WorkflowStatus status) {
+        return Optional.ofNullable(header.archivedAt()).or(() -> Optional.ofNullable(status)
+                .filter(current -> WorkflowStatus.TERMINAL_PHASES.contains(current.phase()))
+                .map(WorkflowStatus::phaseEnteredAt));
     }
 }

@@ -32,7 +32,8 @@ twice. Not every reason has a writer yet, so a plan can rest in a state whose wa
 * A plan ends when it enters its terminal phase (`phase_entered_at`), not at the last write of its status: an integrity
   finding can still write the status of an ended plan.
 * An epic adds none of its plans' times. Its figure is the union of the intervals in which a plan waited for the operator,
-  within the epic's own span, and a floor once a plan was deleted.
+  within the epic's own span, and a floor once a plan was deleted. The span ends with the archiving, or with the terminal
+  status of an epic that ended without one.
 
 == Alternatives Considered
 
