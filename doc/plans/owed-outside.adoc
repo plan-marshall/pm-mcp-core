@@ -695,7 +695,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The sanity-check phase
 |staged `PLAN-CL-57` (finalize-sanity-check-phase)
-|The units `sanity-check.pmwf` and `phase-sanity-check.pmwf` and the question's text, the build tool's offline listing job per build system, the git read adapter that hands the run its git inputs as values, and the model's `fix` task text; the operator's `accept` act on the question, which is the clients' operator API.
+|The units `sanity-check.pmwf` and `phase-sanity-check.pmwf` and the question's text, the build tool's offline listing job per build system, the git read adapter that hands the run its git inputs as values, the commits of `GitInput` oldest first (`GitOperations.log` answers newest first; the first equal redacted line keeps its key and each later one is numbered, so a secret a later commit puts in its place is asked and not passed by the older acceptance), and the model's `fix` task text; the operator's `accept` act on the question, which is the clients' operator API.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`finalize-pipeline-and-merge`
 

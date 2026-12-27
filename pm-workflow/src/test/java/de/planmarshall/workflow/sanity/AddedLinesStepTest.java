@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -295,6 +296,42 @@ class AddedLinesStepTest {
                         "the key carries no commit id"),
                 () -> assertFalse(first.items().getFirst().key().contains(generatedDigest),
                         "the key carries no digest of the credential-bearing line"));
+    }
+
+    @Test
+    @DisplayName("an accepted credential line does not cover the secret a later commit puts in its place (a control)")
+    void acceptedLineDoesNotCoverALaterSecret() {
+        var path = "src/" + WorkflowGenerators.identifiers(3, 10).next() + ".env";
+        var line = Generators.integers(1, 500).next();
+        var firstCommit = WorkflowGenerators.commitShas().next();
+        var secondCommit = WorkflowGenerators.commitShas().next();
+        var seen = new CommitAdditions(firstCommit, List.of(new FileAdditions(path,
+                List.of(new AddedLine(line, "TOKEN=ghp_" + "C".repeat(36))))), "add");
+        var later = new CommitAdditions(secondCommit, List.of(new FileAdditions(path,
+                List.of(new AddedLine(line, "TOKEN=ghp_" + "D".repeat(36))))), "rotate");
+        var accepted = new AddedLinesStep().run(input(new GitInput(List.of(), List.of(seen), null), false, null,
+                List.of())).items().getFirst().key();
+        SanityRun.ItemDecisions decisions = createMock(SanityRun.ItemDecisions.class);
+        expect(decisions.answer(accepted)).andReturn(Optional.of(SanityRun.Answer.ACCEPT));
+        expect(decisions.answer(accepted + "#2")).andReturn(Optional.empty());
+        replay(decisions);
+        // the commits are handed in oldest first: the contract of GitInput.commits
+        var input = input(new GitInput(List.of(), List.of(seen, later), null), false, null, List.of()).toBuilder()
+                .decisions(decisions).build();
+
+        var result = SanityRun.run(List.of(new AddedLinesStep()), input);
+
+        var asked = result.stepResults().getFirst().items();
+        assertAll("The later secret is still asked",
+                () -> assertEquals(SanityRun.State.ITEMS, result.state(), "the run still has an item to ask"),
+                () -> assertEquals(1, asked.size(), "only the later occurrence is left"),
+                () -> assertEquals(accepted + "#2", asked.getFirst().key(),
+                        "the later equal redacted line is numbered"),
+                () -> assertTrue(asked.getFirst().evidence().contains("(commit " + secondCommit + ")"),
+                        "the evidence names the second commit"),
+                () -> assertFalse(asked.getFirst().evidence().contains(firstCommit),
+                        "the evidence does not name the accepted commit"));
+        verify(decisions);
     }
 
     private static GitInput commit(String path, AddedLine... lines) {
