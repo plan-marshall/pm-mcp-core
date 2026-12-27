@@ -78,3 +78,16 @@ a chat and that the chat is offered disabled with that reason; it names the rule
 * *A role that moves to a refused harness.* The chat's next turn is refused and nothing is primed for it
   (link:../../../../pm-runtime/doc/adr/runtime-worker/043-a-turn-its-routing-refuses-is-refused-and-primes-nothing.adoc[ADR
   runtime-worker/043]).
+
+== Amendment (PLAN-CL-108, 2026-12-27)
+
+* *A harness without resource tools does not qualify.* `ReadOnlyContract` has a third question,
+  `declaresResourceTools(harness)`. Where the routed role's effective harness declares no `headless.resource_tools`,
+  `ChatRouting` answers `role_unqualified`, the detail naming the harness: a chat's worker is primed with the `pm://`
+  URIs of what its core does not hold (State Catalogue, _Pulled by URI_), and a worker that cannot read them answers
+  from its core alone. The State Catalogue states the rule with this reason (#1267), so the closed reasons stay four
+  and no fifth is added. The question is asked last, after the `read_only` class and the tool set, so an earlier
+  reason is not hidden. `ProfileValidator` accepts an empty `resource_tools` for a profile without a
+  `tool_result_limit_chars`, so such a harness is a valid profile that serves every task but a chat.
+* *A decision's chat carries the reason.* `DecisionScopes.RoleState.of(route)` maps the routing's result to the role
+  state a decision's chat offer is built from, so the caller writes no mapping of its own.

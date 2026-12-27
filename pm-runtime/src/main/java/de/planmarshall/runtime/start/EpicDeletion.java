@@ -124,7 +124,7 @@ public final class EpicDeletion {
         if (!item.endedAt().plus(item.durationDays(), ChronoUnit.DAYS).isBefore(at)) {
             return new DeletionResult.NoLongerDue();
         }
-        var title = status != null ? status.title() : item.title();
+        var title = item.title();
         var reason = status != null ? status.terminalReason() : item.outcome();
         var endedAt = status != null ? status.updatedAt() : item.endedAt();
         if (reason == null) {

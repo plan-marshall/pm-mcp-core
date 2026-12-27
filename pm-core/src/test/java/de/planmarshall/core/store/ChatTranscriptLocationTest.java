@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -50,6 +51,8 @@ class ChatTranscriptLocationTest {
     private static final String EPIC_ID = "epic-" + CoreGenerators.lowerCaseWords(2, 8).next();
 
     private static final String ENTRY_ID = "ent-" + "%08x".formatted(Generators.integers(0, Integer.MAX_VALUE).next());
+
+    private static final String PROJECT_ID = "project-" + Generators.integers(1_000, 999_999).next();
 
     private static final String DECISION_ID = "D-%04d".formatted(Generators.integers(1, 9999).next());
 
@@ -166,14 +169,22 @@ class ChatTranscriptLocationTest {
     @MethodSource("locationRows")
     @DisplayName("no location is reachable by a source file of an entry, a plan or an epic")
     void noLocationIsReadableAsASource(String description, Subject subject, Scope scope, String expected) {
-        var transcript = Path.of(expected).resolve("turns-" + CoreGenerators.chatIds().next().value() + ".jsonl");
+        var workspace = JournalScope.workspace(root, PROJECT_ID);
+        var store = workspace.pathBase();
+        var transcript = ChatTranscriptLocation.of(subject, scope)
+                .transcriptPath(store, CoreGenerators.chatIds().next());
         // The digest is a fixture in the manifest's form: 64 hexadecimal digits.
         var digest = "0".repeat(64);
+        // An entry's sources are its store's; a plan's are written below the plan under the same name; an epic's
+        // are its ledger's, placed here where the epic's own store directory lies, the nearest a ledger could be.
+        var sourceDirectories = Stream.of(
+                new PendingEntryStore(workspace).sourcesDirectory(new EntryId(ENTRY_ID)),
+                JournalScope.plan(root, PROJECT_ID, PLAN_ID).pathBase().resolve(PendingEntryStore.SOURCES),
+                new EpicSources(JournalScope.epic(root, PROJECT_ID, EPIC_ID).pathBase()).directory());
 
-        assertAll(Stream.of("pending/" + ENTRY_ID + "/sources", "plans/" + PLAN_ID + "/sources",
-                "epics/" + EPIC_ID + "/sources").<Executable>map(sources -> () -> {
-            var fromSources = Path.of(sources).relativize(transcript).toString();
-            assertTrue(fromSources.startsWith(".."), "the transcript should lie outside the sources");
+        assertAll(sourceDirectories.<Executable>map(sources -> () -> {
+            var fromSources = sources.relativize(transcript).toString().replace('\\', '/');
+            assertFalse(transcript.startsWith(sources), "the transcript should lie outside the sources");
             assertThrows(IllegalArgumentException.class,
                     () -> new SourceManifest.SourceFile(fromSources, 1, digest),
                     "a source file naming the transcript should be refused");
