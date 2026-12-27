@@ -61,8 +61,8 @@ import de.planmarshall.core.store.PendingEntryRecord.Bootstrap;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SourceManifest;
-import de.planmarshall.workflow.primitive.StartSources.Repository;
 import de.planmarshall.workflow.primitive.StartSources.ReferenceRefused;
+import de.planmarshall.workflow.primitive.StartSources.Repository;
 import de.planmarshall.workflow.primitive.StartSources.Resolved;
 import de.planmarshall.workflow.primitive.StartSources.ResolvedReference;
 import de.planmarshall.workflow.primitive.StartSources.SourceRequest;
@@ -602,7 +602,7 @@ class StartSourceNetworkTest {
 
         assertAll("another unknown host",
                 () -> assertEquals(new Resolved(new ResolvedReference("https://other.example.net/o/r/pull/3",
-                        "other.example.net", "o", "r", 3, true, "other.example.net")), foreign,
+                                "other.example.net", "o", "r", 3, true, "other.example.net")), foreign,
                         "the host stays its own forge key"),
                 () -> assertInstanceOf(ReferenceRefused.class, foreignGitLabPath,
                         "the provider is not lent to another host"));

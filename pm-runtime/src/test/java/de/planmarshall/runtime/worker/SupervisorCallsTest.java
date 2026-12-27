@@ -880,7 +880,7 @@ class SupervisorCallsTest {
 
     @Test
     @DisplayName("a pause finds the plan's worker in the project checkout by its task and spares the plan's chat")
-    void aPauseFindsTheWorkerInTheCheckout() throws IOException {
+    void aPauseFindsTheWorkerInTheCheckout() throws Exception {
         var queue = QueueStore.ofProject(base, "project-a", new FileLockManager(AuditSinkDoubles.capturing()));
         Files.createDirectories(queue.directory());
         var withQueue = new SupervisorCalls(supervisor, ending, recycling(ending, null), parameters,

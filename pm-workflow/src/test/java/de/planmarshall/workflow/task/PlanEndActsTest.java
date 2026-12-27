@@ -887,16 +887,16 @@ class PlanEndActsTest {
         EasyMock.expect(reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(PROJECT, PLAN),
                 Map.of("plan_id", PLAN), Map.of("outcome", outcome, "reason", REASON),
                 ReportKind.PLAN_ENDED.detailPath(PLAN))).andAnswer(() -> {
-                    var journal = new ReportJournal(base, CLOCK);
-                    try (var transaction = locks.openTransaction()) {
-                        transaction.acquire(journal.lockKey());
-                        journal.append(transaction, events::add, ReportKind.PLAN_ENDED,
-                                ReportFrom.plan(PROJECT, PLAN), Map.of("plan_id", PLAN),
-                                Map.of("outcome", outcome, "reason", REASON),
-                                ReportKind.PLAN_ENDED.detailPath(PLAN));
-                    }
-                    return null;
-                }).once();
+            var journal = new ReportJournal(base, CLOCK);
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                journal.append(transaction, events::add, ReportKind.PLAN_ENDED,
+                        ReportFrom.plan(PROJECT, PLAN), Map.of("plan_id", PLAN),
+                        Map.of("outcome", outcome, "reason", REASON),
+                        ReportKind.PLAN_ENDED.detailPath(PLAN));
+            }
+            return null;
+        }).once();
     }
 
     @Test
@@ -929,7 +929,7 @@ class PlanEndActsTest {
                 () -> assertEquals(1, new ReportJournal(base, CLOCK).fold().reports().size(),
                         "the end is reported once"),
                 () -> assertEquals(1, events.stream()
-                        .filter(event -> AuditEvent.PLAN_ENDED.equals(event.event())).count(),
+                                .filter(event -> AuditEvent.PLAN_ENDED.equals(event.event())).count(),
                         "the end is audited once"));
         verify(workers, reports);
     }

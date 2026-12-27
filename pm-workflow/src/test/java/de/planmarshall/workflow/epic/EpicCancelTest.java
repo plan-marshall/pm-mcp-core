@@ -541,7 +541,7 @@ class EpicCancelTest {
                     () -> assertEquals(ended, readStatus(), "the status stays as the first call wrote it"),
                     () -> assertEquals(1, journal.fold().reports().size(), "the end is reported once"),
                     () -> assertEquals(1, events.stream()
-                            .filter(event -> EpicCancel.AUDIT_EVENT.equals(event.event())).count(),
+                                    .filter(event -> EpicCancel.AUDIT_EVENT.equals(event.event())).count(),
                             "the abort is audited once"),
                     () -> assertInstanceOf(EpicCancel.IntegrityEnded.class, third,
                             "a third call answers the same"));
