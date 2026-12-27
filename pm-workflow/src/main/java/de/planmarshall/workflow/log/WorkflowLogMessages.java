@@ -271,6 +271,17 @@ public final class WorkflowLogMessages {
                 .identifier(113)
                 .template("The unplanned changes are not recorded, the references record cannot be read: %s")
                 .build();
+
+        /**
+         * Logged with the refusal when the metrics of a plan cannot be read while its end closes the rows of a pause
+         * or of an integrity hold; the refusal names the file. The plan ends all the same, the file stays as it is,
+         * and the time of these waits is not recorded. The component is {@code PlanEndActs}.
+         */
+        public static final LogRecord END_WAITS_UNRECORDED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(114)
+                .template("The waits the end of plan '%s' closes are not recorded, the metrics cannot be read: %s")
+                .build();
     }
 
     /** ERROR level messages. */

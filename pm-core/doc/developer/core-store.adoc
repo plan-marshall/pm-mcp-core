@@ -3955,9 +3955,12 @@ through `EnrolmentCheck`, never with `EnrolmentStore.decode` alone, or an edited
 
 `startReleasing(projectId)` holds a project _releasing_ until the handle it answers is closed. `decide` and
 `decideLanding` answer `LIFECYCLE_CLOSED` meanwhile. The state counts the holders and lives in this instance only, so the
-starts, the short landings and the release must share one instance. `decideLanding(enrolment)` is the question of a short
+starts, the short landings and the release must share one instance. `decideLanding(projectId, enrolment)` is the question of a short
 landing: it is refused for a released or releasing project alone, whatever the position of the gate, because a landing of
-the setup or a unit creates no plan
+the setup or a unit creates no plan. It looks at the running release first and reads the enrolment behind that look,
+through the read it is handed: a copy read earlier can be older than a release that ended since, whose hold is gone and
+whose record the copy lacks. The read is not asked while a release holds the project, and one that answers another
+project's enrolment is refused
 (link:../adr/core-store/164-a-release-in-progress-closes-the-lifecycle-before-it-ends-anything.adoc[ADR 164]).
 
 Besides the format refusals, `StoreRefusal` carries `ENROLMENT_TAMPERED` (`enrolment_tampered`), `ENROLMENT_INSECURE`

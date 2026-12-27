@@ -835,5 +835,39 @@ class SourceScreeningTest {
             assertInstanceOf(Unscreened.class, settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN),
                     "the pull request should stay unscreened");
         }
+
+        @Test
+        @DisplayName("a flagged one whose diffs file was damaged is answered as a changed file and is not accepted")
+        void damagedDiffFileOfAFlaggedSource() throws Exception {
+            storePullRequest("other", List.of(WORKFLOW), Map.of(WORKFLOW, "+x"));
+            expectOneReport(PULL_REQUEST);
+            settleAll(PULL_REQUEST, ScreeningVerdicts.Verdict.CLEAN);
+            var stored = source(PULL_REQUEST).files().getLast().path();
+            Files.writeString(entries.sourcesDirectory(ENTRY).resolve(stored), "{}");
+
+            var shown = screening.open(ENTRY, PULL_REQUEST);
+            var accepted = screening.accept(ENTRY, PULL_REQUEST, digest(PULL_REQUEST), "reviewed", OPERATOR);
+
+            assertAll("the flagged source without its diffs",
+                    () -> assertEquals(changedText(PULL_REQUEST), shown, "it is answered as a changed file"),
+                    () -> assertEquals(Optional.empty(), accepted, "nothing unseen is accepted"),
+                    () -> assertEquals(Verdict.SUSPICIOUS, source(PULL_REQUEST).verdict(),
+                            "the source stays suspicious"));
+        }
+
+        @Test
+        @DisplayName("an unscreened one whose diffs file was damaged is not accepted either")
+        void damagedDiffFileOfAnUnscreenedSource() throws Exception {
+            storePullRequest("other", List.of(WORKFLOW), Map.of(WORKFLOW, "+x"));
+            var stored = source(PULL_REQUEST).files().getLast().path();
+            Files.writeString(entries.sourcesDirectory(ENTRY).resolve(stored), "{}");
+
+            var accepted = screening.accept(ENTRY, PULL_REQUEST, digest(PULL_REQUEST), "reviewed", OPERATOR);
+
+            assertAll("the unscreened source without its diffs",
+                    () -> assertEquals(Optional.empty(), accepted, "nothing unseen is accepted"),
+                    () -> assertEquals(Verdict.UNSCREENED, source(PULL_REQUEST).verdict(),
+                            "the source stays unscreened"));
+        }
     }
 }

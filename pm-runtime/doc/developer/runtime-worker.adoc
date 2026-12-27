@@ -213,9 +213,10 @@ settled; a settled record carries the coarse mapping of the job's fate instead (
 
 link:{src}/PlanWorkerEnding.java[`PlanWorkerEnding`] implements the engine's `WorkerEndPort` and maps the kind of a
 request onto its cause: `pause_at_once`, `plan_ended`, `cancel` (`CANCELLED`) and `released`. It ends the workers and the
-jobs of the scope the request names. A plan's worker is found by the plan of its worktree, an epic's by the scope of the
-queue task it holds or, bound to a chat, last served
-(link:../adr/runtime-worker/045-an-epics-worker-is-found-by-the-scope-of-its-queue-task.adoc[ADR 045]). A queue record that
+jobs of the scope the request names. A worker is found by the scope of the queue task it holds or, bound to a chat, last
+served, for a plan as for an epic: a plan has no worktree before it executes, so its worker in refine and outline and the
+worker of its chat run in the project checkout and name no plan. A worker in a plan's worktree is found by that plan as
+well (link:../adr/runtime-worker/045-an-epics-worker-is-found-by-the-scope-of-its-queue-task.adoc[ADR 045]). A queue record that
 cannot be read is logged (`PM_RUNTIME-179`) and ends no worker, and a worker whose task changed while the records were read
 goes on. A job record that cannot be read fails the call after the other jobs were cancelled. The answer counts the workers
 whose end was forced, not one whose exit had ended it, and the jobs whose cancel the runner accepted.
@@ -847,7 +848,11 @@ hold as it is. The transport calls it while the generation holds and before `hol
 arms nothing. A heartbeat beyond the first call settles an outstanding acknowledgement through
 `LossDetection.acknowledged`: the acknowledgement deadline runs from the offer (or a fresh worker's first call), and only
 a call clears it; a warm worker's first call arms none, because it owes no acknowledgement before an offer. `planPaused`
-forces every generation of the plan at once. `harnessEnrolled` clears the start-failure guard of every role the registry
+forces every generation of the plan at once and spares the one of its chat. It finds them as `PlanWorkerEnding` does and
+reads the queue outside the monitor of the calls. Each worker found is read again from the registry under that monitor and ended only if it still lives and still
+works for the plan (in its worktree, or on the task whose record was read), so a worker a supervision pass ended
+meanwhile gets no end request that nothing would remove, and one that took a task of another plan is left; `SupervisorCalls` takes the project's `QueueStore` for it, and without
+one it finds a plan's worker by its worktree alone. `harnessEnrolled` clears the start-failure guard of every role the registry
 holds on the harness — the roles this supervisor has seen, because the registry is the only role list it has; a role with
 no generation in it is not cleared, which is narrower than Deliverable 1's "every role on the harness" (ADR
 `runtime-worker/014` records the narrowing). The first call of a worker clears that guard — the clear the specification
@@ -1155,8 +1160,8 @@ again without counting a re-offer.
 
 |The operator pauses the plan at once
 |`WorkerCalls.planPaused`
-|Forces the plan's workers with `EndCause.PAUSE_AT_ONCE`; the end reason is `WITHDRAWN` and the task is queued again
-without a re-offer.
+|Forces the plan's workers with `EndCause.PAUSE_AT_ONCE`, those in the project checkout included and the chat's spared;
+the end reason is `WITHDRAWN` and the task is queued again without a re-offer.
 
 |A start of one harness collides with the previous one
 |`HarnessStartSpacing`

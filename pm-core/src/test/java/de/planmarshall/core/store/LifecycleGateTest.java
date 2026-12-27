@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,10 @@ class LifecycleGateTest {
         return new ProjectEnrolment(projectId, projectRoot, enrolledAt, pilot, null, releasedAt, List.of(), List.of(),
                 Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(), List.of(), List.of(),
                 null, List.of(), new TreeMap<>(), null, null);
+    }
+
+    private static Decision landing(LifecycleGate gate, ProjectEnrolment enrolment) {
+        return gate.decideLanding(enrolment.projectId(), () -> enrolment);
     }
 
     @Test
@@ -105,7 +110,7 @@ class LifecycleGateTest {
 
         var hold = gate.startReleasing(released.projectId());
         var startWhileHeld = gate.decide(released);
-        var landingWhileHeld = gate.decideLanding(released);
+        var landingWhileHeld = landing(gate, released);
         var neighbourWhileHeld = gate.decide(neighbour);
         hold.close();
 
@@ -115,7 +120,7 @@ class LifecycleGateTest {
                         "A releasing project admits no landing"),
                 () -> assertEquals(Decision.ADMITTED, neighbourWhileHeld, "Another project is not closed by it"),
                 () -> assertEquals(Decision.ADMITTED, gate.decide(released), "The project admits starts again"),
-                () -> assertEquals(Decision.ADMITTED, gate.decideLanding(released),
+                () -> assertEquals(Decision.ADMITTED, landing(gate, released),
                         "The project admits landings again"));
     }
 
@@ -143,10 +148,52 @@ class LifecycleGateTest {
         var releasedAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
 
         assertAll("the landings of the released gate",
-                () -> assertEquals(Decision.ADMITTED, LifecycleGate.RELEASE.decideLanding(enrolment(false, null)),
+                () -> assertEquals(Decision.ADMITTED, landing(LifecycleGate.RELEASE, enrolment(false, null)),
                         "A project that is no pilot lands its setup"),
                 () -> assertEquals(Decision.LIFECYCLE_CLOSED,
-                        LifecycleGate.RELEASE.decideLanding(enrolment(true, releasedAt)),
+                        landing(LifecycleGate.RELEASE, enrolment(true, releasedAt)),
                         "A released project lands nothing"));
+    }
+
+    @Test
+    @DisplayName("a landing whose enrolment is read while a release runs is refused, also when the release ends then")
+    void landingLooksAtTheReleaseFirst() {
+        var gate = new LifecycleGate(true);
+        var before = enrolment(true, null);
+        var hold = gate.startReleasing(before.projectId());
+        var reads = new AtomicInteger();
+
+        // the read answers the copy from before the release, and the release ends while it is made
+        var decision = gate.decideLanding(before.projectId(), () -> {
+            reads.incrementAndGet();
+            hold.close();
+            return before;
+        });
+        hold.close();
+
+        assertAll("the landing beside a release",
+                () -> assertEquals(Decision.LIFECYCLE_CLOSED, decision, "The landing is not admitted"),
+                () -> assertEquals(0, reads.get(), "No enrolment is read while the release holds"));
+    }
+
+    @Test
+    @DisplayName("a landing reads the enrolment behind the look at the release, and only that of its own project")
+    void landingReadsTheEnrolmentBehindTheLook() {
+        var gate = new LifecycleGate(false);
+        var releasedAt = Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next());
+        var released = enrolment(false, releasedAt);
+        var other = enrolment(true, null);
+        gate.startReleasing(released.projectId()).close();
+        var projectId = released.projectId();
+
+        assertAll("the read behind the look",
+                () -> assertEquals(Decision.LIFECYCLE_CLOSED, gate.decideLanding(projectId, () -> released),
+                        "A release that ended is in the read"),
+                () -> assertThrows(IllegalArgumentException.class, () -> gate.decideLanding(projectId, () -> other),
+                        "Another project's enrolment is no answer"),
+                () -> assertThrows(NullPointerException.class, () -> gate.decideLanding(projectId, () -> null),
+                        "A read without an enrolment is refused"),
+                () -> assertThrows(NullPointerException.class, () -> gate.decideLanding(null, () -> released),
+                        "A landing names its project"));
     }
 }

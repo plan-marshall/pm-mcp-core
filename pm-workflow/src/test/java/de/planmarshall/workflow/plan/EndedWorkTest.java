@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -31,6 +32,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
@@ -253,6 +255,44 @@ class EndedWorkTest {
                 () -> assertEquals(List.of("epic-ended", "plan-archived"),
                         items.stream().map(EndedWork.Item::id).toList(),
                         "the tombstones and the open epic stay out of the list"));
+    }
+
+    private static void writeEpicStatus(Path base, String projectId, String epicId, String terminalReason,
+            Instant endedAt) throws IOException {
+        var file = JournalScope.epic(base, projectId, epicId).resolve("status.json");
+        Files.createDirectories(file.getParent());
+        Files.write(file, WorkflowStatusCodec.write(WorkflowStatus.builder()
+                .scopeType(JournalScopeType.EPIC).scopeId(epicId).phase("aborted").state("epic.aborted")
+                .terminalReason(terminalReason).callStack(List.of()).policyCounters(Map.of())
+                .waiverRequests(List.of()).retryCounters(RetryCounters.empty()).activeJobs(Map.of())
+                .activeTasks(Map.of()).createdAt(T0).phaseEnteredAt(endedAt).updatedAt(endedAt)
+                .retained(Map.of()).build()));
+    }
+
+    @Test
+    @DisplayName("a released epic and one aborted for a breach are listed with the outcome and instant of their status")
+    void epicsEndedWithoutAnArchiveAreListed(@TempDir Path base) throws Exception {
+        var projectId = "project-" + WorkflowGenerators.identifiers(4, 12).next().toLowerCase(Locale.ROOT);
+        var releasedAt = T0.plusSeconds(Generators.integers(100, 1_000).next());
+        var abortedAt = releasedAt.plusSeconds(Generators.integers(1, 1_000).next());
+        var archivedAt = abortedAt.plusSeconds(Generators.integers(1, 1_000).next());
+        // the terminal reasons are the contract: what a release, an integrity abort and an archive write
+        writeEpicStatus(base, projectId, "epic-released", "released", releasedAt);
+        writeEpicStatus(base, projectId, "epic-aborted", "cancelled", abortedAt);
+        writeEpicStatus(base, projectId, "epic-archived", "completed", T0);
+
+        // only the archived epic has archived_at in its header; a release and an abort leave the ledger alone
+        var items = EndedWork.items(List.of(), EndedWork.endedEpics(base, projectId,
+                id -> "epic-archived".equals(id) ? Optional.of(archivedAt) : Optional.empty()));
+
+        assertAll(
+                () -> assertEquals(List.of("epic-archived", "epic-aborted", "epic-released"),
+                        items.stream().map(EndedWork.Item::id).toList(), "every ended epic is listed, newest first"),
+                () -> assertEquals(List.of("completed", "cancelled", "released"),
+                        items.stream().map(EndedWork.Item::outcome).toList(), "each carries its outcome"),
+                () -> assertEquals(List.of(archivedAt, abortedAt, releasedAt),
+                        items.stream().map(EndedWork.Item::endedAt).toList(),
+                        "control: an archived epic ends at archived_at"));
     }
 
     @Test

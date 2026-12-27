@@ -1315,7 +1315,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
 
 `WaitSlices` is the one writer of the plan's `wait` rows in `pm-workflow`: a wait is opened with its reason and phase
 at the instant the scope enters it and closed in the `ScopeTransaction` that leaves it, which appends the rows through
-`MetricsStore.append`. The closing rows carry the wait reason, `deliberate` as the reason maps it, the wait's
+`MetricsStore.append`. `rows(...)` slices a wait without appending, for the end of a plan (`PlanEndActs`), which closes
+a pause and an integrity hold together and appends their rows in one step. The closing rows carry the wait reason, `deliberate` as the reason maps it, the wait's
 `started_at` and the span's `duration_ms`. `PauseSlices.derive` slices the span over the machine's sleep spans read
 through the `core.spi.SleepSpans` port (to be wired by the assembly from `pm-runtime`'s `SleepSpanObserver`; not built
 here; an absent port answers no spans): a sleep span inside the wait becomes an `asleep` slice and the remainder keeps the wait's own reason,

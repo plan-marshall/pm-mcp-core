@@ -29,12 +29,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
@@ -49,7 +51,11 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.service.AuditEvent;
@@ -71,6 +77,8 @@ import de.planmarshall.core.store.LessonStore;
 import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.MessageEvent;
+import de.planmarshall.core.store.MetricsCodec;
+import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PlanArchiveRecovery;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
@@ -81,7 +89,10 @@ import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.SleepSpan;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.WaitReason;
+import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WaiverRequest;
 import de.planmarshall.core.store.WaiverRequestOutcome;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -90,6 +101,10 @@ import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.EpicPlanFollow;
 import de.planmarshall.workflow.epic.PlanFollow;
+import de.planmarshall.workflow.log.WorkflowLogMessages;
+import de.planmarshall.workflow.plan.PlanTime;
+import de.planmarshall.workflow.plan.StateWaits;
+import de.planmarshall.workflow.plan.TimeGroup;
 import de.planmarshall.workflow.task.PlanEndActs.Decision;
 import de.planmarshall.workflow.task.PlanEndActs.Ended;
 import de.planmarshall.workflow.task.PlanEndActs.Prepared;
@@ -107,6 +122,7 @@ import de.planmarshall.workflow.testing.ScopeQuestions;
  * The plan and project ids, the channel, the device id, the lesson id and the instants are the fixture's contract.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Plan end acts")
 class PlanEndActsTest {
 
@@ -234,6 +250,10 @@ class PlanEndActsTest {
     }
 
     private static WorkflowStatus.PendingCondition integrityHold() {
+        return integrityHold(AT);
+    }
+
+    private static WorkflowStatus.PendingCondition integrityHold(Instant raisedAt) {
         return WorkflowStatus.PendingCondition.builder()
                 .kind("integrity_breach")
                 .remedyAttempts(0)
@@ -245,7 +265,7 @@ class PlanEndActsTest {
                         .parts(List.of())
                         .build()))
                 .facts("{}")
-                .raisedAt(AT)
+                .raisedAt(raisedAt)
                 .build();
     }
 
@@ -255,6 +275,146 @@ class PlanEndActsTest {
 
     private Ended end() {
         return acts.end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.CLOSE_WITH_COMMENT, AT);
+    }
+
+    private static List<WaitRow> waitRows(Ended.Done ended) {
+        var metrics = ended.archiveDirectory().resolve(MetricsStore.FILE_NAME);
+        return Files.exists(metrics) ? MetricsCodec.read(metrics, readBytes(metrics)).waitRows() : List.of();
+    }
+
+    /** The time of an ended plan as its archive tells it: the archived status and the wait rows, with no history. */
+    private static PlanTime timeOf(Ended.Done ended) {
+        var mcp = ended.archiveDirectory().resolve("mcp");
+        var status = WorkflowStatusCodec.read(mcp.resolve("status.json"), readBytes(mcp.resolve("status.json")));
+        var rows = waitRows(ended);
+        return PlanTime.of(PlanTime.Inputs.builder().status(status).history(List.of()).waitRows(rows)
+                .queueTasks(List.of()).sleepSpans(List.of()).holds(List.of())
+                .stateWaits(_ -> StateWaits.StateWait.NONE).asOf(AT).build());
+    }
+
+    private static Duration sum(PlanTime.Split split) {
+        return split.groups().values().stream().reduce(Duration.ZERO, Duration::plus)
+                .plus(split.unmeasuredPart().map(PlanTime.Unmeasured::time).orElse(Duration.ZERO));
+    }
+
+    @Test
+    @DisplayName("a plan cancelled in a pause of three days reports three days paused")
+    void endClosesTheRowOfAPause() {
+        var reached = AT.minus(Duration.ofDays(3));
+        var created = reached.minusSeconds(Generators.integers(60, 3600).next());
+        writeStatus(status(RUNNING_PHASE, new PlanPauseRecord(PlanPauseRecord.AFTER_TASK, reached, reached,
+                PlanPauseRecord.CLI, null), null, null).toBuilder().createdAt(created).phaseEnteredAt(created)
+                .build());
+        expectReportOnce("abandoned", REASON);
+        replay(reports);
+
+        var time = timeOf(assertInstanceOf(Ended.Done.class, end(), "the paused plan ends"));
+
+        assertAll("the pause the end closed",
+                () -> assertEquals(Duration.ofDays(3), time.split().time(TimeGroup.PAUSED),
+                        "the pause counts as paused"),
+                () -> assertEquals(Duration.between(created, AT), sum(time.split()),
+                        "the groups add up to the span"));
+    }
+
+    @Test
+    @DisplayName("a plan cancelled in an integrity hold reports the hold as the operator's time")
+    void endClosesTheRowOfAnIntegrityHold() {
+        var held = Duration.ofSeconds(Generators.integers(60, 86_400).next());
+        var created = AT.minus(held).minusSeconds(Generators.integers(60, 3600).next());
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(AT.minus(held)), null)
+                .toBuilder().createdAt(created).phaseEnteredAt(created).build());
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var time = timeOf(assertInstanceOf(Ended.Done.class, end(), "the held plan is ended"));
+
+        assertAll("the hold the end closed",
+                () -> assertEquals(held, time.split().time(TimeGroup.OPERATOR), "the hold is the operator's time"),
+                () -> assertEquals(List.of(WaitReason.INTEGRITY_HOLD),
+                        time.reasons().stream().map(PlanTime.ReasonTime::reason).toList(),
+                        "the hold is the one recorded reason"),
+                () -> assertEquals(Duration.between(created, AT), sum(time.split()),
+                        "the groups add up to the span"));
+    }
+
+    @Test
+    @DisplayName("a plan that is paused and held ends, and both waits are recorded")
+    void endClosesAPauseAndAHoldTogether() {
+        var paused = Duration.ofSeconds(Generators.integers(7200, 86_400).next());
+        var held = Duration.ofSeconds(Generators.integers(60, 3600).next());
+        var reached = AT.minus(paused);
+        writeStatus(status(RUNNING_PHASE, new PlanPauseRecord(PlanPauseRecord.AFTER_TASK, reached, reached,
+                PlanPauseRecord.CLI, null), integrityHold(AT.minus(held)), null).toBuilder().createdAt(reached)
+                .phaseEnteredAt(reached).build());
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var done = assertInstanceOf(Ended.Done.class, end(), "the paused and held plan ends");
+
+        assertEquals(Map.of(WaitReason.PAUSED, paused.toMillis(), WaitReason.INTEGRITY_HOLD, held.toMillis()),
+                waitRows(done).stream().collect(Collectors.toMap(WaitRow::waitReason, WaitRow::durationMs)),
+                "each wait has its row");
+    }
+
+    @Test
+    @DisplayName("a held plan whose metrics are a directory ends and logs the lost rows")
+    void endBesideMetricsThatAreNoFile() throws Exception {
+        // a directory in the place of the file cannot be read at all
+        Files.createDirectories(new MetricsStore(JournalScope.plan(base, PROJECT, PLAN)).store());
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(AT.minus(Duration.ofHours(1))), null));
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var done = assertInstanceOf(Ended.Done.class, end(), "the plan ends beside the directory");
+
+        assertTrue(Files.isDirectory(done.archiveDirectory().resolve(MetricsStore.FILE_NAME)),
+                "the directory stays as it is");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.END_WAITS_UNRECORDED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a held plan whose metrics cannot be read ends, keeps the file and logs the lost rows")
+    void endBesideUnreadableMetrics() throws Exception {
+        var metrics = new MetricsStore(JournalScope.plan(base, PROJECT, PLAN)).store();
+        Files.createDirectories(metrics.getParent());
+        // malformed JSON is the damage the hold is about
+        Files.writeString(metrics, "{");
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(AT.minus(Duration.ofHours(1))), null));
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var done = assertInstanceOf(Ended.Done.class, end(), "the plan ends beside the damaged metrics");
+
+        assertEquals("{", Files.readString(done.archiveDirectory().resolve(MetricsStore.FILE_NAME)),
+                "the damaged file stays as it is");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.END_WAITS_UNRECORDED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("the sleep of the machine is cut out of the row of a pause the end closes")
+    void endCutsTheSleepOutOfThePause() {
+        var reached = AT.minus(Duration.ofHours(10));
+        var slept = new SleepSpan(AT.minus(Duration.ofHours(8)), Duration.ofHours(6), AT.minus(Duration.ofHours(2)));
+        writeStatus(status(RUNNING_PHASE, new PlanPauseRecord(PlanPauseRecord.AFTER_TASK, reached, reached,
+                PlanPauseRecord.CLI, null), null, null).toBuilder().createdAt(reached).phaseEnteredAt(reached)
+                .build());
+        expectReportOnce("abandoned", REASON);
+        replay(reports);
+
+        var measuring = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports, null,
+                () -> List.of(slept));
+        var ended = measuring.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,
+                PullRequestDisposition.CLOSE_WITH_COMMENT, AT);
+        var time = timeOf(assertInstanceOf(Ended.Done.class, ended, "the paused plan ends"));
+
+        assertAll("the pause around a sleep",
+                () -> assertEquals(Duration.ofHours(4), time.split().time(TimeGroup.PAUSED),
+                        "the time awake counts as paused"),
+                () -> assertEquals(Duration.ofHours(6), time.split().time(TimeGroup.ASLEEP),
+                        "the sleep counts as asleep"));
     }
 
     @Test
@@ -770,11 +930,11 @@ class PlanEndActsTest {
         queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
         var target = Files.createDirectories(new ProjectStore(base, PROJECT)
                 .directory(ProjectStore.Directory.ARCHIVE).resolve(PLAN));
-        expectReportOnce("released", REASON);
+        expectJournalledReportOnce("released");
         replay(reports);
         assertThrows(IllegalStateException.class, () -> releasePlan(acts), "the plan cannot be archived");
-        assertThrows(IllegalStateException.class, () -> releasePlan(acts), "the plan still cannot be archived");
         var withdrawn = queue.read(QUEUE_TASK).orElseThrow().status();
+        assertThrows(IllegalStateException.class, () -> releasePlan(acts), "the plan still cannot be archived");
         Files.delete(target);
 
         var resumed = releasePlan(acts);
@@ -782,7 +942,98 @@ class PlanEndActsTest {
         assertAll("the release made up",
                 () -> assertEquals(ScopeEnd.Result.ended(), resumed, "the plan counts as ended"),
                 () -> assertTrue(Files.isDirectory(target), "the plan is in the archive"),
-                () -> assertEquals(Status.CLOSED, withdrawn, "the task is withdrawn although the archive refuses"));
+                () -> assertEquals(Status.CLOSED, withdrawn, "the first call withdraws the task already"));
+        verify(reports);
+    }
+
+    /** The one report of the end, handed to a sink that writes the journal as the runtime's does. */
+    private void expectJournalledReportOnce(String outcome) {
+        EasyMock.expect(reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(PROJECT, PLAN),
+                Map.of("plan_id", PLAN), Map.of("outcome", outcome, "reason", REASON),
+                ReportKind.PLAN_ENDED.detailPath(PLAN))).andAnswer(() -> {
+            var journal = new ReportJournal(base, CLOCK);
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(journal.lockKey());
+                journal.append(transaction, events::add, ReportKind.PLAN_ENDED,
+                        ReportFrom.plan(PROJECT, PLAN), Map.of("plan_id", PLAN),
+                        Map.of("outcome", outcome, "reason", REASON),
+                        ReportKind.PLAN_ENDED.detailPath(PLAN));
+            }
+            return null;
+        }).once();
+    }
+
+    @Test
+    @DisplayName("the operator's end repeated behind a repaired queue record reports plan.ended once and ends the claim")
+    void theOperatorsEndIsMadeGoodBehindARepair() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        createLesson(PLAN);
+        var damaged = Files.writeString(queue.directory().resolve("qt-00000000000000ff.json"), "{");
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(new WorkerEndPort.EndRequest(PLAN, WorkerEndPort.PLAN_ENDED, AT)))
+                .andReturn(new WorkerEndPort.EndResult.Ended(1)).times(3);
+        expectJournalledReportOnce("cancelled");
+        replay(workers, reports);
+        acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports);
+        assertThrows(StoreRefusal.class, this::end, "the withdrawal of the tasks fails");
+        var claimedBehindTheFailure = lessons().claimedBy(PLAN).size();
+        Files.delete(damaged);
+
+        var repeated = end();
+        var third = end();
+
+        assertAll("the end made good",
+                () -> assertEquals(1, claimedBehindTheFailure, "the failed call left the lesson claimed"),
+                () -> assertInstanceOf(Ended.Refused.class, repeated, "the plan had ended already"),
+                () -> assertEquals(repeated, third, "a third call answers the same"),
+                () -> assertEquals(Status.CLOSED, queue.read(QUEUE_TASK).orElseThrow().status(),
+                        "the open task is withdrawn"),
+                () -> assertTrue(lessons().claimedBy(PLAN).isEmpty(), "the plan claims no lesson any more"),
+                () -> assertEquals(1, new ReportJournal(base, CLOCK).fold().reports().size(),
+                        "the end is reported once"),
+                () -> assertEquals(1, events.stream()
+                                .filter(event -> AuditEvent.PLAN_ENDED.equals(event.event())).count(),
+                        "the end is audited once"));
+        verify(workers, reports);
+    }
+
+    @Test
+    @DisplayName("a plan whose archive is refused has no open task and no worker after the first call")
+    void aRefusedArchiveKeepsNoTaskAndNoWorker() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        Files.createDirectories(new ProjectStore(base, PROJECT).directory(ProjectStore.Directory.ARCHIVE)
+                .resolve(PLAN));
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(new WorkerEndPort.EndRequest(PLAN, WorkerEndPort.PLAN_ENDED, AT)))
+                .andReturn(new WorkerEndPort.EndResult.Ended(1)).once();
+        expectJournalledReportOnce("cancelled");
+        replay(workers, reports);
+        acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports);
+
+        assertThrows(IllegalStateException.class, this::end, "the plan cannot be archived");
+
+        assertAll("the end behind the refused archive",
+                () -> assertEquals(Status.CLOSED, queue.read(QUEUE_TASK).orElseThrow().status(),
+                        "the open task is withdrawn in the same call"),
+                () -> assertEquals(PlanOutcome.CANCELLED, readStatus().outcome(), "the plan has ended as cancelled"));
+        verify(workers, reports);
+    }
+
+    @Test
+    @DisplayName("a repeated end behind an archive that stays refused still makes the lost report good")
+    void aRepeatedEndBehindARefusedArchiveReports() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().phase(ENDED_PHASE).state("plan.aborted")
+                .outcome(PlanOutcome.CANCELLED).build());
+        Files.createDirectories(new ProjectStore(base, PROJECT).directory(ProjectStore.Directory.ARCHIVE)
+                .resolve(PLAN));
+        expectJournalledReportOnce("cancelled");
+        replay(reports);
+
+        assertThrows(IllegalStateException.class, this::end, "the plan cannot be archived");
+
+        assertEquals(1, new ReportJournal(base, CLOCK).fold().reports().size(), "the report is made all the same");
         verify(reports);
     }
 

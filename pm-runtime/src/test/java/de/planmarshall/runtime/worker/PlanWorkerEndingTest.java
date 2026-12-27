@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -391,6 +392,98 @@ class PlanWorkerEndingTest {
                             "a worker of unknown scope goes on"),
                     () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                             WARN.WORKER_SCOPE_UNREADABLE.resolveIdentifierString()));
+        }
+    }
+
+    /**
+     * The workers of a plan that has no worktree yet: in refine and outline, and for the plan's chat, a worker runs in
+     * the project checkout and names no plan, so it is found by the scope of its task.
+     */
+    @Nested
+    @DisplayName("the workers of a plan in the project checkout")
+    class CheckoutWorkers {
+
+        private int roles;
+        private SupervisorTestFixture fixture;
+        private WorkerSupervisor supervisor;
+        private WorkerEnding ending;
+        private QueueStore queue;
+
+        @BeforeEach
+        void start() throws Exception {
+            fixture = new SupervisorTestFixture(base);
+            var environment = fixture.environment(SupervisorEnvironment.StartGuard.open(),
+                    SupervisorEnvironment.EligibilityGate.open());
+            supervisor = new WorkerSupervisor(environment);
+            ending = new WorkerEnding(environment, () -> false, () -> {
+            });
+            queue = tasks();
+            Files.createDirectories(queue.directory());
+        }
+
+        private WorkerGeneration inTheCheckout(UnaryOperator<WorkerGeneration> change) {
+            // a role of its own for each worker, since the checkout holds one warm worker of a role
+            var role = fixture.role("role-" + (char) ('a' + roles++), RoleClass.WRITER, RoleForm.WARM, 1);
+            var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PROJECT_CHECKOUT, null,
+                    fixture.workdir, null, false, List.of(), List.of(), "", null, null);
+            var changed = change.apply(startedGeneration(supervisor.start(List.of(request))));
+            supervisor.replaced(changed);
+            return changed;
+        }
+
+        private String task(QueueTaskRecord.ScopeType type, String scopeId) {
+            var taskId = RuntimeGenerators.queueTaskIds().next();
+            queue.create(QueueTaskRecord.builder().queueTaskId(taskId).kind(QueueTaskRecord.Kind.WORK)
+                    .role("implementer").taskClass(QueueTaskRecord.TaskClass.WRITER)
+                    .scope(new QueueTaskRecord.Scope(type, scopeId)).entity("a-task").stateId("refine.clarify")
+                    .formDowngraded(false).status(QueueTaskRecord.Status.QUEUED).attempts(List.of())
+                    .signals(List.of()).consultations(List.of()).createdAt(at()).build());
+            return taskId;
+        }
+
+        @ParameterizedTest(name = "the end cause {0}")
+        @EnumSource(value = EndCause.class, names = {"CANCELLED", "RELEASED"})
+        @DisplayName("a cancel and a release end the plan's worker in the checkout and the worker of its chat")
+        void endsTheWorkersOfThePlansTasks(EndCause cause) {
+            var ofThePlan = task(QueueTaskRecord.ScopeType.PLAN, PLAN);
+            var working = inTheCheckout(generation -> generation.withLeasedTask(ofThePlan));
+            var chatting = inTheCheckout(generation -> generation.withChat(CoreGenerators.chatIds().next())
+                    .withServedTasks(List.of(ofThePlan)));
+            var ofAnotherPlan = inTheCheckout(generation -> generation
+                    .withLeasedTask(task(QueueTaskRecord.ScopeType.PLAN, "plan-b")));
+            var ofAnEpic = inTheCheckout(generation -> generation
+                    .withLeasedTask(task(QueueTaskRecord.ScopeType.EPIC, PLAN)));
+
+            var ended = PlanWorkerEnding.ending(supervisor, ending, queue).end(PLAN_SCOPE, cause);
+
+            assertAll(
+                    () -> assertEquals(2, ended, "the plan has two workers to end"),
+                    () -> assertEquals(Optional.of(cause), ending.requestedCause(working.generationId()),
+                            "the worker in the checkout ends"),
+                    () -> assertEquals(Optional.of(cause), ending.requestedCause(chatting.generationId()),
+                            "the worker of the plan's chat ends"),
+                    () -> assertFalse(ending.endRequested(ofAnotherPlan.generationId()),
+                            "the other plan's worker goes on"),
+                    () -> assertFalse(ending.endRequested(ofAnEpic.generationId()),
+                            "the epic's worker goes on"));
+        }
+
+        @Test
+        @DisplayName("a pause at once ends the plan's worker in the checkout and spares the worker of its chat")
+        void aPauseAtOnceSparesTheChat() {
+            var ofThePlan = task(QueueTaskRecord.ScopeType.PLAN, PLAN);
+            var working = inTheCheckout(generation -> generation.withLeasedTask(ofThePlan));
+            var chatting = inTheCheckout(generation -> generation.withChat(CoreGenerators.chatIds().next())
+                    .withServedTasks(List.of(ofThePlan)));
+
+            var ended = PlanWorkerEnding.ending(supervisor, ending, queue).end(PLAN_SCOPE, EndCause.PAUSE_AT_ONCE);
+
+            assertAll(
+                    () -> assertEquals(1, ended, "the pause ends one worker"),
+                    () -> assertTrue(ending.endRequested(working.generationId()),
+                            "the worker in the checkout ends"),
+                    () -> assertFalse(ending.endRequested(chatting.generationId()),
+                            "the paused plan's chat is still served"));
         }
     }
 

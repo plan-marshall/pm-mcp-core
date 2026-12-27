@@ -328,7 +328,24 @@ epic's own acts end an epic. A crash between the status write and the rename lea
 The release of a project ends its plans through the port method `endPlan` with the outcome `released`. Asked again for a
 plan that ended so, it makes up what a stop behind the commit cut off: the withdrawal of the tasks, the end of the
 workers, the release of the lessons, the move into the archive, and the report when the journal has none
-(link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]). A
+(link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]).
+The transaction of an end closes the rows of the waits the ended status no longer holds: the pause the plan had reached
+(`paused`) and its integrity hold (`integrity_hold`), each from its own beginning to the end, through `WaitSlices` with
+the sleep spans the constructor is given (`SleepSpans.NONE` without them), so the time of an ended plan shows them and
+they do not count for what lay under them. A plan can be paused and held at once; the rows of both waits are appended in
+one step, because a transaction takes one replacement of the metrics. Metrics that cannot be read do not stop the end,
+since they can be the store the hold is about: the file stays as it is, no row is written, and `PM_WORKFLOW-114` is
+logged.
+Every other end this class wrote is made good the same way when it is asked for again, the operator's end included, as
+after an unreadable queue record failed the withdrawal: the repeated call is still refused (`already_ended`, or
+`unknown_scope` once the plan is in the archive), the lesson claims end by the outcome the end wrote, and `plan.ended` is
+reported once. "Once" holds as long as the report journal keeps the report: the journal is the only record that the end
+was reported, so a repeated end behind a report that was read and removed reports again, and two calls that overlap
+before the report is written can each write one. The report of a repeated end carries the reason of the repeated call;
+the reason of the end itself is the audit record's. A plan whose archive is refused ends its tasks and workers and is
+reported in the same call, which then fails with the refusal of the archive. Where the withdrawal of the tasks fails
+first, on an unreadable queue record, the caller gets that failure, the workers still end, nothing is reported and the
+archive's refusal is not returned in that call; the repeated end reports the plan. A
 plan that ended otherwise is refused and left as it is. The workers of a plan end also when its tasks cannot be withdrawn,
 because the withdrawal reads the whole queue and one unreadable task of any scope fails it; the caller sees that failure.
 
