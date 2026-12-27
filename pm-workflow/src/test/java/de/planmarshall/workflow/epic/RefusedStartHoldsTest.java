@@ -293,8 +293,8 @@ class RefusedStartHoldsTest {
 
             // the check answers as the launchability of a row does: a held row is never launchable
             var result = pass(row -> row.held() != null
-                    ? Optional.of(EpicRowSourceRead.ROW_NOT_LAUNCHABLE)
-                    : Optional.of(StartGate.CONFIG_INVALID).filter(_ -> row.planId().equals(planId)),
+                            ? Optional.of(EpicRowSourceRead.ROW_NOT_LAUNCHABLE)
+                            : Optional.of(StartGate.CONFIG_INVALID).filter(_ -> row.planId().equals(planId)),
                     AT.plusSeconds(10));
 
             assertAll("the check over the row without its hold",

@@ -136,7 +136,7 @@ class UnenforcedEgressConsentTest {
 
     @Test
     @DisplayName("a consent store that cannot be read refuses the worker and both job kinds")
-    void unreadableStoreRefuses() throws IOException {
+    void unreadableStoreRefuses() throws Exception {
         accept();
         // not JSON at all: the strict reader refuses the document
         Files.writeString(base.resolve("consents.json"), "{ no consents");
