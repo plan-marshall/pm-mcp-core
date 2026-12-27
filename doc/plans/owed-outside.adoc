@@ -1783,7 +1783,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |What still differs from the plan's base, for the build of a deliverable
 |PLAN-CL-107 deliverable 2 (ADR `workflow-plan/042`; the bypass: ADR `workflow-plan/044`)
-|The caller of `DeliverableBuildScope.of` hands in the paths that differ from the plan's base at `HEAD` (`git diff --name-only --no-renames <base> HEAD`), and `null` when git cannot answer. Without them every unclaimed path counts, as before. The caller of `QgateBypass` hands in the expansion of a directory also for a path written without a trailing slash.
+|The caller of `DeliverableBuildScope.of` hands in the paths that differ from the plan's base at `HEAD` (`git diff -z --name-only --no-renames <base> HEAD`), and `null` when git cannot answer. The `-z` is part of the command: without it git quotes a name outside ASCII, the comparison misses the path, and a stray file with such a name would hold no deliverable although it is there. Without them every unclaimed path counts, as before. The caller of `QgateBypass` hands in the expansion of a directory also for a path written without a trailing slash.
 |`plan-marshall-mcp` (`pm-mcp-server`), the assembly
 |none
 

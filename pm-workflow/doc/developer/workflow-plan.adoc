@@ -1214,7 +1214,8 @@ to record. A changed path no route claims never ends so: `runsBuild()` says whet
 the `Scope` carries the end `indeterminate` whatever that build answers, which the state routes to
 `execute.remediate-build`. The `change` rows are a history: a stray file that a remediation commit deleted is still in
 them. An unclaimed path is therefore judged by the tree: `differingPaths` are the paths whose state at `HEAD` differs
-from the plan's base (`git diff --name-only --no-renames <base> HEAD`, so that a rename counts with both sides), and an
+from the plan's base (`git diff -z --name-only --no-renames <base> HEAD`: `--no-renames` so that a rename counts with
+both sides, `-z` so that git quotes no name, because a quoted name outside ASCII equals no path of the ledger), and an
 unclaimed path that is not among them is dropped from the unclaimed ones and named in the reason. A caller that cannot
 read them hands in `null`, and every unclaimed path counts. A claimed path is not affected: one that was deleted or
 renamed widens the build also when it is gone. Relocated paths handed in as `null` are unknown, not none, and end `indeterminate` too; a

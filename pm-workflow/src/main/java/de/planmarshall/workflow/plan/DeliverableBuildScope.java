@@ -103,7 +103,8 @@ public class DeliverableBuildScope {
      *                       side its change rows do not name counts too. {@code null} when the caller cannot read
      *                       them: they are then unknown, not none. Not read for a deliverable without a change entry
      * @param differingPaths the paths whose state at {@code HEAD} differs from the plan's base, a rename without
-     *                       detection as its two sides ({@code git diff --name-only --no-renames <base> HEAD}). An
+     *                       detection as its two sides ({@code git diff -z --name-only --no-renames <base> HEAD};
+     *                       without {@code -z} git quotes a name outside ASCII, which then equals no path here). An
      *                       unclaimed path that is not among them was taken back and holds the deliverable no more;
      *                       {@code null} when the caller cannot read them, and then every unclaimed path counts
      * @param routing        the routes of the build map

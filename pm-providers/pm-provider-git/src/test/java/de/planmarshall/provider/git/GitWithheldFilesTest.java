@@ -314,6 +314,84 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
                 "a worktree below an ignored directory of the clone is listed");
     }
 
+    /**
+     * A bare repository with linked worktrees at the given places, each with an ignored secret file: what
+     * {@code git clone --bare} and {@code git worktree add} leave. It has no main worktree.
+     */
+    private void bareWith(Path store, Path... worktrees) throws Exception {
+        var seed = nested("seed");
+        for (var worktree : worktrees) {
+            var name = names.next();
+            var added = seed.resolve("own").resolve(name);
+            Files.createDirectories(added.getParent());
+            assertTrue(git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(seed).path(added)
+                    .branch(name).createBranch(true).startPoint(HEAD).build()).isOk(), "the linked worktree is added");
+            // git moves a worktree by its directory and the two paths that name each other
+            Files.createDirectories(worktree.getParent());
+            Files.move(added, worktree);
+            Files.writeString(seed.resolve(".git/worktrees").resolve(name).resolve("gitdir"),
+                    worktree.resolve(".git") + "\n");
+            Files.writeString(worktree.resolve(".git"), "gitdir: " + store.resolve("worktrees").resolve(name) + "\n");
+            Files.writeString(worktree.resolve(".env"), text());
+        }
+        try (var opened = Git.open(seed.toFile())) {
+            var config = opened.getRepository().getConfig();
+            // git's own setting of a repository without a main worktree
+            config.setBoolean("core", null, "bare", true);
+            config.save();
+        }
+        Files.createDirectories(store.getParent());
+        Files.move(seed.resolve(".git"), store);
+        delete(seed);
+    }
+
+    @Test
+    @DisplayName("the linked worktrees of a bare repository below the root are listed, each by its own rules")
+    void listsTheWorktreesOfABareRepository() throws Exception {
+        var walked = repo.resolve("trees").resolve(names.next());
+        // the outer repository ignores /worktrees/, so only the bare repository names the checkout in it
+        var hidden = repo.resolve("worktrees").resolve(names.next());
+        var outside = repo.resolveSibling("outside").resolve(names.next());
+        bareWith(repo.resolve("store.git"), walked, hidden, outside);
+
+        assertEquals(List.of("repo/trees/" + walked.getFileName() + "/.env",
+                        "repo/worktrees/" + hidden.getFileName() + "/.env"), listed(repo),
+                "a bare repository has no main worktree and fails no listing");
+    }
+
+    @Test
+    @DisplayName("a project root that is a linked worktree of a bare repository is listed, with its sibling root")
+    void listsARootOfABareRepository() throws Exception {
+        var base = temp.toRealPath();
+        var root = base.resolve("bare-roots").resolve(names.next());
+        var sibling = base.resolve("bare-siblings").resolve(names.next());
+        bareWith(base.resolve("stores").resolve("store.git"), root, sibling);
+        var rootSecret = base.relativize(root.resolve(".env")).toString();
+        var siblingSecret = base.relativize(sibling.resolve(".env")).toString();
+
+        assertAll(
+                () -> assertEquals(List.of(rootSecret), listed(root), "the root alone bounds the listing"),
+                () -> assertEquals(List.of(rootSecret, siblingSecret), listed(root, sibling),
+                        "two roots of one bare repository are both listed"));
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("control: a worktree of a bare repository that cannot be read is a failure, never a shorter listing")
+    void failsOnAnUnreadableWorktreeOfABareRepository() throws Exception {
+        var walked = repo.resolve("trees").resolve(names.next());
+        var hidden = repo.resolve("worktrees").resolve(names.next());
+        var store = repo.resolve("store.git");
+        bareWith(store, walked, hidden);
+        var administration = store.resolve("worktrees");
+        Files.setPosixFilePermissions(administration, PosixFilePermissions.fromString("---------"));
+        try {
+            assertThrows(IOException.class, () -> listed(repo), "an unreadable administration fails the listing");
+        } finally {
+            Files.setPosixFilePermissions(administration, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
     private static void delete(Path directory) throws IOException {
         try (var paths = Files.walk(directory)) {
             for (var path : paths.sorted(Comparator.reverseOrder()).toList()) {
