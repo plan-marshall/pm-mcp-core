@@ -459,12 +459,14 @@ class SecretRedactorTest {
     }
 
     @ParameterizedTest(name = "a text that starts with {0}")
-    @ValueSource(strings = {"password=\"", "password=\"a token='", "--password \"a token='", "token='a --password \""})
+    @ValueSource(strings = {"password=\"", "password=\"a token='", "--password \"a token='", "token='a --password \"",
+            "Authorization: Token token=\""})
     @DisplayName("a text put together from parts of credentials in any order grows stably (the parts: specified shapes)")
     void growingTextOfAnyPartsIsStable(String start) {
         var parts = Generators.fixedValues("\"", "\"", "'", "\\\"", "a", "a", " ", " ", "\n", "\r\n", "https://u:p",
                 "@h ", ",", "**", "token=", "--password ", "-----BEGIN ", "PRIVATE KEY-----", "-----END PRIVATE KEY-----",
-                "Authorization: ", "Bearer ", "abcdefgh");
+                "Authorization: ", "Bearer ", "abcdefgh",
+                "password: ", "--token ");
 
         for (var run = 0; run < 20_000; run++) {
             var text = IntStream.range(0, 12).mapToObj(_ -> parts.next()).collect(Collectors.joining("", start, " "));
@@ -492,6 +494,48 @@ class SecretRedactorTest {
     @DisplayName("a value that holds a credential with its own quote in it is masked whole (specified shapes)")
     void valueAroundACredentialThatHoldsItsQuote(String text) {
         assertEquals("password=\"" + SecretRedactor.REDACTED, redactValue(text), "no word of the outer value is readable");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Authorization: Token token=\"hunter2secret\"", "authorization: Bearer password=\"my hunter2secret\" z",
+            "'Authorization': 'Token token=\"hunter2secret\"'", "Authorization: Token x-token='hunter2secret', nonce",
+            "bearer password=\"my hunter2secret\" z", "token=\"abc password=\" my hunter2secret\" z",
+            "password=\"abc token=\" my hunter2secret\" z", "token='abc --password ' my hunter2secret' z",
+            "--password \"abc --token \" my hunter2secret\" z", "--token \"abc password=\" my hunter2secret\" z",
+            "--password password: hunter2secret", "--token --password hunter2secret",
+            "Authorization: --password hunter2secret", "Authorization: Token token: hunter2secret",
+            "Authorization: Token token = \"my hunter2secret\"", "bearer password = hunter2secret",
+            "secret: token: hunter2secret", "secret: x-token= hunter2secret", "password = --token \"my hunter2secret\"",
+            "password: `--password hunter2secret`", "{\"Authorization\":\"Token token=\\\"hunter2secret\\\"\"}",
+            "Authorization: \"password: hunter2secret", "api key = auth= hunter2secret", "secret: {token: hunter2secret}"})
+    @DisplayName("a label, a flag or a quote that belongs to the next credential is not taken by the one before (forms)")
+    void nextCredentialKeepsWhatNamesIt(String text) {
+        assertFalse(redactValue(text).contains("hunter2secret"), "the credential is not readable");
+        assertTrue(redactValue(text + " ").startsWith(lastStableAnswer(text + " ")), "a growing text does not show it");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Authorization: Bearer ", "bearer ", "secret: ", "--token "})
+    @DisplayName("a value as long as a whole reply is masked in one pass (bound of the reply: contract)")
+    void valueAsLongAsAReply(String name) {
+        var value = Generators.letterStrings(32, 33).next().repeat(2048);
+
+        var masked = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> redactValue(name + value),
+                "the cost of a long value stays bounded");
+
+        assertEquals(name + SecretRedactor.REDACTED, masked, "the whole value is masked");
+    }
+
+    @Test
+    @DisplayName("an authorization header is masked as before where no label follows its scheme (the matched control)")
+    void headerWithoutALabel() {
+        var value = Generators.letterStrings(12, 20).next();
+
+        assertAll("a header with a bare credential",
+                () -> assertEquals("\"Authorization\": \"Basic " + SecretRedactor.REDACTED + "\"}",
+                        redactValue("\"Authorization\": \"Basic " + value + "=\"}"), "the padding is masked with it"),
+                () -> assertEquals("Authorization: Bearer " + SecretRedactor.REDACTED + " z",
+                        redactValue("Authorization: Bearer " + value + " z"), "the text behind it is kept"));
     }
 
     @Test

@@ -133,6 +133,27 @@ match cannot remove the `@` the URL shape needs. The four-character minimum ther
 The false-positive costs: a short quoted value of an ordinary text is masked with its label, and a refused close masks
 the rest of its line.
 
+A value ends before the name of the next credential, a flag or a label, because no form can read a secret whose name is
+gone. A quote that opens another credential's value closes none (`token="abc password=" x y" z` loses the rest of its
+line), for a flag as for an assignment. An unquoted value, the credential of an `Authorization` header and the one behind
+`Bearer` end before a flag and before a label whose own value stands in quotes or behind white space. So
+`Authorization: Token token="x"` (HTTP token authentication), `password: --token x` and `secret: token: x` keep the inner
+name and mask the last word. A label glued to its value (`secret: a/token=x`) is masked with it. The unquoted flags are
+read after the unquoted labels, so that `--password password: x` does not lose the label.
+
+`redactGrowing` stops before a name at the end of the text, with or without its separator: only what follows shows
+whether its value stands in quotes. It waits behind the first word of `API key` too. The cost is that a reply's "the
+token" is announced with the next word.
+
+What stays readable, because it is no form a tool or a model writes:
+
+* a header parameter whose name is no credential label (`Authorization: Token key="x"`), and what follows a second
+  `Authorization` in the value of the first;
+* the later lines of a flag value whose quotes are malformed;
+* a secret that is itself a label in camel case (`myrealsecretToken`) where white space and a separator, or a `=` and a
+  quote, follow it: it is read as the name of the next credential;
+* the word behind a flag that is glued to the value of another flag (`--password {--password x}`).
+
 === A quoted value over several lines
 
 A quoted value of a credential label or flag that closes on a later line is masked in every line (PLAN-CL-80;
