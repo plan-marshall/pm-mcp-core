@@ -61,7 +61,8 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
   behind the sweep was tried and rejected: a task that took its answer and went back to its work keeps its
   continuation too, so behind the sweep the two records are the same, and the recovery would close a working task as
   `asked`. Its result names the tasks it left because their delivered-answer record is unreadable, so a normal return
-  is not taken for a complete withdrawal. Three things stay the adapter's: the order of the recovery before the sweep and the waits; it serializes, per plan, the commit of a
+  is not taken for a complete withdrawal. Three things stay the adapter's: the order of the recovery before the sweep and the waits, where the sweep waits
+  for a recovery that is complete; it serializes, per plan, the commit of a
   revision with its withdrawal against the recovery and against the delivery and acknowledgement of an answer, and it
   keeps both from a task the recovery named as left; each
   withdrawal of the recovery is logged (`PM_WORKFLOW-5`). The open decision is not read for it: where the revision

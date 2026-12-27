@@ -231,6 +231,27 @@ class TaskProtocolRevisionTest {
                 WorkflowLogMessages.WARN.ANSWER_RECORD_UNREADABLE.resolveIdentifierString());
     }
 
+    // The content is no JSON document: the record of the delivered answer cannot be read (contract of the store).
+    @Test
+    @DisplayName("a recovery that left a task is completed before the sweep: behind it the repaired task stays queued")
+    void incompleteRecoveryFollowedByTheSweepAndARepair() throws Exception {
+        held(TASK);
+        Files.createDirectories(queue.directory());
+        Files.writeString(queue.deliveredAnswerPath(TASK), "{ not a record");
+        var incomplete = protocol.withdrawRevised(TaskFixtures.planScope(), REVISED_AT, RECOVERED_AT);
+        protocol.restartSweep(_ -> false, _ -> Optional.empty(), _ -> Optional.empty(), RECOVERED_AT.plusSeconds(1));
+        Files.delete(queue.deliveredAnswerPath(TASK));
+
+        var behindTheSweep = protocol.withdrawRevised(TaskFixtures.planScope(), REVISED_AT,
+                RECOVERED_AT.plusSeconds(2));
+
+        assertAll(
+                () -> assertFalse(incomplete.complete(), "the first recovery says that it is not complete"),
+                () -> assertEquals(List.of(TASK), incomplete.unreadable(), "it names the task it left"),
+                () -> assertTrue(behindTheSweep.withdrawn().isEmpty(), "behind the sweep nothing is withdrawn"),
+                () -> assertEquals(Status.QUEUED, stored(TASK).status(), "the repaired task stays queued"));
+    }
+
     @Test
     @DisplayName("the recovery leaves a task that was offered behind the revision, and one of another plan")
     void recoveryLeavesWhatTheRevisionDidNotMakeStale() {

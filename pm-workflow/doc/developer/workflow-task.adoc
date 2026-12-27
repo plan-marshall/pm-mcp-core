@@ -254,7 +254,8 @@ transitions.
   It runs before `restartSweep` and before a wait of the plan's tasks is served: behind the sweep a holder is `queued`
   with its question, as a task is that took its answer and went back to work, and the recovery closes neither. Its
   result `RevisionRecovery` names the tasks withdrawn and those it left because their delivered-answer record is
-  unreadable; `complete()` is false while one is left.
+  unreadable; `complete()` is false while one is left, and the sweep waits for a complete recovery, because a left
+  task that is swept stays queued also behind the repair of its record.
   Tests: `TaskProtocolRevisionTest`.
 * `fallback(call, reason, at)` — and `fallback(queueTaskId, reason, at)` for a suspended task the server holds no lease
   of — closes the task `asked` with its question id, records the reason on the continuation and drops the stored

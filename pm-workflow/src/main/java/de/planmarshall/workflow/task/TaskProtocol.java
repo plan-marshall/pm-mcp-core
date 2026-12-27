@@ -1267,7 +1267,9 @@ public final class TaskProtocol implements EntryTaskEndPort {
      * and behind it the record no longer says whether the task held its envelope or had taken its answer and gone back
      * to its work, which keeps the continuation as well: the recovery cannot withdraw the one without closing the
      * other, so it withdraws neither. A task whose delivered-answer record cannot be read is not withdrawn, since its
-     * answer could not be handed on; the result names it.
+     * answer could not be handed on; the result names it, and the sweep waits until a recovery is
+     * {@linkplain RevisionRecovery#complete() complete}: swept, the task would stay queued also behind the repair of
+     * its record.
      *
      * @param scope     the plan's scope
      * @param revisedAt the instant the plan's last applied revision was recorded
