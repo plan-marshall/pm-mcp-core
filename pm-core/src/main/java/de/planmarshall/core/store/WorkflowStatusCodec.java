@@ -1064,13 +1064,14 @@ public class WorkflowStatusCodec {
         }
     }
 
-    /** Writes a member whose absence and whose {@code null} read alike only when it holds a value. */
+    /** Writes a flag whose absence reads as {@code false} only when it is set. */
     private static void writeWhenTrue(JsonGenerator generator, String field, boolean value) throws IOException {
         if (value) {
             generator.writeBooleanField(field, true);
         }
     }
 
+    /** Writes a member whose absence and whose {@code null} read alike only when it holds a value. */
     private static void writePresentString(JsonGenerator generator, String field, @Nullable String value)
             throws IOException {
         if (value != null) {

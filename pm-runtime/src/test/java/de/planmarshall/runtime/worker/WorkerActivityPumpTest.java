@@ -559,7 +559,8 @@ class WorkerActivityPumpTest {
         var second = Generators.letterStrings(21, 30).next();
         var third = Generators.letterStrings(31, 40).next();
         var after = Generators.letterStrings(41, 50).next();
-        append(log, textLine("-----BEGIN PRIVATE KEY----- " + first));
+        // An escape sequence within the marker, as a harness that colours its output writes it (JSON escape).
+        append(log, textLine("-----BEGIN PRIVATE\\u001b[0m KEY----- " + first));
         append(log, textLine(second));
         append(log, "{\"type\":\"tool_use\",\"name\":\"read_file\",\"input\":{\"file_path\":\"" + file + "\"}}");
         append(log, textLine(third + " -----END PRIVATE KEY----- " + after));

@@ -40,8 +40,9 @@ import de.planmarshall.core.store.UsagePointers;
  * <p>
  * The mapper reads only the pointers the profile declares: the tool's name and its target, never the whole argument
  * list, and the size and failure flag of a tool result, never its content. The journal masks what it writes; the mapper
- * never copies an undeclared value. The mapper is given the line as the worker wrote it: a value it maps is masked
- * where it is written, each for itself, so a credential in one line never costs another line its entry.
+ * never copies an undeclared value. The mapper is given the line as the worker wrote it: it masks a text, a
+ * target and a path whole before it cuts them to their bound, each for itself, so a credential in one line never costs
+ * another line its entry, and a cut never takes from a credential what makes it recognisable.
  *
  * @since 0.1
  */
@@ -150,6 +151,20 @@ public final class ActivityEventMapper {
     public Optional<String> wholeText(@Nullable String line) {
         return event(line).filter(event -> event.kind() == ActivityEntry.Kind.TEXT)
                 .flatMap(event -> reportedText(event.root(), event.declaration()));
+    }
+
+    /**
+     * Reads the path of a line of the kind {@code file_changed} as the harness reported it, for the file-change
+     * observation, which compares it with the paths git names and writes nothing of it: a masked path would no longer
+     * match, and the same write would be reported twice.
+     *
+     * @param line the line of the output stream, unmasked
+     * @return the path, cut to its bound and not masked; empty for a line of any other kind
+     */
+    public Optional<String> changedPath(@Nullable String line) {
+        return event(line).filter(event -> event.kind() == ActivityEntry.Kind.FILE_CHANGED)
+                .flatMap(event -> resolve(event.root(), event.declaration().pathPointer()).flatMap(JsonNode::text))
+                .map(path -> cutChars(path, ActivityEntry.PATH_BOUND));
     }
 
     private static Optional<String> reportedText(JsonNode root, KindMapping declaration) {

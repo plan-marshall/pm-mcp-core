@@ -17,6 +17,7 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.BuildLogText;
 import de.planmarshall.core.queue.ActivityEntry;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.queue.SecretRedactor;
@@ -47,7 +48,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * ({@link JobLog#readRawLines(long, long)}) and never a masked window: a mask laid over a line can break its document,
  * and a quote that one event opens behind a credential label would hide every event up to the next quote. A raw line
  * does not leave this package. It is mapped here, and what leaves is a value: an entry for the journal, which the
- * recorder and the journal mask part by part, a path for the file-change observation, which only compares it, a model
+ * recorder and the journal mask part by part and whose text the pump masks up to the end of a key block that an
+ * earlier text of the same read left open, a path for the file-change observation, which only compares it, a model
  * identifier for the watch, which the pump masks, and, for a task that writes the reply of a chat ({@link ReplyFeed}),
  * the whole text of a line for the reply's sink, which masks its own text. A line that matches no mapping is counted
  * and its content is never logged.
@@ -573,10 +575,7 @@ public final class WorkerActivityPump {
         // tool_result of the same batch names a write the take already sees, so the runtime would append the same write
         // a second time. Registering them first makes one write one entry whichever line of the batch reported it.
         for (var line : lines.lines()) {
-            var mapped = mapper.map(line);
-            if (mapped.isPresent() && mapped.get().kind() == ActivityEntry.Kind.FILE_CHANGED) {
-                observerReported(mapped.get().path());
-            }
+            mapper.changedPath(line).ifPresent(this::observerReported);
         }
         var index = 0;
         for (var line : lines.lines()) {
@@ -653,7 +652,9 @@ public final class WorkerActivityPump {
         if (mapped.kind() != ActivityEntry.Kind.TEXT) {
             return keyBlockOpen;
         }
-        return mapper.wholeText(line).map(text -> SecretRedactor.leavesKeyBlockOpen(text, keyBlockOpen))
+        // The markers are looked for in the text the entry is masked from, without its escape sequences.
+        return mapper.wholeText(line).map(BuildLogText::stripAnsi)
+                .map(text -> SecretRedactor.leavesKeyBlockOpen(text, keyBlockOpen))
                 .orElse(keyBlockOpen);
     }
 
