@@ -770,11 +770,11 @@ class PlanEndActsTest {
         queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
         var target = Files.createDirectories(new ProjectStore(base, PROJECT)
                 .directory(ProjectStore.Directory.ARCHIVE).resolve(PLAN));
-        expectReportOnce("released", REASON);
+        expectJournalledReportOnce("released");
         replay(reports);
         assertThrows(IllegalStateException.class, () -> releasePlan(acts), "the plan cannot be archived");
-        assertThrows(IllegalStateException.class, () -> releasePlan(acts), "the plan still cannot be archived");
         var withdrawn = queue.read(QUEUE_TASK).orElseThrow().status();
+        assertThrows(IllegalStateException.class, () -> releasePlan(acts), "the plan still cannot be archived");
         Files.delete(target);
 
         var resumed = releasePlan(acts);
@@ -782,8 +782,83 @@ class PlanEndActsTest {
         assertAll("the release made up",
                 () -> assertEquals(ScopeEnd.Result.ended(), resumed, "the plan counts as ended"),
                 () -> assertTrue(Files.isDirectory(target), "the plan is in the archive"),
-                () -> assertEquals(Status.CLOSED, withdrawn, "the task is withdrawn although the archive refuses"));
+                () -> assertEquals(Status.CLOSED, withdrawn, "the first call withdraws the task already"));
         verify(reports);
+    }
+
+    /** The one report of the end, handed to a sink that writes the journal as the runtime's does. */
+    private void expectJournalledReportOnce(String outcome) {
+        EasyMock.expect(reports.report(ReportKind.PLAN_ENDED, ReportFrom.plan(PROJECT, PLAN),
+                Map.of("plan_id", PLAN), Map.of("outcome", outcome, "reason", REASON),
+                ReportKind.PLAN_ENDED.detailPath(PLAN))).andAnswer(() -> {
+                    var journal = new ReportJournal(base, CLOCK);
+                    try (var transaction = locks.openTransaction()) {
+                        transaction.acquire(journal.lockKey());
+                        journal.append(transaction, events::add, ReportKind.PLAN_ENDED,
+                                ReportFrom.plan(PROJECT, PLAN), Map.of("plan_id", PLAN),
+                                Map.of("outcome", outcome, "reason", REASON),
+                                ReportKind.PLAN_ENDED.detailPath(PLAN));
+                    }
+                    return null;
+                }).once();
+    }
+
+    @Test
+    @DisplayName("the operator's end repeated behind a repaired queue record reports plan.ended once and ends the claim")
+    void theOperatorsEndIsMadeGoodBehindARepair() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        createLesson(PLAN);
+        var damaged = Files.writeString(queue.directory().resolve("qt-00000000000000ff.json"), "{");
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(new WorkerEndPort.EndRequest(PLAN, WorkerEndPort.PLAN_ENDED, AT)))
+                .andReturn(new WorkerEndPort.EndResult.Ended(1)).times(3);
+        expectJournalledReportOnce("cancelled");
+        replay(workers, reports);
+        acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports);
+        assertThrows(StoreRefusal.class, this::end, "the withdrawal of the tasks fails");
+        var claimedBehindTheFailure = lessons().claimedBy(PLAN).size();
+        Files.delete(damaged);
+
+        var repeated = end();
+        var third = end();
+
+        assertAll("the end made good",
+                () -> assertEquals(1, claimedBehindTheFailure, "the failed call left the lesson claimed"),
+                () -> assertInstanceOf(Ended.Refused.class, repeated, "the plan had ended already"),
+                () -> assertEquals(repeated, third, "a third call answers the same"),
+                () -> assertEquals(Status.CLOSED, queue.read(QUEUE_TASK).orElseThrow().status(),
+                        "the open task is withdrawn"),
+                () -> assertTrue(lessons().claimedBy(PLAN).isEmpty(), "the plan claims no lesson any more"),
+                () -> assertEquals(1, new ReportJournal(base, CLOCK).fold().reports().size(),
+                        "the end is reported once"),
+                () -> assertEquals(1, events.stream()
+                        .filter(event -> AuditEvent.PLAN_ENDED.equals(event.event())).count(),
+                        "the end is audited once"));
+        verify(workers, reports);
+    }
+
+    @Test
+    @DisplayName("a plan whose archive is refused has no open task and no worker after the first call")
+    void aRefusedArchiveKeepsNoTaskAndNoWorker() throws Exception {
+        writeStatus(status(RUNNING_PHASE, null, null, null));
+        queue.create(TaskFixtures.queued(QUEUE_TASK, TaskFixtures.ROLE).build());
+        Files.createDirectories(new ProjectStore(base, PROJECT).directory(ProjectStore.Directory.ARCHIVE)
+                .resolve(PLAN));
+        WorkerEndPort workers = createMock(WorkerEndPort.class);
+        EasyMock.expect(workers.end(new WorkerEndPort.EndRequest(PLAN, WorkerEndPort.PLAN_ENDED, AT)))
+                .andReturn(new WorkerEndPort.EndResult.Ended(1)).once();
+        expectJournalledReportOnce("cancelled");
+        replay(workers, reports);
+        acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, workers, reports);
+
+        assertThrows(IllegalStateException.class, this::end, "the plan cannot be archived");
+
+        assertAll("the end behind the refused archive",
+                () -> assertEquals(Status.CLOSED, queue.read(QUEUE_TASK).orElseThrow().status(),
+                        "the open task is withdrawn in the same call"),
+                () -> assertEquals(PlanOutcome.CANCELLED, readStatus().outcome(), "the plan has ended as cancelled"));
+        verify(workers, reports);
     }
 
     @Test

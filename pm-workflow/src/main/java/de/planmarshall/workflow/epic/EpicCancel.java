@@ -36,6 +36,8 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QuestionLog;
+import de.planmarshall.core.store.ReportFrom;
+import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
@@ -52,7 +54,8 @@ import de.planmarshall.workflow.task.TaskProtocol;
  * never in the header. The header's terminal reason {@code cancelled} is written with the archive move; the epic-scope
  * machine status turns terminal only on the landed archive ({@code cancel_landed -> epic.aborted}), never on the cancel
  * itself. The integrity cancel enters {@code epic.aborted} directly, writes the epic-scope status with the terminal
- * reason {@code cancelled}, and touches no ledger, committing nothing from a tampered ledger.
+ * reason {@code cancelled}, and touches no ledger, committing nothing from a tampered ledger; repeated on an epic that
+ * ended so, it makes good the withdrawal and the report a failure behind the commit cut off.
  *
  * @since 0.1
  */
@@ -207,41 +210,55 @@ public final class EpicCancel {
     /**
      * The integrity hold's resolution abort: ends the epic directly in {@code epic.aborted} with the machine status's
      * terminal reason {@code cancelled}, commits nothing from the tampered ledger and reports {@code epic.ended} once.
+     * <p>
+     * An epic that ended {@code cancelled} in {@code epic.aborted} already keeps its status, and what follows the
+     * commit is made again, because a failure behind the commit can have cut it off (an unreadable queue record fails
+     * the withdrawal): its tasks are withdrawn, its workers ended, and the end is reported unless the journal has the
+     * report. Such a call writes no status and no audit record.
      *
      * @param reason the breach reason; may be blank, since the breach is recorded elsewhere
-     * @return the direct end, or the refusal of an unknown or already ended scope
+     * @return the direct end, or the refusal of an unknown scope or of one that ended otherwise
      */
     public Result integrityAbort(String reason) {
         Objects.requireNonNull(reason, REASON_ARGUMENT);
         var at = clock.instant();
         var scope = JournalScope.epic(base, projectId, epicId);
         var store = new WorkflowStatusStore(scope);
-        final WorkflowStatus updated;
-        final AuditEvent event;
+        final WorkflowStatus ended;
+        final @Nullable AuditEvent event;
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             var current = store.read().orElse(null);
             if (current == null) {
                 return new Refused(UNKNOWN_SCOPE);
             }
-            if (current.terminalReason() != null) {
+            var repeated = TERMINAL_REASON.equals(current.terminalReason())
+                    && EpicTerminal.ABORTED_STATE.equals(current.state());
+            if (current.terminalReason() != null && !repeated) {
                 return new Refused(ALREADY_ENDED);
             }
-            updated = EpicTerminal.status(current, EpicTerminal.ABORTED_PHASE, EpicTerminal.ABORTED_STATE,
-                    TERMINAL_REASON, at);
-            event = auditEvent("integrity_abort", reason, ScopeEnd.Channel.CLI, null, null, at, List.of());
-
-            var transaction = ScopeTransaction.open(lock, scope, audit, clock);
-            store.write(transaction, updated);
-            new QuestionLog(scope).cancelOpen(transaction, at);
-            transaction.owe(event);
-            transaction.commit();
+            if (repeated) {
+                ended = current;
+                event = null;
+            } else {
+                ended = EpicTerminal.status(current, EpicTerminal.ABORTED_PHASE, EpicTerminal.ABORTED_STATE,
+                        TERMINAL_REASON, at);
+                event = auditEvent("integrity_abort", reason, ScopeEnd.Channel.CLI, null, null, at, List.of());
+                var transaction = ScopeTransaction.open(lock, scope, audit, clock);
+                store.write(transaction, ended);
+                new QuestionLog(scope).cancelOpen(transaction, at);
+                transaction.owe(event);
+                transaction.commit();
+            }
         }
         var workersEnded = new AtomicReference<WorkersEnded>();
         var withdrawn = protocol.endEpic(epicId, at, () -> workersEnded.set(WorkersEnded.of(workers.end(
                 EndRequest.epic(epicId, WorkerEndPort.CANCEL, at)))));
-        EpicTerminal.report(reports, projectId, epicId, TERMINAL_REASON);
-        return new IntegrityEnded(updated, event, withdrawn, workersEnded.get());
+        if (event != null || !EpicTerminal.reported(new ReportJournal(base, clock), locks, audit,
+                ReportFrom.epic(projectId, epicId))) {
+            EpicTerminal.report(reports, projectId, epicId, TERMINAL_REASON);
+        }
+        return new IntegrityEnded(ended, event, withdrawn, workersEnded.get());
     }
 
     private AuditEvent auditEvent(String operation, String reason, ScopeEnd.Channel channel,
@@ -347,18 +364,17 @@ public final class EpicCancel {
      * The integrity cancel ended the epic directly in {@code epic.aborted}.
      *
      * @param status         the epic-scope status written
-     * @param audit          the audit record of the integrity end
+     * @param audit          the audit record of the integrity end; {@code null} for a repeated call, which writes none
      * @param withdrawnTasks the epic's open tasks withdrawn
      * @param workers        what the worker-end request answered
      */
     @Builder
-    public record IntegrityEnded(WorkflowStatus status, AuditEvent audit, int withdrawnTasks, WorkersEnded workers)
-            implements Result {
+    public record IntegrityEnded(WorkflowStatus status, @Nullable AuditEvent audit, int withdrawnTasks,
+    WorkersEnded workers) implements Result {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /** @throws NullPointerException if the status or the workers' answer is {@code null} */
         public IntegrityEnded {
             Objects.requireNonNull(status, "status");
-            Objects.requireNonNull(audit, AUDIT_ARGUMENT);
             Objects.requireNonNull(workers, WORKERS_ARGUMENT);
         }
     }

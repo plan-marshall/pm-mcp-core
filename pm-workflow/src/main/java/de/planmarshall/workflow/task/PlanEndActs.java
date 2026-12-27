@@ -71,6 +71,10 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * report, so a follow that fails leaves the end carried out; it is made also when an earlier step behind the commit
  * failed. A claimed lesson that differs from its digest is released by nobody and is named in the result.
  * <p>
+ * An end asked for again on a plan this transaction ended is still refused, and makes good what a failure behind the
+ * commit cut off: the withdrawal, the end of the workers and of the lesson claims, the archive and the report, which is
+ * handed over unless the journal has it. A plan whose archive is refused ends its tasks and workers in the same call.
+ * <p>
  * The operator's reason is required and is written into the audit record and the report, besides the outcome; the plan
  * calls no provider operation, so the operator's choice about an open pull request is recorded in the audit record
  * {@code planEnded} (the detail {@code pull_request}) — where a later reader finds it after a crash, not only in the
@@ -103,6 +107,9 @@ public final class PlanEndActs implements ScopeEnd {
     private static final String REASON_ARGUMENT = "reason";
     private static final String OUTCOME_ARGUMENT = "outcome";
     private static final String REQUEST_ARGUMENT = "request";
+
+    /** The state the end transaction enters. */
+    private static final String ABORTED_STATE = "plan.aborted";
 
     /** The condition kind of an integrity breach, the wire name the status store persists. */
     private static final String INTEGRITY_BREACH = "integrity_breach";
@@ -200,13 +207,58 @@ public final class PlanEndActs implements ScopeEnd {
      * @throws NullPointerException     if a required argument is {@code null}
      * @throws IllegalArgumentException if the reason is blank, or the channel or the device lies outside the schema
      * @throws IllegalStateException    if the ended status is committed but the archive refuses it (the plan's journal
-     *                                  is still open, or the archive target exists): the end is durable and the archive
-     *                                  is owed
+     *                                  is still open, or the archive target exists): the end is durable, the plan's
+     *                                  tasks and workers are ended and the end is reported, and the archive is owed
      */
     public Ended end(String planId, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
             PullRequestDisposition pullRequest, Instant at) {
         return end(planId, reason, channel, deviceId, pullRequest, at, ScopeTransaction.StepHook.NONE,
                 AfterCommit.NONE);
+    }
+
+    /**
+     * Makes up what follows the end of a plan whose end is asked for again, because a failure or a stop can have cut
+     * it off behind the commit (an unreadable queue record fails the withdrawal): the withdrawal of the plan's tasks,
+     * the end of its workers, the end of its lesson claims by the outcome the end wrote, the move into the archive,
+     * and the report {@code plan.ended}, unless the journal has it. Each may be made twice. The archive comes behind
+     * the ends, so one that refuses keeps no worker of the plan. The refusal the caller gets stays the one of an ended
+     * plan.
+     *
+     * @param refused the refusal of the repeated end
+     * @param only    the outcome the plan must have ended with; {@code null} for every outcome of an end
+     * @return whether the plan ended in {@code plan.aborted}, with that outcome when one is given; any other plan is
+     *         left as it is
+     */
+    private boolean madeGood(ScopeEnd.Cause refused, String planId, String reason, @Nullable PlanOutcome only) {
+        if (refused != ScopeEnd.Cause.ALREADY_ENDED && refused != ScopeEnd.Cause.UNKNOWN_SCOPE) {
+            return false;
+        }
+        var scope = JournalScope.plan(base, projectId, planId);
+        final Optional<PlanOutcome> live;
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope.lockKey());
+            live = endedOutcome(new WorkflowStatusStore(scope).read());
+        }
+        var outcome = live.or(() -> endedOutcome(archivedStatus(planId))).orElse(null);
+        if (outcome == null || only != null && outcome != only) {
+            return false;
+        }
+        endWork(planId, outcome, clock.instant());
+        if (live.isPresent()) {
+            try (var lock = locks.openTransaction()) {
+                lock.acquire(scope.lockKey());
+                archived(PlanArchive.archive(lock, new ProjectStore(base, projectId), planId), planId);
+            }
+        }
+        if (!reported(planId)) {
+            report(planId, outcome, reason);
+        }
+        return true;
+    }
+
+    /** The outcome of a plan the end transaction ended; a plan that ended otherwise, or lives, has none here. */
+    private static Optional<PlanOutcome> endedOutcome(Optional<WorkflowStatus> status) {
+        return status.filter(ended -> ABORTED_STATE.equals(ended.state())).map(WorkflowStatus::outcome);
     }
 
     /** The end with the crash-consistency seams of the transaction and of the move, which the crash test stops at. */
@@ -226,10 +278,16 @@ public final class PlanEndActs implements ScopeEnd {
             AfterCommit afterCommit, ScopeEnd.@Nullable PlanCancel holdPrecondition) {
         // Told last, when every other step is done or one of them failed. The failure of the step is the one the
         // caller sees; that of the follow is suppressed in it.
+        final Ended ended;
         try (var epic = new EpicTold()) {
-            return endWith(planId, explicit, reason, channel, deviceId, pullRequest, at, hook, afterCommit,
+            ended = endWith(planId, explicit, reason, channel, deviceId, pullRequest, at, hook, afterCommit,
                     holdPrecondition, epic);
         }
+        if (ended instanceof Ended.Refused(ScopeEnd.Cause cause) && explicit != PlanOutcome.RELEASED) {
+            // the release makes its own end good and answers it as ended (endPlan)
+            madeGood(cause, planId, reason, null);
+        }
+        return ended;
     }
 
     @SuppressWarnings("java:S107") // the steps of the end, with the epic that is told when they are left
@@ -243,7 +301,7 @@ public final class PlanEndActs implements ScopeEnd {
         var scope = JournalScope.plan(base, projectId, planId);
         var store = new WorkflowStatusStore(scope);
         final Confirmation confirmation;
-        final Path archive;
+        final PlanArchive.Outcome moved;
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
             recover(lock, scope, planId);
@@ -270,15 +328,17 @@ public final class PlanEndActs implements ScopeEnd {
                         at));
             }
             afterCommit.afterCommit();
-            archive = archive(lock, planId);
+            moved = PlanArchive.archive(lock, new ProjectStore(base, projectId), planId);
         }
+        // The plan has ended, whatever the archive answered: its tasks and workers end and the end is reported in this
+        // call, before a refused archive fails it.
         var lessons = endWork(planId, confirmation.outcome(), at);
         report(planId, confirmation.outcome(), reason);
-        return new Ended.Done(confirmation, archive, lessons.released(), lessons.left());
+        return new Ended.Done(confirmation, archived(moved, planId), lessons.released(), lessons.left());
     }
 
-    private Path archive(LockTransaction lock, String planId) {
-        return switch (PlanArchive.archive(lock, new ProjectStore(base, projectId), planId)) {
+    private static Path archived(PlanArchive.Outcome moved, String planId) {
+        return switch (moved) {
             case PlanArchive.Archived(Path directory) -> directory;
             case PlanArchive.Refused(PlanArchive.Refusal refusal) -> throw new IllegalStateException(
                     "The ended plan %s could not be archived: %s".formatted(planId, refusal.wireName()));
@@ -335,40 +395,9 @@ public final class PlanEndActs implements ScopeEnd {
             case Ended.Done _ -> Result.ended();
             case Ended.Refused(ScopeEnd.Cause cause) when outcome == PlanOutcome.RELEASED
                     && (cause == ScopeEnd.Cause.ALREADY_ENDED || cause == ScopeEnd.Cause.UNKNOWN_SCOPE)
-                    && completeRelease(request.planId(), request.reason()) -> Result.ended();
+                    && madeGood(cause, request.planId(), request.reason(), PlanOutcome.RELEASED) -> Result.ended();
             case Ended.Refused(ScopeEnd.Cause cause) -> Result.refused(cause);
         };
-    }
-
-    /**
-     * Makes up what follows the end of a plan that ended {@code released} and whose caller asks again, because a stop
-     * can have cut it off behind the commit: the withdrawal of the plan's tasks, the end of its workers, the end of
-     * its lesson claims, the move into the archive, and the report, unless the journal has it. Each may be made twice. The
-     * archive comes behind the ends, so one that refuses keeps no worker of the plan.
-     *
-     * @return whether the plan ended {@code released}; any other plan is left as it is
-     */
-    private boolean completeRelease(String planId, String reason) {
-        var scope = JournalScope.plan(base, projectId, planId);
-        final boolean live;
-        try (var lock = locks.openTransaction()) {
-            lock.acquire(scope.lockKey());
-            live = isReleased(new WorkflowStatusStore(scope).read());
-        }
-        if (!live && !isReleased(archivedStatus(planId))) {
-            return false;
-        }
-        endWork(planId, PlanOutcome.RELEASED, clock.instant());
-        if (live) {
-            try (var lock = locks.openTransaction()) {
-                lock.acquire(scope.lockKey());
-                archive(lock, planId);
-            }
-        }
-        if (!reported(planId)) {
-            report(planId, PlanOutcome.RELEASED, reason);
-        }
-        return true;
     }
 
     private boolean reported(String planId) {
@@ -377,10 +406,6 @@ public final class PlanEndActs implements ScopeEnd {
             lock.acquire(journal.lockKey());
             return !journal.recorded(lock, audit, ReportKind.PLAN_ENDED, ReportFrom.plan(projectId, planId)).isEmpty();
         }
-    }
-
-    private static boolean isReleased(Optional<WorkflowStatus> status) {
-        return status.map(WorkflowStatus::outcome).filter(PlanOutcome.RELEASED::equals).isPresent();
     }
 
     private Optional<WorkflowStatus> archivedStatus(String planId) {
@@ -468,7 +493,7 @@ public final class PlanEndActs implements ScopeEnd {
                 .toList();
         return status.toBuilder()
                 .phase(outcome.phase())
-                .state("plan.aborted")
+                .state(ABORTED_STATE)
                 .callStack(List.of())
                 .outcome(outcome)
                 .waiverRequests(waivers)

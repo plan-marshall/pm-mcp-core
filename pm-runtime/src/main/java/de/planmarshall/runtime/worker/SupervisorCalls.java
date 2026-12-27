@@ -22,8 +22,10 @@ import java.util.Set;
 import java.util.function.Function;
 
 import de.planmarshall.core.profile.WorkerParameters;
+import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.WorkerState;
 
@@ -71,8 +73,12 @@ public final class SupervisorCalls implements WorkerCalls {
     private final Map<String, LossSignal> losses = new HashMap<>();
     private final Map<String, String> roleDigests = new HashMap<>();
     private final Set<JobId> pausedBudgets = new HashSet<>();
+    private final PlanWorkerEnding.WorkerEnds pausing;
 
     /**
+     * The calls of a supervisor whose project has no task queue to read: a paused plan's workers are found by the plan
+     * of their worktree alone.
+     *
      * @param supervisor  the supervisor whose registry every call resolves its generation from
      * @param ending      the one end path of a generation
      * @param recycling   the recycling decisions of a wait and a closed task
@@ -82,11 +88,31 @@ public final class SupervisorCalls implements WorkerCalls {
      */
     public SupervisorCalls(WorkerSupervisor supervisor, WorkerEnding ending, WorkerRecycling recycling,
             WorkerParameters parameters, Function<String, RoleClass> roleClasses) {
+        this(supervisor, ending, recycling, parameters, roleClasses, _ -> Optional.empty());
+    }
+
+    /**
+     * @param supervisor  the supervisor whose registry every call resolves its generation from
+     * @param ending      the one end path of a generation
+     * @param recycling   the recycling decisions of a wait and a closed task
+     * @param parameters  the worker values of the harness profile
+     * @param roleClasses the class of a role, by its name
+     * @param tasks       the project's task queue, which tells the scope of the task a paused plan's worker holds
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public SupervisorCalls(WorkerSupervisor supervisor, WorkerEnding ending, WorkerRecycling recycling,
+            WorkerParameters parameters, Function<String, RoleClass> roleClasses, QueueStore tasks) {
+        this(supervisor, ending, recycling, parameters, roleClasses, Objects.requireNonNull(tasks, "tasks")::read);
+    }
+
+    private SupervisorCalls(WorkerSupervisor supervisor, WorkerEnding ending, WorkerRecycling recycling,
+            WorkerParameters parameters, Function<String, RoleClass> roleClasses, PlanWorkerEnding.TaskRead tasks) {
         this.supervisor = Objects.requireNonNull(supervisor, "supervisor");
         this.ending = Objects.requireNonNull(ending, "ending");
         this.recycling = Objects.requireNonNull(recycling, "recycling");
         this.parameters = Objects.requireNonNull(parameters, "parameters");
         this.roleClasses = Objects.requireNonNull(roleClasses, "roleClasses");
+        this.pausing = PlanWorkerEnding.ending(supervisor, ending, tasks);
     }
 
     @Override
@@ -287,15 +313,18 @@ public final class SupervisorCalls implements WorkerCalls {
         supervisor.replaced(generation.advanceTo(WorkerLifecycle.EXECUTING));
     }
 
+    /**
+     * {@inheritDoc}
+     * <p>
+     * The workers are found as the end of a plan finds them ({@link PlanWorkerEnding}): by the plan of the worktree
+     * and by the scope of the task each holds, so a worker in the project checkout ends too; a chat's generation is
+     * spared. The queue is read outside this instance's monitor, which every worker call takes.
+     */
     @Override
-    public synchronized void planPaused(String planId) {
+    public void planPaused(String planId) {
         Objects.requireNonNull(planId, "planId");
-        for (var generation : supervisor.generations()) {
-            // a chat's generation is spared: a paused plan's chat is still served, and its reply is left
-            if (!generation.terminal() && planId.equals(generation.planId()) && generation.chat() == null) {
-                ending.forceEnd(generation, EndCause.PAUSE_AT_ONCE);
-            }
-        }
+        pausing.end(new PlanWorkerEnding.EndedScope(WorkerEndPort.EndRequest.Scope.PLAN, planId),
+                EndCause.PAUSE_AT_ONCE);
     }
 
     @Override

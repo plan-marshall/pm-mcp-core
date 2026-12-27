@@ -2155,4 +2155,10 @@ Items whose recipient repository has no package for them. The operator names the
 |The inputs of `PlanTime.of` and the `TimeSources` of the completion report: the observed sleep spans, the queue task records of the plan, the open holds, and `StateWaits.over` with the instance units and the awaited events of the primitives; the machine status, the plans and the deleted plans of an epic for `EpicTime.of`; the writers of the reasons `ci`, `merge_queue`, `merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, without which their time is `unmeasured`.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|What an end leaves behind: the workers of a plan, the gate of an opening and of a landing, an ended epic at the start
+|PLAN-CL-115 deliverable 1 (ADR `runtime-worker/045`, amendment; ADR `workflow-epic/019` and `core-store/164`, amended)
+|The project's `QueueStore` for the second constructor of `SupervisorCalls`, so that the pause the transport reports finds a plan's worker in the project checkout (`PlanWorkerEnding.ending` has it since PLAN-CL-13). The read of the enrolment for `LifecycleGate.decideLanding(projectId, enrolment)`: the store's verified read itself, never a copy read before the call. The opening of an entry asks `LifecycleGate.decide` under the workspace lock of the project, with the enrolment read under that lock, because the release records `released_at` under it: an opening that asks outside it can be admitted into a project released in between. At the start of the daemon, after the recovery of a project and before a plan is driven, every epic whose end was written is settled again: `EpicArchiveLedger.settleTerminal` for an archive and a cancel, `ProjectRelease.resume()` for a release, and a repeated `ScopeEnd.endEpic` with the reason `aborted` for an integrity abort, which makes good the withdrawal and the report `epic.ended`; the repeated operator's end of a plan (`PlanEndActs.end`) does the same for `plan.ended` and is still refused
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===

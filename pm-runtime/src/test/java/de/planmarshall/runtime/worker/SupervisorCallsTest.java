@@ -18,10 +18,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.UnaryOperator;
 import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,12 +32,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.profile.WorkerParameters;
+import de.planmarshall.core.queue.QueueStore;
+import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleArtifact;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.store.WorkerState;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.launch.LaunchRequest;
+import de.planmarshall.runtime.lock.FileLockManager;
+import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -85,6 +92,8 @@ class SupervisorCallsTest {
     private WorkerSupervisor supervisor;
 
     private SupervisorCalls calls;
+
+    private int checkoutRoles;
 
     @BeforeEach
     void setUp() throws IOException {
@@ -867,6 +876,55 @@ class SupervisorCallsTest {
                 () -> assertTrue(ending.requestedCause(
                                 ((WorkerSupervisor.StartOutcome.Started) outcomes.get(1)).generation().generationId()).isEmpty(),
                         "the other plan's generation keeps running"));
+    }
+
+    @Test
+    @DisplayName("a pause finds the plan's worker in the project checkout by its task and spares the plan's chat")
+    void aPauseFindsTheWorkerInTheCheckout() throws IOException {
+        var queue = QueueStore.ofProject(base, "project-a", new FileLockManager(AuditSinkDoubles.capturing()));
+        Files.createDirectories(queue.directory());
+        var withQueue = new SupervisorCalls(supervisor, ending, recycling(ending, null), parameters,
+                _ -> RoleClass.WRITER, queue);
+        var ofThePlan = planTask(queue, fixture.plan);
+        var working = inTheCheckout(generation -> generation.withLeasedTask(ofThePlan));
+        var chatting = inTheCheckout(generation -> generation.withChat(CoreGenerators.chatIds().next())
+                .withLeasedTask(ofThePlan));
+        var otherPlan = planTask(queue, "other-" + RuntimeGenerators.planIds().next());
+        var ofAnotherPlan = inTheCheckout(generation -> generation.withLeasedTask(otherPlan));
+
+        withQueue.planPaused(fixture.plan);
+
+        assertAll(
+                () -> assertEquals(Optional.of(EndCause.PAUSE_AT_ONCE),
+                        ending.requestedCause(working.generationId()), "the worker in the checkout ends"),
+                () -> assertFalse(ending.endRequested(chatting.generationId()),
+                        "the paused plan's chat is still served"),
+                () -> assertFalse(ending.endRequested(ofAnotherPlan.generationId()),
+                        "the other plan's worker goes on"));
+    }
+
+    private WorkerGeneration inTheCheckout(UnaryOperator<WorkerGeneration> change) {
+        // a role of its own for each worker, since the checkout holds one warm worker of a role
+        var role = fixture.role("role-" + (char) ('a' + checkoutRoles++), RoleClass.WRITER, RoleForm.WARM, 1);
+        var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PROJECT_CHECKOUT, null, fixture.workdir, null, false, List.of(), List.of(),
+                "", null, null);
+        var started = ((WorkerSupervisor.StartOutcome.Started) supervisor.start(List.of(request)).getFirst())
+                .generation();
+        var changed = change.apply(started);
+        supervisor.replaced(changed);
+        return changed;
+    }
+
+    /** A queued task of a plan; the state id is the catalogue's name of a state before the worktree exists. */
+    private String planTask(QueueStore queue, String planId) {
+        var taskId = RuntimeGenerators.queueTaskIds().next();
+        queue.create(QueueTaskRecord.builder().queueTaskId(taskId).kind(QueueTaskRecord.Kind.WORK)
+                .role("implementer").taskClass(QueueTaskRecord.TaskClass.WRITER)
+                .scope(new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, planId)).entity("a-task")
+                .stateId("refine.clarify").formDowngraded(false).status(QueueTaskRecord.Status.QUEUED)
+                .attempts(List.of()).signals(List.of()).consultations(List.of())
+                .createdAt(fixture.clock.instant()).build());
+        return taskId;
     }
 
     @Test
