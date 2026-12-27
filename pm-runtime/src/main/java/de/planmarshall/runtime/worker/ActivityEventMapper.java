@@ -117,7 +117,7 @@ public final class ActivityEventMapper {
      * anything else is masked in it or cut from it, so what follows the block in the same text stays.
      *
      * @param line         one line of the output stream; {@code null} or blank maps to nothing
-     * @param keyBlockOpen whether an earlier text of the same read left a key block open
+     * @param keyBlockOpen whether an earlier text of the same attempt left a key block open
      * @return the mapped entry parts; empty when the line matches no mapping
      */
     public Optional<Mapped> map(@Nullable String line, boolean keyBlockOpen) {

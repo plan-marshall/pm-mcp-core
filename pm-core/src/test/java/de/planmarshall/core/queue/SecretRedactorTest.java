@@ -723,6 +723,42 @@ class SecretRedactorTest {
     }
 
     @Test
+    @DisplayName("a text put together from such parts has as many lines behind the mask (specified parts)")
+    void textOfAnyPartsKeepsTheNumberOfItsLines() {
+        var parts = Generators.fixedValues("\"", "'", "\"\"\"", "\\\"", "a", " ", "\n", "\n", "\r\n", "\r", "\r",
+                "https://u:p", "@h ", ",", "**", "`", "token=", "--password ", "-----BEGIN ", "PRIVATE KEY-----",
+                "-----END PRIVATE KEY-----", "Authorization: ", "Bearer ", "abcdefgh", "password: ", "--token ");
+
+        for (var run = 0; run < 20_000; run++) {
+            var text = IntStream.range(0, 14).mapToObj(_ -> parts.next()).collect(Collectors.joining());
+            var masked = redactValue(text);
+
+            assertEquals(lineCount(text), lineCount(masked), "the masked text has as many lines");
+            assertEquals(lineCount(text), lineCount(SecretRedactor.redactKeyBlockContinuation(text)),
+                    "a continued key block keeps its lines");
+            assertEquals(lineCount(text), lineCount(SecretRedactor.redactKeyBlockTail(text)),
+                    "the tail of a key block keeps its lines");
+        }
+    }
+
+    @Test
+    @DisplayName("a bare carriage return in a key block and a line feed behind it stay two line ends (PEM: contract)")
+    void aCarriageReturnInAKeyBlockStaysApartFromTheLineFeedBehindIt() {
+        var body = Generators.letterStrings(12, 20).next();
+        var after = Generators.letterStrings(21, 30).next();
+        var text = "-----BEGIN PRIVATE KEY-----\r" + body + "\r-----END PRIVATE KEY-----\n" + after;
+
+        var masked = redactValue(text);
+
+        assertAll(
+                () -> assertFalse(masked.contains(body), "the body of the key block is masked"),
+                () -> assertTrue(masked.endsWith("\n" + after), "the text behind the block is readable"),
+                () -> assertEquals(lineCount(text), lineCount(masked), "the masked text has as many lines"),
+                () -> assertEquals(lineCount(text), lineCount(SecretRedactor.redactKeyBlockContinuation(text)),
+                        "the continuation keeps the lines too"));
+    }
+
+    @Test
     @DisplayName("the tail of a key block a window starts in keeps its line ends (the PEM markers: contract)")
     void keyBlockTailKeepsItsLineEnds() {
         var body = Generators.letterStrings(12, 20).next();

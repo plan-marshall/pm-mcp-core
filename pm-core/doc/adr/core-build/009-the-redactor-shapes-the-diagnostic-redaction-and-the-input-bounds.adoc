@@ -213,7 +213,12 @@ way, because there the cost would be whole events: each of its lines is one JSON
 and the activity pump reads the lines unmasked inside `runtime.worker` (`JobLog.readRawLines`), maps each for itself, and
 masks every value: the mapper before it cuts the value to its bound, since the cut can take from a credential what
 makes it recognisable, and the journal where it writes it. A key block is the one form that spans events, and the pump
-masks the texts of one read up to its end. A quote that one event opens (`grep "password='"`) therefore ends with the value
+masks the texts of one attempt up to its end (amended 2026-12-28, `PLAN-CL-116`): the mark that a text left a block open
+belongs to the attempt and not to one read of the log, because two reads can part the lines of one key anywhere, and
+the first form, which dropped the mark with every read, wrote the second half of such a key to the journal. The mark
+lasts until a text closes the block or the attempt ends, and a pass repeated after a failed append reads it as it was
+before the line. The cost: a `BEGIN` line that no `END` line follows masks every later text of that attempt, to its
+end; the entries stay, each with the marker for its text and with its line ends, and the next attempt starts readable. A quote that one event opens (`grep "password='"`) therefore ends with the value
 it stands in and hides no later event
 (link:../../../../pm-runtime/doc/developer/runtime-worker.adoc[`runtime.worker` developer guide], _Activity and the
 Signals_).
@@ -244,7 +249,19 @@ words of the forms above stay readable: the scheme word and its marks, the inner
 `Authorization: Token token="x"`, and the parameter of `Authorization: Token key="x"`, whose name is no label. A quote
 behind the word that opens no credential is none: `"Bearer " + token` and `Bearer "$TOKEN"` stay as they are, and so
 does a quoted word under eight characters (`the bearer "token" is sent`). The cost: a quoted or marked word of eight or
-more token characters behind the word `bearer` in prose is masked, as the bare word was before.
+more token characters behind the word `bearer` in prose is masked, as the bare word was before. The opener has a cost
+of its own (named 2026-12-28, `PLAN-CL-116`): a quote behind the scheme is skipped wherever a value of the credential's
+class follows it, so an expression behind the literal `"Bearer "` is masked when its first word has eight or more token
+characters (`"Bearer " + accessToken` becomes `"Bearer " + [redacted]`, while `"Bearer " + token` stays). The pattern
+cannot tell the closing quote of the literal from the opening quote of a value, and a quoted credential left readable
+costs more than the name of a variable.
+
+Every mask answers as many lines as it got (amended 2026-12-28, `PLAN-CL-116`). `appendMasked` kept the line ends of the
+part it masks, and a carriage return and a line feed the part held apart; at the edge of a mask it did not: a part that
+ended behind a bare carriage return, with a line feed right behind the part (`body\r-----END PRIVATE KEY-----\n`),
+left the two side by side, and a reader took them for one line end. A second marker now stands for the masked
+characters between them, and a line feed the part starts with stays with the carriage return before the part. The test
+over random texts compares the number of lines, a bare carriage return among its parts.
 
 === The escaped JSON form
 
