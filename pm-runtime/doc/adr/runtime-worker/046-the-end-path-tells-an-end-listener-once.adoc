@@ -33,7 +33,9 @@ successor:
 * *Before the successor.* The successor starts only after the listener returned, so the heir of a queued task never
   shares a moment with what the ended generation owned.
 * *Once.* The effect is recorded before the listener is called. A second `exited` call for the same generation, and a
-  retry after a later effect failed, do not call it again. "Once" holds until `completed(generationId)` drops the
+  retry after a later effect failed, do not call it again. Two `exited` calls that run at the same moment can both
+  call it, as they can both log the end; the listener bears that too. An `exited` call that fails before the terminal
+  state was read (a store fault) has not told the listener yet, and its retry does. "Once" holds until `completed(generationId)` drops the
   generation's request; an `exited` call after that is a new end and tells the listener again, which the listener must
   bear (the registry's owner end is idempotent).
 * *A fault stays inside.* A runtime exception of the listener is logged as `PM_RUNTIME-182`
@@ -43,8 +45,8 @@ successor:
 == Alternatives Considered
 
 Keep the call in the assembly (ADR `runtime-upstream/001`):: Superseded. The assembly cannot call between the terminal
-state and the successor, and every caller of `exited` (the supervision pass, the drain, the recovery, the grading
-harness) would need the call of its own; one missed caller leaves a server running without an owner.
+state and the successor, and every caller of `exited` (the supervision pass today) would need the call of its own; one
+missed caller leaves a server running without an owner.
 
 Record the effect after the listener returned:: Not taken. A listener that throws every time would be called at every
 retry of the end path, and a listener that ended half of its instances before it threw would be asked to end them
@@ -56,8 +58,12 @@ instance of the previous generation would be reused by the next one.
 == Consequences
 
 The assembly builds its `WorkerEnding` with `registry::workerEnded`; that wiring is owed outside
-(`doc/plans/owed-outside.adoc`). A listener must be idempotent and quick: it runs on the thread that ends the
-generation and before the successor. A listener fault is visible only in the log, so the upstream registry also ends
+(`doc/plans/owed-outside.adoc`). A listener must be idempotent, and what it costs is paid by the end path: it runs on
+the thread that ends the generation and before the successor, and the registry's owner end terminates each instance of
+the generation in turn through `TerminationProtocol` (`SIGTERM`, up to the grace period of five seconds, `SIGKILL`).
+The successor of a generation with a server that ignores `SIGTERM` therefore starts up to five seconds later per
+instance; the end path holds no monitor of its own while the listener runs. A server whose signal is refused is not
+ended by a retry, since the listener is told once; the registry names it (`PM_RUNTIME-185`) and the drain ends it. A listener fault is visible only in the log, so the upstream registry also ends
 every instance on the drain and stop.
 
 == Source

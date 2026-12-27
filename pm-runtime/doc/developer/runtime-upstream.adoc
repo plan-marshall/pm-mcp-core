@@ -107,10 +107,12 @@ runtime-job/041]; operator decision of 2026-12-21).
   to run); the program of the template with its installation prefix when the first element of its `argv` is an
   absolute path (a bare name grants nothing); and the worktree of a `shared` instance.
 * *Never read.* No entry of the enrolment's `build_credential_files` (`~/.m2/settings.xml`) and no credential location
-  of the home (`~/.ssh`, the forge logins and the rest of `CredentialLocations`), nor the runtime base. A grant that is
-  or holds such a location is dropped and logged with the instance id as `PM_RUNTIME-143`.
+  of the home (`~/.ssh`, the forge logins and the rest of `CredentialLocations`), nor the runtime base or
+  `~/.plan-marshall`. A grant that is or holds such a location (a program installed below `~/.plan-marshall`
+  included) is dropped and logged with the instance id as `PM_RUNTIME-158`.
 * *Write.* The project root, the system temporary directory, the device nodes and the enrolment's `write_paths`
-  without an entry that holds a credential location: `~/.m2/repository` stays, `~/.m2` goes.
+  without an entry that holds a credential location: `~/.m2/repository` stays, `~/.m2` goes. A system temporary
+  directory that holds the home is left out as well.
 * *Fail closed.* A project root that is the home, lies in or holds a credential location, or overlaps the runtime base
   is refused with an `IllegalArgumentException`, and no server starts.
 * *Ignored secret files.* They are withheld from a server as from a worker. The launcher asks its optional
@@ -157,7 +159,9 @@ generation.
   that owner ends with `SIGTERM` to its process group, the compiled grace period, then `SIGKILL` through the existing
   `TerminationProtocol`; once the process exit has been observed the bare-PID signal of step 4 is skipped, a start
   claim for the same key waits while termination is in progress so no replacement is admitted until the end settles,
-  and a refused signal leaves the instance active with its idle timer rearmed for a retry. A start records its owner
+  and a refused signal leaves the instance active with its idle timer rearmed for a retry; the registry names such
+  an instance in `PM_RUNTIME-185`, because a `per_worker` instance has no idle timer and its worker tells the registry
+  once, so only the drain ends it. A start records its owner
   end count before loading the catalogue and releases that owner bookkeeping when its claim is made or abandoned; an
   owner end during that load refuses the start before any reservation (the catalogue-loading race cannot produce a
   live handle for an ended owner or bind it to a successor lifetime). An owner end after the claim is kept on the
@@ -207,12 +211,14 @@ The `LogRecord`s of the pool live in `RuntimeLogMessages` (the module's holder, 
 * `INFO.UPSTREAM_SERVER_ENDED` (`PM_RUNTIME-43`) — logged once per instance by `UpstreamServerInstance` when it ends.
 * `INFO.UPSTREAM_FILES_WITHHELD` (`PM_RUNTIME-47`) — logged by `JobConfinementComposer` with the instance id and the
   ignored secret files listed for the server.
-* `WARN.WORKER_READ_SET_ENTRY_REFUSED` (`PM_RUNTIME-143`) — logged by `JobConfinementComposer` with the instance id and
+* `WARN.WORKER_READ_SET_ENTRY_REFUSED` (`PM_RUNTIME-158`) — logged by `JobConfinementComposer` with the instance id and
   the grants and write paths it dropped.
 * `WARN.WORKER_END_LISTENER_FAILED` (`PM_RUNTIME-182`) — logged by `WorkerEnding` when its end listener threw.
 * `WARN.WORKTREE_REMOVAL_LISTENER_FAILED` (`PM_RUNTIME-183`) — logged by `WorktreeRemovals` when a listener threw.
 * `WARN.UPSTREAM_WITHHELD_FILES_NOT_LISTED` (`PM_RUNTIME-184`) — logged by `UpstreamServerLauncher` at a start without
   a `WithheldFilesPort`.
+* `WARN.UPSTREAM_SERVER_OUTLIVES_OWNER` (`PM_RUNTIME-185`) — logged by `UpstreamServerRegistry` when the termination
+  signal of an instance was refused at its owner's end.
 
 The generated listing is `doc/log-messages/pm-runtime.adoc`; every record is asserted by its constant with `LogAsserts`
 in the tests.
@@ -244,14 +250,16 @@ link:{test}/UpstreamOwnershipTest.java[`UpstreamOwnershipTest`]: a `per_worker` 
 exits through the real `WorkerEnding` (driven by `WorkerEndProbe` of the worker tests); a restarted worker's previous
 instance ending while the new generation starts a fresh one; a `shared` instance ending when `WorktreeRemovals` reports
 its worktree and staying alive for an unrelated one; a start after its worker ended refused before any spawn with the
-matched control of a live owner; a worktree removed and created again at the same path starting its server; and the
-memory of ended workers keeping its bound and forgetting the oldest first.
+matched control of a live owner; a worktree removed and created again at the same path starting its server; the
+memory of ended workers keeping its bound and forgetting the oldest first; and a server whose signal was refused at its
+worker's end being named and taking no later start.
 
 link:../../src/test/java/de/planmarshall/runtime/job/UpstreamServerConfinementTest.java[`UpstreamServerConfinementTest`]
 (package `runtime.job`): an enrolment that names `~/.m2/settings.xml` and writes `~/.m2` composing sets that reach
 neither that file nor `~/.ssh` while the project root stays readable and writable; no compiled credential location
-reachable; the program and worktree grants; the refused worktrees and project roots; and the withheld files listed and
-logged.
+reachable; the program and worktree grants; a program below `~/.plan-marshall` granting nothing of that tree; a
+temporary directory that holds the home left out of the write set; the refused worktrees and project roots; and the
+withheld files listed and logged.
 
 link:{test}/UpstreamIdleTimerTest.java[`UpstreamIdleTimerTest`]: the fixed compiled `900` seconds and the machine
 configuration schema without a key for it; the injected fixture clock driving every expiry without a sleep; a call

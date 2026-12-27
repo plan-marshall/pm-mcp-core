@@ -137,6 +137,7 @@
 |PM_RUNTIME-182 |The end listener of worker generation '%s' failed: %s
 |PM_RUNTIME-183 |A listener of the removal of worktree '%s' failed: %s
 |PM_RUNTIME-184 |No listing of ignored secret files is wired, upstream server '%s' has none listed
+|PM_RUNTIME-185 |Upstream server '%s' did not end with its owner %s '%s': the signal was refused
 |===
 
 === ERROR Level (200-299)

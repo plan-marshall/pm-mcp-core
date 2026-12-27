@@ -173,8 +173,8 @@ public final class UpstreamServerLauncher {
             JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
             InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource, Seams seams) {
         Objects.requireNonNull(seams, "seams");
-        var resolver = seams.resolver();
-        var connector = seams.connector();
+        var egressResolver = seams.resolver();
+        var egressConnector = seams.connector();
         this.withheldFiles = seams.withheldFiles();
         this.launcher = Objects.requireNonNull(launcher, "launcher");
         this.confinement = Objects.requireNonNull(confinement, "confinement");
@@ -185,11 +185,11 @@ public final class UpstreamServerLauncher {
         this.timers = Objects.requireNonNull(timers, "timers");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.catalogueSource = Objects.requireNonNull(catalogueSource, "catalogueSource");
-        if ((resolver == null) != (connector == null)) {
+        if ((egressResolver == null) != (egressConnector == null)) {
             throw new IllegalArgumentException("The egress proxy seams are both given or both absent");
         }
-        this.resolver = resolver;
-        this.connector = connector;
+        this.resolver = egressResolver;
+        this.connector = egressConnector;
     }
 
     /**
@@ -206,7 +206,8 @@ public final class UpstreamServerLauncher {
      * @throws IOException      if the process cannot be started or the ignored secret files cannot be listed
      * @throws IllegalStateException if the owner is a worker that ended before the start, or ended while it began
      * @throws NullPointerException if an argument is {@code null}
-     * @throws IllegalArgumentException if the owner kind does not match the template state
+     * @throws IllegalArgumentException if the owner kind does not match the template state, or the project root is
+     *                                  one no server can be confined to (the home, a credential location, the base)
      */
     public UpstreamServerInstance start(TemplateRef reference, String recordedPin, ProjectEnrolment project,
             UpstreamServerOwner owner) throws IOException {
@@ -232,11 +233,7 @@ public final class UpstreamServerLauncher {
             template = ServerTemplateCatalogue.find(catalogue, reference.templateId())
                     .orElseThrow(() -> new IllegalStateException(
                             "The current template record cannot be projected: " + reference.text()));
-            if (!template.egressHosts().isEmpty() && !namesProxy(template.env())) {
-                // the allowlist is the only route by which the server learns of its egress proxy: without a proxy
-                // variable it would start with egress_hosts that nothing applies to it
-                throw UpstreamRefusal.proxyNotAllowlisted(reference);
-            }
+            requireProxyAllowlisted(template, reference);
             var expectedOwner = template.state() == ServerTemplate.State.PER_WORKER ? UpstreamServerOwner.Type.WORKER
                     : UpstreamServerOwner.Type.WORKTREE;
             if (owner.type() != expectedOwner) {
@@ -265,9 +262,7 @@ public final class UpstreamServerLauncher {
         Throwable failure = null;
         try {
             // the listing reads the project's git state, so it runs before the registry monitor is taken
-            var scope = new UpstreamServerScope(instanceId,
-                    template.argv().isEmpty() ? null : template.argv().getFirst(),
-                    owner.type() == UpstreamServerOwner.Type.WORKTREE ? Path.of(owner.id()) : null);
+            var scope = scope(instanceId, template, owner);
             var withheld = withheldFiles(project, scope);
             var startedProxy = startEgress(instanceId, template.egressHosts());
             proxy = startedProxy;
@@ -301,6 +296,23 @@ public final class UpstreamServerLauncher {
                 }
             }
         }
+    }
+
+    /**
+     * Refuses a template that names {@code egress_hosts} and no proxy variable: the allowlist is the only route by
+     * which the server learns of its egress proxy, so without one it would start with hosts nothing applies to it.
+     */
+    private static void requireProxyAllowlisted(ServerTemplate template, TemplateRef reference) {
+        if (!template.egressHosts().isEmpty() && !namesProxy(template.env())) {
+            throw UpstreamRefusal.proxyNotAllowlisted(reference);
+        }
+    }
+
+    /** @return what the confinement of the instance is composed for: its program and the worktree it serves */
+    private static UpstreamServerScope scope(String instanceId, ServerTemplate template, UpstreamServerOwner owner) {
+        var program = template.argv().isEmpty() ? null : template.argv().getFirst();
+        var worktree = owner.type() == UpstreamServerOwner.Type.WORKTREE ? Path.of(owner.id()) : null;
+        return new UpstreamServerScope(instanceId, program, worktree);
     }
 
     /** @return whether an {@code env} allowlist names a variable that carries the egress proxy */

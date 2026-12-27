@@ -1724,6 +1724,17 @@ public final class RuntimeLogMessages {
                 .identifier(184)
                 .template("No listing of ignored secret files is wired, upstream server '%s' has none listed")
                 .build();
+
+        /**
+         * A local upstream MCP server whose termination signal was refused when its owner ended: it keeps running
+         * without an owner until a later end or the drain. Logged by {@code UpstreamServerRegistry} with the instance
+         * id and the owner's type and id.
+         */
+        public static final LogRecord UPSTREAM_SERVER_OUTLIVES_OWNER = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(185)
+                .template("Upstream server '%s' did not end with its owner %s '%s': the signal was refused")
+                .build();
     }
 
     /** ERROR level messages. */

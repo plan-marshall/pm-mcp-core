@@ -91,6 +91,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     public static final String RUN_JOBS = "run/jobs";
 
     /** The system property naming the user's home directory. */
+    private static final String PLAN_MARSHALL = ".plan-marshall";
     private static final String USER_HOME = "user.home";
 
     /** The subdirectory of a job-private directory a harness may write. */
@@ -236,12 +237,13 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * set like a worker and never the enumerated filesystem:
      * <ul>
      *   <li>the write set is the project root, the {@code write_paths} entries that hold no credential location, the
-     *       system temporary directory and the device nodes;</li>
+     *       system temporary directory unless it holds the home or a credential location, and the device nodes;</li>
      *   <li>the read set is the system locations of the platform, the program of the template with its installation
      *       prefix, the project root and the worktree the instance serves;</li>
      *   <li>the enrolment's {@code build_credential_files} are never part of it, and neither is a home credential
      *       location: an entry that is the home or equals, contains or lies inside one is left out of both sets and
-     *       named in the refusal record (PM_RUNTIME-158), under the instance id;</li>
+     *       named in the refusal record (PM_RUNTIME-158), under the instance id, and so is a grant that overlaps the
+     *       runtime base or {@code .plan-marshall} of the home;</li>
      *   <li>the ignored secret files of the project are its withheld list, composed and logged as a worker's.</li>
      * </ul>
      * The {@code --deny-read} list is empty, because nothing is enumerated that a denial could subtract; there is no
@@ -261,7 +263,25 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(withheldFiles, "withheldFiles");
         Objects.requireNonNull(home, "home");
-        var planMarshall = Path.of(System.getProperty(USER_HOME), ".plan-marshall").toAbsolutePath().normalize();
+        var planMarshall = Path.of(System.getProperty(USER_HOME), PLAN_MARSHALL).toAbsolutePath().normalize();
+        var projectRoot = upstreamProjectRoot(enrolment, planMarshall, home);
+        var refused = new ArrayList<Path>();
+        var write = upstreamWrites(enrolment, projectRoot, planMarshall, home, refused);
+        // the tree is protected below the home the credential locations are resolved against as well
+        var protectedTrees = List.of(base, planMarshall, home.resolve(PLAN_MARSHALL).toAbsolutePath().normalize());
+        var read = upstreamReads(scope, projectRoot, protectedTrees, home, refused);
+        if (!refused.isEmpty()) {
+            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, scope.instanceId(), refused);
+        }
+        var withheld = List.copyOf(withheldFiles);
+        if (!withheld.isEmpty()) {
+            LOGGER.info(RuntimeLogMessages.INFO.UPSTREAM_FILES_WITHHELD, scope.instanceId(), withheld);
+        }
+        return new JobConfinement(write, read, List.of(), List.of(), true, List.of(), withheld);
+    }
+
+    /** @return the project root of an upstream server, refused when no server can be confined to it */
+    private Path upstreamProjectRoot(ProjectEnrolment enrolment, Path planMarshall, Path home) {
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
         requireOutside(projectRoot, planMarshall, "project_root");
         if (contains(projectRoot, base) || contains(base, projectRoot)) {
@@ -275,51 +295,65 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
                     "A project_root that is the home or holds a credential location confines no upstream server: "
                             + projectRoot);
         }
-        var refused = new ArrayList<Path>();
+        return projectRoot;
+    }
+
+    /**
+     * @return the write set of an upstream server; a {@code write_paths} entry and a system temporary directory that
+     *         are the home or reach a credential location are added to {@code refused} instead
+     */
+    private List<Path> upstreamWrites(ProjectEnrolment enrolment, Path projectRoot, Path planMarshall, Path home,
+            List<Path> refused) {
         var write = new ArrayList<Path>();
         write.add(projectRoot);
+        var candidates = new ArrayList<Path>();
         for (var path : enrolment.writePaths()) {
             var candidate = Path.of(path).toAbsolutePath().normalize();
             requireOutside(candidate, base, WRITE_PATHS);
             requireOutside(candidate, planMarshall, WRITE_PATHS);
+            candidates.add(candidate);
+        }
+        // a temporary directory that holds the home, as in a container whose home lies below /tmp, would grant it
+        candidates.add(systemTemp);
+        for (var candidate : candidates) {
             if (CredentialLocations.refuses(candidate, home)) {
                 refused.add(candidate);
             } else {
                 write.add(candidate);
             }
         }
-        write.add(systemTemp);
         write.add(deviceRoot);
-        var read = new ArrayList<Path>();
-        read.add(projectRoot);
+        return write;
+    }
+
+    /**
+     * @return the listed read set of an upstream server; a grant that reaches a credential location or a protected
+     *         tree is added to {@code refused} instead
+     */
+    private static List<Path> upstreamReads(UpstreamServerScope scope, Path projectRoot, List<Path> protectedTrees,
+            Path home, List<Path> refused) {
         var composition = WorkerReadSet.builder().home(home).executables(upstreamProgram(scope)).build().compose();
         refused.addAll(composition.refused());
         var granted = new ArrayList<Path>(composition.readPaths());
         var served = scope.worktree();
         if (served != null) {
             var worktree = served.toAbsolutePath().normalize();
-            if (CredentialLocations.refuses(worktree, home) || contains(worktree, planMarshall)
-                    || contains(planMarshall, worktree)) {
+            if (CredentialLocations.refuses(worktree, home)) {
                 refused.add(worktree);
             } else {
                 granted.add(worktree);
             }
         }
+        var read = new ArrayList<Path>();
+        read.add(projectRoot);
         for (var path : granted) {
-            if (contains(path, base) || contains(base, path)) {
+            if (protectedTrees.stream().anyMatch(tree -> contains(path, tree) || contains(tree, path))) {
                 refused.add(path);
             } else {
                 read.add(path);
             }
         }
-        if (!refused.isEmpty()) {
-            LOGGER.warn(RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED, scope.instanceId(), refused);
-        }
-        var withheld = List.copyOf(withheldFiles);
-        if (!withheld.isEmpty()) {
-            LOGGER.info(RuntimeLogMessages.INFO.UPSTREAM_FILES_WITHHELD, scope.instanceId(), withheld);
-        }
-        return new JobConfinement(write, read, List.of(), List.of(), true, List.of(), withheld);
+        return read;
     }
 
     /** @return the program of the template as a granted executable, when it is an absolute path */
@@ -356,7 +390,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         Objects.requireNonNull(enrolment, "enrolment");
         Objects.requireNonNull(jobId, ARG_JOB_ID);
         Objects.requireNonNull(workerReadSet, "workerReadSet");
-        var planMarshall = Path.of(System.getProperty(USER_HOME), ".plan-marshall").toAbsolutePath().normalize();
+        var planMarshall = Path.of(System.getProperty(USER_HOME), PLAN_MARSHALL).toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
         requireOutside(projectRoot, planMarshall, "project_root");
         // the root is refused when it overlaps the base by its normalized paths or by the paths their links resolve to,

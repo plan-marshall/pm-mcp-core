@@ -174,6 +174,47 @@ class UpstreamServerConfinementTest {
     }
 
     @Test
+    @DisplayName("a program below .plan-marshall of the home grants no read of that tree")
+    void aProgramInThePlanMarshallTreeGrantsNothing() throws IOException {
+        // Contract: .plan-marshall is the protected tree of the home; bin is the directory an installation prefix has
+        var tree = home.resolve(".plan-marshall");
+        var program = Files.createFile(Files.createDirectories(tree.resolve("bin")).resolve(words().next()));
+        var direct = Files.createFile(tree.resolve(words().next()));
+        var enrolment = enrolment(List.of(), List.of());
+        var composer = composer();
+
+        var prefixed = composer.forUpstreamServer(enrolment, scope(program.toString(), null), List.of(), home);
+        var beside = composer.forUpstreamServer(enrolment, scope(direct.toString(), null), List.of(), home);
+
+        assertAll("The protected tree",
+                () -> assertFalse(reaches(prefixed, tree), "a prefix that is the tree is not granted"),
+                () -> assertFalse(reaches(beside, tree), "a program in the tree grants nothing of it"),
+                () -> assertTrue(prefixed.readPaths().contains(project), "the project root stays readable"));
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.WORKER_READ_SET_ENTRY_REFUSED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a system temporary directory that holds the home is left out of the write set")
+    void aTemporaryDirectoryThatHoldsTheHomeIsNotWritable() throws IOException {
+        var ssh = Files.createDirectories(home.resolve(".ssh"));
+        var holdsHome = new JobConfinementComposer(base, home.getParent(), DEV, null);
+        var apart = composer();
+        var enrolment = enrolment(List.of(), List.of());
+
+        var confined = holdsHome.forUpstreamServer(enrolment, scope(null, null), List.of(), home);
+        var control = apart.forUpstreamServer(enrolment, scope(null, null), List.of(), home);
+
+        assertAll("The temporary directory",
+                () -> assertFalse(confined.writePaths().contains(home.getParent()),
+                        "a directory holding the home is not writable"),
+                () -> assertFalse(reaches(confined, ssh), "the SSH directory stays out of reach"),
+                () -> assertEquals(3, control.writePaths().size(),
+                        "a directory apart from the home stays writable"));
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, home.getParent().toString());
+    }
+
+    @Test
     @DisplayName("the ignored secret files it is given are the withheld list, logged and not passed to the launcher")
     void theWithheldFilesAreListedAndLogged() {
         // Contract: .env is a name on the compiled list of ignored secret files
@@ -199,32 +240,37 @@ class UpstreamServerConfinementTest {
         var inBase = ConfinementFixture.enrolment(base.resolve(words().next()), null, List.of(), Map.of(), List.of());
         var writesBase = enrolment(List.of(base.resolve(words().next()).toString()), List.of());
         var scope = scope(null, null);
+        var composer = composer();
+        List<Path> none = List.of();
 
         assertAll("The refused roots",
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> composer().forUpstreamServer(atHome, scope, List.of(), home),
+                        () -> composer.forUpstreamServer(atHome, scope, none, home),
                         "a root that is the home is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> composer().forUpstreamServer(inSsh, scope, List.of(), home),
+                        () -> composer.forUpstreamServer(inSsh, scope, none, home),
                         "a root inside a credential location is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> composer().forUpstreamServer(inBase, scope, List.of(), home),
+                        () -> composer.forUpstreamServer(inBase, scope, none, home),
                         "a root inside the runtime base is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> composer().forUpstreamServer(writesBase, scope, List.of(), home),
+                        () -> composer.forUpstreamServer(writesBase, scope, none, home),
                         "a write path inside the runtime base is refused"));
     }
 
     @Test
     @DisplayName("the scope refuses a blank instance id and a relative worktree")
     void theScopeRefusesABlankIdAndARelativeWorktree() {
+        var id = instanceId();
+        var relative = Path.of(words().next());
+
         assertAll("The scope's contract",
                 () -> assertThrows(IllegalArgumentException.class, () -> new UpstreamServerScope(" ", null, null),
                         "a blank instance id is refused"),
                 () -> assertThrows(NullPointerException.class, () -> new UpstreamServerScope(null, null, null),
                         "a null instance id is refused"),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new UpstreamServerScope(instanceId(), null, Path.of(words().next())),
+                        () -> new UpstreamServerScope(id, null, relative),
                         "a relative worktree is refused"));
     }
 }

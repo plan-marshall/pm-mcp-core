@@ -23,6 +23,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +44,7 @@ import de.planmarshall.core.catalogue.ServerTemplate.State;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.TerminationProtocol;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 import de.planmarshall.runtime.worker.WorkerEndProbe;
 import de.planmarshall.runtime.workspace.WorktreeRemovals;
 
@@ -50,10 +54,12 @@ import de.planmarshall.runtime.workspace.WorktreeRemovals;
  * worktree removal through the removal seam, and a worker generation that ended before a start began is remembered,
  * within a bound, so the late start is refused instead of running unowned.
  * <p>
- * Contract literals that stay: the fixture MCP script with its {@code /bin/sh} shell and argument. The template ids,
+ * Contract literals that stay: the fixture MCP script with its {@code /bin/sh} shell and argument, and the directory
+ * name {@code worker} of the worker fixture's runtime base. The template ids,
  * versions, generation ids, worktree names and the bound of the memory are generated.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 @EnabledOnOs({OS.LINUX, OS.MAC})
 @DisplayName("Upstream server ownership")
@@ -216,6 +222,35 @@ class UpstreamOwnershipTest {
                         "the oldest ended worker is forgotten"),
                 () -> assertThrows(IllegalArgumentException.class,
                         () -> new UpstreamServerRegistry(pool.clock, 0), "a memory without room is refused"));
+    }
+
+    @Test
+    @DisplayName("a server whose signal is refused at its worker's end is named and takes no later start")
+    void aRefusedSignalAtTheWorkersEndIsNamed() throws Exception {
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var spec = fixtureSpec(State.PER_WORKER);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        ProcessGroupSignals refusing = createMock(ProcessGroupSignals.class);
+        // Contract: 1 is the errno EPERM of a refused signal
+        expect(refusing.signalGroup(anyLong(), anyObject(Signal.class)))
+                .andReturn(new ProcessGroupSignals.Refused(1)).anyTimes();
+        replay(refusing);
+        pool.termination = new TerminationProtocol(refusing, pool.clock, pool.clock::advance);
+        var instance = pool.start(catalogue, spec, owner);
+        UpstreamFixture.request(instance, "fixture/ping");
+
+        pool.registry.workerEnded(owner.id());
+
+        assertAll("The refused end of a worker's server",
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(),
+                        "the refused signal leaves the server running"),
+                () -> assertThrows(IllegalStateException.class, () -> pool.registry.beginStart(owner),
+                        "the ended worker still takes no start"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.UPSTREAM_SERVER_OUTLIVES_OWNER.resolveIdentifierString());
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, owner.id());
+        pool.registry.terminateRemaining();
+        UpstreamFixture.awaitProcessExit(instance);
     }
 
     @Test

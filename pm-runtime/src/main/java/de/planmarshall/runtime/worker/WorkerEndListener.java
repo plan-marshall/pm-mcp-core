@@ -17,7 +17,9 @@ package de.planmarshall.runtime.worker;
  * <p>
  * The id is the generation id, which equals the generation's job id, and never the stable worker name: a restarted
  * worker is a new generation and therefore a new owner. A listener may fail with any runtime exception; the end path
- * logs the fault and completes, and does not call the listener again for that generation.
+ * logs the fault and completes, and does not call the listener again for that generation. A listener is idempotent:
+ * two exits of one generation that are handled at the same moment can both reach it, and so can an exit handled after
+ * {@link WorkerEnding#completed(String)} dropped the generation's request.
  *
  * @since 0.1
  */

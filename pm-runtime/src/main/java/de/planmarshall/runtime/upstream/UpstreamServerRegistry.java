@@ -28,8 +28,10 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import org.jspecify.annotations.Nullable;
 
+import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.runtime.job.TerminationProtocol;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.start.DrainParticipant;
 
 /**
@@ -62,6 +64,8 @@ import de.planmarshall.runtime.start.DrainParticipant;
  * @since 0.1
  */
 public final class UpstreamServerRegistry implements DrainParticipant {
+
+    private static final CuiLogger LOGGER = new CuiLogger(UpstreamServerRegistry.class);
 
     /** The name of the pool as a drain participant. */
     public static final String PARTICIPANT_NAME = "upstream-servers";
@@ -183,7 +187,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /**
      * Ends every live instance of an owner and marks the starting reservations of that owner ended, so they end the
-     * moment they have started.
+     * moment they have started. A worker owner is remembered as ended, so a later start for it is refused. An instance
+     * whose termination signal was refused keeps running and is named in a WARN record; the drain ends it.
      *
      * @param owner the owner that ended
      * @return how many live instances this call ended
@@ -210,6 +215,9 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         for (var instance : toEnd) {
             if (instance.end()) {
                 ended++;
+            } else if (instance.state() == UpstreamServerInstance.State.RUNNING) {
+                // a refused signal: nothing ends this owner's instance again before the drain, so it is said
+                LOGGER.warn(WARN.UPSTREAM_SERVER_OUTLIVES_OWNER, instance.id(), owner.type().wireName(), owner.id());
             }
         }
         return ended;
