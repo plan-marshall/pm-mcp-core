@@ -42,7 +42,7 @@ Source:: design review; PLAN-AR-15 deliverable 4.
 === PM-WATCH-TOOL-28: Every intake ends in one of three outcomes, and a screener without a verdict never lets an item through
 
 Anchor:: link:../specification/kits/02-intake.adoc#kit-intake[Kits § Intake],
-link:../specification/state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue § Kit Intake],
+link:../specification/state-catalogue/21-kit-intake-and-harnesses.adoc#state-catalogue-kit-intake[State Catalogue § Kit Intake],
 link:../specification/model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work § Screening a Kit Item],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
 Hazard:: A caller of the intake (the machine's settings, the project's onboarding, a reconcile run of the setup, an
@@ -85,7 +85,7 @@ Source:: design review.
 === PM-WATCH-TOOL-31: An absolute address in a skill's text makes it suspicious, whatever the screener says
 
 Anchor:: link:../specification/kits/02-intake.adoc#kit-intake[Kits § Intake] (_Level 2_),
-link:../specification/state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue § Kit Intake],
+link:../specification/state-catalogue/21-kit-intake-and-harnesses.adoc#state-catalogue-kit-intake[State Catalogue § Kit Intake],
 link:../specification/model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work § Screening a Kit Item],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
 Hazard:: The server's flag is taken from the screener's verdict or its cache instead of computed, so a `clean`

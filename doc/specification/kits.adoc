@@ -14,7 +14,7 @@ The skills and the MCP servers a worker gets are managed by one mechanism, the _
 
 image::../../../plan-marshall-documentation/doc/resources/kits-levels.svg[Sources enter the machine registry only through the intake; the project whitelist, the epic selection, the plan's kit, and the task's kit each narrow the level above; the task's kit is pushed to the worker, align=center]
 
-The server side of the kit, the offer of an upstream server's tools through the job relay and the operator's endpoints, is specified in the link:../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kits[MCP Tools Specification, Kits]; the stores in link:store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]; the screening of an item and the labeller in link:model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]; the intake's states in link:state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue, Kit Intake]; the operator's acts in link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/02-operator-channel.adoc#kit-acts[CLI, Coordination & Security Specification, Kit Acts].
+The server side of the kit, the offer of an upstream server's tools through the job relay and the operator's endpoints, is specified in the link:../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#kits[MCP Tools Specification, Kits]; the stores in link:store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]; the screening of an item and the labeller in link:model-work/07-untrusted-text-screening.adoc#kit-screening[Model Work Specification, Screening a Kit Item]; the intake's states in link:state-catalogue/21-kit-intake-and-harnesses.adoc#state-catalogue-kit-intake[State Catalogue, Kit Intake]; the operator's acts in link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/02-operator-channel.adoc#kit-acts[CLI, Coordination & Security Specification, Kit Acts].
 
 == Traceability
 
@@ -29,9 +29,10 @@ _See Requirements:_
 
 Implemented in (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]):
 
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[`pm-core`]: the registry, the vocabulary, the labels, the match rule, and the check of `provides`
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-workflow[`pm-workflow`]: the intake's sub-workflow, the deliverable labels, and the selection per task
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-runtime[`pm-runtime`]: the intake's jobs and the delivery to the worker
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-core[`pm-core`]: the selection engine, vocabulary, labels, match rule, deliverable labelling, per-task kit selection, and `provides` checks
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-workflow[`pm-workflow`]: the intake's sub-workflow and task kit provisioning
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-runtime[`pm-runtime`]: the machine's kit registry, intake jobs, fetches, and worker delivery
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-mcp-server[`pm-mcp-server`] and link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-relay[`pm-relay`]: delivery of tools and skills to the worker connection
 
 == Parts
 

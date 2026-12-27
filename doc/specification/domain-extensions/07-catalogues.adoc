@@ -184,7 +184,7 @@ _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM
   (xref:06-configuration.adoc#config-snapshot[Plan Instance, Adoption]).
 * *Worker-launch catalogues*: the harness profiles, the role sets and the model catalogue keep their rule: a change
   applies to the next worker, and qualification is the guard
-  (link:../harness-profiles/01-profile-schema.adoc#profile-override-hierarchy[Harness Profiles Specification, Profile Override Hierarchy]).
+  (link:../harness-profiles/04-profile-verification.adoc#profile-override-hierarchy[Harness Profiles Specification, Profile Override Hierarchy]).
 
 [#catalogue-mechanism]
 === One Mechanism
@@ -195,7 +195,7 @@ a descriptor (its key member, its members per owner class, its merge mode, its l
 catalogue resource lives in the module whose content it is: public harness and forge facts in `pm-api` or in the
 module of their reader, records that name product skills in `pm-mcp-server`, which the assembly hands to `pm-core`.
 Every module that ships a catalogue resource registers it for the native image, and a test of the native binary in
-`pm-e2e` (link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-e2e[Module Structure Specification]) loads every catalogue once.
+`pm-e2e` (link:../../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-e2e[Module Structure Specification]) loads every catalogue once.
 
 [#catalogue-published-view]
 === The Published View
@@ -294,6 +294,39 @@ member and its value. Team-settable members stay in their team files and are not
 |===
 
 The table is the one listing of the catalogues; a catalogue added to the runtime is added here in the same change.
+
+[#catalogue-schemas]
+=== Catalogue Record Schemas
+
+The remaining four catalogue schemas (beside `harness-profile-v1.schema.json` and `domain-descriptor-v1.schema.json`):
+
+*Build systems (`build-system-v1.schema.json`):*
+
+[source,json]
+----
+include::../../../pm-core/src/main/resources/de/planmarshall/core/buildsystem/build-system-v1.schema.json[]
+----
+
+*Language servers (`language-server-v1.schema.json`):*
+
+[source,json]
+----
+include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/lsp/language-server-v1.schema.json[]
+----
+
+*Local MCP server templates (`server-template-v1.schema.json`):*
+
+[source,json]
+----
+include::../../../pm-core/src/main/resources/de/planmarshall/core/catalogue/server-template-v1.schema.json[]
+----
+
+*Providers (`provider-v1.schema.json`):*
+
+[source,json]
+----
+include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/config/provider-v1.schema.json[]
+----
 
 [#catalogue-review-bots]
 === Review Bots

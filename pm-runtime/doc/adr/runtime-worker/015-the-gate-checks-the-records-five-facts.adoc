@@ -16,7 +16,7 @@ machine or project profile's claims may be believed on the platform the runtime 
 runtime-worker/006). It read the record's claimed stages as `passed` and compared the platform's operating system and
 architecture, and nothing else.
 
-The specification asks more of a record (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness
+The specification asks more of a record (link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness
 Profiles § Profile Verification], "The candidate claims only what was measured" and "Runtime check on load"; § A Profile
 Is Untrusted Input, "Claims"): `worker.eligible` is `true` only when `faults` passed every fault with at least 10 trials
 on a platform with a confinement, `paths` passed, and `egress` passed or recorded `unenforced`; a `writer` or
@@ -106,9 +106,9 @@ recorded stage in the order of its name.
 == Source
 
 * Plan PLAN-V2-145, deliverable 1 (epic `pm-mcp-core-m2-m4-v2`, workstream WS-04).
-* link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles §
+* link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles §
   Profile Verification] ("The candidate claims only what was measured", "Runtime check on load"),
-  link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-hardening[§ A Profile Is Untrusted
+  link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-hardening[§ A Profile Is Untrusted
   Input] ("Claims").
 * `pm-runtime/src/main/java/de/planmarshall/runtime/worker/ProfileWorkerEligibility.java`,
   `pm-runtime/src/main/java/de/planmarshall/runtime/worker/EligibilityRefusal.java`,

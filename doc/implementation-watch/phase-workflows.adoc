@@ -386,7 +386,8 @@ Source:: plan-marshall lesson 2026-09-22-07-003.
 
 Anchor:: link:../specification/phase-workflows/03-q-gate-and-execute.adoc#_q_gate_validation_loop[Phase Workflows § Q-Gate Validation Loop],
 link:../specification/store-schemas/03-findings-and-review-records.adoc#fix-attribution[Store Schemas § Fix Attribution],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7]
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-7[PM-WF-7],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-27[PM-WF-27]
 Hazard:: Fix commits spawned the next round's findings (a fix created a `contract_drift`; a false "closed population
 of 3"), and nobody could see that a loop was feeding itself.
 Guard:: Loop-back scenario tests count fix-induced (self-seeded) findings separately from findings on the original

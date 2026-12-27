@@ -208,7 +208,7 @@ workflow verifier compares a link's free parameters with the annotated component
 [#bounds-of-awaiting-primitives]
 == The Bounds of the Awaiting Primitives
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-8[PM-WF-8]_
-_Specification: link:{spec}/timeouts/01-job-budgets-and-waits.adoc#awaiting-bounds[Timeouts & Budgets § Bounds of Awaiting Primitives]_
+_Specification: link:{spec}/timeouts/04-supervision-and-remediation.adoc#awaiting-bounds[Timeouts & Budgets § Bounds of Awaiting Primitives]_
 
 A primitive that awaits an event is not bounded by its event: `awaitedEvent()` states what it waits for, never how long
 the wait may last. The bound is declared beside the primitives, in one table keyed by primitive group, so that

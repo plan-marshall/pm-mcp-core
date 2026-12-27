@@ -10,7 +10,7 @@ link:../Specification.adoc[Specification] » Workflow DSL & Engine (link:../Spec
 
 == Overview
 
-This document specifies the declarative Workflow Domain-Specific Language (DSL), Abstract Syntax Tree (AST) model, typed Java `Primitive<P, R>` execution contract, loop-back guard semantics, automated diagram generation, and the verification harnesses (including the out-of-band behavioural conformance harness for model-facing content) for *plan-marshall-mcp* (`PM-MCP`). The plan workflow dialect, composition, and domain verification reside in the plain-Java module `pm-workflow` on top of `pm-core` (and the generic workflow engine `de.cuioss:workflow-core` per link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#artifact-flow[Module Structure § Artifact Flow]), with zero runtime framework dependencies, and are assembled into the native daemon by `pm-mcp-server` (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]).
+This document specifies the declarative Workflow Domain-Specific Language (DSL), Abstract Syntax Tree (AST) model, typed Java `Primitive<P, R>` execution contract, loop-back guard semantics, automated diagram generation, and the verification harnesses (including the out-of-band behavioural conformance harness for model-facing content) for *plan-marshall-mcp* (`PM-MCP`). The plan workflow dialect, composition, and domain verification reside in the plain-Java module `pm-workflow` on top of `pm-core` (and the generic workflow engine `de.cuioss:workflow-core` per link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#artifact-flow[Module Structure § Artifact Flow]), with zero runtime framework dependencies, and are assembled into the native daemon by `pm-mcp-server` (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]).
 
 == Traceability
 
@@ -60,11 +60,11 @@ _See Requirements:_
 
 Implemented in (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]):
 
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-workflow[`pm-workflow`]: all parts except the conformance harness
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[`pm-core`]: part 05: the `Primitive<P, R>` SPI
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-provider-git[`pm-provider-git`]: part 06: the `git.*` operations of `git.commit_and_push`
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-conformance[`pm-conformance`]: part 07: the behavioural conformance harness
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-mcp-server[`pm-mcp-server`]: part 02: the default workflow units the binary ships, as its content (link:workflow-dsl/02-units-jobs-decisions.adoc#workflow-definition-units[Workflow Definition Units])
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-workflow[`pm-workflow`]: all parts except the conformance harness
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-core[`pm-core`]: part 05: the `Primitive<P, R>` SPI
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-provider-git[`pm-provider-git`]: part 06: the `git.*` operations of `git.commit_and_push`
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-conformance[`pm-conformance`]: part 07: the behavioural conformance harness
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-mcp-server[`pm-mcp-server`]: part 02: the default workflow units the binary ships, as its content (link:workflow-dsl/02-units-jobs-decisions.adoc#workflow-definition-units[Workflow Definition Units])
 
 == Parts
 

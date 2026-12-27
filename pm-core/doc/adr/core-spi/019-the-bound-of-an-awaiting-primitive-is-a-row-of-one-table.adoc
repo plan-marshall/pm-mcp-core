@@ -151,5 +151,5 @@ refuses it, and `AwaitingBoundsCheckTest` pins the refusal.
 * Pull request of the plan `PLAN-V2-218` (`feature/v2-218-awaiting-bounds-table`)
 * The work package link:https://github.com/plan-marshall/pm-mcp-core/blob/0a47c6ca/doc/plans/awaiting-bounds.adoc[`awaiting-bounds`],
   which this change folds into this ADR, the developer guide and PM-WATCH-DSL-49
-* link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#awaiting-bounds[Timeouts & Budgets § Bounds of Awaiting Primitives]
+* link:../../../../doc/specification/timeouts/04-supervision-and-remediation.adoc#awaiting-bounds[Timeouts & Budgets § Bounds of Awaiting Primitives]
 * link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#liveness-guarantee[Workflow DSL § Liveness Guarantee]

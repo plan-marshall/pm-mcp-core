@@ -46,9 +46,9 @@ _See Requirements:_
 
 Implemented in (link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc[Module Structure Specification]):
 
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-workflow[`pm-workflow`]: parts 01 and 02 and the composite wait of part 03: representations, link forms and link grammar
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-api[`pm-api`]: of part 01 the operator representation, the operator links, and the texts of the runtime
-* link:../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-core[`pm-core`]: part 03: the TOON encoder and the code-analysis contract behind the `analysis_status` wait dimension
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-workflow[`pm-workflow`]: parts 01 and 02 and the composite wait of part 03: representations, link forms and link grammar
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-api[`pm-api`]: of part 01 the operator representation, the operator links, and the texts of the runtime
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-core[`pm-core`]: part 03: the TOON encoder and the code-analysis contract behind the `analysis_status` wait dimension
 
 == Parts
 

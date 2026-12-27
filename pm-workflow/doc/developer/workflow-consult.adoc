@@ -9,7 +9,7 @@ link:../../../pm-core/doc/developer/core-queue.adoc[`core.queue`]; the serving o
 link:workflow-task.adoc[`workflow.task`].
 
 Specification: link:../../../doc/specification/model-work/05-consultation.adoc[Model Work § Consultation];
-link:../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#consultation-bound[Timeouts & Budgets §
+link:../../../doc/specification/timeouts/04-supervision-and-remediation.adoc#consultation-bound[Timeouts & Budgets §
 Consultation Bound]; link:../../../doc/specification/store-schemas/16-task-queue.adoc[Store Schemas § Queue Task
 Record].
 
