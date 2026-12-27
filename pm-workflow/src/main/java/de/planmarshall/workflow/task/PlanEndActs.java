@@ -540,7 +540,7 @@ public final class PlanEndActs implements ScopeEnd {
                         condition.raisedAt(), at)));
         try {
             metrics.append(transaction, rows);
-        } catch (StoreRefusal e) {
+        } catch (StoreRefusal | UncheckedIOException e) {
             LOGGER.warn(e, WorkflowLogMessages.WARN.END_WAITS_UNRECORDED, scope.scopeId(), e.getMessage());
         }
     }

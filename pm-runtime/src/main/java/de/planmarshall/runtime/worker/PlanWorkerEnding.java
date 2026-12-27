@@ -150,8 +150,12 @@ public final class PlanWorkerEnding implements WorkerEndPort {
      * the reads, and a worker whose task closed meanwhile may hold one of another scope.
      */
     private static boolean keepsItsTask(WorkerSupervisor supervisor, WorkerGeneration listed) {
-        return supervisor.generation(listed.generationId())
-                .filter(now -> scopeTask(now).equals(scopeTask(listed))).isPresent();
+        return supervisor.generation(listed.generationId()).filter(now -> holdsTheSameTask(now, listed)).isPresent();
+    }
+
+    /** Whether two readings of a generation name the same task of a scope, so the scope read for one holds for both. */
+    static boolean holdsTheSameTask(WorkerGeneration now, WorkerGeneration listed) {
+        return scopeTask(now).equals(scopeTask(listed));
     }
 
     /**

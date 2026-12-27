@@ -267,7 +267,7 @@ public class StartSources {
          * The forge of a host as this project reads it: the project's own host is its derived provider's, every other
          * host is read from its name as before.
          *
-         * The hosts are compared by their names: a URL resolution asks with the name alone, so a port of the
+         * <p>The hosts are compared by their names: a URL resolution asks with the name alone, so a port of the
          * project's host does not make it another host here. The port stays part of the repository a grant covers.
          *
          * @param otherHost a host, with or without a port
@@ -1187,14 +1187,21 @@ public class StartSources {
         return fixedForge(host).orElseGet(() -> hostName(host));
     }
 
-    /** The name of a host in lower case, without its port. */
+    /** The name of a host in lower case, without its port; an IPv6 literal keeps its brackets. */
     private static String hostName(String host) {
         var name = normalizeHost(host);
+        var bracket = name.indexOf(']');
+        if (name.startsWith("[") && bracket > 0) {
+            return name.substring(0, bracket + 1);
+        }
         var colon = name.lastIndexOf(':');
         return colon > 0 && name.indexOf(':') == colon ? name.substring(0, colon) : name;
     }
 
-    /** The forge of a host whose forge is fixed by its name; empty for every other host, whatever it is called. */
+    /**
+     * The forge of a host whose forge is fixed by its whole name; empty for every other host. Such a host takes the
+     * provider of its project, and without one it is its own key.
+     */
     private static Optional<String> fixedForge(String host) {
         return switch (hostName(host)) {
             case "github.com" -> Optional.of(GITHUB);

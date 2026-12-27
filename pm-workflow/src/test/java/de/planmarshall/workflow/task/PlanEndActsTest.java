@@ -277,12 +277,12 @@ class PlanEndActsTest {
         return acts.end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.CLOSE_WITH_COMMENT, AT);
     }
 
-    /** The time of an ended plan as its archive tells it: the archived status and the wait rows, with no history. */
     private static List<WaitRow> waitRows(Ended.Done ended) {
         var metrics = ended.archiveDirectory().resolve(MetricsStore.FILE_NAME);
         return Files.exists(metrics) ? MetricsCodec.read(metrics, readBytes(metrics)).waitRows() : List.of();
     }
 
+    /** The time of an ended plan as its archive tells it: the archived status and the wait rows, with no history. */
     private static PlanTime timeOf(Ended.Done ended) {
         var mcp = ended.archiveDirectory().resolve("mcp");
         var status = WorkflowStatusCodec.read(mcp.resolve("status.json"), readBytes(mcp.resolve("status.json")));
@@ -355,6 +355,23 @@ class PlanEndActsTest {
         assertEquals(Map.of(WaitReason.PAUSED, paused.toMillis(), WaitReason.INTEGRITY_HOLD, held.toMillis()),
                 waitRows(done).stream().collect(Collectors.toMap(WaitRow::waitReason, WaitRow::durationMs)),
                 "each wait has its row");
+    }
+
+    @Test
+    @DisplayName("a held plan whose metrics are a directory ends and logs the lost rows")
+    void endBesideMetricsThatAreNoFile() throws IOException {
+        // a directory in the place of the file cannot be read at all
+        Files.createDirectories(new MetricsStore(JournalScope.plan(base, PROJECT, PLAN)).store());
+        writeStatus(status(RUNNING_PHASE, null, integrityHold(AT.minus(Duration.ofHours(1))), null));
+        expectReportOnce("aborted", REASON);
+        replay(reports);
+
+        var done = assertInstanceOf(Ended.Done.class, end(), "the plan ends beside the directory");
+
+        assertTrue(Files.isDirectory(done.archiveDirectory().resolve(MetricsStore.FILE_NAME)),
+                "the directory stays as it is");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.END_WAITS_UNRECORDED.resolveIdentifierString());
     }
 
     @Test

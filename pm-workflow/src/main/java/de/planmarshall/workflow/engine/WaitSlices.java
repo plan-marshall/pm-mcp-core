@@ -79,7 +79,9 @@ public final class WaitSlices {
             Instant startedAt, Instant endedAt) {
         Objects.requireNonNull(transaction, TRANSACTION);
         var rows = rows(reason, phase, startedAt, endedAt);
-        store.append(transaction, rows);
+        if (!rows.isEmpty()) {
+            store.append(transaction, rows);
+        }
         return rows;
     }
 

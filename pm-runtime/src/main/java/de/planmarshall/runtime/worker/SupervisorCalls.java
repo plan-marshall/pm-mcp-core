@@ -320,23 +320,26 @@ public final class SupervisorCalls implements WorkerCalls {
      * <p>
      * The workers are found as the end of a plan finds them ({@link PlanWorkerEnding}): by the plan of the worktree
      * and by the scope of the task each holds, so a worker in the project checkout ends too; a chat's generation is
-     * spared. The queue is read outside this instance's monitor, which every worker call takes; the end of each
-     * worker found is decided under it, on the generation as the registry holds it then. The supervision pass
-     * registers a generation as terminal and removes its end request under the same monitor, so a worker that ended
-     * while the queue was read gets no end request that nothing would remove.
+     * spared. The queue is read outside this instance's monitor, which every worker call takes; each worker found is
+     * read again from the registry under it and ended only if it still lives and still works for the plan, in the
+     * plan's worktree or on the task whose record was read. The supervision pass registers a generation as terminal
+     * and removes its end request under the same monitor, so a worker that ended while the queue was read gets no end
+     * request that nothing would remove, and one that took a task of another plan meanwhile is left.
      */
     @Override
     public void planPaused(String planId) {
         Objects.requireNonNull(planId, "planId");
-        endTheLiving(PlanWorkerEnding.serving(supervisor,
+        endTheLiving(planId, PlanWorkerEnding.serving(supervisor,
                 new PlanWorkerEnding.EndedScope(WorkerEndPort.EndRequest.Scope.PLAN, planId),
                 EndCause.PAUSE_AT_ONCE, tasks));
     }
 
-    private synchronized void endTheLiving(List<WorkerGeneration> found) {
+    private synchronized void endTheLiving(String planId, List<WorkerGeneration> found) {
         for (var generation : found) {
             supervisor.generation(generation.generationId())
                     .filter(current -> !current.terminal())
+                    .filter(current -> planId.equals(current.planId())
+                            || PlanWorkerEnding.holdsTheSameTask(current, generation))
                     .ifPresent(current -> ending.forceEnd(current, EndCause.PAUSE_AT_ONCE));
         }
     }

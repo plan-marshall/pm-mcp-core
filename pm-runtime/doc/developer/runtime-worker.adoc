@@ -849,9 +849,9 @@ arms nothing. A heartbeat beyond the first call settles an outstanding acknowled
 `LossDetection.acknowledged`: the acknowledgement deadline runs from the offer (or a fresh worker's first call), and only
 a call clears it; a warm worker's first call arms none, because it owes no acknowledgement before an offer. `planPaused`
 forces every generation of the plan at once and spares the one of its chat. It finds them as `PlanWorkerEnding` does and
-reads the queue outside the monitor of the calls. The end of each worker found is decided under that monitor, on the
-generation as the registry holds it then, so a worker a supervision pass ended meanwhile gets no end request that
-nothing would remove; `SupervisorCalls` takes the project's `QueueStore` for it, and without
+reads the queue outside the monitor of the calls. Each worker found is read again from the registry under that monitor and ended only if it still lives and still
+works for the plan (in its worktree, or on the task whose record was read), so a worker a supervision pass ended
+meanwhile gets no end request that nothing would remove, and one that took a task of another plan is left; `SupervisorCalls` takes the project's `QueueStore` for it, and without
 one it finds a plan's worker by its worktree alone. `harnessEnrolled` clears the start-failure guard of every role the registry
 holds on the harness — the roles this supervisor has seen, because the registry is the only role list it has; a role with
 no generation in it is not cleared, which is narrower than Deliverable 1's "every role on the harness" (ADR

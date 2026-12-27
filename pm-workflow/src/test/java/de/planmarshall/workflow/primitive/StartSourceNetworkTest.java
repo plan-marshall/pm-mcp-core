@@ -601,6 +601,9 @@ class StartSourceNetworkTest {
         var issueNumber = StartSources.resolveIssueReference("7", withPort);
         var issueUrl = StartSources.resolveIssueReference("https://git.example.com:8443/team/repo/-/issues/7",
                 withPort);
+        var ipv6 = new Repository("[::1]:8443", "team", "repo", "gitlab");
+        var ipv6Number = StartSources.resolveIssueReference("7", ipv6);
+        var ipv6Url = StartSources.resolveIssueReference("https://[::1]:8443/team/repo/-/issues/7", ipv6);
 
         assertAll("the own forge beside a port and a forge name",
                 () -> assertEquals(new Resolved(new ResolvedReference("https://gitlab/team/repo/pulls/7", "gitlab",
@@ -608,7 +611,9 @@ class StartSourceNetworkTest {
                 () -> assertEquals(new Resolved(new ResolvedReference(
                         "https://git.example.com:8443/team/repo/-/issues/7", "git.example.com:8443", "team", "repo",
                         7, false, "gitlab")), issueNumber, "a number keeps the port of the host"),
-                () -> assertEquals(issueNumber, issueUrl, "the own URL with the port resolves the same"));
+                () -> assertEquals(issueNumber, issueUrl, "the own URL with the port resolves the same"),
+                () -> assertInstanceOf(Resolved.class, ipv6Number, "an IPv6 host resolves its number"),
+                () -> assertEquals(ipv6Number, ipv6Url, "the own URL of an IPv6 host resolves the same"));
     }
 
     @Test
@@ -676,6 +681,24 @@ class StartSourceNetworkTest {
                 () -> assertEquals("duplicate_source", assertInstanceOf(StoreOutcome.Failed.class, byUrl,
                         "the URL names the stored issue").cause(), "the URL reaches the same issue"),
                 () -> assertInstanceOf(StoreOutcome.Stored.class, pull, "the own pull request stores"));
+        verify(provider);
+    }
+
+    @Test
+    @DisplayName("Should store the own issue of a self-hosted GitLab that listens on a port of its own")
+    void storesTheOwnIssueOfAHostWithAPort() {
+        // the host with its port, the provider id and the URL grammar are the contract
+        var issueUrl = "https://git.example.com:8443/team/repo/-/issues/16";
+        ProviderReadPort provider = createMock(ProviderReadPort.class);
+        expect(provider.readIssue(issueUrl)).andReturn(ProviderReadResult.ok(issueView(issueUrl)));
+        expect(provider.credentialIdentity("gitlab")).andReturn(Optional.empty()).anyTimes();
+        replay(provider);
+        var gitlab = new Repository("git.example.com:8443", "team", "repo", "gitlab");
+
+        var stored = inWorkspace(tx -> StartSources.storeIssue(tx, entries, entryId, new SourceRequest("16", gitlab,
+                null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW));
+
+        assertInstanceOf(StoreOutcome.Stored.class, stored, "the answer names the own issue beside the port");
         verify(provider);
     }
 
