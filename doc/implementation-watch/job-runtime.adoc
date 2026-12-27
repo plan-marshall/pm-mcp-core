@@ -194,14 +194,16 @@ Anchor:: link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#loc
 link:../specification/timeouts/02-runtime-leases-operator-web.adoc#upstream-server-idle-timeout[Timeouts § Local MCP Server Idle Timeout],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-3[PM-SVC-3], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-4[PM-SEC-4]
 Hazard:: A local upstream server started from anything but a record of the catalogue of local server templates, or
-outside `pm-exec` without the confinement of a job of its project, runs a command no operator chose with the
-operator's rights; a server that reaches a host beyond the `egress_hosts` of its template, or listens on a TCP port,
+outside `pm-exec` without its confinement, runs a command no operator chose with the
+operator's rights; a server that can read a credential location of the home directory or a build credential file can
+hand it to the hosts it talks to; a server that reaches a host beyond the `egress_hosts` of its template, or listens on a TCP port,
 opens a route out or in that no job has; a server that outlives its owner (the worker, the worktree, the idle timeout,
 the drain) keeps running after the work it served, and after a runtime crash runs on unowned; a server given a job
 record or a slot is counted and settled like a job.
 Guard:: Integration tests with a fixture template on Linux and macOS: the server is started through `pm-exec` with the
-template's argument vector and environment allowlist in its own process group, under the confinement of a job of its
-project; a connection to a host of `egress_hosts` succeeds and one to any other host is refused by its proxy; it opens
+template's argument vector and environment allowlist in its own process group, under its own confinement, whose
+listed read set reaches neither `~/.m2/settings.xml` named as a build credential file nor `~/.ssh` while the project
+root stays readable; a connection to a host of `egress_hosts` succeeds and one to any other host is refused by its proxy; it opens
 no listening TCP socket; no job record is written and no slot taken. A `per_worker` instance ends with its worker; a
 `shared` instance ends when its worktree is removed and after the idle timeout with a fixture clock; every instance
 ends on drain and on stop; after a simulated runtime crash the server exits when its `stdin` closes and the instance
@@ -213,8 +215,16 @@ shipped catalogue and the kit item verdict (`TemplateRef`, `TemplateVerdict`) ar
 registry and drain participant `UpstreamServerRegistry` with its `workerEnded`/`worktreeRemoved` listener seam, the
 idle timer `UpstreamIdleTimer` and the refusals `UpstreamRefusal` are in `pm-runtime` package `runtime.upstream`
 (ADRs `runtime-upstream/001` and `002`), with the integration guard `UpstreamServerIT` and the unit tests
-of the package. Open: the assembly's wiring of the pool into the daemon (`pm-mcp-server`), the worker end and
-worktree removal call sites bound to the two registry listener methods, the shipped server-template record content and
+of the package. The owners report their end themselves: `WorkerEnding` tells a `WorkerEndListener` the generation id
+once (ADR `runtime-worker/046`) and `WorktreeRemovals` of `runtime.workspace` a removed worktree (ADR
+`runtime-workspace/002`); a start for a worker generation that already ended is refused while the registry remembers it, the last `8192`
+(ADR `runtime-upstream/003`);
+the server's confinement is a listed read set without the build credential files and the home credential locations,
+with the ignored secret files listed (ADR `runtime-job/041`, `UpstreamServerConfinementTest`); and a template with
+`egress_hosts` and no proxy variable in its allowlist is refused, the proxy being advisory until `pm-exec` enforces the
+route (ADR `runtime-upstream/004`). Open: the assembly's wiring of the pool into the daemon (`pm-mcp-server`), the
+registration of the two registry listener methods with the worker end path and the removal seam and the report of the
+removals of the other modules, the wiring of the `WithheldFilesPort`, the shipped server-template record content and
 the native-image build of `pm-mcpd`, all in `plan-marshall-mcp` and recorded in `doc/plans/owed-outside.adoc`. The
 integration guard uses the fixture launcher `pm-exec` whose script records the argument vector and does not apply the
 confinement flags or the network boundary; the real-launcher guard — proving that `pm-exec` applies the pooled child's

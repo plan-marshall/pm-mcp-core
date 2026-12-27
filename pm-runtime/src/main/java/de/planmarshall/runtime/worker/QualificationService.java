@@ -19,6 +19,7 @@ import de.planmarshall.core.role.qualification.GradingOffer;
 import de.planmarshall.core.role.qualification.GradingOutcome;
 import de.planmarshall.core.role.qualification.GradingPlan;
 import de.planmarshall.core.role.qualification.JudgeScorer;
+import de.planmarshall.runtime.workspace.WorktreeRemovals;
 
 /**
  * The runtime side of the entry {@code pm-operator roles qualify} (Model Work § Grading): the service method the client
@@ -59,6 +60,22 @@ public final class QualificationService {
     public static GradingHarness harness(EffectiveRole role, GradingWorkers workers, WorkerEnding ending,
             ItemTaskOffers offers, ItemWorktrees worktrees, Path projectCheckout) {
         return new WorkerGradingHarness(role, workers, ending, offers, worktrees, projectCheckout);
+    }
+
+    /**
+     * @param role            the role to grade
+     * @param workers         the narrow generation view that starts the graded role's workers
+     * @param ending          the supervisor's own end path, which a rotated warm worker leaves through
+     * @param offers          the task protocol's offer port
+     * @param worktrees       the item worktrees of the project's repository
+     * @param projectCheckout the enrolled project checkout
+     * @param removals        the seam a released item worktree is reported to, so what it owned ends with it
+     * @return the harness the engine offers the role's items through
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static GradingHarness harness(EffectiveRole role, GradingWorkers workers, WorkerEnding ending,
+            ItemTaskOffers offers, ItemWorktrees worktrees, Path projectCheckout, WorktreeRemovals removals) {
+        return new WorkerGradingHarness(role, workers, ending, offers, worktrees, projectCheckout, removals);
     }
 
     /**

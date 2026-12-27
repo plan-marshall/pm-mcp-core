@@ -41,6 +41,10 @@ _Requirements: link:{docs}/Requirements.adoc#PM-SEC-2[PM-SEC-2]_
 
 |`LinkedWorktreeConfinementTest` of `core.store`
 |The test that proves which linked worktrees count as roots of the workspace; the decision itself is `PathConfinement`'s.
+
+|link:{src}/WorktreeRemovals.java[`WorktreeRemovals`]
+|The seam through which a worktree removal is reported: `removed(Path)` tells each
+link:{src}/WorktreeRemovalListener.java[`WorktreeRemovalListener`] the normalized path (<<worktree-removals>>).
 |===
 
 == Using the Confinement
@@ -131,6 +135,27 @@ assembly's. So is the admission of a start: the entry of a creation that was cut
 the workspace's keeps its grant store until the entry is removed, and the check answers a question that names it; a
 caller asks for a start only while that start is still pending.
 
+[#worktree-removals]
+== Reporting a Worktree Removal
+_Requirements: link:{docs}/Requirements.adoc#PM-SVC-3[PM-SVC-3]_
+
+What serves one worktree ends with it: a `shared` server of the upstream pool
+(link:runtime-upstream.adoc[Upstream Server Pool Developer Guide]).
+link:{src}/WorktreeRemovals.java[`WorktreeRemovals`] is the one place a removal is reported to
+(link:../adr/runtime-workspace/002-a-worktree-removal-is-reported-through-one-seam.adoc[ADR 002]):
+
+* *Fixed listeners.* The seam is built with its listeners; `WorktreeRemovals.none()` has none. `removed(Path)` tells
+  each of them the absolute, normalized path, in order.
+* *After the removal.* A site reports a worktree it has removed, never one it is about to remove or failed to remove.
+  `WorkerGradingHarness.release` of `runtime.worker`, the one removing site of this module, reports after
+  `ItemWorktrees.release` returned.
+* *The other modules.* `BaselineWorktrees`, `PlanWorktrees.removeDetached`, `JGitOperations.worktreeRemove`,
+  `ShortLandingGitPrimitive` and `EpicWorktree` lie in modules that may not depend on `pm-runtime`; the assembly calls
+  the seam after it called them (`doc/plans/owed-outside.adoc`).
+* *A fault stays inside.* A runtime exception of a listener is logged as `PM_RUNTIME-183`
+  (`WORKTREE_REMOVAL_LISTENER_FAILED`); the next listener is still told and the removing site sees nothing.
+* *A report only.* The seam checks nothing on disk. A path removed and created again is a new worktree.
+
 == Adding a Consumer
 
 . Obtain the `WorkspaceRoots` of the project from the same source that resolves the enrolment and the project store.
@@ -152,6 +177,10 @@ grant of another plan, of another project and of the project's store admits no p
 a start is admitted by its own entry's grant and not by another entry's; the lines moved into a plan's store grant it
 nothing while a direct grant does; a forged line and an unreadable status grant nothing; and the port answers a
 repository URL and refuses a question it cannot read.
+
+link:{test}/WorktreeRemovalsTest.java[`WorktreeRemovalsTest`]:: every listener is told the normalized path in order; a
+failing listener is logged and does not stop the next one; the empty seam accepts a removal and null arguments are
+refused.
 
 == Specification Tracing
 

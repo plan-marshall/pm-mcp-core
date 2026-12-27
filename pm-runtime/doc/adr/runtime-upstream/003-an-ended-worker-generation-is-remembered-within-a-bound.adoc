@@ -1,0 +1,54 @@
+= ADR runtime-upstream/003: An ended worker generation is remembered within a bound, so a late start is refused
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-27
+
+== Context
+
+The registry kept the end of an owner only while a start of that owner was under way (ADR `runtime-upstream/001`): an
+owner that ended _before_ a start began left no trace, so a start that arrived afterwards, a relayed tool call still on
+its way for example, started a server whose owner would never end it. A `per_worker` instance has no idle timeout, so
+such a server ran until the drain.
+
+== Decision
+
+`UpstreamServerRegistry.ownerEnded` remembers the id of an ended `worker` owner, and `beginStart` refuses a start
+for a remembered owner with an `IllegalStateException` before the catalogue is loaded and before any process starts.
+
+* *Workers only.* A worker owner is one generation (ADR `runtime-worker/046`); its id is never used again, so the
+  refusal is final. A `worktree` owner is a path, and a worktree removed and created again at the same path is a new
+  worktree whose server must start: a worktree is never remembered.
+* *Bounded.* The memory holds the last `8192` ended generation ids (`ENDED_WORKER_MEMORY`), in the order of their
+  end; the oldest is forgotten first. An id is a short string, so the bound is some hundred kilobytes for the life of
+  the runtime. A start for a generation that ended more than 8192 worker ends ago is not refused by this memory.
+* *Refused, not started and ended.* The start is refused instead of being started and ended at once: no process is
+  spawned, no egress proxy is opened and nothing has to be terminated.
+
+== Alternatives Considered
+
+Ask the worker supervisor whether the generation lives:: Not taken. The pool would depend on `runtime.worker` at every
+start, and the answer for a generation the supervisor has already forgotten is the same gap.
+
+Remember every ended owner without a bound:: Not taken. The runtime runs for weeks and every worker generation ends
+once; the set would only grow.
+
+Remember by time instead of by count:: Not taken. A count needs no timer and no clock reading at an end, and the bound
+on memory is exact.
+
+== Consequences
+
+A caller that starts for an ended generation gets an `IllegalStateException` and no handle. The memory is lost with
+the runtime; after a restart no generation of the previous run has a live process either. The bound is a compiled
+value, no configuration key.
+
+== Source
+
+* PLAN-KIT-14 deliverable 3
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* `UpstreamServerRegistry.java`, `UpstreamOwnershipTest.java`
