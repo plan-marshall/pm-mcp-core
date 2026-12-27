@@ -862,6 +862,47 @@ class WorkflowStatusCodecTest {
                     "the refusal should name the member and the scope");
         }
 
+        // The scope names and the member name are the wire format of the status document.
+        @ParameterizedTest(name = "a title on the {0} scope")
+        @ValueSource(strings = {"epic", "workspace", "machine"})
+        @DisplayName("a title on a scope that is not a plan is refused with the member named")
+        void titleIsPlanOnly(String scope) {
+            var title = Generators.letterStrings(5, 40).next();
+            var titled = EPIC.replace("\"title\":null", "\"title\":\"" + title + "\"")
+                    .replace("\"terminal_reason\":\"completed\"", "\"terminal_reason\":null");
+            var document = switch (scope) {
+                case "epic" -> titled;
+                case "workspace" -> titled.replace("\"scope_type\":\"epic\",\"scope_id\":\"epic-1\"",
+                        "\"scope_type\":\"workspace\",\"scope_id\":null");
+                case "machine" -> titled.replace("\"scope_type\":\"epic\",\"scope_id\":\"epic-1\"",
+                        "\"scope_type\":\"machine\",\"scope_id\":null");
+                default -> throw new IllegalArgumentException("the fixture names no scope: " + scope);
+            };
+
+            var refusal = assertThrows(StoreRefusal.class, () -> read(document),
+                    "a title outside a plan should be refused");
+
+            assertTrue(refusal.getMessage().contains("'title' is kept for the plan scope only: " + scope),
+                    "the refusal should name the member and the scope");
+        }
+
+        @Test
+        @DisplayName("an epic's status cannot be built with a title, and a plan's keeps its title")
+        void titleCannotBeWrittenOutsideAPlan() {
+            var title = Generators.letterStrings(5, 40).next();
+            var epicWithTitle = read(EPIC).toBuilder().title(title);
+
+            var refused = assertThrows(IllegalArgumentException.class, epicWithTitle::build,
+                    "the builder refuses an epic's title");
+            var plan = read(DOCUMENT).toBuilder().title(title).build();
+
+            assertAll("the title's scope",
+                    () -> assertTrue(refused.getMessage().contains("'title' is kept for the plan scope only: epic"),
+                            "the write-side refusal names the scope"),
+                    () -> assertEquals(title, read(written(plan)).title(),
+                            "a plan's title is written and read"));
+        }
+
         @Test
         @DisplayName("a status of a non-epic scope cannot be built with a terminal reason, so it cannot be written")
         void terminalReasonCannotBeWritten() {

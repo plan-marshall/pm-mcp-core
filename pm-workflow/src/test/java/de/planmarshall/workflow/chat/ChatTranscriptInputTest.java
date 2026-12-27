@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.chat;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
@@ -26,12 +27,12 @@ import de.planmarshall.core.store.ChatRecord;
 import de.planmarshall.core.store.ChatTranscriptLocation;
 import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.workflow.input.PathRules;
 
 /**
- * No transcript is readable through a task input (PM-WF-24; State Catalogue § Transcript): the transcript of every
- * subject lies in the machine store, outside the checkout, so the path a task input would need to name it leaves the
- * checkout or is absolute, and the path rules of an input refuse both.
+ * No transcript is readable through a task input (PM-WF-24; State Catalogue § Transcript): the location decides that
+ * the transcript of every subject lies below the project's machine store, which is no part of a checkout. That a path
+ * which leaves the checkout, or an absolute one, is refused as an input is the rule of the path rules and is held by
+ * their own test.
  */
 @EnableGeneratorController
 @DisplayName("A transcript as a task input")
@@ -42,19 +43,21 @@ class ChatTranscriptInputTest {
 
     @ParameterizedTest
     @EnumSource(ChatRecord.SubjectKind.class)
-    @DisplayName("the path from a checkout to the transcript, relative or absolute, is refused as an input path")
-    void transcriptIsNoInputPath(ChatRecord.SubjectKind kind) {
+    @DisplayName("the transcript of every subject lies below the project's store, in the subject's chat directory")
+    void transcriptLiesBelowTheProjectStore(ChatRecord.SubjectKind kind) {
         var subject = subject(kind);
         var store = machine.resolve("projects").resolve("project-" + Generators.integers(1_000, 999_999).next());
-        var checkout = machine.resolve("checkout");
-        var transcript = ChatTranscriptLocation.of(subject.recordSubject(), subject.recordScope())
-                .transcriptPath(store, CoreGenerators.chatIds().next());
-        var relative = checkout.relativize(transcript).toString().replace('\\', '/');
+        var chatId = CoreGenerators.chatIds().next();
+        var location = ChatTranscriptLocation.of(subject.recordSubject(), subject.recordScope());
+
+        var transcript = location.transcriptPath(store, chatId);
 
         assertAll(
-                () -> assertTrue(PathRules.check(relative).isPresent(), "a path leaving the checkout is refused"),
-                () -> assertTrue(PathRules.check(transcript.toString().replace('\\', '/')).isPresent(),
-                        "an absolute path is refused as an input"));
+                () -> assertTrue(transcript.startsWith(store), "the transcript should lie below the store"),
+                () -> assertEquals(store.resolve(location.relativeDirectory()), transcript.getParent(),
+                        "the transcript should lie in the chat directory"),
+                () -> assertEquals(ChatTranscriptLocation.transcriptFileName(chatId),
+                        transcript.getFileName().toString(), "the file should be the chat's transcript"));
     }
 
     private static ChatSubject subject(ChatRecord.SubjectKind kind) {

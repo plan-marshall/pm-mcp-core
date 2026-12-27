@@ -798,7 +798,10 @@ Guard:: Scenario test on the `decompose` entity of `epic.decompose`/`epic.recut`
 `epic.ingest`: a `submit spec_section` with more than six deliverables is refused with the reason `invalid_link_args` and
 the `detail` code `section_too_large`, and one with an `unreadable` claim section with `invalid_link_args` and
 `claim_section_unreadable`; neither code ever appears as a `reason`, the closed set is unchanged, and a refused payload
-writes nothing to `spec.md`. Matched control: a section of six parseable deliverables is written.
+writes nothing to `spec.md`. Matched control: a section of six parseable deliverables is written. The engine half is
+covered here by `DecompositionSubmitsTest` (the two `detail` codes under `invalid_link_args`, and the control of a parsed
+section that the draft takes); the scenario over the entities of `epic.pmwf` is owed to `plan-marshall-mcp`, which holds
+the unit (link:../plans/owed-outside.adoc[`owed-outside.adoc`]).
 Source:: design review.
 
 [#PM-WATCH-DISP-50]
@@ -839,7 +842,9 @@ Hazard:: An epic task state that declares no `infeasible` route leaves the epic 
 reports the item cannot be done, and a task routed to a plan fallback ends the epic.
 Guard:: Static check over the compiled `epic.pmwf` and every project-owned epic unit: every `job llm` state routes
 `infeasible` and `lost` to `epic.active` with its item `held`; scenario: an `infeasible` landing analysis holds its item
-and the epic takes the next work; matched control: a `submitted` task commits the ledger.
+and the epic takes the next work; matched control: a `submitted` task commits the ledger. `epic.pmwf` is compiled only
+and lies in `plan-marshall-mcp`, so the check and the scenario run there and no test of this repository can make them
+(link:../plans/owed-outside.adoc[`owed-outside.adoc`]).
 Source:: design review.
 
 [#PM-WATCH-DISP-66]

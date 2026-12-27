@@ -26,6 +26,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Optional;
 
 
@@ -42,7 +43,6 @@ import de.planmarshall.core.spi.EntryChatEndPort.EndRequest;
 import de.planmarshall.core.spi.EntryChatEndPort.EndResult;
 import de.planmarshall.core.spi.EntryChatEndPort.Event;
 import de.planmarshall.core.store.ChatRecord;
-import de.planmarshall.core.store.ChatRecordCodec;
 import de.planmarshall.core.store.ChatRecordStore;
 import de.planmarshall.core.store.ChatTranscriptLocation;
 import de.planmarshall.core.store.ChatTranscriptStore;
@@ -131,15 +131,14 @@ class CreateScopeChatEndTest {
         verify(live);
         var created = assertInstanceOf(Created.class, outcome, "the plan should be created");
         var planChat = fixture.planDirectory(planId).resolve("chat");
-        var movedRecord = planChat.resolve(ChatRecordStore.recordFileName(subject.recordSubject()));
+        var movedRecords = chats.movedWithEntry(new ChatRecord.Scope(ChatRecord.ScopeType.PLAN, planId));
         var movedTranscript = planChat.resolve(ChatTranscriptLocation.transcriptFileName(open.chatId()));
         assertAll(
                 () -> assertFalse(created.entryKept(), "the entry should not be kept for its chat"),
                 () -> assertTrue(created.moved().chatFiles() > 0, "the transcript should move with the entry"),
                 () -> assertFalse(Files.exists(fixture.entries.chatDirectory(entryId)),
                         "the entry's transcript directory should be gone"),
-                () -> assertEquals(ChatRecord.State.ENDED,
-                        ChatRecordCodec.read(movedRecord, Files.readAllBytes(movedRecord)).state(),
+                () -> assertEquals(List.of(open.toBuilder().state(ChatRecord.State.ENDED).build()), movedRecords,
                         "the moved chat record should be ended"),
                 // The status name is the contract of the turn's wire format.
                 () -> assertTrue(Files.readString(movedTranscript).contains("\"stopped\""),

@@ -79,6 +79,20 @@ of the (kind, project) it changes, increments `revision` and writes the document
 |`verify_harness_profile`, `auto_run`
 |===
 
+Three machine kinds are _standing_ (`ConsentKind.standing()`): `transcribe_browser`, `transcribe_provider` and
+`accept_unenforced_egress`. A standing kind allows no action of a state but what the runtime does later, for as long as
+its entry is stored. `ConsentGate.answer` refuses a plain `yes` for it, because it is offered with `yes_remember` and
+`no` only, and `ConsentKind.listedByAutoRun()` leaves it out of what an automatic onboarding run may list, with the
+kinds of a project and `auto_run` itself.
+
+`accept_unenforced_egress` is the operator's acceptance that a worker's shell and a build reach every host on a machine
+that cannot enforce egress (Job Runtime § Worker Egress). `UnenforcedEgressAcceptance` reads it from the store every time
+it is asked: it is the `BooleanSupplier` the eligibility gate and the self-check result of `pm-runtime` ask at each
+start, a store that cannot be read counts as not accepted, and `current()` returns the stored consent for the runtime
+status
+(link:../adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc[ADR
+core-config/019]).
+
 `ConsentGate` is the rule, not a store: given the store's snapshot and the operator's answer it decides whether the
 action runs. It answers `yes` (run, record nothing), `yes_remember` (run, and hand back the entry for
 `ConsentStore.grant`), `no` (record nothing, leave the scope in its consent state), and passes a remembered kind without

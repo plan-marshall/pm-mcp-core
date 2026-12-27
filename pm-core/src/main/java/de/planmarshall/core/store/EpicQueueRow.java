@@ -205,7 +205,9 @@ DeclaredSurface declaredSurface, String specSection, String doneWhen, @Nullable 
 
     /**
      * The closed plan vocabulary of a row, partitioned as the specification states it (Model Work § Git-Distributed
-     * Epic Ledger).
+     * Epic Ledger): twelve statuses, each set by an act of the engine or the operator. A status no act sets is no member;
+     * {@code parked}, {@code superseded}, {@code split} and {@code resolved} left the vocabulary for that reason (ADR
+     * core-store/176), and a row file that carries one of them is refused like any unknown status.
      *
      * @since 0.1
      */
@@ -220,8 +222,6 @@ DeclaredSurface declaredSurface, String specSection, String doneWhen, @Nullable 
         PAUSED("paused", Partition.LIVE),
         /** The plan ended handed back; the landing reconciliation observes its pull request. */
         HANDED_BACK("handed_back", Partition.LIVE),
-        /** An operator hold: a parked row is never started. */
-        PARKED("parked", Partition.LIVE),
         /** The pull request of the plan merged. */
         MERGED("merged", Partition.TERMINAL_SHIPPED),
         /** The plan's outcome was {@code no_change}. */
@@ -232,16 +232,10 @@ DeclaredSurface declaredSurface, String specSection, String doneWhen, @Nullable 
         CANCELLED("cancelled", Partition.TERMINAL_CLOSED_UNSHIPPED),
         /** The plan ended abandoned, aborted, or its pull request closed without the merge. */
         ABANDONED("abandoned", Partition.TERMINAL_CLOSED_UNSHIPPED),
-        /** The work was absorbed by a named successor row. */
-        SUPERSEDED("superseded", Partition.TERMINAL_CLOSED_UNSHIPPED),
-        /** The row was split into successor rows. */
-        SPLIT("split", Partition.TERMINAL_CLOSED_UNSHIPPED),
         /** The row was withdrawn and no successor carries it. */
         RETIRED("retired", Partition.TERMINAL_CLOSED_UNSHIPPED),
         /** The row moved to another epic's ledger. */
-        TRANSFERRED("transferred", Partition.TERMINAL_CLOSED_UNSHIPPED),
-        /** The defect closed with no plan work at all. */
-        RESOLVED("resolved", Partition.TERMINAL_CLOSED_UNSHIPPED);
+        TRANSFERRED("transferred", Partition.TERMINAL_CLOSED_UNSHIPPED);
 
         private final String wireName;
         private final Partition partition;

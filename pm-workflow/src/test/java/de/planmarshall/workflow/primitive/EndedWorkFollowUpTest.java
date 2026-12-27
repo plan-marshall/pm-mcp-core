@@ -460,11 +460,11 @@ class EndedWorkFollowUpTest {
     }
 
     @Test
-    @DisplayName("the chat proposes a follow-up alone: no lesson is among its proposals")
-    void noLessonIsOffered() {
+    @DisplayName("an ended plan and an ended epic are ended work, a running epic is not")
+    void endedWorkIsAnEndedPlanOrEpic() {
         assertAll(
-                // The proposal name is the contract of the apply paths' table.
-                () -> assertEquals(EndedWorkChat.PROPOSALS, Set.of("follow_up"), "a follow-up is the one proposal"),
+                () -> assertTrue(EndedWorkChat.isEndedWork(new ChatSubject.EndedPlan(planId)),
+                        "an ended plan should be ended work"),
                 () -> assertTrue(EndedWorkChat.isEndedWork(new ChatSubject.EndedEpic(epicId)),
                         "an ended epic should be ended work"),
                 () -> assertFalse(EndedWorkChat.isEndedWork(new ChatSubject.Epic(epicId)),

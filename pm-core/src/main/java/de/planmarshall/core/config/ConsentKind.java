@@ -24,6 +24,10 @@ import java.util.Optional;
  * {@code yes_remember} link is not offered for it, and {@link ConsentGate} refuses one.
  * <p>
  * A consent covers its kind and never a wider one, so a remembered {@link #SCAN_HARNESSES} runs no login or model probe.
+ * <p>
+ * A {@link #standing() standing} kind allows no action of a state but something the runtime does later, for as long as
+ * the entry is stored: a method of transcription, or workers and builds without enforced egress. It is offered with
+ * {@code yes_remember} and {@code no} only, and an automatic onboarding run never lists it.
  *
  * @since 0.1
  */
@@ -62,7 +66,12 @@ public enum ConsentKind {
     /** Let the browser's own recognition turn dictated audio into text. */
     TRANSCRIBE_BROWSER("transcribe_browser", Remembered.MACHINE),
     /** Send dictated audio to the chosen speech provider to be turned into text. */
-    TRANSCRIBE_PROVIDER("transcribe_provider", Remembered.MACHINE);
+    TRANSCRIBE_PROVIDER("transcribe_provider", Remembered.MACHINE),
+    /**
+     * Let a worker's shell and a build reach every host on a machine that cannot enforce egress (Job Runtime § Worker
+     * Egress). With {@code no} the worker or the job stays refused {@code egress_unenforced}.
+     */
+    ACCEPT_UNENFORCED_EGRESS("accept_unenforced_egress", Remembered.MACHINE);
 
     /** How long a remembered consent lasts. */
     public enum Remembered {
@@ -105,6 +114,23 @@ public enum ConsentKind {
     /** @return whether the entry of the kind lists the scripts it covers */
     public boolean scriptScoped() {
         return this == RUN_CHECKOUT_SCRIPTS;
+    }
+
+    /**
+     * @return whether the kind allows what the runtime does later and not an action of a state: it is offered with
+     *         {@code yes_remember} and {@code no} only, so {@link ConsentGate} refuses a {@code yes} for it
+     */
+    public boolean standing() {
+        return this == TRANSCRIBE_BROWSER || this == TRANSCRIBE_PROVIDER || this == ACCEPT_UNENFORCED_EGRESS;
+    }
+
+    /**
+     * @return whether an automatic onboarding run may list the kind under {@code auto_run}: a kind remembered for the
+     *         machine or never, other than {@code auto_run} itself, that is not {@link #standing() standing}. A standing
+     *         kind widens what every later worker or dictation does, so one answer for a whole run never grants it
+     */
+    public boolean listedByAutoRun() {
+        return this != AUTO_RUN && !projectScoped() && !standing();
     }
 
     /**
