@@ -562,8 +562,7 @@ class BuildOutputParserTest {
                 Arguments.of("an interpreter that died beside a passing line",
                         "Fatal Python error: Segmentation fault\nSuccess: no issues found in 1 source file\n"),
                 Arguments.of("an error of ruff itself beside the passing line of mypy",
-                        "ruff failed\n  Cause: Failed to parse pyproject.toml\n"
-                                + "Success: no issues found in 2 source files\n"),
+                        "ruff failed\nSuccess: no issues found in 2 source files\n"),
                 Arguments.of("a passing line that goes on", "All checks passed! (cached)\n"),
                 Arguments.of("no passing line", "ruff 0.17.8\n"));
     }
