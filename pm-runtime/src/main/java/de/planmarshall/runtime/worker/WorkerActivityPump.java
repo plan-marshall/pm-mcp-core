@@ -144,6 +144,10 @@ public final class WorkerActivityPump {
      * Names the reply of a chat that a task writes ({@code chat-reply}), so the pump can feed it. The pump is the one
      * place that holds a line of the worker as the worker wrote it, so it is the one place that can hand a reply the
      * whole text of a line: the journal's entry of the same line is cut to its bound and masked.
+     * <p>
+     * A line is fed at most once, after its journal entry is written. A sink that throws on a line is not handed that
+     * line again, because the entry is written and the next pass goes on behind it: the reply keeps what it took
+     * before it threw, and a step whose write failed is missing from the reply while the journal holds it.
      *
      * @since 0.1
      */

@@ -681,7 +681,9 @@ The pause of a plan and a re-planning trigger are lines the caller keeps, like t
 only until the start clears it, and the pending trigger only until the re-planning unit ends, which leaves no record of
 it where the task stepped out before a decision. So the caller reads the status before and after every write of it,
 also a write of the engine, and keeps what `paused(planId, before, after)` and `triggered(before, after)` give: a new
-request is `plan_pausing`, a reached point `plan_paused`, a trigger that was not pending before `replan_triggered`. A
+request is `plan_pausing`, a reached point `plan_paused`, a trigger that was not pending before `replan_triggered`.
+`triggered` takes the two statuses and also gives the trigger of a re-planning record the write added that neither
+status holds pending: one write can raise a trigger and judge it. A
 history composed from the status alone names no pause after the start, and a pause and a start within one reply are
 never told.
 

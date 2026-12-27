@@ -46,7 +46,9 @@ from the end of the row's plan, its outcome and the instant that outcome was rec
   status, the lines were lost with the start, and a pause and a start within one reply were never told. So
   `paused(planId, before, after)` and `triggered(before, after)` take the pause and the pending trigger of the status
   before and after a write of it and give the lines of what that write reached: `plan_pausing` for a new request,
-  `plan_paused` when its point is reached, `replan_triggered` for a trigger that was not pending before. No lasting
+  `plan_paused` when its point is reached, `replan_triggered` for a trigger that was not pending before.
+  `triggered(before, after)` over the two statuses also gives the trigger of a re-planning record the write added
+  that was pending on neither side, because one write can raise a trigger and judge it. No lasting
   record of a pause is added for the narrative.
 * *`row_failed` carries the later of two instants*: the end of the row and the recording of its plan's outcome. The
   line arises only when both are known; dated at the row's end alone it would lie before the point of a reader that

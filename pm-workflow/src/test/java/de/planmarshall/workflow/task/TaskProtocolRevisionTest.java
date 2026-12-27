@@ -100,13 +100,16 @@ class TaskProtocolRevisionTest {
 
     private Map<Path, String> files() {
         try (var paths = Files.walk(base)) {
-            return paths.filter(Files::isRegularFile).collect(Collectors.toMap(path -> path, path -> {
-                try {
-                    return Files.getLastModifiedTime(path) + " " + Files.readString(path);
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            }));
+            return paths.filter(Files::isRegularFile)
+                    .collect(Collectors.toMap(path -> path, TaskProtocolRevisionTest::written));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static String written(Path path) {
+        try {
+            return Files.getLastModifiedTime(path) + " " + Files.readString(path);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -12,6 +12,7 @@ package de.planmarshall.workflow.chat;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -43,6 +44,7 @@ import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.store.ReviewDraft;
 import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.WaiverRecord;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.finalize.PullRequestObservation;
 import de.planmarshall.workflow.plan.CompositionEvent;
@@ -324,6 +326,29 @@ public class NarrativeLines {
         }
         return Optional.of(NarrativeLine.of(Key.REPLAN_TRIGGERED, after.raisedAt(),
                 Map.of("trigger", after.kind().wireName())));
+    }
+
+    /**
+     * {@code replan_triggered} for one write of a plan's status: the trigger that is pending behind it and was not
+     * before, and the trigger of every re-planning record the write added that was pending on neither side, because
+     * one write can raise a trigger and judge it, and then no status ever shows it pending.
+     *
+     * @param before the status before the write
+     * @param after  the status behind it
+     * @return the lines, in the order the triggers were raised; empty where the write raised none
+     * @throws NullPointerException if a status is {@code null}
+     */
+    public static List<NarrativeLine> triggered(WorkflowStatus before, WorkflowStatus after) {
+        Objects.requireNonNull(before, "before");
+        Objects.requireNonNull(after, "after");
+        var pendingBefore = before.pendingReplan().orElse(null);
+        var pendingAfter = after.pendingReplan().orElse(null);
+        var lines = new ArrayList<NarrativeLine>();
+        after.replans().stream().filter(replan -> !before.replans().contains(replan)).map(ReplanRecord::trigger)
+                .filter(trigger -> trigger != null && !trigger.equals(pendingBefore) && !trigger.equals(pendingAfter))
+                .distinct().forEach(trigger -> triggered(null, trigger).ifPresent(lines::add));
+        triggered(pendingBefore, pendingAfter).ifPresent(lines::add);
+        return lines.stream().sorted(Comparator.comparing(NarrativeLine::at)).toList();
     }
 
     /**

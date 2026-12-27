@@ -1232,7 +1232,9 @@ public final class TaskProtocol implements EntryTaskEndPort {
      * that holds its envelope for an answer and whose current attempt was offered before the revision is withdrawn as
      * {@link #withdrawForRevision(String, Instant)} withdraws one. The revision's instant is the plan's own record of
      * it. A task offered after the revision holds an envelope of the revised plan and stays, and a task that was
-     * withdrawn is closed, so a second call changes nothing and writes no record.
+     * withdrawn is closed, so a second call changes nothing and writes no record. The test is the offer of the
+     * envelope and not the instant of the question: an envelope made before the revision is stale whenever its task
+     * asked, so a task of the plan that was offered before the revision and asked behind it is withdrawn as well.
      *
      * @param scope     the plan's scope
      * @param revisedAt the instant the plan's last applied revision was recorded

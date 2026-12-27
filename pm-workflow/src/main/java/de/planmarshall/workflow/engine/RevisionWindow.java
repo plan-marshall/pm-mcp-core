@@ -69,8 +69,8 @@ public class RevisionWindow {
 
     /**
      * The revision an advance of the plan let lapse, for the caller that tells the chats: the status before queued it,
-     * the status after queues none, and no re-planning record names it. The status after can lie within the window
-     * again, because one advance can pass the hand-back and go on. A revision refused at its boundary leaves the same
+     * the status after queues none, and no re-planning record names it. The status after is not asked where it
+     * stands: one advance can pass the hand-back and go on to a state a running plan stands in too. A revision refused at its boundary leaves the same
      * two statuses: the caller tells the result of the boundary first, and a chat takes no second outcome.
      *
      * @param before the status before the advance

@@ -1315,7 +1315,29 @@ class SecretRedactorTest {
                         SecretRedactor.redact(call).tool().target(),
                         "the tool target's bearer value is masked"),
                 () -> assertEquals("src/secret/config.properties", SecretRedactor.redact(changed).path(),
-                        "a path is not redacted"));
+                        "a path without a credential is unchanged"));
+    }
+
+    // The label form and the user information of a URL are forms the redactor masks in every text.
+    @Test
+    @DisplayName("the name of a tool and the path of a changed file are masked like every text of a worker's line")
+    void toolNameAndPathAreMasked() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var call = ActivityEntry.builder().seq(1).attempt(1).source(ActivityEntry.Source.HARNESS)
+                .kind(ActivityEntry.Kind.TOOL_CALL).tool(new ActivityEntry.Tool("run password=" + secret, null))
+                .at(Instant.EPOCH).build();
+        var changed = ActivityEntry.builder().seq(2).attempt(1).source(ActivityEntry.Source.HARNESS)
+                .kind(ActivityEntry.Kind.FILE_CHANGED).path("https://deploy:" + secret + "@host.example/x")
+                .at(Instant.EPOCH).build();
+
+        var name = SecretRedactor.redact(call).tool().name();
+        var path = SecretRedactor.redact(changed).path();
+
+        assertAll(
+                () -> assertFalse(name.contains(secret), "the tool name holds no credential"),
+                () -> assertEquals("run password=" + SecretRedactor.REDACTED, name, "the name keeps its label"),
+                () -> assertFalse(path.contains(secret), "the path holds no credential"),
+                () -> assertTrue(path.contains(SecretRedactor.REDACTED), "the path shows its mask"));
     }
 
     @Test

@@ -54,6 +54,7 @@ import de.planmarshall.core.store.EpicRegisterItem;
 import de.planmarshall.core.store.NarrativeLine;
 import de.planmarshall.core.store.NarrativeLine.Key;
 import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.ReplanTrigger;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.engine.ReplanFixtures;
@@ -126,8 +127,7 @@ class SubjectHistoryTest {
         var after = plan.status();
         kept.addAll(NarrativeLines.paused(ReplanFixtures.PLAN, before.pauseRecord().orElse(null),
                 after.pauseRecord().orElse(null)));
-        NarrativeLines.triggered(before.pendingReplan().orElse(null), after.pendingReplan().orElse(null))
-                .ifPresent(kept::add);
+        kept.addAll(NarrativeLines.triggered(before, after));
     }
 
     private void pause(String point, int second) {
@@ -287,6 +287,24 @@ class SubjectHistoryTest {
                 () -> assertEquals(List.of("replan_triggered"), keys(told), "the cleared trigger is still named"),
                 () -> assertEquals(List.of(trigger.raisedAt()), instants(told),
                         "the line has the instant it was raised"));
+    }
+
+    @Test
+    @DisplayName("the history names a trigger that one write of the status raised and judged")
+    void triggerRaisedAndJudgedWithinOneWrite() {
+        var judged = CoreGenerators.replanRecords().next(ReplanRecord.DecidedBy.FALLBACK);
+        var before = plan.status();
+        plan.update(status -> status.toBuilder().replans(List.of(judged)).build());
+        var after = plan.status();
+
+        var lines = NarrativeLines.triggered(before, after);
+
+        assertAll(
+                () -> assertEquals(List.of("replan_triggered"), keys(lines), "the judged trigger is told"),
+                () -> assertEquals(List.of(judged.trigger().raisedAt()), instants(lines),
+                        "the line has the instant it was raised"),
+                () -> assertTrue(NarrativeLines.triggered(after, after).isEmpty(),
+                        "a record that was there before tells nothing again"));
     }
 
     @Test

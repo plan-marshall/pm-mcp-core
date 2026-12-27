@@ -19,13 +19,13 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
 import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
+import de.planmarshall.core.store.ChatTurn.ProposalOutcome;
 import de.planmarshall.core.store.IntentAcceptance;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.QueuedRevision;
-import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.ReplanRecord;
+import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.ReplanApply;
@@ -395,7 +395,10 @@ public class PlanChatApply {
          * Withdraws the task that holds its envelope for the answer: it ends {@code asked}, its attempt ends
          * uncounted and its question is kept ({@code TaskProtocol.withdrawForRevision}, with the fallback reason
          * {@code plan_revised}). Called after the commit of the apply's transaction, never inside it, and not at all
-         * where the commit fails; an I/O failure of the call is logged by the commit and made good by the recovery.
+         * where the commit fails. The plan's commit stands whatever the call does: an I/O failure of it is logged by
+         * the commit, any other failure reaches the caller of the commit although the revision is applied, and in
+         * both cases the recovery makes the withdrawal good. An adapter therefore answers a queue it cannot read by
+         * logging it, not by throwing.
          * Where the revision keeps the task, its decision stays open, and the port's owner offers the question's
          * continuation again once the decision closes.
          *

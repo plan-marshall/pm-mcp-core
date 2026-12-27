@@ -139,6 +139,9 @@ public class SecretRedactor {
      * part is optional and bounded, and the credential behind it is read by its own class, so a quote that opens no
      * credential ({@code "Bearer " + token}) is none.
      */
+    /** The longest name of a tool the entry admits, as the schema bounds it. */
+    private static final int TOOL_NAME_BOUND = 128;
+
     private static final String CREDENTIAL_OPENER = MARK + "(?:\\\\*[\"'])?" + MARK;
 
     /** The scheme of an authorization header with the white space behind it and what opens its credential. */
@@ -1009,12 +1012,15 @@ public class SecretRedactor {
      * hide the value from the label patterns. The stored journal text therefore carries no escape sequence. The bound of
      * each part is applied after the redaction.
      * <p>
+     * The name of the tool and the path of a changed file are masked the same way: the runtime maps both from the line
+     * a worker wrote, which it reads unmasked.
+     * <p>
      * The call id is the exception: it is kept as it is or left out. An id that the same treatment would change is
      * removed from the entry, because a client pairs entries by its equality.
      *
      * @param entry an activity entry as the runtime read it
-     * @return the entry with its text, tool target, link target and egress destination stripped of escape sequences and
-     *         redacted
+     * @return the entry with its text, tool name and target, path, link target and egress destination stripped of
+     *         escape sequences and redacted
      */
     public static ActivityEntry redact(ActivityEntry entry) {
         var masked = entry;
@@ -1022,9 +1028,11 @@ public class SecretRedactor {
             var redacted = cut(stripAndRedact(entry.text()), ActivityEntry.TEXT_BOUND);
             masked = masked.withText(redacted.value()).withTruncated(entry.truncated() || redacted.cut());
         }
-        if (entry.tool() != null && entry.tool().target() != null) {
-            masked = masked.withTool(new ActivityEntry.Tool(entry.tool().name(),
-                    cutUtf16(stripAndRedact(entry.tool().target()), 1000).value()));
+        if (entry.tool() != null) {
+            masked = masked.withTool(redactTool(entry.tool()));
+        }
+        if (entry.path() != null) {
+            masked = masked.withPath(cutUtf16(stripAndRedact(entry.path()), ActivityEntry.PATH_BOUND).value());
         }
         if (entry.callId() != null && !entry.callId().equals(stripAndRedact(entry.callId()))) {
             // masking is not injective: two ids masked to one text would pair a result with another call
@@ -1038,6 +1046,17 @@ public class SecretRedactor {
             masked = masked.withEgress(new ActivityEntry.Egress(destination(entry.egress())));
         }
         return redactModels(masked);
+    }
+
+    /**
+     * The tool of an entry with its name and its target masked. A harness names the tool in the line it writes, so the
+     * name is text of the worker like the target; a name of which nothing readable stays is the mask itself, because an
+     * entry names its tool.
+     */
+    private static ActivityEntry.Tool redactTool(ActivityEntry.Tool tool) {
+        var name = cutUtf16(stripAndRedact(tool.name()), TOOL_NAME_BOUND).value();
+        var target = tool.target() == null ? null : cutUtf16(stripAndRedact(tool.target()), 1000).value();
+        return new ActivityEntry.Tool(name.isEmpty() ? REDACTED : name, target);
     }
 
     /**

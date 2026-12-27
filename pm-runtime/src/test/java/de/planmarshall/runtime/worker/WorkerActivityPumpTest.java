@@ -487,6 +487,34 @@ class WorkerActivityPumpTest {
                         "no journal entry holds the credential"));
     }
 
+    // The event types and pointers are those of the profile of this test; the label form is one the redactor masks.
+    @Test
+    @DisplayName("a credential in a tool's name or in the path of a changed file reaches no journal entry")
+    void aCredentialInANameOrAPathIsMasked(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var secret = Generators.letterStrings(12, 20).next();
+        append(log, "{\"type\":\"tool_use\",\"name\":\"run password=" + secret + "\",\"input\":{}}");
+        append(log, "{\"type\":\"file\",\"path\":\"src/password=" + secret + "\"}");
+        var pump = pump(journal, _ -> Optional.empty());
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var entries = journal.entries(task);
+        assertAll("the members a mapped line gives beside its text",
+                () -> assertEquals(List.of(ActivityEntry.Kind.TOOL_CALL, ActivityEntry.Kind.FILE_CHANGED),
+                        entries.stream().map(ActivityEntry::kind).toList(), "both lines are mapped to entries"),
+                () -> assertEquals("run password=" + SecretRedactor.REDACTED, entries.getFirst().tool().name(),
+                        "the tool name is masked in the journal"),
+                () -> assertEquals("src/password=" + SecretRedactor.REDACTED, entries.getLast().path(),
+                        "the path is masked in the journal"),
+                () -> assertTrue(entries.stream().noneMatch(entry -> String.valueOf(entry).contains(secret)),
+                        "no journal entry holds the credential"));
+    }
+
     @Test
     @DisplayName("a piece whose sink threw is fed once: the repeated pass goes on behind its line")
     void aPieceWhoseSinkThrewIsFedOnce(@TempDir Path base) {

@@ -52,7 +52,9 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
   `PlanChatApply.lastRevision` answers the instant of the last re-planning record the operator decided, and
   `TaskProtocol.withdrawRevised` withdraws every task of the plan's scope that holds its envelope for an answer and
   whose current attempt was offered before that instant. A task offered behind the revision holds an envelope of the
-  revised plan and stays. A withdrawn task is closed, so a second recovery finds none and writes no record; each
+  revised plan and stays. The recovery asks for the offer and not for the question: an envelope made before the
+  revision is stale whenever its task asked, so it also withdraws a task of the plan that was offered before the
+  revision and asked behind it, which the call after the commit, naming one task, does not reach. A withdrawn task is closed, so a second recovery finds none and writes no record; each
   withdrawal of the recovery is logged (`PM_WORKFLOW-5`). The open decision is not read for it: where the revision
   removed the asking task, its decision is closed already.
 * `accept` and `boundary` read the window of a revision from the plan's status (`RevisionWindow`, ADR
