@@ -359,13 +359,15 @@ public class SecretRedactor {
     private static final Pattern QUOTED_VALUE_OPENER = Pattern.compile(QUOTED_OPENER);
 
     /**
-     * The name of a credential, a flag or a label with or without its separator, and the white space behind it, or the
-     * first word of a label of two. Whether its value stands in quotes, or whether it is a name at all, is not known where
-     * the text ends there.
+     * The names of a credential: a label with or without its separator, or the first word of a label of two, and a flag,
+     * each with the white space behind it. Whether its value stands in quotes, or whether it is a name at all, is not
+     * known where the text ends there. The two are read apart, since the word of a flag can be a label as well:
+     * {@code --token} before a line end and a colon.
      */
-    private static final Pattern OPEN_NAME = Pattern.compile("(?iU)(?:" + LABEL + "(?:\\\\*[\"'])?" + MARK
-            + "\\s*(?:[:=]>?)?" + BEFORE_VALUE + "|(?<![\\w-])--(?:" + CREDENTIAL_FLAG_NAMES + ")\\h+|(?<![a-z0-9])"
-            + KEY_KIND + " )");
+    private static final List<Pattern> OPEN_NAMES = List.of(
+            Pattern.compile("(?iU)(?:" + LABEL + "(?:\\\\*[\"'])?" + MARK + "\\s*(?:[:=]>?)?" + BEFORE_VALUE
+                    + "|(?<![a-z0-9])" + KEY_KIND + " )"),
+            Pattern.compile("(?iU)(?<![\\w-])--(?:" + CREDENTIAL_FLAG_NAMES + ")\\h+"));
 
     /** An authorization header whose credential is still to come: the scheme word would be taken for the value. */
     private static final Pattern OPEN_AUTH_HEADER = Pattern.compile(
@@ -671,9 +673,11 @@ public class SecretRedactor {
         while (begin.find()) {
             spans.add(new Span(begin.start(), begin.end() + 1));
         }
-        var name = OPEN_NAME.matcher(text);
-        while (name.find()) {
-            spans.add(new Span(name.start(), name.end() + 1));
+        for (var names : OPEN_NAMES) {
+            var name = names.matcher(text);
+            while (name.find()) {
+                spans.add(new Span(name.start(), name.end() + 1));
+            }
         }
         var header = OPEN_AUTH_HEADER.matcher(text);
         while (header.find()) {
