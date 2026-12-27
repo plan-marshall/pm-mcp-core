@@ -29,20 +29,17 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.findings.FixBalance;
 import de.planmarshall.core.store.MetricsCodec;
 import de.planmarshall.core.store.MetricsStore;
-import de.planmarshall.core.store.PauseSlices;
-import de.planmarshall.core.store.PauseSlices.WaitSlice;
 import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.PlanHistoryCodec;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanLocation;
-import de.planmarshall.core.store.SleepSpan;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.core.store.WaitReason;
-import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusCodec;
 import de.planmarshall.workflow.finalize.ChangeMap;
 import de.planmarshall.workflow.finalize.OwnCallsSection;
+import de.planmarshall.workflow.plan.PlanTime;
+import de.planmarshall.workflow.plan.TimeGroup;
 
 /**
  * The completion report of an ended plan (PM-WF-13, Runtime &amp; Interaction Model § Completion Report): a view built
@@ -57,8 +54,8 @@ import de.planmarshall.workflow.finalize.OwnCallsSection;
  * to other owners — the deliverables done, the pull request with the size of its change, the re-planning records, the
  * decisions taken, the writers' own calls apart from them, and the change map — are read through the ports of
  * {@link CompletionSections}, and a section whose port is not wired is reported as not built, never as an empty
- * section. The same holds for the fix balance per remediation round and for the pause the plan was held: both are
- * reported as not built while nothing stands behind them, never as zero.
+ * section. The same holds for the fix balance per remediation round and for where the plan's time went, with the pause
+ * it was held as one of its groups: they are reported as not built while nothing stands behind them, never as zero.
  *
  * @since 0.1
  */
@@ -72,29 +69,29 @@ public sealed interface PlanCompletionReport
     /** The text a section carries while no reader stands behind its port. */
     String NOT_WIRED = "no reader stands behind the section's port";
 
-    /** The text the pause carries while the plan's metrics store holds no {@code wait} row. */
+    /** The text the time and the pause carry while the plan's metrics store holds no {@code wait} row. */
     String NO_WAIT_ROW = "the plan's metrics store holds no wait row";
 
     /**
      * Reads the completion report of one plan.
      *
-     * @param planId     the plan
-     * @param locations  where the plans of the project are located
-     * @param sections   the ports of the sections this package does not read itself
-     * @param sleepSpans the sleep spans the pause is sliced by
+     * @param planId    the plan
+     * @param locations where the plans of the project are located
+     * @param sections  the ports of the sections this package does not read itself
+     * @param sources   the records of the plan's time that do not lie in its directory
      * @return the report, the refusal, or the tombstone of a deleted plan
      * @throws UncheckedIOException  if a record of the plan cannot be read
      * @throws de.planmarshall.core.store.StoreRefusal if a record is no record of the current format version
      */
     static PlanCompletionReport read(String planId, PlanLocation locations, CompletionSections sections,
-            List<SleepSpan> sleepSpans) {
+            TimeSources sources) {
         Objects.requireNonNull(planId, "planId");
         Objects.requireNonNull(locations, "locations");
         Objects.requireNonNull(sections, "sections");
-        Objects.requireNonNull(sleepSpans, "sleepSpans");
+        Objects.requireNonNull(sources, "sources");
         return switch (locations.locate(planId)) {
-            case PlanLocation.Live(Path directory) -> build(planId, directory, sections, sleepSpans);
-            case PlanLocation.Archived(Path directory) -> build(planId, directory, sections, sleepSpans);
+            case PlanLocation.Live(Path directory) -> build(planId, directory, sections, sources);
+            case PlanLocation.Archived(Path directory) -> build(planId, directory, sections, sources);
             case PlanLocation.Deleted(Path tombstone) -> new DeletedReport(ReportLinks.deletedAt(tombstone));
             case PlanLocation.Absent() -> new Refused(Refusal.ABSENT, null);
             case PlanLocation.Unreadable(StoreRefusal refusal) -> new Refused(Refusal.UNREADABLE,
@@ -109,7 +106,7 @@ public sealed interface PlanCompletionReport
      * @return the report, or the refusal of a plan that has not ended
      */
     private static PlanCompletionReport build(String planId, Path planDirectory, CompletionSections sections,
-            List<SleepSpan> sleepSpans) {
+            TimeSources sources) {
         var status = status(planDirectory);
         if (status.isEmpty()) {
             return new Refused(Refusal.UNREADABLE, planDirectory.resolve(STATUS).toString());
@@ -120,7 +117,18 @@ public sealed interface PlanCompletionReport
             return new NotEnded(ended.phase(), ended.state());
         }
         var metrics = metrics(planDirectory);
-        var wallTime = Duration.between(ended.createdAt(), ended.updatedAt());
+        var time = PlanTime.of(PlanTime.Inputs.builder()
+                .status(ended)
+                .history(history)
+                .waitRows(metrics.waitRows())
+                .queueTasks(sources.queueTasks().apply(planId))
+                .sleepSpans(sources.sleepSpans())
+                .holds(List.of())
+                .stateWaits(sources.stateWaits().apply(planDirectory))
+                .asOf(ended.phaseEnteredAt())
+                .build());
+        var wallTime = time.span().total();
+        var measured = metrics.waitRows().isEmpty() ? Optional.<PlanTime>empty() : Optional.of(time);
         return Built.builder()
                 .planId(planId)
                 .outcome(outcome(ended, history))
@@ -131,7 +139,8 @@ public sealed interface PlanCompletionReport
                 .ownCalls(section(sections.readOwnCalls(planDirectory)))
                 .changeMap(section(sections.readChangeMap(planDirectory)))
                 .duration(wallTime)
-                .pause(pause(metrics.waitRows(), sleepSpans))
+                .time(section(measured, NO_WAIT_ROW))
+                .pause(section(measured.map(answer -> answer.split().time(TimeGroup.PAUSED)), NO_WAIT_ROW))
                 .fixBalance(section(sections.readFixBalance(planDirectory)))
                 .tokens(CompletionTokens.of(planId, metrics.taskRows(), wallTime))
                 .build();
@@ -220,34 +229,21 @@ public sealed interface PlanCompletionReport
     }
 
     /**
-     * @param waits the plan's {@code wait} rows
-     * @param spans the sleep spans the pause is sliced by
-     * @return the pause the plan was held, or the statement that the plan holds no wait row
-     */
-    private static CompletionSection<Duration> pause(List<WaitRow> waits, List<SleepSpan> spans) {
-        if (waits.isEmpty()) {
-            return new CompletionSection.NotBuilt<>(NO_WAIT_ROW);
-        }
-        var held = 0L;
-        for (var wait : waits) {
-            var end = wait.startedAt().plusMillis(wait.durationMs());
-            for (WaitSlice slice : PauseSlices.derive(wait.startedAt(), end, wait.waitReason(), wait.deliberate(),
-                    spans)) {
-                if (slice.waitReason() == WaitReason.PAUSED) {
-                    held += slice.durationMs();
-                }
-            }
-        }
-        return new CompletionSection.Built<>(Duration.ofMillis(held));
-    }
-
-    /**
      * @param content the content of a section, empty when no reader stands behind its port
      * @return the section
      */
     private static <T> CompletionSection<T> section(Optional<T> content) {
+        return section(content, NOT_WIRED);
+    }
+
+    /**
+     * @param content the content of a section, empty when nothing stands behind it
+     * @param missing why an empty section is not built
+     * @return the section
+     */
+    private static <T> CompletionSection<T> section(Optional<T> content, String missing) {
         return content.isPresent() ? new CompletionSection.Built<>(content.get())
-                : new CompletionSection.NotBuilt<>(NOT_WIRED);
+                : new CompletionSection.NotBuilt<>(missing);
     }
 
     /** @return the document's UTF-8 bytes, as the codecs read them */
@@ -370,8 +366,9 @@ public sealed interface PlanCompletionReport
      * @param decisions    the decisions taken
      * @param ownCalls     the writers' own calls, shortcuts first; they are no decisions
      * @param changeMap    the change map, in whatever state it was computed with
-     * @param duration     the plan's duration, from its creation to the status's last write, the end instant
-     * @param pause        the pause the plan was held
+     * @param duration     the plan's duration, from its creation to the entry of its terminal phase, the end instant
+     * @param time         where the plan's time went, without open waits; not built for a plan without a wait row
+     * @param pause        the pause the plan was held: the group {@link TimeGroup#PAUSED} of {@code time}
      * @param fixBalance   the balance and the sizes of the plan's fixes, rendered by {@link FixBalanceSection}
      * @param tokens       the tokens section
      * @since 0.1
@@ -382,7 +379,7 @@ public sealed interface PlanCompletionReport
     CompletionSection<List<CompletionSections.Replanning>> replanning,
     CompletionSection<List<CompletionSections.Decision>> decisions,
     CompletionSection<List<OwnCallsSection.Listed>> ownCalls, CompletionSection<ChangeMap> changeMap, Duration duration,
-    CompletionSection<Duration> pause,
+    CompletionSection<PlanTime> time, CompletionSection<Duration> pause,
     CompletionSection<FixBalance> fixBalance, CompletionTokens tokens)
             implements PlanCompletionReport {
 
@@ -397,6 +394,7 @@ public sealed interface PlanCompletionReport
             Objects.requireNonNull(ownCalls, "ownCalls");
             Objects.requireNonNull(changeMap, "changeMap");
             Objects.requireNonNull(duration, "duration");
+            Objects.requireNonNull(time, "time");
             Objects.requireNonNull(pause, "pause");
             Objects.requireNonNull(fixBalance, "fixBalance");
             Objects.requireNonNull(tokens, "tokens");
