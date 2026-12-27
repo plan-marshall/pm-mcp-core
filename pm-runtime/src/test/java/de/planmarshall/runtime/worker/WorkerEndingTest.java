@@ -48,6 +48,7 @@ import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
 
 /**
@@ -339,6 +340,70 @@ class WorkerEndingTest {
                 () -> assertEquals(1, fixture.writes.size(), "the retry writes the terminal state once"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                 INFO.WORKER_GENERATION_ENDED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("the end listener is told the generation id once, also across a second exit")
+    void endListenerIsToldOnceAcrossASecondExit() {
+        var generation = startedFresh();
+        var told = new ArrayList<String>();
+        var ending = new WorkerEnding(environment, () -> false, () -> {
+        }, told::add);
+
+        ending.end(generation, EndCause.TASK_DONE);
+        ending.exited(generation);
+        ending.exited(generation);
+
+        assertEquals(List.of(generation.generationId()), told, "the listener hears the generation id once");
+    }
+
+    @Test
+    @DisplayName("the end listener is told after the terminal state and before the successor starts")
+    void endListenerRunsBetweenTheTerminalStateAndTheSuccessor() {
+        var generation = startedFresh();
+        var ending = new WorkerEnding(environment, () -> true, () -> fixture.order.add("successor"),
+                _ -> fixture.order.add("listener"));
+
+        ending.end(generation, EndCause.TASK_DONE);
+        ending.exited(generation);
+
+        assertEquals(List.of("fence", "release", "write", "listener", "successor"), fixture.order,
+                "the listener runs after the write, before the heir");
+    }
+
+    @Test
+    @DisplayName("a throwing end listener leaves the end complete, is logged and is not called again")
+    void aThrowingEndListenerLeavesTheEndComplete() {
+        var generation = startedFresh();
+        var calls = new AtomicInteger();
+        var successors = new AtomicInteger();
+        var failure = Generators.letterStrings(8, 24).next();
+        var ending = new WorkerEnding(environment, () -> true, successors::incrementAndGet, _ -> {
+            calls.incrementAndGet();
+            // Contract: any runtime exception of the assembly's listener stays inside the end path
+            throw new IllegalStateException(failure);
+        });
+
+        ending.end(generation, EndCause.TASK_DONE);
+        var terminal = ending.exited(generation);
+        var writesOfTheFirstExit = fixture.writes.size();
+        ending.exited(generation);
+
+        assertAll("The end with a failing listener",
+                () -> assertEquals(WorkerLifecycle.ENDED, terminal.lifecycle(), "the generation still ends"),
+                () -> assertEquals(1, writesOfTheFirstExit, "the terminal state is still written"),
+                () -> assertEquals(1, calls.get(), "a failed listener is not called again"),
+                () -> assertEquals(1, successors.get(), "the successor still starts once"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.WORKER_END_LISTENER_FAILED.resolveIdentifierString());
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, failure);
+    }
+
+    @Test
+    @DisplayName("a null end listener is refused at construction")
+    void aNullEndListenerIsRefused() {
+        assertThrows(NullPointerException.class, () -> new WorkerEnding(environment, () -> false, () -> {
+        }, null), "a null end listener is refused");
     }
 
     private WorkerGeneration startedFresh() {

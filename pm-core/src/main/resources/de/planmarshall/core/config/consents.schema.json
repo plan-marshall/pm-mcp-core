@@ -16,7 +16,7 @@
         "required": ["kind", "granted_at", "channel"],
         "additionalProperties": false,
         "properties": {
-          "kind": { "type": "string", "enum": ["scan_harnesses", "fetch_icons", "probe_harness_login", "probe_harness_models", "model_advice", "check_credential_store", "scan_providers", "verify_providers", "inspect_checkout", "run_checkout_scripts", "model_cost", "check_updates", "scan_speech_model", "transcribe_browser", "transcribe_provider"], "description": "The rememberable kinds; verify_harness_profile and auto_run are never stored." },
+          "kind": { "type": "string", "enum": ["scan_harnesses", "fetch_icons", "probe_harness_login", "probe_harness_models", "model_advice", "check_credential_store", "scan_providers", "verify_providers", "inspect_checkout", "run_checkout_scripts", "model_cost", "check_updates", "scan_speech_model", "transcribe_browser", "transcribe_provider", "accept_unenforced_egress"], "description": "The rememberable kinds; verify_harness_profile and auto_run are never stored. accept_unenforced_egress is remembered for the machine: while it is stored, workers and build or project script jobs start on a machine that cannot enforce egress and record egress: unenforced." },
           "provider": {
             "type": "object",
             "additionalProperties": false,

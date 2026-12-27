@@ -354,7 +354,7 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
                 continue;
             }
             out.add(new Due(CleanupItemKind.EPIC, new ItemRef(CleanupEvent.Kind.EPIC, epicId, project.projectId()),
-                    status.title(), status.terminalReason(), status.updatedAt(), size(directory),
+                    null, status.terminalReason(), status.updatedAt(), size(directory),
                     projectSettings.epicsAfterDays()));
         }
     }

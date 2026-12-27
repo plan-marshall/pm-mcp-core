@@ -1,0 +1,66 @@
+= ADR core-config/019: Unenforced Egress Is Accepted by a Standing Consent Read at Every Start
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-27.
+
+== Context
+
+Job Runtime § Worker Egress admits no worker on a machine that cannot enforce egress "unless the operator accepted
+unenforced egress for the machine", and § Build Egress lets the same acceptance admit a `build` and a `project_script`
+job. Which act accepts it, where it is kept and how it is withdrawn was the open question `unenforced-egress-acceptance`
+of the documentation. The operator answered it on 2026-12-25 with its first option, the consent store.
+
+Until then the eligibility gate of `pm-runtime` took the acceptance as a `boolean` handed in when the gate was built (ADR
+runtime-worker/015), and nothing in this repository could supply it. A value fixed at construction also outlives a
+withdrawal: the gate of a running daemon would go on admitting workers.
+
+== Decision
+
+* `ConsentKind` gains the closed kind `ACCEPT_UNENFORCED_EGRESS` (`accept_unenforced_egress`), remembered for the
+  machine: what the operator allows is that a worker's shell and a build reach every host on a machine that cannot
+  enforce egress.
+* The kind is _standing_, like the two kinds of transcription: it allows no action of a state but what the runtime does
+  later, for as long as its entry is stored. `ConsentKind.standing()` names the three. `ConsentGate.answer` refuses a
+  plain `yes` for a standing kind with an `IllegalArgumentException`, because no `yes` link exists for it; it is offered
+  with `yes_remember` and `no` only. With `no` nothing is recorded and the worker or the job stays refused
+  `egress_unenforced`.
+* `ConsentKind.listedByAutoRun()` is the rule for what an automatic onboarding run may list under `auto_run`: a kind
+  that is not `auto_run` itself, not a project's and not standing. One answer for a whole run never widens what every
+  later worker does. This repository composes no list of an automatic run; the method is the value the composer in the
+  assembly reads.
+* `UnenforcedEgressAcceptance` in `de.planmarshall.core.config` reads the consent from `ConsentStore` every time it is
+  asked. It is a `BooleanSupplier`, which the eligibility gate and the self-check result of `pm-runtime` take in place
+  of the boolean, so the acceptance is read at each start of a worker and of a `build` or `project_script` job, and only
+  when that start would be refused otherwise. A withdrawal therefore stops the next worker and the next job and changes
+  nothing recorded. A store that cannot be read (`StoreRefusal`, `UncheckedIOException`) counts as not accepted.
+* `UnenforcedEgressAcceptance.current()` returns the stored consent with its instant, channel and device. That is the
+  value this repository hands to the assembly for the runtime status, which shows the acceptance for as long as it
+  holds.
+* The audit record is the consent store's own: `grant` and `withdraw` append the `operator` records of a remembered and
+  a withdrawn consent. No second record is added.
+* `consents.schema.json` gains the value in the `kind` enum in place under `format_version: 1` (R13). Its digest is
+  `65037e470995dbfe389649b2769a24a81161917742d4f64fc7e4373bbf24c71b`, which `ConfigFileKindPinTest` pins with this ADR; no line of `schema-first-digests.txt` changes.
+
+== Alternatives Considered
+
+1. *A machine setting in `config.json`.* _Not taken_ — the operator chose the consent store; a setting has no question
+   that shows what it means, no audit record of its own and no withdrawal beside the other consents.
+2. *Read the store once when the gate is built.* _Not taken_ — a withdrawal would hold only after a restart of the
+   daemon.
+3. *Treat an unreadable store as accepted, because the consent was given once.* _Not taken_ — the closed side of a gate
+   on what leaves the machine is the refusal.
+4. *Let `auto_run` list the kind with the others of the machine.* _Not taken_ — an automatic run lists what its own
+   steps need; this kind widens every later worker.
+
+== Consequences
+
+* The consent state that asks where the first worker would be refused, its texts, the withdrawal in the machine settings
+  of both clients and the wiring of `UnenforcedEgressAcceptance` into the start paths and the runtime status are owed to
+  `plan-marshall-mcp` and `pm-mcp-clients` (`doc/plans/owed-outside.adoc`).
+* A reader of `consents.json` older than this change refuses a document that holds the kind, as it refuses every value
+  outside its closed list.

@@ -26,8 +26,10 @@ import de.planmarshall.workflow.model.QualificationLookup;
  * A subject's planning role is resolved through the project's {@link RoleResolver}, exactly as the model caller
  * resolves a role, and the effective configuration must hold a valid qualification record through the
  * {@link QualificationLookup}. A missing or invalid role disables chat with {@code role_undefined}; a role without a
- * valid record disables it with {@code role_unqualified}; a decision the setup's workflow raised has no planning role
- * and is disabled with {@code no_planning_role}.
+ * valid record disables it with {@code role_unqualified}, and so does a configuration whose harness runs no
+ * {@code read_only} class or declares no resource tools, the detail naming the harness; a decision the setup's
+ * workflow raised has no planning role and is disabled with {@code no_planning_role}. The resource tools are asked
+ * last, after the {@code read_only} class and the tool set, so an earlier reason is not hidden.
  *
  * @since 0.1
  */
@@ -94,6 +96,12 @@ public final class ChatRouting {
                     "the platform confines no job and the read_only tool set of '%s' is not enforced"
                             .formatted(effective.harness()));
         }
+        if (!contract.declaresResourceTools(effective.harness())) {
+            // asked last, so no earlier reason is hidden: the worker is primed with URIs it could not read
+            return new Route.Disabled(DisabledReason.ROLE_UNQUALIFIED,
+                    "the harness '%s' declares no resource tools, which a chat's worker reads its subject with"
+                            .formatted(effective.harness()));
+        }
         return new Route.Enabled(role, effective, qualified.get());
     }
 
@@ -116,6 +124,16 @@ public final class ChatRouting {
          *         {@code read_only} class
          */
         Optional<ToolSet> readOnlyToolSet(String harness);
+
+        /**
+         * Whether the harness gives a headless worker the tools that read a {@code pm://} resource: a chat's worker
+         * is primed with the URIs of what its core does not hold, and one that cannot read them answers from its
+         * core alone (State Catalogue, Chatting with the Planning Role, <i>Pulled by URI</i>).
+         *
+         * @param harness the routed role's effective harness
+         * @return whether the harness's profile declares at least one {@code headless.resource_tools} entry
+         */
+        boolean declaresResourceTools(String harness);
     }
 
     private static Optional<String> planningRole(ChatSubject subject) {
@@ -178,7 +196,10 @@ public final class ChatRouting {
     public enum DisabledReason {
         /** The routed role does not exist or is invalid. */
         ROLE_UNDEFINED("role_undefined"),
-        /** No valid qualification record covers the routed role. */
+        /**
+         * No configuration of the routed role qualifies for a chat: no valid qualification record covers it, or its
+         * harness runs no {@code read_only} class or declares no resource tools.
+         */
         ROLE_UNQUALIFIED("role_unqualified"),
         /** The subject has no planning role. */
         NO_PLANNING_ROLE("no_planning_role"),

@@ -16,7 +16,7 @@
         "properties": {
           "device_id": { "type": "string", "pattern": "^dev-[0-9a-f]{12}$", "description": "identifiers.adoc, device_id; unique in the store, never reused." },
           "label": { "type": "string", "minLength": 1, "maxLength": 64, "description": "From the label given at pairing, else the device_id; local for a device paired through pm-operator web open; renamed by the operator in either client; display only." },
-          "paired_by": { "type": "string", "enum": ["pair", "open"], "description": "The verb that issued the redeemed pairing code (the terminal client's entry issues codes as pair does). While the store holds a device with open, pm-operator web open opens the app without pairing again (cli-and-security, web-open)." },
+          "paired_by": { "type": "string", "enum": ["pair", "open"], "description": "The verb that issued the redeemed pairing code. The terminal client's entry issues codes as open on the desktop and as pair in an SSH session. While the store holds a device with open, pm-operator web open opens the app without pairing again (cli-and-security, web-open)." },
           "paired_from": { "type": "string", "enum": ["loopback", "lan"], "description": "The listener the pairing was redeemed on." },
           "secret_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "SHA-256 of the UTF-8 device secret (pmw_...); the secret itself is returned once at pairing and never stored." },
           "created_at": { "type": "string", "format": "date-time" },

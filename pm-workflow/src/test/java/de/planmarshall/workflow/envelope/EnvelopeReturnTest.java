@@ -423,17 +423,22 @@ class EnvelopeReturnTest {
         }
 
         @Test
-        @DisplayName("lost keeps the loop going when another task can run")
-        void lostWithoutHandBack() {
+        @DisplayName("lost hands the plan back also while another task can run; a re-offer within the budget does not")
+        void lostHandsBackBesideARunnableTask() {
             var tasks = List.of(pending("TASK-001", "D1"));
 
-            var evaluation = EnvelopeReturn.evaluate(
+            var lost = EnvelopeReturn.evaluate(
                     EnvelopeEnd.builder().submitted(false).countedAttempts(3).reOfferBudget(2).build(),
+                    tasks, List.of(), Set.of());
+            var offeredAgain = EnvelopeReturn.evaluate(
+                    EnvelopeEnd.builder().submitted(false).countedAttempts(2).reOfferBudget(2).build(),
                     tasks, List.of(), Set.of());
 
             assertAll("The lost task with a runnable task",
-                    () -> assertEquals(Action.LOST, evaluation.action(), "The spent budget closes the task lost"),
-                    () -> assertFalse(evaluation.handBack(), "A runnable task prevents hand_back"));
+                    () -> assertEquals(Action.LOST, lost.action(), "The spent budget closes the task lost"),
+                    () -> assertTrue(lost.handBack(), "A lost task takes the exit hand_back"),
+                    () -> assertEquals(Action.RE_OFFER, offeredAgain.action(), "The budget allows the attempt again"),
+                    () -> assertFalse(offeredAgain.handBack(), "A re-offer takes no fallback exit"));
         }
 
         @Test

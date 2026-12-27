@@ -21,10 +21,14 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Arrays;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -71,6 +75,10 @@ class ConsentGateTest {
         return new ConsentGate(new ConsentStore.Snapshot(List.of(consents), 0L), CLOCK);
     }
 
+    static Stream<ConsentKind> standingKinds() {
+        return Arrays.stream(ConsentKind.values()).filter(ConsentKind::standing);
+    }
+
     private static ConsentGate empty() {
         return gate();
     }
@@ -104,6 +112,60 @@ class ConsentGateTest {
         assertAll(
                 () -> assertFalse(decision.runs(), "a no answer does not run the action"),
                 () -> assertNull(decision.toRecord(), "a no answer records nothing"));
+    }
+
+    @Test
+    @DisplayName("accept_unenforced_egress is offered with yes_remember and no only")
+    void acceptanceHasNoPlainYes() {
+        var request = ConsentGate.Request.machine(ConsentKind.ACCEPT_UNENFORCED_EGRESS);
+        var gate = empty();
+
+        var remembered = gate.answer(request, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null);
+        var declined = gate.answer(request, ConsentGate.Answer.NO, Consent.Channel.CLI, null);
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> gate.answer(request, ConsentGate.Answer.YES, Consent.Channel.CLI, null),
+                        "a plain yes is no answer to a standing kind"),
+                () -> assertEquals(ConsentKind.ACCEPT_UNENFORCED_EGRESS, remembered.toRecord().kind(),
+                        "yes_remember records the acceptance"),
+                () -> assertFalse(declined.runs(), "a no leaves the worker or the job refused"),
+                () -> assertNull(declined.toRecord(), "a no records no acceptance"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("standingKinds")
+    @DisplayName("a standing kind has no plain yes")
+    void standingKindHasNoPlainYes(ConsentKind kind) {
+        var request = ConsentGate.Request.machine(kind);
+        var gate = empty();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> gate.answer(request, ConsentGate.Answer.YES, Consent.Channel.CLI, null),
+                "a plain yes is refused without the consent");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("standingKinds")
+    @DisplayName("a remembered standing kind still has no plain yes")
+    void rememberedStandingKindHasNoPlainYes(ConsentKind kind) {
+        var request = ConsentGate.Request.machine(kind);
+        // the provider's transcription consent is the entry bound to its provider, the others are machine entries
+        var gate = kind == ConsentKind.TRANSCRIBE_PROVIDER
+                ? gate(Consent.transcribeProvider(new Consent.ProviderBinding(
+                        CoreGenerators.lowerCaseWords(4, 10).next(),
+                        "https://" + CoreGenerators.lowerCaseWords(4, 10).next() + ".example"),
+                NOW, Consent.Channel.CLI, null))
+                : remembered(kind, "", List.of());
+
+        var again = gate.answer(request, ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null);
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> gate.answer(request, ConsentGate.Answer.YES, Consent.Channel.CLI, null),
+                        "a plain yes is refused with the consent"),
+                () -> assertTrue(again.runs(), "a remembered consent still passes"),
+                () -> assertNull(again.toRecord(), "a remembered consent is not recorded again"));
     }
 
     @Test

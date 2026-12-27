@@ -41,7 +41,7 @@ purpose, drawn from the first sentence of its `package-info.java`.
 * `worker`: the worker supervisor, one per project and role.
 * `upstream`: the local upstream MCP server pool: a server started from its template record through `pm-exec` under the
   confinement of a job of its project and its egress proxy, its owner lifecycle, idle timeout and drain participant.
-* `workspace`: the entry through which the file, git and build operations of the daemon obtain a confined path of a project.
+* `workspace`: the entry through which the file, git and build operations of the daemon obtain a confined path of a project, and the seam through which a worktree removal is reported.
 
 == Null Contract
 
@@ -160,7 +160,7 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
   and the interval-gated feed.
 * link:doc/adr/runtime-question/[`doc/adr/runtime-question/`]: the question record reader: the scope it resolves from
   the request, the whole log judged, and the lock-free, confined, read-only read.
-* link:doc/adr/runtime-workspace/[`doc/adr/runtime-workspace/`]: the access grant check as one function over the
+* link:doc/adr/runtime-workspace/[`doc/adr/runtime-workspace/`]: the worktree removal seam, and the access grant check as one function over the
   verified grant stores.
 * link:doc/adr/runtime-start/[`doc/adr/runtime-start/`]: the start sequence and the lifecycle of the runtime;
   link:doc/adr/runtime-start/013-jobs-recovery-step-worker-part-a-seam.adoc[ADR 013] the jobs part of recovery step 3,
@@ -174,7 +174,18 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
   ** link:doc/adr/runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR 001] the owner ends the instance through
      the registry's listener seam;
   ** link:doc/adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR 002] the handle is the instance value
-     and its id is outside the job id.
+     and its id is outside the job id;
+  ** link:doc/adr/runtime-upstream/003-an-ended-worker-generation-is-remembered-within-a-bound.adoc[ADR 003] an ended
+     worker generation is remembered within a bound, so a late start is refused;
+  ** link:doc/adr/runtime-upstream/004-egress-hosts-need-a-proxy-variable-in-the-allowlist.adoc[ADR 004] the proxy is
+     advisory, and a template with egress hosts must allowlist a proxy variable;
+  ** with them link:doc/adr/runtime-worker/046-the-end-path-tells-an-end-listener-once.adoc[ADR runtime-worker/046] the
+     end listener of the worker end path,
+     link:doc/adr/runtime-workspace/002-a-worktree-removal-is-reported-through-one-seam.adoc[ADR runtime-workspace/002]
+     the worktree removal seam and
+     link:doc/adr/runtime-job/041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR runtime-job/041]
+     the listed read set of a server.
+* link:doc/adr/runtime-security/[`doc/adr/runtime-security/`]: the verb the terminal client's entry pairs with.
 * link:doc/adr/runtime-web/[`doc/adr/runtime-web/`]: the activity served from a cursor and a pull stream.
 * link:doc/adr/runtime-worker/[`doc/adr/runtime-worker/`]: the worker supervisor: one per project and role, the protocol
   adapter, the worker state in the job record, the deadlines, the verification-record gate, idle, the activity recorder,

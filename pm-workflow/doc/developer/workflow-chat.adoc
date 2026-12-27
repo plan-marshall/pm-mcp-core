@@ -57,7 +57,8 @@ for the form of the role's artifact: `warm` for every subject but ended work, `f
 The enabled route carries the form the lookup answers, so `qualifiedForm` is `fresh` for ended work and where only the
 fresh form of the routed role qualifies. The
 disabled reasons are closed: `role_undefined` (the routed role does not exist or is invalid), `role_unqualified` (no
-valid qualification record covers the routed role), `no_planning_role` (the setup workflow's workspace decision) and
+valid qualification record covers the routed role, or its harness runs no `read_only` class or declares no resource
+tools, <<_the_read_only_contract>>), `no_planning_role` (the setup workflow's workspace decision) and
 `tool_set_advisory` (<<_the_read_only_contract>>).
 The record's subject and scope mapping lives on `ChatSubject.recordSubject()` and `recordScope()`, which feed
 `ChatRecordStore`. A register subject names its register, `Register(epicId, register)`, with the id
@@ -76,13 +77,20 @@ workflow-model/005]):
 * `confines()` answers whether the platform confines a job; it is `false` for `confinement: unavailable`.
 * `readOnlyToolSet(harness)` answers how far the routed role's effective harness holds a `read_only` worker to its
   tools (`HarnessProfile.ToolSet.ENFORCED` or `ADVISORY`), and empty when the harness runs no `read_only` class.
+* `declaresResourceTools(harness)` answers whether the harness's profile declares at least one
+  `headless.resource_tools` entry, the tools a headless worker reads a `pm://` resource with.
 
-The check runs last, after the role resolved and qualified. A harness without a `read_only` class disables the chat
+The check runs last, after the role resolved and qualified, in the order class, tool set, resource tools, so an
+earlier reason is not hidden. A harness without a `read_only` class disables the chat
 on every platform with `role_unqualified`, the detail naming the harness: a chat's worker is launched in that class,
 narrowed or not. Where the platform confines a job the route is then enabled whatever the tool set. Where it confines
 none, the route is enabled only for `ENFORCED`; `ADVISORY` disables the chat with `tool_set_advisory`, the detail
-naming the harness. The assembly
-implements the contract from the platform's `confinement` and the harness profiles
+naming the harness. A harness that passed both and declares no resource tools disables the chat with
+`role_unqualified` as well, the detail naming the harness: the chat's worker is primed with the URIs of what its core
+does not hold, and one that cannot read them would answer from its core alone. The operator's remedy is another
+harness. A decision's chat takes the same result through `DecisionScopes.RoleState.of(route)`. The assembly
+implements the contract from the platform's `confinement` and the harness profiles (`HeadlessBlock.resourceTools`
+for the third question)
 (link:../../../doc/plans/owed-outside.adoc[Owed outside this repository]).
 
 == Chat Identity and the Chat Record

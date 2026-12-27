@@ -76,8 +76,8 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |none
 
 |The local upstream server pool in the assembly
-|PLAN-KIT-02 (Standing Constraints; ADR `runtime-upstream/001`, `002`)
-|The wiring of the pool into the daemon `pm-mcp-server`: the worker end call site bound to `UpstreamServerRegistry.workerEnded(workerId)`, the worktree removal call site bound to `UpstreamServerRegistry.worktreeRemoved(worktree)`, the registration of the registry as a `DrainParticipant`, the offer of the upstream server's tools through the job relay and the operator endpoints (`upstream.*`), verification with the real `pm-exec` and shipped templates that the confinement flags and the `egress_hosts` network boundary are enforced once the `pm-exec` enforcement owed to `pm-mcp-clients` lands (the integration guard here uses the fixture launcher and a mocked connector), and the native build of `pm-mcpd` confirming the reachability metadata; the pool's launcher, instance, registry, owner, idle timer and refusals are in `pm-runtime` package `runtime.upstream`.
+|PLAN-KIT-02 (Standing Constraints; ADR `runtime-upstream/001`, `002`); PLAN-KIT-14 (ADR `runtime-worker/046`, `runtime-workspace/002`, `runtime-job/041`, `runtime-upstream/003`, `004`)
+|The wiring of the pool into the daemon `pm-mcp-server`: the daemon's `WorkerEnding` built with the end listener `UpstreamServerRegistry::workerEnded` (the constructor with a `WorkerEndListener`; the listener is passed the generation id), one `WorktreeRemovals` built with the listener `UpstreamServerRegistry::worktreeRemoved` and handed to `QualificationService.harness` (so `WorkerGradingHarness.release` reports through it), the call of `WorktreeRemovals.removed(worktree)` after every worktree removal of a module that cannot see `pm-runtime` (`BaselineWorktrees`, `PlanWorktrees.removeDetached`, `JGitOperations.worktreeRemove`, `ShortLandingGitPrimitive`, `EpicWorktree`), the `WithheldFilesPort` of the git provider passed to the launcher (`UpstreamServerLauncher.Seams`; without it every start logs `PM_RUNTIME-184`), the mapping of the refusal `proxy_not_allowlisted` and of the refused late start (`IllegalStateException`) in the upstream routes, the registration of the registry as a `DrainParticipant`, the offer of the upstream server's tools through the job relay and the operator endpoints (`upstream.*`), verification with the real `pm-exec` and shipped templates that the confinement flags and the `egress_hosts` network boundary are enforced once the `pm-exec` enforcement owed to `pm-mcp-clients` lands (the integration guard here uses the fixture launcher and a mocked connector), and the native build of `pm-mcpd` confirming the reachability metadata; the pool's launcher, instance, registry, owner, idle timer and refusals are in `pm-runtime` package `runtime.upstream`.
 |`plan-marshall-mcp` (`pm-mcp-server`, `pm-e2e`)
 |none
 
@@ -1735,7 +1735,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The chat worker's wiring
 |PLAN-CL-79 deliverables 1 to 4, PLAN-CL-80 deliverable 8 (ADR `runtime-worker/041`)
-|The engine and the runtime hold the parts and nothing here composes them: the construction of `ChatWorkerBinding` with the project's supervisor and end path; the chat's own slots for `WorkerSupervisor(environment, chatSlots)` (a `read_only` claim that names no plan, `ModelSlots.over`); the binding handed to the task protocol as `core.spi.ChatOfferBinding`; the call of `serve` for each turn before its `chat-reply` task is offered, with the turn's count of changed paths, the plan's worktree and the envelope of a turn a fresh worker serves; the form the turn's task was queued in (`Turn.form`); the retry of a declined turn, which is offered to no worker until it is served; the turns `ChatWorkerBinding.turnsWithoutWorker` names (their generation was lost or recycled before their task closed), each served again at a supervision pass only while its queue task is still open, with `turnClosed` called for every end of a turn (closed, cancelled, lost, withdrawn) before the next pass, so the binding names no turn whose task has ended, and after a restart every `chat-reply` task that is still queued, since the binding keeps its turns in memory; `ChatWorkerBinding.holdsTurn` handed to `WorkerRecycling`, so the yield passes over a served turn; a chat's task queued in the narrowed class `read_only`, whatever the role's class, with the chat skill among its required skills, and no worker of the role started for it, since only the binding starts one; the call of `turnClosed` and of `chatEnded`; the `form_downgraded` of a `Serving.Fresh`; the implementation `ChatCore` of `pm-workflow` bound to `core.spi.ChatCorePort`; the acts a subject offers behind `ChatActReference.OfferedActs`; and the platform's confinement and the harness's tool set behind `ChatRouting.ReadOnlyContract`. The refresh of the chat's `context` with every turn is the route's: `ChatCore.summary` renders it on read and no record stores it.
+|The engine and the runtime hold the parts and nothing here composes them: the construction of `ChatWorkerBinding` with the project's supervisor and end path; the chat's own slots for `WorkerSupervisor(environment, chatSlots)` (a `read_only` claim that names no plan, `ModelSlots.over`); the binding handed to the task protocol as `core.spi.ChatOfferBinding`; the call of `serve` for each turn before its `chat-reply` task is offered, with the turn's count of changed paths, the plan's worktree and the envelope of a turn a fresh worker serves; the form the turn's task was queued in (`Turn.form`); the retry of a declined turn, which is offered to no worker until it is served; the turns `ChatWorkerBinding.turnsWithoutWorker` names (their generation was lost or recycled before their task closed), each served again at a supervision pass only while its queue task is still open, with `turnClosed` called for every end of a turn (closed, cancelled, lost, withdrawn) before the next pass, so the binding names no turn whose task has ended, and after a restart every `chat-reply` task that is still queued, since the binding keeps its turns in memory; `ChatWorkerBinding.holdsTurn` handed to `WorkerRecycling`, so the yield passes over a served turn; a chat's task queued in the narrowed class `read_only`, whatever the role's class, with the chat skill among its required skills, and no worker of the role started for it, since only the binding starts one; the call of `turnClosed` and of `chatEnded`; the `form_downgraded` of a `Serving.Fresh`; the implementation `ChatCore` of `pm-workflow` bound to `core.spi.ChatCorePort`; the acts a subject offers behind `ChatActReference.OfferedActs`; and the platform's confinement, the harness's tool set and whether the harness declares resource tools (`declaresResourceTools`, from `HeadlessBlock.resourceTools`; the third question is PLAN-CL-108's) behind `ChatRouting.ReadOnlyContract`, with `DecisionScopes.RoleState.of(route)` for the chat of a decision, except for a route disabled `no_planning_role` (the setup's workflow-raised question): it has no role state, `RoleState.of` refuses it, and `Scope.chat` answers it from the scope before it reads the role state. The refresh of the chat's `context` with every turn is the route's: `ChatCore.summary` renders it on read and no record stores it.
 |`plan-marshall-mcp` (`pm-mcp-server`, the worker composition and the chat routes)
 |`chat-context`
 
@@ -1918,7 +1918,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The upstream pool's network enforcement and crash cleanup in `pm-exec`
 |PLAN-KIT-02 (Standing Constraints; ADR `runtime-upstream/001`)
-|The enforcement that limits a local upstream MCP server child's network route to its `egress_hosts` and the pool destination proxy in `pm-exec`, and stopping an upstream server that ignores `stdin` EOF after a runtime crash and cleaning its orphan process group in `pm-exec`.
+|The enforcement that limits a local upstream MCP server child's network route to its `egress_hosts` and the pool destination proxy in `pm-exec` (until then the proxy is advisory: `HTTPS_PROXY` or `HTTP_PROXY` in the template's `env` allowlist is the only route to it, ADR `runtime-upstream/004`), the listed read mode (`--listed-read`) and the option `--withhold` applied to a pool process, so that the read set ADR `runtime-job/041` composes is enforced, and stopping an upstream server that ignores `stdin` EOF after a runtime crash and cleaning its orphan process group in `pm-exec`.
 |`pm-mcp-clients` (`pm-exec`, `exec-hardening`)
 |none
 
@@ -1935,7 +1935,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The reasons and results of a chat the clients show
 |PLAN-CL-76 deliverables 2, 4, 5 and 8 (State Catalogue § Routing)
-|The closed values of `chat_disabled_reason` (`ChatRouting.DisabledReason`; State Catalogue § Routing), each with its message, among them the new `tool_set_advisory` (the platform confines no job and the routed harness takes its `read_only` tool set as advice only; the operator's remedy is another harness or a confining platform); the guards a start names instead, `sources_not_stored` and `sources_not_screened`; the findings of a refused apply (the constants of `EpicChatApply` and `ReviewCommit.UNREADABLE_QUEUE_ROW`, with the causes of `DecompositionChecks.recutFindings` it hands on, of `EndedWorkChat`, of `PlanChatApply` and `ChatApplyPaths.NO_APPLY_PATH`); the link from an applied follow-up to the start it opened (`entry_id`); a register's chat per register (`<epic_id>.findings`, `<epic_id>.watches`); and the display ordinal of a queue row at up to 69 characters.
+|The closed values of `chat_disabled_reason` (`ChatRouting.DisabledReason`; State Catalogue § Routing), each with its message, among them the new `tool_set_advisory` (the platform confines no job and the routed harness takes its `read_only` tool set as advice only; the operator's remedy is another harness or a confining platform), and the case of `role_unqualified` whose detail names a harness that declares no resource tools (PLAN-CL-108: the chat's worker could not read what it is given by URI; the operator's remedy is another harness for the role, not a grading run); the guards a start names instead, `sources_not_stored` and `sources_not_screened`; the findings of a refused apply (the constants of `EpicChatApply` and `ReviewCommit.UNREADABLE_QUEUE_ROW`, with the causes of `DecompositionChecks.recutFindings` it hands on, of `EndedWorkChat`, of `PlanChatApply` and `ChatApplyPaths.NO_APPLY_PATH`); the link from an applied follow-up to the start it opened (`entry_id`); a register's chat per register (`<epic_id>.findings`, `<epic_id>.watches`); and the display ordinal of a queue row at up to 69 characters.
 |`pm-mcp-clients` (the chat views)
 |`chat`
 
@@ -1956,6 +1956,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`pm-operator kit explain --task <task_id>`, which shows per item of the task's kit the label that matched and its trace to the module record's evidence, a changed file or the reason of the role `outline`. The data is `TaskKit.selections()` with its `LabelMatch`es in `pm-core`; the endpoint that serves the recorded explanation is `plan-marshall-mcp`'s.
 |`pm-mcp-clients`
 |none
+
+|The acceptance of unenforced egress
+|the `Blocked outside` section of `job-confinement-and-environment`, written by PLAN-CL-01 deliverable 2
+|The operator answered the open question on 2026-12-25: the acceptance is the consent `accept_unenforced_egress` of the consent store, which PLAN-CL-108 deliverable 7 built here with its reader `UnenforcedEgressAcceptance` and the refusals of `ProfileWorkerEligibility` and `SelfCheckResult` that ask it. Owed: the self-check mode of `pm-exec` whose result those refusals read
+|`pm-mcp-clients` (`exec-hardening`)
+|`job-confinement-and-environment`
 |===
 
 == To `plan-marshall-documentation`
@@ -1982,6 +1988,12 @@ The requirements, use cases, roadmap, concept and user documentation.
 |PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)
 |The concept `Job Confinement` in `doc/concepts/`, written from the Job Runtime sections the package tasks name, including Build Egress & Build Read Set.
 |`plan-marshall-documentation` (`doc/concepts/`)
+|none
+
+|The open question `unenforced-egress-acceptance`
+|PLAN-CL-108 deliverable 7
+|The open question is closed by a pull request of the documentation, with the operator's answer of 2026-12-25 (the consent store); the specification here no longer links to it
+|`plan-marshall-documentation`
 |none
 |===
 
@@ -2057,12 +2069,6 @@ Items only the operator can close, on their own host or in their own accounts.
 |the operator (the specification's owner)
 |`build-parsers-and-gate-honesty`
 
-|The acceptance of unenforced egress
-|the `Blocked outside` section of `job-confinement-and-environment`, written by PLAN-CL-01 deliverable 2
-|The operator's acceptance of unenforced egress — where it is stored, the name and fields of its audit record, the command of each client and how it is withdrawn — and the admission gate that refuses a worker or build job until it is accepted. The question is open in the documentation repository.
-|the operator (the open question) and `pm-mcp-clients` (`exec-hardening`)
-|`job-confinement-and-environment`
-
 |The live measurement of the worker activity
 |package `worker-activity`, closed by PLAN-CL-01 deliverable 1
 |A live observation of the worker activity against a real harness — every proof the package holds is a fixture worker and a fixture `git` — the check of the compiled off-track thresholds against recorded envelope tasks (`PM-WATCH-DISP-68`), and the real harness-output recordings the stage `events` needs: all fixtures of the profile verification are synthetic, and a real recording replaces a fixture only when an operator takes it on a host with the harness (the runner of PLAN-V2-148), with the document's `synthetic` member flipped to `false`. The observation's `git` in a worker-writable tree is the same hazard as the git metadata (`PM-WATCH-JOB-48`), and its neutralisation is named in `PM-WATCH-DISP-68`.
@@ -2114,12 +2120,6 @@ Items whose recipient repository has no package for them. The operator names the
 |`pm-mcp-clients` (the launcher `pm-exec`)
 |none
 
-|The task-lease half of `PM-WATCH-GEN-64`
-|PLAN-CL-55 deliverable 1 (Standing Constraints; H-17)
-|The refresh of the queue's task leases in `pm-runtime`; the merge holder's lease has its own refresh.
-|this repository (`pm-runtime`), `unowned` until a plan carries it
-|none
-
 |The self-review step and the retrospective's report engine
 |package `finalize-pipeline-and-merge`
 |The step `self_review` with its detectors over the plan's diff, and the engine that builds the retrospective's report from the selected aspects; the submission shape, the facts it reads and the aspect selection are in `pm-workflow`.
@@ -2154,6 +2154,36 @@ Items whose recipient repository has no package for them. The operator names the
 |PLAN-CL-111 deliverables 2 to 5 (watch item `PM-WATCH-STORE-70`)
 |The inputs of `PlanTime.of` and the `TimeSources` of the completion report: the observed sleep spans, the queue task records of the plan, the open holds, and `StateWaits.over` with the instance units and the awaited events of the primitives; the machine status, the plans and the deleted plans of an epic for `EpicTime.of`; the writers of the reasons `ci`, `merge_queue`, `merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, without which their time is `unmeasured`.
 |`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The caller's half of the hold of a refused start
+|PLAN-CL-108 deliverable 4 (ADR `workflow-epic/020`)
+|The report of a start the gate or the row read refused through `EpicNextWork.startRefused` with the refusal's reason, in place of `startFailed`; the `Pass.startCheck` of each reconciliation pass, which answers for a held row the reason `StartGate` or the row read refuses its start with now. The check is asked with the row as it stands without its hold and runs under the epic's lock, so it reads and writes nothing: `EpicRowSourceRead.read` writes the sources of a start and is not that check; and the registration of the operator's act `retry` on such a hold over `RefusedStartHolds.retry`. Until then no refused start is held and no such hold is lifted by the server
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The scenario of `PM-WATCH-DISP-39` over the epic's entities
+|PLAN-CL-108 deliverable 6 (watch item `PM-WATCH-DISP-39`)
+|The scenario test on the `decompose` entity of `epic.decompose` and `epic.recut` and on the `message` entity of `epic.ingest`: a refused `submit spec_section` answers `invalid_link_args` with the `detail` code `section_too_large` or `claim_section_unreadable` and writes nothing to `spec.md`. The engine half, `DecompositionSubmits`, is tested here
+|`plan-marshall-mcp` (`pm-mcp-server`, the unit `epic.pmwf`)
+|none
+
+|The static check and the scenario of `PM-WATCH-DISP-54`
+|PLAN-CL-108 deliverable 6 (watch item `PM-WATCH-DISP-54`)
+|The check over the compiled `epic.pmwf` and every project-owned epic unit that every `job llm` state routes `infeasible` and `lost` to `epic.active` with its item `held`, and the scenario of an `infeasible` landing analysis. The unit is compiled only and is not in this repository
+|`plan-marshall-mcp` (`pm-mcp-server`, the unit `epic.pmwf`)
+|none
+
+|The consent state and the wiring of `accept_unenforced_egress`
+|PLAN-CL-108 deliverable 7 (ADR `core-config/019`)
+|The consent state that asks where the first worker would be refused `egress_unenforced`, offered with `yes_remember` and `no` only and never listed by an automatic onboarding run (`ConsentKind.listedByAutoRun()`); handing `UnenforcedEgressAcceptance` to `SupervisorEnvironment.EligibilityGate` and to the start of a `build` and a `project_script` job (`SelfCheckResult.buildEgressRefusal`); and the runtime status that shows `UnenforcedEgressAcceptance.current()` for as long as it holds
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The texts and the machine settings of `accept_unenforced_egress`
+|PLAN-CL-108 deliverable 7 (ADR `core-config/019`)
+|The question's text in both clients, which shows what the acceptance means (a worker's shell reaches every host), the entry in the machine settings that withdraws it, and the line of the runtime status that shows it
+|`pm-mcp-clients` and `plan-marshall-mcp` (the web client)
 |none
 
 |What an end leaves behind: the workers of a plan, the gate of an opening and of a landing, an ended epic at the start

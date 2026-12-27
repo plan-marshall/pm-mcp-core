@@ -34,7 +34,8 @@ import de.planmarshall.core.store.QuestionRecord;
  * answers one closed {@link Outcome} in the fixed precedence {@code question_pending}, {@code infeasible_pending},
  * {@code chain_tail}, {@code remediation_chain_tail}, {@code continue}, {@code all_complete}. It reads no store, no
  * queue and no clock. A task that ended without its required submits is re-offered within the compiled re-offer budget
- * and closes {@code lost} once the budget is spent; the exit {@code hand_back} follows when no task can run.
+ * and closes {@code lost} once the budget is spent; the exit {@code hand_back} follows every {@code lost}, also while
+ * another plan task could run, because the specification names no condition for it.
  * {@code infeasible_pending} carries the {@code infeasible} trigger as a value for {@code PLAN-CL-43}. An infeasible
  * task that a re-planning has answered, or whose deliverable is no active one any more, is settled: it is handed in by
  * its id, raises the outcome no more, and counts
@@ -130,7 +131,8 @@ public class EnvelopeReturn {
      * @param outcome         the closed outcome when the action is {@link Action#OUTCOME}
      * @param trigger         the trigger value for {@code PLAN-CL-43}, {@code infeasible} for an infeasible pending
      *                        deliverable, otherwise {@code null}
-     * @param handBack        whether the Phase 5 fallback exit {@code hand_back} follows
+     * @param handBack        whether the Phase 5 fallback exit {@code hand_back} follows: {@code true} for every
+     *                        {@link Action#LOST} and for nothing else
      * @since 0.1
      */
     @Builder
@@ -176,7 +178,7 @@ public class EnvelopeReturn {
         var inProgress = ordered.stream().filter(task -> task.status() == Status.IN_PROGRESS).toList();
         var hasWork = !runnable.isEmpty() || !inProgress.isEmpty();
         if (!end.submitted()) {
-            return notSubmitted(end, hasWork);
+            return notSubmitted(end);
         }
         var allComplete = ordered.stream().allMatch(task -> settled(task, settledInfeasible));
         var infeasible = ordered.stream()
@@ -202,12 +204,12 @@ public class EnvelopeReturn {
         if (allComplete) {
             return outcome(Outcome.ALL_COMPLETE, null);
         }
-        return Evaluation.builder().action(Action.LOST).handBack(!hasWork).build();
+        return Evaluation.builder().action(Action.LOST).handBack(true).build();
     }
 
-    private static Evaluation notSubmitted(EnvelopeEnd end, boolean hasWork) {
+    private static Evaluation notSubmitted(EnvelopeEnd end) {
         if (end.countedAttempts() > end.reOfferBudget()) {
-            return Evaluation.builder().action(Action.LOST).handBack(!hasWork).build();
+            return Evaluation.builder().action(Action.LOST).handBack(true).build();
         }
         return Evaluation.builder().action(Action.RE_OFFER).handBack(false).build();
     }

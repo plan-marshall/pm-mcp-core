@@ -261,6 +261,15 @@ it. A start the caller could not carry out is given back with `EpicNextWork.star
 again by the next pass. A held row is skipped where rows are chosen, by `EpicLaunchability`; the outcome order skips
 nothing.
 
+A start the gate or the row read *refused* is reported with `EpicNextWork.startRefused(planId, reason, at, holds)`
+instead: the slot is given back in the same way, and `RefusedStartHolds.refused` writes `held {reason, at}` on the row
+under the epic's lock, so the next pass does not start it again. The reasons are the closed list
+`RefusedStartHolds.REASONS`, the reasons of `StartGate` and the three of the row read; `lifecycle_closed` is not among
+them and writes nothing, and neither does a reason outside the list, so those rows are offered again. A row that is held
+already or is not `staged` any more is left as it is. `RefusedStartHolds.retry(planId, at)` is the operator's act `retry`
+on such a hold (link:../adr/workflow-epic/020-a-refused-start-holds-its-row-and-every-run-asks-again.adoc[ADR
+workflow-epic/020]).
+
 *Lifetime of the guarantees.* The reports once per row, the operator-request queue, `settings_changed`, an owed
 `reconciled` and the planned starts are held in memory by the `EpicNextWork` of one process. After a restart the epic reports `epic.launchable` and
 `epic.waits_overlap` again for the rows they still hold for, and a request or a `settings_changed` that was pending is
@@ -341,6 +350,10 @@ these things in this order:
   re-cut's to change.
 . The hold `prerequisite_ended` of every row that relies on no plan that ended without landing any more is lifted
   (`PrerequisiteHolds`, `Result.holdsLifted`).
+. The hold of a refused start is lifted for every row whose start `Pass.startCheck` answers as no longer refused for the
+  held reason (`RefusedStartHolds`, named in `Result.holdsLifted` behind the others). A hold whose reason still stands
+  is not written, and a pass without a `startCheck` lifts none. The check is asked with the row without its hold, under
+  the epic's lock, and writes nothing.
 . Every row in `terminal.shipped` without a landing record is listed as `unlanded_shipped` (`Result.unlandedShipped`,
   stated also when it is empty) and gets the record `Pass.landingFacts` derives for it. A row made `merged` in step 3
   is such a row, so one pass settles row, landing facts and lesson.

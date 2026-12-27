@@ -48,6 +48,7 @@
 |PM_RUNTIME-44 |Removed the body of retired lesson '%s' (%s)
 |PM_RUNTIME-45 |Ignored secret files listed for worker job '%s', not yet withheld by the launcher: %s
 |PM_RUNTIME-46 |Project '%s' released at %s
+|PM_RUNTIME-47 |Ignored secret files listed for upstream server '%s', not yet withheld by the launcher: %s
 |===
 
 === WARN Level (100-199)
@@ -133,6 +134,10 @@
 |PM_RUNTIME-179 |Worker '%s' left running, the record of its task '%s' cannot be read
 |PM_RUNTIME-180 |Release of '%s' is recorded, but this did not end: %s
 |PM_RUNTIME-181 |Enrolment of '%s' refused, its identity mark is in use: %s
+|PM_RUNTIME-182 |The end listener of worker generation '%s' failed: %s
+|PM_RUNTIME-183 |A listener of the removal of worktree '%s' failed: %s
+|PM_RUNTIME-184 |No listing of ignored secret files is wired, upstream server '%s' has none listed
+|PM_RUNTIME-185 |Upstream server '%s' did not end with its owner %s '%s': the signal was refused
 |===
 
 === ERROR Level (200-299)

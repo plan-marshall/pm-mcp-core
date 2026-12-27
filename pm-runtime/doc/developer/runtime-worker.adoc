@@ -186,6 +186,16 @@ link:{src}/WorkerEnding.java[`WorkerEnding`] is the one end path of every genera
   which the settlement wrote with the job's fate (ADR 017); the state writer writes it only for a record the settlement
   has not settled yet. The end is logged once per generation as `WORKER_GENERATION_ENDED`, also across a retry of a
   failed end, and a successor is started at most once when work remains.
+. Between the terminal state and the successor the end path tells its link:{src}/WorkerEndListener.java[`WorkerEndListener`],
+  when it was built with one (the constructor with four parameters; the one with three tells nobody), the id of the
+  generation that ended: the generation id, which is the job id of the worker job, never the stable worker name
+  (link:../adr/runtime-worker/046-the-end-path-tells-an-end-listener-once.adoc[ADR 046]). The listener is an effect of
+  the end like the others and is recorded before it is called, so a second `exited` call and a retry tell it once; that
+  holds until `completed(generationId)` drops the generation's request. A runtime exception of the listener is logged as
+  `PM_RUNTIME-182` (`WORKER_END_LISTENER_FAILED`) and never leaves the end path: the terminal state stands, the
+  successor starts and the listener is not called again. The assembly passes the upstream pool's
+  `UpstreamServerRegistry::workerEnded`, so a `per_worker` server ends with its generation
+  (link:runtime-upstream.adoc[Upstream Server Pool Developer Guide]).
 
 A detected loss takes the same path but forces at once: `end(generation, LossSignal)` does not wait for the grace. A
 drain, a pause at once and an off-track restart also reach the forced end through the drain participant or the
@@ -566,9 +576,17 @@ is decided per job by the launcher, and the gate reads it as its own condition. 
 system or architecture refuses, leaving the profile usable for detection and rendering but its harness ineligible for
 workers.
 
-The acceptance of unenforced egress is an input value of the gate:
+The acceptance of unenforced egress is asked by the gate, not handed to it once:
 `of(profile, platform, unenforcedEgressAccepted)` and `evaluate(profile, platform, facts, unenforcedEgressAccepted)`
-default to not accepted, and the gate builds neither the consent `accept_unenforced_egress` nor the record of it. The
+take a `BooleanSupplier` that defaults to not accepted, and every verdict that meets an `egress` stage recorded
+`unenforced` asks it, so a withdrawal refuses the next start; a record with enforced egress never asks. The supervisor
+asks the gate once for a batch and again at each further start of it, behind that start's drain check, so a withdrawal
+while one worker of a batch starts declines the requests after it `harness_ineligible`, and a drain that began meanwhile
+keeps `STOPPED_ADMITTING`. The daemon hands
+in `UnenforcedEgressAcceptance` of `pm-core`, which reads the consent `accept_unenforced_egress` from the consent store
+and counts an unreadable store as not accepted
+(link:../../../pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc[ADR
+core-config/019]). The gate builds neither the consent nor the record of it. The
 gate is ADR 006's; the five facts it checks are
 ADR 015's, and the controls its claims rest on are ADR 007's.
 
@@ -582,8 +600,9 @@ The gate is the library module's; nothing in this repository consults it:
   (link:../../../pm-core/src/main/java/de/planmarshall/core/profile/ProfileLoader.java[`ProfileLoader`,
   `readVerified`]), and `LoadedProfile.verificationRecord()` carries the record with its platform and its stages, so the
   gate reads them from the value it is handed.
-* *The acceptance of unenforced egress*: no consent kind `accept_unenforced_egress` and no record of the acceptance
-  exist; the gate takes the value as a boolean that defaults to not accepted.
+* *The acceptance of unenforced egress*: the consent kind `accept_unenforced_egress` and its reader
+  `UnenforcedEgressAcceptance` are `pm-core`'s; handing the reader to the gate, the consent state that asks for it and
+  its place in the runtime status are the assembly's.
 * *The stage runner*: no class of this repository writes the verification records this gate reads.
 
 The hazard of a profile believed eligible without its record is
