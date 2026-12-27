@@ -27,8 +27,8 @@ import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.queue.ActivityEntry;
-import de.planmarshall.core.queue.SecretRedactor;
 import de.planmarshall.core.queue.ActivityEventMapping;
+import de.planmarshall.core.queue.SecretRedactor;
 
 /**
  * The runtime maps a line of a worker's output stream onto the closed activity kinds through the harness's pointers and
