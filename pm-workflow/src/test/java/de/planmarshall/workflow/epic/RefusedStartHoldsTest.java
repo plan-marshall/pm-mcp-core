@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -235,7 +236,7 @@ class RefusedStartHoldsTest {
                     EpicRowSourceRead.SPEC_UNREADABLE));
 
             assertAll("the reasons a row is held with",
-                    () -> assertEquals(ofTheGate, RefusedStartHolds.REASONS, "the list is the start gate's own"),
+                    () -> assertEquals(RefusedStartHolds.REASONS, ofTheGate, "the list is the start gate's own"),
                     () -> assertEquals(StartGate.LIFECYCLE_CLOSED, RefusedStartHolds.LIFECYCLE_CLOSED,
                             "the release's reason is the gate's"),
                     () -> assertFalse(RefusedStartHolds.REASONS.contains(EpicEndedPlanReaction.PREREQUISITE_ENDED),
@@ -289,15 +290,12 @@ class RefusedStartHoldsTest {
             var other = "other-" + planId;
             createRow(other, EpicQueueRow.Status.STAGED);
             holds.refused(other, EpicRowSourceRead.ROW_NOT_LAUNCHABLE, AT);
-            // the launchability of a row: a held row is never launchable, whatever lies behind its hold
-            RefusedStartHolds.StartCheck asLaunchabilityAnswers = row -> {
-                if (row.held() != null) {
-                    return Optional.of(EpicRowSourceRead.ROW_NOT_LAUNCHABLE);
-                }
-                return row.planId().equals(planId) ? Optional.of(StartGate.CONFIG_INVALID) : Optional.empty();
-            };
 
-            var result = pass(asLaunchabilityAnswers, AT.plusSeconds(10));
+            // the check answers as the launchability of a row does: a held row is never launchable
+            var result = pass(row -> row.held() != null
+                    ? Optional.of(EpicRowSourceRead.ROW_NOT_LAUNCHABLE)
+                    : Optional.of(StartGate.CONFIG_INVALID).filter(_ -> row.planId().equals(planId)),
+                    AT.plusSeconds(10));
 
             assertAll("the check over the row without its hold",
                     () -> assertEquals(heldRow, stored(planId), "the still refused row is not written"),
@@ -307,7 +305,7 @@ class RefusedStartHoldsTest {
 
         @Test
         @DisplayName("takes the start back also when the hold cannot be written, so the row is offered again")
-        void aFailedHoldWriteStillTakesTheStartBack() throws IOException {
+        void aFailedHoldWriteStillTakesTheStartBack() throws Exception {
             createRow(planId, EpicQueueRow.Status.STAGED);
             var file = base.resolve("ledger").resolve(epicId).resolve("queue").resolve(planId + ".json");
             var row = Files.readAllBytes(file);

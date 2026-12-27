@@ -210,7 +210,7 @@ class ChatRoutingTest {
                                 "an advisory set should disable the chat").reason(),
                         "the advisory tool set keeps its own reason"),
                 () -> assertTrue(assertInstanceOf(ChatRouting.Route.Disabled.class, unqualified,
-                        "no record should disable the chat").detail().contains("qualification record"),
+                                "no record should disable the chat").detail().contains("qualification record"),
                         "the missing record keeps its own detail"));
     }
 

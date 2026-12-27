@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -94,7 +93,7 @@ class UnenforcedEgressAcceptanceTest {
 
     @Test
     @DisplayName("a store that cannot be read counts as not accepted")
-    void unreadableStoreIsNotAccepted() throws IOException {
+    void unreadableStoreIsNotAccepted() throws Exception {
         accept();
         // not JSON at all: the strict reader refuses the document
         Files.writeString(base.resolve("consents.json"), "{ no consents");

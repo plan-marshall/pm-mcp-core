@@ -418,7 +418,7 @@ class PendingEntryCreationTest {
                         "the entry's closed chat should stay readable"),
                 () -> assertFalse(verified.isEmpty(), "the plan's stores should be verified"),
                 () -> assertEquals(List.of(), verified.stream()
-                        .filter(answer -> !(answer instanceof ScopeIntegrity.Verified)).toList(),
+                                .filter(answer -> !(answer instanceof ScopeIntegrity.Verified)).toList(),
                         "no store of the plan should differ from its digest"));
     }
 
