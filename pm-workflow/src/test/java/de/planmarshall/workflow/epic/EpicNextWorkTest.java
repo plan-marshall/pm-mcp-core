@@ -770,7 +770,7 @@ class EpicNextWorkTest {
                     () -> assertEquals(followUp.planId(), started.planId(), "the follow-up is started"),
                     () -> assertFalse(started.overScope(), "the start is no over-scope start"),
                     () -> assertEquals(other.planId(), assertInstanceOf(EpicNextWork.NeedsConfirmation.class,
-                            afterwards, "the other row needs a confirmation").planId(),
+                                    afterwards, "the other row needs a confirmation").planId(),
                             "the other row is the over-scope candidate"));
             verify(sink);
         }

@@ -493,7 +493,7 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
                     PosixFilePermissions.fromString("r--------"));
             case "nul" -> Files.writeString(pointer, worktree + "\u0000/.git\n");
             case "oversize" -> Files.writeString(pointer, "a".repeat(9000));
-            case "not-utf8" -> Files.write(pointer, new byte[] {(byte) 0xC3, (byte) 0x28});
+            case "not-utf8" -> Files.write(pointer, new byte[]{(byte) 0xC3, (byte) 0x28});
             case "directory" -> {
                 Files.delete(pointer);
                 Files.createDirectory(pointer);

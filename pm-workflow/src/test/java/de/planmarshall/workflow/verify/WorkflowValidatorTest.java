@@ -380,7 +380,7 @@ class WorkflowValidatorTest {
      */
     private static final ConfigKeyRegistry CONFIG = ConfigKeyRegistry.of(Stream.concat(
             Stream.of(new ConfigKeyRegistry.ConfigKey("project.review.mode",
-                    new InputType.Enumeration(List.of("strict", "lenient")), true),
+                            new InputType.Enumeration(List.of("strict", "lenient")), true),
                     new ConfigKeyRegistry.ConfigKey("project.review.retries", new InputType.IntRange(0, 5), true)),
             Stream.of("a", "b", "c", "d", "e", "f", "g", "h", "i")
                     .map(flag -> new ConfigKeyRegistry.ConfigKey("local-config.verify.flag_" + flag,

@@ -14,14 +14,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.List;
 import java.util.Optional;
-
-
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -55,10 +53,10 @@ class SharedSettingsSchemaParityTest {
         var unknown = CoreGenerators.lowerCaseWords(12, 20).next() + "_x";
 
         assertAll(() -> assertEquals(List.of(), SharedSettings.members().stream()
-                        .filter(member -> SharedSettings.refusalOf(member).isPresent()).toList(),
+                                .filter(member -> SharedSettings.refusalOf(member).isPresent()).toList(),
                         "no declared member is refused"),
                 () -> assertTrue(SharedSettings.refusalOf(misspelled).orElseThrow()
-                        .startsWith("'project_defaults' declares the undeclared member 'qualificaton'"),
+                                .startsWith("'project_defaults' declares the undeclared member 'qualificaton'"),
                         "the refusal names the misspelled member"),
                 () -> assertTrue(SharedSettings.refusalOf(unknown).orElseThrow().contains("'" + unknown + "'"),
                         "the refusal names an unknown member"),

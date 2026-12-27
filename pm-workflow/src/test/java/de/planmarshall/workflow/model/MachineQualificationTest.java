@@ -398,7 +398,7 @@ class MachineQualificationTest {
                         lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
                         "the declared members do not hold the levels up"),
                 () -> assertTrue(SharedSettings.members().stream()
-                        .allMatch(member -> defaults.contains("\"" + member + "\":")),
+                                .allMatch(member -> defaults.contains("\"" + member + "\":")),
                         "the control holds every declared member"));
     }
 

@@ -51,7 +51,7 @@ class ConfigReachabilityTest {
 
     private static final ConfigKeyRegistry CONFIG = ConfigKeyRegistry.of(Stream.concat(
             Stream.of(new ConfigKeyRegistry.ConfigKey(MODE, new InputType.Enumeration(List.of("strict", "lenient")),
-                    true), ConfigKeyRegistry.ConfigKey.ofBoolean(SWITCH, true),
+                            true), ConfigKeyRegistry.ConfigKey.ofBoolean(SWITCH, true),
                     ConfigKeyRegistry.ConfigKey.ofBoolean(OPTIONAL, false)),
             IntStream.rangeClosed(1, 9).mapToObj(index -> ConfigKeyRegistry.ConfigKey
                     .ofBoolean("local-config.verify.flag_" + index, true)))
@@ -107,10 +107,10 @@ class ConfigReachabilityTest {
                         advisories.stream().map(Violation::stateId).toList(),
                         "the transition and its target state are reported"),
                 () -> assertTrue(advisories.stream().allMatch(advisory -> advisory.message()
-                        .endsWith("1 of 2 combinations of the depends_on_config values: " + MODE + "=lenient")),
+                                .endsWith("1 of 2 combinations of the depends_on_config values: " + MODE + "=lenient")),
                         "each advisory lists the missing combination"),
                 () -> assertTrue(advisories.getFirst().message()
-                        .startsWith("the transition 'done' -> 'verify.middle' of the state 'verify.entry'"),
+                                .startsWith("the transition 'done' -> 'verify.middle' of the state 'verify.entry'"),
                         "the first advisory names the transition"),
                 () -> assertEquals(VerificationRule.REACHABILITY, advisories.getFirst().rule(),
                         "an advisory is reported under reachability"));
@@ -132,7 +132,7 @@ class ConfigReachabilityTest {
                         .startsWith("the transition 'done' -> 'verify.late' of the state 'verify.middle' is reached"
                                 + " under no combination"), "the first refusal names the transition"),
                 () -> assertTrue(violations.getLast().message()
-                        .startsWith("the state 'verify.late' is reached under no combination"),
+                                .startsWith("the state 'verify.late' is reached under no combination"),
                         "the second refusal names the state"),
                 () -> assertTrue(violations.stream().allMatch(v -> v.rule() == VerificationRule.REACHABILITY),
                         "both are refused under reachability"));
@@ -151,7 +151,7 @@ class ConfigReachabilityTest {
         assertAll(() -> assertEquals(List.of(), result.violations(), "one of four combinations reaches the link"),
                 () -> assertTrue(advisory.contains("3 of 4 combinations"), "three combinations miss the link"),
                 () -> assertTrue(advisory.endsWith(MODE + "=strict, " + SWITCH + "=false; " + MODE + "=lenient, "
-                        + SWITCH + "=true; " + MODE + "=lenient, " + SWITCH + "=false"),
+                                + SWITCH + "=true; " + MODE + "=lenient, " + SWITCH + "=false"),
                         "the advisory lists the three in order"));
     }
 

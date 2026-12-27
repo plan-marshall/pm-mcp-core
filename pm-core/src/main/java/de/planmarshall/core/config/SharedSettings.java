@@ -11,7 +11,6 @@ package de.planmarshall.core.config;
 
 import java.util.List;
 import java.util.Optional;
-
 import lombok.experimental.UtilityClass;
 
 /**
@@ -50,6 +49,6 @@ public class SharedSettings {
     public static Optional<String> refusalOf(String member) {
         return MEMBERS.contains(member) ? Optional.empty()
                 : Optional.of("'%s' declares the undeclared member '%s'; its members are %s"
-                        .formatted(PROJECT_DEFAULTS, member, String.join(", ", MEMBERS)));
+                .formatted(PROJECT_DEFAULTS, member, String.join(", ", MEMBERS)));
     }
 }

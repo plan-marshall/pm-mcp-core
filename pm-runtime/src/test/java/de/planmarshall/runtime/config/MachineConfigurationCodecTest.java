@@ -495,7 +495,7 @@ class MachineConfigurationCodecTest {
                 () -> assertEquals(revision, read.revision(), "the document is read"),
                 () -> assertTrue(written.contains(defaults), "the write copies the member unchanged"),
                 () -> assertTrue(SharedSettings.members().stream()
-                        .allMatch(member -> defaults.contains("\"" + member + "\":")),
+                                .allMatch(member -> defaults.contains("\"" + member + "\":")),
                         "the control holds every declared member"));
     }
 
