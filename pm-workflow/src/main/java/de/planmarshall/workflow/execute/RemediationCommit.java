@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 
 import lombok.Builder;
@@ -49,7 +50,9 @@ import de.planmarshall.workflow.execute.ChainTailCommit.MessageMode;
  * {@code exit_barrier} for a dirty tree. Only a commit of the cause {@code deliverable} names its deliverable: a fix of
  * the sweep, one of finalize and the changes of a dirty tree belong to none, and a row that named one would add foreign
  * paths to that deliverable's build. The paths of a fix that the plan did not declare are recorded as unplanned changes
- * with the class and round of the fix. The cause stays set; {@link RouteCommitCause} reads and clears it.
+ * with the class and round of the fix. The cause stays set; {@link RouteCommitCause} reads and clears it. A tree that
+ * holds only leftovers the artifact review kept is committed by nobody and ends the phase at its exit
+ * {@code hand_back} ({@link #settleLeftovers}).
  *
  * @since 0.1
  */
@@ -58,6 +61,12 @@ public class RemediationCommit {
 
     /** The id of the state. */
     public static final String STATE_ID = "execute.remediation-commit";
+
+    /** The cause of the step-out of a tree that holds only leftovers the artifact review kept. */
+    public static final String CAUSE_LEFTOVERS_KEPT = "leftovers_kept";
+
+    private static final Supplier<IllegalStateException> NO_STATUS = () -> new IllegalStateException(
+            "The state %s has no status to read".formatted(STATE_ID));
 
     /**
      * What the call commits.
@@ -118,17 +127,30 @@ public class RemediationCommit {
     /**
      * How the state ends.
      *
-     * @param decision the commit decision, its rows staged
-     * @param target   {@value RouteCommitCause#STATE_ID} for {@code done}, else the phase's exit
-     *                 {@value RemediateBuildExit#HAND_BACK}
+     * @param decision  the commit decision, its rows staged
+     * @param target    {@value RouteCommitCause#STATE_ID} for {@code done}, else the phase's exit
+     *                  {@value RemediateBuildExit#HAND_BACK}
+     * @param leftovers the leftovers the artifact review kept, when the tree held them alone and the state ended
+     *                  without a call; empty for every other end
      * @since 0.1
      */
-    public record Settled(Decision decision, String target) {
+    public record Settled(Decision decision, String target, List<String> leftovers) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Settled {
             Objects.requireNonNull(decision, "decision");
             Objects.requireNonNull(target, "target");
+            leftovers = List.copyOf(Objects.requireNonNull(leftovers, "leftovers"));
+        }
+
+        /**
+         * The end of a call.
+         *
+         * @param decision the commit decision
+         * @param target   where the plan continues
+         */
+        public Settled(Decision decision, String target) {
+            this(decision, target, List.of());
         }
     }
 
@@ -139,7 +161,8 @@ public class RemediationCommit {
      * @param message   the handed-in message
      * @param changes   the changed paths of the tree
      * @param leftovers the paths of them the artifact review found to be build leftovers; empty without a review
-     * @return the call; empty when the tree holds leftovers alone, and then nothing is committed
+     * @return the call; empty when the tree holds leftovers alone: nothing is committed then, and the caller ends the
+     *         state with {@link #settleLeftovers}
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if the message is blank
      */
@@ -183,13 +206,8 @@ public class RemediationCommit {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
         var statuses = new WorkflowStatusStore(scope);
-        var status = statuses.read(transaction).orElseThrow(() -> new IllegalStateException(
-                "The state %s has no status to read".formatted(STATE_ID)));
-        var cause = status.remediationCause();
-        if (cause == null || cause == RemediationCause.LAND_EXIT) {
-            throw new IllegalStateException("The state %s is entered with a cause of its row, not with %s"
-                    .formatted(STATE_ID, cause));
-        }
+        var status = statuses.read(transaction).orElseThrow(NO_STATUS);
+        var cause = enteredCause(status);
         if (cause == RemediationCause.DELIVERABLE && input.deliverableId() == null) {
             throw new IllegalArgumentException("The commit of a deliverable's remediation names the deliverable");
         }
@@ -212,5 +230,46 @@ public class RemediationCommit {
         }
         return new Settled(decision,
                 decision.exit() == Exit.DONE ? RouteCommitCause.STATE_ID : RemediateBuildExit.HAND_BACK);
+    }
+
+    /**
+     * Ends the state for a tree that holds leftovers alone, which {@link #call} answers with no call: the leftovers the
+     * artifact review kept. Nothing is committed and no row is written, and the phase ends at its exit
+     * {@value RemediateBuildExit#HAND_BACK} with the paths named. The state never continues to
+     * {@link RouteCommitCause} for such a tree: the sweep after it would find the same tree at the exit barrier,
+     * which would enter this state again, without an end. A leftover the review deleted is no case of this, because
+     * the tree is clean then. Nothing here removes a kept leftover; the operator does, after the hand-back. The
+     * cause stays set.
+     *
+     * @param scope       the plan scope
+     * @param transaction the scope transaction of the transition
+     * @param kept        the leftovers the artifact review kept, never empty
+     * @return the step-out with the cause {@value #CAUSE_LEFTOVERS_KEPT}, the kept paths and the phase's exit
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if no path is named
+     * @throws IllegalStateException    if the plan has no status, or its remediation cause is absent or none of this
+     *                                  state
+     */
+    public static Settled settleLeftovers(JournalScope scope, ScopeTransaction transaction, List<String> kept) {
+        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(transaction, "transaction");
+        var paths = List.copyOf(Objects.requireNonNull(kept, "kept"));
+        if (paths.isEmpty()) {
+            throw new IllegalArgumentException("A tree of kept leftovers names its paths");
+        }
+        enteredCause(new WorkflowStatusStore(scope).read(transaction).orElseThrow(NO_STATUS));
+        var reason = "The tree holds only leftovers the artifact review kept: " + String.join(", ", paths);
+        return new Settled(Decision.builder().exit(Exit.STEPPED_OUT).clean(true).cause(CAUSE_LEFTOVERS_KEPT)
+                .reason(reason).rows(List.of()).build(), RemediateBuildExit.HAND_BACK, paths);
+    }
+
+    /** The cause of the plan's entry into the state, refused when it is absent or none of this state. */
+    private static RemediationCause enteredCause(WorkflowStatus status) {
+        var cause = status.remediationCause();
+        if (cause == null || cause == RemediationCause.LAND_EXIT) {
+            throw new IllegalStateException("The state %s is entered with a cause of its row, not with %s"
+                    .formatted(STATE_ID, cause));
+        }
+        return cause;
     }
 }
