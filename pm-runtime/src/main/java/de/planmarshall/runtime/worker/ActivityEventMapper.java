@@ -108,8 +108,21 @@ public final class ActivityEventMapper {
      * @return the mapped activity, or empty when the line matches no mapping
      */
     public Optional<Mapped> map(@Nullable String line) {
+        return map(line, false);
+    }
+
+    /**
+     * Maps one line as {@link #map(String)}, for a line that follows a text which left a key block open
+     * ({@code SecretRedactor.leavesKeyBlockOpen}): the text of the line is masked up to the end of that block before
+     * anything else is masked in it or cut from it, so what follows the block in the same text stays.
+     *
+     * @param line         one line of the output stream; {@code null} or blank maps to nothing
+     * @param keyBlockOpen whether an earlier text of the same read left a key block open
+     * @return the mapped entry parts; empty when the line matches no mapping
+     */
+    public Optional<Mapped> map(@Nullable String line, boolean keyBlockOpen) {
         return event(line).flatMap(event -> switch (event.kind()) {
-            case TEXT -> text(event.root(), event.declaration());
+            case TEXT -> text(event.root(), event.declaration(), keyBlockOpen);
             case TOOL_CALL -> toolCall(event.root(), event.declaration());
             case TOOL_RESULT -> toolResult(event.root(), event.declaration());
             case FILE_CHANGED -> fileChanged(event.root(), event.declaration());
@@ -171,8 +184,12 @@ public final class ActivityEventMapper {
         return resolve(root, declaration.textPointer()).flatMap(JsonNode::text);
     }
 
-    private Optional<Mapped> text(JsonNode root, KindMapping declaration) {
-        var text = reportedText(root, declaration).map(ActivityEventMapper::masked).orElse(null);
+    private Optional<Mapped> text(JsonNode root, KindMapping declaration, boolean keyBlockOpen) {
+        var text = reportedText(root, declaration)
+                .map(reported -> keyBlockOpen
+                        ? masked(SecretRedactor.redactKeyBlockContinuation(BuildLogText.stripAnsi(reported)))
+                        : masked(reported))
+                .orElse(null);
         if (text == null) {
             return Optional.empty();
         }

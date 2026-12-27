@@ -768,6 +768,18 @@ class SecretRedactorTest {
                         "the text behind the end marker stays"));
     }
 
+    @Test
+    @DisplayName("an end marker that begins in the dashes of the begin marker closes no block (the PEM markers: contract)")
+    void overlappingMarkersLeaveTheBlockOpen() {
+        var overlapping = "-----BEGIN PRIVATE KEY-----END PRIVATE KEY-----";
+
+        assertAll(
+                () -> assertTrue(SecretRedactor.leavesKeyBlockOpen(overlapping, false),
+                        "the block is open as the block scan reads it"),
+                () -> assertFalse(SecretRedactor.leavesKeyBlockOpen(overlapping + "-----END PRIVATE KEY-----", false),
+                        "an end marker of its own closes the block"));
+    }
+
     /** The number of lines of a text as a reader counts them that splits at every line end. */
     private static int lineCount(String text) {
         return text.split("\r\n|\r|\n", -1).length;

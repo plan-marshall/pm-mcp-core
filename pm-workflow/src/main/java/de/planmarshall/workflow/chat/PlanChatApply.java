@@ -398,7 +398,10 @@ public class PlanChatApply {
          * where the commit fails. The plan's commit stands whatever the call does: an I/O failure of it is logged by
          * the commit, any other failure reaches the caller of the commit although the revision is applied, and in
          * both cases the recovery makes the withdrawal good. An adapter therefore answers a queue it cannot read by
-         * logging it, not by throwing.
+         * logging it, not by throwing. The adapter serializes the commit and this call, per plan, against the
+         * recovery and against the delivery of an answer and its acknowledgement for a task of the plan: an
+         * acknowledgement between the commit and the withdrawal would return the task to its work, where neither this
+         * call nor the recovery withdraws it.
          * Where the revision keeps the task, its decision stays open, and the port's owner offers the question's
          * continuation again once the decision closes.
          *

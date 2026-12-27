@@ -22,6 +22,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 
@@ -162,15 +163,57 @@ class TaskProtocolRevisionTest {
         var second = protocol.withdrawRevised(TaskFixtures.planScope(), REVISED_AT, RECOVERED_AT.plusSeconds(60));
 
         assertAll(
-                () -> assertEquals(List.of(TASK), first.stream().map(QueueTaskRecord::queueTaskId).toList(),
+                () -> assertEquals(List.of(TASK), first.withdrawn().stream().map(QueueTaskRecord::queueTaskId).toList(),
                         "the first recovery withdraws the task"),
                 () -> assertEquals(FallbackReason.PLAN_REVISED, stored(TASK).continuation().fallbackReason(),
                         "the stored record names the revision"),
                 () -> assertEquals(Outcome.ASKED, stored(TASK).outcome(), "the task ends with its question"),
-                () -> assertTrue(second.isEmpty(), "the second recovery withdraws nothing"),
+                () -> assertTrue(first.complete(), "the first recovery is complete"),
+                () -> assertTrue(second.withdrawn().isEmpty(), "the second recovery withdraws nothing"),
                 () -> assertEquals(afterTheFirst, files(), "the second recovery writes no record"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                 WorkflowLogMessages.INFO.HELD_TASK_WITHDRAWN_FOR_REVISION.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("the recovery withdraws a held task the restart sweep returned to the queue before it")
+    void recoveryWithdrawsATaskTheRestartSweepReturned() {
+        held(TASK);
+        protocol.restartSweep(_ -> false, _ -> Optional.empty(), _ -> Optional.empty(), REVISED_AT.plusSeconds(30));
+        var swept = stored(TASK);
+
+        protocol.withdrawRevised(TaskFixtures.planScope(), REVISED_AT, RECOVERED_AT);
+
+        var closed = stored(TASK);
+        assertAll(
+                () -> assertEquals(Status.QUEUED, swept.status(), "control: the sweep returned the task to the queue"),
+                () -> assertEquals(AttemptEnd.RESTART, swept.currentAttempt().orElseThrow().end(),
+                        "control: the sweep ended the attempt as restart"),
+                () -> assertEquals(Status.CLOSED, closed.status(), "the swept holder is closed by the recovery"),
+                () -> assertEquals(Outcome.ASKED, closed.outcome(), "the task ends with its question"),
+                () -> assertEquals(FallbackReason.PLAN_REVISED, closed.continuation().fallbackReason(),
+                        "the reason names the revision"),
+                () -> assertEquals(AttemptEnd.RESTART, closed.currentAttempt().orElseThrow().end(),
+                        "the ended attempt keeps its end"));
+    }
+
+    // The content is no JSON document: the record of the delivered answer cannot be read (contract of the store).
+    @Test
+    @DisplayName("the recovery names a held task whose answer record is unreadable, leaves it held and is not complete")
+    void recoveryNamesWhatItCouldNotWithdraw() throws IOException {
+        held(TASK);
+        Files.createDirectories(queue.directory());
+        Files.writeString(queue.deliveredAnswerPath(TASK), "{ not a record");
+
+        var recovery = protocol.withdrawRevised(TaskFixtures.planScope(), REVISED_AT, RECOVERED_AT);
+
+        assertAll(
+                () -> assertEquals(List.of(TASK), recovery.unreadable(), "the result names the task it left"),
+                () -> assertTrue(recovery.withdrawn().isEmpty(), "nothing is withdrawn"),
+                () -> assertFalse(recovery.complete(), "the recovery is not complete"),
+                () -> assertEquals(Status.AWAITING_ANSWER, stored(TASK).status(), "the task still holds"));
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.ANSWER_RECORD_UNREADABLE.resolveIdentifierString());
     }
 
     @Test
@@ -184,8 +227,8 @@ class TaskProtocolRevisionTest {
                 RECOVERED_AT);
 
         assertAll(
-                () -> assertTrue(offeredBehind.isEmpty(), "an envelope of the revised plan stays held"),
-                () -> assertTrue(ofAnotherPlan.isEmpty(), "a task of another plan stays held"),
+                () -> assertTrue(offeredBehind.withdrawn().isEmpty(), "an envelope of the revised plan stays held"),
+                () -> assertTrue(ofAnotherPlan.withdrawn().isEmpty(), "a task of another plan stays held"),
                 () -> assertEquals(Status.AWAITING_ANSWER, stored(TASK).status(), "the task still holds"),
                 () -> assertEquals(before, files(), "no queue record is written"));
     }
@@ -200,7 +243,7 @@ class TaskProtocolRevisionTest {
         var withdrawn = protocol.withdrawRevised(TaskFixtures.planScope(), REVISED_AT, RECOVERED_AT);
 
         assertAll(
-                () -> assertTrue(withdrawn.isEmpty(), "nothing is owed without a held task"),
+                () -> assertTrue(withdrawn.withdrawn().isEmpty(), "nothing is owed without a held task"),
                 () -> assertEquals(before, files(), "no queue record is written"));
     }
 }

@@ -982,16 +982,18 @@ public class SecretRedactor {
      * @return the text with the rest of the block masked
      */
     public static String redactKeyBlockContinuation(String text) {
-        var end = PEM_END.matcher(text);
-        var until = end.find() ? end.end() : text.length();
-        var out = new StringBuilder(text.length());
-        appendMasked(out, text, 0, until);
-        return out.append(text, until, text.length()).toString();
+        var normalized = INVISIBLE.matcher(text).replaceAll("");
+        var end = PEM_END.matcher(normalized);
+        var until = end.find() ? end.end() : normalized.length();
+        var out = new StringBuilder(normalized.length());
+        appendMasked(out, normalized, 0, until);
+        return out.append(normalized, until, normalized.length()).toString();
     }
 
     /**
-     * Whether a key block is open behind a text: the text's last {@code BEGIN} line lies behind its last {@code END}
-     * line, or it holds neither and a block was open before it.
+     * Whether a key block is open behind a text. The markers are read in the order {@link #redactPrivateKeyBlocks}
+     * reads them, an {@code END} line only behind the {@code BEGIN} line it closes; a text that holds neither leaves
+     * the block as it was before it.
      *
      * @param text the text as it was written, unmasked
      * @param open whether a key block was open before the text
@@ -999,18 +1001,17 @@ public class SecretRedactor {
      */
     public static boolean leavesKeyBlockOpen(String text, boolean open) {
         var normalized = INVISIBLE.matcher(text).replaceAll("");
-        var begin = lastStart(PEM_BEGIN, normalized);
-        var end = lastStart(PEM_END, normalized);
-        return begin < 0 && end < 0 ? open : begin > end;
-    }
-
-    private static int lastStart(Pattern pattern, String text) {
-        var matcher = pattern.matcher(text);
-        var last = -1;
-        while (matcher.find()) {
-            last = matcher.start();
+        var begin = PEM_BEGIN.matcher(normalized);
+        var end = PEM_END.matcher(normalized);
+        var inside = open;
+        var position = 0;
+        // The markers are walked as the block scan walks them: the end of a block is looked for behind its begin
+        // marker, so an end marker that starts in the dashes of the begin marker closes nothing.
+        while (inside ? end.find(position) : begin.find(position)) {
+            position = inside ? end.end() : begin.end();
+            inside = !inside;
         }
-        return last;
+        return inside;
     }
 
     /**

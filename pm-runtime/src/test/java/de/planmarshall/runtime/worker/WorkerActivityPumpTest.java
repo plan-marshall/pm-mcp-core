@@ -582,6 +582,30 @@ class WorkerActivityPumpTest {
     }
 
     @Test
+    @DisplayName("the text behind the end of a key block stays when a credential quote holds the end marker (contract)")
+    void theTextBehindAKeyBlockStaysBesideAQuotedCredential(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var body = Generators.letterStrings(12, 20).next();
+        var after = Generators.letterStrings(21, 30).next();
+        append(log, textLine("-----BEGIN PRIVATE KEY----- " + body));
+        append(log, textLine("password=\"" + body + " -----END PRIVATE KEY-----\" " + after));
+        var pump = pump(journal, _ -> Optional.empty());
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var entries = journal.entries(task);
+        assertAll("a text that ends a key block inside a credential quote",
+                () -> assertEquals(2, entries.size(), "the journal holds an entry for each line"),
+                () -> assertFalse(String.valueOf(entries).contains(body), "the body of the block is masked"),
+                () -> assertTrue(String.valueOf(entries.getLast().text()).endsWith(after),
+                        "the text behind the block stays"));
+    }
+
+    @Test
     @DisplayName("a piece whose sink threw is fed once: the repeated pass goes on behind its line")
     void aPieceWhoseSinkThrewIsFedOnce(@TempDir Path base) {
         var journal = ActivityJournal.ofScope(base, project,

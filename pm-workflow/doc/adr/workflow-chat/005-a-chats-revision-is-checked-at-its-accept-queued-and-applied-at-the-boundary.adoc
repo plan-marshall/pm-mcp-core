@@ -54,7 +54,14 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
   whose current attempt was offered before that instant. A task offered behind the revision holds an envelope of the
   revised plan and stays. The recovery asks for the offer and not for the question: an envelope made before the
   revision is stale whenever its task asked, so it also withdraws a task of the plan that was offered before the
-  revision and asked behind it, which the call after the commit, naming one task, does not reach. A withdrawn task is closed, so a second recovery finds none and writes no record; each
+  revision and asked behind it, which the call after the commit, naming one task, does not reach. A withdrawn task is closed, so a second recovery finds none and writes no record.
+  The recovery also withdraws a holder that the restart sweep returned to the queue (amended 2026-12-27, review of
+  #1301): after a stop the sweep ends the attempt of a dead generation as `restart` and leaves the task `queued` with
+  its question, and the recovery, which looked for `awaiting_answer` alone, would have skipped it whenever the sweep
+  ran first. Its result names the tasks it left because their delivered-answer record is unreadable, so a normal return
+  is not taken for a complete withdrawal. Two things stay the adapter's: it serializes, per plan, the commit of a
+  revision with its withdrawal against the recovery and against the delivery and acknowledgement of an answer, and it
+  keeps both from a task the recovery named as left; each
   withdrawal of the recovery is logged (`PM_WORKFLOW-5`). The open decision is not read for it: where the revision
   removed the asking task, its decision is closed already.
 * `accept` and `boundary` read the window of a revision from the plan's status (`RevisionWindow`, ADR
