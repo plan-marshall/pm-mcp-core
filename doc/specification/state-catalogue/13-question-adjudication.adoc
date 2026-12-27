@@ -32,7 +32,7 @@ The adjudication, its decision declarations, the blind input, the decision rule,
 |`adjudicate.check` (`eligible`).
 |`job llm vote role each adjudicate.vote-roles`: one fresh task per listed role of the set's quorum declarations other than the asking role, each on its own entity `vote-<question_set>-<role>` with the blind facts of the questions whose declaration lists it and one closing link `submit:vote`, recording a vote per option of each part (the runtime derives each option's support from them). The declared vote wait is the vote tasks' own deadline: a task still open when it passes closes `lost`, so the state awaits only the end of its tasks (`TASK_SETTLED`). The return evaluation records each answer; a task without a valid answer, a `lost` one included, is a missing vote. An empty list settles `collected` at once.
 |`collected` -> `adjudicate.decide`; `lost` (no task of the list could be served) -> `adjudicate.escalated`.
-|link:../model-work/10-decision-quorum.adoc#blind-input[Model Work Specification, Blind Input]; link:../timeouts/01-job-budgets-and-waits.adoc#vote-wait[Timeouts & Budgets Specification, Vote Wait]
+|link:../model-work/10-decision-quorum.adoc#blind-input[Model Work Specification, Blind Input]; link:../timeouts/04-supervision-and-remediation.adoc#vote-wait[Timeouts & Budgets Specification, Vote Wait]
 
 |[[state-adjudicate.decide]]`adjudicate.decide`
 |the caller's phase value

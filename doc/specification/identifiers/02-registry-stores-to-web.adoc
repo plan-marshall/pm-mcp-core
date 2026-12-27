@@ -44,7 +44,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |link:../store-schemas/14-plan-instance-waivers-questions.adoc#waiver-record[Store Schemas, Waiver Record]; `pm-operator waive`, `unwaive`, `waivers` link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/cli-and-security/02-operator-channel.adoc#operator-waive[CLI & Security]; plan instance `waived_gates`, step `waiver_ref`
 
 |[[id-waivable-gate]]Waivable gate identifier (`gate`)
-|Closed grammar: `review_evidence(:<bot_kind>)?`, `ci_check:<check_name>`, `analysis_gate:<provider>`, `findings:<class>`, `qgate_findings:(refine\|outline\|plan)`, and the budgets of a `raise`: `fix_budget:<policy>`, `retry_budget:<policy>`, and `fix_budget:outline-loop-back` (link:../timeouts/01-job-budgets-and-waits.adoc#loop-back-outline-budget[Timeouts & Budgets, Outline loop-back budget]). `<bot_kind>` as <<id-bot-kind>>; `<provider>` an analysis provider id (<<id-analysis-provider-id>>); `<class>` a findings ledger `source` value or an analysis provider id; `<policy>` one of `ci-failure`, `review-findings`, `build-failure`, `merge-conflict`, `qgate-findings`, `analysis`; `<check_name>` the provider's check name verbatim, `^[\x20-\x7E]{1,128}$` (the only identifier that admits a space, because it is a provider value compared byte-exactly). At most 160.
+|Closed grammar: `review_evidence(:<bot_kind>)?`, `ci_check:<check_name>`, `analysis_gate:<provider>`, `findings:<class>`, `qgate_findings:(refine\|outline\|plan)`, and the budgets of a `raise`: `fix_budget:<policy>`, `retry_budget:<policy>`, and `fix_budget:outline-loop-back` (link:../timeouts/04-supervision-and-remediation.adoc#loop-back-outline-budget[Timeouts & Budgets, Outline loop-back budget]). `<bot_kind>` as <<id-bot-kind>>; `<provider>` an analysis provider id (<<id-analysis-provider-id>>); `<class>` a findings ledger `source` value or an analysis provider id; `<policy>` one of `ci-failure`, `review-findings`, `build-failure`, `merge-conflict`, `qgate-findings`, `analysis`; `<check_name>` the provider's check name verbatim, `^[\x20-\x7E]{1,128}$` (the only identifier that admits a space, because it is a provider value compared byte-exactly). At most 160.
 |operator (verb argument), validated by the server; the compiled `waiver.lookup` call sites name only listed gates
 |Plan
 |Closed; extended only with a schema version. Refused as `not_waivable`: every gate outside the grammar and `findings:security_audit`
@@ -97,21 +97,21 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |server (minted at `chat.open`)
 |Machine (random, unique across every chat; held by its subject: a plan, an epic, an entry, a decision, or ended work)
 |Never reused; kept with the transcript as long as its subject keeps it
-|link:../state-catalogue.adoc#chat[State Catalogue, Chatting with the Planning Role]; link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#chat-routes[Runtime Model, The Chat's Routes]
+|link:../state-catalogue.adoc#chat[State Catalogue, Chatting with the Planning Role]; link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#chat-routes[Runtime Model, The Chat's Routes]
 
 |[[id-turn-id]]`turn_id`
 |`^t-[0-9]{4,}$`, at most 32.
 |server (minted when the turn is recorded)
 |The chat
 |Monotonic within its chat; turns are ordered by the number, never by the text of the id; never reused
-|link:../state-catalogue.adoc#chat-reply-stream[State Catalogue, The Reply as It Is Written]; link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#chat-routes[Runtime Model, The Chat's Routes]
+|link:../state-catalogue.adoc#chat-reply-stream[State Catalogue, The Reply as It Is Written]; link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#chat-routes[Runtime Model, The Chat's Routes]
 
 |[[id-report-id]]`report_id`
 |`^rep-[0-9]{4,}$`, at most 64.
 |server (store-assigned on the `report` event of `state/reports.jsonl`)
 |Machine
 |Monotonic; never reused, also after the cleanup deleted the report
-|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#reports[Runtime Model, Reports to the Operator]
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#reports[Runtime Model, Reports to the Operator]
 
 |[[id-cleanup-job-id]]Cleanup job identifier (`job_id` of the cleanup journal)
 |`^cln-[0-9]{4,}$`, at most 64. Disjoint by shape from the xref:01-general-rules-and-registry.adoc#id-job-id[`job_id` of the job runtime]: a cleanup job is no job of the job runtime and has no job record.
@@ -224,7 +224,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |build (the message catalogue of `pm-api`)
 |Global (one catalogue, one pack per language and area)
 |A key keeps its meaning; a changed meaning is a new key. A key missing in a pack or present only in a pack fails the build
-|link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#i18n[Module Structure, Languages and Internationalisation]; link:../hypermedia-format/01-representation-and-link-forms.adoc#runtime-texts[Hypermedia Format, Texts of the Runtime]
+|link:../../../../plan-marshall-documentation/doc/specification/module-structure/03-packages-runtime-and-server.adoc#i18n[Module Structure, Languages and Internationalisation]; link:../hypermedia-format/01-representation-and-link-forms.adoc#runtime-texts[Hypermedia Format, Texts of the Runtime]
 
 |[[id-skill-uri]]Skill URI
 |Document: `^skill://pm/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*/SKILL\.md$`. Supporting file: `^skill://pm/[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*/[A-Za-z0-9_][A-Za-z0-9_.-]*\.(md\|adoc\|json\|toon)$`. Skill reference (a skill, not a document) in descriptors: domain `^skill://pm/domain/[a-z][a-z0-9-]{1,31}/[a-z0-9][a-z0-9-]{0,63}$`, triage `^skill://pm/triage/[a-z0-9][a-z0-9-]*$`, recipe `^skill://pm/recipe/[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Each at most 256. The DSL clause `skill pm/<path>` maps to `skill://pm/<path>/SKILL.md`. The first path segment `ext` is reserved for extension skills: `skill://pm/ext/<name>/SKILL.md` and `skill://pm/ext/<name>/<file>` with <<id-extension-skill-name>>; no compiled skill lies under it.
@@ -291,14 +291,14 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |Identifier |Grammar (regex) and max length |Generated by |Uniqueness scope |Stability & reuse |Defined for / used in
 
 |[[id-harness-id]]`harness_id`
-|`^[a-z][a-z0-9-]{1,31}$`, 2–32: the id of a harness profile, which names a harness. Shipped profiles: `claude`, `opencode`, `antigravity`, `codex`; a harness the operator adds in the onboarding brings a profile of its own id (link:../harness-profiles/01-profile-schema.adoc#unknown-harness[Harness Profiles, Unknown Harness]). No closed list of harness ids refuses a harness the operator added: the harness fields of the stores (`harness` of the enrolment store, the job record's `worker.harness`, the qualification record, the metrics rows of workers) take every id of an enrolled profile, and the profile's `worker.eligible`, not the schema, decides whether a worker of that harness is launched (link:../harness-profiles/01-profile-schema.adoc[Harness Profiles, Worker Block]).
+|`^[a-z][a-z0-9-]{1,31}$`, 2–32: the id of a harness profile, which names a harness. Shipped profiles: `claude`, `opencode`, `antigravity`, `codex`; a harness the operator adds in the onboarding brings a profile of its own id (link:../harness-profiles/04-profile-verification.adoc#unknown-harness[Harness Profiles, Unknown Harness]). No closed list of harness ids refuses a harness the operator added: the harness fields of the stores (`harness` of the enrolment store, the job record's `worker.harness`, the qualification record, the metrics rows of workers) take every id of an enrolled profile, and the profile's `worker.eligible`, not the schema, decides whether a worker of that harness is launched (link:../harness-profiles/01-profile-schema.adoc[Harness Profiles, Worker Block]).
 |build (shipped profiles) or operator (an added harness's profile)
 |Machine
 |Immutable while its profile exists
 |link:../harness-profiles.adoc[Harness Profiles]; the `harness` of a role artifact link:../model-work/01-roles-and-configuration.adoc[Model Work]; the harness enrolment store and the job record's `worker.harness` link:../store-schemas.adoc[Store Schemas]
 
 |[[id-credential-key]]`credential_key`
-|`^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`, 3–64: `github`, `gitlab`, `forgejo` (with the forge's host recorded on the entry, link:../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#forgejo[Module Structure, Codeberg and Forgejo]), or `git-https` for the agent credentials of the native git and provider integrations (link:../credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials & Enrolment, Agent Credentials]); `mcp-<server_id>` for an upstream MCP server; otherwise the key the operator names for the integration (for example `sonar`): the project's `integrations.<integration>.credential_key` of `local-config.json`, else the machine's provider default (link:../store-schemas/08-project-configuration-local.adoc#local-config[Store Schemas, Operator Local Configuration]); no team file names a credential key. There is no key for a harness: `PM-MCP` stores no harness authentication. Two names are reserved for the runtime's own accounts in the credential store and are refused as a credential key by every act and schema: `enrolment-integrity-key` (the enrolment integrity key where it lives in the store, link:../credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#enrolment-integrity[Credentials & Enrolment, Enrolment Integrity]) and `credential-store-check` (the test entry of the credential-store check, link:../credentials-and-enrolment/01-provider-credentials.adoc#credential-store-choice[Credentials & Enrolment, Credential Store as an Operator Choice]).
+|`^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`, 3–64: `github`, `gitlab`, `forgejo` (with the forge's host recorded on the entry, link:../../../../plan-marshall-documentation/doc/specification/module-structure/04-rules-contracts-and-binaries.adoc#forgejo[Module Structure, Codeberg and Forgejo]), or `git-https` for the agent credentials of the native git and provider integrations (link:../credentials-and-enrolment/01-provider-credentials.adoc#agent-credentials[Credentials & Enrolment, Agent Credentials]); `mcp-<server_id>` for an upstream MCP server; otherwise the key the operator names for the integration (for example `sonar`): the project's `integrations.<integration>.credential_key` of `local-config.json`, else the machine's provider default (link:../store-schemas/08-project-configuration-local.adoc#local-config[Store Schemas, Operator Local Configuration]); no team file names a credential key. There is no key for a harness: `PM-MCP` stores no harness authentication. Two names are reserved for the runtime's own accounts in the credential store and are refused as a credential key by every act and schema: `enrolment-integrity-key` (the enrolment integrity key where it lives in the store, link:../credentials-and-enrolment/02-enrolment-and-project-lifecycle.adoc#enrolment-integrity[Credentials & Enrolment, Enrolment Integrity]) and `credential-store-check` (the test entry of the credential-store check, link:../credentials-and-enrolment/01-provider-credentials.adoc#credential-store-choice[Credentials & Enrolment, Credential Store as an Operator Choice]).
 |operator
 |Machine (global entry) or project (override `<project_id>/<credential_key>`)
 |Immutable

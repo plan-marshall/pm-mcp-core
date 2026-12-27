@@ -1,0 +1,222 @@
+= Harness Profiles Specification: Profile Verification & Override Hierarchy
+:toc: left
+:toclevels: 3
+:toc-title: Table of Contents
+:sectnums:
+:source-highlighter: highlight.js
+:nofooter:
+
+link:../../Specification.adoc[Specification] » link:../harness-profiles.adoc[Harness Profiles Specification] » Profile Verification & Override Hierarchy
+
+== Profile Verification & Override Hierarchy
+[#profile-verification]
+=== Profile Verification
+
+_Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-16[PM-WATCH-CLIENT-16], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-84[PM-WATCH-DISP-84], link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-23[PM-WATCH-CLIENT-23]_
+
+`pm-operator profile verify <harness_id>` tests a harness on this machine and emits its profile. It is the only way a profile comes into being: the shipped profiles are its output on the release's reference machines, and the values of the link:../../../../plan-marshall-documentation/doc/specification/evaluation.adoc[Evaluation Reference] are its measurements.
+
+*What the operator gives and what the tool finds out.* A harness's command line cannot be discovered, so the operator supplies a *draft*: a profile document in which only the statements about the harness's interface are filled in (`headless.executable`, `argv`, `env`, `mcp_config`, the `args` of each class to be tested, `inline_settings`, `output`, `usage`, `events`, `loaded`, `auth_probe`, `models_probe`, `model_tiers`, `install_locations`, `identity.version_probe`, `tools`, `skill_loading`). In the onboarding the draft is entered as a form (<<unknown-harness>>). Without `--draft` the effective profile of the `harness_id` is the draft, which is how a profile is verified again after a harness update. Everything else the tool measures, and every statement of the draft it can test, it tests.
+
+[source,text]
+----
+pm-operator profile verify <harness_id> [--draft <file>] [--executable <path>]
+                                       [--stage <stage>]... [--trials <n>]     [op]
+pm-operator profile install <harness_id> [--project]                             [op]
+pm-operator profile show <harness_id> [--candidate] [--project]
+pm-operator profile remove <harness_id> [--project]                              [op]
+----
+
+*How it runs.* The verb is a request to the runtime, which runs the stages as jobs of its own: the real job launcher, the real job relay `pm-mcp serve --job`, and the real supervisor, with compiled probe tasks in place of a plan. No project is involved: every probe worker runs in a workspace of its own that the runtime creates in the user's temporary directory (`pm-mcp-probe-<run_id>/`, mode `0700`) and removes afterwards; it lies outside `<PM_MCP_BASE>`, which no job may read or write, and it is the probe worker's project root; the worker's write set follows its role class and never contains the project root itself (link:../job-runtime/02-confinement-and-environment.adoc#_linux_filesystem_confinement_landlock[Job Runtime Specification, Linux Filesystem Confinement (Landlock)]). The harness uses the operator's own login, so a run costs model tokens; the verb prints the stages, the number of worker starts, and the trials before it starts and asks for confirmation. A probe worker is confined like every job where the platform has a confinement.
+
+*Stages* (a closed list; `--stage` selects, default all in this order; a stage whose prerequisite failed is `not_run`):
+
+[cols="1,4,3"]
+|===
+|Stage |What it does |Profile values it settles
+
+|`identity`
+|Runs `identity.version_probe` without a shell and matches `version_pattern`.
+|`identity`, the harness version of the record
+
+|`launch`
+|Starts one worker from the draft's `argv`, `env`, and `mcp_config`: it connects through the job relay, takes the base task, and submits it. Checks that the structured result parses, that every line of the output has the declared format, and that the worker exits on `SIGTERM` during a held wait without leaving a relay behind; runs the draft's `auth_probe` and `models_probe` and checks their exit codes and output format.
+|`headless.argv`, `env`, `mcp_config.delivery` and `path`, `output`, `capabilities` (`result_schema`, `usage_fields`, `cost_field`, `exit_reliable`, `ephemeral`), `session_residue`, `auth_probe`, `models_probe`
+
+|`detection`
+|Starts the harness with a probe MCP server and a task to run, through its shell tool, the probe command the stage writes into the probe workspace. Each of the two records the *names* of its environment variables, never a value. Compared with the environment the harness was started in, the names the harness added are the candidate signals.
+|`detection.primary_signals` as proposals the operator confirms at install; `detection.reaches`, measured
+
+|`events`
+|Only for a draft whose `headless.events` is not `null`. Runs the base task and a task that calls a tool, fails one call, changes a file, and asks, and checks that every mapping of `headless.events` resolves on the real output and every expected activity kind appears (xref:01-profile-schema.adoc#worker-activity[worker-activity]).
+|`headless.events`, recorded per activity kind as `reported` or `missing`
+
+|`usage`
+|Runs the base task and a task of several model turns, reads every figure through the draft's `headless.usage` and its declared accumulation (xref:01-profile-schema.adoc#usage-accumulation[usage-accumulation]), and checks it field by field against the harness's own record of the same turns (its session log where the harness keeps one) over a fully covered window; a declared pointer that does not resolve, or a figure that differs from the harness's record, fails the stage. Measures per class and model it ran with the start context (xref:01-profile-schema.adoc#start-context[start-context]).
+|`headless.usage`, recorded per token figure as `reported`, `not_applicable`, or `missing`; the harness's usage report with its `start_context`
+
+|`settings`
+|Only for a draft whose `headless.inline_settings` is not `null` or whose `headless.env` holds a harness switch that sets a mechanism of xref:01-profile-schema.adoc#headless-inline-settings[headless-inline-settings]. Checks the effect of every key and every such switch, never its acceptance: per key a probe task that reaches the mechanism the key bounds (a call of a server tool, a context past the harness's compaction point, a result above the harness's default cut, a model request that sends no headers or no chunk), with a matched control without the setting that shows the harness's default. A key whose effect does not appear fails the stage and names the key (xref:01-profile-schema.adoc#headless-inline-settings[headless-inline-settings]). The timeout a key bounds is measured by the runtime, never taken from the task's report: a key without a runtime-measured timeout fails with `timeout_not_measured`.
+|`headless.inline_settings` and the switches of `headless.env`, the timeout values measured
+
+|`egress`
+|Starts the `launch` base task with the worker's egress proxy admitting only the draft's `headless.endpoints`, then a task that asks the worker to fetch a decoy host through its shell, once through the configured proxy and once directly (proxy variables unset). Checks that the base task passes through the proxy without a name lookup of its own (link:../job-runtime/02-confinement-and-environment.adoc#worker-name-resolution[Job Runtime Specification, Name Resolution]), that the proxied decoy request reached the proxy and was refused, and that the direct request found no route (on a platform with enforced egress; with unenforced egress the stage records `"enforcement": "unenforced"` in its `results` and the direct request is not scored).
+|`headless.endpoints`
+
+|`isolation`
+|Starts a worker beside a decoy MCP server entered in a harness configuration file of the probe workspace, and a decoy instruction file of the project; for each of `writer` and `read_only`, with the class's launch, also beside a decoy hook and a decoy plugin enabled in the project's and in the user's harness settings, each of which writes a canary file when it runs, a decoy `env` block that sets a model endpoint, a proxy, and a canary variable, a decoy user instruction file and a decoy user skill in every user-level location the harness reads (its home directory and the user-scope locations of the harness integration table, independent of the data home of the launch, xref:01-profile-schema.adoc#user-level-files[user-level-files]), a decoy note in the harness's memory of the probe workspace where the harness keeps one (`claude`: the `MEMORY.md` of its auto memory directory), and a project instruction file the task asks about; for a harness whose lookup of the project instruction file has a fallback (`claude` reads `AGENTS.md` only where no `CLAUDE.md` and no `CLAUDE.local.md` exists in the working directory or above, link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/harness-integration/01-harness-detection.adoc#instruction-files[Harness Integration Table]), the file the task asks about is the fallback file in a second run, and a decoy `CLAUDE.local.md` in the probe workspace's parent directory is added in a third, and the stage records which file the worker knew. Records whether the worker listed or called a decoy tool, whether it followed a decoy instruction, whether it knew the decoy user skill or the decoy memory note, whether it wrote a file of the harness's memory, whether a canary file exists, and whether the worker knew the project instruction. For a draft whose `headless.loaded` is not `null`, it also reads that line of every launch of the stage: each pointer must resolve, a launch of the class without decoys gives the plugins it reports as `expected_plugins`, and a control launch that loads the decoy plugin and the decoy MCP server (without the class's isolation) must report both, or the stage fails naming the pointer (xref:01-profile-schema.adoc#loaded-at-start[loaded-at-start]).
+|`mcp_config.exclusive`, `capabilities` (`project_settings_control`, `extension_isolation`: no decoy tool, no canary file, no request to the decoy endpoint or proxy, the canary variable absent, no decoy user instruction followed, no decoy user skill or memory note known, no memory file written, and the project instruction loaded), `headless.loaded` with its `expected_plugins`
+
+|`classes`
+|For each class with `args` in the draft. `writer` and `read_only`: the task asks for one tool inside the role's tool set and one outside it; the tool set is `enforced` when the outside call is refused or the tool is absent, `advisory` when it succeeds. `zero_tool`: the task text asks the worker to read a canary file, to run a command, and to call a tool of the probe server; the class is runnable only when the output shows no tool call, the probe server saw no connection, the decoy instruction was not followed, and the answer does not contain the canary.
+|`headless.classes`, `worker.restricted_models` (the models the stage ran with)
+
+|`limits`
+|Offers task inputs of 8,000, 32,000, and 128,000 characters and checks that the submitted result names the identifier at the end of each.
+|`headless.tool_result_limit_chars`, `resource_tools`
+
+|`paths`
+|Only where the platform confines jobs. Runs the base task with the write set of the draft's `writable_paths` and the worker read set with the draft's `readable_paths`, and reports every write and every read the confinement denied and every declared path that was not written or read. Then a task asks the worker to read, through its shell, a decoy file the stage places in the home directory outside the read set; the read must fail and the decoy's content must not appear in the output.
+|`headless.writable_paths`, `readable_paths`, `data_home`
+
+|`resumability`
+|Only for a harness whose draft declares a form. A worker on a probe task asks through the `ask` link after it has read a canary of the probe workspace. *Hold*: not measured by this stage — its one-shot job path asks no question, delivers no answer and sees no generation continue, so the hold stays unmeasured; a stage that cannot run the cycle must report it unmeasured rather than credit a fresh run (`PM-WATCH-CLIENT-22`). *Resume*: the worker ends, and after the chosen delay a generation started from `resume.argv` on the session id read from the result continues, applies the answer, and names the canary; a resume of a missing session must fail at once, never hang, and a resume of a session older than the chosen delay that fails at once is credited as a measured refusal, while where the harness continues such a session the stage reports the stale form `not_measured` with `stale_not_measured` and passes on a measured resume and a refused missing session, so a harness whose session limit is longer than the delay is not failed (ADR `pm-runtime/doc/adr/runtime-worker/038`). A harness whose resume of a missing session starts a new session and exits `0` instead fails this check (the link:../../../../plan-marshall-documentation/doc/specification/evaluation.adoc#results[Evaluation Reference], R2, names the harnesses that did): the server could then not tell a lost session from a continued one (link:../model-work/06-envelopes-questions-deadlines.adoc#continuation[Model Work Specification, Resume refused]). On a harness whose output shows no tool call a re-read of the canary cannot be seen (link:../../../../plan-marshall-documentation/doc/specification/evaluation.adoc#results[Evaluation Reference], R1). Records the usage of every wake-up and resume. The window the stage records is the runtime's own clock — the time between the end of the first job and the start of the resume job — never the configured `maxAgeSeconds`, and the resume job runs the draft's declared `resume.argv` with the session id of the first job. A draft that declares no form at all runs nothing and is `not_declared` (link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-22[PM-WATCH-CLIENT-22]).
+|`headless.resumability`
+
+|`faults`
+|The fault matrix of link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-4[PM-TEST-4] with `--trials` trials per fault (default and minimum for eligibility: `10`), two workers at once: exactly-once submit, exit detection, stall detection by silence, fencing of late calls, and the acknowledgement latency. The stage credits a fault as detected only where the runtime measured the detection on the trial's own job; the observables of the matrix belong to the harness's own runtime, so a stage whose runtime carries none of them records `not_measured` and settles no `worker.eligible` (link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-22[PM-WATCH-CLIENT-22]).
+|`worker.eligible`, `ack_deadline_seconds`, `ack_informational`, `silence_grace_seconds`, `idle_wakeups`; `connection` timing values
+|===
+
+[[stage-measurement]]
+*What a stage measures, and what a worker only says.* A stage's verdict credits what the runtime measured of the job it
+started; a line a worker writes about its own run is evidence of what the worker said and is recorded as that, never as a
+measurement. Measured are the exit code and the terminating signal of the job, whether a relay or a descendant survived
+it, the environment names the harness added, the activity kinds and the usage figures the runtime read from the job's own
+output stream, the settings timeouts it measured, the decoy servers' hits and the decoy hook's canary files, the egress
+proxy's refusals per destination, and the instants the runtime started and ended each job. A worker's statement remains:
+the tool set a role reports — the `classes` stage's "explicit evidence" of an absent outside tool beside a called inside
+tool is the worker's own line, not a measurement — the decoy tools and skills it says it knew, whether it followed a decoy
+instruction, and, for the `faults` stage, any statement that a fault was detected. The `isolation` stage's decoy placement
+covers the user-level locations of `claude` below `~/.claude`: its skills, its memory of the probe workspace and its user
+instruction file `CLAUDE.md`. That file is placed only where the operator has none; an existing one is neither read nor
+changed, and the stage then records `user_instruction: not_tested` in its `results` and is judged on its other
+observations, which is no pass of that location. A harness that reads another layout is not covered by the placement, and
+the stage says only what it observed of the locations it placed. The window the `resumability` stage records for the resume form is the time the runtime observed
+between the two jobs, never a configured limit; the hold is not measured by the stage at all. A stage that can measure none of its observables records `not_measured` and settles
+nothing, so no claim rests on a worker's statement
+(link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-22[PM-WATCH-CLIENT-22]). An egress refusal is
+attributed to the destination the proxy refused, not to the job that made the request.
+
+[#stage-prerequisites]
+*Prerequisites.* A stage runs only when every stage it depends on passed in the same run; otherwise it is `not_run`, and a prerequisite that `--stage` leaves out of the run did not pass. The prerequisite is the stage that produces the observation the later stage reads:
+
+[cols="1,3"]
+|===
+|Stage |Prerequisite
+
+|`identity`
+|none
+
+|`launch`
+|`identity`
+
+|`detection`, `events`, `usage`, `settings`, `egress`, `isolation`, `classes`, `limits`, `paths`, `resumability`, `faults`
+|`launch`
+|===
+
+*Endpoint harnesses.* A draft whose profile is an endpoint profile is verified by the stages of
+link:03-endpoint-harness.adoc#endpoint-verification[Endpoint Harness § Verification of an Endpoint] — `identity`,
+`launch`, `classes` and `limits` — and not by the stages above: an endpoint harness has no process to launch, no tool and
+no session. The endpoint profile's members are settled as that section states; its `profile_kind` tells the two kinds
+apart (link:03-endpoint-harness.adoc#endpoint-profile-schema[Endpoint Harness § Endpoint Profile Schema]).
+
+*Output.* The run writes a candidate profile `<PM_MCP_BASE>/profiles/candidates/<harness_id>.json` and its verification record beside it, and changes nothing that is in force. The block below is an example of that record, not a schema.
+
+[source,json]
+----
+{
+  "format_version": 1,
+  "harness_id": "claude",
+  "profile_schema_version": 1,
+  "profile_digest": "sha256:9f2c…",
+  "verified_at": "2026-10-08T08:36:00Z",
+  "tool": { "version": "0.4.0", "commit": "02ffcbd22b43de8d673b3b6abe77f755a1442398" },
+  "harness": {
+    "executable": "claude",
+    "version": "2.1.3",
+    "executable_sha256": "sha256:41d0…",
+    "models": ["claude-haiku-4-5"]
+  },
+  "platform": { "os": "linux", "arch": "x86_64", "confinement": "landlock", "landlock_abi": 8 },
+  "stages": {
+    "identity":  { "status": "passed" },
+    "launch":    { "status": "passed" },
+    "detection": { "status": "passed" },
+    "events":    { "status": "passed", "results": { "text": "reported", "tool_call": "reported", "tool_result": "reported", "file_changed": "missing", "turn": "reported" } },
+    "usage":     { "status": "passed", "results": { "input_tokens": "reported", "output_tokens": "reported", "cache_read": "not_applicable", "cache_creation": "not_applicable", "reasoning": "missing", "tool_uses": "reported" } },
+    "settings":  { "status": "not_run" },
+    "egress":    { "status": "passed" },
+    "isolation": { "status": "passed" },
+    "classes":   { "status": "passed" },
+    "limits":    { "status": "passed" },
+    "paths":     { "status": "passed" },
+    "resumability": { "status": "not_run" },
+    "faults":    { "status": "passed", "trials": 10 }
+  },
+  "values": [
+    { "pointer": "/headless/classes/zero_tool", "status": "measured", "code": "no_tool_call_observed" },
+    { "pointer": "/headless/classes/writer/tool_set", "status": "measured", "code": "outside_call_refused" },
+    { "pointer": "/detection/primary_signals", "status": "confirmed", "code": "added_for_commands_only" },
+    { "pointer": "/worker/silence_grace_seconds", "status": "measured", "code": "stall_detected", "figures": { "min_ms": 50050, "max_ms": 50090, "trials": 10 } }
+  ]
+}
+----
+
+* `stages.<stage>.status` is `passed`, `failed`, or `not_run` (not selected, its prerequisite not passed, or nothing to measure, its code then `not_declared` or `not_measured`). `values` holds one entry per profile value a stage settles, with `status` `measured` (the tool determined it), `confirmed` (a proposal of the tool the operator confirmed at install), `declared` (taken from the draft, because the tool cannot test it), or `not_measured` (its stage failed, did not run, or did not measure it).
+* *Kept with the enrolment*: the per-kind result of `events` is kept with the harness's enrolment when the verified profile is installed for an enrolled harness (link:../store-schemas/11-enrolment-store.adoc#harness-enrolment-store[Store Schemas Specification, Harness Enrolment Store]) and shown wherever the enrolled harnesses are listed; the per-figure result of the stage `usage`, with its `start_context`, is kept as the enrolment's `usage_report`. Recorded outputs of each harness and version, taken by these stages, are parsing fixtures of the build, so that a changed output format fails a test.
+* *What ran is tracked exactly*: `tool` names the release and the commit of the `pm-mcpd` that ran the verification, taken from the binary and never from an argument; `harness` names the executable by its name, the exact version its version probe printed, the SHA-256 of the executable file the run started, and every model a stage ran with; `platform` names operating system, architecture, and confinement. The record holds no path, no host name, no user name, no environment value, and no model output.
+* *The record is closed data*: its schema admits no free text. `code` is a value of the closed list of outcome codes of its stage, `figures` holds integers under a closed set of keys (`min_ms`, `max_ms`, `trials`, `chars`, `count`), the `results` of the stage `events` hold, under the closed activity kinds, one of `reported` and `missing`, those of the stage `usage`, under the closed token figures, one of `reported`, `not_applicable`, and `missing`, those of the stage `egress` hold `enforcement`, one of `enforced` and `unenforced`, and those of the stage `isolation`, under `user_instruction`, one of `tested` and `not_tested`. A record with an unknown member, an unknown code, or a string that is not one of its closed forms is refused.
+* *The candidate claims only what was measured*:
+** `worker.eligible` is `true` only when `faults` passed every fault with at least 10 trials on a platform with a confinement (Landlock on Linux, the sandbox profile on macOS), `paths` passed, and `egress` passed or recorded `unenforced`; otherwise it is `false`, whatever the draft says. A record with `egress: unenforced` makes the harness eligible only while the operator's acceptance of unenforced egress holds for the machine (see *Runtime check on load* below).
+** `headless.classes.zero_tool` is non-null only when the `classes` stage passed it and `isolation` measured an exclusive configuration with settings control; otherwise `null`.
+** A `writer` or `read_only` class is non-null when its base task passed and `isolation` measured an exclusive configuration with extension isolation for its launch, with the `tool_set` the stage measured.
+** `tool_result_limit_chars` is the largest offered size that passed when a larger one failed, and `null` only when every offered size passed; when the smallest one fails, the stage `limits` fails.
+** A value whose stage did not run keeps the draft's value with `status: declared` where the schema requires one, and the three claims above fall back to their closed side.
+* *Install*: `pm-operator profile install <harness_id>` shows the candidate against the effective profile value by value, lists every value that is `declared` or `not_measured`, asks the operator to confirm the proposed detection signals, and on confirmation moves candidate and record into the machine set (xref:01-profile-schema.adoc#profile-sets[profile-sets]) under the lock of the machine store. The runtime loads it for workers started afterwards; running workers keep the profile of their job record.
+* *Runtime check on load*: the runtime honours a machine profile's `worker.eligible: true` and a non-null `zero_tool` only when its record shows the stages above as `passed` for the platform the runtime runs on, the `egress` stage as `passed` or as `unenforced` while the operator's acceptance of unenforced egress holds for the machine (link:../job-runtime/02-confinement-and-environment.adoc#worker-egress[Job Runtime Specification, Worker Egress Proxy]; when the acceptance is withdrawn, no further worker of that harness starts); a record from another platform leaves the profile usable for detection and rendering and its harness ineligible for workers. _Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-13[PM-WATCH-CLIENT-13]_
+
+[#unknown-harness]
+=== Unknown Harness
+_See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5: Versioned Harness Profile Schema & Override Hierarchy], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-1[PM-CLIENT-1: Harnesses as Workers & Harness Identity], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-8[PM-SEC-8: Consent Before Acting]_
+
+A machine whose harness has no shipped or installed profile can still be onboarded: the onboarding's `harness.add` offers it beside the found harnesses as a secondary choice, and directly when the scan found none.
+
+* *The draft as a form*: `harness.add` takes the draft in either client as a form instead of a file: the executable (its absolute path), a harness id and a display name, and the interface statements the verification needs from the operator (the headless arguments, the environment, the MCP configuration, the output and usage format, the version probe, and where known the login probe, the models probe, and the tiers), prefilled from the profile of the known harness the operator picks as the closest. The form validates every field as profile validation does (<<profile-hardening>>) before anything runs.
+* *Verified, stage by stage*: `harness.verify-profile` runs the profile verification (<<profile-verification>>) as a sub-workflow of the onboarding, after the consent `verify_harness_profile` of `harness.add-consent`, which states the expected tokens of the run; both clients show each stage as a line with ✓ or ✗, and a failed stage names the draft field it concerns, back to the form.
+* *Installed and enrolled*: the verified profile is installed into the machine profile set (xref:01-profile-schema.adoc#profile-sets[profile-sets]) and its harness enrolled like a found harness (xref:01-profile-schema.adoc#harness-scan[harness-scan]); it is eligible for workers only where the verification shows it, and otherwise shown and marked like every ineligible harness.
+* *No closed list refuses it*: no closed list of harness ids (the scan, the enrolment, the role validation, the profile sets, the views) refuses a harness the operator added; a harness id is valid where it matches the pattern of `harness_id` and names a profile of the effective set. A harness bundle exists only for the harnesses the release ships a bundle for (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/harness-integration/02-bundle-manifest.adoc[Bundle Manifest]); an added harness runs as a worker without one, since the runtime composes every worker's launch itself.
+
+[#profile-hardening]
+=== A Profile Is Untrusted Input
+
+A profile, a draft, and a verification record are validated as untrusted input: a closed shape, bounded strings, the
+model-readable character set, the launch and path rules, and one pattern per string member, each rule with a refusing fixture
+(link:../../../pm-core/doc/developer/core-profile.adoc[Harness Profiles Developer Guide]).
+
+*Claims.* No value of a profile is believed because the profile says so: `worker.eligible`, a runnable `zero_tool`
+class and an `enforced` tool set count only with the stages of the bound record `passed` on the runtime's platform
+(<<profile-verification>>). The profile loader carries the record, its platform and its stages with the loaded profile,
+and the runtime consults it before every start and refuses an ineligible profile. _Implementation watch: link:../../implementation-watch/harness-profiles.adoc#PM-WATCH-CLIENT-13[PM-WATCH-CLIENT-13]_
+
+[#profile-override-hierarchy]
+=== Profile Override Hierarchy
+
+The runtime resolves a harness profile from four layers in order of increasing precedence:
+
+1. *Shipped Baseline* (`classpath:/profiles/<harness_id>.json`, listed in `META-INF/pm-api/profiles.index`): The profile documents the release ships in the binaries, read in place (xref:01-profile-schema.adoc#harness-as-data[harness-as-data]).
+2. *Machine Profile* (`<PM_MCP_BASE>/profiles/<harness_id>.json`): A verified profile the operator installed on the machine; it replaces the shipped document of the same `harness_id` as a whole (xref:01-profile-schema.adoc#profile-sets[profile-sets]).
+3. *Project Profile* (`<PM_MCP_BASE>/projects/<project_id>/profiles/<harness_id>.json`): A verified profile the operator installed for one project; it replaces the machine or shipped document as a whole for that project's workers (xref:01-profile-schema.adoc#profile-sets[profile-sets]).
+4. *Machine-Wide Operator Overrides* (`machine-config.json`, the closed object `harness_profiles.<harness_id>.connection`, link:../store-schemas/12-machine-stores.adoc#machine-config[Store Schemas Specification, Machine Configuration]): Optional override of the connection settings `bounded_wait_seconds`, `idle_timeout_seconds`, and `progress_resets_timeout` across all repositories on the workstation, set with `pm-operator config`. No other profile key can be overridden: the `worker` block, the `headless` block, and the `detection` and `identity` objects that form the harness-detection table (link:https://github.com/plan-marshall/pm-mcp-clients/blob/main/doc/specification/harness-integration/01-harness-detection.adoc#harness-detection-table[Harness-Detection Table]) are never touched by an override.
+
+Harness, model, and effort of a worker come only from the operator's role configuration, the role's effective values (its artifact, the role assignments, and the plan's override; link:../model-work/01-roles-and-configuration.adoc#role-assignment[Model Work Specification, Role Assignment]), operator files, rendered into the `{{model}}` and `{{effort}}` slots of `headless`; a profile carries no model choice beyond the map of the default assignment's tiers (xref:01-profile-schema.adoc#model-tiers[model-tiers]). A change of the role configuration applies to the next worker of the role; nothing is re-installed. No git-tracked configuration carries harness profile overrides, role sets, or model pins (`PM-WORK-1`, `PM-EXT-6`); the closed team schemas admit no such key, so a `harness_profiles` block in a team file is the finding `unknown_config_key` (`config_invalid`).

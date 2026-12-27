@@ -32,7 +32,7 @@ requirements in `doc/Traceability.adoc`. This package reads the sets and reports
 Specification:
 link:{spec}/harness-profiles/01-profile-schema.adoc[Harness Profiles § Normative Harness Profile JSON Schema],
 link:{spec}/harness-profiles/01-profile-schema.adoc#profile-sets[§ Profile Sets],
-link:{spec}/harness-profiles/01-profile-schema.adoc#profile-hardening[§ A Profile Is Untrusted Input].
+link:{spec}/harness-profiles/04-profile-verification.adoc#profile-hardening[§ A Profile Is Untrusted Input].
 
 == The Three Sets
 
@@ -408,9 +408,9 @@ member beside the closed numeric figures, with its own stricter shape.
 _Requirements: link:{docs}/Requirements.adoc#PM-CLIENT-5[PM-CLIENT-5]_
 
 `VerificationStages` is the stage model of the profile verification
-(link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]):
+(link:../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles § Profile Verification]):
 the specification's order of the thirteen stages, the prerequisites of the specification's prerequisite table
-(link:../../../doc/specification/harness-profiles/01-profile-schema.adoc#stage-prerequisites[Profile Verification,
+(link:../../../doc/specification/harness-profiles/04-profile-verification.adoc#stage-prerequisites[Profile Verification,
 Prerequisites]: `identity` first, `launch` after it, every other stage after `launch`), the endpoint subset `identity`, `launch`, `classes` and `limits` (`ProfileStages.ENDPOINT_STAGES`),
 the selection of a run and the closed outcome-code vocabulary of every stage. A stage whose prerequisite did not pass is
 `not_run`; a prerequisite the selection leaves out of the run did not pass, so its dependants are `not_run` too, and

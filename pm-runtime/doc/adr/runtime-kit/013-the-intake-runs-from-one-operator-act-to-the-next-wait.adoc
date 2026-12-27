@@ -44,4 +44,4 @@ against the digests of the case, and the labels and the names against the stores
 
 Plan PLAN-KIT-11 (Deliverables 2 to 5);
 link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake];
-link:../../../../doc/specification/state-catalogue/14-machine-onboarding.adoc#state-catalogue-kit-intake[State Catalogue § Kit Intake].
+link:../../../../doc/specification/state-catalogue/21-kit-intake-and-harnesses.adoc#state-catalogue-kit-intake[State Catalogue § Kit Intake].

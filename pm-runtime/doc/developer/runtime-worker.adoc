@@ -777,7 +777,7 @@ fixture harness; the live runs stay owed on an operator host, and the model-toke
 three instruction-file launches in three directory states.
 
 The specification states which observables a stage measures and which stay a worker's statement
-(link:{spec}/harness-profiles/01-profile-schema.adoc#stage-measurement[Harness Profiles § What a Stage
+(link:{spec}/harness-profiles/04-profile-verification.adoc#stage-measurement[Harness Profiles § What a Stage
 Measures]). Measured here: the job's exit code and signal, its relay, the environment names the harness added, the stream
 facts (activity kinds, usage figures, settings timeouts), the decoy servers' hits and the decoy hook's canary files, the
 egress proxy's refusals per destination — a refusal is attributed to the destination, not to the job that made it — and
@@ -1281,10 +1281,10 @@ link:{req}/12-testing.adoc#PM-TEST-4[PM-TEST-4]
 * Specification: link:{spec}/model-work/03-supervision-and-recycling.adoc[Model Work § Supervision & Recycling],
   link:{spec}/model-work/03-supervision-and-recycling.adoc#worker-off-track[§ A Worker Off Track],
   link:{spec}/model-work/04-worker-launch.adoc[Model Work § Worker Launch],
-  link:{spec}/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification],
-  link:{spec}/harness-profiles/01-profile-schema.adoc#profile-hardening[§ Profile Hardening],
+  link:{spec}/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles § Profile Verification],
+  link:{spec}/harness-profiles/04-profile-verification.adoc#profile-hardening[§ Profile Hardening],
   link:{spec}/harness-profiles/01-profile-schema.adoc#worker-activity[§ What a Worker Does],
-  link:{spec}/timeouts/01-job-budgets-and-waits.adoc#worker-supervision[Timeouts § Worker Supervision & Recycling]
+  link:{spec}/timeouts/04-supervision-and-remediation.adoc#worker-supervision[Timeouts § Worker Supervision & Recycling]
 * Stores and records: link:../../../pm-core/doc/developer/core-store.adoc[`core.store`] (the job record's worker block,
   `WorkerState`, `WorkerStateCodec`)
 * Job runtime: link:runtime-job.adoc[`runtime.job`] (the runner, the termination protocol, the settlement)

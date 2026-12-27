@@ -281,7 +281,7 @@ Source:: design review.
 [#PM-WATCH-DISP-84]
 === PM-WATCH-DISP-84: The `events` stage is recorded and kept with the enrolment
 
-Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification] (`events`, kept with the enrolment),
+Anchor:: link:../specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles § Profile Verification] (`events`, kept with the enrolment),
 link:../specification/harness-profiles/01-profile-schema.adoc#worker-activity[Harness Profiles § What a Worker Does]
 Hazard:: Client activity rests on the per-kind result of the `events` stage, `reported` or `missing`. When no component writes that stage into the verification record and the harness's enrolment, every kind reads as never verified: a client cannot tell a kind the harness does
 not report from one that was never checked, and an event mapping that no longer resolves on a new harness version goes
@@ -457,7 +457,7 @@ Source:: design review; PLAN-CL-72.
 === PM-WATCH-DISP-29: A decision is never decided by time, and the first valid answer wins
 
 Anchor:: link:../specification/model-work/06-envelopes-questions-deadlines.adoc#question-delivery[Model Work § Delivery to the Operator],
-link:../specification/timeouts/01-job-budgets-and-waits.adoc#question-wait[Timeouts & Budgets § Decision],
+link:../specification/timeouts/04-supervision-and-remediation.adoc#question-wait[Timeouts & Budgets § Decision],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-12[PM-WF-12]
 Hazard:: A timer that ends an unanswered decision with a default takes a choice the operator never made; two clients that both accept an answer record two answers for one decision; a delivery to a harness session or a model lets a model answer for the operator.
 Guard:: Table test per class (`clarification`, `review`, `task`, `ask`, `setup`): an escalated decision stays open as an
@@ -973,18 +973,3 @@ characters ÷ 4 is below it for the page. A scenario test whose launch prompt an
 the input alone fits closes the task `input_too_large` before any request. Matched control: an input below the budget is
 queued and sent whole.
 Source:: `lightpanda-agent-bill`: characters ÷ 4 undercounted real web pages by 1.4 to 2.2×.
-
-[#PM-WATCH-DISP-87]
-=== PM-WATCH-DISP-87: A verdict-less refusal names no rerun actor and leaves no figures to show
-
-Anchor:: link:../specification/model-work/01-roles-and-configuration.adoc#judge-instrument-check[Model Work § Judge Instrument Check],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6]
-Hazard:: The specification says a check without a verdict refuses the grading "until the check is run again" but names no
-actor that reruns it, and names no distinct reason code for the verdict-less refusal; item 5 also says both clients show
-the oracle, blind and baseline figures beside the check result, while a refused grading writes no qualification record and
-a freshly measured verdict-less check is not stored either, so that refusal leaves no record of the measured figures. A
-stored check is a record, but only with the figures of the earlier measurement it carries.
-Guard:: The specification names the actor that reruns a verdict-less check, the reason code of the verdict-less refusal,
-and what both clients show for a refused grading (link:../../../plan-marshall-documentation/doc/discussions/open-questions.adoc#judge-check-without-verdict[Open Questions, A Judge Instrument Check Without a Verdict]); a test then drives the rerun and the shown figures.
-Source:: work package `PLAN-V2-262` of the epic `pm-mcp-core-m2-m4-v2`, deliverables 2(c) and 4(d); ADR
-`pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc`.

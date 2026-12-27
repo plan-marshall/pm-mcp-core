@@ -56,5 +56,5 @@ The pull request of PLAN-V2-17 (`feature/v2-17-project-onboarding-unit`); work p
 link:../../../../doc/plans/project-onboarding-unit.adoc[`project-onboarding-unit`];
 link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#explorer-store[Store Schemas § The Operator's
 Projects];
-link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#project-explorer[Runtime
+link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#project-explorer[Runtime
 & Interaction Model § The Projects of the Machine].

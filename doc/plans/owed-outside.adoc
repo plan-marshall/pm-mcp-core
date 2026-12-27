@@ -2140,7 +2140,7 @@ Items whose recipient repository has no package for them. The operator names the
 
 |The wire form of where the time went
 |PLAN-CL-111 deliverables 2 to 5 (ADRs `workflow-plan/047`, `core-service/003`)
-|The wire form of link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#plan-time[Runtime Model § _Where the Time Went_] over `PlanTime`, `PlanCompletionReport.Built.time` and `EpicTime`; the members `state_entered_at` and `wait` of a row of running work over `RunningWork.PlanEntry`; the instant of the oldest item over `NeedsOperatorSource.Entry.since`; and the event `plan.wait_changed`, which no library module composes.
+|The wire form of link:../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#plan-time[Runtime Model § _Where the Time Went_] over `PlanTime`, `PlanCompletionReport.Built.time` and `EpicTime`; the members `state_entered_at` and `wait` of a row of running work over `RunningWork.PlanEntry`; the instant of the oldest item over `NeedsOperatorSource.Entry.since`; and the event `plan.wait_changed`, which no library module composes.
 |`pm-mcp-clients` (`pm-api`) and `plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
