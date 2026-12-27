@@ -152,8 +152,10 @@ although every step succeeded, and the command after it is then not run: read th
   did not start.
 - An agreed order must not hang on one session: the one whose turn it was had been interrupted, and the machine stood
   idle for seven hours. So do not wait for a message alone. Watch the build processes of the machine too, with a command
-  in the background that ends when none has run for ten minutes. Then ask the session whose turn it is once more; when
-  it has not answered after another ten minutes and still runs no build, take the turn and write that to all of them.
+  in the background that ends when none has run for ten minutes. Only the session that is next in the order after the
+  silent one acts on it, so agree the whole order at the start, not only who builds first; every other one keeps
+  waiting. The next one asks the silent session once more; when that has not answered after another ten minutes and
+  still runs no build, it takes the turn and writes that to all of them.
 - On a loaded machine, start `"verify -Ppre-commit"` with `--timeout 1800` at once, in-process as a background command
   of Bash (below): when an earlier build of this session was `queued`, when `uptime` shows a load above the number of
   cores (`getconf _NPROCESSORS_ONLN`), or when you know that other builds run. The learned bound comes from a quieter
@@ -185,11 +187,15 @@ although every step succeeded, and the command after it is then not run: read th
   bound: `--command-args "verify -Ppre-commit --fail-at-end" --timeout 5400`. Beside other sessions such a build took 35
   to 62 minutes, and a bound of 3600 ended one that had no new failure. Its status is then `error` also when nothing is
   wrong: read the log. A test that no longer fails is taken off this list.
-- That list is open: `main` can bring another test that fails on macOS only. A failure counts as one of them when all of
-  this holds: the change touches neither the test nor what it tests, the log shows a cause that lies in macOS, and the
-  test passes in the checks of the pull request. Name it with its cause in the body of the pull request and in the
-  landing, and tell the user, who decides on its repair. One without such a cause is a failure to look into. A fifth
-  test of this kind failed in about three of ten runs and kept a finished pull request from its gate.
+- That list is open: `main` can bring another test that fails on macOS only. Gate 1 admits such a failure when the
+  change touches neither the test nor what it tests, and the log shows a cause that lies in macOS. The admission is
+  provisional: the test has to pass in the checks of the pull request before the merge, and one that fails there is a
+  failure to fix. Name it with its cause in the body of the pull request and in the landing, and tell the user, who
+  decides on its repair. One without such a cause is a failure to look into. A fifth test of this kind failed in about
+  three of ten runs and kept a finished pull request from its gate.
+- A failure in a module that others depend on, `pm-core` above all, is not admitted: `--fail-at-end` then skips those
+  modules, the reactor summary shows them as `SKIPPED`, and nothing of them was built or tested. Tell the user, who
+  decides between the repair of the test first and the checks of the pull request as the evidence.
 - Read `status`, `errors` and `log_file` of every result. The answer of `build_server wait` holds no test count: it is
   at the end of the log `log_file` names. There, `status: success` says only that the wait worked: the result of the
   build is `job_status`.
