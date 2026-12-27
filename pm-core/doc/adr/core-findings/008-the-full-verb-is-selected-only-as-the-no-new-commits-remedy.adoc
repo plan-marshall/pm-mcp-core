@@ -46,6 +46,6 @@ unregistered-token failure of the shared reader.
 
 == Source
 
-* Work package: `doc/plans/README.adoc` (package `finalize-pipeline-and-merge`), tasks 8 and the catalogue-guard task.
+* Work package: link:https://github.com/plan-marshall/pm-mcp-core/blob/dbd7535/doc/plans/finalize-pipeline-and-merge.adoc[`doc/plans/finalize-pipeline-and-merge.adoc`], tasks 8 and the catalogue-guard task.
 * Specification: link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#_refusals_rate_windows[Phase Workflows § Refusals & Rate Windows], link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-review-bots[Domain Extensions § Review Bots].
 * Related ADR: link:005-the-review-bot-catalogue-reads-through-the-mechanism.adoc[ADR core-findings/005].
