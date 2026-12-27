@@ -58,8 +58,8 @@ Both schemas change in place at format version 1.
 
 * A round whose fix consists of two commits, one an earlier attempt made and one the repeated call made, is named by the
   later one: a class and round have one fix commit. The rows of both commits stay in the ledger. The size of the round
-  and the lines a finding is compared with are then those of the later commit alone, and when the round is the plan's
-  first, `size_before_fix` counts the lines of the earlier one.
+  is that of the later commit alone. The lines a finding is compared with are those of both commits, and when the
+  round is the plan's first, `size_before_fix` ends before the earlier one (amended with PLAN-CL-113).
 * No class of this repository appends the row of a replayed commit. The rebase is a primitive of the assembly, which
   owes the row with the class and round of the row it replaces. Without it the old commit is no ancestor of the head any
   more: no finding is attributed to the round, and its size is `unknown`.

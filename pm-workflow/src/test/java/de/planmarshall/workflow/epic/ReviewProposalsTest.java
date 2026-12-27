@@ -263,6 +263,10 @@ class ReviewProposalsTest {
                 () -> assertEquals(new Proposal(Proposal.Kind.MOVE_TO_WATCHES, submitted.get(3).rationale()),
                         stored.item(move.itemId()).orElseThrow().proposal(),
                         "the move_to_watches proposal is written"),
+                () -> assertEquals(Set.of(Proposal.Kind.values()),
+                        Set.copyOf(stored.items().stream().filter(item -> item.proposal() != null)
+                                .map(item -> item.proposal().kind()).toList()),
+                        "every proposal kind is written"),
                 () -> assertNull(stored.item(untouched.itemId()).orElseThrow().proposal(),
                         "an item without a proposal stays without"),
                 () -> assertTrue(stored.items().stream().allMatch(item -> item.disposition() == null),

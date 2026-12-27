@@ -127,8 +127,7 @@ class StagedPairTest {
 
             pair.write(transaction, content, null, id(), steps::add);
 
-            assertEquals(List.of(Step.STAGED, Step.FILE_REPLACED, Step.SIDECAR_SETTLED), steps,
-                    "the three steps are reported in order");
+            assertEquals(List.of(Step.values()), steps, "every step is reported, in its order");
         }
 
         @Test

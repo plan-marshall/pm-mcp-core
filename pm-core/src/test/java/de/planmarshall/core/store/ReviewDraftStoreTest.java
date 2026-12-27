@@ -31,6 +31,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -430,6 +431,9 @@ class ReviewDraftStoreTest {
         var answer = draft.acceptRemaining(draft.items(), reviewed, at);
 
         assertAll("the four proposal kinds",
+                () -> assertEquals(Set.of(Kind.values()),
+                        Set.copyOf(draft.items().stream().map(item -> item.proposal().kind()).toList()),
+                        "the draft holds every proposal kind"),
                 () -> assertEquals(List.of(promote.itemId(), move.itemId()), answer.leftOpen(),
                         "promote and move_to_watches are named as open"),
                 () -> assertEquals(ReviewDraft.Disposition.keep(),
