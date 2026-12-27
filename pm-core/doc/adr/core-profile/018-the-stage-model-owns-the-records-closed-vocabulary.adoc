@@ -16,7 +16,7 @@ The Harness Profiles specification states that the verification record "is close
 `min_ms`, `max_ms`, `trials`, `chars` and `count`, the `results` of the stage `events` hold the closed activity kinds with
 one of `reported` and `missing`, and those of the stage `usage` hold the closed token figures with one of `reported`,
 `not_applicable` and `missing`
-(link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]).
+(link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles § Profile Verification]).
 
 The specification enumerates the figure keys, the activity kinds and the token figures, but it enumerates **no per-stage
 outcome code**: it gives four example codes in its example record (`no_tool_call_observed`, `outside_call_refused`,
@@ -89,7 +89,7 @@ or removed.
   decoy tool, the canary file, the decoy instruction and the decoy skill, four observations the evaluator did not
   carry: no request to the decoy endpoint or proxy, the canary variable absent, no decoy memory note known, and no
   memory file written
-  (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#profile-verification[Harness Profiles § Profile Verification]).
+  (link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#profile-verification[Harness Profiles § Profile Verification]).
   `IsolationEvaluation` gains them as `decoyEndpointRequested`, `canaryVariablePresent`, `decoyMemoryNoteKnown` and
   `memoryFileWritten`; `extensionIsolation()` requires each absent and `code()` names each with
   `decoy_endpoint_requested`, `canary_variable_present`, `decoy_memory_note_known` and `memory_file_written`.
@@ -149,7 +149,7 @@ The developer guide of `runtime.worker` states the exemption as the code reads i
   to another stage (`VerificationRecordClosedTest` pins it). The closure is of the vocabulary, not of the pairing.
 * *The prerequisites are the specification's.* The Decision's prerequisites (`identity` first, `launch` after it, every
   other stage after `launch`) are stated once, in the specification's prerequisite table
-  (link:../../../../doc/specification/harness-profiles/01-profile-schema.adoc#stage-prerequisites[Harness Profiles §
+  (link:../../../../doc/specification/harness-profiles/04-profile-verification.adoc#stage-prerequisites[Harness Profiles §
   Profile Verification, Prerequisites]); `VerificationStages` implements that table.
 * *A measured unreached detection signal has its own code.* `DetectionEvaluation` wrote `reaches_not_measured` for added
   names the probe command was measured *not* to reach the harness by, which says the opposite of what was observed. It

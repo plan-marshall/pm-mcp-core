@@ -22,7 +22,7 @@ The repository facts the decision rests on, read at the head of `main` before th
 * `pm-workflow` depends on `pm-core` alone and its build forbids `cui-http` (Standing Rule R03), so no live model call
   can be made from it.
 * The conformance harness is the module `pm-conformance` of `plan-marshall-mcp`
-  (link:../../../../../plan-marshall-documentation/doc/specification/module-structure.adoc#module-pm-conformance[Module
+  (link:../../../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-conformance[Module
   Structure, `pm-conformance`]): out of band, built and run only through its own Maven profile, never bound to `verify`.
 * The specification places its scenarios, baselines and comparison report in that module
   (link:../../../../doc/specification/workflow-dsl/07-loop-back-diagrams-verification.adoc#behavioural-conformance-harness[Workflow DSL § Behavioural Conformance Harness]).

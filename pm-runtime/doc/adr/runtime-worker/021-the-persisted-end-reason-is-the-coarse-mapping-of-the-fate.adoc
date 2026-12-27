@@ -25,8 +25,8 @@ and the silence limit. Code and specification disagreed; the question was which 
 == Decision
 
 The record keeps the coarse mapping of the fate: `WorkerTermination.endReason` stays as it is, and the specification
-says what the code records (link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#ack-deadline[Timeouts,
-Acknowledgement deadline] and link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#silence-limit[Silence
+says what the code records (link:../../../../doc/specification/timeouts/04-supervision-and-remediation.adoc#ack-deadline[Timeouts,
+Acknowledgement deadline] and link:../../../../doc/specification/timeouts/04-supervision-and-remediation.adoc#silence-limit[Silence
 limit]). The end path names a loss only as far as the cause: the attempt's end of the task is `worker_lost` for a missed
 acknowledgement and for silence (a process that exited after its first call ends `exited_without_submit`, ADR 020), and
 the log record `WORKER_GENERATION_ENDED` names the end cause (`lost`), not the loss reason. The loss reason itself,

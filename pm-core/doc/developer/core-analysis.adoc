@@ -193,7 +193,7 @@ that is not UTF-8 are each a failure, never a skipped test.
 
 == Specification Tracing
 
-* Specification: link:{docs}/specification/module-structure.adoc#findings-analysis-contracts[Module Structure §
+* Specification: link:{docs}/specification/module-structure/04-rules-contracts-and-binaries.adoc#findings-analysis-contracts[Module Structure §
   Findings & Code-Analysis Contracts],
   link:{spec}/store-schemas/03-findings-and-review-records.adoc#analysis-result[Store Schemas § Analysis Result
   Record], link:{spec}/job-runtime/01-pipeline-and-subprocesses.adoc#outcome-derivation[Job Runtime § Outcome

@@ -20,7 +20,7 @@ that settles the queued task, or the protocol worker whose generation waits at t
 The harness implements the part of
 link:{dsl}/07-loop-back-diagrams-verification.adoc#_deterministic_scenario_replay_harness_pm_scenario_pm_test_4[Workflow DSL § Deterministic Scenario Replay Harness]
 that the engine supports today; its place follows
-link:{docs}/specification/module-structure.adoc#test-placement[Module Structure § Test Placement]. The engine it drives
+link:{docs}/specification/module-structure/04-rules-contracts-and-binaries.adoc#test-placement[Module Structure § Test Placement]. The engine it drives
 is described in link:workflow-engine.adoc[Workflow Engine].
 
 == Main Types
