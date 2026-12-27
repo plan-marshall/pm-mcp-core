@@ -44,8 +44,9 @@ credential or address for a server with the same tools was refused.
 
 == Consequences
 
-* Where the delete succeeded and the registry write then fails, the credential is put back, unless another writer removed or
-  moved the server meanwhile; where the credential store refuses that, the refusal names the credential. A crash between the
+* Where the delete succeeded and the registry write then fails, the credential is put back, with three exceptions:
+  another writer removed or moved the server meanwhile, the write replaced the document before it failed and the new
+  destination stands, or the credential store refuses, which the refusal names. A crash between the
   two leaves the recorded server without its credential, and the operator states it again: the safe side of the two.
 * The take-back relies on one driver per base in one daemon (ADR runtime-kit/016). Two drivers that confirm the same item at
   once could take back each other's files and credential, and the revision of the registry does not guard those two.

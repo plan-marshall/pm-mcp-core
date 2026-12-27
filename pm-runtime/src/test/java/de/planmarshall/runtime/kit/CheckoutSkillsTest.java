@@ -19,12 +19,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -159,6 +161,35 @@ class CheckoutSkillsTest {
             assertEquals(List.of(), listed().skills(), "the checkout should be no skill of itself");
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".claude", ".claude/skills", ".claude/skills/closed"})
+        @DisplayName("a directory that cannot be entered fails the listing instead of hiding its skills")
+        void closedDirectory(String directory) throws Exception {
+            write(".claude/skills/closed");
+            write(".agents/skills/" + name);
+            var closed = checkout.resolve(directory);
+            Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("---------"));
+            try {
+                assumeFalse(Files.isExecutable(closed), "a superuser may enter every directory");
+
+                assertThrows(UncheckedIOException.class, () -> CheckoutSkills.list(checkout, commit),
+                        "the unreadable directory should be reported");
+            } finally {
+                Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"));
+            }
+        }
+
+        @Test
+        @DisplayName("a file in the place of a directory and a link in a circle hide no other skill")
+        void brokenContent() throws Exception {
+            Files.writeString(checkout.resolve(".claude"), word());
+            Files.createDirectories(checkout.resolve(".opencode/skills"));
+            Files.createSymbolicLink(checkout.resolve(".opencode/skills/circle"), Path.of("circle"));
+            write(".agents/skills/" + name);
+
+            assertEquals(name, only().name(), "the readable skill should be listed");
+        }
+
         @Test
         @DisplayName("a checkout that does not exist and a commit that is no full id are refused")
         void invalidCheckout() {
@@ -262,6 +293,27 @@ class CheckoutSkillsTest {
             assertAll(
                     () -> assertTrue(listed().lockDefectValue().isPresent(), "the defect should be reported"),
                     () -> assertEquals(Optional.empty(), only().installedFromValue(), "the skill should be listed"));
+        }
+
+        @Test
+        @DisplayName("a lock that links into a directory nobody can enter is a defect and stops no listing")
+        void lockInClosedDirectory() throws Exception {
+            write(".agents/skills/" + name);
+            var closed = Files.createDirectory(checkout.resolve(word()));
+            Files.createSymbolicLink(checkout.resolve("skills-lock.json"), Files.writeString(closed.resolve("lock.json"),
+                    "{\"version\": 2, \"skills\": {}}"));
+            Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("---------"));
+            try {
+                assumeFalse(Files.isExecutable(closed), "a superuser may enter every directory");
+
+                var listing = listed();
+
+                assertAll(
+                        () -> assertTrue(listing.lockDefectValue().isPresent(), "the defect should be reported"),
+                        () -> assertEquals(1, listing.skills().size(), "the skill should be listed"));
+            } finally {
+                Files.setPosixFilePermissions(closed, PosixFilePermissions.fromString("rwx------"));
+            }
         }
 
         @Test

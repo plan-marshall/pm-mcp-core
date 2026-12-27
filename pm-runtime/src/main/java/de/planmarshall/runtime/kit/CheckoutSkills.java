@@ -12,9 +12,12 @@ package de.planmarshall.runtime.kit;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -54,6 +57,8 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
     /** The lock of {@code npx skills} at the root of a checkout. */
     public static final String LOCK_FILE = "skills-lock.json";
 
+    private static final String UNREADABLE = "The skills of the checkout cannot be read";
+
     /** The project's skills for {@code PM-MCP}, which no harness reads. */
     private static final String MARSHALL_SKILLS = ".marshall/skills";
 
@@ -65,6 +70,13 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
 
     /** One entry of a skill directory with the directory it leads to. */
     private record Entry(String name, Path real) {
+    }
+
+    /** One read of the file system. */
+    @FunctionalInterface
+    private interface Read<T> {
+
+        T read() throws IOException;
     }
 
     /** What the entries that lead to one skill say of it. */
@@ -109,7 +121,7 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
      * @param checkout the root of the checkout
      * @param commit   the commit the checkout is at
      * @return the skills
-     * @throws UncheckedIOException if the checkout or one of its skill directories cannot be read
+     * @throws UncheckedIOException if the checkout, one of its skill directories or a skill in them cannot be read
      */
     public static CheckoutSkills list(Path checkout, String commit) {
         try {
@@ -127,7 +139,7 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
             var skills = found.entrySet().stream().map(skill -> skill(skill.getKey(), skill.getValue(), lock)).toList();
             return new CheckoutSkills(root, commit, skills, lock.defect());
         } catch (IOException e) {
-            throw new UncheckedIOException("The skills of the checkout cannot be read", e);
+            throw new UncheckedIOException(UNREADABLE, e);
         }
     }
 
@@ -154,15 +166,41 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
         }
     }
 
+    /** Whether the directory holds a {@code SKILL.md}; one that nobody may look into is a failure and no other answer. */
     private static boolean isSkill(Path directory) {
-        return Files.isRegularFile(directory.resolve(KitDigests.SKILL_FILE), LinkOption.NOFOLLOW_LINKS);
+        try {
+            return present(() -> Files.readAttributes(directory.resolve(KitDigests.SKILL_FILE), BasicFileAttributes.class,
+                    LinkOption.NOFOLLOW_LINKS)).filter(BasicFileAttributes::isRegularFile).isPresent();
+        } catch (IOException e) {
+            throw new UncheckedIOException(UNREADABLE, e);
+        }
+    }
+
+    /** As {@link #resolved}, for a path whose failure ends the listing. */
+    private static Optional<Path> within(Path root, Path path) {
+        try {
+            return resolved(root, path);
+        } catch (IOException e) {
+            throw new UncheckedIOException(UNREADABLE, e);
+        }
     }
 
     /** The path with every link resolved; empty where it does not exist or lies outside of the checkout. */
-    private static Optional<Path> within(Path root, Path path) {
+    private static Optional<Path> resolved(Path root, Path path) throws IOException {
+        return present(path::toRealPath).filter(real -> real.startsWith(root));
+    }
+
+    /**
+     * What a path leads to. A missing entry, a broken or circular link and a file in the place of a directory are content
+     * of the repository, so there is nothing at the path; a path that may not be read says nothing about its content.
+     */
+    private static <T> Optional<T> present(Read<T> read) throws IOException {
         try {
-            return Optional.of(path.toRealPath()).filter(real -> real.startsWith(root));
-        } catch (IOException _) {
+            return Optional.of(read.read());
+        } catch (FileSystemException e) {
+            if (e instanceof AccessDeniedException) {
+                throw e;
+            }
             return Optional.empty();
         }
     }
@@ -173,18 +211,21 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
         if (!Files.exists(file, LinkOption.NOFOLLOW_LINKS)) {
             return new Lock(Map.of(), null);
         }
-        var real = within(root, file).filter(Files::isRegularFile);
-        if (real.isEmpty()) {
-            return Lock.defective("the lock is no file of the checkout");
-        }
-        try (var in = Files.newInputStream(real.get())) {
-            // One byte above the bound is enough for the reader to refuse the document.
-            return new Lock(KitImport.skillsLock(in.readNBytes(KitImport.MAX_BYTES + 1)).entries().stream()
-                    .collect(Collectors.toMap(KitImport.Entry::name, Function.identity())), null);
+        try {
+            var real = resolved(root, file).filter(Files::isRegularFile);
+            return real.isPresent() ? readLock(real.get()) : Lock.defective("the lock is no file of the checkout");
         } catch (IOException e) {
             return Lock.defective("the lock cannot be read: " + e.getClass().getSimpleName());
         } catch (KitRefusal refusal) {
             return Lock.defective(String.valueOf(refusal.getMessage()));
+        }
+    }
+
+    private static Lock readLock(Path file) throws IOException {
+        try (var in = Files.newInputStream(file)) {
+            // One byte above the bound is enough for the reader to refuse the document.
+            return new Lock(KitImport.skillsLock(in.readNBytes(KitImport.MAX_BYTES + 1)).entries().stream()
+                    .collect(Collectors.toMap(KitImport.Entry::name, Function.identity())), null);
         }
     }
 
@@ -207,7 +248,9 @@ public record CheckoutSkills(Path checkout, String commit, List<CheckoutSkill> s
 
     /**
      * Compares an adopted skill with the checkout as it is now. The item itself stays as the intake recorded it; the
-     * status only tells the operator that an update would find something else.
+     * status only tells the operator that an update would find something else. It compares the files as they are at the
+     * call and names the listed commit, so record it only where the checkout is still at that commit afterwards, and list
+     * again where it is not.
      *
      * @param item a registered item
      * @return the status the item should have; empty where the recorded one still says it, the item is from no path of

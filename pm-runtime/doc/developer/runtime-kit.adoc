@@ -388,15 +388,8 @@ _Requirements:_ link:{docs}/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
 `CheckoutSkills.list(checkout, commit)` lists the skills of an enrolled checkout. State the commit the checkout is at; no
 git runs here.
 
-[cols="1,1",options="header"]
-|===
-|Directory |Harnesses
-
-|`.claude/skills/` |`claude`
-|`.opencode/skills/` |`opencode`
-|`.agents/skills/` |`antigravity`, `codex`
-|`.marshall/skills/` |none: skills for `PM-MCP`
-|===
+The directories are the project skill directory of every harness in `HarnessIntegrationTable` of `pm-core`, each with the
+harnesses that have it as their own, and `.marshall/skills/`, which holds skills for `PM-MCP` and belongs to no harness.
 
 A skill is a directory with a regular `SKILL.md`; links are followed inside the checkout only, and a skill several
 directories reach is listed once with all their harnesses. Its name is the one of its entry in the skill directory, which a
@@ -404,10 +397,11 @@ link can differ from the directory it leads to. `installedFrom` is the entry of 
 or a refusal; the lock names no directory, so two skills of one name both carry it. A lock that cannot be read is `lockDefect`, and the skills are listed all the same.
 
 `adoption(skill, projectId)` is the request for `KitIntake.add`: the item belongs to the project, and its source is the
-checkout at the commit. The intake reads the checkout as it is then, so check that it is still at that commit once the intake
-has answered, and list again where it is not. `statusOf(item)` compares an adopted skill with the listed checkout and answers the status to
-record: `update_available` where its files changed at a later commit, `active` where they are the recorded ones again, or
-nothing (link:../adr/runtime-kit/018-a-checkout-is-listed-at-a-commit-and-its-lock-stops-nothing.adoc[ADR runtime-kit/018]).
+checkout at the commit. The intake reads the checkout as it is then, so compare the digests of its proposal with the files
+of that commit in git before the operator confirms, and list again where they differ. `statusOf(item)` compares an adopted
+skill with the listed checkout and answers the status to record while the checkout is still at the listed commit:
+`update_available` where its files changed at a later commit, `active` where they are the recorded ones again, or nothing
+(link:../adr/runtime-kit/018-a-checkout-is-listed-at-a-commit-and-its-lock-stops-nothing.adoc[ADR runtime-kit/018]).
 
 == The Selection of an Epic
 
