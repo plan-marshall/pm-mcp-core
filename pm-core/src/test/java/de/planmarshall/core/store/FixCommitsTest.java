@@ -126,13 +126,13 @@ class FixCommitsTest {
 
         var fixes = FixCommits.of(ledger(earlier, row(commit(), ChangeOrigin.PLAN_CHANGE, null), later, other,
                 repeated), commit -> {
-                    asked.add(commit);
-                    return CommitState.RESOLVED;
-                });
+            asked.add(commit);
+            return CommitState.RESOLVED;
+        });
 
         assertAll("the rows of the fixes",
                 () -> assertEquals(List.of(earlier.commitSha(), later.commitSha(), other.commitSha(),
-                        earlier.commitSha()), fixes.rows().stream().map(FixCommit::commitSha).toList(),
+                                earlier.commitSha()), fixes.rows().stream().map(FixCommit::commitSha).toList(),
                         "every fix row is kept in ledger order"),
                 () -> assertEquals(List.of(first, first, second, second),
                         fixes.rows().stream().map(FixCommit::remediation).toList(), "each row names its round"),

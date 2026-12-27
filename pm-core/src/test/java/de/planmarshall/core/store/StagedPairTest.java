@@ -249,7 +249,7 @@ class StagedPairTest {
 
             assertAll(
                     () -> assertEquals(List.of(new Settled(id, false)), settled, "the write is not completed"),
-                    () -> assertArrayEquals(sidecarOf(old), Files.readAllBytes(sidecar), "the sidecar is kept"),
+                    () -> assertArrayEquals(sidecarOf(old), Files.readAllBytes(sidecar), "the sidecar in place is kept"),
                     () -> assertEquals(List.of("level.json", "level.json.hmac"), names(), "no staged name is left"));
         }
 
