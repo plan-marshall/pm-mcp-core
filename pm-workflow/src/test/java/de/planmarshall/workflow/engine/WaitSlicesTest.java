@@ -29,6 +29,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -54,6 +55,9 @@ import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.plan.PlanTime;
+import de.planmarshall.workflow.plan.StateWaits.StateWait;
+import de.planmarshall.workflow.plan.TimeGroup;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -408,7 +412,7 @@ class WaitSlicesTest {
     }
 
     @Test
-    @DisplayName("a sleep span inside the wait becomes a paused slice and the rest keeps the wait reason")
+    @DisplayName("a sleep span inside the wait becomes an asleep slice and the rest keeps the wait reason")
     void sleepSpanSlicesWait() {
         SleepSpans spans = createMock(SleepSpans.class);
         expect(spans.spans()).andReturn(List.of(
@@ -421,15 +425,15 @@ class WaitSlicesTest {
 
         var rows = store.snapshot().waitRows();
         assertAll(
-                () -> assertEquals(List.of(WaitReason.BUILD, WaitReason.PAUSED, WaitReason.BUILD),
-                        rows.stream().map(WaitRow::waitReason).toList(), "the sleep span becomes a paused slice"),
+                () -> assertEquals(List.of(WaitReason.BUILD, WaitReason.ASLEEP, WaitReason.BUILD),
+                        rows.stream().map(WaitRow::waitReason).toList(), "the sleep span becomes an asleep slice"),
                 () -> assertEquals(List.of(10_000L, 10_000L, 10_000L),
                         rows.stream().map(WaitRow::durationMs).toList(), "the slices are contiguous"),
                 () -> assertEquals(T0, rows.getFirst().startedAt(), "the first slice starts at the wait"),
-                () -> assertEquals(T0.plusSeconds(10), rows.get(1).startedAt(), "the paused slice starts at the span"),
+                () -> assertEquals(T0.plusSeconds(10), rows.get(1).startedAt(), "the asleep slice starts at the span"),
                 () -> assertEquals(T0.plusSeconds(20), rows.get(2).startedAt(), "the wait resumes after the span"),
                 () -> assertFalse(rows.getFirst().deliberate(), "the own slice keeps the wait's flag"),
-                () -> assertTrue(rows.get(1).deliberate(), "the paused slice is deliberate"),
+                () -> assertTrue(rows.get(1).deliberate(), "the asleep slice is deliberate"),
                 () -> assertEquals(30_000L, rows.stream().mapToLong(WaitRow::durationMs).sum(),
                         "the slices sum to the wait"));
     }
@@ -452,6 +456,62 @@ class WaitSlicesTest {
                         () -> withoutCommit(transaction -> backward.close(transaction, T0.plusSeconds(1))),
                         "a wait ends at most once"),
                 () -> assertTrue(store.snapshot().waitRows().isEmpty(), "neither wait appended a row"));
+    }
+
+    /** An engine whose clock moves with every reading, as a real one does while an advance runs. */
+    private WorkflowEngine movingEngine(EngineFixtures fixtures, WorkflowDefinition unit) {
+        var ports = WorkflowEngine.Ports.builder()
+                .jobs(fixtures.jobStarter)
+                .tasks(fixtures.taskCreator)
+                .questions(fixtures.questionReader)
+                .clock(() -> fixtures.clock.tick(Duration.ofMillis(100)))
+                .ids(fixtures.ids)
+                .waits(waits(SleepSpans.NONE))
+                .build();
+        return fixtures.engine(unit, ports);
+    }
+
+    private PlanTime.Inputs timeInputs(Instant asOf, String state, WaitReason reason) {
+        return PlanTime.Inputs.builder()
+                .status(statuses.read().orElseThrow())
+                .history(history.read().records())
+                .waitRows(store.snapshot().waitRows())
+                .queueTasks(List.of())
+                .sleepSpans(List.of())
+                .holds(List.of())
+                .stateWaits(line -> line.node().equals(state) ? StateWait.forReason(reason) : StateWait.NONE)
+                .asOf(asOf)
+                .build();
+    }
+
+    @Test
+    @DisplayName("the records of a wait the engine left leave nothing unmeasured while its clock moves on")
+    void recordedWaitLeavesNothingUnmeasured() {
+        var fixtures = new EngineFixtures();
+        var engine = movingEngine(fixtures, plan("execute.wait", OPERATOR_PLAN));
+        startCommitted(engine);
+        fixtures.clock.tick(Duration.ofSeconds(30));
+        advanceCommitted(engine, new EngineEvent.OperatorAct("execute.wait", "proceed"));
+
+        var time = PlanTime.of(timeInputs(fixtures.clock.now(), "execute.wait", WaitReason.OPERATOR_WAIT));
+        var row = store.snapshot().waitRows().getFirst();
+
+        assertAll("the time of the plan the engine drove",
+                () -> assertEquals(Optional.empty(), time.split().unmeasuredPart(), "the wait has its record"),
+                () -> assertEquals(Duration.ofMillis(row.durationMs()), time.split().time(TimeGroup.OPERATOR),
+                        "the operator's time is that of the row"));
+    }
+
+    @Test
+    @DisplayName("an open composite state names itself as the subject, because it is bound to no job of its own")
+    void compositeStateNamesItself() {
+        var fixtures = new EngineFixtures();
+        startCommitted(movingEngine(fixtures, plan("execute.backoff", BACKOFF_PLAN)));
+
+        var now = PlanTime.nowOf(timeInputs(fixtures.clock.now(), "execute.backoff", WaitReason.CI)).orElseThrow();
+
+        assertEquals(new PlanTime.Subject("node", "execute.backoff"), now.firstWait().orElseThrow().subject(),
+                "the state is the subject of its wait");
     }
 
     private <T> T withoutCommit(Function<ScopeTransaction, T> work) {

@@ -191,7 +191,7 @@ public final class MetricsStore {
 
     /**
      * Adds the wait rows of one ended interval as the new content of the store to a transaction of the scope, in one
-     * step: a wait that crossed an observed sleep span is its own row beside the {@code paused} slice, and both are
+     * step: a wait that crossed an observed sleep span is its own row beside the {@code asleep} slice, and both are
      * written together or not at all.
      *
      * @param transaction an open transaction of this store's scope, opened by the caller's lock transaction

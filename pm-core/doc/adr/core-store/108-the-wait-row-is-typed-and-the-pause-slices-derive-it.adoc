@@ -33,7 +33,8 @@ workflow engine reads them through its `core.spi` port; both derive the slices w
 moves with it and its cases are unchanged in substance.
 
 `WaitReason.deliberate()` states the schema's rule: an interval is deliberate exactly for the operator wait, the pause,
-the prerequisite wait and the review-bot rate window.
+the sleep of the machine, the prerequisite wait and the review-bot rate window. The slice of a sleep span carries the
+reason `asleep` (ADR link:173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own.adoc[173]).
 
 == Alternatives Considered
 

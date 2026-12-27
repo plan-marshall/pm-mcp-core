@@ -534,6 +534,7 @@ class CleanupCheckTest {
                 () -> assertEquals(NeedsOperatorSource.Kind.CLEANUP_DUE, open.getFirst().kind(),
                         "the kind is cleanup_due"),
                 () -> assertEquals(1, open.getFirst().count(), "one open job is counted"),
+                () -> assertEquals(NOW, open.getFirst().since(), "the entry waits since the job was opened"),
                 () -> assertEquals("/api/v1/system/cleanup", open.getFirst().address(),
                         "the address is the cleanup endpoint"),
                 () -> assertTrue(decided.isEmpty(), "a decided job contributes nothing"));

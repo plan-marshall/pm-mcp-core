@@ -12,7 +12,7 @@ Accepted.
 == Context
 
 Every interval a plan spends waiting carries exactly one reason, and the set is closed: `metrics.schema.json` declares
-the thirteen values of `wait_reason` (Job Runtime Specification § Wait Attribution). Three writers need the set: the
+the values of `wait_reason` (Job Runtime Specification § Wait Attribution). Three writers need the set: the
 metrics store writes it on the `wait` row, the runtime's registry labels the `work.waits` figure with it, and the
 workflow engine's writer seam records the waits of the plan.
 
@@ -21,7 +21,7 @@ cannot write is a figure no reader can join to a row.
 
 == Decision
 
-`WaitReason` (`de.planmarshall.core.store` of `pm-core`) is the one enum: thirteen values with their wire names and
+`WaitReason` (`de.planmarshall.core.store` of `pm-core`) is the one enum: the reasons with their wire names and
 `fromWireName`, in the schema's declared order. `pm-runtime` names no enum of reasons; its `MetricCatalogue` labels
 `work.waits` with `WaitReason.wireName()`.
 
@@ -41,7 +41,7 @@ in the test.
 
 * The typed `wait` row (`WaitRow`) takes the enum, not a string, so an undeclared reason cannot be written.
 * A change of the schema fails the parity test until the enum follows; a new reason is one enum value and one entry in
-  the schema.
+  the schema, as `asleep` was (ADR link:173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own.adoc[173]).
 * The pre-existing `SeededWaitBudget.WaitKind` of `runtime.job` is untouched: it seeds a wait's expected duration (CI,
   review bot) and is no reason of a recorded wait.
 

@@ -618,6 +618,72 @@ the floor a refused row produces, and a guard that neither record carries a limi
 link:../adr/workflow-plan/018-plan-and-epic-token-facts-per-population.adoc[ADR 018]: a plan's and an epic's token facts
 are carried per population, with no limit.
 
+== Where the Time of a Plan Went (`PlanTime`)
+_Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-14[PM-WF-14]_
+
+`PlanTime.of(Inputs)` answers where the time of a running or an ended plan went (Store Schemas § Where the Time Went). It
+is a pure function over handed-in values and is stored nowhere:
+
+* `span`: from the creation of the plan to the entry of its terminal phase, or to `asOf` while it runs;
+* `split`: the time per `TimeGroup`, with the time a model task stood in the queue inside `MODELS`, and the part nobody
+  measured;
+* `reasons`: the time and the count per `WaitReason`; these may overlap and are never added;
+* `phases`: for every phase how often it ran, its time and its split;
+* `now`: for a running plan its state, the instant it was entered and its open waits. `PlanTime.nowOf` reads this part
+  alone; a row of running work takes it;
+* `operator`: the intervals behind the group `OPERATOR`, which an epic unites.
+
+=== How an Instant Finds Its Group
+
+`TimeGroup` is the one table of the groups and their reasons, and its declaration order is the order of precedence.
+`TimePieces` cuts the span at the ends of every wait and gives each piece to the first group that covers it, so the
+groups and the unmeasured part add up to the span to the millisecond, the unit of the wait rows. A piece no wait covers is
+the runtime's own time only where the plan did not rest: a rest in a waiting state without a record is `unmeasured`,
+however short it is. That includes a wait of less than a millisecond, for which `WaitSlices` writes no row.
+
+`PlanTimeReading` finds the waits:
+
+* a wait that ended is its `WaitRow`. The row begins with the line that entered the state. The engine closes it when it
+  leaves the state and stamps the lines of the history at the end of that advance, so the time between is the runtime's
+  work and no part of the wait. That holds for the reasons the engine writes. What the row of another writer does not
+  cover, because it began later than the state or ended earlier, stays unmeasured;
+* a wait that is open, and one the end of the plan cut off, has no row yet. It is taken from the last state of the history
+  and counts to `asOf` or to the end, without the sleep spans inside it. A pause and an integrity hold are taken from the
+  status the same way;
+* a waiting state the plan left without a row is a wait nobody recorded. Its reason is named, or its node where the state
+  does not tell the reason;
+* open conditions and holds stand behind the waits of `now` and are no group: they name the group the time counts in
+  under them.
+
+`StateWaits` tells what a state waits for. `StateWaits.over(units, awaited)` reads the composed unit the history line names
+and decides by the behaviour of the state, as the engine does when it leaves it: links and questions wait for the
+operator, a model state for its tasks, a job by the group of its primitive. Some job states do not show what they wait
+for, the composite ones among them, so `CatalogueWaits.STATES` names their reason by the id of the state catalogue. A state whose unit cannot be read
+waits for an unknown reason and never for none.
+
+=== Extending It
+
+* A new `WaitReason` needs its group in `TimeGroup` and in the table of the specification; `PlanTimeTest` and
+  `TimeGroupSpecificationTest` fail until it has both.
+* A new job state of the catalogue whose primitive does not tell its wait needs its entry in `CatalogueWaits.STATES`; without it its time is unmeasured under
+  the name of the node.
+
+=== Limitations
+
+* A build a worker runs inside a model state has no row of its own and counts as `models`.
+* A pause and an integrity hold that the end of the plan cut off leave no record, so their time counts for the wait below
+  them, or for the runtime.
+* The queue time comes from the queue task records, which the project keeps for a limited time. Where one is gone the
+  queue time is not measured, and the time of `models` is not affected. Every moment without an attempt counts, the gap of
+  a suspended task included.
+* A model wait of several tasks of which one queue record is gone counts the queue time of the others.
+* An open wait whose reason nobody can tell is not among the open waits of `now`; its time is unmeasured.
+* A condition or a hold that ended leaves no interval in the answer.
+
+`PlanTimeTest` covers the cases above and proves the sum over generated intervals; `CatalogueWaitsTest` covers the lookup
+and holds the named states to the state catalogue. The decision is
+link:../adr/workflow-plan/047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR 047].
+
 == The Composed Set of Files
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5], link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-25[PM-WF-25]_
 
@@ -917,19 +983,20 @@ status from that one value (PLAN-CL-101 replaced `Records.waiverRequests()` by i
 An absent status contributes no waiver requests and an unreadable status throws, so the composer marks the plan's kinds
 unavailable. The plan reports its own setups as one `setup` entry
 under the address of its own first setup and the workspace setups as a separate `setup` entry under the workspace
-address, with the count of each; `NeedsOperator.mergeContributions` keeps its same-address dedupe (`Math::max` per
+address, with the count of each; `NeedsOperator` keeps its same-address dedupe (`Math::max` per
 address), so the project summary counts a shared workspace setup once however many plans a project has
 (link:../adr/workflow-plan/041-the-workspace-setup-is-counted-once-and-a-paused-plan-keeps-contributing.adoc[ADR 041]).
 `NeedsOperator` in `core.service` composes the sources in the closed 14-kind order, applies the scope filter, marks a
 failed source as unavailable in `Summary.unavailableKinds()` from the source's `ownedKinds()` and announces a change
 once (link:../adr/workflow-plan/038-running-work-is-a-stable-order-over-the-enrolled-projects.adoc[ADR 038] is the
-overview's own).
+overview's own). Each entry waits since its oldest item: a question since its `asked` line, a waiver request since
+`requested_at`. A question whose `asked` line the log does not hold leaves the instant of its entry open.
 
 == Running Work and Project Detail (`RunningWork`, `ProjectDetail`)
 
 `RunningWork.list(facts, port)` derives the projects with running work from the facts read for each enrolled project:
 running plans (not in a terminal phase, with phase, state, a non-null activity, `needs_operator`, tokens, `created_at`,
-`phase_entered_at`), running epics, and the in-flight short landings of the three kinds (`git.land-removal`,
+`phase_entered_at`, and from `PlanTime.nowOf` the instant the state was entered and the first open wait), running epics, and the in-flight short landings of the three kinds (`git.land-removal`,
 `git.land-unit`, `git.land-setup`) read through the `InFlightLandingStatePort` of `core.spi`; a port read failure is
 the named refusal `in_flight_landing_unreadable`, and a landing kind outside `KINDS` is refused. A project whose plans,
 epics and landings are all absent is absent even when a workspace `needs_operator` entry exists: that entry is carried

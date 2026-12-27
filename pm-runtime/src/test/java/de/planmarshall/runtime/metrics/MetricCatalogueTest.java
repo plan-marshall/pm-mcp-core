@@ -97,8 +97,8 @@ class MetricCatalogueTest {
                     () -> assertEquals(WaitReason.values().length, kinds.size(),
                             "every reason should be one recorded instance"),
                     () -> assertEquals(expected, kinds.stream().sorted().toList(),
-                            "the instances should be the thirteen reasons"),
-                    () -> assertEquals(13, WaitReason.values().length, "the enum should hold thirteen reasons"));
+                            "the instances should be the fourteen reasons"),
+                    () -> assertEquals(14, WaitReason.values().length, "the enum should hold fourteen reasons"));
         }
     }
 
@@ -140,7 +140,7 @@ class MetricCatalogueTest {
 
             var refusal = assertThrows(IllegalArgumentException.class,
                     () -> registry.increment(MetricCatalogue.WORK_WAITS, tags),
-                    "a wait reason outside the thirteen should be refused");
+                    "a wait reason outside the fourteen should be refused");
 
             assertTrue(refusal.getMessage().contains("waiting"),
                     "the refusal should name the undeclared reason");

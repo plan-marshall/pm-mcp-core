@@ -562,12 +562,13 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
 
     @Override
     public List<Entry> contributions() {
-        var fold = journal.fold();
-        var open = fold.jobs().stream().filter(job -> job.state() == JobState.OPEN).count();
-        if (open == 0) {
+        var open = journal.fold().jobs().stream().filter(job -> job.state() == JobState.OPEN).toList();
+        if (open.isEmpty()) {
             return List.of();
         }
-        return List.of(new Entry(OWNED_KIND, open, CLEANUP_DETAIL));
+        return List.of(Entry.builder().kind(OWNED_KIND).count(open.size()).address(CLEANUP_DETAIL)
+                .since(NeedsOperatorSource.oldest(open.stream().map(CleanupJournal.Job::openedAt).toList()).orElse(null))
+                .build());
     }
 
     /** One due candidate with the setting its duration and source come from. */

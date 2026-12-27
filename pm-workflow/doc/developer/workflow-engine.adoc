@@ -1306,7 +1306,7 @@ at the instant the scope enters it and closed in the `ScopeTransaction` that lea
 `MetricsStore.append`. The closing rows carry the wait reason, `deliberate` as the reason maps it, the wait's
 `started_at` and the span's `duration_ms`. `PauseSlices.derive` slices the span over the machine's sleep spans read
 through the `core.spi.SleepSpans` port (to be wired by the assembly from `pm-runtime`'s `SleepSpanObserver`; not built
-here; an absent port answers no spans): a sleep span inside the wait becomes a `paused` slice and the remainder keeps the wait's own reason,
+here; an absent port answers no spans): a sleep span inside the wait becomes an `asleep` slice and the remainder keeps the wait's own reason,
 contiguous and summing to the wait. A wait still open or shorter than one millisecond appends no row; a backward
 clock step closes it at its start instant with no row. The entry instant of an engine wait is read from the state's
 `entered` line in the plan history, so a wait that spans a restart closes with the instant it truly began; the pause

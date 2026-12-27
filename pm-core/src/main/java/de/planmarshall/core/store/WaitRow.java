@@ -22,7 +22,7 @@ import lombok.Builder;
  * the codec rather than kept. The reason is the closed enum {@link WaitReason}, so a row cannot be written with a
  * reason the schema does not declare (ADR {@code core-store/107}).
  * <p>
- * A wait that crossed a sleep span the runtime observed is written as its {@code paused} slice beside its own row, and
+ * A wait that crossed a sleep span the runtime observed is written as its {@code asleep} slice beside its own row, and
  * the slices of one interval are contiguous and sum to it ({@link PauseSlices}).
  *
  * @param phase      the phase of the creating state

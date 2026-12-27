@@ -32,7 +32,7 @@ import de.planmarshall.core.SchemaResource;
 class WaitReasonSchemaParityTest {
 
     private static final String SCHEMA = "de/planmarshall/core/store/metrics.schema.json";
-    private static final int REASONS = 13;
+    private static final int REASONS = 14;
 
     private static List<String> schemaReasons() {
         var defs = (Map<?, ?>) SchemaResource.load(SCHEMA).get("$defs");
@@ -48,13 +48,13 @@ class WaitReasonSchemaParityTest {
     }
 
     @Test
-    @DisplayName("derives the thirteen reasons of the schema and equals the enum")
+    @DisplayName("derives the fourteen reasons of the schema and equals the enum")
     void parityWithTheSchema() {
         var schema = schemaReasons();
 
         assertAll(
-                () -> assertEquals(REASONS, schema.size(), "the schema should declare thirteen wait reasons"),
-                () -> assertEquals(REASONS, WaitReason.values().length, "the enum should hold thirteen reasons"),
+                () -> assertEquals(REASONS, schema.size(), "the schema should declare fourteen wait reasons"),
+                () -> assertEquals(REASONS, WaitReason.values().length, "the enum should hold fourteen reasons"),
                 () -> assertEquals(schema, enumReasons(), "the enum should hold the schema's reasons in its order"));
     }
 
@@ -73,22 +73,24 @@ class WaitReasonSchemaParityTest {
     }
 
     @Test
-    @DisplayName("names the paused reason with the schema's spelling (wire document)")
-    void pausedIsAWireValue() {
+    @DisplayName("names the pause and the sleep apart with the schema's spelling (wire document)")
+    void pausedAndAsleepAreWireValues() {
         assertAll(
                 () -> assertEquals("paused", WaitReason.PAUSED.wireName(),
                         "the paused reason should be the schema's value"),
                 () -> assertEquals(WaitReason.PAUSED, WaitReason.fromWireName("paused").orElseThrow(),
-                        "the paused reason should read back from the schema's value"));
+                        "the paused reason should read back from the schema's value"),
+                () -> assertEquals("asleep", WaitReason.ASLEEP.wireName(),
+                        "the asleep reason should be the schema's value"));
     }
 
     @Test
-    @DisplayName("marks exactly the operator wait, pause, prerequisite and review window deliberate")
+    @DisplayName("marks exactly the operator wait, pause, sleep, prerequisite and review window deliberate")
     void deliberateReasons() {
         var deliberate = Arrays.stream(WaitReason.values()).filter(WaitReason::deliberate).toList();
 
         assertEquals(List.of(WaitReason.REVIEW_BOT_WINDOW, WaitReason.OPERATOR_WAIT, WaitReason.PAUSED,
-                        WaitReason.PREREQUISITE), deliberate,
-                "exactly the four deliberate reasons should be deliberate");
+                        WaitReason.ASLEEP, WaitReason.PREREQUISITE), deliberate,
+                "exactly the five deliberate reasons should be deliberate");
     }
 }

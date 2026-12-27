@@ -16,14 +16,18 @@ import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -40,6 +44,8 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 @EnableGeneratorController
 @DisplayName("Needs operator composer")
 class NeedsOperatorTest {
+
+    private static final Instant AT = Instant.parse("2026-12-01T08:00:00Z");
 
     private static String message() {
         return CoreGenerators.lowerCaseWords(3, 10).next();
@@ -63,8 +69,12 @@ class NeedsOperatorTest {
         return List.of(Kind.values());
     }
 
-    private static Entry entry(Kind kind, long count, String address) {
-        return new Entry(kind, count, address == null ? "/api/v1/plans/p/items/" + kind.wireName() : address);
+    private static Entry entry(Kind kind, long count, @Nullable String address) {
+        return entry(kind, count, address, null);
+    }
+
+    private static Entry entry(Kind kind, long count, @Nullable String address, @Nullable Instant since) {
+        return new Entry(kind, count, address == null ? "/api/v1/plans/p/items/" + kind.wireName() : address, since);
     }
 
     @Test
@@ -234,6 +244,56 @@ class NeedsOperatorTest {
                         .findFirst().orElseThrow().count(), "the setup count is one, not one per plan"),
                 () -> assertEquals(List.of(Kind.SETUP), project.entries().stream().map(Entry::kind).toList(),
                         "the project summary carries the workspace setup"));
+    }
+
+    @Test
+    @DisplayName("a kind waits since its oldest item, whichever source counts it")
+    void aKindWaitsSinceItsOldestItem() {
+        var younger = source(entry(Kind.DECISION, 1, "/api/v1/plans/p/decisions/Q-001", AT.plusSeconds(60)));
+        var older = source(entry(Kind.DECISION, 2, "/api/v1/plans/q/decisions/Q-002", AT));
+
+        var entry = NeedsOperator.summarize(List.of(younger, older)).entries().getFirst();
+
+        assertAll("the merged entry",
+                () -> assertEquals(Optional.of(AT), entry.waitsSince(), "the entry waits since the oldest item"),
+                () -> assertEquals("/api/v1/plans/p/decisions/Q-001", entry.address(),
+                        "the address stays the first item's"));
+    }
+
+    @Test
+    @DisplayName("a source that cannot tell since when leaves the merged instant open")
+    void anUntoldInstantStaysOpen() {
+        var telling = source(entry(Kind.SETUP, 1, "/api/v1/plans/p/setup/Q-001", AT));
+        var silent = source(entry(Kind.SETUP, 1, "/api/v1/plans/q/setup/Q-002", null));
+
+        var entry = NeedsOperator.summarize(List.of(telling, silent)).entries().getFirst();
+
+        assertAll("the merged entry",
+                () -> assertEquals(2L, entry.count(), "both items are counted"),
+                () -> assertEquals(Optional.empty(), entry.waitsSince(), "the oldest item may be the silent one"));
+    }
+
+    @Test
+    @DisplayName("two summaries that differ in an instant alone announce nothing")
+    void anInstantAloneIsNoChange() {
+        var before = NeedsOperator.summarize(List.of(source(entry(Kind.DECISION, 1, null, AT))));
+        var later = NeedsOperator.summarize(List.of(source(entry(Kind.DECISION, 1, null, AT.plusSeconds(5)))));
+        var two = NeedsOperator.summarize(List.of(source(entry(Kind.DECISION, 2, null, AT))));
+        var elsewhere = NeedsOperator.summarize(
+                List.of(source(entry(Kind.DECISION, 1, "/api/v1/plans/p/decisions/Q-009", AT))));
+        var events = new ArrayList<Changed>();
+
+        var instant = NeedsOperator.announceChange(ScopeType.PLAN, "p", before, later, events::add);
+        var count = NeedsOperator.announceChange(ScopeType.PLAN, "p", before, two, events::add);
+        var address = NeedsOperator.announceChange(ScopeType.PLAN, "p", before, elsewhere, events::add);
+
+        assertAll("what counts as a change",
+                () -> assertNotEquals(before, later, "the two summaries do differ"),
+                () -> assertFalse(instant, "a changed instant alone is no change"),
+                () -> assertTrue(count, "a changed count is a change"),
+                () -> assertTrue(address, "a changed address is a change"),
+                () -> assertEquals(List.of(two, elsewhere), events.stream().map(Changed::summary).toList(),
+                        "only the two changes are announced"));
     }
 
     @Test

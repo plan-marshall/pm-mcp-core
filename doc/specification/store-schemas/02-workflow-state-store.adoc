@@ -136,12 +136,11 @@ The table leaves no observation unmapped. A pull request merged by someone other
 === Wait Rows
 
 A plan's waits are recorded as the typed `wait` rows of its metrics store (`mcp/metrics.json`), one per wait slice and
-carrying its phase, one of the 13 reasons of `WaitReason` (`build`, `git`, `ci`, `model_job`, `review_bot_window`,
-`operator_wait`, `paused`, `merge_queue`, `merge_mutex`, `server_retry`, `provider_rate_limit`, `prerequisite` and
-`integrity_hold`), `deliberate` as the attribution mapping states, its `started_at` and its `duration_ms`. `WaitSlices`
+carrying its phase, one of the reasons of `WaitReason` (the table of link:05-metrics-and-quality-report.adoc#time-groups[Where the Time Went]
+lists them), `deliberate` as the attribution mapping states, its `started_at` and its `duration_ms`. `WaitSlices`
 is the one writer of a wait row in `pm-workflow`: a wait opens when the scope enters its state and closes when it
 leaves, the start instant is the plan history's `ENTERED` line of the state (so a wait open over a restart closes with
 its true beginning), the closing transaction appends the rows sliced by `PauseSlices` over the sleep spans the
-`SleepSpans` port reads (a sleep span inside the wait becomes a `paused` slice and the rest keeps the wait's reason),
+`SleepSpans` port reads (a sleep span inside the wait becomes an `asleep` slice and the rest keeps the wait's reason),
 and a wait still open appends none. The one exception is `integrity_hold`, whose wait row is appended by the hold act
 surface (`HoldActs`) in the transaction that releases the last integrity cause.

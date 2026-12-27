@@ -15,7 +15,6 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 import lombok.experimental.UtilityClass;
@@ -31,7 +30,8 @@ import org.jspecify.annotations.Nullable;
  * {@code unavailable}, never {@code 0}.
  * <p>
  * A change of the summary is announced once per change as {@link #CHANGED_EVENT} through
- * {@link #announceChange(ScopeType, String, Summary, Summary, Consumer)}.
+ * {@link #announceChange(ScopeType, String, Summary, Summary, Consumer)}. The instant since when a kind waits is no change:
+ * the event follows the kinds, the counts and the addresses.
  *
  * @since 0.1
  */
@@ -110,6 +110,17 @@ public final class NeedsOperator {
             }
             return total;
         }
+
+        /** @return whether both summaries name the same kinds, counts and addresses, whatever their instants */
+        private boolean asksTheSameAs(Summary other) {
+            return unavailableKinds.equals(other.unavailableKinds) && asked().equals(other.asked());
+        }
+
+        private List<NeedsOperatorSource.Entry> asked() {
+            return entries.stream()
+                    .map(entry -> new NeedsOperatorSource.Entry(entry.kind(), entry.count(), entry.address(), null))
+                    .toList();
+        }
     }
 
     /**
@@ -141,8 +152,7 @@ public final class NeedsOperator {
 
     private static Summary summarize(Collection<? extends NeedsOperatorSource> sources, @Nullable ScopeType scope) {
         Objects.requireNonNull(sources, SOURCES);
-        var firstAddresses = new EnumMap<NeedsOperatorSource.Kind, String>(NeedsOperatorSource.Kind.class);
-        var countsByAddress = new EnumMap<NeedsOperatorSource.Kind, Map<String, Long>>(
+        var contributed = new EnumMap<NeedsOperatorSource.Kind, List<NeedsOperatorSource.Entry>>(
                 NeedsOperatorSource.Kind.class);
         var unavailable = EnumSet.noneOf(NeedsOperatorSource.Kind.class);
         for (var source : sources) {
@@ -151,15 +161,14 @@ public final class NeedsOperator {
             if (contributions == null) {
                 addUnavailable(unavailable, source.ownedKinds(), scope);
             } else {
-                mergeContributions(firstAddresses, countsByAddress, contributions, scope);
+                collect(contributed, contributions, scope);
             }
         }
         var entries = new ArrayList<NeedsOperatorSource.Entry>();
         for (var kind : NeedsOperatorSource.Kind.values()) {
-            var counts = countsByAddress.get(kind);
-            if (counts != null && !counts.isEmpty()) {
-                var total = counts.values().stream().mapToLong(Long::longValue).sum();
-                entries.add(new NeedsOperatorSource.Entry(kind, total, firstAddresses.get(kind)));
+            var ofKind = contributed.get(kind);
+            if (ofKind != null) {
+                entries.add(merged(kind, ofKind));
             }
         }
         return new Summary(entries, List.copyOf(unavailable));
@@ -176,18 +185,29 @@ public final class NeedsOperator {
         }
     }
 
-    private static void mergeContributions(EnumMap<NeedsOperatorSource.Kind, String> firstAddresses,
-            EnumMap<NeedsOperatorSource.Kind, Map<String, Long>> countsByAddress,
+    private static void collect(EnumMap<NeedsOperatorSource.Kind, List<NeedsOperatorSource.Entry>> contributed,
             List<NeedsOperatorSource.Entry> contributions, @Nullable ScopeType scope) {
         for (var entry : contributions) {
             Objects.requireNonNull(entry, "contribution");
             if (scope != null && !fitsScope(scope, entry.kind())) {
                 continue;
             }
-            firstAddresses.putIfAbsent(entry.kind(), entry.address());
-            countsByAddress.computeIfAbsent(entry.kind(), ignored -> new HashMap<>())
-                    .merge(entry.address(), entry.count(), Math::max);
+            contributed.computeIfAbsent(entry.kind(), _ -> new ArrayList<>()).add(entry);
         }
+    }
+
+    /** One entry for a kind: entries of one address count once, and one that cannot tell its age hides the oldest. */
+    private static NeedsOperatorSource.Entry merged(NeedsOperatorSource.Kind kind,
+            List<NeedsOperatorSource.Entry> entries) {
+        var countsByAddress = new HashMap<String, Long>();
+        entries.forEach(entry -> countsByAddress.merge(entry.address(), entry.count(), Math::max));
+        return NeedsOperatorSource.Entry.builder()
+                .kind(kind)
+                .count(countsByAddress.values().stream().mapToLong(Long::longValue).sum())
+                .address(entries.getFirst().address())
+                .since(NeedsOperatorSource.oldest(entries.stream().map(NeedsOperatorSource.Entry::since).toList())
+                        .orElse(null))
+                .build();
     }
 
     private static boolean fitsScope(ScopeType scope, NeedsOperatorSource.Kind kind) {
@@ -219,7 +239,8 @@ public final class NeedsOperator {
     }
 
     /**
-     * Announces the current summary when it differs from the previous one, as exactly one event.
+     * Announces the current summary when it differs from the previous one in a kind, a count or an address, as exactly one
+     * event. A summary that differs in an instant alone is no change.
      *
      * @param scope    the type of the scope
      * @param scopeId  the id of the scope
@@ -235,7 +256,7 @@ public final class NeedsOperator {
         Objects.requireNonNull(scopeId, "scopeId");
         Objects.requireNonNull(current, "current");
         Objects.requireNonNull(sink, "sink");
-        if (current.equals(previous)) {
+        if (previous != null && current.asksTheSameAs(previous)) {
             return false;
         }
         sink.accept(new Changed(scope, scopeId, current));

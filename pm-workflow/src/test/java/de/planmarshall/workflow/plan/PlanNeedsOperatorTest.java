@@ -91,12 +91,16 @@ class PlanNeedsOperatorTest {
     }
 
     private static QuestionRecord asked(String questionId, QuestionRecord.QuestionClass questionClass) {
+        return asked(questionId, questionClass, AT);
+    }
+
+    private static QuestionRecord asked(String questionId, QuestionRecord.QuestionClass questionClass, Instant at) {
         return QuestionRecord.builder().event(QuestionEvent.ASKED).questionId(questionId)
                 .questionClass(questionClass).origin(QuestionRecord.Origin.SERVER).sourceEntity("state")
                 .questionSet(questionId).revision(1)
                 .decision(new QuestionRecord.Decision("Title", "Header", "", List.of(),
                         QuestionRecord.Reversibility.REVERSIBLE))
-                .envelope("{}").at(AT).build();
+                .envelope("{}").at(at).build();
     }
 
     private static QuestionRecord answered(String questionId) {
@@ -150,6 +154,40 @@ class PlanNeedsOperatorTest {
                 () -> assertEquals(WORKSPACE + "/setup/Q-003", entries.get(3).address(),
                         "the setup address names the workspace setup question"));
         verify(records);
+    }
+
+    @Test
+    @DisplayName("each kind waits since its oldest open item was asked or filed")
+    void eachKindWaitsSinceItsOldestItem() {
+        var early = AT.minusSeconds(60);
+        var records = records(
+                List.of(asked("Q-000", QuestionRecord.QuestionClass.TASK, early.minusSeconds(60)), answered("Q-000"),
+                        asked("Q-001", QuestionRecord.QuestionClass.TASK),
+                        asked("Q-004", QuestionRecord.QuestionClass.TASK, early),
+                        asked("Q-002", QuestionRecord.QuestionClass.ASK, early)),
+                List.of(WaiverRequest.builder().requestId("WR-0001").gate("gate").rationale("rationale")
+                        .requestedAt(early).build()),
+                List.of(asked("Q-003", QuestionRecord.QuestionClass.SETUP, AT.plusSeconds(60))));
+
+        var entries = new PlanNeedsOperator("plan-fixture", records).contributions();
+
+        assertEquals(List.of(early, early, early, AT.plusSeconds(60)), entries.stream().map(Entry::since).toList(),
+                "an answered question is no longer the oldest item");
+    }
+
+    @Test
+    @DisplayName("a question whose asked line the log does not hold has no instant")
+    void aQuestionWithoutItsAskedLineCannotTell() {
+        var delivered = QuestionRecord.builder().event(QuestionEvent.DELIVERED).questionId("Q-002").revision(1).at(AT)
+                .build();
+        var records = records(List.of(asked("Q-001", QuestionRecord.QuestionClass.TASK), delivered), List.of(),
+                List.of());
+
+        var entries = new PlanNeedsOperator("plan-fixture", records).contributions();
+
+        assertAll("the decisions",
+                () -> assertEquals(2L, entries.getFirst().count(), "both open questions are counted"),
+                () -> assertTrue(entries.getFirst().waitsSince().isEmpty(), "the oldest may be the untold one"));
     }
 
     @Test

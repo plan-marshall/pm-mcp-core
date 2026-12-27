@@ -52,7 +52,7 @@ this module carries no metrics dependency.
 == The Figures and Their Owners
 
 The catalogue is the one place a figure is declared. The label names are the specification's closed set — `project`,
-`role`, `harness`, `model`, `kind`, `state` — and the label `kind` carries each figure's closed partition: the thirteen
+`role`, `harness`, `model`, `kind`, `state` — and the label `kind` carries each figure's closed partition: the
 `WaitReason`s of `work.waits`, and the `hour`, `today` and `7d` windows of the `models.*` figures.
 
 [cols="2,1,2,2"]
@@ -93,7 +93,8 @@ When the runtime's start sequence wires the recorder it calls `restore()` and `r
   constructed with and the machine's usage aggregate through the `UsageRows` port. A figure the sources cannot give
   stays `unavailable`, never a fabricated zero.
 
-The writer seam is ready for all thirteen reasons. The callers wired in this plan are `operator_wait`, the operator's
+The writer seam is ready for every reason; `asleep` has no caller of its own, because the seam itself writes it for the
+sleep span inside a wait. The callers wired in this plan are `operator_wait`, the operator's
 `paused` row and the engine's `server_retry` backoff, plus `build`, `model_job` and `git` entered and left by the
 engine through the same seam. The other callers are not built here: `ci`, `merge_queue`, `merge_mutex` and
 `provider_rate_limit` are PLAN-CL-55's, `prerequisite` is PLAN-CL-43's and `review_bot_window` is PLAN-CL-51

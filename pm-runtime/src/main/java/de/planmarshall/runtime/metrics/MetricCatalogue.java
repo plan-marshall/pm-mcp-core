@@ -34,7 +34,7 @@ import de.planmarshall.core.store.WaitReason;
  * {@code runtime.version} with its build and {@code runtime.started_at} — are text, not figures of a registry of
  * counters, gauges and timers; the system view reads them from the runtime's own stamp.
  * <p>
- * The label {@code kind} carries the figure's closed partition: the thirteen {@link WaitReason reasons} of
+ * The label {@code kind} carries the figure's closed partition: the {@link WaitReason reasons} of
  * {@code work.waits} and the {@code hour}, {@code today} and {@code 7d} windows of the models' figures. The label
  * {@code state} carries the state of a figure whose specification row names one.
  *
@@ -122,7 +122,7 @@ public class MetricCatalogue {
     private static final String IN_USE = "in_use";
     private static final String CAP = "cap";
 
-    /** The closed value set of the {@code kind} label of `work.waits`: the thirteen wait reasons. */
+    /** The closed value set of the {@code kind} label of `work.waits`: the wait reasons. */
     private static final Set<String> WAIT_REASONS = Arrays.stream(WaitReason.values())
             .map(WaitReason::wireName).collect(Collectors.toCollection(TreeSet::new));
 

@@ -29,9 +29,11 @@ makes goes through the store that owns it.
   `State.DELETED` with the instant of the tombstone `archive/<plan_id>/deleted.json`; the report stays readable.
 * `PlanCompletionReport` — the completion report, one value of four: `Built` (the report), `NotEnded` (the phase and
   state of a plan that runs), `DeletedReport` (the instant the cleanup deleted the plan) and `Refused` (absent,
-  unreadable, or present under both locations). `read(planId, locations, sections, sleepSpans)` locates the plan through
+  unreadable, or present under both locations). `read(planId, locations, sections, sources)` locates the plan through
   `PlanLocation.locate` and reads the status, the history and the metrics store by path, so a live and an archived plan
   yield the same report.
+* `TimeSources` — the records of the plan's time that do not lie in its directory: the sleep spans, the queue task records
+  and what the plan's states wait for.
 * `CompletionSections` — the ports whose readers this package does not own: the deliverables done, the pull request with
   the size of its change (`ChangeSize`) and the count of its unplanned changes, the re-planning records, the decisions,
   the writers' own calls, the change map and the fix balance of the plan. The own calls stand apart from the
@@ -56,9 +58,10 @@ operator's acts, and `PlanCompletionReport.read` for `GET /api/v1/plans/{plan_id
 is the payload of a `report.sent` event for the journal's `report` event, `Announcement.read(event)` for a `read` event;
 the stream publishes them as they are.
 
-The assembly wires the owners' readers behind `CompletionSections` and passes the verified sleep spans of the plan the
-pause is sliced by. Until a reader is wired, its section is reported as not built — an empty section is never written for
-a missing reader, and an empty list from a wired reader is a measurement of "none".
+The assembly wires the owners' readers behind `CompletionSections` and passes `TimeSources`: the observed sleep spans, the
+project's queue task records of the plan, and `StateWaits.over` the instance units in the plan's directory. Until a reader
+is wired, its section is reported as not built — an empty section is never written for a missing reader, and an empty list
+from a wired reader is a measurement of "none".
 
 == Invariants and failure modes
 
@@ -70,9 +73,15 @@ a missing reader, and an empty list from a wired reader is a measurement of "non
   call, so a test of a new marking counts the calls with a double of the port
   (link:../adr/workflow-report/002-the-marking-act-is-called-through-a-port.adoc[ADR 002]).
 * `markAllShown` names the unread reports of the journal at the moment of the call — the set the unread list shows.
-* The pause is never absent: with no `wait` row the section is `NotBuilt`, never `0`. With rows, the figure is the sum
-  of the `paused` slices `PauseSlices.derive` forms — a sleep span inside a wait is a pause, a CI wait is not — so a plan
-  that waited only on CI reports a measured `0`, not a missing figure.
+* `time` says where the time of the plan went (link:workflow-plan.adoc#_where_the_time_of_a_plan_went_plantime[`PlanTime`]),
+  as of the plan's end, so a plan answers the same before and after its archiving while the same records are there. The
+  sleep spans the runtime observed are kept in memory and the queue task records for a limited time: later, a sleep
+  outside every wait row counts for what lies under it, and the queue time is not measured. A pause the end of the plan
+  cut off has no row and is not in the figure. The pause is the group `PAUSED` of that answer
+  and no sum of its own: a sleep span is no pause, and no CI wait is one.
+* With no `wait` row both sections are `NotBuilt`, never `0`. A plan that waited only on CI reports a measured pause of `0`.
+* The duration ends with the entry of the terminal phase. A later write of the status does not lengthen it
+  (link:../adr/workflow-plan/047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR workflow-plan/047]).
 * An unended plan is `NotEnded`, a plan in neither location is `Refused(ABSENT)`, and a plan the cleanup deleted is
   `DeletedReport`; none of the three is an empty report.
 * The Tokens section carries usage only: no cost, no limit, no budget line and no projection, and a total over a

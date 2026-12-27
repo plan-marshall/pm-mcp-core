@@ -2143,4 +2143,16 @@ Items whose recipient repository has no package for them. The operator names the
 |`RoleValidation.check` bounds the PM-MCP tools of a `read_only` role and forbids `FORBIDDEN_TOOLS`; it accepts every other harness tool name, so a `read_only` artifact may name `Write`, `Edit` or `Bash`, which only the harness's own read-only mode and the confinement hold. A chat's worker is narrowed by the closed list `RoleValidation.READING_HARNESS_TOOLS`; whether the validation of a `read_only` role refuses a harness tool outside that list (`tool_not_permitted`) is a change of the specification's class table (Model Work § Tool Sets, Roles & Configuration § Validation) and of every shipped `read_only` role, and is decided nowhere yet.
 |`unowned` until the operator decides the rule and the orchestrator names the plan that carries it (`pm-core` `core.role` here, the role artifacts in `plan-marshall-mcp`)
 |none
+
+|The wire form of where the time went
+|PLAN-CL-111 deliverables 2 to 5 (ADRs `workflow-plan/047`, `core-service/003`)
+|The wire form of link:../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#plan-time[Runtime Model § _Where the Time Went_] over `PlanTime`, `PlanCompletionReport.Built.time` and `EpicTime`; the members `state_entered_at` and `wait` of a row of running work over `RunningWork.PlanEntry`; the instant of the oldest item over `NeedsOperatorSource.Entry.since`; and the event `plan.wait_changed`, which no library module composes.
+|`pm-mcp-clients` (`pm-api`) and `plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The wiring of where the time went
+|PLAN-CL-111 deliverables 2 to 5 (watch item `PM-WATCH-STORE-70`)
+|The inputs of `PlanTime.of` and the `TimeSources` of the completion report: the observed sleep spans, the queue task records of the plan, the open holds, and `StateWaits.over` with the instance units and the awaited events of the primitives; the machine status, the plans and the deleted plans of an epic for `EpicTime.of`; the writers of the reasons `ci`, `merge_queue`, `merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, without which their time is `unmeasured`.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===
