@@ -278,9 +278,10 @@ workflow-chat/011]).
 
 == The Reply as It Is Written
 
-`ChatReply` implements the `core.spi.ChatReplySink` the assembly feeds from the `chat-reply` task's activity: `text`
-with each piece whole, as `ActivityEventMapper.wholeText` reads it and not cut to the activity's bound, and `step` with
-the kind of any other activity. The pieces are joined in memory. `SecretRedactor.redactGrowing` masks the part of the
+`ChatReply` implements the `core.spi.ChatReplySink` the activity pump of the `chat-reply` task's worker feeds
+(`WorkerActivityPump.ReplyFeed` of `pm-runtime`, which the assembly gives the sink of a task): `text` with each piece
+whole and unmasked, as `ActivityEventMapper.wholeText` reads it from the worker's own line and not cut to the activity's
+bound, and `step` with the kind of any other activity. The pieces are joined in memory. `SecretRedactor.redactGrowing` masks the part of the
 joined text that no later piece can change any more, and that part is written to the reply's turn through
 `ChatTranscriptStore`; the trailing token, a credential label or flag before its value, an open quoted credential, an
 authorization header before its credential and an
@@ -663,8 +664,8 @@ workflow-chat/012]).
 so no model's word and no untrusted text fits in
 
 |`NarrativeLines`
-|derives the lines, one function per event. A record with an instant of its own gives the same lines at every read; a
-change no record dates is given as the state before and after
+|derives the lines, one function per event. A lasting record with an instant of its own gives the same lines at every
+read; a change no lasting record dates is given as the state before and after, and the caller keeps its line
 
 |`SubjectHistory`
 |orders the lines, reads them from a point on (`since`), names the subject a chat follows (`followedBy`) and writes the
@@ -679,13 +680,36 @@ it with every change of the subject, at the end of a reply and before it offers 
 core shows a notice as `[<turn id>] notice: …` with keys, identifiers and closed values, and the finding of a refused
 proposal.
 
+The pause of a plan and a re-planning trigger are lines the caller keeps, like the start. The status holds the pause
+only until the start clears it, and the pending trigger only until the re-planning unit ends, which leaves no record of
+it where the task stepped out before a decision. So the caller reads the status before and after every write of it,
+also a write of the engine, and keeps what `paused(planId, before, after)` and `triggered(before, after)` give: a new
+request is `plan_pausing`, a reached point `plan_paused`, a trigger that was not pending before `replan_triggered`.
+`triggered` takes the two statuses and also gives the trigger of a re-planning record the write added that neither
+status holds pending: one write can raise a trigger and judge it. A
+history composed from the status alone names no pause after the start, and a pause and a start within one reply are
+never told.
+
+`row_failed` waits for the outcome of the row's plan. `rows(rows, ends)` takes that outcome with the instant it was
+recorded (`NarrativeLines.PlanEnd`) and dates the line at the later of that instant and the row's end, so a reader whose
+point lies past the row's end still gets it.
+
+A reader's point is an instant, not a line: `since` leaves out every line of that instant. Two lines of one instant
+are therefore only told together, in the order they were given. A client passes on as its next point the instant of
+the last line of a read it took whole, never that of a line in the middle of one, and it tells two lines of one instant
+apart by key and arguments, never by the instant alone; so neither is lost and neither replaces the other.
+
 [#_since_the_last_turn]
 === Since the Last Turn
 
 `SinceLastTurn.after(turns, previousTurn)` composes the fact `since_last_turn` of a turn's offer
 (link:{spec}/model-work/02-task-protocol.adoc#since-last-turn[Model Work § Since the Last Turn]): the lines and the
 outcomes of the notices after the reply turn the chat's generation served last. The caller knows the generation and
-passes that turn. On a generation's first turn there is none and the fact is absent, since the generation is primed with
+passes that turn. It starts the reply turn of the offer first and composes the fact then: while a reply is written no
+notice is written, so a line that arises between the two is held and stands behind the reply, in the next fact. A fact
+composed before the reply's start would miss a notice written between the two, and the next fact, read from the reply
+turn on, would miss it too. On a generation's first turn there is none and the fact is absent, since the generation is
+primed with
 the core; where nothing happened both lists are empty. `rendered()` gives an outcome with the key and the masked detail of
 its finding, so the role reads why a proposal was refused. A detail can hold what a worker submitted, so it stands as one quoted value:
 its quotes are escaped and its further lines are indented, like those of a turn's text.
@@ -785,9 +809,22 @@ commit.
 . `PlanFollow.onRevision` tells the epic after the commit; `EpicPlanFollow` appends the `revised` record for an
   orchestrated plan and nothing for another;
 . when `BoundaryInput.waiting` names a decision with a held `awaiting_answer` task, `DecisionWaitPort` withdraws that
-  task, whether the revision removes it or keeps it. Only where the asking task is among `Revised.removedTaskIds` it
-  also closes the decision `withdrawn` (`removed_by_revision`). A decision a state asked, and one whose asking task the
-  revision keeps, stay open.
+  task, whether the revision removes it or keeps it. The queue is another store than the plan's scope, so the call is
+  made after the commit (`ScopeTransaction.afterCommit`) and not at all where the commit fails; the adapter calls
+  `TaskProtocol.withdrawForRevision`. Only where the asking task is among `Revised.removedTaskIds` the port also
+  closes the decision `withdrawn` (`removed_by_revision`), and that close is staged in the transaction. A decision a
+  state asked, and one whose asking task the revision keeps, stay open.
+
+After a stop between the commit and the withdrawal the recovery makes it good once:
+`PlanChatApply.lastRevision(status)` answers the instant of the plan's last re-planning record the operator decided,
+and `TaskProtocol.withdrawRevised(scope, revisedAt, at)` withdraws what the queue still holds from before it. A second
+recovery changes nothing. The recovery runs before the restart sweep and before a wait of the plan's tasks is served,
+since a holder the sweep returned to the queue can no longer be told from a task that took its answer, and its result
+names a task it could not withdraw because its delivered-answer record is unreadable; the adapter keeps answers and
+acknowledgements from such a task until a later recovery withdrew it. The adapter also serializes, per plan, the
+commit of a revision with its withdrawal against the recovery and against the delivery of an answer and its
+acknowledgement, so that no acknowledgement falls between the commit and the withdrawal. `PlanChatApplyTest` (`HeldTaskWithdrawal`) checks the order, the failed and the rolled-back
+commit and the record read; `TaskProtocolRevisionTest` checks the act and the recovery on real queue records.
 
 A boundary that is retried after its commit answers `revision_not_queued` and tells the epic nothing a second time.
 
@@ -819,7 +856,7 @@ No caller in this repository wires these; the assembly `plan-marshall-mcp` does
 |the pause (form `after_task`) and start acts of the plan, with the chat as origin
 
 |`PlanChatApply.DecisionWaitPort`
-|the withdrawal of a held task and the close of a decision as `withdrawn`, in the transaction handed in
+|the close of a decision as `withdrawn`, in the transaction handed in, and the withdrawal of a held task, called after the commit
 
 |`PlanFollow`
 |`EpicPlanFollow` over the epic's queue store and its told port
@@ -890,7 +927,9 @@ source, the transcript window with and without older turns, the summary of `chat
 summary after a changed subject, `as_of` moving, and the decision, ended work, epic and register subjects) over the
 fixtures of `ChatCoreFixtures`, `ChatContextSummaryTest` (the nine keys with their arguments, the facts map, a refused
 key), `NarrativeLinesTest` (each key from its event, and nothing from an event outside the catalogue),
-`SubjectHistoryTest` (the history from a point on against the notices written, `since_last_turn`, the followed subject)
+`SubjectHistoryTest` (the history from a point on against the notices written, over a real plan's pause, start and
+trigger; the pause and the start within one reply; `since_last_turn` and a line between a reply's start and its fact;
+the followed subject)
 and `ChatActReferenceTest` (an offered act stored on the answered turn, an unoffered act refused
 `invalid_arguments` with nothing written, the repeated submit, a reference the sink collected, a `hold` reference and
 an act of another subject, and no act performed: the reply only asks what is offered and stops no job).

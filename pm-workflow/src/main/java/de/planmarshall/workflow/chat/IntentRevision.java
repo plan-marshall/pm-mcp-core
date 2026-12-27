@@ -101,7 +101,7 @@ public class IntentRevision {
      * @param followUpTitle the title of the follow-up plan, proposed where the change leaves the surface
      * @param followUpScope the scope text of that follow-up plan
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record Change(Judgment judgment, List<RevisedDeliverable> deliverables, List<NewTask> newTasks,
     IntentRecord revisedIntent, @Nullable Surface surface, String followUpTitle, String followUpScope) {
 

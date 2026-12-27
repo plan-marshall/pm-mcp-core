@@ -58,7 +58,8 @@ numbered `Decision` sections below.
 * *R3: Token and key shapes.* The npm access token stays `npm_` followed by exactly 36 alphanumeric characters. A
    PEM block or a PGP block (`-----BEGIN PGP PRIVATE KEY BLOCK-----` to its `END` line, label tail
    `PRIVATE KEY(?: BLOCK)?-----`) is masked by a single left-to-right scan, and a `BEGIN` without a later `END` keeps
-   its over-masking of the rest of the text. The key-block scan runs before the label passes (PLAN-V2-151): a block that
+   its over-masking of the rest of the text. The line ends of a masked block stay behind its marker (_A masked value
+   keeps its line ends_ below). The key-block scan runs before the label passes (PLAN-V2-151): a block that
    is itself the value of a labelled assignment (`PRIVATE_KEY="-----BEGIN …"`, `secret: -----BEGIN …`) is masked whole,
    because the label pass would otherwise remove the `BEGIN` marker and leave the body and the `END` line readable.
 * *R4: The journal path strips escape sequences.* `SecretRedactor.redact(ActivityEntry)` strips the escape sequences of
@@ -103,6 +104,12 @@ numbered `Decision` sections below.
 * an unquoted assignment value shorter than four characters, a bearer value under eight characters and a secret with no
   label — the deliberate minimum, kept as an accepted residue. A quoted assignment value is not subject to that
   minimum (see below);
+* what follows a comma, a semicolon or a quote in an unquoted value of an assignment and in the unquoted credential of
+  an `Authorization:` header: the value ends there, so `password=abcdefgh;next` keeps `;next`,
+  `Authorization: Bearer abcdefgh, next` keeps `, next` and `password=abcd"efgh` keeps `"efgh`. A list and a closing
+  quote end a value far more often than they are a part of one, and a value read through them would take the text
+  behind every quoted assignment. The unquoted value of a flag runs to the next whitespace instead (R2), and a bearer
+  value is the run of the token characters (`[\w.~+/=-]`);
 * a head-residue of a cut diagnostic line: a credentialed URL whose closing `@` lies beyond the
   `BuildLogText.MAX_LINE_LENGTH` (8192) cut leaves `scheme://user:<partial password>` readable, because the URL shape
   needs its closing `@` to match. Its exposure is bounded by the stored-message cut — 500 characters — so only as much
@@ -187,6 +194,30 @@ those secrets filled up, and what either leaves open is open. It ends before the
 because a secret can be glued to it. A second pass over masked text uncovers nothing; where a quote has no close on its
 line it can mask more than the first.
 
+=== A masked value keeps its line ends
+
+The redactor hides values and never a line (PLAN-CL-114). Until then the mask of a quoted value over several lines, of
+a closed key block and of the key-block tail of a read window was the marker alone, so the masked text had fewer lines
+than the text: `JobLog` masks a read window as one text before it splits it, and a reader of lines lost every line the
+value had spanned, with no count of them. Only the unclosed key block kept its line ends. Now every mask that spans line
+ends is the marker followed by those line ends, each as it was written (`\n`, `\r` and the pair): `password="a`, `b`,
+`c" done` on three lines becomes `password="[redacted]`, an empty line and `" done`. The masked text has the line ends
+of the text in their order, a read by lines answers as many lines as the window holds, and a line number of a build log
+names the same line before and after. `SecretRedactorTest` holds it for the shapes and for texts put together from the
+parts of credentials and line ends.
+
+The cost that stays, in a build log: behind a credential quote that was never closed (`password="abc`), the text up to
+the next quote that closes it by the rules above is masked, whatever number of lines lies between. Those lines keep their
+place and lose their text; the log file under `<PM_MCP_BASE>` still holds it. The stream of a worker is not read that
+way, because there the cost would be whole events: each of its lines is one JSON document, so no value spans two lines,
+and the activity pump reads the lines unmasked inside `runtime.worker` (`JobLog.readRawLines`), maps each for itself, and
+masks every value: the mapper before it cuts the value to its bound, since the cut can take from a credential what
+makes it recognisable, and the journal where it writes it. A key block is the one form that spans events, and the pump
+masks the texts of one read up to its end. A quote that one event opens (`grep "password='"`) therefore ends with the value
+it stands in and hides no later event
+(link:../../../../pm-runtime/doc/developer/runtime-worker.adoc[`runtime.worker` developer guide], _Activity and the
+Signals_).
+
 === The forms of a Markdown text
 
 A chat's reply is Markdown, so up to three marks of emphasis or code (`+*+`, `+_+`, `` ` ``) can stand on either side of
@@ -202,6 +233,18 @@ value behind such a label is masked (`+`token`: Optional string+` loses "Optiona
 
 The labels gain the joined lower-case forms `accesstoken`, `authtoken` and `clientsecret` and the one-time password
 `otp`, which no word boundary separates from the label they end in. The cost: a line such as `OTP: 27.1` loses its value.
+
+The credential behind `Bearer`, and the one behind the scheme of an `Authorization:` header, is read through what a
+text puts around it (PLAN-CL-114): up to three marks, an opening quote with or without backslashes before it, and up to
+three marks again, as in `Bearer "x"`, `Bearer 'x'`, `+Bearer `x`+`, `+Bearer **x**+` and `Authorization: Bearer "x"`.
+Before, the patterns accepted nothing between the white space and the credential. A quoted bearer value stayed readable,
+and in a header the scheme word was taken for the value and masked while the credential behind it stayed
+(`Authorization: [redacted] "x"`). The value itself is read as before, by its own class and with its minimum, so the
+words of the forms above stay readable: the scheme word and its marks, the inner name of
+`Authorization: Token token="x"`, and the parameter of `Authorization: Token key="x"`, whose name is no label. A quote
+behind the word that opens no credential is none: `"Bearer " + token` and `Bearer "$TOKEN"` stay as they are, and so
+does a quoted word under eight characters (`the bearer "token" is sent`). The cost: a quoted or marked word of eight or
+more token characters behind the word `bearer` in prose is masked, as the bare word was before.
 
 === The escaped JSON form
 
