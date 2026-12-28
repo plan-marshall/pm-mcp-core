@@ -1746,6 +1746,29 @@ public final class RuntimeLogMessages {
                 .identifier(186)
                 .template("Task '%s' of a refused start of role '%s' on harness '%s' is not closed yet, the next start tries again: %s")
                 .build();
+
+        /**
+         * The process of a local upstream MCP server exited, a member of its process group still lives and the
+         * termination signal to the group was refused: the streams and the egress proxy of the instance are closed,
+         * the instance stays tracked and the drain ends the group. Logged once per instance by
+         * {@code UpstreamServerInstance} with the instance id and the template reference.
+         */
+        public static final LogRecord UPSTREAM_SERVER_GROUP_OUTLIVES_LEADER = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(187)
+                .template("Upstream server '%s' of template '%s' exited, its process group lives on: the signal was refused")
+                .build();
+
+        /**
+         * The end of one local upstream MCP server failed with a runtime fault while its owner ended, the pool
+         * drained or the runtime stopped; the other instances of that pass are ended all the same. Logged by
+         * {@code UpstreamServerRegistry} with the cause, the instance id and the pass that ended it.
+         */
+        public static final LogRecord UPSTREAM_SERVER_END_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(188)
+                .template("The end of upstream server '%s' failed during '%s', the remaining instances are ended")
+                .build();
     }
 
     /** ERROR level messages. */

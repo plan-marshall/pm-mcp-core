@@ -18,6 +18,7 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -142,6 +143,32 @@ class UpstreamIdleTimerTest {
     }
 
     @Test
+    @DisplayName("a call in flight holds the timer, and the 900 seconds run again from the end of the last call")
+    void aCallInFlightHoldsTheTimer() {
+        var clock = new VirtualClock(Instant.ofEpochSecond(1_000_000L));
+        var expired = new AtomicInteger();
+        var timer = new UpstreamIdleTimer(clock, clock, UpstreamIdleTimer.IDLE_TIMEOUT, expired::incrementAndGet);
+
+        timer.start();
+        var began = timer.callBegan();
+        clock.advance(Duration.ofSeconds(2 * UpstreamIdleTimer.IDLE_TIMEOUT_SECONDS));
+        var duringTheCall = expired.get();
+        timer.callEnded();
+        clock.advance(Duration.ofSeconds(899));
+        var beforeDeadline = expired.get();
+        clock.advance(Duration.ofSeconds(1));
+        var atDeadline = expired.get();
+        var afterExpiry = timer.callBegan();
+
+        assertAll("The idle timer with a call in flight",
+                () -> assertTrue(began, "a running timer takes the call"),
+                () -> assertEquals(0, duringTheCall, "the timer does not fire during the call"),
+                () -> assertEquals(0, beforeDeadline, "the timer does not fire 899 s after the call"),
+                () -> assertEquals(1, atDeadline, "the timer fires 900 s after the call ended"),
+                () -> assertFalse(afterExpiry, "an expired timer takes no further call"));
+    }
+
+    @Test
     @DisplayName("a shared instance ends after 900 seconds and the next call starts a new instance")
     void sharedInstanceEndsAfterIdleTimeoutAndRestartsNew() throws Exception {
         var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
@@ -157,6 +184,7 @@ class UpstreamIdleTimerTest {
         pool.clock.advance(Duration.ofSeconds(899));
         var before = first.state();
         pool.clock.advance(Duration.ofSeconds(1));
+        UpstreamFixture.awaitProcessExit(first);
         var ended = first.state();
 
         assertAll("The shared idle end",
@@ -166,7 +194,6 @@ class UpstreamIdleTimerTest {
                 () -> assertTrue(signals.contains(Signal.SIGKILL), "the group is sent SIGKILL after the grace"),
                 () -> assertTrue(signals.indexOf(Signal.SIGTERM) < signals.indexOf(Signal.SIGKILL),
                         "SIGTERM precedes the SIGKILL escalation"));
-        UpstreamFixture.awaitProcessExit(first);
 
         var second = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(second);
@@ -195,13 +222,13 @@ class UpstreamIdleTimerTest {
         pool.clock.advance(Duration.ofSeconds(899));
         var alive = instance.state();
         pool.clock.advance(Duration.ofSeconds(1));
+        UpstreamFixture.awaitProcessExit(instance);
         var ended = instance.state();
 
         assertAll("The reset idle timeout",
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, alive,
                         "the instance lives 899 s after the call"),
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, ended, "the instance ends 900 s after the call"));
-        UpstreamFixture.awaitProcessExit(instance);
     }
 
     @Test

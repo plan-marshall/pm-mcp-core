@@ -29,6 +29,7 @@ import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.worker.WorkerTimers;
 
 /**
@@ -44,8 +45,16 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * An external end cancels the idle timer, runs {@link TerminationProtocol} on the process group ({@code SIGTERM}, the
  * grace period, then {@code SIGKILL}), closes the streams and the egress proxy and writes the ended log record. A
  * process that exits by itself — after its stdin closed following a runtime crash — ends the same way without ANY
- * signal. The streams touch the idle timer on every read or write, so a call resets the {@code shared} instance's idle
- * deadline; a {@code per_worker} instance has no timer.
+ * signal. A refused signal with a live leader leaves the instance running with its streams open; a refused signal
+ * after the leader exited, while a member of its group still lives, closes the streams and the egress proxy, says so
+ * in a WARN record and leaves the instance tracked for the drain (ADR runtime-upstream/008).
+ * <p>
+ * The streams touch the idle timer on every read or write, so traffic resets the {@code shared} instance's idle
+ * deadline, and a call in flight holds it: between {@link #beginCall()} and the close of the {@link Call} it returns
+ * the instance is not ended by the idle timeout, however long the server takes to answer (ADR runtime-upstream/005).
+ * The handle does not serialise its callers: the two streams are one pipe pair, and the relay that owns the handle
+ * writes whole frames one after the other and assigns the answers. The expiry of the idle timeout ends the instance on
+ * a thread of its own, never on the thread of the timers. A {@code per_worker} instance has no timer.
  *
  * @since 0.1
  */
@@ -60,6 +69,22 @@ public final class UpstreamServerInstance {
     private static final String ID_PREFIX = "u-";
 
     private static final long FORCE_WAIT_SECONDS = 5;
+
+    /** The pass named in the record of an idle end that failed. */
+    private static final String PASS_IDLE_TIMEOUT = "idle timeout";
+
+    /** How an end went that did not end the instance, or that it did. */
+    private enum Refusal {
+
+        /** The group is ended or gone. */
+        NONE,
+
+        /** The signal was refused and the leader lives: the instance runs on. */
+        LEADER_LIVES,
+
+        /** The signal was refused, the leader exited and a member of its group lives. */
+        GROUP_REMAINS
+    }
 
     /**
      * The lifetime state of an instance.
@@ -138,6 +163,7 @@ public final class UpstreamServerInstance {
     private boolean finished;
     private boolean exitObserved;
     private boolean exitPublished;
+    private boolean groupRemainsReported;
 
     /**
      * @param id              the instance id
@@ -217,6 +243,35 @@ public final class UpstreamServerInstance {
         return state.get();
     }
 
+    /**
+     * One call to the server that is in flight: from {@link #beginCall()} until {@link #close()}.
+     *
+     * @since 0.1
+     */
+    public interface Call extends AutoCloseable {
+
+        /** Ends the call; a second close is a no-op. */
+        @Override
+        void close();
+    }
+
+    /**
+     * Begins a call to the server: until the returned call is closed, the idle timeout of a {@code shared} instance
+     * does not end the instance, and it runs again from the close of the last call in flight. Calls may overlap. A
+     * {@code per_worker} instance has no idle timeout; its call holds nothing and is closed the same way.
+     *
+     * @return the call in flight, closed by the caller when the server answered or the call was given up
+     * @throws IllegalStateException if the instance does not run or an end of it has begun; the caller starts the
+     *                               server again through the launcher
+     */
+    public Call beginCall() {
+        if (state.get() != State.RUNNING || ending.get() || idleTimer != null && !idleTimer.callBegan()) {
+            throw new IllegalStateException("The upstream server instance %s takes no call: it is ending or ended"
+                    .formatted(id));
+        }
+        return new InFlight();
+    }
+
     /** @return whether an end is in progress or the instance has ended */
     boolean ending() {
         return ending.get();
@@ -252,40 +307,92 @@ public final class UpstreamServerInstance {
     }
 
     /**
-     * Ends the instance, once: an ended instance answers a second end with {@code false} and sends no signal again.
+     * Ends the instance, once: an ended instance answers a second end with {@code false} and sends no signal again. A
+     * fault of the signalling primitive leaves the instance as it was before the call, so a later end can try again.
      *
-     * @return {@code true} when this call ended the instance; {@code false} when it already ended
+     * @return {@code true} when this call ended the instance; {@code false} when it already ended, another end is in
+     *         progress or the signal was refused
      */
     boolean end() {
-        if (!ending.compareAndSet(false, true)) {
+        if (settled() || !ending.compareAndSet(false, true)) {
             return false;
         }
         if (idleTimer != null) {
             idleTimer.cancel();
         }
+        Refusal refusal;
+        var answered = false;
+        try {
+            refusal = terminateGroup();
+            answered = true;
+        } finally {
+            if (!answered) {
+                restoreAfterFailedEnd();
+            }
+        }
+        return switch (refusal) {
+            case NONE -> {
+                finishEnded();
+                yield true;
+            }
+            case LEADER_LIVES -> false;
+            case GROUP_REMAINS -> {
+                releaseForRemainingGroup();
+                yield false;
+            }
+        };
+    }
+
+    private Refusal terminateGroup() {
         boolean leaderMayLive;
         synchronized (lifecycle) {
             leaderMayLive = !exitObserved && !exited.isDone();
         }
         var report = termination.terminate(process.pid(), leaderMayLive);
         synchronized (lifecycle) {
-            if (report.ending() == TerminationProtocol.Ending.SIGNAL_REFUSED
-                    && (process.isAlive() || termination.groupAlive(process.pid()))) {
-                ending.set(false);
-                if (process.isAlive()) {
-                    state.set(State.RUNNING);
-                    if (idleTimer != null) {
-                        idleTimer.start();
-                    }
-                } else {
-                    state.set(State.ENDED);
+            if (report.ending() != TerminationProtocol.Ending.SIGNAL_REFUSED
+                    || !process.isAlive() && !termination.groupAlive(process.pid())) {
+                state.set(State.ENDED);
+                return Refusal.NONE;
+            }
+            ending.set(false);
+            if (process.isAlive()) {
+                state.set(State.RUNNING);
+                if (idleTimer != null) {
+                    idleTimer.start();
                 }
-                return false;
+                return Refusal.LEADER_LIVES;
             }
             state.set(State.ENDED);
+            return Refusal.GROUP_REMAINS;
         }
-        finishEnded();
-        return true;
+    }
+
+    /** Puts an instance whose termination failed with a fault back, so that the end is no end in progress. */
+    private void restoreAfterFailedEnd() {
+        ending.set(false);
+        if (state.get() == State.RUNNING && idleTimer != null) {
+            idleTimer.start();
+        }
+    }
+
+    /**
+     * Closes what the runtime holds of an instance whose leader exited while a member of its group lives and refuses
+     * the signal: the streams and the egress proxy. The instance stays unsettled, so the drain ends the group, and the
+     * refusal is said once.
+     */
+    private void releaseForRemainingGroup() {
+        boolean report;
+        synchronized (lifecycle) {
+            report = !groupRemainsReported;
+            groupRemainsReported = true;
+        }
+        onActiveEnded.run();
+        closeStreams();
+        closeEgress();
+        if (report) {
+            LOGGER.warn(WARN.UPSTREAM_SERVER_GROUP_OUTLIVES_LEADER, id, templateRef.text());
+        }
     }
 
     private void finishEnded() {
@@ -293,6 +400,7 @@ public final class UpstreamServerInstance {
         synchronized (lifecycle) {
             clean = !finished;
             finished = true;
+            ending.set(true);
             state.set(State.ENDED);
         }
         if (clean) {
@@ -310,21 +418,36 @@ public final class UpstreamServerInstance {
         publishExitIfComplete();
     }
 
-    /** Ends the process group forcibly after the drain's deadline; kills the group, not only its leader. */
+    /**
+     * Ends the process group forcibly after the drain's deadline; kills the group, not only its leader. The group is
+     * signalled only while its leader or a member of it lives: once the leader exited and the group is gone, its id
+     * may name another process group. The instance is settled whatever the signalling primitive answers, so a fault
+     * of it leaves the pool no instance that never ends.
+     */
     void forceKill() {
-        if (!ending.get()) {
-            end();
-        }
-        process.destroyForcibly();
-        termination.killGroupNow(process.pid());
         try {
+            if (!ending.get()) {
+                end();
+            }
+        } finally {
+            killAndSettle();
+        }
+    }
+
+    private void killAndSettle() {
+        process.destroyForcibly();
+        try {
+            if (process.isAlive() || termination.groupAlive(process.pid())) {
+                termination.killGroupNow(process.pid());
+            }
             process.waitFor(Duration.ofSeconds(FORCE_WAIT_SECONDS));
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
+        } finally {
+            closeStreams();
+            closeEgress();
+            finishEnded();
         }
-        closeStreams();
-        closeEgress();
-        finishEnded();
     }
 
     /** @return whether the process is alive */
@@ -339,8 +462,18 @@ public final class UpstreamServerInstance {
         }
     }
 
+    /** Hands the idle end to a thread of its own: the end waits through the grace period, the timers do not. */
     private void onIdleExpired() {
-        end();
+        Thread.ofVirtual().name("upstream-idle-end-" + id).start(this::endAfterIdleTimeout);
+    }
+
+    private void endAfterIdleTimeout() {
+        try {
+            end();
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.warn(failure, WARN.UPSTREAM_SERVER_END_FAILED, id, PASS_IDLE_TIMEOUT);
+        }
     }
 
     private void processExited() {
@@ -355,6 +488,7 @@ public final class UpstreamServerInstance {
                     && termination.terminate(process.pid(), false).ending() == TerminationProtocol.Ending.SIGNAL_REFUSED;
             if (refused) {
                 ending.set(false);
+                releaseForRemainingGroup();
                 return;
             }
             finishEnded();
@@ -399,6 +533,19 @@ public final class UpstreamServerInstance {
     private void closeEgress() {
         if (egress != null) {
             egress.close();
+        }
+    }
+
+    /** One call in flight: its close ends it once. */
+    private final class InFlight implements Call {
+
+        private final AtomicBoolean closed = new AtomicBoolean();
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true) && idleTimer != null) {
+                idleTimer.callEnded();
+            }
         }
     }
 

@@ -18,8 +18,9 @@ import de.planmarshall.core.catalogue.TemplateRef;
  * The typed refusal of a local upstream MCP server launch (Job Runtime § Local Upstream MCP Servers): the effective
  * catalogue does not hold the template ({@code template_unknown}), the effective record carries another version or pin
  * ({@code update_available}), the catalogue could not be read ({@code catalogue_unreadable}), or the record names
- * {@code egress_hosts} while its {@code env} allowlist names no proxy variable ({@code proxy_not_allowlisted}). Every
- * refusal names the template reference and happens before any process is started.
+ * {@code egress_hosts} while its {@code env} allowlist does not name {@code HTTPS_PROXY}
+ * ({@code proxy_not_allowlisted}). Every refusal names the template reference and happens before any process is
+ * started.
  *
  * @since 0.1
  */
@@ -45,8 +46,9 @@ public final class UpstreamRefusal extends RuntimeException {
         CATALOGUE_UNREADABLE("catalogue_unreadable"),
 
         /**
-         * The record names {@code egress_hosts} and its {@code env} allowlist names no proxy variable, so the server
-         * could not be told of the egress proxy that admits those hosts.
+         * The record names {@code egress_hosts} and its {@code env} allowlist does not name {@code HTTPS_PROXY}, so
+         * the server could not be told of the egress proxy that admits those hosts. {@code HTTP_PROXY} alone does
+         * not satisfy it: the proxy serves {@code CONNECT} alone.
          */
         PROXY_NOT_ALLOWLISTED("proxy_not_allowlisted");
 
@@ -123,11 +125,12 @@ public final class UpstreamRefusal extends RuntimeException {
 
     /**
      * @param template the item's reference
-     * @return the refusal of a record with {@code egress_hosts} whose {@code env} allowlist names no proxy variable
+     * @return the refusal of a record with {@code egress_hosts} whose {@code env} allowlist does not name
+     *         {@code HTTPS_PROXY}
      */
     public static UpstreamRefusal proxyNotAllowlisted(TemplateRef template) {
         return new UpstreamRefusal(Reason.PROXY_NOT_ALLOWLISTED, template,
-                "the record names egress_hosts and its env allowlist names neither HTTPS_PROXY nor HTTP_PROXY");
+                "the record names egress_hosts and its env allowlist does not name HTTPS_PROXY");
     }
 
     /** @return why the launch was refused */

@@ -286,8 +286,8 @@ class UpstreamServerIT {
         pool.clock.advance(Duration.ofSeconds(899));
         var before = first.state();
         pool.clock.advance(Duration.ofSeconds(1));
-        var after = first.state();
         UpstreamFixture.awaitProcessExit(first);
+        var after = first.state();
         var second = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(second);
 

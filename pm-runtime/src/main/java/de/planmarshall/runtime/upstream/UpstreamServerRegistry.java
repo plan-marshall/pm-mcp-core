@@ -27,6 +27,7 @@ import java.util.Optional;
 import java.util.SequencedSet;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.TemplateRef;
@@ -60,6 +61,11 @@ import de.planmarshall.runtime.start.DrainParticipant;
  * instance ends; {@link #awaitQuiet(Instant)} waits until every tracked process has exited and answers {@code false}
  * when the deadline passed first, so the drain reports an instance that did not end rather than finishing silently;
  * {@link #terminateRemaining()} kills the remaining processes and names them. Stopping the runtime closes them too.
+ * Every pass over several instances — an owner's end, the drain, the forced end and the stop — goes on after an
+ * instance whose end failed and names it in a WARN record (ADR runtime-upstream/008).
+ * <p>
+ * The process of a start is spawned outside the registry monitor (ADR runtime-upstream/006): the reservation marks
+ * the start, and a stop or an owner's end that arrives during the spawn is seen when the process is bound.
  *
  * @since 0.1
  */
@@ -82,6 +88,18 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     private static final long WAIT_SLICE_MILLIS = 50;
 
     private static final long FORCE_WAIT_SECONDS = 5;
+
+    /** The pass named in the record of an end that failed at its owner's end. */
+    private static final String PASS_OWNER_END = "owner end";
+
+    /** The pass named in the record of an end that failed at the drain. */
+    private static final String PASS_DRAIN = "drain";
+
+    /** The pass named in the record of an end that failed at the stop of the runtime. */
+    private static final String PASS_STOP = "stop";
+
+    /** The pass named in the record of a forced end that failed after the drain's deadline. */
+    private static final String PASS_FORCED_END = "forced end";
 
     /** How many ended worker owners the registry remembers; the oldest is forgotten for each one beyond it. */
     static final int ENDED_WORKER_MEMORY = 8192;
@@ -188,7 +206,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     /**
      * Ends every live instance of an owner and marks the starting reservations of that owner ended, so they end the
      * moment they have started. A worker owner is remembered as ended, so a later start for it is refused. An instance
-     * whose termination signal was refused keeps running and is named in a WARN record; the drain ends it.
+     * whose termination signal was refused keeps running and is named in a WARN record; the drain ends it. An end that
+     * fails with a runtime fault is named in a WARN record too, and the other instances of the owner are ended.
      *
      * @param owner the owner that ended
      * @return how many live instances this call ended
@@ -213,11 +232,28 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         }
         var ended = 0;
         for (var instance : toEnd) {
-            if (endForOwner(instance)) {
+            if (attempt(instance.id(), PASS_OWNER_END, () -> endForOwner(instance))) {
                 ended++;
             }
         }
         return ended;
+    }
+
+    /**
+     * Runs the end of one instance within a pass over several. A runtime fault of that end — of the signalling
+     * primitive, of the egress proxy's close — is said in a WARN record with the instance and the pass and does not
+     * leave the pass, so the instances after it are ended all the same (ADR runtime-upstream/008).
+     *
+     * @return what the end answered; {@code false} when it failed
+     */
+    private static boolean attempt(String instanceId, String pass, BooleanSupplier end) {
+        try {
+            return end.getAsBoolean();
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.warn(failure, WARN.UPSTREAM_SERVER_END_FAILED, instanceId, pass);
+            return false;
+        }
     }
 
     /**
@@ -352,36 +388,64 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     }
 
     /**
-     * Spawns the process of a reservation while holding the registry monitor, so a stop cannot close admission between
-     * the spawn and its process binding: a reservation marked ended before this call refuses to spawn, and one that
-     * spawned is already visible to {@link #terminateRemaining()}.
+     * Spawns the process of a reservation outside the registry monitor, so a slow spawn holds no other owner's claim,
+     * lookup or end (ADR runtime-upstream/006). The reservation is checked before the spawn and again, under the
+     * monitor, when the spawned process is bound to it: a reservation a stop or its owner's end marked ended in
+     * between has its process group killed and the start refused. A process that is bound is visible to
+     * {@link #terminateRemaining()}.
      *
      * @param reservation the leader reservation
      * @param instanceId  the instance id
      * @param termination the termination protocol of the process group
      * @param spawner     the spawn call
-     * @return the spawned process
+     * @return the spawned process, bound to its reservation
      * @throws IOException              if the spawn fails
-     * @throws IllegalStateException    if the reservation ended before the spawn
+     * @throws IllegalStateException    if the reservation ended before the spawn or during it
      * @throws NullPointerException     if an argument is {@code null}
      */
-    synchronized Process launch(Reservation reservation, String instanceId, TerminationProtocol termination,
+    Process launch(Reservation reservation, String instanceId, TerminationProtocol termination,
             ProcessLauncher spawner) throws IOException {
         Objects.requireNonNull(reservation, ARG_RESERVATION);
         Objects.requireNonNull(instanceId, ARG_INSTANCE_ID);
         Objects.requireNonNull(termination, "termination");
         Objects.requireNonNull(spawner, "spawner");
-        if (reservation.ended) {
-            throw new IllegalStateException("The upstream server start ended before its process could spawn");
+        synchronized (this) {
+            if (reservation.ended) {
+                throw new IllegalStateException("The upstream server start ended before its process could spawn");
+            }
         }
         var process = spawner.launch();
-        reservation.instanceId = instanceId;
-        reservation.process = process;
-        reservation.termination = termination;
-        return process;
+        synchronized (this) {
+            if (!reservation.ended) {
+                reservation.instanceId = instanceId;
+                reservation.process = process;
+                reservation.termination = termination;
+                return process;
+            }
+        }
+        killLaunched(process, termination);
+        throw new IllegalStateException("The upstream server start ended while its process spawned");
     }
 
-    /** The spawn call of a reservation, run under the registry monitor. */
+    /**
+     * Ends a spawned process that became no instance: {@code SIGKILL} to its whole process group while the leader or
+     * a member of the group lives, then the leader by its handle, which also ends a launcher that had not made its
+     * group yet.
+     *
+     * @param process     the spawned process, the leader of its group
+     * @param termination the termination protocol of the process group
+     */
+    static void killLaunched(Process process, TerminationProtocol termination) {
+        try {
+            if (process.isAlive() || termination.groupAlive(process.pid())) {
+                termination.killGroupNow(process.pid());
+            }
+        } finally {
+            process.destroyForcibly();
+        }
+    }
+
+    /** The spawn call of a reservation, run outside the registry monitor. */
     @FunctionalInterface
     interface ProcessLauncher {
 
@@ -426,8 +490,12 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             }
             notifyAll();
         }
-        instance.markRunning();
-        instance.startWatching();
+        try {
+            instance.markRunning();
+        } finally {
+            // a start that fails here is ended by its launcher; the watcher then takes the instance out of tracking
+            instance.startWatching();
+        }
         if (endedDuringStart) {
             endForOwner(instance);
         }
@@ -475,7 +543,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             notifyAll();
         }
         if (!toEnd.isEmpty()) {
-            Thread.ofVirtual().name("upstream-end-idle").start(() -> toEnd.forEach(UpstreamServerInstance::end));
+            Thread.ofVirtual().name("upstream-end-idle").start(
+                    () -> toEnd.forEach(instance -> attempt(instance.id(), PASS_DRAIN, instance::end)));
         }
     }
 
@@ -517,20 +586,31 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         for (var index = 0; index < pendingProcesses.size(); index++) {
             var process = pendingProcesses.get(index);
             var termination = pendingTerminations.get(index);
-            if (process.isAlive() || termination.groupAlive(process.pid())) {
-                termination.killGroupNow(process.pid());
-                process.destroyForcibly();
-                awaitExit(process);
-                terminated.add(pendingIds.get(index));
-            }
+            var pendingId = pendingIds.get(index);
+            attempt(pendingId, PASS_FORCED_END, () -> killPending(process, termination, pendingId, terminated));
         }
         for (var instance : toKill) {
             if (instance.alive() || !instance.settled()) {
-                instance.forceKill();
                 terminated.add(instance.id());
+                attempt(instance.id(), PASS_FORCED_END, () -> {
+                    instance.forceKill();
+                    return true;
+                });
             }
         }
         return List.copyOf(terminated);
+    }
+
+    /** Kills the bound process of a start that is still pending, and names it when it or its group lived. */
+    private static boolean killPending(Process process, TerminationProtocol termination, String pendingId,
+            List<String> terminated) {
+        if (!process.isAlive() && !termination.groupAlive(process.pid())) {
+            return false;
+        }
+        terminated.add(pendingId);
+        killLaunched(process, termination);
+        awaitExit(process);
+        return true;
     }
 
     private static void awaitExit(Process process) {
@@ -550,7 +630,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
                     .filter(instance -> !instance.settled()).toList();
         }
         for (var instance : toEnd) {
-            instance.end();
+            attempt(instance.id(), PASS_STOP, instance::end);
         }
     }
 

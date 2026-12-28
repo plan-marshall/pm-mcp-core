@@ -431,22 +431,47 @@ class UpstreamServerLauncherTest {
                 () -> assertTrue(pool.registry.awaitQuiet(pool.clock.instant()), "no start stays pending"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"HTTPS_PROXY", "HTTP_PROXY"})
-    @DisplayName("a template with egress_hosts and a proxy variable in its allowlist starts (matched control)")
-    void egressHostsWithAProxyVariableStart(String variable) throws Exception {
+    @Test
+    @DisplayName("a template with egress_hosts and HTTP_PROXY alone is refused before any reservation or process")
+    void egressHostsWithHttpProxyAloneAreRefused() throws Exception {
         var host = RuntimeGenerators.shortWords().next() + ".test:" + Generators.integers(1, 65535).next();
+        // Contract: HTTP_PROXY is the allowlist name that carries no route for HTTPS, the proxy serves CONNECT alone
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER,
-                List.of(variable), List.of(host), "--stdio");
+                List.of("HTTP_PROXY"), List.of(host), "--stdio");
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+
+        var refusal = assertThrows(UpstreamRefusal.class, () -> pool.start(catalogue, spec, owner),
+                "egress hosts with HTTP_PROXY alone are refused");
+
+        assertAll("The refusal of HTTP_PROXY alone",
+                () -> assertEquals(UpstreamRefusal.Reason.PROXY_NOT_ALLOWLISTED, refusal.reason(),
+                        "the reason is proxy_not_allowlisted"),
+                () -> assertEquals(spec.reference(), refusal.template(), "the refusal names the template"),
+                () -> assertTrue(refusal.getMessage().contains("HTTPS_PROXY"), "the message names HTTPS_PROXY"),
+                () -> assertTrue(UpstreamFixture.launches(pool.argsLog).isEmpty(), "no process is spawned"),
+                () -> assertTrue(pool.registry.awaitQuiet(pool.clock.instant()), "no start stays pending"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"HTTPS_PROXY", "HTTPS_PROXY,HTTP_PROXY", "HTTP_PROXY,HTTPS_PROXY"})
+    @DisplayName("a template with egress_hosts and HTTPS_PROXY, alone or beside HTTP_PROXY, starts (matched control)")
+    void egressHostsWithHttpsProxyStart(String variables) throws Exception {
+        var host = RuntimeGenerators.shortWords().next() + ".test:" + Generators.integers(1, 65535).next();
+        var allowlist = List.of(variables.split(","));
+        var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER,
+                allowlist, List.of(host), "--stdio");
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
 
         var instance = pool.start(catalogue, spec, UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         var environment = UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"));
 
-        assertAll("The allowlisted proxy variable",
-                () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "the server starts with the variable"),
-                () -> assertTrue(environment.get(variable).startsWith("http://127.0.0.1:"),
-                        "the variable carries the egress proxy"));
+        assertAll("The allowlisted HTTPS_PROXY",
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(),
+                        "the server starts with HTTPS_PROXY"),
+                () -> assertTrue(allowlist.stream().allMatch(
+                        variable -> environment.get(variable).startsWith("http://127.0.0.1:")),
+                        "every named variable carries the egress proxy"));
     }
 
     @Test
