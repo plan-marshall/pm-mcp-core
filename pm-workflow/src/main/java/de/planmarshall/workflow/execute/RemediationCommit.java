@@ -249,7 +249,8 @@ public class RemediationCommit {
      * @param kept        the leftovers the artifact review kept, never empty
      * @return the step-out with the cause {@value #CAUSE_LEFTOVERS_KEPT}, the kept paths and the phase's exit
      * @throws NullPointerException     if an argument is {@code null}
-     * @throws IllegalArgumentException if no path is named, or the tree holds a change that is no kept leftover: that
+     * @throws IllegalArgumentException if no path is named, the tree is clean, or it holds a change that is no kept
+     *                                  leftover: that
      *                                  change is committed, never handed back
      * @throws IllegalStateException    if the plan has no status, or its remediation cause is absent or none of this
      *                                  state
@@ -262,6 +263,9 @@ public class RemediationCommit {
         var paths = List.copyOf(Objects.requireNonNull(kept, "kept"));
         if (paths.isEmpty()) {
             throw new IllegalArgumentException("A tree of kept leftovers names its paths");
+        }
+        if (changes.isEmpty()) {
+            throw new IllegalArgumentException("A clean tree holds no kept leftover and ends with the clean commit");
         }
         var others = changes.stream().filter(path -> !paths.contains(path)).toList();
         if (!others.isEmpty()) {

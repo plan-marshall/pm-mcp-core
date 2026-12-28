@@ -654,12 +654,13 @@ public final class WorkflowParser {
         var expr = guardExpr(line, 0);
         line.expectEnd();
         var conditions = new ArrayList<ConfigCondition>();
+        var keys = new HashSet<String>();
         if (nextStatementIs(KEYWORD_DEPENDS_ON_CONFIG)) {
             var config = nextLine();
             config.next("the keyword 'depends_on_config'");
             config.expect(OPEN_BRACKET);
             do {
-                conditions.add(configCondition(config, conditions));
+                conditions.add(configCondition(config, keys));
             } while (config.consumeIf(COMMA));
             config.expect(CLOSE_BRACKET);
             config.expectEnd();
@@ -672,7 +673,7 @@ public final class WorkflowParser {
      * form: a key that names no value, and a key the clause already names; whether the key exists and the value lies in
      * its domain is the verifier's (Rule 3).
      */
-    private ConfigCondition configCondition(LineCursor line, List<ConfigCondition> seen) {
+    private ConfigCondition configCondition(LineCursor line, Set<String> seen) {
         var first = line.next(CONFIGURATION_KEY);
         var key = configKey(first, line);
         if (!line.hasNext() || !line.peek().is(EQUALS)) {
@@ -681,7 +682,7 @@ public final class WorkflowParser {
         }
         line.expect(EQUALS);
         var value = configValue(line);
-        if (seen.stream().anyMatch(condition -> condition.key().equals(key))) {
+        if (!seen.add(key)) {
             throw refuse(RefusalRule.STRUCTURE, first,
                     "the configuration key '%s' is named twice in one depends_on_config clause", key);
         }

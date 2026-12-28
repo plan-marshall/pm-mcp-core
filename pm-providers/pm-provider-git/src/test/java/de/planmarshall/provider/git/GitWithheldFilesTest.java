@@ -471,6 +471,24 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         }
     }
 
+    @Test
+    @DisplayName("a pointer through a linked directory names the checkout the file system names, not the shortened path")
+    void followsAPointerThroughALinkedDirectory() throws Exception {
+        var walked = repo.resolve("trees").resolve(names.next());
+        // the outer repository ignores /worktrees/, so only the registration leads to this checkout
+        var hidden = repo.resolve("worktrees").resolve("sub").resolve(names.next());
+        var entries = bareWith(repo.resolve("store.git"), walked, hidden);
+        Files.createDirectories(hidden.resolveSibling("deep"));
+        var alias = repo.resolve("worktrees").resolve("alias");
+        Files.createSymbolicLink(alias, hidden.resolveSibling("deep"));
+        // alias/.. is the directory "sub" for the file system and "worktrees" for a path that is shortened first
+        Files.writeString(entries.get(1).resolve("gitdir"), alias + "/../" + hidden.getFileName() + "/.git\n");
+
+        assertEquals(List.of("repo/trees/" + walked.getFileName() + "/.env",
+                        "repo/worktrees/sub/" + hidden.getFileName() + "/.env"), listed(repo),
+                "the checkout behind the link is listed");
+    }
+
     /** Puts the registration of a worktree into a state git or a worker can leave it in. */
     private static void damage(String state, Path entry, Path worktree) throws IOException {
         var pointer = entry.resolve("gitdir");

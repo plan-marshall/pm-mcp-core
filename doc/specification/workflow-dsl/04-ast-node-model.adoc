@@ -78,7 +78,7 @@ A scope never gets stuck unnoticed. Every non-terminal position of every scope (
 |Rules 8, 9, and 11, which follow the callees
 
 |Per configuration
-|Rule 3, reachability under every combination of the configuration keys the guards declare, the absence of a key without a compiled default counting as one of its values
+|Rule 3, reachability under every combination of the configuration keys the guards declare, the absence of a key without a compiled default counting as one of its values. Rule 9 is not judged per combination: a state whose every exit a combination switches off is reported as an advisory and refuses nothing (ADR `workflow-verify/056`)
 
 |Every bounded wait has a listed bound
 |link:../timeouts/04-supervision-and-remediation.adoc#awaiting-bounds[Timeouts & Budgets Specification, Bounds of Awaiting Primitives], pinned by its registry test

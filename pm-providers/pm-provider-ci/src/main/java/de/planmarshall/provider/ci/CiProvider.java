@@ -20,8 +20,8 @@ import de.planmarshall.provider.http.Result;
  * Every operation returns the closed {@link Result} of the shared HTTP base. A refusal of the operation itself is
  * {@link Result.Outcome#REJECTED} with the provider's reason, kept apart from {@link Result.Outcome#AUTH_FAILED} and
  * {@link Result.Outcome#PERMISSION_DENIED} (a credential refusal), {@link Result.Outcome#NOT_FOUND},
- * {@link Result.Outcome#RATE_LIMITED} with its reset instant where the provider names one ({@code resetAt} is absent
- * otherwise), and {@link Result.Outcome#FAILED} (no usable answer).
+ * {@link Result.Outcome#RATE_LIMITED} with its reset instant where the provider names one that can be read ({@code resetAt} is
+ * absent otherwise, also for an instant in a form the client does not read), and {@link Result.Outcome#FAILED} (no usable answer).
  * A provider is bound to one origin and one credential; an issue, a pull request, or a repository named to
  * {@code whoami}, that is on another origin (or of another forge) is refused as {@link Result.Outcome#REJECTED} before
  * anything is sent.

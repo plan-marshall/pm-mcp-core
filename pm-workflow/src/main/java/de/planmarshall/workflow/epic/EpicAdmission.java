@@ -137,6 +137,7 @@ public class EpicAdmission {
      *
      * @param admitted           the admitted rows, in admission order
      * @param waiting            every waiting row, the launchability waits first and then the scope and overlap waits
+     *                           in the order of the admission, a row a running plan waits for before the others
      * @param duplicatePositions the duplicate positions reported
      */
     public record Decision(List<Admitted> admitted, List<Waiting> waiting, List<Integer> duplicatePositions) {

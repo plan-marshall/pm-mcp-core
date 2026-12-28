@@ -776,6 +776,31 @@ class EpicNextWorkTest {
         }
 
         @Test
+        @DisplayName("over a full scope next plan asks for the follow-up a running source waits for, not the row ahead")
+        void nextPlanAsksForTheFollowUpOverAFullScope() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var settings = new EpicSettings(1, false, 0);
+            var followUp = staged(id("follow-"), 9);
+            var sourceId = id("source-");
+            var source = relying(sourceId, 0, EpicQueueRow.Status.RUNNING, null, sourceId + ".java",
+                    List.of(followUp.planId()));
+            var busyId = id("busy-");
+            var busy = relying(busyId, 2, EpicQueueRow.Status.RUNNING, null, busyId + ".java", List.of());
+            var other = staged(id("other-"), 1);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var answer = next.nextPlan(nextPlanRequest(header, null, settings, List.of(source, busy, other, followUp),
+                    false));
+
+            assertEquals(followUp.planId(), assertInstanceOf(EpicNextWork.NeedsConfirmation.class, answer,
+                    "a full scope needs a confirmation").planId(), "the follow-up is asked for first");
+            verify(sink);
+        }
+
+        @Test
         @DisplayName("a failed next-plan start is offered again by the next call")
         void failedNextPlanStartIsOfferedAgain() {
             var epicId = id("epic-");

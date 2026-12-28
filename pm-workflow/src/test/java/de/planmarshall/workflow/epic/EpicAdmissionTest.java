@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -24,7 +25,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -378,8 +379,13 @@ class EpicAdmissionTest {
                             "the other row waits for scope"));
         }
 
+        static List<EpicQueueRow.Status> countedStatuses() {
+            return Arrays.stream(EpicQueueRow.Status.values())
+                    .filter(EpicQueueRow.Status::countsTowardParallelizationScope).toList();
+        }
+
         @ParameterizedTest(name = "{0}")
-        @EnumSource(value = EpicQueueRow.Status.class, names = {"RUNNING", "PAUSING", "PAUSED"})
+        @MethodSource("countedStatuses")
         @DisplayName("a counted row that relies on no candidate still fills the scope (a control)")
         void rowThatReliesOnNoCandidateFillsTheScope(EpicQueueRow.Status status) {
             var unrelated = counting("busy", 0, status, List.of());

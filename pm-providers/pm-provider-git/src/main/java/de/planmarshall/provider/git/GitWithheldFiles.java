@@ -225,17 +225,13 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         if (around != null && Path.of(GIT_DIRECTORY).equals(common.getFileName())) {
             worktrees.add(around);
         }
-        var administration = common.resolve(WORKTREES_DIRECTORY);
-        if (!exists(administration)) {
-            // a repository that never had a linked worktree
-            return Optional.of(List.copyOf(worktrees));
-        }
-        try (var entries = Files.newDirectoryStream(administration)) {
+        try (var entries = Files.newDirectoryStream(common.resolve(WORKTREES_DIRECTORY))) {
             for (var entry : entries) {
-                if (Files.readAttributes(entry, BasicFileAttributes.class).isDirectory()) {
-                    registered(entry).ifPresent(worktrees::add);
-                }
+                registered(entry).ifPresent(worktrees::add);
             }
+        } catch (NoSuchFileException _) {
+            // a repository that never had a linked worktree, or whose last one was removed meanwhile
+            return Optional.of(List.copyOf(worktrees));
         } catch (DirectoryIteratorException e) {
             throw e.getCause();
         }
@@ -243,26 +239,33 @@ public final class GitWithheldFiles implements WithheldFilesPort {
     }
 
     /**
-     * The worktree an entry of the administration names; empty for one whose pointer is gone or blank, or whose
-     * {@code .git} is no longer there. A pointer that is there and is no regular file, is longer than
+     * The worktree an entry of the administration names; empty for an entry that is no directory or was removed
+     * meanwhile, and for one whose pointer is gone or blank, or whose {@code .git} is no longer there. A pointer that is there and is no regular file, is longer than
      * {@link #POINTER_LIMIT} bytes, cannot be read, is no UTF-8 text or names no path is a failure.
      */
     private static Optional<Path> registered(Path entry) throws IOException {
         var file = entry.resolve(POINTER_FILE);
-        if (!exists(file)) {
+        String pointer;
+        try {
+            if (!Files.readAttributes(entry, BasicFileAttributes.class).isDirectory()) {
+                return Optional.empty();
+            }
+            if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
+                throw new IOException("The worktree pointer '%s' is no regular file".formatted(file));
+            }
+            pointer = pointer(file);
+        } catch (NoSuchFileException _) {
+            // no pointer, or a registration that was removed since the directory named it
             return Optional.empty();
         }
-        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
-            throw new IOException("The worktree pointer '%s' is no regular file".formatted(file));
-        }
-        var pointer = pointer(file);
         if (pointer.isBlank()) {
             return Optional.empty();
         }
         try {
-            var exact = entry.resolve(pointer).normalize();
+            // not normalized: a segment before ".." may be a link, and the file system decides what the path names
+            var exact = entry.resolve(pointer);
             // git and the library cut blanks at the end too; the exact name counts first, since a name may end with one
-            var named = isGone(exact) ? entry.resolve(pointer.stripTrailing()).normalize() : exact;
+            var named = isGone(exact) ? entry.resolve(pointer.stripTrailing()) : exact;
             return isGone(named) ? Optional.empty() : Optional.ofNullable(named.getParent());
         } catch (InvalidPathException e) {
             throw new IOException("The worktree pointer '%s' names no path: %s".formatted(file, e.getMessage()), e);

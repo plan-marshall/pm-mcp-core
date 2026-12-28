@@ -345,6 +345,8 @@ class RemediationCommitTest {
 
         assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none, none),
                 "An end without a kept path is refused");
+        assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none, kept),
+                "A clean tree is not handed back");
         assertThrows(IllegalArgumentException.class,
                 () -> RemediationCommit.settleLeftovers(scope, caused, withAChange, kept),
                 "A tree with a real change is not handed back");
