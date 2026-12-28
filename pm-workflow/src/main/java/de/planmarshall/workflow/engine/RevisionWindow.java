@@ -112,8 +112,8 @@ public class RevisionWindow {
      * <p>
      * The record of the hand-over {@code default:land-files} also says whether the plan's files were written
      * ({@code work_performed}), which the end of a claimed lesson reads after a crash: the transition that completes
-     * the step and goes on wrote them, and the one that completes it and enters {@code finalize.hand-back} wrote
-     * nothing (State Catalogue § {@code finalize.land-files}, the exits {@code written} and {@code not_applicable}).
+     * the step and goes on wrote them (State Catalogue § {@code finalize.land-files}, the exit {@code written}), and
+     * one that completes it and enters {@code finalize.hand-back} wrote nothing.
      * The record of {@code default:branch-cleanup} says nothing about its work. A verified unit never completes a step
      * of an open firing on a transition into {@code finalize.hand-back} (Rule 9 of the verifier), and the State
      * Catalogue gives {@code not_applicable} no such clause, so there the second form does not occur: the step keeps no

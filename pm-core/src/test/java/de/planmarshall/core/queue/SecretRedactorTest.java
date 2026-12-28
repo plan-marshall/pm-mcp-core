@@ -674,6 +674,17 @@ class SecretRedactorTest {
 
     @ParameterizedTest(name = "{0} becomes {1}")
     @CsvSource(delimiter = '|', value = {
+            "\"Bearer \"+accessToken|\"Bearer \"#",
+            "\"Bearer \" + accessToken|\"Bearer \" + accessToken",
+            "\"Bearer \"+tok|\"Bearer \"+tok"})
+    @DisplayName("an expression right behind the literal \"Bearer \" is masked: the cost of the opener (ADR 009)")
+    void expressionBehindTheBearerLiteral(String form, String masked) {
+        assertEquals(masked.replace("#", SecretRedactor.REDACTED), redactValue(form),
+                "the cost is as the ADR names it");
+    }
+
+    @ParameterizedTest(name = "{0} becomes {1}")
+    @CsvSource(delimiter = '|', value = {
             "Authorization: Token token=\"hunter2secret\"|Authorization: # token=\"#\"",
             "Authorization: Token key=\"x\"|Authorization: Token #\"x\"",
             "Authorization: Digest abcdefgh|Authorization: # abcdefgh",

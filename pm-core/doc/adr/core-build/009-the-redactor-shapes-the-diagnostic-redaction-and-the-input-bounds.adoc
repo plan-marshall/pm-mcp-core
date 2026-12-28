@@ -218,7 +218,14 @@ belongs to the attempt and not to one read of the log, because two reads can par
 the first form, which dropped the mark with every read, wrote the second half of such a key to the journal. The mark
 lasts until a text closes the block or the attempt ends, and a pass repeated after a failed append reads it as it was
 before the line. The cost: a `BEGIN` line that no `END` line follows masks every later text of that attempt, to its
-end; the entries stay, each with the marker for its text and with its line ends, and the next attempt starts readable. A quote that one event opens (`grep "password='"`) therefore ends with the value
+end, where the first form lost the texts of one read. A complete `BEGIN` line of a private key in prose is enough (`the
+file starts with -----BEGIN OPENSSH PRIVATE KEY-----`), and a text the model was asked to read can lead it to write one;
+nothing records why the texts of an attempt are masked. What stays: every entry, each with the marker for its text and
+with its line ends; the entries of the other kinds (tool calls and results, file changes, turns, model changes), which
+the off-track signals read and which hold no text; and the next attempt, which starts readable. Three residues remain
+as before: a `BEGIN` line that two text events share between them sets no mark, so the body behind it is readable; a
+key that lies across the end of an attempt or in lines that belong to no task is readable in the entries of the task
+behind it; and the mark lives in the pump, which reads a log again from its start when it is created anew. A quote that one event opens (`grep "password='"`) therefore ends with the value
 it stands in and hides no later event
 (link:../../../../pm-runtime/doc/developer/runtime-worker.adoc[`runtime.worker` developer guide], _Activity and the
 Signals_).
@@ -251,16 +258,16 @@ behind the word that opens no credential is none: `"Bearer " + token` and `Beare
 does a quoted word under eight characters (`the bearer "token" is sent`). The cost: a quoted or marked word of eight or
 more token characters behind the word `bearer` in prose is masked, as the bare word was before. The opener has a cost
 of its own (named 2026-12-28, `PLAN-CL-116`): a quote behind the scheme is skipped wherever a value of the credential's
-class follows it, so an expression behind the literal `"Bearer "` is masked when its first word has eight or more token
-characters (`"Bearer " + accessToken` becomes `"Bearer " + [redacted]`, while `"Bearer " + token` stays). The pattern
-cannot tell the closing quote of the literal from the opening quote of a value, and a quoted credential left readable
-costs more than the name of a variable.
+class follows it, so an expression that follows the literal `"Bearer "` without white space is masked when it has eight or more token
+characters, the `+` among them (`"Bearer "+accessToken` becomes `"Bearer "[redacted]`, while `"Bearer " + accessToken`
+and `"Bearer "+tok` stay). The pattern cannot tell the closing quote of the literal from the opening quote of a value,
+and a quoted credential left readable costs more than the name of a variable.
 
 Every mask answers as many lines as it got (amended 2026-12-28, `PLAN-CL-116`). `appendMasked` kept the line ends of the
 part it masks, and a carriage return and a line feed the part held apart; at the edge of a mask it did not: a part that
 ended behind a bare carriage return, with a line feed right behind the part (`body\r-----END PRIVATE KEY-----\n`),
 left the two side by side, and a reader took them for one line end. A second marker now stands for the masked
-characters between them, and a line feed the part starts with stays with the carriage return before the part. The test
+characters between them. No caller starts a part at the line feed of a pair, so the start of a part needs no rule. The test
 over random texts compares the number of lines, a bare carriage return among its parts.
 
 === The escaped JSON form

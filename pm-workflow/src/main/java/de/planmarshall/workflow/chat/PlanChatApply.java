@@ -42,8 +42,8 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * Both functions stage every write of the plan in the caller's open transaction of the plan scope. Two effects lie
  * outside it, in stores of their own, and {@link #boundary} hands both to the commit, so a commit that fails makes
  * neither: the epic's record of an applied revision, appended in the epic's store, and the withdrawal of a task that
- * holds its envelope for an answer, written in the task queue. A stop between the commit and the withdrawal is made
- * good by the recovery, which reads the revision from the plan's own record ({@link #lastRevision}) and withdraws
+ * waits for an answer, held or suspended, written in the task queue. A stop between the commit and the withdrawal is
+ * made good by the recovery, which reads the revision from the plan's own record ({@link #lastRevision}) and withdraws
  * what the queue still holds from before it ({@code TaskProtocol.withdrawRevised}); a second recovery finds nothing.
  * <ul>
  * <li>{@link #accept} takes the operator's accept: a plan outside the {@linkplain RevisionWindow window of a revision}
@@ -56,8 +56,8 @@ import de.planmarshall.workflow.epic.PlanFollow;
  * again against the plan as it is then and applies it as {@code replan.apply} applies one
  * ({@link ReplanApply#apply}), with the operator as the decider. In the same transaction a decision whose asking
  * task the revision removed is closed {@code withdrawn}, because the question log belongs to the plan's scope. After
- * the commit the task that holds its envelope for the decision the plan waits on is withdrawn, whether the revision
- * keeps or removes it, and the epic of the plan is told through {@link PlanFollow#onRevision}, which appends nothing
+ * the commit the task that waits for the decision the plan waits on, held or suspended, is withdrawn, whether the
+ * revision keeps or removes it, and the epic of the plan is told through {@link PlanFollow#onRevision}, which appends nothing
  * for a plan no live epic started. A revision refused at its
  * boundary, and one of a plan that left the window of a revision, leaves the queue and changes nothing else.</li>
  * </ul>

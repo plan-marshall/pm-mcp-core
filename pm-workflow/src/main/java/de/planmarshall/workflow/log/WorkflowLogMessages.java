@@ -92,7 +92,7 @@ public final class WorkflowLogMessages {
          * <p>
          * The component is {@code TaskProtocol}.
          */
-        public static final LogRecord HELD_TASK_WITHDRAWN_FOR_REVISION = LogRecordModel.builder()
+        public static final LogRecord WAITING_TASK_WITHDRAWN_FOR_REVISION = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(5)
                 .template("Waiting task '%s' of plan '%s' withdrawn for the revision recorded at %s")

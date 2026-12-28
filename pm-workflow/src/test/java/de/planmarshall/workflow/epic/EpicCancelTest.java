@@ -552,7 +552,7 @@ class EpicCancelTest {
         }
 
         @Test
-        @DisplayName("an integrity abort repeated after the cleanup of the epic and of its report reports nothing")
+        @DisplayName("held before PLAN-CL-116: an integrity abort repeated behind a cleanup of epic and report tells nothing")
         void anIntegrityAbortRepeatedAfterACleanupReportsNothing() throws Exception {
             var journal = new ReportJournal(base, Clock.fixed(at, ZoneOffset.UTC));
             expect(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL, at))).andReturn(new EndResult.Ended(0))

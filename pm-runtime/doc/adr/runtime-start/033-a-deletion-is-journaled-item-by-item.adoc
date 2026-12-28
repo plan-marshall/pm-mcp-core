@@ -39,7 +39,9 @@ first pass of each new UTC day, blocks no job while one is open, postponed or de
 rewrite, and an unread report is never removed. A read report `epic.ended` or `plan.ended` is kept as well while the
 store its end can be repeated from still stands (PLAN-CL-116): a repeated end asks the report journal alone whether it
 was reported, so the report is the lasting proof of the end, and it ends by itself once the cleanup has replaced that
-store by its tombstone. The check leaves such a report out of its jobs and the engine skips it as `no_longer_due`
+store by its tombstone. A store directory that is empty, as a deletion leaves it that stopped before it wrote the
+tombstone, and one that cannot be listed count as standing: the report is kept until the cleanup has finished the
+deletion. The check leaves such a report out of its jobs and the engine skips it as `no_longer_due`
 when the store stands again at its turn; a status member that recorded the report was not taken, because it would
 change a schema and outlive nothing the report does not.
 

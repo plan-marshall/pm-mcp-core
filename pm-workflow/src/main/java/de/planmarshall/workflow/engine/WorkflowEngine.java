@@ -1826,25 +1826,35 @@ public final class WorkflowEngine {
                     .activeJobs(Map.of())
                     .activeTasks(Map.of())
                     .build();
-            status = entersTheHandBack(node) ? RevisionWindow.left(status) : RevisionWindow.keptOrLapsed(status);
+            status = RevisionWindow.HAND_BACK.equals(node.id()) ? RevisionWindow.left(status)
+                    : RevisionWindow.keptOrLapsed(status);
             record(PlanHistoryLine.Event.ENTERED, node.id(), null);
-            return composeAtEntry(entry);
+            var refused = composeAtEntry(entry);
+            // Asked behind the composition: the callee is read from the version in force, which the entry may have
+            // composed.
+            if (refused == null && callsTheHandBack(node)) {
+                status = RevisionWindow.left(status);
+            }
+            return refused;
         }
 
         /**
-         * Whether the state is {@code finalize.hand-back} or the state that calls it: the call state the exit {@code
-         * hand_back} of a phase and {@code plan.return} lead to, whose callee is entered at the hand-back. A plan
-         * paused at {@code after_phase} rests at that call state before the call, and it has left its run there.
+         * Whether the state calls the hand-back: the call state the exit {@code hand_back} of a phase and {@code
+         * plan.return} lead to, whose callee is entered at {@code finalize.hand-back}. A plan paused at {@code
+         * after_phase} rests at that call state before the call, and it has left its run there. A call whose entry
+         * cannot be named here (it names none, and the callee binds several) is no such call; the call itself reports
+         * it.
          */
-        private boolean entersTheHandBack(StateNode node) {
-            if (RevisionWindow.HAND_BACK.equals(node.id())) {
-                return true;
-            }
-            if (!(node.behavior() instanceof StateBehavior.SubWorkflowCall call)) {
+        private boolean callsTheHandBack(StateNode node) {
+            if (status.scopeType() != JournalScopeType.PLAN
+                    || !(node.behavior() instanceof StateBehavior.SubWorkflowCall call)) {
                 return false;
             }
-            var callee = unitById(call.subWorkflowId());
-            return RevisionWindow.HAND_BACK.equals(callee.entryBindings().get(entryOf(callee, call)).stateId());
+            var bindings = unitById(call.subWorkflowId()).entryBindings();
+            var entry = call.entry() != null ? call.entry() : bindings.size() == 1 ? bindings.keySet().iterator().next()
+                    : null;
+            var bound = entry == null ? null : bindings.get(entry);
+            return bound != null && RevisionWindow.HAND_BACK.equals(bound.stateId());
         }
 
         /**

@@ -117,6 +117,10 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
 * A process that ends between the commit and the call, and a call that fails on I/O (which the commit logs), leaves the
   revision applied and the epic untold. Nothing makes the record of a revision up. The withdrawal of a task that
   waits for the answer is made up by the recovery, as the decision above says; the caller of the recovery is a row of `owed-outside.adoc`.
+* The withdrawal is the first action behind the commit, so a failure of it that is no I/O failure ends the actions
+  behind it: the report `plan.revised` and the epic's notice are then not made, with the revision applied. The port
+  therefore logs what it cannot write and does not throw (`DecisionWaitPort.withdrawWaitingTask`); the order was
+  chosen because a task that goes on in a stale envelope costs more than a report that is missing.
 * `queued_revision` names the chat and the turn, not the content of the revision. The caller of `boundary` hands in
   the revision of that turn again; nothing here holds a different revision under the same turn apart, as the
   re-planning record holds no digest of a submit either (ADR workflow-engine/036).

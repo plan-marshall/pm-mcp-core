@@ -496,12 +496,14 @@ class StartSourceNetworkTest {
         var first = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
                         entries, entryId,
                         new SourceRequest("https://gitlab.com/a-b/c/-/issues/22",
-                                new Repository("gitlab.com", "a-b", "c", null), null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
+                                new Repository("gitlab.com", "a-b", "c", null), null, GrantCheckPort.none(), provider,
+                                IngestionDoubles.validator(), null), NOW),
                 "The first ambiguous repository should store"));
         var second = inWorkspace(tx -> assertInstanceOf(StoreOutcome.Stored.class, StartSources.storeIssue(tx,
                         entries, entryId,
                         new SourceRequest("https://gitlab.com/a/b-c/-/issues/22",
-                                new Repository("gitlab.com", "a", "b-c", null), null, GrantCheckPort.none(), provider, IngestionDoubles.validator(), null), NOW),
+                                new Repository("gitlab.com", "a", "b-c", null), null, GrantCheckPort.none(), provider,
+                                IngestionDoubles.validator(), null), NOW),
                 "The second ambiguous repository should store"));
 
         var json = bounded.source().files().stream().filter(file -> file.path().endsWith(".json"))

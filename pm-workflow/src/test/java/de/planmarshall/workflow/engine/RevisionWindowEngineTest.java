@@ -172,8 +172,8 @@ class RevisionWindowEngineTest {
             """;
 
     /** The finalize phase with its two entries: the run, and the hand-back the exit of execute leads to. */
-    private static final String PHASE_FINALIZE = PHASE_FRONTMATTER.formatted("phase-6-finalize", "start\nentry: hand_back")
-            + """
+    private static final String PHASE_FINALIZE = PHASE_FRONTMATTER.formatted("phase-6-finalize",
+            "start\nentry: hand_back") + """
             workflow phase-6-finalize version 1 format 1
             scope subworkflow
             entry start -> finalize.wait

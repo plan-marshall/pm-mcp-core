@@ -68,7 +68,11 @@ final class EndReportProof {
         return false;
     }
 
-    /** Whether the directory is there with more than its tombstone, or cannot be listed. */
+    /**
+     * Whether the directory is there with anything but its tombstone alone, or cannot be listed. An empty directory,
+     * which a deletion leaves that stopped before it wrote the tombstone, stands: the report is kept until the
+     * cleanup has finished that deletion.
+     */
     private static boolean holdsAStore(Path directory) {
         if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {
             return false;

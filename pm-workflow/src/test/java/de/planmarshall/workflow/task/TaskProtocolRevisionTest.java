@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -148,6 +149,7 @@ class TaskProtocolRevisionTest {
         return tasks.stream().map(QueueTaskRecord::queueTaskId).toList();
     }
 
+    // The question and the label are fixture texts no assertion reads; the answer is one of the question's options.
     private static Answers answer() {
         return Answers.empty().plus(new AnswerFact(QUESTION, null, "Which option?",
                 "option_" + Generators.letterStrings(1, 8).next().toLowerCase(Locale.ROOT), "Option",
@@ -283,7 +285,7 @@ class TaskProtocolRevisionTest {
     @Test
     @EnabledOnOs({OS.LINUX, OS.MAC})
     @DisplayName("a queue write that fails once behind the commit of the real boundary: the recovery before the "
-            + "answer withdraws the task, and the answer starts a new one")
+            + "answer withdraws the task, the answer reaches no old task, and a task created behind it is offered")
     void recoveryBeforeTheAnswerMakesAFailedWithdrawalGood(@TempDir Path planBase) throws Exception {
         suspended(TASK);
         var plan = new ReplanFixtures(planBase);
@@ -321,6 +323,7 @@ class TaskProtocolRevisionTest {
         replay(decisions, follow);
         var writable = Files.getPosixFilePermissions(queue.directory());
         Files.setPosixFilePermissions(queue.directory(), PosixFilePermissions.fromString("r-xr-xr-x"));
+        var locked = !Files.isWritable(queue.directory());
         PlanChatApply.AtBoundary applied;
         try {
             applied = plan.committed(transaction -> PlanChatApply.boundary(plan.scope(), transaction, input,
@@ -328,6 +331,7 @@ class TaskProtocolRevisionTest {
         } finally {
             Files.setPosixFilePermissions(queue.directory(), writable);
         }
+        assumeTrue(locked, "a privileged user writes the locked directory");
         var behindTheFailure = stored(TASK).status();
         var revisedAt = PlanChatApply.lastRevision(plan.status()).orElseThrow();
         var resuming = resuming();
@@ -385,7 +389,7 @@ class TaskProtocolRevisionTest {
                 () -> assertTrue(second.withdrawn().isEmpty(), "the second recovery withdraws nothing"),
                 () -> assertEquals(afterTheFirst, files(), "the second recovery writes no record"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
-                WorkflowLogMessages.INFO.HELD_TASK_WITHDRAWN_FOR_REVISION.resolveIdentifierString());
+                WorkflowLogMessages.INFO.WAITING_TASK_WITHDRAWN_FOR_REVISION.resolveIdentifierString());
     }
 
     @Test

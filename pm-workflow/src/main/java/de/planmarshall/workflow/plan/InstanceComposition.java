@@ -43,7 +43,8 @@ public interface InstanceComposition {
      * @param stateId     the identifier of the entered state, of the unit the scope is in
      * @param leftStateId the state the transition left: the state itself, or for the return of a sub-workflow the
      *                    calling state; {@code null} where the advance enters the state without a transition (the
-     *                    start of the scope, a state the advance resumes at)
+     *                    start of the scope, a state the advance resumes at, the entry state of a called unit,
+     *                    the fallback state of an unwind)
      * @param outcome     the outcome the transition was chosen by; {@code null} with {@code leftStateId}
      */
     record Entry(String stateId, @Nullable String leftStateId, @Nullable String outcome) {

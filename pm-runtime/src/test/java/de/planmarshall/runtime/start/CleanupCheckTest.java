@@ -365,6 +365,7 @@ class CleanupCheckTest {
             var oldJournal = new ReportJournal(base, Clock.fixed(OLD, ZoneOffset.UTC));
             try (var transaction = locks.openTransaction()) {
                 transaction.acquire(oldJournal.lockKey());
+                // "epic-gone" names an epic no store was ever written for: the control of an end without a store.
                 oldJournal.append(transaction, audit::add, ReportKind.EPIC_ENDED,
                         ReportFrom.epic(project, "epic-gone"), Map.of(), Map.of(), null);
             }

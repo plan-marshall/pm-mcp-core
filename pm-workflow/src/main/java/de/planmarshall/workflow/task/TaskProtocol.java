@@ -1261,16 +1261,16 @@ public final class TaskProtocol implements EntryTaskEndPort {
     /**
      * Makes good the withdrawals an applied revision of a plan still owes, for the recovery: every task of the scope
      * that waits for an answer, held or suspended, and whose last attempt was offered before the revision is withdrawn
-     * as {@link #withdrawForRevision(String, Instant)} withdraws one. The revision's instant is the plan's own record of
-     * it. A task offered after the revision holds an envelope of the revised plan and stays, and a task that was
+     * as {@link #withdrawForRevision(String, Instant)} withdraws one. The revision's instant is the plan's own record
+     * of it. A task offered after the revision holds an envelope of the revised plan and stays, and a task that was
      * withdrawn is closed, so a second call changes nothing and writes no record. The test is the offer of the
      * envelope and not the instant of the question: an envelope made before the revision is stale whenever its task
      * asked, so a task of the plan that was offered before the revision and asked behind it is withdrawn as well.
      * <p>
      * The recovery runs before {@link #restartSweep}, before a wait of the plan's tasks is served and before the
      * answer to a question of the plan is delivered ({@link #answer}): a withdrawal that failed behind the commit
-     * while the daemon went on is made good there, and the answer then reaches no task of the old envelope. The sweep ends
-     * the attempt of a dead generation as {@code restart} and returns the task to {@code queued} with its question,
+     * while the daemon went on is made good there, and the answer then reaches no task of the old envelope. The sweep
+     * ends the attempt of a dead generation as {@code restart} and returns the task to {@code queued} with its question,
      * and behind it the record no longer says whether the task held its envelope or had taken its answer and gone back
      * to its work, which keeps the continuation as well: the recovery cannot withdraw the one without closing the
      * other, so it withdraws neither. A task whose delivered-answer record cannot be read is not withdrawn, since its
@@ -1290,7 +1290,7 @@ public final class TaskProtocol implements EntryTaskEndPort {
         var unreadable = new ArrayList<String>();
         var withdrawn = withdrawWaiting(task -> task.scope().equals(scope) && task.currentAttempt()
                 .filter(attempt -> attempt.offeredAt().isBefore(revisedAt)).isPresent(), unreadable, at);
-        withdrawn.forEach(task -> LOGGER.info(WorkflowLogMessages.INFO.HELD_TASK_WITHDRAWN_FOR_REVISION,
+        withdrawn.forEach(task -> LOGGER.info(WorkflowLogMessages.INFO.WAITING_TASK_WITHDRAWN_FOR_REVISION,
                 task.queueTaskId(), scope.id(), revisedAt));
         return new RevisionRecovery(withdrawn, unreadable);
     }

@@ -51,11 +51,17 @@ member then waited for an apply that never came, and refused every later accept 
    (`InstanceComposition.Entry`; for the return of a sub-workflow the calling state and the returned exit; neither
    where the advance enters a state without a transition). The port answers the event `fallback` for the entry of
    `finalize.next-step` from `finalize.adopt-pr` with `pr_not_open` and for no other entry of that state; the version
-   takes force in the same transaction, and `post_run_only` is set with it.
+   takes force in the same transaction, and `post_run_only` is set with it. An entry names no state left where the
+   advance starts the scope, goes on at a state it rested in, enters the entry state of a called unit (a call state
+   is not left), or enters the fallback state of an unwind. A return whose composition is refused is not composed
+   again: the transition raises `precondition_unmet`, the plan stands at `finalize.next-step` without the member,
+   and every later entry of that state names no state left. That plan needs the operator, as every refused
+   composition does.
 ** A plan paused `after_phase` rests at the state of the plan unit that calls the hand-back, between the exit
    `hand_back` of execute (or `committed_work` of `plan.return`) and `finalize.hand-back`. The engine sets
    `post_run_only` where it enters that call state too: a call whose callee is entered at `finalize.hand-back`. The
-   fact is read from the unit in force, not from the name of an exit, so every exit that leads there is covered.
+   fact is read from the unit in force, not from the name of an exit, so every exit that leads there is covered,
+   and it is read behind the composition of the entry, whose version can be the one that binds the callee.
 ** A transition into `finalize.hand-back` completes no step whose firing is open: the entry of that state records
    the open firing as `failed` (Workflow DSL, Rule 9), and the verifier refuses the clause. A step can be completed on
    the way into the hand-back only where its firing has ended before, which is behind `finalize.merge-gate`, where

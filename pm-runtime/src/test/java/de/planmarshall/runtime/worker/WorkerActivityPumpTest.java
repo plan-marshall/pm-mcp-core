@@ -929,6 +929,21 @@ class WorkerActivityPumpTest {
         }
 
         @Test
+        @DisplayName("matched control: a key block the old task left open masks nothing of the task handed over (PEM)")
+        void anOpenKeyBlockEndsAtTheHandover() {
+            line("-----BEGIN PRIVATE KEY----- body");
+            pump.pump(task, generation, 1, new JobLog(log));
+            pump.offered(next, new JobLog(log));
+            line("reply");
+
+            pump.pump(next, generation, 1, new JobLog(log));
+
+            assertAll("a block that the attempt before left open",
+                    () -> assertEquals(SecretRedactor.REDACTED, texts(task).getLast(), "the old task's key is masked"),
+                    () -> assertEquals(List.of("reply"), texts(next), "the new task's text is readable"));
+        }
+
+        @Test
         @DisplayName("the hand-over of a task that is never begun still ends the lines of the task before")
         void anOfferThatIsNeverBegunKeepsItsBoundary() {
             var third = idOtherThan(List.of(task, next));
