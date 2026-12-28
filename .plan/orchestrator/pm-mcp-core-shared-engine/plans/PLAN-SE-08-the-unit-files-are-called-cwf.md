@@ -61,13 +61,13 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: `RecipeRegistry` of `pm-core` finds the workflow of a recipe by the suffix `.pmwf`.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: RecipeRegistry.java:67, :278
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: RecipeRegistry.java:67, :278
 - OBSERVED: `status.schema.json` names `instance/plan.v<N>.pmwf` in a description.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: status.schema.json:79
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: status.schema.json:79
 - OBSERVED: `pm-mcp-clients` names the suffix in `pm-api` and in the web app.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: pm-mcp-clients@d0bb044f designer.*.properties; ProcessDesigner.svelte:2148, :2429
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: pm-mcp-clients@d0bb044f designer.*.properties; ProcessDesigner.svelte:2148, :2429
 - OBSERVED: No daemon runs this engine: the assembly depends on `pm-core`, `pm-runtime` and four providers, not on `pm-workflow`.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: plan-marshall-mcp@6503cd8 pom.xml, pm-mcp-server/pom.xml
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: plan-marshall-mcp@6503cd8 pom.xml, pm-mcp-server/pom.xml
 
 ## Expected Surface
 
