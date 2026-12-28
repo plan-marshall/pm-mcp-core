@@ -13,17 +13,21 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -31,6 +35,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -60,14 +65,43 @@ class DeriveVerificationTest {
     private static final String DOCUMENTATION = "documentation";
 
     /** An arbitrary module name: the module identity is no contract value, the globs and verbs are. */
-    private static final String APP = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    private String app;
 
     /** An arbitrary module name for the attribution claim of the ownership fixtures. */
-    private static final String CLAIMED =
-            Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    private String claimed;
 
     /** An arbitrary module name of the root-module fixture. */
-    private static final String ROOT = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    private String root;
+
+    /**
+     * Draws the module names after the generator controller has set the seed of the test: a value drawn while the
+     * class or the instance is initialised comes from a seed no failure message names, so the failure cannot be
+     * repeated from its seed.
+     */
+    @BeforeEach
+    void drawModuleNames() {
+        app = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+        claimed = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+        root = Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+    }
+
+    @Test
+    @DisplayName("draws no generated value before the seed of the test is set")
+    void drawsNoValueBeforeTheSeed() {
+        var constants = Arrays.stream(DeriveVerificationTest.class.getDeclaredFields())
+                .filter(field -> Modifier.isStatic(field.getModifiers()) && !field.isSynthetic())
+                .map(Field::getName)
+                .collect(Collectors.toSet());
+        var fresh = new DeriveVerificationTest();
+
+        assertAll("the fields of the test class",
+                () -> assertEquals(Set.of("MAVEN", "DOCUMENTATION"), constants,
+                        "The static fields are the two contract literals"),
+                () -> assertNull(fresh.app, "No module name is drawn at construction"),
+                () -> assertNull(fresh.claimed, "No claimed name is drawn at construction"),
+                () -> assertNull(fresh.root, "No root name is drawn at construction"),
+                () -> assertNotNull(app, "The names are drawn before each test"));
+    }
 
     private static BuildMapEntry entry(String glob, BuildMapRole role, BuildClass buildClass) {
         return new BuildMapEntry(new BuildMapRoute(glob, role), buildClass);
@@ -93,8 +127,8 @@ class DeriveVerificationTest {
         return new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of());
     }
 
-    private static OwningModule owningModule() {
-        return OwningModule.of(Map.of("services/" + APP + "", APP, "services", "services"), claims());
+    private OwningModule owningModule() {
+        return OwningModule.of(Map.of("services/" + app + "", app, "services", "services"), claims());
     }
 
     private static Map<String, List<String>> validatingVerbs() {
@@ -106,11 +140,11 @@ class DeriveVerificationTest {
                 "A read map is derived to its plan").plan();
     }
 
-    private static VerificationPlan derive(List<String> paths, Set<String> widened) {
+    private VerificationPlan derive(List<String> paths, Set<String> widened) {
         return planOf(DeriveVerification.derive(reading(), owningModule(), paths, widened, validatingVerbs()));
     }
 
-    private static VerificationPlan derive(List<String> paths) {
+    private VerificationPlan derive(List<String> paths) {
         return derive(paths, Set.of());
     }
 
@@ -126,14 +160,14 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("resolves a production path to compile on the owning module")
         void resolvesAProductionPath() {
-            var plan = derive(List.of("services/" + APP + "/src/main/java/X.java"));
+            var plan = derive(List.of("services/" + app + "/src/main/java/X.java"));
 
             var command = command(plan.commands(), "compile");
 
             assertAll("A production path compiles its module",
                     () -> assertEquals(CanonicalBuildVerb.COMPILE.wire(), command.verb(),
                             "The production path resolves compile"),
-                    () -> assertEquals(APP, command.module(), "The owning module is named"),
+                    () -> assertEquals(app, command.module(), "The owning module is named"),
                     () -> assertEquals(VerificationPlan.Scope.MODULE, command.scope(),
                             "The command is scoped to the module"),
                     () -> assertEquals(Set.of(CanonicalBuildVerb.COMPILE), plan.buildCommands(),
@@ -143,7 +177,7 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("resolves a test path to test-compile and module-tests")
         void resolvesATestPath() {
-            var plan = derive(List.of("services/" + APP + "/src/test/java/XTest.java"));
+            var plan = derive(List.of("services/" + app + "/src/test/java/XTest.java"));
 
             assertAll("A test path compiles and runs its tests",
                     () -> assertEquals(CanonicalBuildVerb.TEST_COMPILE.wire(),
@@ -159,7 +193,7 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("resolves a configuration path to verify")
         void resolvesAConfigurationPath() {
-            var plan = derive(List.of("services/" + APP + "/pom.xml"));
+            var plan = derive(List.of("services/" + app + "/pom.xml"));
 
             assertAll("A configuration path verifies its module",
                     () -> assertEquals(CanonicalBuildVerb.VERIFY.wire(),
@@ -172,7 +206,7 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("resolves a Failsafe path by its own entry's build class")
         void resolvesAFailsafePath() {
-            var plan = derive(List.of("services/" + APP + "/src/test/java/XIT.java"));
+            var plan = derive(List.of("services/" + app + "/src/test/java/XIT.java"));
 
             assertAll("A Failsafe path routes through its entry",
                     () -> assertEquals(Set.of(CanonicalBuildVerb.VERIFY), plan.buildCommands(),
@@ -249,12 +283,12 @@ class DeriveVerificationTest {
         @DisplayName("takes the longer of a module root and a claim prefix")
         void takesTheLongerPrefix() {
             var table = new PathAttributionMerge.AttributionTable(
-                    List.of(new PathAttributionMerge.ActivePathClaim("services/" + APP + "", CLAIMED,
+                    List.of(new PathAttributionMerge.ActivePathClaim("services/" + app + "", claimed,
                             List.of("docs"))),
                     List.of(), List.of());
             var owner = OwningModule.of(Map.of("services", "services"), table);
 
-            assertEquals(Optional.of(CLAIMED), owner.owner("services/" + APP + "/src/main/X.java"),
+            assertEquals(Optional.of(claimed), owner.owner("services/" + app + "/src/main/X.java"),
                     "The longer claim prefix owns the path");
         }
 
@@ -262,7 +296,7 @@ class DeriveVerificationTest {
         @DisplayName("takes the module root on an equal prefix")
         void takesTheModuleRootOnATie() {
             var table = new PathAttributionMerge.AttributionTable(
-                    List.of(new PathAttributionMerge.ActivePathClaim("core", CLAIMED,
+                    List.of(new PathAttributionMerge.ActivePathClaim("core", claimed,
                             List.of("docs"))),
                     List.of(), List.of());
             var owner = OwningModule.of(Map.of("core", "core"), table);
@@ -285,12 +319,12 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("lets the root module of the project own every path below it")
         void letsTheRootModuleOwnEveryPath() {
-            var owner = OwningModule.of(Map.of(".", ROOT), claims());
+            var owner = OwningModule.of(Map.of(".", root), claims());
 
             assertAll("The project root owns what no deeper source claims",
-                    () -> assertEquals(Optional.of(ROOT), owner.owner("doc/guide.adoc"),
+                    () -> assertEquals(Optional.of(root), owner.owner("doc/guide.adoc"),
                             "A root module owns a top-level path"),
-                    () -> assertEquals(Optional.of(ROOT), owner.owner("pm-core/src/main/X.java"),
+                    () -> assertEquals(Optional.of(root), owner.owner("pm-core/src/main/X.java"),
                             "A root module owns a nested path"));
         }
 
@@ -304,34 +338,34 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("refuses a blank path instead of owning it with the root module")
         void refusesABlankPath() {
-            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+            var rootOwner = OwningModule.of(Map.of(".", root), claims());
 
             assertAll("A blank path is owned by no module",
                     () -> assertTrue(rootOwner.owner("").isEmpty(), "The empty path is owned by no module"),
                     () -> assertTrue(rootOwner.owner("   ").isEmpty(),
                             "A whitespace path is owned by no module"),
-                    () -> assertEquals(Optional.of(ROOT), rootOwner.owner("x"),
+                    () -> assertEquals(Optional.of(root), rootOwner.owner("x"),
                             "The root-module matched control owns a non-blank path"));
         }
 
         @Test
         @DisplayName("refuses the drive-relative spelling C:x like the absolute spellings")
         void refusesADriveRelativeSpelling() {
-            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+            var rootOwner = OwningModule.of(Map.of(".", root), claims());
 
             assertAll("A drive-relative spelling is owned by no module",
                     () -> assertTrue(rootOwner.owner("C:x").isEmpty(),
                             "The drive-relative spelling is owned by no module"),
                     () -> assertTrue(rootOwner.owner("c:dir/x").isEmpty(),
                             "A lower-case drive-relative spelling is owned by no module"),
-                    () -> assertEquals(Optional.of(ROOT), rootOwner.owner("C/x"),
+                    () -> assertEquals(Optional.of(root), rootOwner.owner("C/x"),
                             "The matched control without a colon is owned"));
         }
 
         @Test
         @DisplayName("matches a // that follows the complete root spelling")
         void matchesDoubleSlashAfterTheCompleteRootSpelling() {
-            var auth = "auth-" + APP;
+            var auth = "auth-" + app;
             var owner = OwningModule.of(Map.of("services/auth", auth), claims());
 
             assertEquals(Optional.of(auth), owner.owner("services/auth//X.java"),
@@ -341,10 +375,10 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("refuses a repository-escaping path (the fixture paths are the specified examples)")
         void refusesARepositoryEscapingPath() {
-            var auth = "auth-" + APP;
-            var billing = "billing-" + APP;
+            var auth = "auth-" + app;
+            var billing = "billing-" + app;
             var owner = OwningModule.of(Map.of("services/auth", auth, "services/billing", billing), claims());
-            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+            var rootOwner = OwningModule.of(Map.of(".", root), claims());
 
             assertAll("A path that leaves the repository is owned by no module",
                     () -> assertTrue(owner.owner("services/auth/../billing/src/main/java/X.java").isEmpty(),
@@ -357,7 +391,7 @@ class DeriveVerificationTest {
                             "A drive-letter path is owned by no root"),
                     () -> assertEquals(Optional.of(auth), owner.owner("services/auth/src/main/java/X.java"),
                             "The Maven module path matched control is owned"),
-                    () -> assertEquals(Optional.of(ROOT), rootOwner.owner("services/auth/src/main/java/X.java"),
+                    () -> assertEquals(Optional.of(root), rootOwner.owner("services/auth/src/main/java/X.java"),
                             "The root-module path matched control is owned"));
         }
 
@@ -369,7 +403,7 @@ class DeriveVerificationTest {
         })
         @DisplayName("refuses every absolute root spelling for the root module")
         void refusesEveryAbsoluteRootSpelling(String path) {
-            var rootOwner = OwningModule.of(Map.of(".", ROOT), claims());
+            var rootOwner = OwningModule.of(Map.of(".", root), claims());
 
             assertTrue(rootOwner.owner(path).isEmpty(), "An absolute spelling is owned by no root");
         }
@@ -377,8 +411,8 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("keeps significant whitespace in module roots and paths")
         void keepsSignificantWhitespaceInModuleRoots() {
-            var spaced = "spaced-" + APP;
-            var tight = "tight-" + APP;
+            var spaced = "spaced-" + app;
+            var tight = "tight-" + app;
             var owner = OwningModule.of(Map.of(" app", spaced, "app", tight), claims());
 
             assertAll("A module root with a leading space stays distinct",
@@ -391,7 +425,7 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("keeps the interior // and the case variant as distinct spellings")
         void keepsUnnormalisedSpellings() {
-            var auth = "auth-" + APP;
+            var auth = "auth-" + app;
             var owner = OwningModule.of(Map.of("services/auth", auth), claims());
 
             assertAll("Unnormalised spellings are kept, not collapsed or case-folded",
@@ -466,7 +500,7 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("widens the paths it claims to the whole tree")
         void widensToTheWholeTree() {
-            var plan = derive(List.of("services/" + APP + "/src/main/java/X.java"), Set.of(MAVEN));
+            var plan = derive(List.of("services/" + app + "/src/main/java/X.java"), Set.of(MAVEN));
 
             var command = command(plan.commands(), "compile");
 
@@ -481,7 +515,7 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("leaves a build system whose job ran scoped to its module")
         void leavesARunningBuildSystemScoped() {
-            var plan = derive(List.of("services/" + APP + "/src/main/java/X.java"), Set.of(DOCUMENTATION));
+            var plan = derive(List.of("services/" + app + "/src/main/java/X.java"), Set.of(DOCUMENTATION));
 
             assertEquals(VerificationPlan.Scope.MODULE, command(plan.commands(), "compile").scope(),
                     "Only the widened build system's paths widen");
@@ -493,7 +527,7 @@ class DeriveVerificationTest {
             var owner = OwningModule.of(Map.of("other", "other"), claims());
 
             var plan = planOf(DeriveVerification.derive(reading(), owner,
-                    List.of("services/" + APP + "/src/main/java/X.java"), Set.of(), validatingVerbs()));
+                    List.of("services/" + app + "/src/main/java/X.java"), Set.of(), validatingVerbs()));
 
             var compile = command(plan.commands(), "compile");
             assertAll("A path with no owning module widens instead of failing",
@@ -525,7 +559,7 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("widening changes the answer for a path that is not none")
         void wideningChangesTheAnswerForANonNonePath() {
-            var path = "services/" + APP + "/src/main/java/X.java";
+            var path = "services/" + app + "/src/main/java/X.java";
             var scoped = derive(List.of(path));
             var widened = derive(List.of(path), Set.of(MAVEN));
 
@@ -533,7 +567,7 @@ class DeriveVerificationTest {
                     () -> assertEquals(VerificationPlan.Scope.MODULE,
                             command(scoped.commands(), "compile").scope(),
                             "The scoped command runs on the owning module"),
-                    () -> assertEquals(APP, command(scoped.commands(), "compile").module(),
+                    () -> assertEquals(app, command(scoped.commands(), "compile").module(),
                             "The scoped command names its module"),
                     () -> assertEquals(VerificationPlan.Scope.WHOLE_TREE,
                             command(widened.commands(), "compile").scope(),
@@ -550,8 +584,8 @@ class DeriveVerificationTest {
         @Test
         @DisplayName("gives one result over the union of declared paths and target files")
         void givesOneResultOverTheUnion() {
-            var declared = List.of("services/" + APP + "/src/main/java/X.java", "services/" + APP + "/pom.xml");
-            var targetFiles = List.of("services/" + APP + "/src/test/java/XTest.java", "services/" + APP + "/pom.xml");
+            var declared = List.of("services/" + app + "/src/main/java/X.java", "services/" + app + "/pom.xml");
+            var targetFiles = List.of("services/" + app + "/src/test/java/XTest.java", "services/" + app + "/pom.xml");
 
             var plan = derive(concat(declared, targetFiles));
 
@@ -593,7 +627,7 @@ class DeriveVerificationTest {
                     Generators.nonBlankStrings().next());
 
             var outcome = DeriveVerification.derive(new BuildMapReader.Reading.Refused(refusal), owningModule(),
-                    List.of("services/" + APP + "/src/main/java/X.java"), Set.of(), validatingVerbs());
+                    List.of("services/" + app + "/src/main/java/X.java"), Set.of(), validatingVerbs());
 
             var refused = assertInstanceOf(DeriveVerification.Outcome.Refused.class, outcome,
                     "An absent map refuses the derivation");
@@ -682,19 +716,19 @@ class DeriveVerificationTest {
             var unsorted = List.of(
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "test-compile",
                             VerificationPlan.Kind.BUILD),
                     new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
                             "asciidoc.verify-links", VerificationPlan.Kind.DOMAIN),
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "compile",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "module-tests",
                             VerificationPlan.Kind.BUILD),
                     new VerificationPlan.Command("documentation", VerificationPlan.Scope.WHOLE_TREE, null,
                             "asciidoc.validate", VerificationPlan.Kind.DOMAIN),
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "module-tests",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "compile",
                             VerificationPlan.Kind.BUILD));
 
             var ordered = DeriveVerification.ordered(unsorted);
@@ -710,11 +744,11 @@ class DeriveVerificationTest {
                             VerificationPlan.Kind.BUILD),
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "compile",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "module-tests",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "test-compile",
                             VerificationPlan.Kind.BUILD));
             assertEquals(expected, ordered,
                     "The fixed list input is sorted by comparator");
@@ -724,7 +758,7 @@ class DeriveVerificationTest {
         @DisplayName("sorts a derived plan mixing module and whole-tree commands of two domains in documented order")
         void derivedPlanCarriesTheDocumentedOrder() {
             var plan = derive(List.of("doc/guide.adoc", "pom.xml",
-                            "services/" + APP + "/src/main/java/X.java", "services/" + APP + "/src/test/java/XTest.java"),
+                            "services/" + app + "/src/main/java/X.java", "services/" + app + "/src/test/java/XTest.java"),
                     Set.of());
 
             var expected = List.of(
@@ -734,11 +768,11 @@ class DeriveVerificationTest {
                             "asciidoc.verify-links", VerificationPlan.Kind.DOMAIN),
                     new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "compile",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "module-tests",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "module-tests",
                             VerificationPlan.Kind.BUILD),
-                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "test-compile",
+                    new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "test-compile",
                             VerificationPlan.Kind.BUILD));
             assertEquals(expected, plan.commands(),
                     "The mixed derived plan follows the documented order");
@@ -749,7 +783,7 @@ class DeriveVerificationTest {
         void ranksSameDomainCommandsByScope() {
             var wholeTree = new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.WHOLE_TREE, null, "verify",
                     VerificationPlan.Kind.BUILD);
-            var module = new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, APP, "verify",
+            var module = new VerificationPlan.Command(MAVEN, VerificationPlan.Scope.MODULE, app, "verify",
                     VerificationPlan.Kind.BUILD);
             var commands = new ArrayList<>(List.of(module, wholeTree));
 
@@ -758,7 +792,7 @@ class DeriveVerificationTest {
             assertAll("Same-domain commands rank whole-tree before module",
                     () -> assertEquals(List.of(wholeTree, module), commands,
                             "The scope order is fixed within one domain"),
-                    () -> assertEquals(APP, commands.get(1).module(), "The module-scoped command follows"));
+                    () -> assertEquals(app, commands.get(1).module(), "The module-scoped command follows"));
         }
 
         private static Path coreDiscoveryGuide() {

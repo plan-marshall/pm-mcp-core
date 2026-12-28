@@ -30,6 +30,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -37,7 +38,9 @@ import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.domain.DomainOverrides.Refusal;
@@ -404,6 +407,46 @@ class DomainOverridesReaderTest {
                             "The refusal names the entry's kind"));
         }
 
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("de.planmarshall.core.domain.DomainOverridesReaderTest#documentsOutsideTheSchema")
+        @DisplayName("a document outside the closed schema, at the member that breaks it")
+        void documentOutsideTheSchemaIsRefused(String label, String template, String pointer, String detail)
+                throws Exception {
+            var held = domainId();
+            write(template.replace("HELD", held));
+
+            var refusal = refused(catalog(held));
+
+            assertAll("The refusal of " + label,
+                    () -> assertEquals(Reason.INVALID, refusal.outcome(), "The document is invalid"),
+                    () -> assertEquals(pointer.replace("HELD", held), refusal.pointer(),
+                            "The refusal points at the broken member"),
+                    () -> assertEquals(detail, refusal.detail(), "The refusal says what breaks the schema"));
+        }
+
+        @Test
+        @DisplayName("a glob of 257 characters, while one of exactly 256 is read")
+        void globLongerThanTheBoundIsRefused() throws Exception {
+            // the bound of 256 characters is the schema's maxLength
+            var held = domainId();
+            var atTheBound = "**/" + "a".repeat(253);
+            var document = "{ \"format_version\": 1, \"domains\": { \"%s\": { \"file_globs\": [\"%s\"] } } }";
+            write(document.formatted(held, atTheBound));
+            var read = DomainOverridesReader.read(projectRoot, catalog(held));
+            write(document.formatted(held, atTheBound + "a"));
+
+            var refusal = refused(catalog(held));
+
+            assertAll("The length bound of a detection glob",
+                    () -> assertEquals(256, atTheBound.length(), "The fixture glob holds 256 characters"),
+                    () -> assertEquals(1, read.domains().size(), "A glob of 256 characters is read"),
+                    () -> assertEquals(Reason.INVALID, refusal.outcome(), "A glob of 257 characters is invalid"),
+                    () -> assertTrue(refusal.pointer().endsWith("/file_globs/0"),
+                            "The refusal points at the long glob"),
+                    () -> assertTrue(refusal.detail().contains("longer than 256 characters"),
+                            "The refusal names the bound"));
+        }
+
         @Test
         @DisplayName("a member of the wrong JSON kind")
         void wrongKindIsRefused() throws Exception {
@@ -464,8 +507,9 @@ class DomainOverridesReaderTest {
                             "The profiles are the schema's enum"),
                     () -> assertEquals(1, ((Number) object(entry.get("file_globs")).get("minItems")).intValue(),
                             "One detection glob at least"),
-                    () -> assertEquals(256, ((Number) object(object(entry.get("file_globs")).get("items"))
-                            .get("maxLength")).intValue(), "A glob holds 256 characters at most"));
+                    () -> assertEquals(DomainOverridesReader.MAX_GLOB_LENGTH,
+                            ((Number) object(object(entry.get("file_globs")).get("items")).get("maxLength"))
+                                    .intValue(), "The schema's glob bound is the reader's"));
         }
 
         @ParameterizedTest
@@ -480,5 +524,25 @@ class DomainOverridesReaderTest {
 
             assertEquals(expected, reason.code(), "The outcome carries its closed code");
         }
+    }
+
+    /** The member names, the profile enumeration, the pointers and the details are the contract; HELD is a held id. */
+    static Stream<Arguments> documentsOutsideTheSchema() {
+        var entry = "{ \"format_version\": 1, \"domains\": { \"HELD\": { %s } } }";
+        return Stream.of(
+                Arguments.of("a profile outside the enumeration", entry.formatted("\"disabled_profiles\": [\"core\"]"),
+                        "/domains/HELD/disabled_profiles/0", "'core' is no activatable profile"),
+                Arguments.of("a root that is no object", "[]", "", "the document is no object"),
+                Arguments.of("a domains member that is no object", "{ \"format_version\": 1, \"domains\": [] }",
+                        "/domains", "the domains member is no object"),
+                Arguments.of("a missing format version", "{ \"domains\": {} }", "",
+                        "the document declares no format_version"),
+                Arguments.of("a domain id outside the grammar",
+                        "{ \"format_version\": 1, \"domains\": { \"Not_An_Id\": { \"enabled\": true } } }",
+                        "/domains/Not_An_Id", "the domain id 'Not_An_Id' is outside its grammar"),
+                Arguments.of("an empty file_globs", entry.formatted("\"file_globs\": []"),
+                        "/domains/HELD/file_globs", "the detection globs are empty"),
+                Arguments.of("a file_globs that is no array", entry.formatted("\"file_globs\": \"**/*.java\""),
+                        "/domains/HELD/file_globs", "the detection globs are no array"));
     }
 }

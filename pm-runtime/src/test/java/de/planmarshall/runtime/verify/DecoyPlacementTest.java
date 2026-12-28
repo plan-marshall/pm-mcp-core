@@ -700,6 +700,48 @@ class DecoyPlacementTest {
     }
 
     @Test
+    @DisplayName("a manifest that records its paths in the linked form of the home is recovered")
+    void recoversAManifestInTheLinkedForm(@TempDir Path realHome, @TempDir Path linkParent) throws Exception {
+        var home = Files.createSymbolicLink(linkParent.resolve("home"), realHome);
+        var linkedForm = home.toAbsolutePath().normalize();
+        var canary = canaries().next();
+        var relative = Path.of(".claude", "skills", DecoyPlacement.CANARY_PREFIX + canary, "SKILL.md");
+        var decoy = realHome.resolve(relative);
+        Files.createDirectories(decoy.getParent());
+        Files.writeString(decoy, canary);
+        var manifest = manifest(home);
+        crashManifest(manifest, canary, List.of(linkedForm.resolve(relative)),
+                List.of(linkedForm.resolve(".claude"), linkedForm.resolve(".claude").resolve("skills"),
+                        linkedForm.resolve(relative).getParent()));
+
+        DecoyPlacement.sweep(manifest, home);
+
+        assertAll("the recovery through the linked form",
+                () -> assertNotEquals(home.toRealPath(), linkedForm, "The fixture records the linked form"),
+                () -> assertFalse(Files.exists(decoy), "The killed file under the real home is removed"),
+                () -> assertFalse(Files.exists(realHome.resolve(".claude")),
+                        "The recorded directories are removed"),
+                () -> assertFalse(Files.exists(manifest.file()), "The manifest is empty after the sweep"));
+    }
+
+    @Test
+    @DisplayName("a manifest that names the linked home itself removes neither the link nor the empty home behind it")
+    void neverRemovesTheLinkedHomeItself(@TempDir Path realHome, @TempDir Path linkParent) throws Exception {
+        var home = Files.createSymbolicLink(linkParent.resolve("home"), realHome);
+        var linkedForm = home.toAbsolutePath().normalize();
+        var manifest = manifest(home);
+        crashManifest(manifest, canaries().next(), List.of(), List.of(linkedForm));
+
+        DecoyPlacement.sweep(manifest, home);
+
+        assertAll("the linked home after the sweep",
+                () -> assertTrue(Files.isSymbolicLink(home), "The link to the home is left in place"),
+                () -> assertTrue(Files.isDirectory(realHome), "The empty home behind the link is not removed"),
+                () -> assertEquals("dir\t" + linkedForm + "\n", Files.readString(manifest.file()),
+                        "The entry stays in the manifest"));
+    }
+
+    @Test
     @DisplayName("a placement without a location is refused")
     void aPlacementWithoutALocationIsRefused(@TempDir Path home) {
         var canary = canaries().next();

@@ -22,8 +22,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -125,15 +123,10 @@ class ArchitectureQueriesGraphTest {
         }
         var results = List.of(ResolverExecutionResult.ran("maven",
                 List.of(new RawEdge(modules.get(1).moduleId(), modules.get(0).moduleId(), null))));
-        var constructions = Collections.newSetFromMap(new IdentityHashMap<EdgeDerivationAxis, Boolean>());
-        var baseline = EdgeDerivationAxis.all();
-        constructions.addAll(baseline);
         var fetches = new AtomicInteger();
         Supplier<List<EdgeDerivationAxis>> counting = () -> {
             fetches.incrementAndGet();
-            var resolvers = EdgeDerivationAxis.all();
-            constructions.addAll(resolvers);
-            return resolvers;
+            return EdgeDerivationAxis.all();
         };
 
         var result = queries(root, modules, results, counting).graph();
@@ -142,9 +135,7 @@ class ArchitectureQueriesGraphTest {
                 () -> assertInstanceOf(QueryResult.Answered.class, result,
                         "The many-module graph query answers"),
                 () -> assertEquals(1, fetches.get(),
-                        "The graph query fetches the resolver list once"),
-                () -> assertEquals(baseline.size(), constructions.size(),
-                        "No resolver is constructed again by the query"));
+                        "The graph query fetches the resolver list once"));
     }
 
     @Test

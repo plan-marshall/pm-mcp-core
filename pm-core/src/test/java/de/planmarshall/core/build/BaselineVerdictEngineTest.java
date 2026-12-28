@@ -66,6 +66,27 @@ class BaselineVerdictEngineTest {
                             "the digest matches the precomputed value"));
         }
 
+        static Stream<Arguments> diagnostics() {
+            // each digest is the SHA-256 of "build", the envelope's kind, the file and the normalised message, one per
+            // line, computed outside the code under test
+            return Stream.of(
+                    Arguments.of(Category.COMPILATION_ERROR, "src/main/java/com/example/Foo.java",
+                            "cannot  find\nsymbol:   class Bar",
+                            "3fdc90307a725d7e755dd15ad804c6b833cc978231bd4675c22e2f7e46ca1177"),
+                    Arguments.of(Category.TEST_FAILURE, null, "expected: <1>\r\n but was: <2>",
+                            "fda389d556602f59f23f58aba6a1ec3ecbcbe6f8f10d5077327235d3f06f76ea"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("diagnostics")
+        @DisplayName("the digest of a parsed diagnostic is the pinned one, under the envelope's kind of its category")
+        void diagnosticFingerprintIsPinned(Category category, String file, String message, String digest) {
+            var diagnostic = Diagnostic.builder().file(file).message(message).category(category)
+                    .severity(Severity.ERROR).build();
+
+            assertEquals(digest, FailureFingerprint.of(diagnostic), "the digest is the precomputed value");
+        }
+
         @Test
         @DisplayName("one visible character changes the digest")
         void oneCharacterChangesTheDigest() {
@@ -142,6 +163,25 @@ class BaselineVerdictEngineTest {
                     () -> assertEquals(planCaused, verdict.planCaused().size(), "the plan-caused count matches"),
                     () -> assertEquals(failClosed, verdict.failClosed(), "the fail-closed flag matches"),
                     () -> assertFalse(verdict.facts().isEmpty(), "the verdict states its own facts"));
+        }
+
+        @Test
+        @DisplayName("the mixed case says which failure is the base's and which is the plan's")
+        void mixedCaseNamesEachFailure() {
+            // the two messages are the fixture's mixed case; they differ in one visible character
+            var file = "src/main/java/com/example/Foo.java";
+            var known = Diagnostic.builder().file(file).message("cannot find symbol: class Bar")
+                    .category(Category.COMPILATION_ERROR).severity(Severity.ERROR).build();
+            var added = Diagnostic.builder().file(file).message("cannot find symbol: class Baz")
+                    .category(Category.COMPILATION_ERROR).severity(Severity.ERROR).build();
+
+            BaselineVerdict verdict = BaselineVerdictEngine.evaluate(
+                    new BaselineInput(List.of(added, known), List.of(known), List.of()));
+
+            assertAll("the mixed verdict",
+                    () -> assertEquals(List.of(known), verdict.baseline(), "the failure of the base is the base's"),
+                    () -> assertEquals(List.of(added), verdict.planCaused(), "the new failure is the plan's"),
+                    () -> assertFalse(verdict.failClosed(), "the base result was usable"));
         }
 
         @Test

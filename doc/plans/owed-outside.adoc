@@ -1799,6 +1799,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`), the assembly
 |none
 
+|The task of a refused `zero_tool` start
+|PLAN-CL-110 deliverable 8 (`WorkerStartRequest.queueTaskId`, `WorkerProtocol.closeRefused`; ADR `runtime-worker/042`)
+|The caller that starts a `zero_tool` worker for a queue task names that task in the `WorkerStartRequest` (`queueTaskId`). The adapter of `WorkerProtocol.closeRefused` closes that one task `lost` with the reason `role_unavailable` and its conservative fallback, inside one queue transaction, leaves a task that is closed or no longer queued as it is, and calls neither the guard nor the chat binding.
+|`plan-marshall-mcp` (`pm-mcp-server`), the assembly
+|none
+
 |The shipped `zero_tool` roles of `RoleCatalog`
 |PLAN-KIT-17 deliverable 1 (ADR `core-role/014`)
 |A test over the shipped role artifacts, which are content of the assembly: the names of the artifacts of the class `zero_tool` are exactly `RoleCatalog.SHIPPED_ZERO_TOOL_ROLES`, so a new shipped role or a changed class fails it.
@@ -1808,6 +1814,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The loader of the corpus's own items
 |PLAN-KIT-17 deliverable 1 (ADR `core-role/014`)
 |The loader that turns the own items of `pm-corpus` into the items `RoleGrader` and `RoleTopics` take runs `CorpusValidator` first and loads no item with a violation, `kit_item_role` among them. It also needs a form for the items of `corpus/kit-labelling/`: their `target.answer` is an object, and `ImportedItem.Target.answer` is a string.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The renderer's lookup of a file a technique precondition asks for
+|PLAN-AR-34 deliverable 1 (ADR `core-discovery/014`, amendment of 2026-12-27)
+|The renderer that evaluates `technique_preconditions` against the project's discovered modules answers a `file_exists` predicate from the module's directory, as `ArchitectureQueries` does for the applicability rules: it looks the asked names up with `ModuleFiles.of(projectRoot, ignoredPaths).present(facts, asked)` (the root is the canonical one its confinement approved: `of` does not resolve it, and through a root that is a link no file counts; the same holds for `ArchitectureQueries.Inputs.projectRoot`), whose entry point is public for it, and evaluates the predicate against `DiscoveredModuleFacts.withFiles(found)`. The ignored paths it hands over, and those of the `FileInventorySource` it builds the queries with, are relative to the project root also where that root lies below the repository's root. The stored `files` alone do not name such a file, and a second lookup with other limits could answer differently from the crawl.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 

@@ -18,7 +18,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SortedSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * The validated domains of one deployment, with the additive-chain resolution of Axis A (Domain Extensions §
@@ -99,6 +101,20 @@ public final class DomainCatalog {
      */
     public Optional<DeclarativeDomainAxisA> domain(String domainId) {
         return Optional.ofNullable(domains.get(domainId));
+    }
+
+    /**
+     * The module-relative names the {@code file_exists} predicates of the held domains ask for, the parents of an
+     * additive domain included, because every parent of a held domain is held. The stored module record does not name
+     * such a file, so the caller that evaluates the rules looks these names up in the module's directory and hands the
+     * facts over with what it found ({@link DiscoveredModuleFacts#withFiles(java.util.Set)}).
+     *
+     * @return the asked names, sorted; empty where no rule of a held domain asks for a file
+     */
+    public SortedSet<String> askedFiles() {
+        var asked = new TreeSet<String>();
+        domains.values().forEach(axis -> asked.addAll(axis.askedFiles()));
+        return Collections.unmodifiableSortedSet(asked);
     }
 
     /**

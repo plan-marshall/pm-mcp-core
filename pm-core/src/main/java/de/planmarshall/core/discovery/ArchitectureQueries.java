@@ -43,6 +43,10 @@ import de.planmarshall.core.role.corpus.JsonValue;
  * otherwise, and a read of a project that is not enrolled is refused with the closed outcome
  * {@link QueryResult.Refused#PROJECT_NOT_ENROLLED}. The resource routing, the URI parsing and the TOON encoding of the
  * URIs are owed to the assembly and are not part of this class.
+ * <p>
+ * Every path of a request, of the module facts and of the file listing has one base, the project root. The Javadoc of
+ * this package calls such a path repository-relative, which it is where the project is the repository; for a project
+ * root below a repository's root the caller hands over, and asks with, paths relative to the project root.
  *
  * @since 0.1
  */
@@ -60,12 +64,16 @@ public final class ArchitectureQueries {
      * The inputs of one query service: the discovered modules, the merged graph, the owning-module lookup, the build
      * map, the file listing seam, the domain catalogue, the structural snapshot value and the enrolment port.
      *
-     * @param projectRoot        the confined project root, read for the persisted enrichment files
+     * @param projectRoot        the confined project root, read for the persisted enrichment files and for the files
+     *                           the domain rules ask for; the lookup of those files takes it as the canonical root
+     *                           the caller's confinement approved and does not resolve it, so through a root that
+     *                           is no canonical path no file meets a rule
      * @param modules            the discovered module facts
      * @param derivation         the merged Axis-C graph and its resolver status reports
      * @param owningModule       the owning-module lookup over the module roots and the surviving path claims
      * @param buildMapReading    the fail-closed read of the build map
-     * @param fileInventorySource the tracked and ignored paths behind the file-inventory seam
+     * @param fileInventorySource the tracked and ignored paths behind the file-inventory seam, relative to the
+     *                           project root as the module paths are
      * @param domainCatalog      the validated domain descriptors
      * @param snapshotValue      the {@code module_discovery} fact value the drift report compares against
      * @param enrolment          the enrolment port
@@ -227,8 +235,8 @@ public final class ArchitectureQueries {
     }
 
     /**
-     * The reason stated when a query needs the tracked listing and the source marks it incomplete or unavailable; it
-     * carries the cause with the closed reason identifier.
+     * The reason stated when a query needs the file listing, its tracked or its ignored paths, and the source marks
+     * it incomplete or unavailable; it carries the cause with the closed reason identifier.
      */
     public static final String FILE_LISTING_INCOMPLETE_REASON =
             "file_listing_incomplete: the tracked file listing is incomplete or unavailable";
@@ -263,6 +271,7 @@ public final class ArchitectureQueries {
     private final Inputs inputs;
     private final ModuleGraph moduleGraph;
     private final Supplier<List<EdgeDerivationAxis>> resolverSource;
+    private final Set<String> askedFiles;
 
     /**
      * @param inputs the service inputs
@@ -276,6 +285,7 @@ public final class ArchitectureQueries {
         this.inputs = Objects.requireNonNull(inputs);
         this.resolverSource = Objects.requireNonNull(resolverSource, "resolverSource");
         this.moduleGraph = ModuleGraph.of(inputs.modules(), inputs.derivation());
+        this.askedFiles = inputs.domainCatalog().askedFiles();
     }
 
     /**
@@ -326,13 +336,18 @@ public final class ArchitectureQueries {
 
     /**
      * Answers the project-wide overview: module inventory, active domains, resolver status reports and enrichment
-     * completion status.
+     * completion status. A domain rule on a file is answered from the module's directory ({@link ModuleFiles}), with
+     * the ignored paths of the file listing.
      *
-     * @return the overview, or the refusal of a read of an unenrolled project
+     * @return the overview, the indeterminate answer where a domain rule asks for a file and the file listing is not
+     *         complete, or the refusal of a read of an unenrolled project
      */
     public QueryResult<Overview> overview() {
         if (!enrolled()) {
             return notEnrolled();
+        }
+        if (fileRulesUnanswerable()) {
+            return listingIncomplete();
         }
         var summaries = inputs.modules().stream()
                 .sorted((left, right) -> left.moduleId().compareTo(right.moduleId()))
@@ -361,10 +376,12 @@ public final class ArchitectureQueries {
 
     /**
      * Answers the facts of one module with its profiles, its resolved {@code skill://} URIs and its persisted
-     * enrichment.
+     * enrichment. A domain rule on a file is answered from the module's directory ({@link ModuleFiles}), with the
+     * ignored paths of the file listing; the answered facts are the stored ones and do not gain the file.
      *
      * @param moduleId the module id
-     * @return the module answer, the closed not-found outcome, or the refusal of an unenrolled project
+     * @return the module answer, the closed not-found outcome, the indeterminate answer where a domain rule asks for a
+     *         file and the file listing is not complete, or the refusal of an unenrolled project
      */
     public QueryResult<ModuleAnswer> module(String moduleId) {
         Objects.requireNonNull(moduleId);
@@ -375,11 +392,15 @@ public final class ArchitectureQueries {
         if (found.isEmpty()) {
             return new QueryResult.NotFound<>(moduleId, provenance(MODULES_FACT, MODULE_DISCOVERY));
         }
+        if (fileRulesUnanswerable()) {
+            return listingIncomplete();
+        }
         var module = found.get();
+        var evaluated = withAskedFiles(List.of(module)).getFirst();
         var profiles = new TreeMap<String, List<String>>();
         var skillUris = new TreeSet<String>();
         for (var axis : inputs.domainCatalog().domains()) {
-            var match = inputs.domainCatalog().applies(axis.domainId(), module);
+            var match = inputs.domainCatalog().applies(axis.domainId(), evaluated);
             if (!match.applicable()) {
                 continue;
             }
@@ -387,7 +408,7 @@ public final class ArchitectureQueries {
                     .toList());
             addSkills(skillUris, axis.coreProfile());
             for (var profile : match.activatedProfiles()) {
-                addSkills(skillUris, inputs.domainCatalog().resolveProfile(axis.domainId(), profile, module));
+                addSkills(skillUris, inputs.domainCatalog().resolveProfile(axis.domainId(), profile, evaluated));
             }
         }
         JsonValue enrichment = null;
@@ -661,11 +682,29 @@ public final class ArchitectureQueries {
                 List.of(new QueryResult.Provenance("enrolment", "assembly_port")));
     }
 
+    /** A rule on a file needs the ignored paths, which an incomplete listing does not name completely. */
+    private boolean fileRulesUnanswerable() {
+        return !askedFiles.isEmpty() && !inputs.fileInventorySource().complete();
+    }
+
+    /**
+     * The facts the domain rules are evaluated against: the stored ones with the asked files the module's directory
+     * holds. A catalogue that asks for no file causes no lookup, and the stored facts are evaluated as they are.
+     */
+    private List<DiscoveredModuleFacts> withAskedFiles(List<DiscoveredModuleFacts> modules) {
+        if (askedFiles.isEmpty()) {
+            return modules;
+        }
+        var files = ModuleFiles.of(inputs.projectRoot(), inputs.fileInventorySource().ignored());
+        return modules.stream().map(module -> module.withFiles(files.present(module, askedFiles))).toList();
+    }
+
     private List<String> activeDomains() {
         var active = new ArrayList<String>();
+        var evaluated = withAskedFiles(inputs.modules());
         for (var axis : inputs.domainCatalog().domains()) {
             var domainId = axis.domainId();
-            var applies = axis.alwaysOn() || inputs.modules().stream()
+            var applies = axis.alwaysOn() || evaluated.stream()
                     .anyMatch(module -> inputs.domainCatalog().applies(domainId, module).applicable());
             if (applies) {
                 active.add(domainId);

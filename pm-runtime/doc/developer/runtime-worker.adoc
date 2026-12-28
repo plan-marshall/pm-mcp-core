@@ -412,8 +412,17 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-3[PM-WORK-3], link:{req}/1
 
 link:{src}/StartFailureGuard.java[`StartFailureGuard`] counts the consecutive starts of one role on one harness that
 failed before the worker's first call, or that the runtime refused before the spawn. A `zero_tool` worker makes no call,
-so it is never counted, and a refusal of its launch is reported with its cause alone; the supervisor consults the guard
-for a role that has a connection only.
+so it is never counted, and a refusal of its launch is reported with its cause alone. The supervisor asks the guard
+before every start, of such a role too; for it the guard never holds. Nothing else would end the task a refused
+`zero_tool` start was for, so the supervisor ends it: a `WorkerStartRequest` names that task (`queueTaskId`), a refusal
+with a report notes it under the supervisor's monitor, and once the start holds no monitor the supervisor closes that
+one task through `WorkerProtocol.closeRefused`, as `lost` with the reason `role_unavailable`. A start that is only put
+off (no model slot, an ineligible harness, the update evidence) notes nothing, and a request without a task closes none.
+A close the task store refuses is logged as `WORKER_REFUSED_TASK_NOT_CLOSED` and made good by the next start of the
+supervisor; a fault outside the contract of `closeRefused` is passed on and leaves the task owed too. A task is owed
+once and stays noted until its close succeeded, and a later start for the same task that succeeds forgets it: a close
+that fails after that start restores nothing. A close that is under way at that moment is not called back: there the
+adapter's own rule holds, which leaves a task that is no longer queued as it is.
 
 * *Count* — `startFailed(role, harness, logTail)` counts one failure per role and harness. A launch the runtime refuses
   before its spawn counts: the four enrolment-store refusals (`harness_store_unreadable`, `harness_tampered`,
@@ -433,7 +442,11 @@ for a role that has a connection only.
   `role_unavailable`, with their conservative fallback (PM-WORK-6;
   link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]). A close the task store
   refuses is logged as `WORKER_TASKS_NOT_CLOSED` and made good by the next start; the start keeps its result. The
-  implementation asks `stillHeld` inside its queue transaction, so a hold cleared meanwhile closes nothing.
+  implementation asks `stillHeld` inside its queue transaction, so a hold cleared meanwhile closes nothing. While a
+  probe of the role is under way nothing is closed, an owed close included, because the probe's own task is one of the
+  role's: `closeHeld` returns, and `stillHeld` answers no to a close that waits for the queue lock, which then keeps
+  its mark. A probe that fails
+  or is declined leaves the tasks to the next `closeHeld`; one that connects forgets them with the hold.
 * *Probe* — after `PROBE_BACKOFF` (1,800 seconds) the next start of the role on that harness is admitted as one probe
   instead of a hold. A probe that failed restarts the backoff; a probe that never produced a started worker — the caller
   declined it, the gate's decline included, or the start threw before the worker started — restarts it too
@@ -1230,7 +1243,9 @@ hand-over of the next task is noted with the length of the log, and the attempt 
 log cannot serve for a reason that may heal keeps that attempt open, and once it can be read the lines before the
 hand-over go to the old task and those after it to the new one. What a worker writes after its submission still goes to
 the closed task, until the pump closes that attempt or the next task is handed over; what it writes after that, while it
-holds no task, belongs to none, and the lines of its start are read with its first task. The lines in doubt, where the
+holds no task, belongs to none, and the lines of its start are read with its first task: the first task a worker is
+handed notes no hand-over while nothing of the log is read, so a pass that cannot read that task's facts yet passes
+over no line, and they lie under the task once its attempt is begun. The lines in doubt, where the
 length could not be had, and those of a task whose attempt was never begun are given to no task and are named by their
 number (`PM_RUNTIME-178`;
 link:../adr/runtime-worker/044-the-length-of-the-log-at-the-hand-over-separates-two-tasks.adoc[ADR 044]). So no line is

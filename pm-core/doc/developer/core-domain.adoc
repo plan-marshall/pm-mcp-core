@@ -128,6 +128,19 @@ shape, its record in the fact and the job's cache key are decided in ADR core-di
 * a matching rule activates exactly the profiles of `activate_profiles` and promotes the skills of
   `promote_optional_skills_to_default` to the defaults.
 
+`file_exists` is answered from the facts handed over, and this package reads no working tree. The stored module record
+names only the paths the crawl keeps (descriptors, source and test directories, plugin names and link targets), so a
+rule on another file, such as a `Dockerfile`, is answered from the module's directory by the caller that evaluates the
+rules: it asks `DomainCatalog.askedFiles()` for the names the rules of the held domains ask for, the parents of an
+additive domain included, looks those up, and evaluates
+`DiscoveredModuleFacts.withFiles(found)`. `ArchitectureQueries` of `core.discovery` does this for `overview` and
+`module` with the lookup of the crawl; `DeclarativeDomainAxisA.askedFiles()` names the files of the one descriptor
+alone, without its parents, so a caller that holds a single axis collects the names of the whole chain itself
+(link:core-discovery.adoc#_the_kit_facts_of_a_module[Core Discovery Developer Guide § The Kit Facts of a Module],
+link:../adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR
+core-discovery/014]). Pitfall: `DomainCatalog.applies` called with the stored facts alone sees only the stored paths; a
+new caller that evaluates rules looks the asked files up first.
+
 `resolveProfile(ActivatableProfile, ApplicabilityMatch)` resolves a profile's skills: the domain's `core.defaults` and
 `core.optionals` are prepended to the profile's lists (duplicates removed, first occurrence kept), the match's promotions
 move the named optionals to the defaults, and a profile the descriptor neither lists nor declares minimal still

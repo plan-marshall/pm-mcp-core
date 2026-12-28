@@ -194,6 +194,38 @@ class SkillLoadingAxisTest {
         }
 
         @Test
+        @DisplayName("the asked files are the file_exists names of the rules, and looked-up files meet the rule")
+        void askedFilesAreLookedUpByTheCaller() {
+            // Dockerfile and compose.yaml are the contract of the rules; the stored facts name neither
+            var axis = synthetic(builder -> builder.applicabilityRules(List.of(
+                    rule("image", WhenPredicate.builder().fileExists("Dockerfile").buildSystem("maven").build(),
+                            Set.of(ActivatableProfile.IMPLEMENTATION)),
+                    rule("compose", WhenPredicate.builder().fileExists("compose.yaml").build(),
+                            Set.of(ActivatableProfile.QUALITY)),
+                    rule("jar", WhenPredicate.builder().packagingEquals("jar").build(),
+                            Set.of(ActivatableProfile.SECURITY)))));
+            var stored = mavenModule();
+            var catalog = DomainCatalog.of(List.of(axis.descriptor(),
+                    synthetic(builder -> builder.domainId("child").additiveTo("synthetic").applicabilityRules(
+                            List.of(rule("chart", WhenPredicate.builder().fileExists("Chart.yaml").build(),
+                                    Set.of(ActivatableProfile.QUALITY))))).descriptor()));
+
+            assertAll(
+                    () -> assertEquals(Set.of("Dockerfile", "compose.yaml"), axis.askedFiles(),
+                            "Only the rules on a file name an asked file"),
+                    () -> assertEquals(List.of("Chart.yaml", "Dockerfile", "compose.yaml"),
+                            List.copyOf(catalog.askedFiles()), "The catalogue joins the names of all links"),
+                    () -> assertEquals(Set.of(), DomainCatalog.of(List.of(axis(JAVA).descriptor())).askedFiles(),
+                            "A catalogue without a file rule asks none"),
+                    () -> assertFalse(axis.evaluateApplicability(stored).applicable(),
+                            "The stored facts alone do not hold the file"),
+                    () -> assertEquals(List.of("image"), axis.evaluateApplicability(
+                                    stored.withFiles(Set.of("Dockerfile"))).matchedRuleIds(),
+                            "The facts with the found file meet the rule"),
+                    () -> assertEquals(Set.of("pom.xml"), stored.files(), "The stored facts keep their files"));
+        }
+
+        @Test
         @DisplayName("path_matches uses the detection glob dialect")
         void pathMatchesUsesTheDetectionGlob() {
             var axis = synthetic(builder -> builder.applicabilityRules(List.of(rule("pm",
