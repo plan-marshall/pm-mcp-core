@@ -102,7 +102,8 @@ The process is spawned outside the registry monitor, so a slow spawn holds no ot
 spawned process: a reservation a stop or its owner's end marked ended in between is not bound, its process group is
 killed, and `start` throws an `IllegalStateException`. A bound process is seen by `terminateRemaining()`, which
 escalates the whole process group, not only its leader, and sends no signal to a group that is gone. A launch that
-fails after its spawn, at whatever step, ends the group the same way. The fixture launcher and the fixture MCP server of the tests are below
+fails after its spawn, at whatever step, ends the group the same way (`endSpawned`). A process whose end fails there
+stays tracked: `awaitQuiet` waits for it, and the drain, the forced end and the stop try it again. The fixture launcher and the fixture MCP server of the tests are below
 `pm-runtime/src/test/resources/upstream-fixture/`.
 
 [#confinement]
@@ -176,7 +177,8 @@ generation.
   and a refused signal leaves the instance active with its idle timer rearmed for a retry; the registry names such
   an instance in `PM_RUNTIME-185`, because a `per_worker` instance has no idle timer and its worker tells the registry
   once, so only the drain ends it. An end that fails with a runtime fault of the signalling primitive or of the
-  proxy's close is logged as `PM_RUNTIME-188` and the other instances of the owner are ended (<<teardown>>). A start records its owner
+  proxy's close is logged as `PM_RUNTIME-188`, the other instances of the owner are ended, and no later start is given
+  the instance (<<teardown>>). A start records its owner
   end count before loading the catalogue and releases that owner bookkeeping when its claim is made or abandoned; an
   owner end during that load refuses the start before any reservation (the catalogue-loading race cannot produce a
   live handle for an ended owner or bind it to a successor lifetime). An owner end after the claim is kept on the
@@ -207,7 +209,8 @@ generation.
   last open call. Calls may overlap and are counted. `beginCall()` on an instance that does not run or whose end has
   begun throws an `IllegalStateException`, and an open call does not keep an instance from its owner's end, the drain
   or the stop. The expiry ends the instance on a virtual thread of its own, so the thread of the timers is free during
-  the grace period; the state reads `ENDED` a moment after the expiry, not within it. An owner's end that arrives
+  the grace period; the state reads `ENDED` a moment after the expiry, not within it. An idle end that
+  runs late, after a refused or failed end started the timer anew, ends nothing. An owner's end that arrives
   during that grace period joins the end in progress and sends no second signal. The handle does not serialise its
   callers: the relay writes whole frames one after the other and assigns the answers by their ids. A `per_worker`
   instance has no idle timer; its `Call` holds nothing. The value is no configuration key and the machine configuration
@@ -226,7 +229,8 @@ generation.
   process has exited, its group cleanup has settled and every pending start has been resolved and answers `false` when
   the deadline passed first so the drain reports an instance that did not end rather than finishing silently, and
   `terminateRemaining()` sends `SIGKILL` to a bound pending process's group and escalates every unsettled instance,
-  naming their ids. Stopping the runtime closes every instance too.
+  naming their ids; when the end of one failed it throws an `IncompleteTerminationException` that names that one and
+  carries the ids of the others. Stopping the runtime closes every instance too.
 
 [#teardown]
 === Teardown
@@ -236,10 +240,12 @@ The rules of an end that does not go the plain way
 
 * *A pass goes on.* An owner's end, the drain (`endIdle`), the forced end (`terminateRemaining`) and the stop (`close`)
   each end several instances. A runtime fault in the end of one of them is logged as `PM_RUNTIME-188` with the instance
-  id and the pass (`owner end`, `drain`, `forced end`, `stop`, `idle timeout` for the idle end of one instance and `process exit` for the group of a leader that exited by itself), and
-  the pass ends the others. Nothing is thrown to the caller of the pass.
+  id and the pass (`owner end`, `drain`, `forced end`, `stop`, `idle timeout` for the idle end of one instance, `process exit` for the group of a leader that exited by itself and
+  `failed start` for a process that became no instance), and the pass ends the others. Only the forced end throws, after
+  it ran through: the drain then reports what was not ended as a failure and not as terminated.
 * *A failed end is no end in progress.* The instance is put back as it was, its idle timer running, so a later end can
-  try again and a claim that waits for the termination is released.
+  try again and a claim that waits for the termination is released. When its owner has ended, the instance is retired:
+  it runs on until its idle timeout or the drain, and no start returns it.
 * *A refused signal.* While the leader lives the instance runs on with its streams open. When the leader has exited and
   a member of its group refuses the signal, the instance closes its streams and its egress proxy, logs
   `PM_RUNTIME-187` once and leaves the active map; it stays tracked and unsettled, so the drain reports it and
@@ -247,8 +253,9 @@ The rules of an end that does not go the plain way
   group behind.
 * *The forced end.* `forceKill` sends `SIGKILL` to the group only while its leader or a member of it lives, since the id
   of a group that is gone may name another group, and it closes the streams and the proxy and settles the instance
-  whatever the signalling primitive answers.
-* *A failed launch.* A spawned process that became no instance is ended with its whole group (`killLaunched`).
+  whatever the signalling primitive answers. A group that refuses the signal and outlives its leader is a failed end.
+* *A failed launch.* A spawned process that became no instance is ended with its whole group (`endSpawned`). A failure
+  of that end does not replace the failure of the launch, and the process stays tracked until a later pass ends it.
 
 == Logging
 
@@ -269,7 +276,8 @@ The `LogRecord`s of the pool live in `RuntimeLogMessages` (the module's holder, 
 * `WARN.UPSTREAM_SERVER_GROUP_OUTLIVES_LEADER` (`PM_RUNTIME-187`) — logged once per instance by
   `UpstreamServerInstance` when its leader exited and a member of its group refused the signal.
 * `WARN.UPSTREAM_SERVER_END_FAILED` (`PM_RUNTIME-188`) — logged by `UpstreamServerRegistry`, and by
-  `UpstreamServerInstance` for its idle end, when the end of an instance failed with a runtime fault.
+  `UpstreamServerInstance` for its idle end and its watcher, when the end of an instance, or of a process that became
+  none, failed.
 
 The generated listing is `doc/log-messages/pm-runtime.adoc`; every record is asserted by its constant with `LogAsserts`
 in the tests.

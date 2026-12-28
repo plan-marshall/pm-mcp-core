@@ -27,8 +27,11 @@ of them for every owner for as long as it took.
 . Under the monitor again it binds the process, its instance id and its termination protocol to the reservation, if
   the reservation is still not ended. From here `terminateRemaining()` sees the process.
 . A reservation that was marked ended during the spawn is not bound: the process group is killed
-  (`killLaunched`: `SIGKILL` to the group while its leader or a member lives, then the leader by its handle) and the
+  (`endSpawned`: `SIGKILL` to the group while its leader or a member lives, then the leader by its handle) and the
   start is refused with an `IllegalStateException`.
+. A process whose kill fails with a fault, or whose group refuses the signal, stays tracked by the registry on its own,
+  apart from the reservation that goes: `PM_RUNTIME-188` names it with the pass `failed start`, `awaitQuiet` waits for
+  it, and `endIdle`, `terminateRemaining` and `close` try it again. The refusal of the start is thrown all the same.
 
 *What the caller gets.* `UpstreamServerLauncher.start` throws an `IllegalStateException` when the runtime stopped
 admitting starts or the owner ended before the spawn or during it, as it already did for an owner that ended before the

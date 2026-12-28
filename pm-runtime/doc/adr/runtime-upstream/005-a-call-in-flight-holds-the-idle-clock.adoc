@@ -37,7 +37,10 @@ once.
   consumer that does not bracket its calls keeps the earlier behaviour.
 * *The idle end has a thread of its own.* The expiry starts a virtual thread that runs `end()`; the timer thread
   returns at once. A fault of that end is logged as `PM_RUNTIME-188`
-  (link:008-a-pass-over-instances-goes-on-after-a-failed-end.adoc[ADR runtime-upstream/008]). An owner's end that
+  (link:008-a-pass-over-instances-goes-on-after-a-failed-end.adoc[ADR runtime-upstream/008]). The thread may run late:
+  when another end was refused or failed in between, that end started the timer anew and a call may be in flight. So
+  the idle end is taken only while the timer does not run, under the lock that takes an end; a late one ends nothing,
+  and the next timeout ends the instance. An owner's end that
   arrives while the idle end waits through the grace period finds the end in progress, sends no second signal, and
   the instance ends once.
 * *The handle does not serialise its callers.* The relay that owns the handle writes whole frames one after the other

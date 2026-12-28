@@ -29,7 +29,8 @@ described a boundary nothing applied, and the start said nothing.
   whose `env` allowlist names neither `HTTPS_PROXY` nor `HTTP_PROXY` (since ADR 007: does not name `HTTPS_PROXY`),
   with the new closed reason
   `proxy_not_allowlisted` of `UpstreamRefusal`, after the template verdict and before any reservation, proxy or
-  process. A template without `egress_hosts` needs no proxy variable, and one that names either variable starts.
+  process. A template without `egress_hosts` needs no proxy variable, and one that names either variable
+  starts (since ADR 007: one that names `HTTPS_PROXY`, alone or beside `HTTP_PROXY`).
 
 == Alternatives Considered
 

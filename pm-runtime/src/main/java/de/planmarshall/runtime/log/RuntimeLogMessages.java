@@ -1763,9 +1763,9 @@ public final class RuntimeLogMessages {
          * The end of one local upstream MCP server failed with a runtime fault of the signalling primitive or of
          * the proxy's close. Logged with the cause, the instance id and the pass that ended it: by
          * {@code UpstreamServerRegistry} for a pass over several instances ({@code owner end}, {@code drain},
-         * {@code forced end}, {@code stop}), which ends the other instances all the same, and by
-         * {@code UpstreamServerInstance} for its own idle end ({@code idle timeout}) and for the group a leader
-         * left that exited by itself ({@code process exit}).
+         * {@code forced end}, {@code stop}), which ends the other instances all the same, and for a process that
+         * became no instance ({@code failed start}); by {@code UpstreamServerInstance} for its own idle end
+         * ({@code idle timeout}) and for the group a leader left that exited by itself ({@code process exit}).
          */
         public static final LogRecord UPSTREAM_SERVER_END_FAILED = LogRecordModel.builder()
                 .prefix(PREFIX)

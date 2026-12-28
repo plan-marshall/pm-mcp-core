@@ -967,7 +967,9 @@ the participants that got quiet, what was terminated, the failures, whether it w
 
 |`DrainParticipant`
 |The seam of the drain: `stopAdmitting()`, `endIdle()`, `awaitQuiet(deadline)`, `terminateRemaining()` and `close()`,
-called in that order on every participant; a withdrawal calls `readmit()` instead of the remaining phases.
+called in that order on every participant; a withdrawal calls `readmit()` instead of the remaining phases. A participant
+that terminated only a part of what still ran throws an `IncompleteTerminationException`: the drain records it as a
+failure and names the part it carries as terminated.
 
 |`RuntimeLifecycle`, `RuntimeRestart`, `RuntimeControl`, `RuntimeResponsiveness`
 |The lifecycle record with the installed version, the finish of a `then: restart` drain (detached successor once, or
