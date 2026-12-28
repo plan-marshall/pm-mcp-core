@@ -50,7 +50,7 @@ state verify.entry
             done -> verify.next-step
     link submit choose:<entity> [submit] (note: text[1..80], comment: text?)
         guard in_worktree or has_open_findings and not all_tasks_completed
-        depends_on_config [project.review.mode]
+        depends_on_config [project.review.mode=strict]
         do test.choose
             chosen -> verify.next-step
             declined -> verify.entry

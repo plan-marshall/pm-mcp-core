@@ -165,7 +165,7 @@ class WorkflowPrinterTest {
             state git.choose
                 link alt pick:<entity> [submit] (note: text[1..80]?, size: int, kinds: list<schema[kind]>)
                     guard (in_worktree or has_open_findings) and not predicate:git.ready
-                    depends_on_config [project.review.currency]
+                    depends_on_config [project.review.currency=exact_sha]
                     do git.pick
                         done -> git.end
 
@@ -371,6 +371,20 @@ class WorkflowPrinterTest {
                             "the ask form is printed in the job line"),
                     () -> assertTrue(printed.contains("job llm change role implementer ask\n"),
                             "the plain ask form is printed on its line"));
+        }
+
+        @Test
+        @DisplayName("prints a depends_on_config clause of two keys back as it was read")
+        void twoKeyClause() {
+            var clause = "depends_on_config [project.review.currency=exact_sha, derived.push_remote=origin]";
+            var parsed = DslFixtures.parseValid("dsl/valid/session-unit.pmwf");
+
+            var printed = WorkflowPrinter.print(parsed);
+
+            assertAll(() -> assertTrue(DslFixtures.read("dsl/valid/session-unit.pmwf").contains(clause),
+                            "the fixture holds the clause of two keys"),
+                    () -> assertTrue(printed.contains("        " + clause + "\n"),
+                            "the printed unit holds the clause unchanged"));
         }
 
         @Test

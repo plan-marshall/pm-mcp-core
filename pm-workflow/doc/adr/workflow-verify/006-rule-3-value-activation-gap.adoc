@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted. Rewritten by the work package `static-verifier-residuals`: the Boolean enumeration with all-keys-true activation that this record kept in PLAN-54 is removed (link:004-rule-3-configuration-reachability.adoc[ADR 004]), so Rule 3 configuration reachability as a whole is the seam. It closes when the specification states how a configuration value activates a guard.
+Superseded by link:056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056]: the operator answered the issue, the clause names the value beside the key, and the seam is closed. Rewritten by the work package `static-verifier-residuals`: the Boolean enumeration with all-keys-true activation that this record kept in PLAN-54 is removed (link:004-rule-3-configuration-reachability.adoc[ADR 004]), so Rule 3 configuration reachability as a whole is the seam. It closes when the specification states how a configuration value activates a guard.
 
 == Date
 

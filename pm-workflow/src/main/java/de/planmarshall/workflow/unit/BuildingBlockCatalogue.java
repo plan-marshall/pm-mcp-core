@@ -48,6 +48,7 @@ import de.planmarshall.workflow.ast.WorkflowScope;
 import de.planmarshall.workflow.dsl.GrammarClause;
 import de.planmarshall.workflow.dsl.GuardKind;
 import de.planmarshall.workflow.dsl.WorkflowParser;
+import de.planmarshall.workflow.verify.ConfigKeyRegistry;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 import de.planmarshall.workflow.verify.EntityKind;
 import de.planmarshall.workflow.verify.EntityKindRegistry;
@@ -908,16 +909,35 @@ public class BuildingBlockCatalogue {
             List<DeclarationBlock> declarations) {
         var values = keywordValues(template, roles, declarations);
         var blocks = new ArrayList<KeywordBlock>();
+        var guardKey = guardKey(template.context());
         for (var clause : WorkflowParser.clauses()) {
             var clauseValues = new LinkedHashMap<>(values);
             if (clause == GrammarClause.WORKFLOW) {
                 clauseValues.put("unit", "catalogue");
             }
-            String rendered = clause == GrammarClause.QUORUM && roles.size() < 2 ? null
-                    : substitute(clause.template(), clauseValues);
+            guardKey.ifPresent(key -> {
+                clauseValues.put("configuration_key", key.key());
+                clauseValues.put("configuration_value", key.guardValues().getFirst());
+            });
+            var formable = clause == GrammarClause.QUORUM ? roles.size() >= 2
+                    : clause != GrammarClause.DEPENDS_ON_CONFIG || guardKey.isPresent();
+            String rendered = formable ? substitute(clause.template(), clauseValues) : null;
             blocks.add(new KeywordBlock(clause.keyword(), clause.description(), rendered));
         }
         return List.copyOf(blocks);
+    }
+
+    /**
+     * The key the example of the {@code depends_on_config} clause names: the first key of the closed configuration
+     * whose values a guard may name, so that the example passes Rule 3 of the verifier that reads the same registry.
+     *
+     * @param context the verification context of the catalogue
+     * @return the key, or empty when the registry holds none a clause may name
+     */
+    private static Optional<ConfigKeyRegistry.ConfigKey> guardKey(VerificationContext context) {
+        return context.configKeys().keys().values().stream()
+                .filter(key -> !key.guardValues().isEmpty() && !key.key().contains("*"))
+                .findFirst();
     }
 
     private static Map<String, String> keywordValues(TemplateContext template, List<RoleBlock> roles,
@@ -954,7 +974,6 @@ public class BuildingBlockCatalogue {
         values.put("relation", "next");
         values.put("link_id", "catalogue_link");
         values.put("guard", "in_worktree");
-        values.put("configuration_key", "project.config.landing");
         values.put("role", roles.isEmpty() ? "catalogue" : roles.getFirst().name());
         values.put("role_two", roles.size() > 1 ? roles.get(1).name() : roles.isEmpty() ? "catalogue" : roles.getFirst().name());
         values.put("score", "75");

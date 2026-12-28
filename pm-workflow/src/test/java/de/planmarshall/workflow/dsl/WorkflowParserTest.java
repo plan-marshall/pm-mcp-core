@@ -43,6 +43,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.OutcomeClass;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.ast.ConfigCondition;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.GuardExpr;
 import de.planmarshall.workflow.ast.GuardSpec;
@@ -255,8 +256,8 @@ class WorkflowParserTest {
         return InputDecl.builder().name(name).type(type).location(NOWHERE).build();
     }
 
-    private static GuardSpec guard(GuardExpr expr, String... configKeys) {
-        return new GuardSpec(expr, List.of(configKeys));
+    private static GuardSpec guard(GuardExpr expr, ConfigCondition... conditions) {
+        return new GuardSpec(expr, List.of(conditions));
     }
 
     private static LinkSpec link(LinkRelation rel, String idPattern, LinkForm form, List<ParamSpec> params,
@@ -406,7 +407,8 @@ class WorkflowParserTest {
                                     param("level", intRange(0, 5), false)),
                             guard(new GuardExpr.And(new GuardExpr.Or(IN_WORKTREE, OPEN_FINDINGS),
                                             new GuardExpr.CustomPredicate("setup.ready")),
-                                    "project.review.currency", "derived.push_remote"),
+                                    new ConfigCondition("project.review.currency", "exact_sha"),
+                                    new ConfigCondition("derived.push_remote", "origin")),
                             "setup.retry", to("done", "setup.choose")),
                     link(LinkRelation.FIX, "fix:lint", LinkForm.NOOP,
                             List.of(param("choice", enumOf("FIX", "SUPPRESS", "accept"), false),

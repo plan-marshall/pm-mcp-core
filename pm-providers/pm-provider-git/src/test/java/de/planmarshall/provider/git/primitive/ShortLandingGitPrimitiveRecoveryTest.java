@@ -1613,6 +1613,56 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
                             "nothing is pushed to the remote"));
         }
+
+        @Test
+        @DisplayName("a leftover somebody locked whose index is locked too is refused, not walked around")
+        void aPersonsLockWithALockedIndexIsRefused() throws Exception {
+            var request = unit(MAIN, unitPath(), new UnitChange.Write(text()), null);
+            var leftover = leftoverOf(request);
+            var reason = Generators.letterStrings(4, 20).next();
+            var lock = adminOf(leftover).resolve(LOCK_FILE);
+            Files.writeString(lock, reason, StandardCharsets.UTF_8);
+            var indexLock = adminOf(leftover).resolve(INDEX_LOCK);
+            Files.createFile(indexLock);
+
+            var result = primitive.prepare(request);
+
+            assertAll("the leftover somebody locked, its index locked",
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertEquals(GitOutcome.WORKTREE_LOCKED.name(), result.detail(),
+                            "the detail names the person's lock"),
+                    () -> assertEquals(reason, Files.readString(lock, StandardCharsets.UTF_8),
+                            "the lock keeps its reason text"),
+                    () -> assertTrue(Files.exists(indexLock), "the lock of the index is not removed"),
+                    () -> assertTrue(Files.isDirectory(leftover), "the locked worktree stays"),
+                    () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
+                            "nothing is pushed to the remote"));
+        }
+
+        @Test
+        @DisplayName("a lock somebody placed after the listing refuses at the removal and nothing is discarded")
+        void aLockPlacedAfterTheListingIsRefused() throws Exception {
+            var path = unitPath();
+            var edit = text();
+            var request = unit(MAIN, path, new UnitChange.Write(edit), null);
+            var leftover = leftoverOf(request);
+            Files.createDirectories(leftover.resolve(path).getParent());
+            Files.writeString(leftover.resolve(path), edit, StandardCharsets.UTF_8);
+            // the removal is the first call that sees a lock placed since the listing
+            var git = delegating(mock -> expect(mock.worktreeRemove(anyObject(), anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.WORKTREE_LOCKED, text())).once());
+
+            var result = over(git).prepare(request);
+
+            assertAll("the leftover somebody locked during the prepare",
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertEquals(GitOutcome.WORKTREE_LOCKED.name(), result.detail(),
+                            "the detail names the person's lock"),
+                    () -> assertEquals(edit, Files.readString(leftover.resolve(path), StandardCharsets.UTF_8),
+                            "the content of the locked worktree stays"));
+        }
     }
 
     @Nested

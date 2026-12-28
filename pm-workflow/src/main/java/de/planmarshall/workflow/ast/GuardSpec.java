@@ -12,20 +12,23 @@ package de.planmarshall.workflow.ast;
 import java.util.List;
 
 /**
- * A {@code guard <expr>} clause with the enum or boolean configuration keys it reads ({@code depends_on_config})
+ * A {@code guard <expr>} clause with the configuration its link needs ({@code depends_on_config [key=value, …]})
  * (PM-IMPL-5).
  *
  * @param expr            the guard expression
- * @param dependsOnConfig the configuration keys the guard reads, in source order
+ * @param dependsOnConfig the keys of the effective configuration the guard reads, each with the value under which the
+ *                        guard is active, in source order; the parser admits no key twice, and a link whose
+ *                        clause names one key with two values is never active
  * @since 0.1
  */
-public record GuardSpec(GuardExpr expr, List<String> dependsOnConfig) {
+public record GuardSpec(GuardExpr expr, List<ConfigCondition> dependsOnConfig) {
 
     /**
-     * Copies the configuration keys into an immutable list.
+     * Copies the configuration entries into an immutable list.
      *
      * @param expr            the guard expression
-     * @param dependsOnConfig the configuration keys the guard reads
+     * @param dependsOnConfig the configuration entries of the guard
+     * @throws NullPointerException if the list or one of its entries is {@code null}
      */
     public GuardSpec {
         dependsOnConfig = List.copyOf(dependsOnConfig);
