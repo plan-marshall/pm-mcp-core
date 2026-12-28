@@ -10,6 +10,10 @@
 package de.planmarshall.workflow.engine;
 
 import static de.planmarshall.workflow.engine.EngineFixtures.EXECUTE;
+import static de.planmarshall.workflow.engine.EngineFixtures.PLAN_ID;
+import static de.planmarshall.workflow.engine.EngineFixtures.T0;
+import static de.planmarshall.workflow.engine.EngineFixtures.callingPlan;
+import static de.planmarshall.workflow.engine.EngineFixtures.parse;
 import static de.planmarshall.workflow.engine.EngineFixtures.plan;
 import static de.planmarshall.workflow.engine.EngineFixtures.planStatus;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -24,6 +28,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.store.JournalScopeType;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.core.store.WorkflowStatus;
@@ -131,6 +137,112 @@ class RevisionWindowEngineTest {
                         "the lapse is told although the plan is back"),
                 () -> assertTrue(status.postRunOnly(), "the status keeps that the plan was handed back"),
                 () -> assertFalse(RevisionWindow.contains(status), "the window stays closed behind the hand-back"));
+    }
+
+    /** The frontmatter of a phase unit written for these tests; the name and the entries are filled in. */
+    private static final String PHASE_FRONTMATTER = """
+            ---
+            name: %s
+            description: A unit written for the tests of pm-workflow.
+            type: subworkflow
+            icon: phase.plan
+            entry: %s
+            exit: done
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            """;
+
+    /** The execute phase: a job, whose end returns the phase to the plan unit. */
+    private static final String PHASE_EXECUTE = PHASE_FRONTMATTER.formatted("phase-5-execute", "start") + """
+            workflow phase-5-execute version 1 format 1
+            scope subworkflow
+            entry start -> execute.run
+
+            state execute.run
+                job test.build
+                    succeeded -> execute.done
+                    failed -> execute.stepped-out
+                    cancelled -> execute.stepped-out
+
+            state execute.done terminal done success
+
+            state execute.stepped-out terminal stepped_out stepped_out
+            """;
+
+    /** The finalize phase with its two entries: the run, and the hand-back the exit of execute leads to. */
+    private static final String PHASE_FINALIZE = PHASE_FRONTMATTER.formatted("phase-6-finalize",
+            "start\nentry: hand_back") + """
+            workflow phase-6-finalize version 1 format 1
+            scope subworkflow
+            entry start -> finalize.wait
+            entry hand_back -> finalize.hand-back
+
+            state finalize.hand-back
+                auto test.mark
+                    done -> finalize.wait
+                    failed -> finalize.wait
+
+            state finalize.wait
+                composite_job test.backoff
+                    succeeded -> finalize.done
+                    failed -> finalize.stepped-out
+                    cancelled -> finalize.stepped-out
+
+            state finalize.done terminal done success
+
+            state finalize.stepped-out terminal stepped_out stepped_out
+            """;
+
+    /**
+     * @param entry the entry of the finalize phase the plan unit calls when execute returns
+     * @return the status of a plan paused {@code after_phase}, with a queued revision, after the job of execute ended:
+     *         it rests at the state that calls finalize, before the call
+     */
+    private WorkflowStatus pausedBeforeFinalize(String entry) {
+        var engine = fixtures.engine(callingPlan("phases.execute", """
+                state phases.execute
+                    call phase-5-execute entry start
+                        done -> phases.finalize
+                        stepped_out -> plan.return
+
+                state phases.finalize
+                    call phase-6-finalize entry %s
+                        done -> completed
+                        stepped_out -> plan.return
+                """.formatted(entry)), parse("phase-5-execute.pmwf", PHASE_EXECUTE),
+                parse("phase-6-finalize.pmwf", PHASE_FINALIZE));
+        var atJob = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+        var paused = atJob.toBuilder().queuedRevision(queued).pause(PlanPauseRecord.builder()
+                .point(PlanPauseRecord.AFTER_PHASE).requestedAt(T0).channel(PlanPauseRecord.CLI).build()).build();
+        return engine.advance(paused, new EngineEvent.JobSettled(atJob.activeJobBinding().orElseThrow().jobId(),
+                "succeeded")).status();
+    }
+
+    // The entry hand_back and the state finalize.hand-back are the contract of State Catalogue § finalize.hand-back.
+    @Test
+    @DisplayName("is cleared where a pause holds the plan at the call of the hand-back, before the call is made")
+    void clearedAtTheCallOfTheHandBack() {
+        var status = pausedBeforeFinalize("hand_back");
+
+        assertAll(
+                () -> assertEquals("phases.finalize", status.state(), "the plan rests at the call state"),
+                () -> assertTrue(status.callStack().isEmpty(), "the hand-back was not entered yet"),
+                () -> assertTrue(status.queued().isEmpty(), "the exit clears the queued revision"),
+                () -> assertTrue(status.postRunOnly(), "the status says that the plan left its run"),
+                () -> assertFalse(RevisionWindow.contains(status), "the paused plan takes no revision"));
+    }
+
+    @Test
+    @DisplayName("matched control: a pause at the call of finalize's run keeps it")
+    void keptAtTheCallOfFinalize() {
+        var status = pausedBeforeFinalize("start");
+
+        assertAll(
+                () -> assertEquals("phases.finalize", status.state(), "the control rests at the call state"),
+                () -> assertEquals(queued, status.queued().orElse(null), "the queued revision is kept"),
+                () -> assertFalse(status.postRunOnly(), "the control has not left its run"));
     }
 
     // The step default:land-files and its exit `written` are the contract of State Catalogue § finalize.land-files.

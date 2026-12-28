@@ -244,14 +244,20 @@ transitions.
   offer that kept its `resume` continuation and answer, and a refused or unknown fact closes the task `asked` with its
   `fallback_reason`; a known good suspension still resumes. That offer carries the answer, and its `ack` is the
   answer's acknowledgement (`acknowledgeAnswer` accepts the `offered` task).
-* `withdrawForRevision(queueTaskId, at)` ends a task that holds its envelope for an answer (`awaiting_answer`)
+* `withdrawForRevision(queueTaskId, at)` ends a task that waits for an answer in its envelope, holding it
+  (`awaiting_answer`) or suspended with its session (`suspended`),
   because a revision of its plan from a chat was applied: it closes `asked` with the fallback reason `plan_revised`,
-  keeps its question, releases its lease and ends its attempt `closed`, uncounted. Any other task is left as it is,
-  and no record is written. The caller calls it after the commit of the plan's transaction
+  keeps its question, drops the session, releases its lease and ends a running attempt `closed`, uncounted (the
+  attempt of a suspended task ended with its suspension). A suspended task is therefore never resumed behind a
+  revision. Any other task is left as it is,
+  and no record is written. It answers a `RevisionRecovery`, as the recovery does: the task withdrawn, or the task
+  left because its delivered-answer record is unreadable. The caller calls it after the commit of the plan's transaction
   (link:../adr/workflow-chat/005-a-chats-revision-is-checked-at-its-accept-queued-and-applied-at-the-boundary.adoc[ADR workflow-chat/005]).
-  `withdrawRevised(scope, revisedAt, at)` is the recovery's form: every held task of the scope whose current attempt
-  was offered before the revision is withdrawn the same way and logged (`PM_WORKFLOW-5`); a second call finds none.
-  It runs before `restartSweep` and before a wait of the plan's tasks is served: behind the sweep a holder is `queued`
+  `withdrawRevised(scope, revisedAt, at)` is the recovery's form: every held or suspended task of the scope whose
+  last attempt was offered before the revision is withdrawn the same way and logged (`PM_WORKFLOW-5`); a second call
+  finds none.
+  It runs before `restartSweep`, before a wait of the plan's tasks is served and before the answer to a question of
+  the plan is delivered, which makes good a withdrawal that failed while the daemon went on: behind the sweep a holder is `queued`
   with its question, as a task is that took its answer and went back to work, and the recovery closes neither. Its
   result `RevisionRecovery` names the tasks withdrawn and those it left because their delivered-answer record is
   unreadable; `complete()` is false while one is left, and the sweep waits for a complete recovery, because a left
@@ -339,9 +345,11 @@ logged.
 Every other end this class wrote is made good the same way when it is asked for again, the operator's end included, as
 after an unreadable queue record failed the withdrawal: the repeated call is still refused (`already_ended`, or
 `unknown_scope` once the plan is in the archive), the lesson claims end by the outcome the end wrote, and `plan.ended` is
-reported once. "Once" holds as long as the report journal keeps the report: the journal is the only record that the end
-was reported, so a repeated end behind a report that was read and removed reports again, and two calls that overlap
-before the report is written can each write one. The report of a repeated end carries the reason of the repeated call;
+reported once. "Once" holds because the report journal keeps the report: the journal is the only record that the end
+was reported, and the cleanup removes a read `plan.ended` or `epic.ended` only once the store the end can be repeated
+from is gone (the live store or the archive entry of the plan, the machine store of the epic; `EndReportProof` of
+`pm-runtime`), behind which a repeated end finds no end and reports nothing. Two calls that overlap before the report
+is written can each write one. The report of a repeated end carries the reason of the repeated call;
 the reason of the end itself is the audit record's. A plan whose archive is refused ends its tasks and workers and is
 reported in the same call, which then fails with the refusal of the archive. Where the withdrawal of the tasks fails
 first, on an unreadable queue record, the caller gets that failure, the workers still end, nothing is reported and the

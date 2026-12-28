@@ -1270,7 +1270,14 @@ postponed or deleting, forms
 one job fixed from then on with `CleanupJournal.openJob` and writes one report `system.cleanup_due` from the machine
 whose subject and body carry the counts per kind and whose detail is the cleanup endpoint. Never due are live work, a
 pending entry, an unread report, an archived plan with an undischarged owed item (a retained capture ref), a kept item
-and an item of an open or postponed job; items that become due while a job is open wait for the next job; a remind
+and an item of an open or postponed job. A read report `epic.ended` or `plan.ended` is never due either while the store
+its end can be repeated from still stands (`EndReportProof.stands`): the machine store `epics/<epic_id>/` of the epic,
+the live store `plans/<plan_id>/` or the archive entry `archive/<plan_id>/` of the plan. A repeated end asks the report
+journal alone whether it was reported, and the daemon repeats the end of every ended epic at each start, so the report
+is the proof of the end and stays as long as a repeat can find the end. A directory that holds only its tombstone
+`deleted.json`, or is absent, is gone, and the report is then due like any other read report; a store that cannot be
+listed keeps the report. A report of an end that names no epic and no plan is asked for by no repeat and is due as
+before. Items that become due while a job is open wait for the next job; a remind
 whose `remind_at` has passed reopens as a new job of the same items with a new report; `never` is never due. An open job
 is contributed to the needs-operator summary as the kind `cleanup_due` through `NeedsOperatorSource` (`CleanupCheck`),
 since the instant of its `job` event (`CleanupJournal.Job.openedAt`), and a decided job contributes none. `CleanupItemKind` maps the runtime kinds to the cleanup journal's kinds.
@@ -1281,7 +1288,8 @@ item's scope lock and the cleanup journal's leaf lock: the item's `deleted` or `
 removed item hands one `cleanup_deleted` audit record over (category `store`; kind, id, project where it has one,
 `job_id`, channel and size) before the journal event. A job log's or an unenrolled project store's audit record is
 handed over before its irreversibly removed files. An item no longer due when its turn comes is skipped as `deleted`
-with reason `no_longer_due`; a failure records `delete_failed` with its reason and the next item is processed; a resume
+with reason `no_longer_due`, and so is the read report of an end whose store stands again by then, which the engine
+asks `EndReportProof` for under the lock of the report journal before it removes the report; a failure records `delete_failed` with its reason and the next item is processed; a resume
 after a stop processes only the remaining items. Before an unenrolled project's store is removed whole, the usage rows
 of its archived and live plans and of its epics are preserved in the usage aggregate store (existing rows of a scope are
 not written again). `CleanupItemKind` and `CleanupEngineTest` pin the engine.

@@ -1213,8 +1213,11 @@ its document, and a mask over the read window let a quote that one event opened 
 (`grep "password='"`) hide every event up to the next quote, uncounted. A raw line does not leave `runtime.worker`. What
 leaves is a value: the entry of a line, whose text, targets and model identifiers the recorder and the journal mask part
 by part (`SecretRedactor.redact(ActivityEntry)`), and whose text the pump masks up to the end of a key block that an
-earlier text of the same read left open (`SecretRedactor.leavesKeyBlockOpen`, `redactKeyBlockContinuation`), because a
-stream gives the lines of one block as events of their own; a path for the file-change observation, which
+earlier text of the same attempt left open (`SecretRedactor.leavesKeyBlockOpen`, `redactKeyBlockContinuation`), because a
+stream gives the lines of one block as events of their own and two reads of the log can part them anywhere: the mark
+belongs to the attempt, lasts until a text closes the block or the attempt ends, and is kept only behind the append of
+its line, so a repeated pass reads it as it was. A block that never closes masks the later texts of that attempt
+(link:../../../pm-core/doc/adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR core-build/009]); a path for the file-change observation, which
 compares it and writes nothing of it; a model identifier for the watch, which the pump masks before it hands it on; and the whole text of a line for the reply of a chat. A line that matches no mapping is counted, and its content
 is never logged. The feed of a reply is the pump's as well: the composition gives the pump a `ReplyFeed`, which names the
 `core.spi.ChatReplySink` of the reply a `chat-reply` task writes, and the pump calls `text` with the whole text of each
