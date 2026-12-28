@@ -30,12 +30,20 @@ import de.planmarshall.core.queue.QueueTaskRecord;
  * @param role             the role whose task the worker takes
  * @param generationDigest the digest the generation was started with
  * @param roleDigest       the role's current digest at the offer
- * @param reOfferBudget    the re-offer budget of the state whose task the worker takes
+ * @param reOfferBudget    the re-offer budget of the state whose task the worker takes; a caller passes
+ *                         {@link #RE_OFFER_BUDGET}, the one value of every task
  * @since 0.1
  */
 @Builder
 public record WaitRequest(String generationId, String role, String generationDigest, String roleDigest,
 int reOfferBudget) {
+
+    /**
+     * The compiled re-offer budget of every queue task (Timeouts &amp; Budgets § Re-offer budget): {@value}
+     * re-offers after an attempt that ended without a result. The value is fixed; the calls that take the budget as
+     * an argument are handed this constant, and the plan's counter {@code re_offers.<task>} names it as its cap.
+     */
+    public static final int RE_OFFER_BUDGET = 3;
 
     /**
      * @throws NullPointerException     if a component is {@code null}

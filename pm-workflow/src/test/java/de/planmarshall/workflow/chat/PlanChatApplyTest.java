@@ -58,6 +58,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.EpicToldPort;
 import de.planmarshall.core.store.AmendmentAppender;
 import de.planmarshall.core.store.ChatTurn.ProposalOutcome.Finding;
@@ -734,7 +735,7 @@ class PlanChatApplyTest {
             DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
             decisions.closeWithdrawn(anyObject(ScopeTransaction.class), eq("D-0007"), eq("removed_by_revision"),
                     eq("TASK-003"));
-            decisions.withdrawHeldTask("TASK-003");
+            decisions.withdrawWaitingTask("TASK-003");
             replay(decisions);
 
             var applied = assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued)
@@ -775,7 +776,7 @@ class PlanChatApplyTest {
                     .boundaryTaskId("TASK-003").build(), ReplanFixtures.nicePorts()), "the revision is queued")
                     .queued();
             DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
-            decisions.withdrawHeldTask("TASK-003");
+            decisions.withdrawWaitingTask("TASK-003");
             replay(decisions);
 
             var applied = assertInstanceOf(Applied.class, boundary(boundaryInput(submit, queued)
@@ -918,7 +919,7 @@ class PlanChatApplyTest {
             assertThrows(IllegalStateException.class, failing::commit, "the commit of the boundary fails");
             verify(untouched);
             DecisionWaitPort retried = createStrictMock(DecisionWaitPort.class);
-            retried.withdrawHeldTask("TASK-003");
+            retried.withdrawWaitingTask("TASK-003");
             replay(retried);
 
             assertInstanceOf(Applied.class, boundary(input, ReplanFixtures.nicePorts(),
@@ -940,7 +941,7 @@ class PlanChatApplyTest {
                 order.add("closed");
                 return null;
             });
-            decisions.withdrawHeldTask("TASK-003");
+            decisions.withdrawWaitingTask("TASK-003");
             expectLastCall().andAnswer(() -> {
                 order.add("withdrawn");
                 return null;
@@ -956,6 +957,68 @@ class PlanChatApplyTest {
 
             verify(decisions);
             assertEquals(List.of("closed", "staged", "withdrawn"), order, "the queue is written after the commit");
+        }
+
+        @Test
+        @DisplayName("a report that throws behind the commit does not skip the withdrawal")
+        void aThrowingReportDoesNotSkipTheWithdrawal() {
+            var submit = amending();
+            var input = waitingHeld(submit, queue(submit));
+            ReportSink reports = createMock(ReportSink.class);
+            expect(reports.report(eq(ReportKind.PLAN_REVISED), anyObject(), anyObject(), anyObject(), anyString()))
+                    .andThrow(new IllegalStateException("the report fails"));
+            replay(reports);
+            var nice = ReplanFixtures.nicePorts();
+            var ports = new ReplanPorts(nice.decisionLog(), nice.amendments(), nice.declaredFootprint(), nice.gaps(),
+                    nice.instanceVersions(), nice.waitRows(), reports);
+            DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
+            decisions.withdrawWaitingTask("TASK-003");
+            replay(decisions);
+            var boundaryPorts = new BoundaryPorts(anyFollow(), decisions);
+
+            assertThrows(IllegalStateException.class, () -> boundary(input, ports, boundaryPorts),
+                    "the failure of the report reaches the caller");
+
+            verify(decisions, reports);
+            assertEquals(1, plan.status().replans().size(), "the revision is applied all the same");
+        }
+
+        @Test
+        @DisplayName("a notice to the epic that throws behind the commit does not skip the withdrawal")
+        void aThrowingNoticeDoesNotSkipTheWithdrawal() {
+            var submit = amending();
+            var input = waitingHeld(submit, queue(submit));
+            PlanFollow follow = createMock(PlanFollow.class);
+            follow.onRevision(anyString(), anyString(), anyString(), anyObject(), anyObject());
+            expectLastCall().andThrow(new IllegalStateException("the notice fails"));
+            replay(follow);
+            DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
+            decisions.withdrawWaitingTask("TASK-003");
+            replay(decisions);
+            var boundaryPorts = new BoundaryPorts(follow, decisions);
+            var ports = ReplanFixtures.nicePorts();
+
+            assertThrows(IllegalStateException.class, () -> boundary(input, ports, boundaryPorts),
+                    "the failure of the notice reaches the caller");
+
+            verify(decisions, follow);
+        }
+
+        @Test
+        @DisplayName("control: a revision refused at the boundary withdraws no waiting task")
+        void aRefusedRevisionWithdrawsNothing() {
+            var uncovered = new Defer(ReplanFixtures.judgment(),
+                    new Revision(allKeptBut(ReplanFixtures.changed(outline, 3, Change.REMOVED)), List.of(), null),
+                    List.of());
+            var queued = queue(amending());
+            DecisionWaitPort decisions = createStrictMock(DecisionWaitPort.class);
+            replay(decisions);
+
+            var refused = boundary(waitingHeld(uncovered, queued), ReplanFixtures.nicePorts(),
+                    new BoundaryPorts(anyFollow(), decisions));
+
+            verify(decisions);
+            assertInstanceOf(Refused.class, refused, "the boundary refuses the revision");
         }
 
         @Test

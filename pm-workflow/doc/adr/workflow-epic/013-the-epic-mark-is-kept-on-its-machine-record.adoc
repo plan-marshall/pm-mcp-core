@@ -38,7 +38,20 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/16
   machine terminal reason and the mark) and leaves out the ended ones, a released epic among them, itself. An ended
   epic keeps its stored pair: the settings act never rewrites the record of an ended epic.
 
+* The creation checks the pair once more (PLAN-CL-115, PLAN-CL-116): two starts do not see each other's letters at
+  `start-epic.ready`, so `writeAtCreation` takes the workspace lock of the project, reads the epics from their ledger
+  headers, checks the pair, has the ledger of the new epic written by the step it is handed and writes the record,
+  and releases the lock only then. The ledger step is inside the act because another epic is seen through its header:
+  with the ledger written outside the lock, a second creation finds the letters free between the first one's record
+  and its ledger. A refusal comes before the first write, and the ledger is written before the record, as the
+  creation orders its stores, so a stop between the two leaves a ledger the start adopts.
+
 == Alternatives Considered
+
+* *The ledger written by the caller before the act*: not taken: a refused creation would have written a ledger, and
+  the check would not cover the time between that write and the lock.
+* *The check by the records alone, without the ledger step*: not taken: the reader lists an epic by its ledger header,
+  and a record whose epic has no header yet is not seen.
 
 * *Extending `EpicSettingsActs` and the epic header*: not taken: `EpicSettingsActs` writes the git-tracked epic header
   (`epic.json`), which the operator excluded for the mark; the mark lives on the machine-side record.
@@ -50,8 +63,9 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/16
   self-pair acceptance, the free pair of an ended epic and the kept stored pair; `EpicIdentityStoreTest` pins the record
   itself.
 * The assembly wires the `IdentityMarkAnnouncer` port, the owning write of `setAtStart` into the start's entry, and
-  `start.create-scope`, which writes the mark from there into `epics/<epic_id>/identity.json`. It reads the machine terminal reasons and runs the
-  mark acts of one project one after the other, so two concurrent choices cannot both pass the check of the pair.
+  `start.create-scope`, which writes the ledger and the mark through `writeAtCreation`, the mark into
+  `epics/<epic_id>/identity.json`. It reads the machine terminal reasons and runs the mark acts of one project one
+  after the other, so two concurrent choices cannot both pass the check of the pair.
 
 == Source
 

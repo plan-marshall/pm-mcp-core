@@ -110,6 +110,20 @@ class CatalogueWaitsTest {
                                 _ -> Optional.empty()), "an auto step is the runtime's own work"));
     }
 
+    @Test
+    @DisplayName("control: a plan in adjudicate.vote waits for model_job; the state id is the contract")
+    void theVotesOfAQuorumWaitForAModel() {
+        var votes = StateBehavior.ModelJob.builder().entityKind("decision").roleName("vote").askForm(AskForm.NONE)
+                .consultRoles(List.of()).transitions(List.of()).build();
+
+        var wait = CatalogueWaits.of("adjudicate.vote", votes, _ -> Optional.of(AwaitedEvent.TASK_SETTLED));
+
+        assertAll("the wait of the votes",
+                () -> assertEquals(StateWait.forReason(WaitReason.MODEL_JOB), wait,
+                        "the votes of a quorum wait for models"),
+                () -> assertFalse(WaitReason.MODEL_JOB.deliberate(), "a wait for models is not deliberate"));
+    }
+
     @ParameterizedTest
     @CsvSource({"build.verify,BUILD", "git.push,GIT", "ci.await-checks,CI"})
     @DisplayName("a job waits by the group of its primitive")

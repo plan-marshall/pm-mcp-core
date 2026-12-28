@@ -25,6 +25,7 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -306,6 +307,9 @@ class InstanceVersionEngineTest {
     /** The positions the composition port was handed, in the order the engine composed. */
     private final Capture<InstancePosition> positions = newCapture(CaptureType.ALL);
 
+    /** The entries the composition port was asked for, in the order the engine entered the states. */
+    private final Capture<InstanceComposition.Entry> entries = newCapture(CaptureType.ALL);
+
     /** The units the composition port answers for a version it composed, by version. */
     private final Map<Integer, InstanceUnits> composedUnits = new HashMap<>();
 
@@ -315,10 +319,20 @@ class InstanceVersionEngineTest {
      * @return the composition port: an EasyMock double, so a call it was not recorded for fails the test
      */
     private InstanceComposition composition(Map<String, CompositionEvent> triggers, CompositionResult... results) {
+        return compositionAt(entry -> Optional.ofNullable(triggers.get(entry.stateId())), results);
+    }
+
+    /**
+     * @param triggers the server event of each entry that composes one: the state entered, the state left and its
+     *                 outcome
+     * @param results  the results the composition returns, in order; the last one for every later call
+     * @return the composition port: an EasyMock double, so a call it was not recorded for fails the test
+     */
+    private InstanceComposition compositionAt(
+            Function<InstanceComposition.Entry, Optional<CompositionEvent>> triggers, CompositionResult... results) {
         InstanceComposition composition = createMock(InstanceComposition.class);
-        triggers.forEach((stateId, event) ->
-                expect(composition.serverEventAt(stateId)).andReturn(Optional.of(event)).anyTimes());
-        expect(composition.serverEventAt(anyString())).andReturn(Optional.empty()).anyTimes();
+        expect(composition.serverEventAt(capture(entries)))
+                .andAnswer(() -> triggers.apply((InstanceComposition.Entry) getCurrentArguments()[0])).anyTimes();
         for (var index = 0; index < results.length; index++) {
             var returned = expect(composition.compose(anyObject(CompositionEvent.class),
                     capture(positions), anyInt())).andReturn(results[index]);
@@ -525,6 +539,105 @@ class InstanceVersionEngineTest {
                             "no version took force"),
                     () -> assertEquals("completed", ((EngineStep.Ended) step).status().state(),
                             "the built unit ran unchanged"));
+        }
+    }
+
+    @Nested
+    @DisplayName("the adoption that returns the plan")
+    class ReturnedAdoption {
+
+        // The states finalize.adopt-pr and finalize.next-step are the contract of State Catalogue § finalize.adopt-pr;
+        // the fixture's outcome `failed` stands for `pr_not_open` and `done` for `adopted`.
+        private static final String ADOPT = "finalize.adopt-pr";
+
+        private static final String NEXT_STEP = "finalize.next-step";
+
+        private static final String FINALIZE = "phase-6-finalize";
+
+        /** The entry the port answers the {@code fallback} event for: the adoption that found no open pull request. */
+        private static final InstanceComposition.Entry RETURNED = new InstanceComposition.Entry(NEXT_STEP, ADOPT,
+                EngineFixtures.StepOutcome.FAILED.wireName());
+
+        private static WorkflowDefinition adoptingUnit(int version) {
+            return EngineFixtures.parse("plan v" + version, FRONTMATTER.formatted("plan", "workflow") + """
+                    workflow plan version %d format 1
+                    scope plan
+                    start finalize.adopt-pr
+
+                    state finalize.adopt-pr
+                        auto test.step
+                            done -> finalize.next-step
+                            failed -> finalize.next-step
+
+                    state finalize.next-step
+                        composite_job test.backoff
+                            succeeded -> completed
+                            failed -> completed
+                            cancelled -> completed
+
+                    state completed terminal merged success
+                    """.formatted(version));
+        }
+
+        private WorkflowStatus adoptedWith(EngineFixtures.StepOutcome outcome, WorkflowStatus before) {
+            fixtures.step.then(outcome);
+            composedUnitsOf(2, units(Map.of(2, adoptingUnit(2)), Map.of()));
+            var composition = compositionAt(entry -> RETURNED.equals(entry)
+                    ? Optional.of(CompositionEvent.FALLBACK) : Optional.empty(), new CompositionResult.Composed(
+                    instance(2, CompositionEvent.FALLBACK, adoptingUnit(2), List.of())));
+            var engine = fixtures.engine(adoptingUnit(1), fixtures.instancePorts(composition, noFiles()));
+            committedStep(transaction -> engine.advance(before, store, transaction, history));
+            return store.read().orElseThrow();
+        }
+
+        @Test
+        @DisplayName("composes the post-run-only version at finalize.next-step, and the plan takes no revision")
+        void theReturnClosesTheWindow() {
+            var queued = ReplanFixtures.queued();
+            var before = EngineFixtures.planStatus(FINALIZE, ADOPT).toBuilder().queuedRevision(queued).build();
+
+            var status = adoptedWith(EngineFixtures.StepOutcome.FAILED, before);
+
+            assertAll(
+                    () -> assertEquals(NEXT_STEP, status.state(), "the returned plan stands at the next step"),
+                    () -> assertEquals(RETURNED, entries.getValues().getLast(),
+                            "the port is told the state left and its outcome"),
+                    () -> assertEquals(2, status.instanceVersion().intValue(), "the returned version took force"),
+                    () -> assertTrue(status.postRunOnly(), "the status says that the plan was returned"),
+                    () -> assertTrue(status.queued().isEmpty(), "the return clears the queued revision"),
+                    () -> assertEquals(Optional.of(queued), RevisionWindow.lapsed(before, status),
+                            "the lapse of the revision is told"),
+                    () -> assertFalse(RevisionWindow.contains(status), "the returned plan takes no revision"));
+        }
+
+        @Test
+        @DisplayName("matched control: an adopted plan whose pull request is open composes nothing and takes one")
+        void theAdoptedPlanStaysInTheWindow() {
+            var queued = ReplanFixtures.queued();
+            var before = EngineFixtures.planStatus(FINALIZE, ADOPT).toBuilder().queuedRevision(queued).build();
+
+            var status = adoptedWith(EngineFixtures.StepOutcome.DONE, before);
+
+            assertAll(
+                    () -> assertEquals(NEXT_STEP, status.state(), "the adopted plan stands at the next step"),
+                    () -> assertTrue(recorded().isEmpty(), "no version was composed for the adoption"),
+                    () -> assertFalse(status.postRunOnly(), "the adopted plan has not left its run"),
+                    () -> assertEquals(queued, status.queued().orElse(null), "the queued revision is kept"),
+                    () -> assertTrue(RevisionWindow.contains(status), "the adopted plan takes a revision"));
+        }
+
+        @Test
+        @DisplayName("matched control: a running plan that rests in finalize.next-step is asked without a state left")
+        void theRunningPlanStaysInTheWindow() {
+            var before = EngineFixtures.planStatus(FINALIZE, NEXT_STEP);
+
+            var status = adoptedWith(EngineFixtures.StepOutcome.FAILED, before);
+
+            assertAll(
+                    () -> assertEquals(new InstanceComposition.Entry(NEXT_STEP, null, null),
+                            entries.getValues().getFirst(), "the resumed state names no transition"),
+                    () -> assertTrue(recorded().isEmpty(), "no version was composed for the running plan"),
+                    () -> assertTrue(RevisionWindow.contains(status), "the running plan takes a revision"));
         }
     }
 

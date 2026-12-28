@@ -32,10 +32,12 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -261,6 +263,118 @@ class CleanupCheckTest {
             }
         }
         return id;
+    }
+
+    private ReportId writeReadReport(ReportKind kind, ReportFrom from) {
+        var oldJournal = new ReportJournal(base, Clock.fixed(OLD, ZoneOffset.UTC));
+        try (var transaction = locks.openTransaction()) {
+            transaction.acquire(oldJournal.lockKey());
+            var written = oldJournal.append(transaction, audit::add, kind, from, Map.of(), Map.of(), null);
+            oldJournal.markRead(transaction, audit::add, List.of(written.reportId()), ReportChannel.CLI, null);
+            return written.reportId();
+        }
+    }
+
+    private Path projectDirectory(String name) {
+        return base.resolve("projects").resolve(project).resolve(name);
+    }
+
+    /** Replaces the store by its tombstone, as the cleanup of the epic or of the archived plan leaves it. */
+    private static void replaceByTombstone(Path directory) throws IOException {
+        try (var walk = Files.walk(directory)) {
+            for (var path : walk.sorted(Comparator.reverseOrder()).toList()) {
+                Files.delete(path);
+            }
+        }
+        Files.createDirectories(directory);
+        Files.writeString(directory.resolve("deleted.json"), "{}");
+    }
+
+    private List<String> dueReportIds() {
+        return jobs().stream().flatMap(job -> job.items().stream()).map(CleanupEvent.Item::ref)
+                .filter(ref -> ref.kind() == Kind.REPORT).map(CleanupEvent.ItemRef::id).toList();
+    }
+
+    @Nested
+    @DisplayName("The report of an end is the proof that the end was reported")
+    class EndReports {
+
+        @Test
+        @DisplayName("a read epic.ended is not due while epics/<epic_id>/ stands and due behind its tombstone")
+        void epicEndedIsDueOnlyBehindTheTombstone() throws Exception {
+            var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+            writeArchivedEpic(epicId, NOW);
+            var report = writeReadReport(ReportKind.EPIC_ENDED, ReportFrom.epic(project, epicId));
+
+            check(30, 30).check(NOW);
+            var whileTheStoreStands = dueReportIds();
+            replaceByTombstone(projectDirectory("epics").resolve(epicId));
+            check(30, 30).check(NOW);
+
+            assertAll(
+                    () -> assertEquals(List.of(), whileTheStoreStands, "the report stays while the store stands"),
+                    () -> assertEquals(List.of(report.value()), dueReportIds(),
+                            "the report is due behind the tombstone"));
+        }
+
+        @Test
+        @DisplayName("a read plan.ended is not due while the live store or the archive entry of the plan stands")
+        void planEndedIsDueOnlyWithoutLiveStoreAndArchiveEntry() throws Exception {
+            var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+            var report = writeReadReport(ReportKind.PLAN_ENDED, ReportFrom.plan(project, planId));
+            writeLivePlan(planId, NOW);
+
+            check(30, 30).check(NOW);
+            var withTheLiveStore = dueReportIds();
+            Files.move(projectDirectory("plans").resolve(planId), Files.createDirectories(
+                    projectDirectory("archive")).resolve(planId));
+            check(30, 30).check(NOW);
+            var withTheArchiveEntry = dueReportIds();
+            replaceByTombstone(projectDirectory("archive").resolve(planId));
+            check(30, 30).check(NOW);
+
+            assertAll(
+                    () -> assertEquals(List.of(), withTheLiveStore, "the live store keeps the report"),
+                    () -> assertEquals(List.of(), withTheArchiveEntry, "the archive entry keeps the report"),
+                    () -> assertEquals(List.of(report.value()), dueReportIds(),
+                            "the report is due behind the tombstone"));
+        }
+
+        @Test
+        @DisplayName("a store that cannot be listed keeps the report: a file stands where the directory belongs")
+        void aStoreThatCannotBeReadKeepsTheReport() throws Exception {
+            var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+            var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
+            writeReadReport(ReportKind.EPIC_ENDED, ReportFrom.epic(project, epicId));
+            writeReadReport(ReportKind.PLAN_ENDED, ReportFrom.plan(project, planId));
+            Files.writeString(Files.createDirectories(projectDirectory("epics")).resolve(epicId), "no directory");
+            Files.writeString(Files.createDirectories(projectDirectory("archive")).resolve(planId), "no directory");
+
+            check(30, 30).check(NOW);
+
+            assertEquals(List.of(), dueReportIds(), "an unreadable store keeps the report of its end");
+        }
+
+        @Test
+        @DisplayName("control: a read report of another kind is due beside a standing store, an unread end never")
+        void anotherKindIsDueAndAnUnreadEndNever() {
+            var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
+            writeArchivedEpic(epicId, NOW);
+            var through = writeReadReport(ReportKind.EPIC_THROUGH, ReportFrom.epic(project, epicId));
+            var machine = writeReadReport(ReportKind.EPIC_ENDED, ReportFrom.machine());
+            var oldJournal = new ReportJournal(base, Clock.fixed(OLD, ZoneOffset.UTC));
+            try (var transaction = locks.openTransaction()) {
+                transaction.acquire(oldJournal.lockKey());
+                // "epic-gone" names an epic no store was ever written for: the control of an end without a store.
+                oldJournal.append(transaction, audit::add, ReportKind.EPIC_ENDED,
+                        ReportFrom.epic(project, "epic-gone"), Map.of(), Map.of(), null);
+            }
+
+            check(30, 30).check(NOW);
+
+            assertEquals(List.of(through.value(), machine.value()), dueReportIds(),
+                    "another kind and an end without an epic are due");
+        }
     }
 
     private CleanupJournal.Job onlyJob() {
