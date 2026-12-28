@@ -314,9 +314,10 @@ rule names what a clean run prints and not what a broken one may print; a list o
 grew with every review. Two things follow. The shipped `quality-gate` runs ruff alone and settles `succeeded` on its
 clean line. A command of the project's own that chains tools, or a ruff that prints a warning about its settings,
 leaves the run `indeterminate` at a zero exit, as every such run was before the marker existed; the one limit that
-remains is a tool that was killed without any line, beside the clean line of another. A log that was cut has no such marker: its kept
-tail can hold the clean line alone while the part cut off held the failure. Pytest's passing summary is the
-marker it was and is held to none of this, also in a cut log, because it ends the run.
+remains is a tool that was killed without any line, beside the clean line of another. A log that was cut
+has no such marker: its kept tail can hold the clean line alone while the part cut off held the failure. The same holds
+for a log with a line as long as `BuildLogText.MAX_LINE_LENGTH`: the parsers do not see what stood behind the bound.
+Pytest's passing summary is the marker it was and is held to none of this, also in a cut log, because it ends the run.
 The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
 claims tests (`test`, `module-tests`, `verify`, `coverage`, `integration-tests`) only where pytest's passing summary is
 in the log (`PyprojectOutputParser.printsPassingTestSummary`), the same means by which the install line is a marker

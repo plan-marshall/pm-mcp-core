@@ -544,6 +544,31 @@ class BuildOutputParserTest {
                         "a cut clean log decides no success"));
     }
 
+    static Stream<Arguments> pythonLogsWithAShortenedLine() {
+        // Contract: the parsers see BuildLogText.MAX_LINE_LENGTH characters of a line, so the text behind them is lost.
+        var blanks = " ".repeat(BuildLogText.MAX_LINE_LENGTH);
+        var clean = "All checks passed!\n";
+        return Stream.of(
+                Arguments.of("a failure behind a line of blanks",
+                        blanks + "Fatal Python error: Segmentation fault\n" + clean),
+                Arguments.of("a failure behind the clean line itself",
+                        "All checks passed!" + blanks + "sh: 1: mypy: not found\n"),
+                Arguments.of("a line shortened by one more character before a surrogate pair",
+                        blanks.substring(1) + Character.toString(0x1F4A5) + " crashed\n" + clean));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("pythonLogsWithAShortenedLine")
+    @DisplayName("the clean line is no marker in a log with a line that was shortened: its end is not seen")
+    void cleanPythonLineBesideAShortenedLine(String form, String log) {
+        var parse = uncut(job(JobId.Kind.BUILD, "pyproject:quality-gate"), log);
+
+        assertAll(form,
+                () -> assertFalse(parse.successMarker(), "a shortened line takes the marker away"),
+                () -> assertNotEquals(Fate.SUCCEEDED, outcome(parse, 0).fate(),
+                        "a log with a shortened line is no success"));
+    }
+
     static Stream<String> testVerbs() {
         return BuildLogParsers.TEST_VERBS.stream();
     }

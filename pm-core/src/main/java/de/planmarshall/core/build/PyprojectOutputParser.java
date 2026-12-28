@@ -47,8 +47,10 @@ import org.jspecify.annotations.Nullable;
  * line of a clean check is a marker only in a log that holds such lines and nothing else: any further line, a finding, a
  * count of findings, a warning or the output of another tool, takes it away, because the ways in which a log says that
  * a tool failed or never started are an open set. A cut log has no such marker, since its kept tail is not the whole
- * log; pytest's summary, which ends a run, stays a marker there. The line of a clean check says nothing about tests, so a caller that settles a run which claims
- * tests asks {@link #printsPassingTestSummary(String)} as well (ADR {@code runtime-job/016}, amendment of 2026-12-27).
+ * log, and neither has a log with a line that reached {@link BuildLogText#MAX_LINE_LENGTH}, whose end is not seen;
+ * pytest's summary, which ends a run, stays a marker in both. The line of a clean check says nothing about tests, so a
+ * caller that settles a run which claims tests asks {@link #printsPassingTestSummary(String)} as well (ADR
+ * {@code runtime-job/016}, amendment of 2026-12-27).
  * <p>
  * Three behaviours are deliberate changes against the original, all recorded in ADR {@code core-build/003}: the
  * location is the deepest traceback frame rather than the test file's frame; a pytest-xdist {@code @<group>} suffix is
@@ -314,7 +316,7 @@ public class PyprojectOutputParser {
      * line), the output of a second tool, or the words with which a shell, a wrapper or the interpreter reports a tool
      * that failed, never started or was killed. Those words are an open set, so the rule names what a clean run prints
      * and not what a broken one may print. The caller asks only for a log that was read whole: the kept tail of a cut
-     * log says nothing about the lines cut off before it.
+     * log says nothing about the lines cut off before it, and a shortened line nothing about its end.
      */
     private static boolean hasCleanCheck(List<String> lines) {
         boolean clean = false;
@@ -329,9 +331,19 @@ public class PyprojectOutputParser {
         return clean;
     }
 
+    /**
+     * Whether a line may have been shortened by {@link BuildLogText#boundLines(String)}. It is read from the length,
+     * because a caller may have bounded the text before it came here: a shortened line has the length of the bound, or
+     * one character less where the bound would have split a surrogate pair.
+     */
+    private static boolean hasShortenedLine(List<String> boundedLines) {
+        return boundedLines.stream().anyMatch(line -> line.length() >= BuildLogText.MAX_LINE_LENGTH - 1);
+    }
+
     private static ParsedBuild parseStripped(String logText, boolean cut) {
         String bounded = BuildLogText.boundLines(logText);
-        List<String> lines = withoutCarriageReturns(List.of(bounded.split("\n", -1)));
+        List<String> boundedLines = List.of(bounded.split("\n", -1));
+        List<String> lines = withoutCarriageReturns(boundedLines);
         List<Diagnostic> mypy = List.of();
         List<Diagnostic> ruff = List.of();
         List<Diagnostic> pytest = List.of();
@@ -357,7 +369,8 @@ public class PyprojectOutputParser {
         List<Diagnostic> result = Stream.of(mypy, ruff, pytest).flatMap(List::stream).toList();
         boolean failed = result.stream().anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR);
         BuildStatus status = failed ? BuildStatus.FAILURE : BuildStatus.SUCCESS;
-        boolean successMarker = testMarker || !cut && hasCleanCheck(lines);
+        boolean readWhole = !cut && !hasShortenedLine(boundedLines);
+        boolean successMarker = testMarker || readWhole && hasCleanCheck(lines);
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, testMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         return ParsedBuild.builder().diagnostics(result).status(status).successMarker(successMarker)
