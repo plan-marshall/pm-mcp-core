@@ -9,8 +9,12 @@
  */
 package de.planmarshall.workflow.epic;
 
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.eq;
+import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.reset;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -32,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +56,10 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
+import de.planmarshall.core.store.LifecycleGate;
+import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.workflow.setup.MachineOnboarding;
+import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.epic.EpicNextWork.RunRequest;
 import de.planmarshall.workflow.epic.EpicReconciliation.Pass;
@@ -118,16 +127,36 @@ class RefusedStartHoldsTest {
                 .endedPlans(Map.of()).activities(Map.of()).at(at).startCheck(check).build());
     }
 
+    private ProjectEnrolment enrolment(boolean pilot) {
+        return new ProjectEnrolment(projectId, base.toString(), AT, pilot, null, null, List.of(), List.of(),
+                ProjectEnrolment.Build.defaults(), Map.of(), new TreeMap<>(), new TreeMap<>(), new TreeMap<>(),
+                List.of(), List.of(), null, List.of(), new TreeMap<>(), null, null);
+    }
+
+    /** @return the reason the gate refuses a plan's start with on an onboarded machine; empty when it admits it */
+    private static Optional<String> refusalOfTheGate(boolean setupComplete, ProjectEnrolment enrolment) {
+        var onboarded = MachineOnboarding.builder().firstRunCompleted(true).state("onboard.completed")
+                .pendingSteps(List.of()).completedSteps(Set.of("language", "harnesses")).build();
+        var project = StartGate.ProjectFacts.builder().enrolled(true).setupComplete(setupComplete)
+                .integrations(List.of()).build();
+        var decision = StartGate.open(StartGate.Act.START_PLAN, onboarded, project, StartGate.ConfigFacts.clean(),
+                StartGate.lifecycleOf(LifecycleGate.RELEASE.decide(enrolment)));
+        return decision instanceof StartGate.Refused refused ? Optional.of(refused.reason()) : Optional.empty();
+    }
+
     private List<String> runAndNameTheStarted() {
+        return run(true).started().stream().map(EpicAdmission.Admitted::planId).toList();
+    }
+
+    private EpicNextWork.Decision run(boolean autoStart) {
         var header = EpicHeader.builder().formatVersion(EpicHeader.FORMAT_VERSION).epicId(epicId)
                 .title("Epic " + epicId).createdAt(AT).sources(List.of()).workstreams(List.of())
-                .parallelizationScope(2).autoStart(true).overlapMaxFiles(1).lifecycle(EpicHeader.Lifecycle.ACTIVE)
+                .parallelizationScope(2).autoStart(autoStart).overlapMaxFiles(1).lifecycle(EpicHeader.Lifecycle.ACTIVE)
                 .build();
-        var decision = nextWork.run(RunRequest.builder().header(header).settings(new EpicSettings(2, true, 1))
+        return nextWork.run(RunRequest.builder().header(header).settings(new EpicSettings(2, autoStart, 1))
                 .rows(queue.list().rows()).duplicatePositions(List.of())
                 .launchFacts(EpicLaunchability.Facts.builder().build()).declaredSurfaces(Map.of())
                 .footprints(Map.of()).at(AT).channel("cli").build());
-        return decision.started().stream().map(EpicAdmission.Admitted::planId).toList();
     }
 
     @Nested
@@ -137,7 +166,7 @@ class RefusedStartHoldsTest {
         // The reasons are the contract of the start gate and of the row read.
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"config_invalid", "plan_id_taken", "machine_not_onboarded", "project_not_ready",
-                "row_not_launchable", "spec_unreadable"})
+                "row_not_launchable", "spec_unreadable", "lifecycle_closed"})
         @DisplayName("holds the row with the refusal's reason, and the next run does not start it")
         void refusedStartIsHeldWithItsReason(String reason) {
             createRow(planId, EpicQueueRow.Status.STAGED);
@@ -157,17 +186,13 @@ class RefusedStartHoldsTest {
         }
 
         @Test
-        @DisplayName("writes nothing for a start refused while the project is being released; the row is offered again")
-        void releaseRefusalIsNotHeld() {
-            var row = createRow(planId, EpicQueueRow.Status.STAGED);
-            runAndNameTheStarted();
+        @DisplayName("holds nothing for a row that is unknown, since there is no row to write")
+        void unknownRowIsNamedAsHoldingNothing() {
+            var held = nextWork.startRefused(planId, EpicRowSourceRead.ROW_UNKNOWN, AT, holds);
 
-            var held = nextWork.startRefused(planId, StartGate.LIFECYCLE_CLOSED, AT, holds);
-
-            assertAll("the refusal of a release",
-                    () -> assertEquals(Optional.empty(), held, "no hold is written for a release"),
-                    () -> assertEquals(row, stored(planId), "the row is not written at all"),
-                    () -> assertEquals(List.of(planId), runAndNameTheStarted(), "the row is offered again"));
+            assertAll("the refusal of a row that does not exist",
+                    () -> assertEquals(Optional.empty(), held, "no hold is written without a row"),
+                    () -> assertEquals(Optional.empty(), queue.read(planId), "no row is made up for the refusal"));
         }
 
         @Test
@@ -225,20 +250,26 @@ class RefusedStartHoldsTest {
         }
 
         @Test
-        @DisplayName("names every reason of the start gate but the one of a release")
+        @DisplayName("names every reason of the start gate and of the row read as one that holds or one that does not")
         void reasonsFollowTheStartGate() {
-            var ofTheGate = new HashSet<String>();
+            var ofTheCode = new HashSet<String>();
             Arrays.stream(StartGate.class.getDeclaredFields())
                     .filter(field -> Modifier.isStatic(field.getModifiers()) && field.getType() == String.class)
-                    .forEach(field -> ofTheGate.add(constant(field)));
-            ofTheGate.remove(StartGate.LIFECYCLE_CLOSED);
-            ofTheGate.addAll(Set.of(EpicRowSourceRead.ROW_UNKNOWN, EpicRowSourceRead.ROW_NOT_LAUNCHABLE,
-                    EpicRowSourceRead.SPEC_UNREADABLE));
+                    .forEach(field -> ofTheCode.add(constant(field)));
+            // the constants of the row read that name a stored source are no refusals
+            Arrays.stream(EpicRowSourceRead.class.getDeclaredFields())
+                    .filter(field -> field.getType() == String.class && !field.getName().startsWith("SOURCE_"))
+                    .forEach(field -> ofTheCode.add(constant(field)));
+            var named = new HashSet<>(RefusedStartHolds.REASONS);
+            named.addAll(RefusedStartHolds.HOLDS_NOTHING);
 
-            assertAll("the reasons a row is held with",
-                    () -> assertEquals(RefusedStartHolds.REASONS, ofTheGate, "the list is the start gate's own"),
-                    () -> assertEquals(StartGate.LIFECYCLE_CLOSED, RefusedStartHolds.LIFECYCLE_CLOSED,
-                            "the release's reason is the gate's"),
+            assertAll("the reasons a start is refused with",
+                    () -> assertEquals(ofTheCode, named, "the two lists name the reasons of the code"),
+                    () -> assertEquals(Set.of(EpicRowSourceRead.ROW_UNKNOWN), RefusedStartHolds.HOLDS_NOTHING,
+                            "only a missing row holds nothing"),
+                    () -> assertEquals(ofTheCode.size(),
+                            RefusedStartHolds.REASONS.size() + RefusedStartHolds.HOLDS_NOTHING.size(),
+                            "no reason stands in both lists"),
                     () -> assertFalse(RefusedStartHolds.REASONS.contains(EpicEndedPlanReaction.PREREQUISITE_ENDED),
                             "an ended prerequisite is no refused start"));
         }
@@ -321,14 +352,105 @@ class RefusedStartHoldsTest {
         }
 
         @Test
-        @DisplayName("lifts a hold whose start is refused for another reason by now, so the new reason is recorded")
-        void anotherRefusalLiftsTheHold() {
+        @DisplayName("keeps a row held whose start is refused for another reason by now, with the new reason")
+        void anotherRefusalTakesTheHoldOver() {
             createRow(planId, EpicQueueRow.Status.STAGED);
             holds.refused(planId, StartGate.CONFIG_INVALID, AT);
 
             var result = pass(_ -> Optional.of(StartGate.PROJECT_NOT_READY), AT.plusSeconds(10));
 
-            assertEquals(List.of(planId), result.holdsLifted(), "the old reason holds no longer");
+            assertAll("a hold whose reason changed",
+                    () -> assertEquals(new EpicQueueRow.Held(StartGate.PROJECT_NOT_READY, AT.plusSeconds(10)),
+                            stored(planId).held(), "the old reason holds no longer, the new one does"),
+                    () -> assertEquals(List.of(), result.holdsLifted(), "the hold was not lifted in between"),
+                    () -> assertEquals(List.of(planId), result.holdsRestated(), "the pass names the changed hold"),
+                    () -> assertTrue(result.reconciled(), "the changed row is a write of the pass"),
+                    () -> assertEquals(List.of(), runAndNameTheStarted(), "the row is not started meanwhile"));
+        }
+
+        @Test
+        @DisplayName("lifts a hold whose start is refused for a reason that holds nothing")
+        void aRefusalOutsideTheListLiftsTheHold() {
+            createRow(planId, EpicQueueRow.Status.STAGED);
+            holds.refused(planId, StartGate.CONFIG_INVALID, AT);
+            var unknown = "reason_" + Generators.letterStrings(4, 8).next().toLowerCase();
+
+            var result = pass(_ -> Optional.of(unknown), AT.plusSeconds(10));
+
+            assertAll("a refusal that holds no row",
+                    () -> assertEquals(List.of(planId), result.holdsLifted(), "the hold ends with its reason"),
+                    () -> assertNull(stored(planId).held(), "the row is held no longer"));
+        }
+
+        @Test
+        @DisplayName("holds a row lifecycle_closed over every pass until the project admits starts again")
+        void aClosedLifecycleHoldsTheRow() {
+            createRow(planId, EpicQueueRow.Status.STAGED);
+            runAndNameTheStarted();
+            // enrolled, and enrolled again without --pilot
+            var closed = refusalOfTheGate(true, enrolment(false));
+            nextWork.startRefused(planId, closed.orElseThrow(), AT, holds);
+            var heldRow = stored(planId);
+
+            var second = pass(_ -> closed, AT.plusSeconds(10));
+            var afterTheSecond = stored(planId);
+            var startedMeanwhile = runAndNameTheStarted();
+            var open = pass(_ -> refusalOfTheGate(true, enrolment(true)),
+                    AT.plusSeconds(20));
+
+            assertAll("the row of a project that admits no start",
+                    () -> assertEquals(StartGate.LIFECYCLE_CLOSED, heldRow.held().reason(),
+                            "the row is held with the gate's reason"),
+                    () -> assertEquals(heldRow, afterTheSecond, "a second pass keeps the hold unwritten"),
+                    () -> assertFalse(second.reconciled(), "a standing hold is no write of the pass"),
+                    () -> assertEquals(List.of(), startedMeanwhile, "the row is not started while closed"),
+                    () -> assertEquals(List.of(planId), open.holdsLifted(), "the hold ends when starts are admitted"),
+                    () -> assertEquals(List.of(planId), runAndNameTheStarted(), "the same run starts the row"));
+        }
+
+        @Test
+        @DisplayName("keeps a row held through a release that is refused, although the gate asks the lifecycle first")
+        void aRefusedReleaseLosesNoHold() {
+            createRow(planId, EpicQueueRow.Status.STAGED);
+            var pilot = enrolment(true);
+            nextWork.startRefused(planId, refusalOfTheGate(false, pilot).orElseThrow(), AT, holds);
+            var before = stored(planId).held();
+
+            EpicReconciliation.Result during;
+            try (var _ = LifecycleGate.RELEASE.startReleasing(projectId)) {
+                during = pass(_ -> refusalOfTheGate(false, pilot), AT.plusSeconds(10));
+            }
+            var heldDuring = stored(planId).held();
+            var after = pass(_ -> refusalOfTheGate(false, pilot), AT.plusSeconds(20));
+            var heldAfter = stored(planId).held();
+
+            assertAll("a hold through a release that is refused",
+                    () -> assertEquals(StartGate.PROJECT_NOT_READY, before.reason(), "the project is not ready"),
+                    () -> assertEquals(StartGate.LIFECYCLE_CLOSED, heldDuring.reason(),
+                            "the release is the reason while it runs"),
+                    () -> assertEquals(StartGate.PROJECT_NOT_READY, heldAfter.reason(),
+                            "the first reason is back after the release"),
+                    () -> assertEquals(List.of(), during.holdsLifted(), "the release lifts no hold"),
+                    () -> assertEquals(List.of(), after.holdsLifted(), "the refused release lifts no hold"),
+                    () -> assertEquals(List.of(), runAndNameTheStarted(), "the row is never started"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @EnumSource(value = EpicQueueRow.Status.class, names = {"MERGED", "CANCELLED", "ABANDONED"})
+        @DisplayName("neither asks about nor writes a retired row that still carries a hold")
+        void aRetiredRowIsNotWritten(EpicQueueRow.Status status) {
+            var retired = createRow(planId, status).withHeld(new EpicQueueRow.Held(StartGate.CONFIG_INVALID, AT), AT);
+            queue.replace(retired);
+            RefusedStartHolds.StartCheck check = createMock(RefusedStartHolds.StartCheck.class);
+            replay(check);
+
+            var result = pass(check, AT.plusSeconds(10));
+
+            verify(check);
+            assertAll("a row that has retired",
+                    () -> assertEquals(List.of(), result.holdsLifted(), "no hold of a retired row is lifted"),
+                    () -> assertFalse(holds.retry(planId, AT.plusSeconds(20)), "retry lifts no such hold"),
+                    () -> assertEquals(retired, stored(planId), "the retired row is not written again"));
         }
 
         @Test
@@ -373,6 +495,27 @@ class RefusedStartHoldsTest {
     @Nested
     @DisplayName("The operator's act retry")
     class Retry {
+
+        @Test
+        @DisplayName("has the row reported launchable again while automatic is off")
+        void retryReportsTheRowAgain() {
+            reset(reports);
+            expect(reports.report(eq(ReportKind.EPIC_LAUNCHABLE), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(2);
+            replay(reports);
+            createRow(planId, EpicQueueRow.Status.STAGED);
+            var first = run(false).launchableReported();
+            // the operator's next plan started the row, and the gate refused it
+            nextWork.startRefused(planId, StartGate.LIFECYCLE_CLOSED, AT, holds);
+            holds.retry(planId, AT.plusSeconds(5));
+
+            var again = run(false).launchableReported();
+
+            assertAll("the reports around the hold",
+                    () -> assertEquals(List.of(planId), first, "the row is reported when it is launchable"),
+                    () -> assertEquals(List.of(planId), again, "the row is reported again after its hold"));
+            verify(reports);
+        }
 
         @Test
         @DisplayName("lifts the hold of a refused start, and the next run starts the row")

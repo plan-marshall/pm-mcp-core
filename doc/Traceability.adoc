@@ -2263,7 +2263,7 @@ the landing states, the units `epic.next-work`, `epic.analyze-landing` and `coor
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicReconciliation.java[EpicReconciliation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicEndedPlanReaction.java[EpicEndedPlanReaction],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/PrerequisiteHolds.java[PrerequisiteHolds],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/RefusedStartHolds.java[RefusedStartHolds] (a refused start holds its row with the gate's reason, a pass that is given a start check asks again, `retry` lifts it; `lifecycle_closed` holds nothing; the caller that reports a refusal, passes the check and registers `retry` is the assembly's and owed, link:plans/owed-outside.adoc[Owed Outside]),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/RefusedStartHolds.java[RefusedStartHolds] (a refused start holds its row with the gate's reason, a pass that is given a start check asks again for a live row, `retry` lifts it; `lifecycle_closed` holds like every other reason; the caller that reports a refusal, passes the check and registers `retry` is the assembly's and owed, link:plans/owed-outside.adoc[Owed Outside]),
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/FollowUpEdges.java[FollowUpEdges],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission],
