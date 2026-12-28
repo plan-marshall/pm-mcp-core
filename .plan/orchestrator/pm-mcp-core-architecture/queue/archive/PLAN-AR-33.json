@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-33",
+  "slug": "failure-evidence-of-the-shipped-npm-and-python-gates",
+  "workstream": "WS-06-recorded-red-leftovers",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-ar-33-failure-evidence-of-the-shipped-npm-and-python-gates",
+  "pr": "1308",
+  "landing": "landings/PLAN-AR-33.md",
+  "seq": 33
+}

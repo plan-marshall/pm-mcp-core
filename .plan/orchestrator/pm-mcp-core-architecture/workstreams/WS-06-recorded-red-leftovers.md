@@ -25,3 +25,4 @@ Since 2026-12-26 it also owns PLAN-AR-34, the last leftovers of the epic: a doma
 - PLAN-AR-32-completeness-evidence-for-every-build-system
 - PLAN-AR-33-failure-evidence-of-the-shipped-npm-and-python-gates
 - PLAN-AR-34-domain-file-rules-and-tests-that-pin-their-rule
+- PLAN-AR-35-a-gate-is-judged-by-the-command-that-ran

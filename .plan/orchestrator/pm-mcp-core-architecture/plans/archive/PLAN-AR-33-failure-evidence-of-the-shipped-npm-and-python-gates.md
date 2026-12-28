@@ -101,9 +101,9 @@ The plan adds its own entry to `doc/Traceability.adoc` beside the one of PLAN-AR
 - OBSERVED: the parser reads ruff's findings only as `path:line:column: CODE message` — read at `PyprojectOutputParser.java`.
   - verdict: corroborated | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: code unchanged since 4acd182c6: PyprojectOutputParser.RUFF_DETECT and ruffDiagnostics; core-build.adoc says the default format leaves a count without filed lines
 - HYPOTHESIS: npm 10, 11 and 12 print the block of a failed workspace script with every line under the npm prefix — confirm with a recorded run at the start (verify-at-outline); read in the source of npm 11.21.3 alone. A form that differs narrows 2(a) to the versions it holds for.
-  - verdict: unverifiable | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read in lib/commands/run.js and lib/utils/error-message.js of npm 11.21.3 alone; needs a recorded run
+  - verdict: corroborated | checked_at: 9b1dc6f8f | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: recorded runs of npm 10.9.11, 11.21.3 and 12.2.3 in #1308; npm 8.19.4 to 10.2.0 print an older form, read as well
 - HYPOTHESIS: ruff prints another format than `concise` by default, and `--output-format=concise` keeps the count line `Found N errors.` — confirm with a recorded run at the start (verify-at-outline); a refutation of the first half leaves deliverable 3 as a pin.
-  - verdict: unverifiable | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: ruff is not installed on this machine; stated by core-build.adoc, needs a recorded run
+  - verdict: corroborated | checked_at: 9b1dc6f8f | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: recorded run of ruff 0.17.8 in #1308: the default is another format, concise keeps the count line
 - OBSERVED: the step asks `FootprintLabels.evaluate` over the population of the log for every gate, before the baseline verdict and before a fresh row, and `GateInput.selection` already carries the module the command was scoped to — read at `ChangeLedgerRowStep.java`.
   - verdict: corroborated | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: code unchanged since 4acd182c6: populationProblem is asked by stampPassing and stampRed; leftOutTests reads selection.moduleScope for TEST_GATES alone; the parsers of ESLint and TypeScript set no population
 - OBSERVED: `PyprojectOutputParser` sets the success marker from pytest's summary alone, and exit `0` without a marker is `indeterminate` by row 8 — read at `PyprojectOutputParser.java` and `OutcomeDerivation.java`.
@@ -111,7 +111,7 @@ The plan adds its own entry to `doc/Traceability.adoc` beside the one of PLAN-AR
 - OBSERVED: the file of a Jest failure is everything behind `FAIL` in the suite header, the run time included, and the Gradle parser is called without the cut — read at `JestOutputParser.java` and `BuildLogParsers.java`.
   - verdict: corroborated | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: code unchanged since 4acd182c6: FAIL_HEADER captures (.+) and currentFile takes it, while SUITE_HEADER leaves the parenthesis out; compiled() ignores the cut for gradle and GradleOutputParser has no overload for it
 - HYPOTHESIS: ruff prints `All checks passed!` and mypy `Success: no issues found in N source files` for a clean run, and ruff prints a warning beside its line where it found no Python files — confirm with recorded runs at the start (verify-at-outline); a form that differs is taken as printed.
-  - verdict: unverifiable | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: neither tool is installed on this machine; needs a recorded run
+  - verdict: corroborated | checked_at: 9b1dc6f8f | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: recorded runs of ruff 0.17.8 and mypy 2.5.0 in #1308
 
 ## Expected Surface
 
