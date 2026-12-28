@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.domain.JavaCodeUnit;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.ArchCondition;
@@ -222,46 +223,90 @@ class DeclarativeBuildSystemAxisBTest {
 
     private static final String ROOT_PACKAGE = "de.planmarshall.core";
 
-    private static final ArchCondition<JavaClass> USES_ONLY_THE_SHARED_ROUTE_RULE =
-            new ArchCondition<>("use the shared RoutePrecedenceRule and keep no private copy of the rule") {
-                @Override
-                public void check(JavaClass javaClass, ConditionEvents events) {
-                    var calls = javaClass.getMethodCallsFromSelf();
-                    if (javaClass.isAssignableTo(BuildRoutingAxis.class) && !javaClass.isInterface()) {
-                        var callsShared = calls.stream()
-                                .anyMatch(call -> RoutePrecedenceRule.class.getName()
-                                        .equals(call.getTarget().getOwner().getName())
-                                        && "claiming".equals(call.getTarget().getName()));
-                        if (!callsShared) {
-                            events.add(SimpleConditionEvent.violated(javaClass,
-                                    javaClass.getName() + " does not call RoutePrecedenceRule.claiming"));
-                        }
+    /**
+     * The two methods that own a call of {@code BuildMapRoute.claims}, as class and method name: the precedence rule
+     * itself and the entry's delegation of the route match. The exemption is the method's, so a second method of
+     * either class that calls {@code claims} is a private copy like any other.
+     */
+    private static final Map<String, String> OWNING_METHODS = Map.of(
+            RoutePrecedenceRule.class.getName(), "claiming",
+            BuildMapEntry.class.getName(), "claims");
+
+    private static ArchCondition<JavaClass> usesOnlyTheSharedRouteRule(Map<String, String> owningMethods) {
+        return new ArchCondition<>("use the shared RoutePrecedenceRule and keep no private copy of the rule") {
+            @Override
+            public void check(JavaClass javaClass, ConditionEvents events) {
+                var calls = javaClass.getMethodCallsFromSelf();
+                if (javaClass.isAssignableTo(BuildRoutingAxis.class) && !javaClass.isInterface()) {
+                    var callsShared = calls.stream()
+                            .anyMatch(call -> RoutePrecedenceRule.class.getName()
+                                    .equals(call.getTarget().getOwner().getName())
+                                    && "claiming".equals(call.getTarget().getName()));
+                    if (!callsShared) {
+                        events.add(SimpleConditionEvent.violated(javaClass,
+                                javaClass.getName() + " does not call RoutePrecedenceRule.claiming"));
                     }
-                    // RoutePrecedenceRule owns the precedence rule; BuildMapEntry.claims delegates the route match.
-                    if (RoutePrecedenceRule.class.getName().equals(javaClass.getName())
-                            || BuildMapEntry.class.getName().equals(javaClass.getName())) {
-                        return;
-                    }
-                    calls.stream()
-                            .filter(call -> BuildMapRoute.class.getName()
-                                    .equals(call.getTarget().getOwner().getName()))
-                            .filter(call -> "claims".equals(call.getTarget().getName()))
-                            .forEach(call -> events.add(SimpleConditionEvent.violated(call,
-                                    javaClass.getName() + " keeps a private copy of the route rule: "
-                                            + call.getDescription())));
-                    javaClass.getMethodReferencesFromSelf().stream()
-                            .filter(reference -> BuildMapRoute.class.getName()
-                                    .equals(reference.getTarget().getOwner().getName()))
-                            .filter(reference -> "claims".equals(reference.getTarget().getName()))
-                            .forEach(reference -> events.add(SimpleConditionEvent.violated(reference,
-                                    javaClass.getName() + " keeps a private copy of the route rule: "
-                                            + reference)));
                 }
-            };
+                calls.stream()
+                        .filter(call -> isClaims(call.getTarget().getOwner().getName(), call.getTarget().getName()))
+                        .filter(call -> !owns(owningMethods, call.getOrigin()))
+                        .forEach(call -> events.add(SimpleConditionEvent.violated(call,
+                                javaClass.getName() + " keeps a private copy of the route rule: "
+                                        + call.getDescription())));
+                javaClass.getMethodReferencesFromSelf().stream()
+                        .filter(reference -> isClaims(reference.getTarget().getOwner().getName(),
+                                reference.getTarget().getName()))
+                        .filter(reference -> !owns(owningMethods, reference.getOrigin()))
+                        .forEach(reference -> events.add(SimpleConditionEvent.violated(reference,
+                                javaClass.getName() + " keeps a private copy of the route rule: "
+                                        + reference)));
+            }
+        };
+    }
+
+    private static boolean isClaims(String owner, String method) {
+        return BuildMapRoute.class.getName().equals(owner) && "claims".equals(method);
+    }
+
+    private static boolean owns(Map<String, String> owningMethods, JavaCodeUnit origin) {
+        return origin.getName().equals(owningMethods.get(origin.getOwner().getName()));
+    }
 
     private static ArchRule usesOnlyTheSharedRule() {
+        return usesOnlyTheSharedRule(OWNING_METHODS);
+    }
+
+    private static ArchRule usesOnlyTheSharedRule(Map<String, String> owningMethods) {
         return classes().that().resideInAPackage(ROOT_PACKAGE + "..")
-                .should(USES_ONLY_THE_SHARED_ROUTE_RULE);
+                .should(usesOnlyTheSharedRouteRule(owningMethods));
+    }
+
+    /** Planted for the route guard: an owning method, and a copy of the rule in a second method beside it. */
+    static final class OwnerWithACopyBeside {
+
+        private OwnerWithACopyBeside() {
+        }
+
+        static boolean claiming(BuildMapRoute route, String path) {
+            return route.claims(path);
+        }
+
+        static boolean copyBeside(BuildMapRoute route, String path) {
+            return route.claims(path);
+        }
+    }
+
+    @Test
+    @DisplayName("the structural guard exempts the owning method and reports a copy beside it in the same class")
+    void failsOnACopyBesideTheOwningMethod() {
+        var fixture = new ClassFileImporter().importClasses(OwnerWithACopyBeside.class);
+
+        var details = usesOnlyTheSharedRule(Map.of(OwnerWithACopyBeside.class.getName(), "claiming"))
+                .evaluate(fixture).getFailureReport().getDetails();
+
+        assertAll("The exemption of an owning method",
+                () -> assertEquals(1, details.size(), "The copy beside the owner is the one violation"),
+                () -> assertTrue(details.getFirst().contains("copyBeside"), "The failure names the second method"));
     }
 
     @Test

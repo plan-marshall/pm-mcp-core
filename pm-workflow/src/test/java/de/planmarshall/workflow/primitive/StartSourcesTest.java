@@ -90,7 +90,7 @@ class StartSourcesTest {
     private static final String PROJECT = "pm-mcp-core";
     private static final Instant NOW = Instant.parse("2026-12-17T10:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
-    private static final Repository OWN = new Repository("github.com", "plan-marshall", "pm-mcp-core");
+    private static final Repository OWN = new Repository("github.com", "plan-marshall", "pm-mcp-core", null);
 
     @TempDir
     Path base;

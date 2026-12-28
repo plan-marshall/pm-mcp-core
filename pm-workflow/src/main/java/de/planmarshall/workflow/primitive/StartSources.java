@@ -216,7 +216,9 @@ public class StartSources {
      * @param provider the project's derived provider (the derived fact {@code ci_provider}: {@code github},
      *                 {@code gitlab}, {@code forgejo}), which names the forge of the host whatever the host is called,
      *                 so a self-hosted forge is read by its own rules; {@code null} where the caller knows none, and
-     *                 the forge is then read from the host name
+     *                 the forge is then read from the host name. There is no constructor without it, so a caller
+     *                 of the constructor says which provider it knows, or that it knows none; the builder leaves
+     *                 it {@code null}, none known, where its caller sets none
      * @since 0.1
      */
     @Builder
@@ -237,17 +239,6 @@ public class StartSources {
             if (provider != null && !FORGES.contains(provider)) {
                 throw new IllegalArgumentException("A derived provider is one of " + FORGES);
             }
-        }
-
-        /**
-         * A repository whose forge is read from its host name.
-         *
-         * @param host  the forge host
-         * @param owner the owner or organisation
-         * @param name  the repository name
-         */
-        public Repository(String host, String owner, String name) {
-            this(host, owner, name, null);
         }
 
         /** @return the repository's web base, without a trailing slash */

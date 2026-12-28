@@ -237,8 +237,12 @@ exist and its lock is not held. `EpicAdmission.admit` takes the launchable rows 
 `plan_id` and reporting duplicate positions through the listing, admits while fewer than `parallelization_scope` rows
 are running, pausing or paused, and refuses a row whose declared surface shares more than `overlap_max_files` paths
 with a running plan's realized footprint (falling back to the running plan's declared surface when the footprint is
-unresolved). A running plan that depends on the row holds it for no overlap. The slot of that plan still counts: with a
-`parallelization_scope` of 1 the row waits with the reason `scope`. The wait reasons `dependency`, `lock`, `scope`, `overlap` and `held` are derived on read.
+unresolved). A running, pausing or paused plan that depends on the row, directly or through other rows, holds it for no overlap
+and does not count toward the scope for it: that plan waits for the row (a `prerequisite` follow-up), so neither would
+ever go on. Such a row is taken before the position order, so with a `parallelization_scope` of 1 the follow-up of a
+running source is admitted, also by _next plan_ without a confirmation, and a row ahead of it waits with the reason
+`scope`. The plan counts as before for every other row, and every other running row counts for the row it waits for: a
+second follow-up of the same source waits with `scope` until the first has ended. The wait reasons `dependency`, `lock`, `scope`, `overlap` and `held` are derived on read.
 
 == The decision of next work and the epic told
 
@@ -686,13 +690,17 @@ uses, repeating from the seventh active epic; a hue colour of an active epic tak
 * `setAtStart(epicId, title, requested, epics, write, events)` sets the mark at `start-epic.ready`, where the epic does
   not exist yet. The write it is given keeps the mark with the start's entry; `start.create-scope` writes it from there to
   the epic's record.
-* `writeAtCreation(locks, projectLock, store, created, requested, epics)` is that write. Two starts do not see each
-  other at `start-epic.ready`, because an epic being started is not among the epics the check reads, so both can be
+* `writeAtCreation(locks, projectLock, store, created, requested, epics, ledger)` is that write. Two starts do not see
+  each other at `start-epic.ready`, because an epic being started is not among the epics the check reads, so both can be
   accepted with the same letters. The creation therefore checks the pair once more: it takes the workspace lock of the
-  project, reads the epics through the supplier under it, refuses a pair taken meanwhile with the refusal of
-  `setAtStart`, and writes `EpicIdentityStore` only when the pair is free. Two creations of one project run one after
-  the other on that lock, so the second reads the record of the first. It announces nothing: the start announced the
-  change. A lock of another level is refused.
+  project, reads the epics through the supplier under it and refuses a pair taken meanwhile with the refusal of
+  `setAtStart`. Another epic is seen through its ledger header, so the write of the ledger is a step of the act: when
+  the pair is free it runs the `ledger` step it is handed, which writes the header of the new epic, and then writes
+  `EpicIdentityStore`, both under the one lock. Two creations of one project run one after the other on that lock, so
+  the second reads the header and the record of the first. A refusal comes before the first write. The ledger comes
+  before the record, the order of the creation: a stop between the two leaves a ledger without a machine directory,
+  which the start adopts as an epic without a mark, and never a machine directory without a ledger. It announces
+  nothing: the start announced the change. A lock of another level is refused.
 * `changeInSettings(store, headers, machineTerminalReason, requested, epics, events)` changes it in the epic's settings;
   `EpicSettingsActs.setIdentityMark` delegates to it. It takes the epic lock, reads the header and refuses an ended header
   or a non-null terminal reason with `act_not_available` before it reads or writes the record, then checks the pair and

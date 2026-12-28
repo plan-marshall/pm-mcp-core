@@ -60,7 +60,7 @@ that check free text for hidden characters; the sanity-check team-file stores ha
 
 == Source
 
-PLAN-CL-57, `doc/plans/finalize-pipeline-and-merge.adoc` task 5;
+PLAN-CL-57, link:https://github.com/plan-marshall/pm-mcp-core/blob/dbd7535/doc/plans/finalize-pipeline-and-merge.adoc[`doc/plans/finalize-pipeline-and-merge.adoc`] task 5;
 `doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds`;
 `doc/specification/phase-workflows/09-sanity-check.adoc#sanity-check-storage`;
 `doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-43`.

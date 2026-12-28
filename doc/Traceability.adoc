@@ -441,6 +441,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/SweepRun.java[Swe
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DiskUse.java[DiskUse],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/QuietWindowRetirement.java[QuietWindowRetirement],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/EndReportProof.java[EndReportProof],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupItemKind.java[CleanupItemKind],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupEngine.java[CleanupEngine],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanDeletion.java[PlanDeletion],
@@ -1028,10 +1029,9 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueNeedsOpera
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueActs.java[OverdueActs],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/WaitObservation.java[WaitObservation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RunCancelPort.java[RunCancelPort]
-(link:plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
-link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-1[PM-WATCH-DSL-1],
-link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-4[PM-WATCH-DSL-4] and
-link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-5[PM-WATCH-DSL-5], which no package owns yet;
+(link:https://github.com/plan-marshall/pm-mcp-core/blob/dbd7535/doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
+link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-1[PM-WATCH-DSL-1] and
+link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-4[PM-WATCH-DSL-4], which no package owns yet;
 the bounds of the registered primitives of the product, which the assembly `plan-marshall-mcp` declares and checks with
 `AwaitingBoundsCheck` over its own registry
 (link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-49[PM-WATCH-DSL-49])):
@@ -3349,7 +3349,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java[Repo
 link:../pm-core/src/main/java/de/planmarshall/core/service/ReportSink.java[ReportSink],
 link:../pm-core/src/main/java/de/planmarshall/core/store/UnknownReportException.java[UnknownReportException],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck]
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/EndReportProof.java[EndReportProof]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventCodecTest.java[ReportEventCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventSchemaParityTest.java[ReportEventSchemaParityTest],
@@ -3816,6 +3817,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/NarrativeLinesTe
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/SubjectHistoryTest.java[SubjectHistoryTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyMaskingTest.java[ChatReplyMaskingTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RevisionWindowTest.java[RevisionWindowTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/InstanceVersionEngineTest.java[InstanceVersionEngineTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RevisionWindowEngineTest.java[RevisionWindowEngineTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolRevisionTest.java[TaskProtocolRevisionTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/NarrativeLineTest.java[NarrativeLineTest],
@@ -7836,6 +7838,26 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanInstanceStor
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanProcessStates.java[PlanProcessStates],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanHistory.java[PlanHistory]
 
+Implementation (the configuration value a guard names and reachability under it: the clause `depends_on_config [key=value, …]`, a link active when every named key has its value, a state or transition no combination reaches refused and one some combinations miss reported, at most 256 combinations per unit):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/ConfigCondition.java[ConfigCondition],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/GuardSpec.java[GuardSpec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowPrinter.java[WorkflowPrinter],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/ConfigReachability.java[ConfigReachability],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/ConfigKeyRegistry.java[ConfigKeyRegistry],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/VerificationResult.java[VerificationResult],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/ProductRegistries.java[ProductRegistries]
+
+Verified by (the configuration value a guard names and reachability under it): link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/ConfigReachabilityTest.java[ConfigReachabilityTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/WorkflowValidatorTest.java[WorkflowValidatorTest] (the fixtures `config-*.pmwf`),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dsl/WorkflowParserRefusalTest.java[WorkflowParserRefusalTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dsl/WorkflowPrinterTest.java[WorkflowPrinterTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/ConfigKeyRegistryTest.java[ConfigKeyRegistryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProductRegistriesTest.java[ProductRegistriesTest]
+
+Documentation (the configuration value a guard names and reachability under it): link:../pm-workflow/doc/developer/workflow-verify.adoc#_rule_3_the_state_graph[Workflow Verification Developer Guide § Rule 3: The State Graph],
+link:../pm-workflow/doc/adr/workflow-verify/056-a-guard-names-the-configuration-value-it-needs.adoc[ADR workflow-verify/056]
+
 Implementation (the process designer's read and decide logic over the workflow DSL: the closed grammar clause table shared with the parser's keyword constants and the guard condition kinds the guard atoms read, the catalogue of building blocks generated from the registries, the validation of a unit with its dry-run composition, the placing and removal decisions, and the validate-answer structure): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GrammarClause.java[GrammarClause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GuardKind.java[GuardKind],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
@@ -8563,6 +8585,33 @@ Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_dom
 Documentation Domain Verbs], link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
 link:../doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[Implementation Watch § PM-WATCH-EXT-50]
 
+Implementation (an applicability rule of a domain that asks for a file, `file_exists`, is answered from the module's
+directory when it is evaluated. `ModuleFiles` is the lookup of the crawl, moved out of `ModuleDiscovery` and called by
+both: a name that is absolute or not in its shortest form names no file, and a file counts when it is a regular file in
+the module's directory and the project and in no git-ignored path, third-party tree, version control or plan state.
+`DomainCatalog.askedFiles` and `DeclarativeDomainAxisA.askedFiles` name the files the rules of the held domains ask
+for, the parents of an additive domain included. `ArchitectureQueries.overview` and `module` look those names alone up,
+with the ignored paths of `Inputs.fileInventorySource`, and evaluate the rules against the stored facts with what was
+found; where such a rule exists and the listing is not complete they answer `indeterminate` with
+`file_listing_incomplete`. The stored record, the descriptor tree hash and the drift report do not change. The renderer
+that evaluates `technique_preconditions` with the same lookup is owed outside to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleFiles.java[ModuleFiles],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ArchitectureQueries.java[ArchitectureQueries],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisA.java[DeclarativeDomainAxisA],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/WhenPredicate.java[WhenPredicate]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesOverviewTest.java[ArchitectureQueriesOverviewTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleFileRulesTest.java[ModuleFileRulesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_axis_a_skill_loading_and_applicability[Core Domain Developer Guide § Axis A: Skill Loading and Applicability],
+link:../pm-core/doc/developer/core-discovery.adoc#_the_kit_facts_of_a_module[Core Discovery Developer Guide § The Kit Facts of a Module],
+link:../pm-core/doc/adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR core-discovery/014],
+link:../doc/specification/domain-extensions/01-four-axis-architecture.adoc[Domain Extensions § Four-Axis Architecture]
+
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
 
@@ -8771,6 +8820,19 @@ link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-u
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)
 
 link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-6[PM-EXT-6]
+
+Implementation (an undeclared member of the machine's `project_defaults` refused by its name, on a read and on a write of the codec and by the reader of the qualification levels, the names taken from one list held against `$defs/settings` of `local-config.schema.json`):
+link:../pm-core/src/main/java/de/planmarshall/core/config/SharedSettings.java[SharedSettings],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java[MachineConfigurationCodec],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/model/MachineQualification.java[MachineQualification]
+
+Verified by (an undeclared member of the machine's `project_defaults` refused by its name): link:../pm-core/src/test/java/de/planmarshall/core/config/SharedSettingsSchemaParityTest.java[SharedSettingsSchemaParityTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationCodecTest.java[MachineConfigurationCodecTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/model/MachineQualificationTest.java[MachineQualificationTest]
+
+Documentation (an undeclared member of the machine's `project_defaults` refused by its name): link:../pm-runtime/doc/developer/runtime-config.adoc[Runtime Configuration Developer Guide],
+link:../pm-workflow/doc/developer/workflow-model.adoc[Workflow Model Developer Guide],
+link:../pm-workflow/doc/adr/workflow-model/006-the-machine-qualification-block-is-read-whole-and-other-members-are-tolerated.adoc[ADR workflow-model/006]
 
 Implementation (the Server State bullet for the derived facts of a project: the cache `derived-facts.json`, its entry records with their kind, value, source, input digest, instant, state and failure, the strict codec, the closed kind enumeration and the registry that binds a kind to its value schema; the store with the input-digest recompute rule, the fixed network validity period, the `stale` and `failed` operations, the readings that fail closed and the model-facing exclusion of `agent_identity`; every other bullet is not implemented here): link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFacts.java[DerivedFacts],
 link:../pm-core/src/main/java/de/planmarshall/core/store/DerivedFact.java[DerivedFact],

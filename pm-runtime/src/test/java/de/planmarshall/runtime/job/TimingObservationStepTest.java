@@ -169,6 +169,15 @@ class TimingObservationStepTest {
         replay(residueProbe, coldStartProbe);
     }
 
+    /** Answers each seam exactly once for one run: a seam left unasked, or asked a second time, fails the verify. */
+    private void seamsAnswerOnce(JobRecord job, OptionalInt ignoredFiles, Optional<Instant> coldStart) {
+        residueProbe = createMock(ResidueProbe.class);
+        coldStartProbe = createMock(ColdStartProbe.class);
+        expect(residueProbe.ignoredFiles(job)).andReturn(ignoredFiles).once();
+        expect(coldStartProbe.coldStartSince(eq(job), anyObject())).andReturn(coldStart).once();
+        replay(residueProbe, coldStartProbe);
+    }
+
     /** Answers the two seams for a run and expects no answer at all: the step must not ask them. */
     private void seamsUnasked() {
         residueProbe = createMock(ResidueProbe.class);
@@ -192,7 +201,7 @@ class TimingObservationStepTest {
         @DisplayName("observes the run's duration into the clean baseline of its key")
         void observesIntoTheCleanBaseline() {
             var run = endedRun(Fate.SUCCEEDED, 60_000L, 300);
-            seamsAnswer(run, OptionalInt.of(0), Optional.empty());
+            seamsAnswerOnce(run, OptionalInt.of(0), Optional.empty());
 
             var outcome = step().run(new Settled(run, null));
 

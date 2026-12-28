@@ -1,0 +1,41 @@
+---
+name: verify.config-unreached
+description: A unit written for the verifier tests.
+type: system
+icon: workflow.default
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# expect: REACHABILITY state verify.middle line 31
+# expect: REACHABILITY state verify.late line 36
+workflow verify.config-unreached version 1 format 1
+scope entity
+start verify.entry
+
+state verify.entry
+    link next strict_way ()
+        guard in_worktree
+        depends_on_config [project.review.mode=strict]
+        do test.proceed
+            done -> verify.middle
+    link alt plain ()
+        do test.proceed
+            done -> verify.done
+
+state verify.middle
+    link next lenient_way ()
+        guard in_worktree
+        depends_on_config [project.review.mode=lenient]
+        do test.proceed
+            done -> verify.late
+    link alt back ()
+        do test.proceed
+            done -> verify.done
+
+state verify.late
+    link next finish ()
+        do test.proceed
+            done -> verify.done
+
+state verify.done terminal done success

@@ -40,6 +40,11 @@ class BuildMapReaderTest {
 
     private static final String MAP = ".marshall/config/build-map.json";
 
+    /** A valid map of one route; the shape is the schema's. */
+    private static final String VALID = """
+            { "format_version": 1, "routes": { "maven": [
+              { "glob": "pom.xml", "role": "config", "build_class": "verify" } ] } }""";
+
     private static Path mapFile(Path root) {
         return root.resolve(MAP);
     }
@@ -141,17 +146,42 @@ class BuildMapReaderTest {
         }
 
         @Test
-        @DisplayName("refuses a document larger than the reader's bound")
-        void refusesAnOversizedDocument(@TempDir Path root) throws Exception {
-            DiscoveryFixtures.file(root, MAP, " ".repeat(1024 * 1024 + 1));
+        @DisplayName("reads a valid document of exactly the bound and refuses the same document one byte longer")
+        void refusesOneByteMoreThanTheBound(@TempDir Path atTheBound, @TempDir Path oneMore) throws Exception {
+            // the bound of 1 MiB is the reader's contract; the padding is whitespace a JSON document may end with
+            var bound = 1024 * 1024;
+            DiscoveryFixtures.file(atTheBound, MAP, VALID + " ".repeat(bound - VALID.length()));
+            DiscoveryFixtures.file(oneMore, MAP, VALID + " ".repeat(bound - VALID.length() + 1));
+
+            var read = mapOf(read(atTheBound));
+            var refusal = refusalOf(read(oneMore));
+
+            assertAll("The reader's own bound",
+                    () -> assertEquals(bound, (int) BuildMapReader.MAX_BYTES, "The bound is one mebibyte"),
+                    () -> assertEquals(1, read.entries().size(), "A document of exactly the bound is read"),
+                    () -> assertEquals(BuildMapRefusal.Code.INVALID, refusal.code(),
+                            "One byte more is the invalid refusal"),
+                    () -> assertTrue(refusal.diagnostic().contains("exceeds " + bound + " bytes"),
+                            "The diagnostic names the reader's own bound"));
+        }
+
+        @Test
+        @DisplayName("refuses a link that leaves the project root, though the file it leads to is a valid map")
+        void refusesALinkThatLeavesTheRoot(@TempDir Path root, @TempDir Path outside) throws Exception {
+            DiscoveryFixtures.symlink(root, MAP, DiscoveryFixtures.file(outside, "build-map.json", VALID));
+            DiscoveryFixtures.symlink(outside, "staying/" + MAP, DiscoveryFixtures.file(outside,
+                    "staying/kept/build-map.json", VALID));
+            var staying = outside.resolve("staying");
 
             var refusal = refusalOf(read(root));
 
-            assertAll("The reader's own bound refuses the document",
+            assertAll("The confinement of the read",
                     () -> assertEquals(BuildMapRefusal.Code.INVALID, refusal.code(),
-                            "The oversized document is the invalid refusal"),
-                    () -> assertTrue(refusal.diagnostic().contains("exceeds"),
-                            "The diagnostic names the reader's own bound"));
+                            "A link out of the root is the invalid refusal"),
+                    () -> assertTrue(refusal.diagnostic().contains("cannot be read inside the project root"),
+                            "The diagnostic names the confinement"),
+                    () -> assertEquals(1, mapOf(read(staying)).entries().size(),
+                            "A link that stays in the root is followed"));
         }
     }
 
@@ -159,7 +189,34 @@ class BuildMapReaderTest {
     static Stream<Arguments> invalidDocuments() {
         return Stream.of(
                 Arguments.of("malformed JSON", "{ \"format_version\": 1, \"routes\": "),
+                Arguments.of("an empty file", ""),
+                Arguments.of("a blank file", " \n\t "),
                 Arguments.of("a document that is no object", "[]"),
+                Arguments.of("a document member given twice",
+                        "{ \"format_version\": 1, \"routes\": {}, \"routes\": {} }"),
+                Arguments.of("a domain given twice", """
+                        { "format_version": 1, "routes": {
+                          "maven": [ { "glob": "pom.xml", "role": "config", "build_class": "verify" } ],
+                          "maven": [ { "glob": "pom.xml", "role": "config", "build_class": "verify" } ] } }
+                        """),
+                Arguments.of("an entry member given twice", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "pom.xml", "glob": "pom.xml", "role": "config", "build_class": "verify" } ] } }
+                        """),
+                Arguments.of("the format version 1.0", "{ \"format_version\": 1.0, \"routes\": {} }"),
+                Arguments.of("the format version as the string 1", "{ \"format_version\": \"1\", \"routes\": {} }"),
+                Arguments.of("a glob that is no string", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": 7, "role": "config", "build_class": "verify" } ] } }
+                        """),
+                Arguments.of("a role that is no string", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "pom.xml", "role": ["config"], "build_class": "verify" } ] } }
+                        """),
+                Arguments.of("a build class that is no string", """
+                        { "format_version": 1, "routes": { "maven": [
+                          { "glob": "pom.xml", "role": "config", "build_class": true } ] } }
+                        """),
                 Arguments.of("another format version", "{ \"format_version\": 2, \"routes\": {} }"),
                 Arguments.of("no format version", "{ \"routes\": {} }"),
                 Arguments.of("no routes", "{ \"format_version\": 1 }"),

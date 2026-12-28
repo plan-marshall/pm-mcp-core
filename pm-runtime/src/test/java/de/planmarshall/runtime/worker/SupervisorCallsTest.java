@@ -863,7 +863,7 @@ class SupervisorCallsTest {
         var otherPlan = RuntimeGenerators.planIds().next();
         var requests = List.of(fixture.freshRequest(role), new WorkerStartRequest(role,
                 LaunchRequest.WorkdirKind.PLAN_WORKTREE, otherPlan, fixture.workdir, fixture.envelope(), false,
-                List.of(), List.of(), "", null, null));
+                List.of(), List.of(), "", null, null, null));
         var outcomes = supervisor.start(requests);
 
         calls.planPaused(fixture.plan);
@@ -926,7 +926,7 @@ class SupervisorCallsTest {
         // a role of its own for each worker, since the checkout holds one warm worker of a role
         var role = fixture.role("role-" + (char) ('a' + checkoutRoles++), RoleClass.WRITER, RoleForm.WARM, 1);
         var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PROJECT_CHECKOUT, null, fixture.workdir, null, false, List.of(), List.of(),
-                "", null, null);
+                "", null, null, null);
         var started = ((WorkerSupervisor.StartOutcome.Started) supervisor.start(List.of(request)).getFirst())
                 .generation();
         var changed = change.apply(started);

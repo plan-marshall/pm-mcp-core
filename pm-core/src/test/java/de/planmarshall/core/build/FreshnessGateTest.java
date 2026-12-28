@@ -25,6 +25,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -52,6 +53,11 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * Verifies {@link FreshnessGate} and {@link BuildRowMembers} (Phase Workflows § Worktree Freshness Gate;
  * the closed `build-parsers-and-gate-honesty` package recorded in {@code doc/plans/README.adoc}).
  *
+ * <p>The literals are the contract: the gate notations, the routes of the build map and the path segments they claim
+ * ({@code src/main}, {@code src/test}, {@code doc/}, {@code README.md}), the sentinel {@code unavailable}, the recorded
+ * command of a failed digest and the probes of a refused value. A module, a file name, a message and a diff body are
+ * drawn; a prefix keeps the order of two drawn paths where the gate sorts them.
+ *
  * @since 0.1
  */
 @EnableGeneratorController
@@ -74,6 +80,14 @@ class FreshnessGateTest {
                         new BuildMapEntry(new BuildMapRoute("doc/*", BuildMapRole.CONFIG), BuildClass.NONE),
                         new BuildMapEntry(new BuildMapRoute("README.md", BuildMapRole.CONFIG), BuildClass.NONE))));
         return new RoutePrecedence(map);
+    }
+
+    private static String name(String prefix) {
+        return prefix + CoreGenerators.lowerCaseWords(4, 8).next();
+    }
+
+    private static String productionPath() {
+        return name("m") + "/src/main/java/" + name("p") + "/" + name("c") + ".java";
     }
 
     private static String sha1() {
@@ -148,12 +162,14 @@ class FreshnessGateTest {
         @DisplayName("build-neutral changes alone since build keep notation fresh")
         void buildNeutralChangesKeepNotationFresh() {
             var buildHead = sha1();
+            var neutralDiff = "doc/" + name("a") + "/" + name("o") + ".adoc";
+            var productionDiff = productionPath();
             var buildRow = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), buildHead, List.of("README.md"));
             var input = baseInput(List.of(buildRow), sha256())
                     .diffPathsSinceHead(head -> List.of(buildHead.equals(head)
-                            ? "doc/architecture/overview.adoc"
-                            : "pm-core/src/main/java/A.java"))
-                    .dirtyPathsNow(List.of("doc/notes.md"))
+                            ? neutralDiff
+                            : productionDiff))
+                    .dirtyPathsNow(List.of("doc/" + name("n") + ".md"))
                     .build();
 
             var verdict = FreshnessGate.evaluate(input);
@@ -187,20 +203,22 @@ class FreshnessGateTest {
     @DisplayName("pin test: a module-scoped row does not satisfy a footprint with another module")
     void moduleScopeIsAFactOfTheRow() {
         var sha = sha256();
+        var core = name("ma");
+        var runtime = name("mb");
         var scopedRow = ChangeLedgerRecord.builder()
                 .kind(Kind.BUILD).worktreeSha(sha).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
-                .gateKind("module-tests").outcome(Outcome.SUCCEEDED).modules(List.of("pm-core"))
+                .gateKind("module-tests").outcome(Outcome.SUCCEEDED).modules(List.of(core))
                 .head(sha1()).dirtyPaths(List.of()).recordedAt(randomInstant()).build();
         var wholeTreeRow = scopedRow.toBuilder().modules(List.of()).build();
         var requiredBoth = baseInput(List.of(scopedRow), sha)
                 .requiredNotations(Set.of("module-tests"))
-                .requiredModules(Map.of("module-tests", Set.of("pm-core", "pm-runtime"))).build();
+                .requiredModules(Map.of("module-tests", Set.of(core, runtime))).build();
         var requiredCore = baseInput(List.of(scopedRow), sha)
                 .requiredNotations(Set.of("module-tests"))
-                .requiredModules(Map.of("module-tests", Set.of("pm-core"))).build();
+                .requiredModules(Map.of("module-tests", Set.of(core))).build();
         var wholeTree = baseInput(List.of(wholeTreeRow), sha)
                 .requiredNotations(Set.of("module-tests"))
-                .requiredModules(Map.of("module-tests", Set.of("pm-core", "pm-runtime"))).build();
+                .requiredModules(Map.of("module-tests", Set.of(core, runtime))).build();
         var wholeTreeOnly = baseInput(List.of(scopedRow), sha)
                 .requiredNotations(Set.of("module-tests"))
                 .requiredModules(Map.of("module-tests", Set.of())).build();
@@ -210,9 +228,9 @@ class FreshnessGateTest {
 
         assertAll("module scope",
                 () -> assertEquals(Status.STALE, FreshnessGate.evaluate(requiredBoth).status(),
-                        "a pm-core row misses a pm-core and pm-runtime footprint"),
+                        "a one-module row misses a two-module footprint"),
                 () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(requiredCore).status(),
-                        "the same row satisfies a pm-core footprint"),
+                        "the same row satisfies its own module's footprint"),
                 () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(wholeTree).status(),
                         "a whole-tree row covers every footprint"),
                 () -> assertEquals(Status.STALE, FreshnessGate.evaluate(wholeTreeOnly).status(),
@@ -227,7 +245,7 @@ class FreshnessGateTest {
         var sha = sha256();
         var scopedRow = ChangeLedgerRecord.builder()
                 .kind(Kind.BUILD).worktreeSha(sha).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
-                .gateKind(QUALITY_GATE).outcome(Outcome.SUCCEEDED).modules(List.of("pm-core"))
+                .gateKind(QUALITY_GATE).outcome(Outcome.SUCCEEDED).modules(List.of(name("ma")))
                 .head(sha1()).dirtyPaths(List.of()).recordedAt(randomInstant()).build();
         var wholeTreeRow = scopedRow.toBuilder().modules(List.of()).build();
         var scopedInput = baseInput(List.of(scopedRow), sha).build();
@@ -249,13 +267,14 @@ class FreshnessGateTest {
     @DisplayName("pin test: a newer module-scoped success hides an older whole-tree success for a wider footprint")
     void newerModuleScopedSuccessDoesNotFallBackToOlderWholeTree() {
         var sha = sha256();
+        var core = name("ma");
         var wholeTreeRow = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha, sha1(), List.of());
         var scopedRow = ChangeLedgerRecord.builder()
                 .kind(Kind.BUILD).worktreeSha(sha).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
-                .gateKind(QUALITY_GATE).outcome(Outcome.SUCCEEDED).modules(List.of("pm-core"))
+                .gateKind(QUALITY_GATE).outcome(Outcome.SUCCEEDED).modules(List.of(core))
                 .head(sha1()).dirtyPaths(List.of()).recordedAt(randomInstant()).build();
         var input = baseInput(List.of(wholeTreeRow, scopedRow), sha)
-                .requiredModules(Map.of(QUALITY_GATE, Set.of("pm-core", "pm-runtime"))).build();
+                .requiredModules(Map.of(QUALITY_GATE, Set.of(core, name("mb")))).build();
 
         var verdict = FreshnessGate.evaluate(input);
 
@@ -270,9 +289,10 @@ class FreshnessGateTest {
     void baselineRedMissingScopeReportsMissingModuleBuild() {
         var sha = sha256();
         var row = BaselineRedRow.row(BaselineRedRow.RowSpec.builder()
-                        .gateKind("verify").worktreeSha(sha).modules(List.of("pm-core")).mergeBase(sha1()).baseCommit(sha1())
-                        .proofSource(ProofSource.CI_BASE_RESULT).recordedAt(randomInstant()).build(),
-                List.of(new Diagnostic("src/App.java", 1, null, "boom", Category.COMPILATION_ERROR, Severity.ERROR,
+                        .gateKind("verify").worktreeSha(sha).modules(List.of(name("ma"))).mergeBase(sha1())
+                        .baseCommit(sha1()).proofSource(ProofSource.CI_BASE_RESULT).recordedAt(randomInstant()).build(),
+                List.of(new Diagnostic(name("s") + "/" + name("c") + ".java", Generators.integers(1, 5000).next(), null,
+                        CoreGenerators.lowerCaseWords(2, 6).next(), Category.COMPILATION_ERROR, Severity.ERROR,
                         null)), List.of());
         var input = baseInput(List.of(row), sha).requiredNotations(Set.of("verify")).requiredModules(Map.of())
                 .build();
@@ -293,10 +313,11 @@ class FreshnessGateTest {
         @DisplayName("non-neutral committed diff since build makes gate stale naming paths")
         void nonNeutralDiffMakesGateStale() {
             var buildHead = sha1();
-            var prodPath = "pm-core/src/main/java/de/planmarshall/core/build/Example.java";
+            var prodPath = productionPath();
+            var neutralPath = "doc/" + name("g") + ".adoc";
             var buildRow = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), buildHead, List.of());
             var input = baseInput(List.of(buildRow), sha256())
-                    .diffPathsSinceHead(_ -> List.of("doc/guide.adoc", prodPath))
+                    .diffPathsSinceHead(_ -> List.of(neutralPath, prodPath))
                     .build();
 
             var verdict = FreshnessGate.evaluate(input);
@@ -312,8 +333,8 @@ class FreshnessGateTest {
         @Test
         @DisplayName("dirty build's own dirty production paths make gate stale naming them")
         void dirtyBuildPathsMakeGateStale() {
-            var dirtyProd = "pm-core/src/main/java/de/planmarshall/core/build/Dirty.java";
-            var unclaimedPath = "scripts/unclaimed.sh";
+            var dirtyProd = productionPath();
+            var unclaimedPath = name("u") + "/" + name("s") + ".sh";
             var buildRow = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), sha1(), List.of(dirtyProd));
             var input = baseInput(List.of(buildRow), sha256())
                     .dirtyPathsNow(List.of(unclaimedPath))
@@ -352,8 +373,9 @@ class FreshnessGateTest {
         void lastBuildFailedNeverReportsTreeModified() {
             var olderSucceeded = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), sha1(), List.of());
             var latestFailed = buildRow(QUALITY_GATE, Outcome.FAILED, sha256(), sha1(), List.of());
+            var changed = productionPath();
             var input = baseInput(List.of(olderSucceeded, latestFailed), sha256())
-                    .diffPathsSinceHead(_ -> List.of("pm-core/src/main/java/Changed.java"))
+                    .diffPathsSinceHead(_ -> List.of(changed))
                     .build();
 
             var verdict = FreshnessGate.evaluate(input);
@@ -365,10 +387,12 @@ class FreshnessGateTest {
                     () -> assertTrue(verdict.modifyingPaths().isEmpty(), "no modifying path for last_build_failed"));
         }
 
-        static Stream<Arguments> staleAndUndecidableReasonCases() {
-            var succeededQuality = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), sha1(), List.of());
-            var unrecognizedRow = buildRow("e2e", Outcome.SUCCEEDED, sha256(), sha1(), List.of());
-            var redExpectedRow = ChangeLedgerRecord.builder()
+        private static ChangeLedgerRecord succeededQuality() {
+            return buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha256(), sha1(), List.of());
+        }
+
+        private static ChangeLedgerRecord redExpectedRow() {
+            return ChangeLedgerRecord.builder()
                     .kind(Kind.BUILD)
                     .worktreeSha(sha256())
                     .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
@@ -378,7 +402,10 @@ class FreshnessGateTest {
                     .head(sha1())
                     .recordedAt(randomInstant())
                     .build();
-            var unavailableRowRecord = ChangeLedgerRecord.builder()
+        }
+
+        private static ChangeLedgerRecord unavailableRow() {
+            return ChangeLedgerRecord.builder()
                     .kind(Kind.BUILD)
                     .worktreeSha("unavailable")
                     .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
@@ -392,36 +419,46 @@ class FreshnessGateTest {
                     .head(sha1())
                     .recordedAt(randomInstant())
                     .build();
+        }
 
+        private static Supplier<FreshnessGate.Input> input(Supplier<FreshnessGate.Input> supplier) {
+            return supplier;
+        }
+
+        // Contract: the cause and the reason of each case, and e2e as a notation no gate registers. The test asks the
+        // supplier for the input, so every digest and instant is drawn after the seed of the test is set.
+        static Stream<Arguments> staleAndUndecidableReasonCases() {
             return Stream.of(
                     Arguments.of("ledger_unreadable",
-                            baseInput(List.of(), sha256()).ledgerReadable(false).build(),
+                            input(() -> baseInput(List.of(), sha256()).ledgerReadable(false).build()),
                             Status.STALE, Reason.LEDGER_UNREADABLE),
                     Arguments.of("unrecognized_build_notation",
-                            baseInput(List.of(unrecognizedRow), sha256()).build(),
+                            input(() -> baseInput(List.of(
+                                    buildRow("e2e", Outcome.SUCCEEDED, sha256(), sha1(), List.of())), sha256())
+                                    .build()),
                             Status.STALE, Reason.UNRECOGNIZED_BUILD_NOTATION),
                     Arguments.of("no_successful_build (red-expected row)",
-                            baseInput(List.of(redExpectedRow), sha256()).build(),
+                            input(() -> baseInput(List.of(redExpectedRow()), sha256()).build()),
                             Status.STALE, Reason.NO_SUCCESSFUL_BUILD),
                     Arguments.of("missing_module_build",
-                            baseInput(List.of(succeededQuality), sha256())
+                            input(() -> baseInput(List.of(succeededQuality()), sha256())
                                     .requiredNotations(Set.of(QUALITY_GATE, MODULE_TESTS_CORE))
-                                    .build(),
+                                    .build()),
                             Status.STALE, Reason.MISSING_MODULE_BUILD),
                     Arguments.of("worktree_sha_unavailable (live)",
-                            baseInput(List.of(succeededQuality), "unavailable").build(),
+                            input(() -> baseInput(List.of(succeededQuality()), "unavailable").build()),
                             Status.UNDECIDABLE, Reason.WORKTREE_SHA_UNAVAILABLE),
                     Arguments.of("worktree_sha_unavailable (row)",
-                            baseInput(List.of(unavailableRowRecord), sha256()).build(),
+                            input(() -> baseInput(List.of(unavailableRow()), sha256()).build()),
                             Status.UNDECIDABLE, Reason.WORKTREE_SHA_UNAVAILABLE));
         }
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("staleAndUndecidableReasonCases")
         @DisplayName("every non-delta stale reason and undecidable reason has its own cause")
-        void eachStaleAndUndecidableReasonKeepsItsOwnCause(String caseName, FreshnessGate.Input input,
+        void eachStaleAndUndecidableReasonKeepsItsOwnCause(String caseName, Supplier<FreshnessGate.Input> input,
                 Status expectedStatus, Reason expectedReason) {
-            var verdict = FreshnessGate.evaluate(input);
+            var verdict = FreshnessGate.evaluate(input.get());
 
             assertAll(caseName,
                     () -> assertEquals(expectedStatus, verdict.status(), "verdict status matches expected outcome"),
@@ -437,12 +474,12 @@ class FreshnessGateTest {
         @DisplayName("derives head, dirty paths, test-file diff digests and failed test identities")
         void derivesExpectedBuildRowMembers() {
             var head = sha1();
-            var dirtyProd = "pm-core/src/main/java/A.java";
-            var dirtyDoc = "doc/notes.adoc";
-            var testPath = "pm-core/src/test/java/de/planmarshall/core/build/FreshnessGateTest.java";
-            var prodPath = "pm-core/src/main/java/de/planmarshall/core/build/FreshnessGate.java";
-            var testDiff = "@@ -1,2 +1,3 @@\n+assertTrue(true);\n";
-            var prodDiff = "@@ -1 +1 @@\n+class FreshnessGate {}\n";
+            var dirtyProd = productionPath();
+            var dirtyDoc = "doc/" + name("n") + ".adoc";
+            var testPath = name("m") + "/src/test/java/" + name("p") + "/" + name("c") + ".java";
+            var prodPath = productionPath();
+            var testDiff = "@@ -1,2 +1,3 @@\n+" + CoreGenerators.lowerCaseWords(4, 12).next() + ";\n";
+            var prodDiff = "@@ -1 +1 @@\n+" + CoreGenerators.lowerCaseWords(4, 12).next() + "\n";
 
             var testFailureMessage = CoreGenerators.lowerCaseWords(2, 6).next();
             var warningMessage = CoreGenerators.lowerCaseWords(2, 6).next();

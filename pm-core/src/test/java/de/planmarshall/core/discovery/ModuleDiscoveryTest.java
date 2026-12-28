@@ -268,7 +268,7 @@ class ModuleDiscoveryTest {
         }
 
         @Test
-        @DisplayName("reports a module entry that resolves to the filesystem root and continues")
+        @DisplayName("reports a module entry that resolves to the filesystem root by what it names, and continues")
         void reportsAHostileModuleEntryAndContinues(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "pom.xml", reactor("/", "/..", "one"));
             DiscoveryFixtures.file(root, "one/pom.xml", mavenPom("one", "jar"));
@@ -277,8 +277,13 @@ class ModuleDiscoveryTest {
             var snapshot = discover(root);
 
             assertAll("A hostile module entry is a diagnostic",
+                    () -> assertEquals(List.of(
+                                    "<modules> names '/', which resolves to the filesystem root, not a module",
+                                    "<modules> names '/..', which resolves to the filesystem root, not a module"),
+                            snapshot.diagnostics().stream().map(DiscoveryDiagnostic::message).toList(),
+                            "Each hostile entry is named with its reason"),
                     () -> assertTrue(snapshot.diagnostics().stream()
-                                    .anyMatch(diagnostic -> diagnostic.path().endsWith("pom.xml")),
+                                    .allMatch(diagnostic -> "pom.xml".equals(diagnostic.path())),
                             "The reactor descriptor is reported"),
                     () -> assertTrue(snapshot.module("reactor").isPresent(),
                             "The reactor itself is still discovered"),

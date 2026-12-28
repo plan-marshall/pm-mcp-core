@@ -24,7 +24,7 @@ state setup.choose
             done -> setup.wait
     link retry retry [noop] (count: int, level: int[0..5])
         guard (in_worktree or has_open_findings) and predicate:setup.ready
-        depends_on_config [project.review.currency, derived.push_remote]
+        depends_on_config [project.review.currency=exact_sha, derived.push_remote=origin]
         do setup.retry
             done -> setup.choose
     link fix fix:lint (choice: enum[FIX|SUPPRESS|accept], body: schema[fix-plan])

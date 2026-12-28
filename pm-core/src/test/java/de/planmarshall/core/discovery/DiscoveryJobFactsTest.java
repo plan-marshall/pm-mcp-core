@@ -24,6 +24,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -31,6 +35,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -224,6 +230,15 @@ class DiscoveryJobFactsTest {
 
     private static DerivedFacts readBack(Path file) throws Exception {
         return DerivedFactsCodec.read(file, Files.readAllBytes(file));
+    }
+
+    /** @return the recorded output of a discovery job, as its build tool printed it */
+    private static String fixture(String path) {
+        try (var stream = DiscoveryJobFactsTest.class.getResourceAsStream(path)) {
+            return new String(Objects.requireNonNull(stream, path).readAllBytes(), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @BeforeEach
@@ -505,6 +520,93 @@ class DiscoveryJobFactsTest {
                             "The Gradle project path keys the module output"),
                     () -> assertFalse(jobFacts(value, "app").get(RECORDING_KEY).isPresent(),
                             "A Gradle job writes no Maven entry"));
+        }
+
+        @Test
+        @DisplayName("matches the Maven parser's output by groupId:artifactId, never by the artifact id alone")
+        void matchesMavenOutputByItsCoordinate() throws Exception {
+            // the coordinates are those of the recorded reactor output, which is the parser's contract
+            var matched = moduleId();
+            var snap = snapshot(digest(), module(matched, "de.planmarshall:pm-workflow"),
+                    module("pm-core", "org.example:pm-core"));
+            var outputs = MavenDiscoveryOutputParser.parse(fixture("/discovery-jobs/maven-reactor-output.txt"));
+
+            DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, outputs), NOW);
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            var weaker = jobValue(value, "pm-core", RECORDING_KEY);
+            assertAll("the match of a module to the parser's key",
+                    () -> assertTrue(outputs.containsKey("de.planmarshall:pm-core"),
+                            "The parser keys by groupId:artifactId"),
+                    () -> assertEquals(List.of("de.planmarshall:pm-core"),
+                            strings(jobValue(value, matched, RECORDING_KEY), "module_dependencies"),
+                            "The coordinate finds the module's output"),
+                    () -> assertEquals(new JsonValue.JsonBoolean(false), weaker.get("reported").orElseThrow(),
+                            "The same artifact id of another group is unreported"),
+                    () -> assertFalse(weaker.get("module_dependencies").isPresent(),
+                            "The module of another group states no edge"));
+        }
+
+        @Test
+        @DisplayName("matches the Gradle parser's output by the project path, never by the last segment alone")
+        void matchesGradleOutputByItsProjectPath() throws Exception {
+            // the project paths are those of the recorded build output, which is the parser's contract
+            var matched = moduleId();
+            var snap = snapshot(digest(), gradleModule(matched, "app", "app"),
+                    gradleModule("lib", "nested/lib", "nested/lib"));
+            var outputs = GradleDiscoveryOutputParser.parse(fixture("/discovery-jobs/gradle-build-output.txt"));
+            var job = DiscoveryJobFacts.JobOutcome.builder()
+                    .buildSystem(ProjectEnrolment.BuildSystem.GRADLE)
+                    .template(TEMPLATE)
+                    .jobId(JOB_ID)
+                    .key(key())
+                    .outcome(DiscoveryJobOutput.Outcome.RAN)
+                    .modules(outputs)
+                    .build();
+
+            DiscoveryJobFacts.write(store(base), snap, job, NOW);
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            var weaker = jobValue(value, "lib", "gradle.modules");
+            assertAll("the match of a module to the parser's key",
+                    () -> assertTrue(outputs.containsKey(":lib"), "The parser keys by the project path"),
+                    () -> assertEquals(List.of(":lib"),
+                            strings(jobValue(value, matched, "gradle.modules"), "module_dependencies"),
+                            "The project path finds the module's output"),
+                    () -> assertEquals(new JsonValue.JsonBoolean(false), weaker.get("reported").orElseThrow(),
+                            "The same name below another path is unreported"),
+                    () -> assertFalse(weaker.get("module_dependencies").isPresent(),
+                            "The module below another path states no edge"));
+        }
+
+        @Test
+        @DisplayName("carries a stored job entry of the wrong shape as it stands and loses no module's facts")
+        void carriesAMalformedStoredEntry() throws Exception {
+            // the job id as a number is against the schema's pattern; the member names are the wire format
+            var first = moduleId();
+            var second = first + moduleId();
+            var snap = snapshot(digest(), module(first, coordinate()), module(second, coordinate()));
+            DiscoveryJobFacts.write(store(base), snap, ran("other", Map.of(first, output(), second, output())), NOW);
+            var stored = Files.readString(file);
+            var malformed = stored.replaceFirst("\"job_id\"\\s*:\\s*\"" + JOB_ID + "\"", "\"job_id\": 7");
+            Files.writeString(file, malformed);
+
+            DiscoveryJobFacts.write(store(base), snap, ran(TEMPLATE, Map.of(first, output(), second, output())),
+                    NOW.plusSeconds(5));
+
+            var value = readBack(file).fact(KEY).orElseThrow().value();
+            assertAll("the write over a stored value with a malformed job entry",
+                    () -> assertNotEquals(stored, malformed, "The fixture breaks the first module's entry"),
+                    () -> assertEquals(Optional.of(new JsonValue.JsonNumber(BigDecimal.valueOf(7), true)),
+                            jobFacts(value, first).get("maven.other").map(JsonObject.class::cast)
+                                    .flatMap(entry -> entry.get("job_id")),
+                            "The malformed entry is carried as it stands"),
+                    () -> assertEquals(JOB_ID, text(jobFact(value, first, RECORDING_KEY), "job_id"),
+                            "The module of the malformed entry gets the new facts"),
+                    () -> assertEquals(JOB_ID, text(jobFact(value, second, "maven.other"), "job_id"),
+                            "The other module keeps the other template's facts"),
+                    () -> assertEquals(JOB_ID, text(jobFact(value, second, RECORDING_KEY), "job_id"),
+                            "The other module gets the new facts"));
         }
 
         @Test

@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.ast.ConfigCondition;
 import de.planmarshall.workflow.ast.DecisionDeclaration;
 import de.planmarshall.workflow.ast.GuardExpr;
 import de.planmarshall.workflow.ast.GuardSpec;
@@ -290,7 +291,8 @@ public final class WorkflowPrinter {
     private void printGuard(GuardSpec guard) {
         line(2, "guard " + guard(guard.expr(), PRECEDENCE_OR));
         if (!guard.dependsOnConfig().isEmpty()) {
-            line(2, "depends_on_config [" + String.join(LIST_SEPARATOR, guard.dependsOnConfig()) + "]");
+            line(2, "depends_on_config [" + guard.dependsOnConfig().stream().map(ConfigCondition::sourceText)
+                    .collect(Collectors.joining(LIST_SEPARATOR)) + "]");
         }
     }
 

@@ -17,7 +17,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
@@ -34,7 +36,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * <p>
  * A start fails when the worker exits before its first call — the launch's job record carries no {@code connected_at} —
  * and when the runtime refuses the launch before its spawn. A worker of a {@code zero_tool} role makes no call at all,
- * so it is never counted here: the supervisor consults the guard for a role that has a connection only.
+ * so its refused start is never counted here: the supervisor reports it with its cause and ends the one task it was
+ * for itself ({@link WorkerProtocol#closeRefused}). It asks the guard before every start, of such a role too, and
+ * for such a role the guard never holds.
  * <p>
  * A launch the runtime refuses before its spawn is counted by {@code WorkerSupervisor} through {@link #startFailed}:
  * the four enrolment-store refusals the Store Schemas part names — {@code harness_store_unreadable},
@@ -52,7 +56,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  *   <li><em>Hold</em>: at {@value #HOLD_THRESHOLD} consecutive failures the guard holds, and {@link #closeHeld}, which
  *       the supervisor calls once its start holds no monitor, closes the role's queued and new tasks {@code lost} with
  *       the reason {@code role_unavailable} through {@link WorkerProtocol#closeUnavailable}, once per hold; a close
- *       that fails is made good by the next call;</li>
+ *       that fails is made good by the next call, but not while a probe of the role is under way, whose own task it
+ *       would close: a probe that fails makes it good, and one that connects forgets it;</li>
  *   <li><em>Probe</em>: after the backoff the next start of the role on that harness is one probe instead of a hold,
  *       and a probe that fails or is declined before it starts restarts the backoff;</li>
  *   <li><em>Clear</em>: {@link #firstCall} resets the count on the first call of any worker of the role on the
@@ -100,6 +105,12 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * a queue transaction, where no monitor of the guard may be waited for.
      */
     private final Map<StartFailureState.Key, Object> unclosed = new ConcurrentHashMap<>();
+
+    /**
+     * The roles a probe is under way for. Concurrent like {@link #unclosed}, for the same question inside a queue
+     * transaction; written under this guard's monitor alone, with the state it mirrors.
+     */
+    private final Set<StartFailureState.Key> probing = ConcurrentHashMap.newKeySet();
 
     /** Held while a hold's tasks are closed, so a second caller returns after the close; taken by {@link #closeHeld} alone. */
     private final Object closing = new Object();
@@ -160,6 +171,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
             return true;
         }
         states.put(key, state.withProbeInFlight(true));
+        probing.add(key);
         return false;
     }
 
@@ -183,6 +195,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
             return;
         }
         states.put(key, state.withProbeInFlight(false).withProbeDue(clock.instant().plus(PROBE_BACKOFF)));
+        probing.remove(key);
     }
 
     /**
@@ -224,6 +237,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
     private synchronized void forget(StartFailureState.Key key) {
         states.remove(key);
         unclosed.remove(key);
+        probing.remove(key);
     }
 
     /**
@@ -249,6 +263,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
         var report = StartFailureReport.of(role, harness, logTail);
         LOGGER.warn(WARN.WORKER_START_FAILED, role, harness, counted, report.detail());
         audit.append(AuditEvent.workerStartFailed(projectId, role, harness, report.detail()));
+        probing.remove(key);
         if (previous.held() || counted >= HOLD_THRESHOLD) {
             states.put(key, StartFailureState.builder()
                     .consecutiveFailures(counted)
@@ -279,22 +294,44 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * cleared before the close, or while it waits for the queue lock, closes nothing. A close the store or its lock
      * refuses is logged and stays owed, so the next caller makes it good and the start that asked keeps its result; a
      * fault the contract of {@link WorkerProtocol#closeUnavailable} does not name is passed on and leaves it owed too.
+     * While a probe of the role is under way nothing is closed, an owed close included: the probe's own task is among
+     * the role's tasks. A probe admitted while the close waits for the queue lock answers the close's question with
+     * no, and that close keeps its mark; a probe that fails or is declined leaves the tasks to this method again.
      */
     @Override
     public void closeHeld(String role, String harness) {
         var key = new StartFailureState.Key(role, harness);
         synchronized (closing) {
             var mark = unclosed.get(key);
-            if (mark == null) {
+            if (mark == null || probing.contains(key)) {
                 return;
             }
+            var putOff = new AtomicBoolean();
             try {
-                protocol.closeUnavailable(role, harness, () -> unclosed.containsKey(key));
-                unclosed.remove(key, mark);
+                protocol.closeUnavailable(role, harness, () -> stillOwed(key, putOff));
+                if (!putOff.get()) {
+                    // a probe admitted during the wait closed nothing: its failure or decline finds the mark
+                    unclosed.remove(key, mark);
+                }
             } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException failure) {
                 LOGGER.warn(failure, WARN.WORKER_TASKS_NOT_CLOSED, role, harness, failure.getMessage());
             }
         }
+    }
+
+    /**
+     * Answers a close whether the hold's tasks are still to be closed, and notes when a probe under way puts the
+     * close off. It reads concurrent sets alone, so it waits for no monitor.
+     */
+    private boolean stillOwed(StartFailureState.Key key, AtomicBoolean putOff) {
+        if (!unclosed.containsKey(key)) {
+            return false;
+        }
+        if (probing.contains(key)) {
+            putOff.set(true);
+            return false;
+        }
+        return true;
     }
 
     /**

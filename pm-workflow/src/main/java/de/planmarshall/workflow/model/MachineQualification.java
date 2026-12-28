@@ -27,6 +27,7 @@ import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.JsonToken;
 
+import de.planmarshall.core.config.SharedSettings;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.corpus.ImportedItem;
@@ -49,9 +50,11 @@ import de.planmarshall.core.store.StrictJson;
  * check without re-grading. An absent {@code machine-config.json} falls back to both compiled defaults; an unreadable
  * one, including one with another {@code format_version} or a value outside its bound, is a {@link StoreRefusal} and
  * never a silent default, as an undeclared or wrong-typed member of the qualification block or a missing required
- * member is. The required top-level members are checked against the machine schema's bounds. Any other member outside
- * the qualification block is tolerated unread, so a misspelled block falls back to the compiled defaults; the codec of
- * the machine configuration in {@code pm-runtime} refuses one at the top level (ADR {@code workflow-model/006}). The
+ * member is. A member of {@code project_defaults} the shared settings do not declare ({@link SharedSettings}) is
+ * refused by its name as well, so a misspelled block ({@code qualificaton}) never leaves the levels at the compiled
+ * defaults without a word; the codec of the machine configuration in {@code pm-runtime} refuses it with the same
+ * names. The required top-level members are checked against the machine schema's bounds. Any other top-level member is
+ * tolerated unread, because that codec reports an undeclared one (ADR {@code workflow-model/006}). The
  * document is parsed with the store's JSON factory, without the profile document's size bound. A record the strict codec
  * refuses counts as no valid record, so the role is re-qualified rather than the lookup failing (ADR
  * {@code core-role/002}).
@@ -70,7 +73,7 @@ public final class MachineQualification implements QualificationLookup {
     private static final String FIELD_REVISION = "revision";
     private static final String FIELD_MAX_BUILD_SLOTS = "max_build_slots";
     private static final String FIELD_LSP_IDLE_TIMEOUT = "lsp_idle_timeout_seconds";
-    private static final String FIELD_PROJECT_DEFAULTS = "project_defaults";
+    private static final String FIELD_PROJECT_DEFAULTS = SharedSettings.PROJECT_DEFAULTS;
     private static final String FIELD_QUALIFICATION = "qualification";
     private static final String FIELD_AGREEMENT_LEVEL = "agreement_level";
     private static final String FIELD_ALLOWED_GAP = "allowed_gap";
@@ -149,6 +152,12 @@ public final class MachineQualification implements QualificationLookup {
         }
         if (!defaults.isObject()) {
             throw unreadable("'project_defaults' is not an object");
+        }
+        for (var member : defaults.members().keySet()) {
+            var refusal = SharedSettings.refusalOf(member);
+            if (refusal.isPresent()) {
+                throw unreadable(refusal.get());
+            }
         }
         var qualification = defaults.member(FIELD_QUALIFICATION).orElse(null);
         return qualification == null ? QualificationSettings.defaults() : settingsOf(qualification);

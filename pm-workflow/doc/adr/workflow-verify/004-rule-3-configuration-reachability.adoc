@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted. Rewritten by the work package `static-verifier-residuals`: the configuration-reachability check this record decided in PLAN-44 and corrected in PLAN-54 (the Boolean enumeration of the `depends_on_config` keys with all-keys-true activation, reporting partial reachability as an advisory) is removed with its advisories. Rule 3 configuration reachability is not implemented; the seam is named by link:006-rule-3-value-activation-gap.adoc[ADR 006].
+Accepted. Rewritten by the work package `static-verifier-residuals`: the configuration-reachability check this record decided in PLAN-44 and corrected in PLAN-54 (the Boolean enumeration of the `depends_on_config` keys with all-keys-true activation, reporting partial reachability as an advisory) is removed with its advisories. Rule 3 configuration reachability is not implemented; the seam is named by link:006-rule-3-value-activation-gap.adoc[ADR 006]. Superseded in that decision by link:056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056]: the clause names the value a guard needs, and the check is implemented against it. The removal of the all-keys-true check stands.
 
 == Date
 

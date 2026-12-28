@@ -51,9 +51,12 @@ import de.planmarshall.runtime.job.JobEvidence.LogState;
  * of a read is redacted as one text, so a value over several lines is masked in each of them, and a masked value keeps
  * its line ends: a read answers as many lines as the log holds there, each at its place. The one read that masks
  * nothing is {@link #readRawLines(long, long)}, for the activity pump of a worker, which takes each line as one JSON
- * document, keeps it to itself and masks every value it maps; nothing of a log leaves the runtime through it
- * unmasked. A key block a window carries only in part is masked from the window's start through its {@code END} line
- * when that {@code END} is in the window; a window that lies entirely inside the body and carries no marker of its own
+ * document, keeps it to itself and masks every value it writes to the journal. Two values leave the pump unmasked,
+ * neither to a store: the whole text of a line of a reply, to the sink of that reply, which masks its own text, and the
+ * path of a changed file, to the file-change observation, which only compares it. A key can span two texts of the
+ * stream and two reads of this log; the pump keeps for the attempt whether a text left a key block open, since a read
+ * here knows nothing of the read before it. A key block a window carries only in part is masked from the window's
+ * start through its {@code END} line when that {@code END} is in the window; a window that lies entirely inside the body and carries no marker of its own
  * is the named residue.
  * <p>
  * Specification: {@code doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc} (Process-Group Creation via

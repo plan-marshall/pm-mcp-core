@@ -115,13 +115,26 @@ class VerificationResultTest {
     }
 
     @Test
-    @DisplayName("Should carry the violations as its only component")
-    void shouldCarryViolationsOnly() {
+    @DisplayName("Should carry the violations and the advisories, which never decide whether it passes")
+    void shouldCarryViolationsAndAdvisories() {
         var components = Arrays.stream(VerificationResult.class.getRecordComponents())
                 .map(RecordComponent::getName).toList();
 
-        assertEquals(List.of("violations"), components,
-                "the violations are the only record component");
+        var advisory = new Violation(VerificationRule.REACHABILITY, WorkflowGenerators.identifiers(1, 8).next(),
+                location, WorkflowGenerators.identifiers(1, 8).next());
+        var advisories = new ArrayList<>(List.of(advisory));
+        List<Violation> none = List.of();
+        var result = new VerificationResult(none, advisories);
+        advisories.clear();
+
+        assertAll(() -> assertEquals(List.of("violations", "advisories"), components,
+                        "the result has exactly two components"),
+                () -> assertEquals(List.of(advisory), result.advisories(), "the result copies its advisories"),
+                () -> assertTrue(result.passed(), "an advisory alone refuses no unit"),
+                () -> assertEquals(List.of(), new VerificationResult(List.of()).advisories(),
+                        "the short form carries no advisory"),
+                () -> assertThrows(NullPointerException.class, () -> new VerificationResult(none, null),
+                        "a result without advisories list is refused"));
     }
 
     @Test

@@ -19,8 +19,11 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The side state of a worktree's ignored listing (Job Runtime § Gate Honesty Verification, item 5): a worker-created file
@@ -28,22 +31,44 @@ import org.junit.jupiter.api.Test;
  * is sorted, bounded at 100 paths while the total count names the rest. The record blocks nothing and changes no
  * {@code gate_coverage}.
  *
+ * <p>The literals are the contract: the table's directories ({@code target}, {@code node_modules}, {@code build},
+ * {@code dist}), the store {@code .marshall} with its lookalikes, the separators, the filler of a long path and the
+ * bounds. A module directory and a worker's path are drawn, behind a prefix no table entry begins with.
+ *
  * @since 0.1
  */
 @EnableGeneratorController
 @DisplayName("The untracked side state filter")
 class SideStateFilterTest {
 
-    private static final List<String> MODULES = List.of("pm-core");
+    private String module;
+
+    private List<String> modules;
+
+    @BeforeEach
+    void drawTheModule() {
+        module = name("qm");
+        modules = List.of(module);
+    }
+
+    private static String name(String prefix) {
+        return prefix + CoreGenerators.lowerCaseWords(4, 8).next();
+    }
+
+    private static String workerFile() {
+        return name("qw") + "/" + name("qx") + ".yaml";
+    }
 
     @Test
     @DisplayName("a worker-created fixture is recorded while build output is dropped")
     void workerFixtureIsRecorded() {
-        var state = SideStateFilter.filter(List.of("src/test/resources/local.properties", "target/",
-                "node_modules/", "app/node_modules/leaf/index.js", "pm-core/target/classes/App.class"), MODULES);
+        var fixture = name("qa") + "/" + name("qb") + ".properties";
+        var state = SideStateFilter.filter(List.of(fixture, "target/", "node_modules/",
+                name("qc") + "/node_modules/" + name("qd") + "/index.js",
+                module + "/target/" + name("qe") + ".class"), modules);
 
         assertAll("the recorded side state",
-                () -> assertEquals(List.of("src/test/resources/local.properties"), state.paths(),
+                () -> assertEquals(List.of(fixture), state.paths(),
                         "only the worker-created fixture is recorded"),
                 () -> assertEquals(1, state.total(), "the total counts the recorded path alone"));
     }
@@ -51,12 +76,13 @@ class SideStateFilterTest {
     @Test
     @DisplayName("a path under the runtime's own store is dropped, a nested .marshall is recorded")
     void marshallPathIsDropped() {
+        var lookalike = ".marshall-backup/" + name("qa");
+        var nested = name("qb") + "/.marshall/" + name("qc");
         var state = SideStateFilter.filter(
-                List.of(".marshall/local/plans/x/work", ".marshall/", ".marshall-backup/kept", "sub/.marshall/x"),
-                MODULES);
+                List.of(".marshall/" + name("qd") + "/" + name("qe"), ".marshall/", lookalike, nested), modules);
 
         assertAll("the runtime store",
-                () -> assertEquals(List.of(".marshall-backup/kept", "sub/.marshall/x"), state.paths(),
+                () -> assertEquals(List.of(lookalike, nested), state.paths(),
                         "the root store is dropped, a nested one recorded"),
                 () -> assertEquals(2, state.total(), "the total counts the kept paths only"));
     }
@@ -64,17 +90,18 @@ class SideStateFilterTest {
     @Test
     @DisplayName("150 ignored paths give the sorted first 100 and a total of 150 regardless of source order")
     void listingIsBoundedAndSorted() {
+        var directory = name("qd") + "/";
         var ignored = new ArrayList<String>();
         for (int index = 0; index < 150; index++) {
-            ignored.add("local/" + "%03d".formatted(index) + "-" + Generators.letterStrings(3, 8).next() + ".bin");
+            ignored.add(directory + "%03d".formatted(index) + "-" + Generators.letterStrings(3, 8).next() + ".bin");
         }
         var reversed = new ArrayList<>(ignored);
         Collections.reverse(reversed);
         var sorted = new ArrayList<>(ignored);
         Collections.sort(sorted);
 
-        var forward = SideStateFilter.filter(ignored, MODULES);
-        var backward = SideStateFilter.filter(reversed, MODULES);
+        var forward = SideStateFilter.filter(ignored, modules);
+        var backward = SideStateFilter.filter(reversed, modules);
 
         assertAll("the bounded record",
                 () -> assertEquals(GateFacts.SideState.MAX_PATHS, forward.paths().size(),
@@ -91,17 +118,19 @@ class SideStateFilterTest {
     void nullElementIsDropped() {
         var ignored = new ArrayList<String>();
         ignored.add(null);
-        ignored.add("conf/application.yaml");
+        var worker = workerFile();
+        ignored.add(worker);
 
-        var state = SideStateFilter.filter(ignored, MODULES);
+        var state = SideStateFilter.filter(ignored, modules);
 
-        assertEquals(List.of("conf/application.yaml"), state.paths(), "the null element names no path");
+        assertEquals(List.of(worker), state.paths(), "the null element names no path");
     }
 
     @Test
     @DisplayName("a path beyond the schema's bound is cut, never thrown")
     void longPathIsCut() {
-        var state = SideStateFilter.filter(List.of("deep/" + "a".repeat(GateFacts.SideState.MAX_PATH)), MODULES);
+        var state = SideStateFilter.filter(List.of(name("qd") + "/" + "a".repeat(GateFacts.SideState.MAX_PATH)),
+                modules);
 
         assertAll("the long path",
                 () -> assertEquals(1, state.paths().size(), "the long path is recorded, not thrown"),
@@ -114,7 +143,7 @@ class SideStateFilterTest {
     @DisplayName("a supplementary character at the bound is dropped, never split")
     void surrogateAtTheBoundIsNotSplit() {
         var state = SideStateFilter.filter(
-                List.of("a".repeat(GateFacts.SideState.MAX_PATH - 1) + "\uD83D\uDE00tail"), MODULES);
+                List.of("a".repeat(GateFacts.SideState.MAX_PATH - 1) + "\uD83D\uDE00tail"), modules);
         var recorded = state.paths().getFirst();
 
         assertAll("the surrogate bound",
@@ -129,8 +158,8 @@ class SideStateFilterTest {
     @DisplayName("a long path is classified and counted before it is cut")
     void longPathIsClassifiedBeforeTheCut() {
         var prefix = "a/".repeat(GateFacts.SideState.MAX_PATH / 2);
-        var kept = SideStateFilter.filter(List.of(prefix + "target-extra"), MODULES);
-        var control = SideStateFilter.filter(List.of(prefix + "target/x"), MODULES);
+        var kept = SideStateFilter.filter(List.of(prefix + "target-extra"), modules);
+        var control = SideStateFilter.filter(List.of(prefix + "target/x"), modules);
 
         assertAll("the classification order",
                 () -> assertEquals(1, kept.total(), "the complete path matches no artifact entry"),
@@ -141,8 +170,9 @@ class SideStateFilterTest {
     @DisplayName("two long paths are two distinct records with two in the total")
     void distinctLongPathsStayDistinct() {
         var prefix = "a/".repeat(GateFacts.SideState.MAX_PATH / 2);
+        var tail = name("qt");
 
-        var state = SideStateFilter.filter(List.of(prefix + "q123456A", prefix + "q123456B"), MODULES);
+        var state = SideStateFilter.filter(List.of(prefix + tail + "A", prefix + tail + "B"), modules);
 
         assertAll("the distinct long paths",
                 () -> assertEquals(2, state.total(), "the total counts the complete paths"),
@@ -152,16 +182,17 @@ class SideStateFilterTest {
     @Test
     @DisplayName("a path that normalises to blank is dropped, never thrown")
     void normalisedBlankIsDropped() {
-        var state = SideStateFilter.filter(List.of(" /", "conf/application.yaml"), MODULES);
+        var worker = workerFile();
+        var state = SideStateFilter.filter(List.of(" /", worker), modules);
 
-        assertEquals(List.of("conf/application.yaml"), state.paths(),
+        assertEquals(List.of(worker), state.paths(),
                 "the separator-only path names nothing after normalisation");
     }
 
     @Test
     @DisplayName("a path that begins with a space keeps it")
     void leadingWhitespaceIsPreserved() {
-        var state = SideStateFilter.filter(List.of(" .marshall/"), MODULES);
+        var state = SideStateFilter.filter(List.of(" .marshall/"), modules);
 
         assertEquals(List.of(" .marshall"), state.paths(),
                 "a space-led directory is outside the runtime store");
@@ -170,20 +201,24 @@ class SideStateFilterTest {
     @Test
     @DisplayName("a collapsed directory and a prefixed path are normalised, blank paths dropped")
     void pathsAreNormalised() {
-        var state = SideStateFilter.filter(List.of("./conf/", "data/local.bin", " ", "data/local.bin"), MODULES);
+        var directory = name("qa");
+        var file = name("qb") + "/" + name("qc") + ".bin";
+        var state = SideStateFilter.filter(List.of("./" + directory + "/", file, " ", file), modules);
 
-        assertEquals(List.of("conf", "data/local.bin"), state.paths(),
+        assertEquals(List.of(directory, file), state.paths(),
                 "the separator, the prefix and the duplicate are removed");
     }
 
     @Test
     @DisplayName("build and dist below a module directory are dropped while worker paths are recorded")
     void anchoredBuildAndDist() {
-        var state = SideStateFilter.filter(List.of("docs/build/local.cfg", "src/main/dist/seed.json",
-                "pm-core/build/classes", "pm-core/dist/app.js", "target", "target/"), MODULES);
+        var workerBuild = name("qa") + "/build/" + name("qc") + ".cfg";
+        var workerDist = name("qb") + "/" + name("qd") + "/dist/" + name("qe") + ".json";
+        var state = SideStateFilter.filter(List.of(workerBuild, workerDist, module + "/build/" + name("qf"),
+                module + "/dist/" + name("qg") + ".js", "target", "target/"), modules);
 
         assertAll("anchored build and dist",
-                () -> assertEquals(List.of("docs/build/local.cfg", "src/main/dist/seed.json", "target"),
+                () -> assertEquals(List.of(workerBuild, workerDist, "target"),
                         state.paths(), "worker paths and a file named target are recorded"),
                 () -> assertEquals(3, state.total(), "the total counts the recorded paths"));
     }
@@ -192,7 +227,7 @@ class SideStateFilterTest {
     @DisplayName("the record changes no gate_coverage")
     void coverageIsUnchanged() {
         var facts = GateFacts.derive(List.of("mypy(production)"), List.of(), List.of(), null, null);
-        var withState = facts.withSideState(SideStateFilter.filter(List.of("conf/application.yaml"), MODULES));
+        var withState = facts.withSideState(SideStateFilter.filter(List.of(workerFile()), modules));
 
         assertAll("the coverage verdict",
                 () -> assertEquals(facts.gateCoverage(), withState.gateCoverage(),
@@ -205,11 +240,12 @@ class SideStateFilterTest {
     @DisplayName("the record keeps its paths when the side state is attached")
     void sideStateIsAttached() {
         var facts = GateFacts.derive(List.of(), List.of(), List.of(), null, null);
-        var state = SideStateFilter.filter(List.of("conf/application.yaml"), MODULES);
+        var worker = workerFile();
+        var state = SideStateFilter.filter(List.of(worker), modules);
 
         var withState = facts.withSideState(state);
 
-        assertTrue(withState.sideState().paths().contains("conf/application.yaml"),
+        assertTrue(withState.sideState().paths().contains(worker),
                 "the attached state keeps the recorded path");
     }
 }

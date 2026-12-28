@@ -10,9 +10,13 @@
 package de.planmarshall.provider.git;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AccessDeniedException;
+import java.nio.file.DirectoryIteratorException;
 import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -46,6 +50,18 @@ import de.planmarshall.core.spi.WithheldFilesPort;
  * @since 0.1
  */
 public final class GitWithheldFiles implements WithheldFilesPort {
+
+    /** The directory of the linked worktrees' administration below the common directory: git's own layout. */
+    private static final String WORKTREES_DIRECTORY = "worktrees";
+
+    /** The file of a linked worktree's administration that names the {@code .git} of the worktree: git's own layout. */
+    private static final String POINTER_FILE = "gitdir";
+
+    /** The name of a repository's directory in its main worktree, and of the pointer file in a linked one. */
+    private static final String GIT_DIRECTORY = ".git";
+
+    /** The most bytes a worktree pointer is read for; a path is far shorter. */
+    private static final int POINTER_LIMIT = 8192;
 
     private final GitOperations git;
 
@@ -90,7 +106,8 @@ public final class GitWithheldFiles implements WithheldFilesPort {
             var repository = listing.nested().remove();
             readAll(List.of(repository), listing);
             var checkout = listing.checkouts().get(repository);
-            // only a repository with linked worktrees is asked for them: git answers none for some nested layouts
+            // only a repository with linked worktrees is asked for them: the library fails for one whose administration
+            // it cannot open as a repository with a main worktree, and such a nested layout has none to list
             if (checkout != null && checkout.linked()) {
                 readAll(checkoutsOf(repository, roots), listing);
             }
@@ -144,20 +161,147 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         if (gitRoot.isEmpty()) {
             return List.of();
         }
-        var listed = git.worktreeList(gitRoot.get());
-        if (!listed.isOk()) {
-            throw new IOException("The worktrees of '%s' cannot be listed: %s (%s)".formatted(root, listed.outcome(),
-                    listed.detail()));
-        }
         var checkouts = new ArrayList<Path>();
         checkouts.add(root);
-        for (var worktree : Objects.requireNonNull(listed.value())) {
-            if (!worktree.prunable() && isPresent(worktree.path(), bounds)) {
-                realPath(worktree.path()).filter(path -> isBelow(path, bounds) && !path.equals(root))
+        for (var worktree : worktrees(root, gitRoot.get())) {
+            if (isPresent(worktree, bounds)) {
+                realPath(worktree).filter(path -> isBelow(path, bounds) && !path.equals(root))
                         .ifPresent(checkouts::add);
             }
         }
         return checkouts;
+    }
+
+    /**
+     * The worktrees of the repository a root belongs to whose directory may still be there. The library opens the main
+     * worktree for its listing and fails for a repository that has none, so the linked worktrees of a bare repository
+     * are read from its administration here; any other failed listing is a failure.
+     */
+    private List<Path> worktrees(Path root, Path gitRoot) throws IOException {
+        var listed = git.worktreeList(gitRoot);
+        if (listed.isOk()) {
+            return Objects.requireNonNull(listed.value()).stream().filter(worktree -> !worktree.prunable())
+                    .map(GitOperations.Worktree::path).toList();
+        }
+        Optional<List<Path>> ofBare;
+        try {
+            ofBare = worktreesOfBare(gitRoot);
+        } catch (IOException e) {
+            throw new IOException("The worktrees of '%s' cannot be listed: %s (%s), nor read from the repository: %s"
+                    .formatted(root, listed.outcome(), listed.detail(), e.getMessage()), e);
+        }
+        if (ofBare.isEmpty()) {
+            throw new IOException("The worktrees of '%s' cannot be listed: %s (%s)".formatted(root, listed.outcome(),
+                    listed.detail()));
+        }
+        return ofBare.get();
+    }
+
+    /**
+     * The worktrees a bare repository registers, read from git's own layout: one directory per worktree below
+     * {@code worktrees} of the common directory, whose file {@code gitdir} names the {@code .git} of the worktree. An
+     * entry that is no directory, one without that file, one whose file is blank and one whose {@code .git} is gone
+     * name no directory that could hold a file, as for the library. A common directory named {@code .git} has a
+     * directory around it that was a main worktree before the repository was marked bare, and that directory is
+     * listed too, so that marking a repository bare takes no checkout out of the listing. The paths are what the
+     * repository says and are trusted for nothing: the caller keeps those below a project root, by their real path,
+     * and reads each as a checkout of its own.
+     *
+     * @return the worktrees; empty when the repository of the directory is not marked bare
+     * @throws IOException if the repository or its administration is there and cannot be read
+     */
+    private static Optional<List<Path>> worktreesOfBare(Path checkout) throws IOException {
+        Path common;
+        try (Repository repository = CommitPathRefusals.open(checkout)) {
+            common = repository.getCommonDirectory().toPath();
+            if (!repository.getConfig().getBoolean("core", "bare", false)) {
+                return Optional.empty();
+            }
+        } catch (IllegalArgumentException | JGitInternalException e) {
+            throw new IOException("The repository of '%s' cannot be read: %s".formatted(checkout, e.getMessage()), e);
+        }
+        var worktrees = new ArrayList<Path>();
+        var around = common.getParent();
+        if (around != null && Path.of(GIT_DIRECTORY).equals(common.getFileName())) {
+            worktrees.add(around);
+        }
+        try (var entries = Files.newDirectoryStream(common.resolve(WORKTREES_DIRECTORY))) {
+            for (var entry : entries) {
+                registered(entry).ifPresent(worktrees::add);
+            }
+        } catch (NoSuchFileException _) {
+            // a repository that never had a linked worktree, or whose last one was removed meanwhile
+            return Optional.of(List.copyOf(worktrees));
+        } catch (DirectoryIteratorException e) {
+            throw e.getCause();
+        }
+        return Optional.of(List.copyOf(worktrees));
+    }
+
+    /**
+     * The worktree an entry of the administration names; empty for an entry that is no directory or was removed
+     * meanwhile, and for one whose pointer is gone or blank, or whose {@code .git} is no longer there. A pointer that is there and is no regular file, is longer than
+     * {@link #POINTER_LIMIT} bytes, cannot be read, is no UTF-8 text or names no path is a failure.
+     */
+    private static Optional<Path> registered(Path entry) throws IOException {
+        var file = entry.resolve(POINTER_FILE);
+        String pointer;
+        try {
+            if (!Files.readAttributes(entry, BasicFileAttributes.class).isDirectory()) {
+                return Optional.empty();
+            }
+            if (!Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
+                throw new IOException("The worktree pointer '%s' is no regular file".formatted(file));
+            }
+            pointer = pointer(file);
+        } catch (NoSuchFileException _) {
+            // no pointer, or a registration that was removed since the directory named it
+            return Optional.empty();
+        }
+        if (pointer.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            // not normalized: a segment before ".." may be a link, and the file system decides what the path names
+            var exact = entry.resolve(pointer);
+            // git and the library cut blanks at the end too; the exact name counts first, since a name may end with one
+            var named = isGone(exact) ? entry.resolve(pointer.stripTrailing()) : exact;
+            return isGone(named) ? Optional.empty() : Optional.ofNullable(named.getParent());
+        } catch (InvalidPathException e) {
+            throw new IOException("The worktree pointer '%s' names no path: %s".formatted(file, e.getMessage()), e);
+        }
+    }
+
+    /**
+     * Whether the {@code .git} a pointer names is known to be gone. One that cannot be reached is not: its worktree
+     * stays a candidate, and the caller fails for it where it lies below a project root.
+     */
+    private static boolean isGone(Path gitFile) {
+        try {
+            Files.readAttributes(gitFile, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return false;
+        } catch (NoSuchFileException _) {
+            return true;
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    /** The text of a pointer file without its line end; git writes the path and one line feed. */
+    private static String pointer(Path file) throws IOException {
+        byte[] bytes;
+        try (var in = Files.newInputStream(file, LinkOption.NOFOLLOW_LINKS)) {
+            bytes = in.readNBytes(POINTER_LIMIT + 1);
+        }
+        if (bytes.length > POINTER_LIMIT) {
+            throw new IOException("The worktree pointer '%s' is longer than %d bytes".formatted(file, POINTER_LIMIT));
+        }
+        var text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
+        var end = text.length();
+        while (end > 0 && (text.charAt(end - 1) == '\n' || text.charAt(end - 1) == '\r')) {
+            end--;
+        }
+        return text.substring(0, end);
     }
 
     /** The real path of a root or a worktree; empty for one that is not there or was removed since it was listed. */
@@ -194,7 +338,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
      */
     private static Optional<Path> gitRoot(Path root) throws IOException {
         for (@Nullable Path directory = root; directory != null; directory = directory.getParent()) {
-            if (exists(directory.resolve(".git"))) {
+            if (exists(directory.resolve(GIT_DIRECTORY))) {
                 return Optional.of(directory);
             }
         }
@@ -219,7 +363,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
             }
             found.repositories().stream().map(workTree::resolve).filter(path -> path.startsWith(checkout))
                     .forEach(listing.nested()::add);
-            var linked = Files.isDirectory(repository.getCommonDirectory().toPath().resolve("worktrees"));
+            var linked = Files.isDirectory(repository.getCommonDirectory().toPath().resolve(WORKTREES_DIRECTORY));
             return Optional.of(new Checkout(workTree, index, linked));
         } catch (IOException | NoWorkTreeException | JGitInternalException | IllegalArgumentException e) {
             // JGit names no path for a damaged index, and a nested repository is none the caller knows of.

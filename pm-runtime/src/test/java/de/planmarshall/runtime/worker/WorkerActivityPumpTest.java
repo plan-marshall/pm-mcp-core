@@ -43,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.ToIntFunction;
@@ -582,6 +583,108 @@ class WorkerActivityPumpTest {
     }
 
     @Test
+    @DisplayName("a key block whose begin and end lie in two reads is masked in both (the PEM markers: contract)")
+    void aKeyBlockOverTwoReadsIsMasked(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var first = Generators.letterStrings(12, 20).next();
+        var second = Generators.letterStrings(21, 30).next();
+        var third = Generators.letterStrings(31, 40).next();
+        var after = Generators.letterStrings(41, 50).next();
+        append(log, textLine("-----BEGIN PRIVATE KEY----- " + first));
+        var pump = pump(journal, _ -> Optional.empty());
+        pump.pump(task, generation, 1, new JobLog(log));
+        append(log, textLine(second));
+        pump.pump(task, generation, 1, new JobLog(log));
+        append(log, textLine(third + " -----END PRIVATE KEY----- " + after));
+        append(log, textLine(after));
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var entries = journal.entries(task);
+        var stored = String.valueOf(entries);
+        assertAll("a key block whose lines three reads of the log hand on",
+                () -> assertEquals(4, entries.size(), "the journal holds an entry for each line"),
+                () -> assertFalse(stored.contains(first), "the half of the first read is masked"),
+                () -> assertFalse(stored.contains(second), "the body of the second read is masked"),
+                () -> assertFalse(stored.contains(third), "the half of the last read is masked"),
+                () -> assertEquals(SecretRedactor.REDACTED + " " + after, entries.get(2).text(),
+                        "the text behind the end marker stays"),
+                () -> assertEquals(after, entries.getLast().text(), "a text behind the block is unchanged"));
+    }
+
+    @Test
+    @DisplayName("a pass repeated after a failed append masks the same half of a key block (the PEM markers: contract)")
+    void aRepeatedPassMasksTheSameHalf(@TempDir Path base) {
+        var real = new FileLockManager(_ -> {
+        });
+        var failNext = new AtomicBoolean();
+        LockTransaction failing = createNiceMock(LockTransaction.class);
+        failing.acquire(anyObject());
+        expectLastCall().andThrow(new IllegalStateException("busy")).anyTimes();
+        replay(failing);
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction())
+                .andAnswer(() -> failNext.getAndSet(false) ? failing : real.openTransaction()).anyTimes();
+        replay(locks);
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan), locks);
+        var log = base.resolve("worker.log");
+        var first = Generators.letterStrings(12, 20).next();
+        var second = Generators.letterStrings(21, 30).next();
+        var after = Generators.letterStrings(41, 50).next();
+        append(log, textLine("-----BEGIN PRIVATE KEY----- " + first));
+        var pump = pump(journal, _ -> Optional.empty());
+        pump.pump(task, generation, 1, new JobLog(log));
+        append(log, textLine(second + " -----END PRIVATE KEY----- " + after));
+        append(log, textLine(after));
+        var retried = new JobLog(log);
+        failNext.set(true);
+
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, retried),
+                "the first append of the second read fails");
+        pump.pump(task, generation, 1, retried);
+
+        var entries = journal.entries(task);
+        assertAll("the second read of a key block, appended by the repeated pass",
+                () -> assertEquals(3, entries.size(), "the journal holds an entry for each line"),
+                () -> assertFalse(String.valueOf(entries).contains(second), "the second half is masked"),
+                () -> assertEquals(SecretRedactor.REDACTED + " " + after, entries.get(1).text(),
+                        "the text behind the end marker stays"),
+                () -> assertEquals(after, entries.getLast().text(), "the block is closed behind the line"));
+    }
+
+    @Test
+    @DisplayName("matched control: a key block an attempt left open masks nothing of the next attempt (PEM: contract)")
+    void anOpenKeyBlockEndsWithItsAttempt(@TempDir Path base) {
+        var journal = ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan),
+                new FileLockManager(_ -> {
+                }));
+        var log = base.resolve("worker.log");
+        var body = Generators.letterStrings(12, 20).next();
+        var later = Generators.letterStrings(21, 30).next();
+        append(log, textLine("-----BEGIN PRIVATE KEY----- " + body));
+        var pump = pump(journal, _ -> Optional.empty());
+        pump.pump(task, generation, 1, new JobLog(log));
+        append(log, textLine(later));
+        pump.pump(task, generation, 1, new JobLog(log));
+        pump.finish(task, generation, QueueTaskRecord.AttemptEnd.CLOSED);
+        append(log, textLine(later));
+
+        pump.pump(task, generation, 2, new JobLog(log));
+
+        var texts = journal.entries(task).stream().filter(entry -> entry.kind() == ActivityEntry.Kind.TEXT)
+                .map(ActivityEntry::text).toList();
+        assertAll("a block that never closes",
+                () -> assertEquals(SecretRedactor.REDACTED, texts.get(1), "it masks the texts of its attempt"),
+                () -> assertEquals(later, texts.getLast(), "the next attempt's text is readable"));
+    }
+
+    @Test
     @DisplayName("the text behind the end of a key block stays when a credential quote holds the end marker (contract)")
     void theTextBehindAKeyBlockStaysBesideAQuotedCredential(@TempDir Path base) {
         var journal = ActivityJournal.ofScope(base, project,
@@ -826,6 +929,21 @@ class WorkerActivityPumpTest {
         }
 
         @Test
+        @DisplayName("matched control: a key block the old task left open masks nothing of the task handed over (PEM)")
+        void anOpenKeyBlockEndsAtTheHandover() {
+            line("-----BEGIN PRIVATE KEY----- body");
+            pump.pump(task, generation, 1, new JobLog(log));
+            pump.offered(next, new JobLog(log));
+            line("reply");
+
+            pump.pump(next, generation, 1, new JobLog(log));
+
+            assertAll("a block that the attempt before left open",
+                    () -> assertEquals(SecretRedactor.REDACTED, texts(task).getLast(), "the old task's key is masked"),
+                    () -> assertEquals(List.of("reply"), texts(next), "the new task's text is readable"));
+        }
+
+        @Test
         @DisplayName("the hand-over of a task that is never begun still ends the lines of the task before")
         void anOfferThatIsNeverBegunKeepsItsBoundary() {
             var third = idOtherThan(List.of(task, next));
@@ -875,6 +993,23 @@ class WorkerActivityPumpTest {
             pump.pump(third, generation, 1, new JobLog(log));
 
             assertEquals(List.of("third"), texts(third), "the third task gets its own line only");
+        }
+
+        @Test
+        @DisplayName("a pass before the facts of a worker's first task can be read passes over no line")
+        void thePassBeforeTheFirstTasksFactsKeepsItsLines() {
+            var fresh = pump(journal);
+            var own = log.resolveSibling("fresh.log");
+            append(own, "{\"type\":\"assistant\",\"message\":{\"content\":\"start\"}}");
+            fresh.offered(next, new JobLog(own));
+            append(own, "{\"type\":\"assistant\",\"message\":{\"content\":\"reply\"}}");
+
+            var closed = fresh.closePrevious(generation, new JobLog(own));
+            fresh.pump(next, generation, 1, new JobLog(own));
+
+            assertAll("the lines written before the facts were there are the first task's",
+                    () -> assertTrue(closed, "no attempt lies before the first task"),
+                    () -> assertEquals(List.of("start", "reply"), texts(next), "the first task has every line"));
         }
 
         @Test

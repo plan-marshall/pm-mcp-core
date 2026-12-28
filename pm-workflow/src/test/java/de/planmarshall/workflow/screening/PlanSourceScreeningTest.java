@@ -170,7 +170,7 @@ class PlanSourceScreeningTest {
                 .andReturn(ProviderReadResult.ok(diffs)).anyTimes();
         replay(provider);
         var request = SourceRequest.builder().reference("7")
-                .own(new Repository("github.com", "plan-marshall", "pm-mcp-core")).grants(GrantCheckPort.none())
+                .own(new Repository("github.com", "plan-marshall", "pm-mcp-core", null)).grants(GrantCheckPort.none())
                 .provider(provider).validation(IngestionDoubles.validator()).build();
         in(workspace, write -> assertInstanceOf(StoreOutcome.Stored.class,
                 StartSources.storePullRequest(write, entries, ENTRY, request, NOW), "the pull request should store"));

@@ -23,7 +23,8 @@ member is the only fault the codec finds, the set is `general` alone, the defect
 the document. `writeEcosystems(ecosystems, revision)` compares the same revision under the lock and replaces the member.
 
 A second pass of the codec that skips the member shows that no other member it reads is wrong. A member the codec only copies
-through, as `max_lsp_instances`, is not checked, here as in every other read. A provider catalogue found tampered is audited
+through, as `max_lsp_instances`, is not checked, here as in every other read; of `project_defaults` the names of the
+members are checked since `PLAN-CL-110`, in this read as in every other. A provider catalogue found tampered is audited
 once over both passes. Another invalid member, another format version or an unreadable document is refused as before, and
 the file is not changed. `read()` and every other write
 still refuse a document with an invalid `ecosystems`.

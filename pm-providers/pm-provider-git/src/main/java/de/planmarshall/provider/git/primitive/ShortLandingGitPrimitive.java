@@ -460,7 +460,8 @@ public final class ShortLandingGitPrimitive
      * prepare works in the landing's next directory. A leftover whose index is locked is walked around the same way
      * ({@link #LEFTOVER_INDEX_LOCKED}): the lock file does not say who holds it, so neither it nor the worktree is
      * removed while it is there. A lock of the worktree with another reason is somebody's lock and is a refusal like
-     * any other.
+     * any other, also when the index of that worktree is locked: it is answered before the index is looked at and
+     * before anything of the worktree is changed.
      *
      * @return the reason the leftover could not be cleared, one of {@link #WALKED_AROUND} alone for a directory to
      *         walk around, or empty when the path is free
@@ -480,7 +481,11 @@ public final class ShortLandingGitPrimitive
                     ? Optional.of(LEFTOVER_INITIALIZING)
                     : clearInitializing(primary, worktree);
         }
-        if (registered.get().indexLocked() && !registered.get().locked()) {
+        if (registered.get().locked()) {
+            // somebody's lock: refused before anything of the worktree is touched, whatever its index
+            return Optional.of(GitOutcome.WORKTREE_LOCKED.name());
+        }
+        if (registered.get().indexLocked()) {
             return Optional.of(LEFTOVER_INDEX_LOCKED);
         }
         // before the removal: git removes a worktree whose one edit lies behind an entry marked assume-unchanged
@@ -492,7 +497,8 @@ public final class ShortLandingGitPrimitive
         if (removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND) {
             return Optional.empty();
         }
-        if (!Files.isDirectory(worktree)) {
+        if (!Files.isDirectory(worktree) || removed.outcome() == GitOutcome.WORKTREE_LOCKED) {
+            // a lock somebody placed since the listing: nothing of the worktree is discarded
             return Optional.of(removed.outcome().name());
         }
         var staged = removeStaged(worktree, request);

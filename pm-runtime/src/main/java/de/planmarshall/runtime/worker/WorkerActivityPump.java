@@ -49,7 +49,7 @@ import de.planmarshall.runtime.log.RuntimeLogMessages;
  * and a quote that one event opens behind a credential label would hide every event up to the next quote. A raw line
  * does not leave this package. It is mapped here, and what leaves is a value: an entry for the journal, which the
  * recorder and the journal mask part by part and whose text the pump masks up to the end of a key block that an
- * earlier text of the same read left open, a path for the file-change observation, which only compares it, a model
+ * earlier text of the same attempt left open, a path for the file-change observation, which only compares it, a model
  * identifier for the watch, which the pump masks, and, for a task that writes the reply of a chat ({@link ReplyFeed}),
  * the whole text of a line for the reply's sink, which masks its own text. A line that matches no mapping is counted
  * and its content is never logged.
@@ -86,7 +86,12 @@ public final class WorkerActivityPump {
     private long batchOffset = -1;
     private @Nullable Ended ended;
     private boolean baselineWarned;
-    /** Whether a text of the batch left a key block open, so the texts behind it are masked up to its end. */
+    /**
+     * Whether a text of the tracked attempt left a key block open, so the texts behind it are masked up to its end. The
+     * mark belongs to the attempt and not to one read: a worker's stream gives the lines of one key as events of their
+     * own, and two reads of the log can part them anywhere. It lasts until a text closes the block or the attempt ends;
+     * a block that never closes masks every later text of that attempt.
+     */
     private boolean keyBlockOpen;
 
     /** The tasks handed over since the tracked attempt could last be closed, in their order. */
@@ -169,7 +174,9 @@ public final class WorkerActivityPump {
     /**
      * Notes the length of the log at the moment the worker is handed a task, before it can write a line for it. The
      * attempt may be begun later, when the task's facts can be read; it still starts at this length. When it is never
-     * begun, the attempt before still ends there, and the lines after it go to no other task.
+     * begun, the attempt before still ends there, and the lines after it go to no other task. The first task a worker
+     * is handed has no length to note while nothing of the log is read: the lines the worker wrote at its start are
+     * its own, also when its attempt is begun only after a pass that could not read its facts.
      *
      * @param queueTaskId the task the worker is handed
      * @param log         the worker's job log
@@ -177,6 +184,11 @@ public final class WorkerActivityPump {
     synchronized void offered(String queueTaskId, JobLog log) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         offers++;
+        if (offers == 1 && task == null && unopened == null && offset == 0 && handovers.isEmpty()) {
+            // the first task of the log: what the worker wrote at its start is read with it, so nothing lies before it
+            unopened = queueTaskId;
+            return;
+        }
         var known = handovers.isEmpty() ? queueTaskId.equals(unopened) : handovers.getLast().isOffer(queueTaskId);
         if (!known) {
             note(queueTaskId, null, log);
@@ -460,6 +472,7 @@ public final class WorkerActivityPump {
                         .unmappedLines(unmapped));
         unmapped = 0;
         task = null;
+        keyBlockOpen = false;
         recorder.forget(closed);
         if (observer != null) {
             observer.forget();
@@ -522,6 +535,7 @@ public final class WorkerActivityPump {
                 .unmappedLines(ownUnmapped), entry -> ended = new Ended(queueTaskId, entry));
         unmapped = 0;
         task = null;
+        keyBlockOpen = false;
         handovers.clear();
         unopened = null;
         recorder.forget(queueTaskId);
@@ -568,7 +582,6 @@ public final class WorkerActivityPump {
             batchOffset = offset;
             batchSkipped = 0;
             batchObserved = 0;
-            keyBlockOpen = false;
         }
         var appended = 0;
         // Register the batch's harness paths before the first take of the batch: a harness line that follows an earlier
@@ -619,7 +632,8 @@ public final class WorkerActivityPump {
         } else {
             recorder.append(queueTaskId, generationId, entry);
         }
-        // Kept only behind the append, like the count: a pass repeated after a failed append reads the line again.
+        // Kept only behind the append, like the count: a pass repeated after a failed append reads the line again, with
+        // the mark as it was before the line. The next read of the log goes on from it.
         keyBlockOpen = open;
         appended++;
         batchSkipped = index;

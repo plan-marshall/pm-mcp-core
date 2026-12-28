@@ -113,6 +113,9 @@ List<String> componentRefs, String descriptorHash, @Nullable Set<String> ecosyst
     }
 
     /**
+     * The facts a rule is evaluated against once the files it asks for were looked up. They are a view for that
+     * evaluation: the stored record, its descriptor hash and the drift report keep the files the crawl stored.
+     *
      * @param present module-relative paths that exist in the module beside the ones these facts hold
      * @return these facts with the paths added to {@link #files()}
      */
@@ -165,8 +168,13 @@ List<String> componentRefs, String descriptorHash, @Nullable Set<String> ecosyst
     }
 
     /**
+     * Answers from {@link #files()} alone. The stored record names the descriptors, the source and test directories,
+     * the plugin names and the link targets the crawl keeps, so for another file the answer comes from the working
+     * tree: the caller that evaluates a rule looks the file up in the module's directory and asks the facts it got from
+     * {@link #withFiles(Set)}.
+     *
      * @param moduleRelativePath the value of a {@code file_exists} predicate
-     * @return whether the module carries that path
+     * @return whether these facts carry that path
      */
     public boolean fileExists(String moduleRelativePath) {
         return files.contains(moduleRelativePath);

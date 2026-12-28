@@ -35,7 +35,9 @@ beginning.
   is named.
 * *Lines written without a task belong to none.* What a warm worker writes between the close of one attempt and the next
   hand-over is passed over, as the specification accounts a turn to the task held at it. The lines of its start, before
-  its first task, are the exception: the pump reads that task from the begin of the log. The attempt closes with the
+  its first task, are the exception: the pump reads that task from the begin of the log, also when its attempt is begun
+  only after a pass that could not read its facts. So the first offer of a log nothing was read of notes no hand-over;
+  one noted there made that pass give the lines before it to no task (PLAN-CL-110 deliverable 8). The attempt closes with the
   pump's close and not with the task's: the answer to the submission and the end of that turn are written after the task
   closed and are still its lines.
 * *The pass reads the lease where it is told.* A call leases a task and tells the pump of it under the monitor of the

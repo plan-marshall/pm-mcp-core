@@ -23,4 +23,4 @@ The validator becomes a list of checks, and pm's own run as a rule set in the co
 
 ## Sequencing and Surface Notes
 
-- SE-04 waits outside for PLAN-CL-110. SE-05 needs SE-01 and SE-04. Disjoint from WS-02 but for the package `dialect`, which SE-03 and SE-05 both extend.
+- SE-04 waits outside for PLAN-CL-117. SE-05 needs SE-01 and SE-04. Disjoint from WS-02 but for the package `dialect`, which SE-03 and SE-05 both extend.

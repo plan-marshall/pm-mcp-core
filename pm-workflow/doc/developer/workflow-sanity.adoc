@@ -37,7 +37,10 @@ four shipped steps (`SanityStepRegistry.defaults()`): `dependencies`, `markers`,
 `SanityRun` runs the steps in order over `SanityRun.Input`:
 
 * `GitInput`: the added lines per file against `base_ref`, the commits of `base_ref..HEAD` with the lines each adds
-  and its message, and an unreadable input marked as such.
+  and its message, oldest first, and an unreadable input marked as such. The order is part of the contract: the
+  first equal redacted line keeps its key and each later one is numbered (`#2`, `#3`), so a secret that a later commit
+  puts in the place of an accepted one is asked and not passed by the older acceptance. `GitOperations.log` answers
+  newest first; the adapter that fills the input reverses it.
 * `LedgerInput`: the change-ledger rows, or the reason the ledger could not be read.
 * `DependencyListing` port: delivers a `Listing` of each module's resolved coordinates or a failure.
 * `InstructionRules` port: the ingestion validator's rule table over the NFKC copy of an added line.
@@ -91,7 +94,9 @@ Credential-shaped values: the lines each commit adds and each commit message, sc
 `PROVIDER_PREFIXES` table (each prefix with its length and alphabet), a PEM private-key header and the exact values of
 the redaction registry; a `credential_shaped` item naming the pattern and the location, never the value. Registry
 values and provider-shaped tokens are replaced with `[redacted]` in every displayed path, and path components in item
-identities are SHA-256 digests of the original path, so a value in a file path is never carried either. The
+identities are SHA-256 digests of the original path, so a value in a file path is never carried either. The key holds
+the pattern, the path digest and the digest of the redacted line, and no commit id: an `accept` covers the occurrence
+the operator saw, and after a rewritten history in which that line is gone an equal redacted line keeps it. The
 `DOCUMENTED_EXAMPLES` set and a prefix without a value of its format are no item. An untrusted plan without the rule
 port is `indeterminate`.
 

@@ -39,7 +39,10 @@ Every launch the runtime refuses before its spawn counts one start failure of th
 exceptions: a refusal of `harness_update_unverified` and one of a `zero_tool` role count nothing. The supervisor's own
 declines — a held guard, an ineligible harness, no model slot — are no launch refusal and count nothing.
 `WorkerSupervisor.countsAsStartFailure` carries the rule. A `zero_tool` worker makes no call that could clear the guard,
-so a refusal of its launch is only reported with its cause (`WorkerSupervisor.startFailed`). Since PLAN-CL-107 a start
+so a refusal of its launch is only reported with its cause (`WorkerSupervisor.startFailed`). Since PLAN-CL-110 such a
+refusal also closes the one task the start was for, `lost` with `role_unavailable`
+(`WorkerProtocol.closeRefused`): nothing is counted, so no hold would ever close it, and it would wait for a worker
+that never starts. No other task of the role is touched, and a start that is only put off closes nothing. Since PLAN-CL-107 a start
 whose ignored secret files cannot be listed counts as well (`WithheldFilesUnlistedException`, ADR `runtime-job/039`): it
 was passed on before, so a role whose listing always failed was never held.
 

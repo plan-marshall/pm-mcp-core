@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -34,6 +35,7 @@ import de.planmarshall.core.architecture.DerivationMerge;
 import de.planmarshall.core.discovery.GradleDiscoveryOutputParser;
 import de.planmarshall.core.discovery.MavenDiscoveryOutputParser;
 import de.planmarshall.core.domain.DiscoveryJobOutput.Outcome;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The build-system Axis-C resolvers (Domain Extensions § Four-Axis Domain Architecture; § Server-Owned Module
@@ -42,10 +44,13 @@ import de.planmarshall.core.domain.DiscoveryJobOutput.Outcome;
  * discovery output is {@code NOT_RUN} with its reason, an undeclared dependency yields no edge, and an edge found by
  * two resolvers carries both ids through {@link DerivationMerge}.
  * <p>
- * The fixture ids, paths, coordinates and expected edges are the fixture's contract; the expected values come from
+ * The ids, paths, coordinates and expected edges of the ported cases are the contract of
  * {@code ported/architecture/build-system-cases.txt}: Maven, npm and pyproject are ported from the originals, Gradle is
- * derived by hand because no original Gradle resolver exists.
+ * derived by hand because no original Gradle resolver exists. Every other test generates its module ids, coordinates,
+ * published names and directory names; the build-system names, the job keys, the settings file name, the formats of a
+ * declared dependency and the log and source texts are the contract and stay literal.
  */
+@EnableGeneratorController
 @DisplayName("Build-system edge resolvers")
 class BuildSystemEdgeResolversTest {
 
@@ -88,6 +93,16 @@ class BuildSystemEdgeResolversTest {
             throw new IllegalStateException("the fixture expects one value for " + key + " but has " + values);
         }
         return values.getFirst();
+    }
+
+    /** @return a generated lower-case name behind a prefix that keeps two names of one test distinct and ordered */
+    private static String name(String prefix) {
+        return prefix + CoreGenerators.lowerCaseWords(3, 8).next();
+    }
+
+    /** @return a Maven {@code groupId:artifactId} of a generated group */
+    private static String coordinate(String artifactId) {
+        return name("g") + "." + name("o") + ":" + artifactId;
     }
 
     private static DiscoveredModuleFacts module(String moduleId, String path, Set<String> buildSystems,
@@ -218,11 +233,14 @@ class BuildSystemEdgeResolversTest {
         @Test
         @DisplayName("does not read the bare template key as a discovery output")
         void bareTemplateKeyIsNotRead() {
-            var modules = List.of(mavenModule("core-module", "com.example:core-module", List.of()),
-                    mavenModule("app", "com.example:app", List.of()));
+            var library = name("a");
+            var consumer = name("b");
+            var libraryCoordinate = coordinate(library);
+            var modules = List.of(mavenModule(library, libraryCoordinate, List.of()),
+                    mavenModule(consumer, coordinate(consumer), List.of()));
             var jobFacts = Map.of(
-                    "core-module", Map.of("modules", jobOutput(List.of())),
-                    "app", Map.of("modules", jobOutput(List.of("com.example:core-module"))));
+                    library, Map.of("modules", jobOutput(List.of())),
+                    consumer, Map.of("modules", jobOutput(List.of(libraryCoordinate))));
 
             var result = new MavenEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
 
@@ -262,29 +280,36 @@ class BuildSystemEdgeResolversTest {
         @Test
         @DisplayName("joins each module by its Gradle build-relative project path")
         void joinsByBuildRelativeProjectPath() {
+            var root = name("a");
+            var rootLib = name("b");
+            var servicesApp = name("c");
+            var servicesLib = name("d");
+            var servicesRoot = name("e");
+            var lib = name("l");
+            var services = name("s");
+            var nestedApp = services + "/" + name("p");
+            var nestedLib = services + "/" + lib;
             var modules = List.of(
-                    module("root", ".", Set.of("gradle"), Map.of("gradle", "."), List.of(),
+                    module(root, ".", Set.of("gradle"), Map.of("gradle", "."), List.of(),
                             Set.of("settings.gradle")),
-                    module("root-lib", "lib", Set.of("gradle"), Map.of("gradle", "lib"), List.of()),
-                    module("services-root", "services", Set.of("gradle"), Map.of("gradle", "services"), List.of(),
+                    module(rootLib, lib, Set.of("gradle"), Map.of("gradle", lib), List.of()),
+                    module(servicesRoot, services, Set.of("gradle"), Map.of("gradle", services), List.of(),
                             Set.of("settings.gradle")),
-                    module("services-app", "services/app", Set.of("gradle"), Map.of("gradle", "services/app"),
-                            List.of()),
-                    module("services-lib", "services/lib", Set.of("gradle"), Map.of("gradle", "services/lib"),
-                            List.of()));
+                    module(servicesApp, nestedApp, Set.of("gradle"), Map.of("gradle", nestedApp), List.of()),
+                    module(servicesLib, nestedLib, Set.of("gradle"), Map.of("gradle", nestedLib), List.of()));
             var jobFacts = Map.of(
-                    "root", Map.of("gradle.modules", jobOutput(List.of(":lib"))),
-                    "root-lib", Map.of("gradle.modules", jobOutput(List.of())),
-                    "services-root", Map.of("gradle.modules", jobOutput(List.of(":lib"))),
-                    "services-app", Map.of("gradle.modules", jobOutput(List.of(":lib"))),
-                    "services-lib", Map.of("gradle.modules", jobOutput(List.of())));
+                    root, Map.of("gradle.modules", jobOutput(List.of(":" + lib))),
+                    rootLib, Map.of("gradle.modules", jobOutput(List.of())),
+                    servicesRoot, Map.of("gradle.modules", jobOutput(List.of(":" + lib))),
+                    servicesApp, Map.of("gradle.modules", jobOutput(List.of(":" + lib))),
+                    servicesLib, Map.of("gradle.modules", jobOutput(List.of())));
 
             var result = new GradleEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
 
             assertAll("The Gradle join of the nested build",
                     () -> assertEquals(ResolverStatus.RAN, result.status(), "The resolver status is RAN"),
-                    () -> assertEquals(List.of("root->root-lib", "services-app->services-lib",
-                                    "services-root->services-lib"), edgeStrings(result),
+                    () -> assertEquals(List.of(root + "->" + rootLib, servicesApp + "->" + servicesLib,
+                                    servicesRoot + "->" + servicesLib), edgeStrings(result),
                             "The edges come from each build's own project paths"));
         }
     }
@@ -357,10 +382,11 @@ class BuildSystemEdgeResolversTest {
         @Test
         @DisplayName("an absent discovery output is NOT_RUN with ABSENT and zero edges")
         void absentOutputIsNotRunAbsent() {
+            var moduleId = name("m");
             var mavenContext = context(Path.of("."),
-                    List.of(mavenModule("app", "com.example:app", List.of())), Map.of());
+                    List.of(mavenModule(moduleId, coordinate(moduleId), List.of())), Map.of());
             var gradleContext = context(Path.of("."),
-                    List.of(module("app", "app", Set.of("gradle"), Map.of("gradle", "app"), List.of())),
+                    List.of(module(moduleId, moduleId, Set.of("gradle"), Map.of("gradle", moduleId), List.of())),
                     Map.of());
 
             assertAll("An absent discovery output",
@@ -379,8 +405,9 @@ class BuildSystemEdgeResolversTest {
                 case FAILED_TO_START, REFUSED -> NonRunReason.FAILED_TO_START;
                 case TIMEOUT -> NonRunReason.TIMEOUT;
             };
-            var modules = List.of(mavenModule("app", "com.example:app", List.of()));
-            var jobFacts = Map.of("app", Map.of("maven.modules",
+            var moduleId = name("m");
+            var modules = List.of(mavenModule(moduleId, coordinate(moduleId), List.of()));
+            var jobFacts = Map.of(moduleId, Map.of("maven.modules",
                     DiscoveryJobOutput.builder().outcome(outcome).reported(false).build()));
 
             var result = new MavenEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
@@ -391,12 +418,14 @@ class BuildSystemEdgeResolversTest {
         @Test
         @DisplayName("treats a subproject reported false by a root-only Gradle run as absent")
         void unreportedGradleSubprojectIsNotRunAbsent() {
+            var root = name("a");
+            var subproject = name("b");
             var modules = List.of(
-                    module("root", ".", Set.of("gradle"), Map.of("gradle", "."), List.of()),
-                    module("app", "app", Set.of("gradle"), Map.of("gradle", "app"), List.of()));
+                    module(root, ".", Set.of("gradle"), Map.of("gradle", "."), List.of()),
+                    module(subproject, subproject, Set.of("gradle"), Map.of("gradle", subproject), List.of()));
             var jobFacts = Map.of(
-                    "root", Map.of("gradle.modules", jobOutput(List.of())),
-                    "app", Map.of("gradle.modules", DiscoveryJobOutput.builder()
+                    root, Map.of("gradle.modules", jobOutput(List.of())),
+                    subproject, Map.of("gradle.modules", DiscoveryJobOutput.builder()
                             .outcome(Outcome.RAN).reported(false).build()));
 
             var result = new GradleEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
@@ -420,8 +449,9 @@ class BuildSystemEdgeResolversTest {
         @Test
         @DisplayName("a build system without a discovered module is NOT_RUN with ABSENT")
         void buildSystemWithoutAModule() {
+            var moduleId = name("m");
             var context = context(Path.of("."),
-                    List.of(mavenModule("app", "com.example:app", List.of())), Map.of());
+                    List.of(mavenModule(moduleId, coordinate(moduleId), List.of())), Map.of());
 
             assertAll("The npm and pyproject resolvers without their module",
                     () -> assertNotRun(new NpmEdgeResolver().deriveEdges(context), NonRunReason.ABSENT,
@@ -445,11 +475,13 @@ class BuildSystemEdgeResolversTest {
         @Test
         @DisplayName("an edge found by two resolvers carries both ids through the merge")
         void edgeFoundByTwoResolversCarriesBothIds() {
-            var lib = module("lib", "lib", Set.of("npm", "pyproject"),
-                    Map.of("npm", "lib-pkg", "pyproject", "lib-dist"), List.of());
-            var app = module("app", "app", Set.of("npm", "pyproject"),
-                    Map.of("npm", "app-pkg", "pyproject", "app-dist"),
-                    List.of("lib-pkg@workspace:*", "lib-dist>=1"));
+            var libId = name("l");
+            var appId = name("a");
+            var lib = module(libId, libId, Set.of("npm", "pyproject"),
+                    Map.of("npm", libId + "-pkg", "pyproject", libId + "-dist"), List.of());
+            var app = module(appId, appId, Set.of("npm", "pyproject"),
+                    Map.of("npm", appId + "-pkg", "pyproject", appId + "-dist"),
+                    List.of(libId + "-pkg@workspace:*", libId + "-dist>=1"));
             var context = context(Path.of("."), List.of(app, lib), Map.of());
 
             var merged = MERGE.merge(Set.of(app.moduleId(), lib.moduleId()), List.of(
@@ -458,7 +490,7 @@ class BuildSystemEdgeResolversTest {
 
             assertAll("The provenance of a shared edge",
                     () -> assertEquals(1, merged.edges().size(), "The two resolvers yield one edge"),
-                    () -> assertEquals(List.of("app", "lib"),
+                    () -> assertEquals(List.of(appId, libId),
                             List.of(merged.edges().getFirst().fromModule(), merged.edges().getFirst().toModule()),
                             "The edge runs from app to lib"),
                     () -> assertEquals(List.of("npm", "pyproject"), merged.edges().getFirst().resolverIds(),
@@ -468,13 +500,19 @@ class BuildSystemEdgeResolversTest {
         @Test
         @DisplayName("two modules publishing one name yield no edge and a note per resolver")
         void ambiguousNameYieldsNoEdgeAndNote() {
-            var first = module("first", "first", Set.of("npm", "pyproject"),
-                    Map.of("npm", "@sample/shared", "pyproject", "shared-dist"), List.of());
-            var second = module("second", "second", Set.of("npm", "pyproject"),
-                    Map.of("npm", "@sample/shared", "pyproject", "shared-dist"), List.of());
-            var consumer = module("consumer", "consumer", Set.of("npm", "pyproject"),
-                    Map.of("npm", "@sample/consumer", "pyproject", "consumer-dist"),
-                    List.of("@sample/shared@*", "shared-dist>=1"));
+            var firstId = name("a");
+            var secondId = name("b");
+            var consumerId = name("c");
+            var scope = "@" + name("o") + "/";
+            var sharedPackage = scope + name("s");
+            var sharedDistribution = name("s") + "-dist";
+            var first = module(firstId, firstId, Set.of("npm", "pyproject"),
+                    Map.of("npm", sharedPackage, "pyproject", sharedDistribution), List.of());
+            var second = module(secondId, secondId, Set.of("npm", "pyproject"),
+                    Map.of("npm", sharedPackage, "pyproject", sharedDistribution), List.of());
+            var consumer = module(consumerId, consumerId, Set.of("npm", "pyproject"),
+                    Map.of("npm", scope + name("c"), "pyproject", name("c") + "-dist"),
+                    List.of(sharedPackage + "@*", sharedDistribution + ">=1"));
             var context = context(Path.of("."), List.of(first, second, consumer), Map.of());
 
             var npmResult = new NpmEdgeResolver().deriveEdges(context);
@@ -484,32 +522,35 @@ class BuildSystemEdgeResolversTest {
                     () -> assertTrue(npmResult.edges().isEmpty(),
                             "The npm ambiguous name yields no edge"),
                     () -> assertTrue(npmResult.notes().stream()
-                                    .anyMatch(note -> note.startsWith("ambiguous name @sample/shared")),
+                                    .anyMatch(note -> note.startsWith("ambiguous name " + sharedPackage)),
                             "The npm note names the colliding name"),
                     () -> assertTrue(pyprojectResult.edges().isEmpty(),
                             "The pyproject ambiguous name yields no edge"),
                     () -> assertTrue(pyprojectResult.notes().stream()
-                                    .anyMatch(note -> note.startsWith("ambiguous name shared-dist")),
+                                    .anyMatch(note -> note.startsWith("ambiguous name " + sharedDistribution)),
                             "The pyproject note names the colliding name"));
         }
 
         @Test
         @DisplayName("an import and a string that looks like a dependency yield no edge")
         void importAndStringFixtureYieldsNoEdge(@TempDir Path root) throws Exception {
-            writeFixture(root);
+            var appId = name("a");
+            var libId = name("l");
+            var libCoordinate = coordinate(libId);
+            writeFixture(root, appId, libId, libCoordinate);
             var moduleNames = Set.of("maven", "gradle", "npm", "pyproject");
-            var app = module("app", "app", moduleNames,
-                    Map.of("maven", "com.example:app", "gradle", "app", "npm", "app-pkg",
-                            "pyproject", "app-dist"),
+            var app = module(appId, appId, moduleNames,
+                    Map.of("maven", coordinate(appId), "gradle", appId, "npm", appId + "-pkg",
+                            "pyproject", appId + "-dist"),
                     List.of());
-            var lib = module("lib", "lib", moduleNames,
-                    Map.of("maven", "com.example:lib", "gradle", "lib", "npm", "lib-pkg",
-                            "pyproject", "lib-dist"),
+            var lib = module(libId, libId, moduleNames,
+                    Map.of("maven", libCoordinate, "gradle", libId, "npm", libId + "-pkg",
+                            "pyproject", libId + "-dist"),
                     List.of());
             var jobFacts = Map.of(
-                    "app", Map.of("maven.modules", jobOutput(List.of()),
+                    appId, Map.of("maven.modules", jobOutput(List.of()),
                             "gradle.modules", jobOutput(List.of())),
-                    "lib", Map.of("maven.modules", jobOutput(List.of()),
+                    libId, Map.of("maven.modules", jobOutput(List.of()),
                             "gradle.modules", jobOutput(List.of())));
             var context = context(root, List.of(app, lib), jobFacts);
 
@@ -528,17 +569,23 @@ class BuildSystemEdgeResolversTest {
                             "Every resolver ran as a measured empty scan"));
         }
 
-        private void writeFixture(Path root) throws IOException {
-            var app = root.resolve("app");
+        // Contract: the source texts, each an import and a string that only look like a dependency on the library.
+        private void writeFixture(Path root, String appId, String libId, String libCoordinate) throws IOException {
+            var app = root.resolve(appId);
             Files.createDirectories(app.resolve("src/main/java"));
-            Files.writeString(app.resolve("src/main/java/Example.java"),
-                    "import com.example.lib.Lib;\nclass Example { String s = \"com.example:lib\"; }\n",
-                    StandardCharsets.UTF_8);
-            Files.writeString(app.resolve("main.py"),
-                    "import lib\nname = \"lib-dist\"\n", StandardCharsets.UTF_8);
-            Files.writeString(app.resolve("index.js"),
-                    "import x from '@sample/lib';\nconst y = \"lib-pkg\";\n", StandardCharsets.UTF_8);
-            var lib = root.resolve("lib");
+            Files.writeString(app.resolve("src/main/java/Example.java"), """
+                    import %s.Lib;
+                    class Example { String s = "%s"; }
+                    """.formatted(libCoordinate.replace(':', '.'), libCoordinate), StandardCharsets.UTF_8);
+            Files.writeString(app.resolve("main.py"), """
+                    import %s
+                    name = "%s-dist"
+                    """.formatted(libId, libId), StandardCharsets.UTF_8);
+            Files.writeString(app.resolve("index.js"), """
+                    import x from '@sample/%s';
+                    const y = "%s-pkg";
+                    """.formatted(libId, libId), StandardCharsets.UTF_8);
+            var lib = root.resolve(libId);
             Files.createDirectories(lib);
             Files.writeString(lib.resolve("main.py"), "value = 1\n", StandardCharsets.UTF_8);
         }
@@ -552,18 +599,22 @@ class BuildSystemEdgeResolversTest {
         @Test
         @DisplayName("makes the maven resolver answer NOT_RUN, never RAN with missing edges")
         void unreadMavenTreeIsNotRun() {
+            var lib = name("l");
+            var app = name("a");
+            var libCoordinate = coordinate(lib);
+            var appCoordinate = coordinate(app);
             var outputs = MavenDiscoveryOutputParser.parse("""
-                    [INFO] --- dependency:3.11.0:tree (default-cli) @ lib ---
-                    [INFO] com.example:lib:jar:1.0
+                    [INFO] --- dependency:3.11.0:tree (default-cli) @ %s ---
+                    [INFO] %s:jar:1.0
                     [INFO]\s
-                    [INFO] --- dependency:3.11.0:tree (default-cli) @ app ---
-                    [INFO] com.example:app:jar:1.0
+                    [INFO] --- dependency:3.11.0:tree (default-cli) @ %s ---
+                    [INFO] %s:jar:1.0
                     [INFO] +- org.slf4j:slf4j-api:jar:2.0.18:compile
-                    """);
-            var modules = List.of(mavenModule("lib", "com.example:lib", List.of()),
-                    mavenModule("app", "com.example:app", List.of()));
-            var jobFacts = Map.of("lib", Map.of("maven.modules", outputs.get("com.example:lib")),
-                    "app", Map.of("maven.modules", outputs.get("com.example:app")));
+                    """.formatted(lib, libCoordinate, app, appCoordinate));
+            var modules = List.of(mavenModule(lib, libCoordinate, List.of()),
+                    mavenModule(app, appCoordinate, List.of()));
+            var jobFacts = Map.of(lib, Map.of("maven.modules", outputs.get(libCoordinate)),
+                    app, Map.of("maven.modules", outputs.get(appCoordinate)));
 
             var result = new MavenEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
 
@@ -577,17 +628,18 @@ class BuildSystemEdgeResolversTest {
         @Test
         @DisplayName("makes the gradle resolver answer NOT_RUN, never RAN with missing edges")
         void unreadGradleReportIsNotRun() {
+            var lib = name("l");
             var outputs = GradleDiscoveryOutputParser.parse("""
-                    > Task :lib:properties
+                    > Task :%s:properties
 
                     ------------------------------------------------------------
-                    Project ':lib'
+                    Project ':%s'
                     ------------------------------------------------------------
 
                     BUILD SUCCESSFUL in 1s
-                    """);
-            var modules = List.of(module("lib", "lib", Set.of("gradle"), Map.of("gradle", "lib"), List.of()));
-            var jobFacts = Map.of("lib", Map.of("gradle.modules", outputs.get(":lib")));
+                    """.formatted(lib, lib));
+            var modules = List.of(module(lib, lib, Set.of("gradle"), Map.of("gradle", lib), List.of()));
+            var jobFacts = Map.of(lib, Map.of("gradle.modules", outputs.get(":" + lib)));
 
             var result = new GradleEdgeResolver().deriveEdges(context(Path.of("."), modules, jobFacts));
 
