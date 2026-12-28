@@ -420,7 +420,8 @@ one task through `WorkerProtocol.closeRefused`, as `lost` with the reason `role_
 off (no model slot, an ineligible harness, the update evidence) notes nothing, and a request without a task closes none.
 A close the task store refuses is logged as `WORKER_REFUSED_TASK_NOT_CLOSED` and made good by the next start of the
 supervisor; a fault outside the contract of `closeRefused` is passed on and leaves the task owed too. A task is owed
-once, and a later start for the same task that succeeds forgets it, so no owed close ends a task under its worker.
+once, and a later start for the same task that succeeds forgets it. A close that is under way at that moment is not
+called back: there the adapter's own rule holds, which leaves a task that is no longer queued as it is.
 
 * *Count* — `startFailed(role, harness, logTail)` counts one failure per role and harness. A launch the runtime refuses
   before its spawn counts: the four enrolment-store refusals (`harness_store_unreadable`, `harness_tampered`,
