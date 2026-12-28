@@ -30,13 +30,13 @@ PLAN-KIT-04 dropped a 288-file `verify -Ppre-commit` rewrite and PLAN-KIT-05 a 2
 ## Claim Labels
 
 - OBSERVED (re-grounded 2026-12-24 at `6cb93821a`; the first wording, "the branch is not merged", no longer holds): the branch `origin/chore/cl-38-pre-commit-rewrites` no longer exists and its commit `495e2f7cd` is no ancestor of `main`, but its content is on `main`: #1133 (`2e4b02acc`) touched 286 of its 287 files and #1144 the other one. By reading at `6cb93821a`, 223 of the files equal the rewritten blob, 36 more have the rewritten import block, 28 changed their imports since and none has the old block; `ModelCallerTest` has `CoreGenerators` sorted. So the rewrite left is likely small or empty, and only the gate run tells.
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: 495e2f7cd is no ancestor of HEAD; ModelCallerTest.java:50 sorted; the 223/36/28 counts not recomputed
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: 495e2f7cd is no ancestor of f63fa4c92; #1133 has 286 of its 287 files, #1144 the other; ModelCallerTest.java:50 sorted
 - OBSERVED: 275 of the 279 files of `0fd791d86` are also in `495e2f7cd` — by name comparison of the two commits.
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: 275 of 279 by name comparison
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: 275 of 279 by name comparison, run again
 - OBSERVED: the ADR 035 file is not in `495e2f7cd`; whether the KIT-05 rewrite is cannot be shown, because it was never committed.
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: as reworded: 495e2f7cd holds no ADR 035 file
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: 495e2f7cd holds no ADR 035 file
 - Verify-first clause: the first step is the gate run at the then-current head; its result decides the content. OPERATOR DECISION 2026-12-21: the plan stays, it no longer waits for the closure branch (its rewrite landed as #1144, `0395cddc2`, one file), and it is closed without a commit, recorded as already clean, if the gate rewrites nothing; it still runs alone.
-  - verdict: unverifiable | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction and an operator decision
+  - verdict: unverifiable | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction and an operator decision
 
 ## Expected Surface
 

@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-14",
+  "slug": "upstream-ownership-and-confinement",
+  "workstream": "WS-07",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "kit-14-upstream-ownership-and-confinement",
+  "pr": "1306",
+  "landing": "landings/PLAN-KIT-14.md",
+  "seq": 14
+}
