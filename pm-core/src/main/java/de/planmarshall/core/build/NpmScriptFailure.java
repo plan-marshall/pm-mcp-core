@@ -80,8 +80,11 @@ class NpmScriptFailure {
     /** The start of the line with which Jest sums up the suites of one run. */
     private static final String SUITES_LINE = "Test Suites:";
 
-    /** How the banner starts that npm prints before it runs a script: {@code > <package>@<version> <script>}. */
-    private static final String BANNER_START = "> ";
+    /**
+     * How the banner starts that npm prints before it runs a script: {@code > <package>@<version> <script>}, and
+     * {@code npm notice run <package>@<version> <script>}, the form a review reported for npm 12.
+     */
+    private static final List<String> BANNER_STARTS = List.of("> ", "npm notice run ");
 
     /** A summary line of Jest that states at least one failed test or suite. */
     private static final Pattern FAILING_RUN =
@@ -123,16 +126,20 @@ class NpmScriptFailure {
     }
 
     /**
-     * Whether a line is the banner of a script: it starts with {@code "> "} and names a package with its version,
+     * Whether a line is the banner of a script: it starts as a banner does and names a package with its version,
      * {@code web@1.0.0} or {@code @scope/web@1.0.0}, before the script. The line with the command of the script,
      * {@code > jest --coverage}, starts the same way and is none.
      */
     private static boolean isScriptBanner(String line) {
-        if (!line.startsWith(BANNER_START)) {
+        return BANNER_STARTS.stream().anyMatch(start -> namesAPackageBehind(start, line));
+    }
+
+    private static boolean namesAPackageBehind(String start, String line) {
+        if (!line.startsWith(start)) {
             return false;
         }
-        int blank = line.indexOf(' ', BANNER_START.length());
-        return blank > 0 && line.lastIndexOf('@', blank) > BANNER_START.length();
+        int blank = line.indexOf(' ', start.length());
+        return blank > 0 && line.lastIndexOf('@', blank) > start.length();
     }
 
     private static boolean isNewLineOfTheBlock(String content, Set<Pattern> seen) {

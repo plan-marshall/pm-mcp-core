@@ -530,6 +530,20 @@ class BuildOutputParserTest {
                         "another exit is no success whatever the line"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("cleanPythonLogs")
+    @DisplayName("the clean line in the kept tail of a cut log is no marker: the part cut off is not seen")
+    void cleanPythonLineInACutLog(String tool, String log) {
+        var job = job(JobId.Kind.BUILD, "pyproject:quality-gate");
+
+        var cut = PARSER.parse(job, log, true);
+
+        assertAll(tool,
+                () -> assertFalse(cut.successMarker(), "a cut log has no marker of a clean check"),
+                () -> assertNotEquals(Fate.SUCCEEDED, outcome(cut, 0).fate(),
+                        "a cut clean log decides no success"));
+    }
+
     static Stream<String> testVerbs() {
         return BuildLogParsers.TEST_VERBS.stream();
     }

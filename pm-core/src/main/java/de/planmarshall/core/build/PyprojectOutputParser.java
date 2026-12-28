@@ -46,7 +46,8 @@ import org.jspecify.annotations.Nullable;
  * a clean check, {@code All checks passed!} of ruff and {@code Success: no issues found in N source files} of mypy. The
  * line of a clean check is a marker only in a log that holds such lines and nothing else: any further line, a finding, a
  * count of findings, a warning or the output of another tool, takes it away, because the ways in which a log says that
- * a tool failed or never started are an open set. The line of a clean check says nothing about tests, so a caller that settles a run which claims
+ * a tool failed or never started are an open set. A cut log has no such marker, since its kept tail is not the whole
+ * log; pytest's summary, which ends a run, stays a marker there. The line of a clean check says nothing about tests, so a caller that settles a run which claims
  * tests asks {@link #printsPassingTestSummary(String)} as well (ADR {@code runtime-job/016}, amendment of 2026-12-27).
  * <p>
  * Three behaviours are deliberate changes against the original, all recorded in ADR {@code core-build/003}: the
@@ -312,7 +313,8 @@ public class PyprojectOutputParser {
      * finding, a count of findings, a warning (ruff's warning that it found no Python file stands before its passing
      * line), the output of a second tool, or the words with which a shell, a wrapper or the interpreter reports a tool
      * that failed, never started or was killed. Those words are an open set, so the rule names what a clean run prints
-     * and not what a broken one may print.
+     * and not what a broken one may print. The caller asks only for a log that was read whole: the kept tail of a cut
+     * log says nothing about the lines cut off before it.
      */
     private static boolean hasCleanCheck(List<String> lines) {
         boolean clean = false;
@@ -355,7 +357,7 @@ public class PyprojectOutputParser {
         List<Diagnostic> result = Stream.of(mypy, ruff, pytest).flatMap(List::stream).toList();
         boolean failed = result.stream().anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR);
         BuildStatus status = failed ? BuildStatus.FAILURE : BuildStatus.SUCCESS;
-        boolean successMarker = testMarker || hasCleanCheck(lines);
+        boolean successMarker = testMarker || !cut && hasCleanCheck(lines);
         boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, testMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         return ParsedBuild.builder().diagnostics(result).status(status).successMarker(successMarker)

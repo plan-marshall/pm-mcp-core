@@ -78,7 +78,8 @@ PLAN-AR-33). Unlike `tsc` and ESLint, ruff and mypy print a line for a clean che
   each found a further line it did not know, because those words are an open set. The rule therefore names what a clean
   run prints. Its price is that a command of the project's own which chains tools, or a ruff that warns about its
   settings, stays `indeterminate` at a zero exit, as it was before this amendment; the shipped `quality-gate`, which
-  runs ruff alone, settles `succeeded`. A tool killed without any line beside the clean line of another is not seen.
+  runs ruff alone, settles `succeeded`. A tool killed without any line beside the clean line of another is not seen. A cut log has no such marker,
+  because its kept tail is not the whole log.
   Pytest's passing summary is the marker it was.
 * They are markers only for a job whose verb claims no tests. For `test`, `module-tests`, `verify`, `coverage` and
   `integration-tests` the adapter admits the marker of the parse only where pytest's passing summary is in the log

@@ -314,8 +314,9 @@ rule names what a clean run prints and not what a broken one may print; a list o
 grew with every review. Two things follow. The shipped `quality-gate` runs ruff alone and settles `succeeded` on its
 clean line. A command of the project's own that chains tools, or a ruff that prints a warning about its settings,
 leaves the run `indeterminate` at a zero exit, as every such run was before the marker existed; the one limit that
-remains is a tool that was killed without any line, beside the clean line of another. Pytest's passing summary is the
-marker it was and is held to none of this.
+remains is a tool that was killed without any line, beside the clean line of another. A log that was cut has no such marker: its kept
+tail can hold the clean line alone while the part cut off held the failure. Pytest's passing summary is the
+marker it was and is held to none of this, also in a cut log, because it ends the run.
 The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
 claims tests (`test`, `module-tests`, `verify`, `coverage`, `integration-tests`) only where pytest's passing summary is
 in the log (`PyprojectOutputParser.printsPassingTestSummary`), the same means by which the install line is a marker
@@ -1214,7 +1215,8 @@ log keeps its evidence where every error line of npm belongs to such a block, a 
 further line at most once with no other line between them, and a failing Jest run (a `Tests:` or a `Test Suites:` line
 with a failed count) stands before each block and after the block before it. The `Test Suites:` line of a run without a
 failed suite ends what an earlier run stated, and so does the banner with which npm starts the next script
-(`> e2e@1.0.0 test`), so a block behind a passing run, or behind another script that printed no summary of Jest, has no
+(`> e2e@1.0.0 test`, or `npm notice run e2e@1.0.0 test`, the form a review reported for npm 12 and which no run here
+has shown), so a block behind a passing run, or behind another script that printed no summary of Jest, has no
 failing run of its own, also where an earlier run of the log failed and printed no block. Any other error line of npm
 (`npm error code ERESOLVE`), a block without a failing run of its own (two blocks after one failing run, a script that
 failed before Jest started) and the summary of an install leave the member `false` as before. The dispatch of a log to
