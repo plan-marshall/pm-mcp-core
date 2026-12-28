@@ -146,7 +146,7 @@ class WorkflowDiagramGeneratorTest {
 
         assertEquals(List.of("|`in_worktree depends_on_config [project.review.mode=strict, "
                         + "project.issues.write_back=true]`",
-                "|`in_worktree depends_on_config [project.review.mode=lenient]`", "|`in_worktree`"), guards,
+                        "|`in_worktree depends_on_config [project.review.mode=lenient]`", "|`in_worktree`"), guards,
                 "the guard cell of each link shows its clause");
     }
 

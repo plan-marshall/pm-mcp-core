@@ -282,7 +282,7 @@ class ConfigReachabilityTest {
                 + link("alt", "lenient_way", MODE + "=lenient", "verify.done") + DONE);
         var steppedOut = VALIDATOR.verify(VerifyFixtures.parseSource("inline.pmwf", VerifyFixtures.inlineUnit(
                 "verify.inline", "subworkflow", "state verify.entry\n"
-                        + link("next", "strict_way", MODE + "=strict", "verify.done") + DONE)));
+                + link("next", "strict_way", MODE + "=strict", "verify.done") + DONE)));
 
         assertAll(() -> assertEquals(List.of(), covered.violations(), "one of the two links is always active"),
                 () -> assertEquals(List.of(), withoutAWayOn(steppedOut), "the implicit step_out is a way on"));

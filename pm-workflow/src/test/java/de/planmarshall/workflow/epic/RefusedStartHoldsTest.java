@@ -57,13 +57,13 @@ import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LifecycleGate;
-import de.planmarshall.core.store.ReportKind;
-import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.epic.EpicNextWork.RunRequest;
 import de.planmarshall.workflow.epic.EpicReconciliation.Pass;
 import de.planmarshall.workflow.primitive.StartGate;
+import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.workflow.task.TestLocks;
 
 @EnableGeneratorController
@@ -265,7 +265,7 @@ class RefusedStartHoldsTest {
 
             assertAll("the reasons a start is refused with",
                     () -> assertEquals(ofTheCode, named, "the two lists name the reasons of the code"),
-                    () -> assertEquals(Set.of(EpicRowSourceRead.ROW_UNKNOWN), RefusedStartHolds.HOLDS_NOTHING,
+                    () -> assertEquals(RefusedStartHolds.HOLDS_NOTHING, Set.of(EpicRowSourceRead.ROW_UNKNOWN),
                             "only a missing row holds nothing"),
                     () -> assertEquals(ofTheCode.size(),
                             RefusedStartHolds.REASONS.size() + RefusedStartHolds.HOLDS_NOTHING.size(),

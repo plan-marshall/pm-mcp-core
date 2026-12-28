@@ -19,11 +19,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 
-
-import org.jspecify.annotations.Nullable;
-
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueRow;
