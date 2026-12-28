@@ -20,7 +20,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.lang.reflect.RecordComponent;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,15 +42,11 @@ class DiscoveryJobOutputTest {
         return Generators.letterStrings(3, 8).next() + ":" + Generators.letterStrings(3, 8).next();
     }
 
-    /** The members this fixture can state alone; {@code none} states no member. */
-    private static final Set<String> STATED_ALONE = Set.of("none", "reported", "activeProfiles", "optionalProfiles",
-            "plugins", "sourceSets", "moduleDependencies", "externalDependencies", "diagnostics");
-
-    /** @return an output of the outcome that states the one member and no other */
+    /**
+     * @return an output of the outcome that states the one member and no other; a member this fixture does not know
+     *         is stated by nothing, so the output is admitted and the test of that member fails
+     */
     private static DiscoveryJobOutput withOnly(DiscoveryJobOutput.Outcome outcome, String member) {
-        if (!STATED_ALONE.contains(member)) {
-            throw new IllegalStateException("the fixture cannot state the member alone: " + member);
-        }
         var value = List.of(coordinate());
         return new DiscoveryJobOutput(outcome, "reported".equals(member),
                 "activeProfiles".equals(member) ? value : null,
