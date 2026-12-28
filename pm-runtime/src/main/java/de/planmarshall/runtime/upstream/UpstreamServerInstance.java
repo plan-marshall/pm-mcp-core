@@ -319,7 +319,7 @@ public final class UpstreamServerInstance {
      * Ends the instance, once: an ended instance answers a second end with {@code false} and sends no signal again. A
      * fault of the signalling primitive leaves no end in progress, so a later end can try again: a running instance
      * runs on with its idle timeout started anew, and one whose leader exited meanwhile gives up its streams and its
-     * egress proxy and stays tracked for the drain.
+     * egress proxy and stays tracked for the drain or until its group is gone.
      *
      * @return {@code true} when this call ended the instance; {@code false} when it already ended, another end is in
      *         progress or the signal was refused
@@ -470,8 +470,6 @@ public final class UpstreamServerInstance {
     /** Gives up what the runtime holds of an instance whose leader exited, and settles it once its group is gone. */
     private void releaseAndWatchGroup() {
         onActiveEnded.run();
-        closeStreams();
-        closeEgress();
         boolean watch;
         synchronized (lifecycle) {
             watch = !groupWatched;
@@ -480,6 +478,8 @@ public final class UpstreamServerInstance {
         if (watch) {
             RemainingGroupWatch.start(process, termination, () -> !settled(), this::settleWithoutGroup);
         }
+        closeStreams();
+        closeEgress();
     }
 
     /** Settles an instance of which no process is left, unless an end in progress does that. */
@@ -606,7 +606,7 @@ public final class UpstreamServerInstance {
     /**
      * Ends what the leader that exited by itself left of its group. A fault of the signalling primitive would be lost
      * with the watcher's thread: it is logged, the streams and the proxy are given up, and the instance stays tracked
-     * and unsettled for the drain.
+     * and unsettled for the drain or until its group is gone.
      */
     // the signalling primitive may fail any runtime way; nothing stands above the watcher's thread
     @SuppressWarnings("java:S1181")

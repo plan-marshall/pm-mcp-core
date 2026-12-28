@@ -596,8 +596,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         }
         if (!toEnd.isEmpty() || !leftOver.isEmpty()) {
             Thread.ofVirtual().name("upstream-end-idle").start(() -> {
-                leftOver.forEach(spawned -> attemptUnended(spawned, PASS_DRAIN));
                 toEnd.forEach(instance -> attempt(instance.id(), PASS_DRAIN, instance::end));
+                leftOver.forEach(spawned -> attemptUnended(spawned, PASS_DRAIN));
             });
         }
     }

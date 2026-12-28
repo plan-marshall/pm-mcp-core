@@ -12,9 +12,9 @@ package de.planmarshall.runtime.worker;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * The virtual clock and timers of the supervisor scenarios (PM-WORK-3, ADR 004): a clock a scenario moves to a deadline,
@@ -30,7 +30,7 @@ import java.util.Objects;
  */
 public final class VirtualClock implements InstantSource, WorkerTimers {
 
-    private final List<Entry> entries = new ArrayList<>();
+    private final List<Entry> entries = new CopyOnWriteArrayList<>();
 
     private Instant now;
 
@@ -71,7 +71,7 @@ public final class VirtualClock implements InstantSource, WorkerTimers {
         var fired = true;
         while (fired) {
             fired = false;
-            for (var entry : new ArrayList<>(entries)) {
+            for (var entry : entries) {
                 if (!entry.cancelled && !entry.at.isAfter(now)) {
                     entry.cancelled = true;
                     entry.action.run();

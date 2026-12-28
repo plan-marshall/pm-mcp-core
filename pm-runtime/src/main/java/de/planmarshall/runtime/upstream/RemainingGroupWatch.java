@@ -9,8 +9,8 @@
  */
 package de.planmarshall.runtime.upstream;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.time.Duration;
-import java.util.concurrent.CompletableFuture;
 import java.util.function.BooleanSupplier;
 import lombok.experimental.UtilityClass;
 
@@ -24,11 +24,13 @@ import de.planmarshall.runtime.job.TerminationProtocol;
 @UtilityClass
 class RemainingGroupWatch {
 
+    private static final CuiLogger LOGGER = new CuiLogger(RemainingGroupWatch.class);
+
     /** How often a group whose leader exited is probed. */
     static final Duration PROBE_INTERVAL = Duration.ofMillis(200);
 
     /**
-     * Watches on a virtual thread of its own. A fault of the probe ends the watch and leaves the group to the passes.
+     * Watches on a virtual thread of its own. A probe that fails says nothing about the group and is repeated.
      *
      * @param process     the leader of the group
      * @param termination the termination protocol of the group
@@ -37,8 +39,8 @@ class RemainingGroupWatch {
      *                    probe while the group stays tracked
      */
     static void start(Process process, TerminationProtocol termination, BooleanSupplier tracked, Runnable forget) {
-        CompletableFuture.runAsync(() -> watch(process, termination, tracked, forget),
-                task -> Thread.ofVirtual().name("upstream-group-watch-" + process.pid()).start(task));
+        Thread.ofVirtual().name("upstream-group-watch-" + process.pid())
+                .start(() -> watch(process, termination, tracked, forget));
     }
 
     private static void watch(Process process, TerminationProtocol termination, BooleanSupplier tracked,
@@ -46,13 +48,25 @@ class RemainingGroupWatch {
         try {
             process.waitFor();
             while (tracked.getAsBoolean()) {
-                if (!termination.groupAlive(process.pid())) {
+                if (gone(process.pid(), termination)) {
                     forget.run();
                 }
                 Thread.sleep(PROBE_INTERVAL);
             }
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    // the signalling primitive may fail any runtime way; the fault that left the group behind often lasts a moment
+    @SuppressWarnings("java:S1181")
+    private static boolean gone(long group, TerminationProtocol termination) {
+        try {
+            return !termination.groupAlive(group);
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.debug(failure, "The process group %s could not be probed, it is asked for again", group);
+            return false;
         }
     }
 }

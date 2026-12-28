@@ -157,7 +157,13 @@ class UpstreamTeardownTest {
     @Test
     @DisplayName("a refused signal after the leader exited closes the streams and the egress proxy and is named")
     void refusedSignalAfterLeaderExitClosesStreamsAndProxy() throws Exception {
-        scripted((_, signal) -> signal == Signal.PROBE ? new Delivered() : new Refused(1));
+        var groupLives = new AtomicBoolean(true);
+        scripted((_, signal) -> {
+            if (!groupLives.get()) {
+                return new NoSuchProcess();
+            }
+            return signal == Signal.PROBE ? new Delivered() : new Refused(1);
+        });
         var id = UpstreamServerInstance.newId();
         var process = fixtureProcess();
         try (var proxy = proxy(id)) {
@@ -176,6 +182,8 @@ class UpstreamTeardownTest {
                     () -> assertFalse(UpstreamFixture.accepts(proxy.port()), "the egress proxy is closed"));
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, GROUP_OUTLIVES_LEADER);
             LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, id);
+        } finally {
+            groupLives.set(false);
         }
     }
 
@@ -684,10 +692,18 @@ class UpstreamTeardownTest {
     }
 
     @Test
-    @DisplayName("an instance whose group outlived its leader settles by itself when the group is gone")
+    @DisplayName("an instance whose group outlived its leader settles by itself when the group is gone, a failed probe in between")
     void anInstanceSettlesWhenItsGroupIsGone() throws Exception {
         var groupLives = new AtomicBoolean(true);
-        scripted((_, _) -> groupLives.get() ? new Refused(1) : new NoSuchProcess());
+        var failing = new AtomicBoolean();
+        var failed = new CountDownLatch(1);
+        scripted((_, _) -> {
+            if (failing.get()) {
+                failed.countDown();
+                throw new IllegalStateException("the signalling primitive failed");
+            }
+            return groupLives.get() ? new Refused(1) : new NoSuchProcess();
+        });
         var instance = startFor(UpstreamServerOwner.worker(UpstreamFixture.workerId()));
 
         instance.stdin().close();
@@ -695,11 +711,15 @@ class UpstreamTeardownTest {
                 () -> !TestLoggerFactory.getTestHandler()
                         .resolveLogMessagesContaining(TestLogLevel.WARN, GROUP_OUTLIVES_LEADER).isEmpty());
         var quietWithTheGroup = pool.registry.awaitQuiet(pool.clock.instant());
+        failing.set(true);
+        var probeFailed = failed.await(10, TimeUnit.SECONDS);
         groupLives.set(false);
+        failing.set(false);
         UpstreamFixture.awaitProcessExit(instance);
 
         assertAll("The instance whose group is gone",
                 () -> assertFalse(quietWithTheGroup, "the pool is not quiet while the group lives"),
+                () -> assertTrue(probeFailed, "a probe of the watch failed in between"),
                 () -> assertTrue(instance.settled(), "the instance is settled without a further pass"),
                 () -> assertTrue(pool.registry.awaitQuiet(pool.clock.instant()), "the instance left tracking"));
     }

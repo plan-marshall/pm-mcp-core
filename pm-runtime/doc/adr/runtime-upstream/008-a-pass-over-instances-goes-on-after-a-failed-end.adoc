@@ -58,7 +58,8 @@ Three more holes lay in the end of one instance:
 * *What is gone is forgotten.* A group the pool could not end is watched (`RemainingGroupWatch`): once its leader has
   exited it is probed every 200 ms, and when no member is left the instance settles, or the process that became no
   instance leaves tracking. So a drain does not wait for a group that is gone, and no later pass signals its id, which
-  the kernel may have given to another group. The watch ends nothing itself. The interval between the last probe and a
+  the kernel may have given to another group. A probe that fails says nothing and is
+  repeated. The watch ends nothing itself. The interval between the last probe and a
   signal remains, as in the termination protocol.
 * *A failed launch ends the group.* The launcher ends a spawned process that became no instance through
   `UpstreamServerRegistry.endSpawned`, before it gives up the reservation. A fault of that end is logged and does not

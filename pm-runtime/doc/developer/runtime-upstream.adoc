@@ -247,7 +247,8 @@ The rules of an end that does not go the plain way
   try again and a claim that waits for the termination is released. When its owner has ended, the instance is retired:
   it runs on until its idle timeout or the drain, and no start returns it.
 * *What is gone is forgotten.* `RemainingGroupWatch` probes a group the pool could not end every 200 ms once its leader
-  has exited; when no member is left, the instance settles, or the process that became no instance leaves tracking.
+  has exited; when no member is left, the instance settles, or the process that became no instance leaves tracking. A
+  probe that fails is repeated.
 * *A refused signal.* While the leader lives the instance runs on with its streams open. When the leader has exited and
   a member of its group refuses the signal, the instance closes its streams and its egress proxy, logs
   `PM_RUNTIME-187` once and leaves the active map; it stays tracked and unsettled, so the drain reports it and
@@ -257,7 +258,8 @@ The rules of an end that does not go the plain way
   of a group that is gone may name another group, and it closes the streams and the proxy and settles the instance
   whatever the signalling primitive answers. A group that refuses the signal and outlives its leader is a failed end.
 * *A failed launch.* A spawned process that became no instance is ended with its whole group (`endSpawned`). A failure
-  of that end does not replace the failure of the launch, and the process stays tracked until a later pass ends it.
+  of that end does not replace the failure of the launch, and the process stays tracked until a later pass ends it or
+  its group is gone.
 
 == Logging
 
@@ -335,8 +337,10 @@ of the machine configuration, so a key added to the schema fails it.
 link:{test}/UpstreamTeardownTest.java[`UpstreamTeardownTest`], each with its matched control: a refused signal after
 the leader exited closing the streams and the proxy, against one with a live leader that keeps them; the forced end
 sending no `SIGKILL` to a group that is gone; each of the four passes going on after a failed end; an idle end that
-failed being reported and tried again; the exited leader whose group refuses the signal being named; and a failed
-launch ending the helper of its group.
+failed being reported and tried again; the exited leader whose group refuses the signal being named, and settling once
+that group is gone; a failed launch ending the helper of its group and keeping its own failure; the forced end naming
+what it could not end apart from what it ended; and a server whose end failed after its owner ended, or which waits for
+its turn in that end, being given to no start.
 
 link:{test}/UpstreamCallInFlightTest.java[`UpstreamCallInFlightTest`]: a call across the idle timeout surviving and
 the timeout running again from its close; overlapping calls; an ended instance taking no call; the expiry not
@@ -345,8 +349,9 @@ blocking a second timer action, on real timers; and an owner's end during the gr
 link:{test}/UpstreamSpawnTest.java[`UpstreamSpawnTest`]: a slow spawn not blocking `findActive` of another owner; a
 stop and an owner's end between the spawn and the binding ending the process and refusing the start (seen failing
 with the check at the binding taken out; with it gone the process of the owner's end is still ended by `register`,
-and the test fails on the start that is no longer refused); and a start a stop reached during its spawn being
-refused.
+and the test fails on the start that is no longer refused); a start a stop reached during its spawn being
+refused; and a process whose first end failed staying tracked until a later pass, the try after the stop or the end of
+its group.
 
 link:{test}/UpstreamServerIT.java[`UpstreamServerIT`]: the integration guard of `PM-WATCH-JOB-52` with the fixture
 template and fixture server on Linux and macOS (`@EnabledOnOs`): the launch arguments, environment allowlist, own
