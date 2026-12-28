@@ -167,6 +167,7 @@ public final class UpstreamServerInstance {
     private boolean exitObserved;
     private boolean exitPublished;
     private boolean groupRemainsReported;
+    private boolean groupWatched;
     private boolean ownerEnded;
     private boolean ownerEndDue;
     private boolean retired;
@@ -437,7 +438,7 @@ public final class UpstreamServerInstance {
         boolean leaderExited;
         synchronized (lifecycle) {
             leaderExited = exitObserved || !process.isAlive();
-            retired = ownerEnded;
+            retired |= ownerEnded;
             ending.set(false);
             if (!leaderExited && state.get() == State.RUNNING && idleTimer != null) {
                 idleTimer.start();
@@ -445,9 +446,7 @@ public final class UpstreamServerInstance {
         }
         if (leaderExited) {
             // the watcher has run or found this end in progress: nothing else gives up what the runtime holds
-            onActiveEnded.run();
-            closeStreams();
-            closeEgress();
+            releaseAndWatchGroup();
         }
     }
 
@@ -465,9 +464,29 @@ public final class UpstreamServerInstance {
         if (report) {
             LOGGER.warn(WARN.UPSTREAM_SERVER_GROUP_OUTLIVES_LEADER, id, templateRef.text());
         }
+        releaseAndWatchGroup();
+    }
+
+    /** Gives up what the runtime holds of an instance whose leader exited, and settles it once its group is gone. */
+    private void releaseAndWatchGroup() {
         onActiveEnded.run();
         closeStreams();
         closeEgress();
+        boolean watch;
+        synchronized (lifecycle) {
+            watch = !groupWatched;
+            groupWatched = true;
+        }
+        if (watch) {
+            RemainingGroupWatch.start(process, termination, () -> !settled(), this::settleWithoutGroup);
+        }
+    }
+
+    /** Settles an instance of which no process is left, unless an end in progress does that. */
+    private void settleWithoutGroup() {
+        if (beginEnd(false)) {
+            finishEnded();
+        }
     }
 
     private void finishEnded() {

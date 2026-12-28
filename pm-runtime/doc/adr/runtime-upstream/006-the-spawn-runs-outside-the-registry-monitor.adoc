@@ -31,8 +31,10 @@ of them for every owner for as long as it took.
   start is refused with an `IllegalStateException`.
 . A process whose kill fails with a fault, or whose group refuses the signal, stays tracked by the registry on its own,
   apart from the reservation that goes: `PM_RUNTIME-188` names it with the pass `failed start`, `awaitQuiet` waits for
-  it, and `endIdle`, `terminateRemaining` and `close` try it again. It leaves tracking when its leader exits and no member
-  of its group lives. The refusal of the start is thrown all the same.
+  it, and `endIdle`, `terminateRemaining` and `close` try it again. It leaves tracking when a later try ends it, or
+  when nothing of its group is left (ADR 008, the watch). A spawn that returns after the stop has passed over what was
+  tracked gets the stop's try at once, since no pass follows. A process whose kill succeeds leaves tracking when its
+  leader has exited, not when the signal was sent. The refusal of the start is thrown all the same.
 
 *What the caller gets.* `UpstreamServerLauncher.start` throws an `IllegalStateException` when the runtime stopped
 admitting starts or the owner ended before the spawn or during it, as it already did for an owner that ended before the

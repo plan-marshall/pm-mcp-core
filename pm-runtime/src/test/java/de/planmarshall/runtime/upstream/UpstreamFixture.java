@@ -37,6 +37,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -218,8 +219,16 @@ final class UpstreamFixture {
      * @throws IOException if the file cannot be read
      */
     static boolean helperLives(Path pidFile) throws IOException {
-        return ProcessHandle.of(Long.parseLong(Files.readString(pidFile, StandardCharsets.UTF_8).strip()))
-                .map(ProcessHandle::isAlive).orElse(false);
+        return helper(pidFile).map(ProcessHandle::isAlive).orElse(false);
+    }
+
+    /**
+     * @param pidFile the file the helper's process id was written to
+     * @return the helper, when a process of that id exists
+     * @throws IOException if the file cannot be read
+     */
+    static Optional<ProcessHandle> helper(Path pidFile) throws IOException {
+        return ProcessHandle.of(Long.parseLong(Files.readString(pidFile, StandardCharsets.UTF_8).strip()));
     }
 
     private static Path pythonExecutable() {

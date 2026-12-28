@@ -246,6 +246,8 @@ The rules of an end that does not go the plain way
 * *A failed end is no end in progress.* The instance is put back as it was, its idle timer running, so a later end can
   try again and a claim that waits for the termination is released. When its owner has ended, the instance is retired:
   it runs on until its idle timeout or the drain, and no start returns it.
+* *What is gone is forgotten.* `RemainingGroupWatch` probes a group the pool could not end every 200 ms once its leader
+  has exited; when no member is left, the instance settles, or the process that became no instance leaves tracking.
 * *A refused signal.* While the leader lives the instance runs on with its streams open. When the leader has exited and
   a member of its group refuses the signal, the instance closes its streams and its egress proxy, logs
   `PM_RUNTIME-187` once and leaves the active map; it stays tracked and unsettled, so the drain reports it and

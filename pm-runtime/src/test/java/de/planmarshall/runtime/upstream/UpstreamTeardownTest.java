@@ -38,6 +38,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
@@ -643,5 +644,63 @@ class UpstreamTeardownTest {
     private void startShared(UpstreamServerOwner owner) throws IOException {
         var spec = fixtureSpec(State.SHARED, List.of());
         pool.start(UpstreamFixture.catalogue(pool.base, spec), spec, owner);
+    }
+
+    @Test
+    @DisplayName("a retired server stays retired after a refused and a further failed end")
+    void aRetiredServerStaysRetired() throws Exception {
+        // Contract: 1 is the errno EPERM of a refused signal
+        var refusing = new AtomicBoolean();
+        var running = new AtomicBoolean(true);
+        scripted((_, _) -> {
+            if (!running.get()) {
+                return new NoSuchProcess();
+            }
+            if (refusing.get()) {
+                return new Refused(1);
+            }
+            throw new IllegalStateException("the signalling primitive failed");
+        });
+        var owner = worktreeOwner();
+        var spec = fixtureSpec(State.SHARED, List.of());
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var instance = pool.start(catalogue, spec, owner);
+
+        pool.registry.ownerEnded(owner);
+        refusing.set(true);
+        pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT);
+        UpstreamFixture.await("the refused idle end started the timer anew", instance::idleTimerRuns);
+        var afterTheRefusal = instance.retired();
+        refusing.set(false);
+        pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT);
+        UpstreamFixture.await("the failed idle end started the timer anew", instance::idleTimerRuns);
+        var active = pool.registry.findActive(owner, spec.reference(), UpstreamFixture.pin(catalogue));
+        running.set(false);
+
+        assertAll("The retired server",
+                () -> assertTrue(afterTheRefusal, "a refused end does not take the retirement back"),
+                () -> assertTrue(active.isEmpty(), "no start is given it after another failed end"),
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "it runs on until it is ended"));
+    }
+
+    @Test
+    @DisplayName("an instance whose group outlived its leader settles by itself when the group is gone")
+    void anInstanceSettlesWhenItsGroupIsGone() throws Exception {
+        var groupLives = new AtomicBoolean(true);
+        scripted((_, _) -> groupLives.get() ? new Refused(1) : new NoSuchProcess());
+        var instance = startFor(UpstreamServerOwner.worker(UpstreamFixture.workerId()));
+
+        instance.stdin().close();
+        UpstreamFixture.await("the outliving group is reported",
+                () -> !TestLoggerFactory.getTestHandler()
+                        .resolveLogMessagesContaining(TestLogLevel.WARN, GROUP_OUTLIVES_LEADER).isEmpty());
+        var quietWithTheGroup = pool.registry.awaitQuiet(pool.clock.instant());
+        groupLives.set(false);
+        UpstreamFixture.awaitProcessExit(instance);
+
+        assertAll("The instance whose group is gone",
+                () -> assertFalse(quietWithTheGroup, "the pool is not quiet while the group lives"),
+                () -> assertTrue(instance.settled(), "the instance is settled without a further pass"),
+                () -> assertTrue(pool.registry.awaitQuiet(pool.clock.instant()), "the instance left tracking"));
     }
 }

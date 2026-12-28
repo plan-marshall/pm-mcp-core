@@ -119,6 +119,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     private final Set<Reservation> reservations = new HashSet<>();
     private final Map<String, Spawned> unended = new LinkedHashMap<>();
     private boolean admitting = true;
+    private boolean closed;
 
     /**
      * @param clock the clock the drain's wait deadline is measured on
@@ -448,32 +449,45 @@ public final class UpstreamServerRegistry implements DrainParticipant {
      */
     void endSpawned(Spawned spawned) {
         Objects.requireNonNull(spawned, "spawned");
+        boolean afterTheStop;
         synchronized (this) {
+            afterTheStop = closed;
             if (!tracked.containsKey(spawned.instanceId())) {
                 unended.put(spawned.instanceId(), spawned);
             }
         }
-        if (!attemptUnended(spawned, PASS_FAILED_START)) {
-            // the leader is ended by its handle all the same; when it left no group, nothing is left to try again
-            spawned.process().onExit().thenRun(() -> {
-                if (!spawned.lives()) {
-                    forget(spawned);
-                }
-            });
+        var ended = attemptUnended(spawned, PASS_FAILED_START);
+        if (!ended && afterTheStop) {
+            // the stop has passed over what was tracked before this process: it gets its second try here
+            ended = attemptUnended(spawned, PASS_STOP);
+        }
+        if (!ended) {
+            RemainingGroupWatch.start(spawned.process(), spawned.termination(), () -> isUnended(spawned),
+                    () -> forget(spawned));
         }
     }
 
     private boolean attemptUnended(Spawned spawned, String pass) {
-        return attempt(spawned.instanceId(), pass, () -> {
-            endUnended(spawned);
-            return true;
-        });
+        return attempt(spawned.instanceId(), pass, () -> endUnended(spawned));
     }
 
-    /** Kills the process and its group and, when that did not fail, takes it out of tracking. */
-    private void endUnended(Spawned spawned) {
+    /**
+     * Kills the process and its group, waits for the exit of the leader and then takes the process out of tracking.
+     *
+     * @return whether the leader exited within the wait
+     */
+    private boolean endUnended(Spawned spawned) {
         spawned.kill();
+        awaitExit(spawned.process());
+        if (spawned.process().isAlive()) {
+            return false;
+        }
         forget(spawned);
+        return true;
+    }
+
+    private synchronized boolean isUnended(Spawned spawned) {
+        return unended.containsKey(spawned.instanceId());
     }
 
     private synchronized void forget(Spawned spawned) {
@@ -654,7 +668,6 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         var lived = spawned.lives();
         endUnended(spawned);
         if (lived) {
-            awaitExit(spawned.process());
             terminated.add(spawned.instanceId());
         }
         return true;
@@ -674,6 +687,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         List<UpstreamServerInstance> toEnd;
         List<Spawned> leftOver;
         synchronized (this) {
+            closed = true;
             leftOver = List.copyOf(unended.values());
             toEnd = tracked.values().stream()
                     .filter(instance -> !instance.settled()).toList();

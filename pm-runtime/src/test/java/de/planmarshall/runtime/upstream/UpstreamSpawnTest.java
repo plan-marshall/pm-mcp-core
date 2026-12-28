@@ -31,6 +31,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -264,6 +265,7 @@ class UpstreamSpawnTest {
             }
         }));
         starting.join();
+        var livesAfterTheStart = start.spawned.get().isAlive();
         interfering.get().join();
 
         assertAll("The start that a stop reached during its spawn",
@@ -271,6 +273,7 @@ class UpstreamSpawnTest {
                 () -> assertNull(stopFailure.get(), "the stop closes the admission"),
                 () -> assertInstanceOf(IllegalStateException.class, start.refusal.get(),
                         "the caller is told that the start ended"),
+                () -> assertFalse(livesAfterTheStart, "the process has exited when the start ends"),
                 () -> assertTrue(pool.registry.awaitQuiet(pool.clock.instant()),
                         "no reservation and no process stay tracked"));
     }
@@ -406,5 +409,52 @@ class UpstreamSpawnTest {
 
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "failed start");
         UpstreamFixture.await("the process leaves tracking with its exit", this::quiet);
+    }
+
+    /** A termination protocol whose first {@code SIGKILL}s fail, as many as given; the rest goes to the system. */
+    private static TerminationProtocol failingKills(int failures) {
+        var left = new AtomicInteger(failures);
+        var system = ProcessGroupSignals.system();
+        return new TerminationProtocol(UpstreamFixture.signals((pid, signal) -> {
+            if (signal == Signal.SIGKILL && left.getAndDecrement() > 0) {
+                throw new IllegalStateException("the signalling primitive failed");
+            }
+            return system.signalGroup(pid, signal);
+        }));
+    }
+
+    @Test
+    @DisplayName("a group whose end failed leaves tracking without a further pass when its last member exits")
+    void aLeftOverGroupThatExitsLeavesTracking() throws Exception {
+        pool.termination = failingKills(1);
+        var pidFile = temp.resolve("helper.pid");
+
+        spawnEndedByItsOwner(UpstreamServerInstance.newId(), pidFile);
+        var quietWithTheHelper = quiet();
+        UpstreamFixture.helper(pidFile).ifPresent(ProcessHandle::destroyForcibly);
+
+        UpstreamFixture.await("the group leaves tracking with its last member", this::quiet);
+        assertFalse(quietWithTheHelper, "the pool is not quiet while the helper lives");
+    }
+
+    @Test
+    @DisplayName("a spawn that returns after the stop has passed gets the second try of the stop")
+    void aSpawnAfterTheStopIsTriedAgain() throws Exception {
+        pool.termination = failingKills(1);
+        var pidFile = temp.resolve("helper.pid");
+        var reservation = reserve(UpstreamServerOwner.worker(UpstreamFixture.workerId()), fixtureSpec(),
+                UpstreamFixture.digest());
+
+        assertThrows(IllegalStateException.class,
+                () -> pool.registry.launch(reservation, UpstreamServerInstance.newId(), pool.termination, () -> {
+                    var process = UpstreamFixture.groupWithHelper(pidFile);
+                    UpstreamFixture.await("the helper started", () -> UpstreamFixture.helperStarted(pidFile));
+                    pool.registry.close();
+                    return process;
+                }), "a start that the stop reached is refused");
+        pool.registry.cancel(reservation, null);
+
+        UpstreamFixture.await("the helper ends without a further pass", () -> !lives(pidFile));
+        assertTrue(quiet(), "nothing of the start stays tracked");
     }
 }
