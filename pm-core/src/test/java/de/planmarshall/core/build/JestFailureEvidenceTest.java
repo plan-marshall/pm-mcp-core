@@ -132,6 +132,8 @@ class JestFailureEvidenceTest {
                         FAILING + ONE_FAILED + SCRIPT_FAILED_OLDER),
                 Arguments.of("a failed script of a workspace whose suite failed to run",
                         NOT_RUN + summary("1 failed, 1 total", "0 total") + SCRIPT_FAILED),
+                Arguments.of("a failed script of a workspace behind its banner and its command",
+                        "\n> web@1.0.0 test\n> jest --config=a@b\n\n" + FAILING + ONE_FAILED + SCRIPT_FAILED),
                 Arguments.of("the failed scripts of two workspaces", FAILING + ONE_FAILED + SCRIPT_FAILED
                         + FAILING.replace("src/a", "lib/c") + ONE_FAILED + SCRIPT_FAILED),
                 Arguments.of("a warning about a deprecated option", DEPRECATION_WARNING + DEPRECATION_WARNING
@@ -214,6 +216,8 @@ class JestFailureEvidenceTest {
                 Arguments.of("a failing run without a block, then another script that failed without a Jest summary",
                         FAILING + ONE_FAILED + "\n> e2e@1.0.0 test\n> playwright test\n\n  1 failed\n"
                                 + SCRIPT_FAILED),
+                Arguments.of("a failing run without a block, then a script of a scoped package that failed",
+                        FAILING + ONE_FAILED + "\n> @scope/e2e@1.0.0 test\n> playwright test\n\n" + SCRIPT_FAILED),
                 Arguments.of("a line of the block printed twice",
                         FAILING + ONE_FAILED + SCRIPT_FAILED + "npm error code 1\n"),
                 Arguments.of("a failed script beside the summary of an install",
