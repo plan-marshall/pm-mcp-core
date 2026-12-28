@@ -345,7 +345,7 @@ class ModuleFileRulesTest {
                     () -> assertEquals(Set.of(DOCKERFILE), ModuleFiles.ofApprovedRoot(root.toRealPath(), Set.of())
                             .present(facts("service"), Set.of(DOCKERFILE)), "the approved root finds the file"),
                     () -> assertEquals(Set.of(), ModuleFiles.ofApprovedRoot(linked, Set.of())
-                            .present(facts("service"), Set.of(DOCKERFILE)),
+                                    .present(facts("service"), Set.of(DOCKERFILE)),
                             "a root that is a link is not resolved again"));
         }
 
@@ -360,10 +360,10 @@ class ModuleFileRulesTest {
 
             assertAll("the blank directory name and the trailing separator, the contract of this case",
                     () -> assertEquals(Set.of("kept.cfg"), ModuleFiles.ofApprovedRoot(canonical,
-                            Set.of("service/ ", "service/gen")).present(facts("service"), asked),
+                                    Set.of("service/ ", "service/gen")).present(facts("service"), asked),
                             "the crawl's ignored directories stay left out"),
                     () -> assertEquals(Set.of("kept.cfg", "gen/marker.cfg"), ModuleFiles.ofApprovedRoot(canonical,
-                            Set.of("service/ ", "service/gen/")).present(facts("service"), asked),
+                                    Set.of("service/ ", "service/gen/")).present(facts("service"), asked),
                             "a spelling the crawl did not normalize matches nothing"));
         }
 
