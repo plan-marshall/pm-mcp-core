@@ -43,7 +43,8 @@ import de.planmarshall.core.store.WorkflowStatusCodec;
  * ({@code epic_id}, title, terminal reason, when it ended, {@code deleted_at}, {@code job_id}).
  * <p>
  * The aggregate rows are written before the first file and not written again when rows of the epic are already stored,
- * so a stop between the aggregate and the deletion leaves the epic deletable again without changing the figures.
+ * so a stop between the aggregate and the deletion leaves the epic deletable again without changing the figures. The
+ * status is removed last, behind the tombstone, so a deletion that failed or stopped is due again.
  *
  * @since 0.1
  */
@@ -51,6 +52,7 @@ public final class EpicDeletion {
 
     private static final String TOMBSTONE = "deleted.json";
     private static final String METRICS = "metrics.json";
+    private static final String STATUS = "status.json";
     private static final String STORE_REFUSAL = "store_refusal";
 
     private final Path base;
@@ -113,7 +115,7 @@ public final class EpicDeletion {
         } catch (IOException e) {
             return new DeletionResult.Failed(ArchiveDeletion.reasonOf(e));
         }
-        var statusRead = readStatus(directory.resolve("status.json"));
+        var statusRead = readStatus(directory.resolve(STATUS));
         if (statusRead.state() == StatusState.UNREADABLE) {
             return new DeletionResult.Failed(STORE_REFUSAL);
         }
@@ -136,11 +138,11 @@ public final class EpicDeletion {
         }
         var size = ArchiveDeletion.sizeOf(directory, TOMBSTONE);
         try {
-            ArchiveDeletion.deleteChildren(directory, TOMBSTONE);
-            var tombstone = ArchiveTombstone.epic(epicId, title, reason, endedAt, clock.instant(),
-                    job.jobId().value());
-            new AtomicStoreFile(directory.resolve(TOMBSTONE), epicLock).write(transaction,
-                    ArchiveTombstone.write(tombstone));
+            var tombstone = ArchiveTombstone.write(ArchiveTombstone.epic(epicId, title, reason, endedAt,
+                    clock.instant(), job.jobId().value()));
+            var file = new AtomicStoreFile(directory.resolve(TOMBSTONE), epicLock);
+            ArchiveDeletion.replaceByTombstone(directory, directory.resolve(STATUS),
+                    () -> file.write(transaction, tombstone));
         } catch (IOException e) {
             return new DeletionResult.Failed(ArchiveDeletion.reasonOf(e));
         } catch (IllegalArgumentException _) {

@@ -121,7 +121,8 @@ public final class PlanDeletion {
         } catch (IOException e) {
             return new DeletionResult.Failed(ArchiveDeletion.reasonOf(e));
         }
-        var status = readStatus(archive.resolve("mcp").resolve("status.json"));
+        var statusFile = archive.resolve("mcp").resolve("status.json");
+        var status = readStatus(statusFile);
         if (status.state() == StatusState.UNREADABLE) {
             return new DeletionResult.Failed(STORE_REFUSAL);
         }
@@ -161,11 +162,10 @@ public final class PlanDeletion {
         }
         var size = ArchiveDeletion.sizeOf(archive, TOMBSTONE);
         try {
-            ArchiveDeletion.deleteChildren(archive, TOMBSTONE);
-            var tombstone = ArchiveTombstone.plan(planId, title, outcome, endedAt, clock.instant(),
-                    job.jobId().value());
-            new AtomicStoreFile(archive.resolve(TOMBSTONE), store.planScope(planId).lockKey()).write(transaction,
-                    ArchiveTombstone.write(tombstone));
+            var tombstone = ArchiveTombstone.write(ArchiveTombstone.plan(planId, title, outcome, endedAt,
+                    clock.instant(), job.jobId().value()));
+            var file = new AtomicStoreFile(archive.resolve(TOMBSTONE), store.planScope(planId).lockKey());
+            ArchiveDeletion.replaceByTombstone(archive, statusFile, () -> file.write(transaction, tombstone));
         } catch (IOException e) {
             return new DeletionResult.Failed(ArchiveDeletion.reasonOf(e));
         } catch (IllegalArgumentException _) {

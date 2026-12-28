@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted. Amended 2026-12-28 (PLAN-CL-118): the status goes last, and an unfinished deletion is due again.
 
 == Date
 
@@ -30,8 +30,15 @@ failure is recorded as `delete_failed` with its reason and the next item is proc
 An archived plan's or epic's usage aggregate rows are written before the first file is removed, in a nested transaction
 holding the scope lock and the usage aggregate's leaf lock (the two leaf locks are never held in one transaction), and
 existing rows of the same plan or epic are not written again, so a cut between the aggregate and the deletion leaves
-the item deletable without changing the figures. The archive directory is replaced by the tombstone last, so a cut
-midway leaves the item pending and resumable.
+the item deletable without changing the figures. The archive directory is replaced by its tombstone in three steps
+(`ArchiveDeletion.replaceByTombstone`): every child but the status goes, the tombstone is written, the status goes. So
+whatever stops the deletion leaves the status or the tombstone, and each says that the item ended, when and how.
+
+A stop leaves the item pending in its job, and the job goes on after the next start. A failure ends the item in its job
+with `delete_failed`. The due check finds such an item again for the next job: by its status as before, or, where the
+tombstone stands beside anything else, by the tombstone. The item is due until the tombstone stands alone, and the
+report of its end is kept as long. An epic's store without a status and without a tombstone is no unfinished deletion:
+it can hold the mark of an epic whose creation stopped, which the start adopts.
 
 The due check `CLEANUP_CHECK` is the last sweep step; it computes the due items in the first pass after the start and the
 first pass of each new UTC day, blocks no job while one is open, postponed or deleting, and writes one
@@ -51,6 +58,10 @@ change a schema and outlive nothing the report does not.
   would be held across the whole job.
 * *Recording the deletion before the file removal.* Refused: a stop between the event and the removal would lose the
   item from the next job while its files remain.
+* *Deleting the status with the other children and making an item without a status due.* Refused: the check would have no
+  end and no title for it, and could not tell it from a creation that stopped.
+* *Asking the journal for the items whose deletion failed.* Refused: the journal says what a job did and not what is
+  there now, and the stores are read by the check anyway.
 * *Deleting the plan directory without a tombstone.* Refused: the id would become free and the report detail would
   resolve to an absent plan.
 
@@ -59,8 +70,8 @@ change a schema and outlive nothing the report does not.
 * Every item is deleted at most once and a resume after a stop processes only the remaining items.
 * The aggregate rows and the tombstone exist before the plan's or epic's files go; the id stays taken and the report
   detail resolves to the deletion's date.
-* `CleanupCheckTest`, `CleanupEngineTest`, `PlanDeletionTest`, `EpicDeletionTest` and `ReportJournalRewriteTest` pin the
-  behaviour.
+* `CleanupCheckTest`, `CleanupEngineTest`, `PlanDeletionTest`, `EpicDeletionTest`, `UnfinishedDeletionTest` and
+  `ReportJournalRewriteTest` pin the behaviour.
 
 == Source
 

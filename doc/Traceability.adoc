@@ -473,6 +473,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupEngineTest.java[CleanupEngineTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanDeletionTest.java[PlanDeletionTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/EpicDeletionTest.java[EpicDeletionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/UnfinishedDeletionTest.java[UnfinishedDeletionTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupSettingsTest.java[CleanupSettingsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventCodecTest.java[CleanupEventCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventSchemaParityTest.java[CleanupEventSchemaParityTest],

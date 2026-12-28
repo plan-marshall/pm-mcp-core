@@ -767,7 +767,8 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-1
 Hazard:: An epic whose git-tracked ledger arrived by clone has no machine scope; a bootstrap that treats it as new
 re-creates `epic.json` and the vision over the ledger, an adoption that "repairs" the header rewrites team-shared state,
 and an entry state taken from the header sends an epic with staged rows back to decomposition.
-Guard:: Scenario test over a cloned ledger without `epics/<epic_id>/`: the start entry offers `adopt:<epic_id>` in
+Guard:: Scenario test over a cloned ledger without `epics/<epic_id>/`, and over one whose `epics/<epic_id>/` holds
+`identity.json` and no `status.json`, whose mark is byte-unchanged afterwards: the start entry offers `adopt:<epic_id>` in
 `start-epic.sources`, routing to `start-epic.adopt`; after `adopted` every file under `.marshall/epics/<epic_id>/` is
 byte-unchanged (digest, no commit on `pm-mcp/epics`), the machine scope holds `status.json`, and the entry state is
 `epic.decompose` only for a ledger without a queue row and `epic.next-work` otherwise, whatever the header's `lifecycle`

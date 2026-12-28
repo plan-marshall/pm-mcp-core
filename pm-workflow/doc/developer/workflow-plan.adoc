@@ -906,9 +906,10 @@ condition budget), or from the
 reported cap is the active call's binding from the status call stack; when no call is active or the active call binds
 none, the counter is reported uncapped with its reason. The re-offers of a running task always carry their cap, the
 fixed budget of 3 for every task (Timeouts & Budgets § _Re-offer budget_): `WaitRequest.RE_OFFER_BUDGET` is the one
-compiled constant, `PlanCountersTest` holds it against the value of the specification, and the calls that take the
-budget as an argument (`WaitRequest.reOfferBudget`, `EnvelopeReturn.End.reOfferBudget`) are handed this constant by
-their caller. A counter with no resolvable cap names its `uncappedReason` and
+compiled constant, `PlanCountersTest` holds it against the value of the specification, and every call that takes the
+budget as an argument is handed this constant by its caller: `TaskProtocol.wait` (`WaitRequest.reOfferBudget`),
+`TaskProtocol.report`, `TaskProtocol.offTrack`, `TaskProtocol.agentStarted`, `EnvelopeReturn.reOfferDecision` and the
+return evaluation (`EnvelopeReturn.End.reOfferBudget`). A counter with no resolvable cap names its `uncappedReason` and
 carries no cap — never a zero cap. The re-planning count is `WorkflowStatus.chargedReplans()`: the typed re-planning
 records the task decided or a task ran for
 (link:../../../pm-core/doc/developer/core-store.adoc#_the_re_planning_members_of_the_status[Scope Stores Developer Guide

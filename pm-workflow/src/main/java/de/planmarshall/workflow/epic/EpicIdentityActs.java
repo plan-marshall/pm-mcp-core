@@ -58,8 +58,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * lock, as a step it is handed: it reads the epics, checks the pair, has the ledger written and writes the record,
  * and releases the lock only then. A refusal comes before the first write. The order of the two writes is the one of
  * the creation (State Catalogue, {@code start.create-scope} for an epic): first the ledger, then the machine store,
- * so a stop between the two leaves a ledger the start adopts and never a machine directory without one. The
- * workspace lock stands before every epic lock in the lock order, so the header's and the record's own writes on the
+ * so a stop between the two leaves a ledger the start adopts and never a machine directory without one. A stop behind
+ * the mark and before {@code status.json} leaves a machine directory that holds the mark alone: the start adopts that
+ * epic too, because it asks for the status and not for the directory, and the epic keeps its mark. The workspace lock stands before every epic lock in the lock order, so the header's and the record's own writes on the
  * epic lock are taken inside it.
  *
  * @since 0.1
@@ -222,9 +223,15 @@ public final class EpicIdentityActs {
      * <p>
      * A refused creation writes nothing: the refusal comes before the ledger step. The ledger is written before the
      * record, so a creation that stops between the two leaves a ledger without a machine directory, which the start
-     * adopts ({@code start-epic.adopt}); such an epic reads as one without a mark. What the ledger step throws ends
-     * the act with the record unwritten. The change was announced when the start accepted it; the creation announces
-     * nothing.
+     * adopts ({@code start-epic.adopt}); such an epic reads as one without a mark. A creation that stops behind the
+     * record leaves an epic without {@code status.json}, which the start adopts with its mark: an epic is adoptable
+     * when {@code epics/<epic_id>/} holds no {@code status.json}, whatever else is in it. What the ledger step throws
+     * ends the act with the record unwritten. The change was announced when the start accepted it; the creation
+     * announces nothing.
+     * <p>
+     * The ledger step runs under the workspace lock, which every creation and every change of a mark in the project
+     * waits for: it only writes the ledger and calls nothing that waits. A creation can be repeated after a stop, so
+     * the step looks first whether the header of the epic stands and then leaves the ledger as it is.
      *
      * @param locks       the lock manager of the runtime
      * @param projectLock the workspace lock of the project, {@link LockKey#workspace}
