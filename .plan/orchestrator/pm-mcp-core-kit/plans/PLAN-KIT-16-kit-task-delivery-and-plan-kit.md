@@ -16,7 +16,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
 ## Deliverables
 
 1. `tools` on the plan task record: `task-record.schema.json` changes in place (R13), `PlanTaskRecord` and its codec carry the set, and `EnvelopeAllocator.summary` passes it into `PlannedTaskSummary` instead of `Set.of()`. `declared_paths` of `PlanTaskCodec` is the pattern of an optional member. The pin of the schema in `pm-core`'s `ConfigFileKindPinTest` is a changed one already: it needs a new ADR that names the new digest, and no line of `schema-first-digests.txt` changes. Correct `PM-WATCH-DISP-90`.
-   - Done when: failing at `2e4b02acc`: a task with two tools packs apart from a task with none and from one with others; a record without `tools` reads as empty; `EnvelopePackerTest` stays green (holds at `2e4b02acc` for the existing cases once the verify-first confirms the packer is unchanged by CL-38).
+   - Done when: failing at `2e4b02acc`: a task with two tools packs apart from a task with none and from one with others; a record without `tools` reads as empty; `EnvelopePackerTest` stays green (the existing cases hold at `2e4b02acc`; `EnvelopePacker.java` is unchanged since, read 2026-12-28 at `f63fa4c92`).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. Plan instance records: the bound set at the plan's start (the epic's selection, or the project's whitelist for a plan without an epic) with the items' digests, and the plan's kit (the union of the task kits with digests) once Phase 4 derived the tasks. The sources exist since PLAN-KIT-12: for an epic `EpicSelectionStore.Selection.level(project, offer)`, where no file means the project's level (ADR `runtime-kit/019`), for a project `ProjectKitStore` with `KitLevelOperations` and `KitRegistry.offerTo`. `pm-workflow` may not use `pm-runtime`, so the bound set enters as a value of `core.kit` with the composition; `PlanKit.Item` is a stored shape with id, digest and tools.
@@ -27,7 +27,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
    - Done when: failing at `2e4b02acc`: a changed level leaves the plan's record unchanged; drift is reported; adopt replaces it.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-4. Delivery rules as pure decisions: a warm worker whose generation received an item with the same `provides` but another item does not take the offer; a task's `tools[]` must be a subset of the generation's launch set; upstream tools recorded per generation. Read 2026-12-27: no offer path of this repository knows `provides` or `tools[]`, so each rule is a pure function (the precedent is `WarmServing`), and the call and the record per generation are owed outside; `runtime.worker` is not changed, it belongs to PLAN-KIT-14.
+4. Delivery rules as pure decisions: a warm worker whose generation received an item with the same `provides` but another item does not take the offer; a task's `tools[]` must be a subset of the generation's launch set; upstream tools recorded per generation. Read 2026-12-27: no offer path of this repository knows `provides` or `tools[]`, so each rule is a pure function (the precedent is `WarmServing`), and the call and the record per generation are owed outside; `runtime.worker` is not changed, because no rule needs a change there (PLAN-KIT-14, which held the package, has landed as #1306).
    - Done when: failing at `2e4b02acc`: fixtures for each rule, with a matched control; an owed-outside entry that names the caller of each.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
@@ -43,7 +43,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
    - Done when: tests seen failing first: a checkout with a link to a directory outside that may not be entered, one with a target name over 255 characters and one with two links through each other each list the other skills and name the entry; the matched control, an unreadable skill directory of the checkout itself, fails the listing; a `kit` with an overlap is repaired by a write at the document's revision with every other member unchanged; the matched controls, another invalid member and an outdated revision, are refused and the file is unchanged. The specification, the ADR and the Javadoc say the same about the skill of a project.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security
    - Persona: implementer
-8. Two gaps of the intake's screening (OPERATOR DECISIONS 2026-12-27; finding `pm-mcp-core-closure-003` and L1-1 of `landings/PLAN-KIT-11.md`): (a) level 1 runs stages 1 to 3 in refusing mode over the texts inside a tool's input schema, output schema and annotations as well, not over its name and description alone. `KitLevelOne.checkTools` (`:220-243`) checks them for their length only, while `job-runtime/03-parsers-and-gates.adoc:199` promises the stages for schemas; `kits/02-intake.adoc:21` and `runtime-kit.adoc` say bounds and are corrected. Exempt are the technical values, which no model reads as prose (`$schema`, `$id`, `$ref`, `pattern` and the like): an ADR gives the closed list and says what holds for `enum`, `const`, `default` and `examples` and for a description of several lines, checked against real server schemas, so that legitimate servers are not refused in numbers. (b) the verdict cache is keyed by the text and the declared purpose of the item (its id and description) together: `KitVerdictCache` (`:62,77`) keys by the text's digest alone, although `model-work/07-untrusted-text-screening.adoc:95` judges a text against that purpose. State what happens to verdicts stored under the old key.
+8. Two gaps of the intake's screening (OPERATOR DECISIONS 2026-12-27; finding `pm-mcp-core-closure-003` and L1-1 of `landings/PLAN-KIT-11.md`): (a) level 1 runs stages 1 to 3 in refusing mode over the texts inside a tool's input schema, output schema and annotations as well, not over its name and description alone. `KitLevelOne.checkTools` (`:220-243`) checks them for their length only, while `job-runtime/03-parsers-and-gates.adoc:185` promises the stages for schemas; `kits/02-intake.adoc:21` and `runtime-kit.adoc` say bounds and are corrected. Exempt are the technical values, which no model reads as prose (`$schema`, `$id`, `$ref`, `pattern` and the like): an ADR gives the closed list and says what holds for `enum`, `const`, `default` and `examples` and for a description of several lines, checked against real server schemas, so that legitimate servers are not refused in numbers. (b) the verdict cache is keyed by the text and the declared purpose of the item (its id and description) together: `KitVerdictCache` (`:62,77`) keys by the text's digest alone, although `model-work/07-untrusted-text-screening.adoc:96-97` judges a text against that purpose. State what happens to verdicts stored under the old key.
    - Done when: tests seen failing first: a tool with a refused character or instruction shape in the `description` of a nested schema property, in the output schema and in an annotation is refused with the tool's name and the place; the matched controls, the same text without it and a schema with `$schema`, `$ref` and `pattern`, pass; the same text in an item of another purpose is screened again, and the matched control, the same text and purpose, uses the stored verdict. The three specification places say the same.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security
    - Persona: security-expert
@@ -58,27 +58,27 @@ Give the selection a place to live: a `tools` field on the task record that the 
 ## Claim Labels
 
 - OBSERVED: the allocator passes an empty tool set — `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java:272`; the watch — `doc/implementation-watch/model-work.adoc:306-319`.
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: EnvelopeAllocator.java:272; model-work.adoc:306-319
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: EnvelopeAllocator.java:272; model-work.adoc:306-319
 - OBSERVED: `PlanTaskRecord` has `skills` and no `tools` — `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java:74-81` (`skills` at `:78`; #1223 added the optional `declared_paths`, a pattern for deliverable 1).
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: PlanTaskRecord.java:74-81
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: PlanTaskRecord.java:75-81, skills at :78, declaredPaths at :81, no tools
 - OBSERVED: delivery rules — `doc/specification/kits/05-delivery.adoc:17-20`.
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: kits/05:17-20
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: kits/05-delivery.adoc:17-20
 - OBSERVED (by reading, 2026-12-27): the plan instance record is in `pm-workflow/src/main/java/de/planmarshall/workflow/plan/`, and `config_drift` and `adopt` exist there for the configuration alone (`plan-instance-header.schema.json:19`, `CompositionEvent.java:49`, `InstanceComposition.java:79`); no kit set exists, and raising `config_drift` is the assembly's.
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: as reworded: plan-instance-header.schema.json:19; CompositionEvent.java:49; InstanceComposition.java:79
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: plan-instance-header.schema.json:19; CompositionEvent.java:49; InstanceComposition.java:79; no kit member
 - OBSERVED (by search of `runtime.worker` and `runtime.launch`, 2026-12-27): no offer path with `provides` or `tools[]` exists; `SupervisorCalls.answerTo` offers whatever task the transport names, and `WorkerGeneration` has no launch tool set.
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: as reworded: LaunchComposer.java:225-228; SupervisorCalls.java:168-190
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: SupervisorCalls.java:196-219; LaunchComposer.java:225-229; no provides in runtime.worker or runtime.launch
 - Verify-first clause: deliverables 2 and 3 settle where `adopt` lives.
-  - verdict: unverifiable | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction
+  - verdict: unverifiable | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: an instruction
 - OBSERVED (landing of PLAN-KIT-13, #1241, `71bbc472e`): the types deliverables 1 and 2 store exist in `pm-core`, `de.planmarshall.core.kit`: `TaskKitResolver.dryRun` returns a `PlanKit` with the kits, `items` (the union with each item's digest and tools) and the findings; `SelectedTool.id` is the upstream tool name; `BoundSet` is the set the plan bound. Nothing of the engine calls them. `doc/plans/owed-outside.adoc:114-118` books the recording as owed to `plan-marshall-mcp`, although the records are here: `OutlineRecord.Deliverable` (`pm-core/src/main/java/de/planmarshall/core/store/OutlineRecord.java:270-273`) has no labels and `PlanTaskRecord` (`:74-81`) no `tools` and no explanation. Deliverable 5 (operator, 2026-12-25) stores the labels and the explanation and corrects that row.
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: TaskKitResolver.java:90-116; OutlineRecord.java:270-273; owed-outside.adoc:114-118
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: TaskKitResolver.java:90, no caller in main code; OutlineRecord.java:270-273; PlanTaskRecord.java:75-81; owed-outside.adoc:114-118
 - OBSERVED: `TaskProtocol$NextAnswerKey` stands in `pm-workflow/src/test/resources/generated-builder-null-placeholders.txt:13` with the reason "scope has no placeholder", which is false since PLAN-KIT-17 (#1255) gave `QueueTaskRecord.Scope` a placeholder (F2 of `landings/PLAN-KIT-17.md`). Delete the entry when the file is touched; no deliverable needs it.
-  - verdict: corroborated | checked_at: eb6aad3ed | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: generated-builder-null-placeholders.txt:13; TaskProtocol.java:115
+  - verdict: corroborated | checked_at: f63fa4c92 | by: pm-mcp-core-kit/cleanup | rescoped: n/a | evidence: generated-builder-null-placeholders.txt:13; TaskProtocol.java:115; GeneratedBuilderContractTest.java:569-570
 
 ## Expected Surface
 
 - OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java`, `pm-core/src/main/resources/de/planmarshall/core/store/task-record.schema.json`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/envelope/EnvelopeAllocator.java`
-- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java` (deliverable 1: the codec carries the set; it writes `skills` at line 179)
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/store/PlanTaskCodec.java` (deliverable 1: the codec carries the set; it writes `skills` at line 180)
 - HYPOTHESIS: `pm-workflow/src/main/resources/de/planmarshall/workflow/plan/plan-instance-header.schema.json` (deliverable 2, if the bound set lives in the header)
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/` (instance record, drift/adopt), tests under `pm-workflow/src/test/` and `pm-core/src/test/`
 - HYPOTHESIS: `pm-workflow/doc/developer/workflow-envelope.adoc`, `pm-workflow/doc/developer/workflow-plan.adoc`, ADRs
@@ -112,11 +112,17 @@ Give the selection a place to live: a `tools` field on the task record that the 
 - OBSERVED: `doc/specification/kits/02-intake.adoc`
 - OBSERVED: `doc/specification/job-runtime/03-parsers-and-gates.adoc` [append]
 - OBSERVED: `doc/specification/model-work/07-untrusted-text-screening.adoc` [append]
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/kit/` (deliverable 2: `PlanKit.Item` as a stored shape and the bound set as a value; deliverable 4: the pure rules)
+- HYPOTHESIS: `pm-core/doc/adr/core-kit/`, `pm-core/doc/developer/core-kit.adoc` [append] (if the code of deliverable 4 or 5 lands there)
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/store/OutlineRecord.java`, `pm-core/src/main/resources/de/planmarshall/core/store/outline-record-v1.schema.json` (deliverable 5: the concern or introduced technology the role may add has no member in its submission; the schema is pinned in `ConfigFileKindPinTest`)
+- HYPOTHESIS: `pm-workflow/src/main/resources/de/planmarshall/workflow/plan/` (deliverable 2, if the bound set gets a schema of its own)
+- HYPOTHESIS: `doc/LogMessages.adoc` [append] (a new record of deliverables 6 and 7)
+- HYPOTHESIS: `doc/specification/kits/01-items-and-registry.adoc`, `doc/specification/store-schemas/12-machine-stores.adoc` [append] (deliverable 6, if its ADR changes the stated behaviour)
 
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-KIT-13
-- Overlaps with: none of this epic (PLAN-KIT-12 and PLAN-KIT-17, whose files it touches, have landed)
+- Overlaps with: PLAN-KIT-15 (`RuntimeLogMessages.java`, `doc/log-messages/pm-runtime.adoc`, ADR 035, `doc/Traceability.adoc`, `doc/plans/owed-outside.adoc`; no other file). PLAN-SE-06 of `pm-mcp-core-shared-engine` reworks `pm-workflow`: this plan lands before it or starts after it.
 - Adjacent to: `EnvelopePacker.java` is read only.
 
 ## Hand-Off Command
