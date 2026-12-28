@@ -307,6 +307,8 @@ class WorkflowValidatorTest {
                     VerificationRule.LINK_COMPATIBILITY, "link-escalate-id.pmwf"),
             new Check("Rule 3: a state or an outcome transition no combination of the depends_on_config values reaches",
                     VerificationRule.REACHABILITY, "config-unreached.pmwf"),
+            new Check("Rule 3: a state keeps a way on under every combination that reaches it",
+                    VerificationRule.REACHABILITY, "config-no-way-on.pmwf"),
             new Check("Rule 3: a unit above the bound of depends_on_config combinations is refused by name",
                     VerificationRule.REACHABILITY, "config-combinations-above-bound.pmwf"),
             new Check("Rule 3: a depends_on_config key is a key of the closed configuration",
@@ -376,7 +378,8 @@ class WorkflowValidatorTest {
 
     /**
      * The keys the {@code depends_on_config} fixtures name: an enumeration, an integer range, whose values no
-     * combination enumerates, and nine switches, whose 512 combinations pass the bound.
+     * combination enumerates, and nine switches without a compiled default, whose 19683 combinations, the absence of
+     * each counted as a third value, pass the bound.
      */
     private static final ConfigKeyRegistry CONFIG = ConfigKeyRegistry.of(Stream.concat(
             Stream.of(new ConfigKeyRegistry.ConfigKey("project.review.mode",

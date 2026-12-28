@@ -598,6 +598,16 @@ A result guard always decides: `holds(guard, result)` holds for a boolean field 
 that is present, inverted by `not`. `WorkflowEngine` uses `holds` to select among the routes of a returned outcome.
 The offering of links is not part of this package; `evaluate` and `raiseUndecided` are its building blocks.
 
+`evaluate(guard, facts)` decides the guard of a link with its clause `depends_on_config`: every entry is read through
+`GuardFacts.configured` and is one more operand of an `and`
+(link:../adr/workflow-verify/056-a-guard-names-the-configuration-value-it-needs.adoc[ADR workflow-verify/056]). A key
+with another value or none does not hold, and a configuration that cannot be read is undecided. The caller offers a link
+whose guard is `Held` and no other. When the operator acts, the engine asks the guard again with
+`Ports.guardFacts`: an act on a link whose guard does not hold is an `IllegalArgumentException` like one on a link the
+wait does not have, and an undecided guard raises `guard_indeterminate` and leaves the scope in its wait. An engine
+without that port takes a link whose guard has no clause as its caller offered it, and answers an act on a link with a
+clause with an internal fault.
+
 A condition overlay stops the scope where it is: `raise(status, kind, facts)` sets `pending_condition` with
 `raised_at` from the clock and keeps state, phase and call stack. It refuses `integrity_breach`, which names the
 breached store, and a status that carries a condition already.

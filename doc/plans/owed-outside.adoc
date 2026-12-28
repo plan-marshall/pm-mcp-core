@@ -2264,6 +2264,12 @@ Items whose recipient repository has no package for them. The operator names the
 |`plan-marshall-mcp` (`pm-mcp-server`, the composition adapter and the finalize unit text)
 |none
 
+|The facts of a guard, the configuration of the scope among them
+|PLAN-CL-117 deliverable 2 (ADR `workflow-verify/056`; `GuardEvaluator.GuardFacts`)
+|One `GuardFacts` per scope, handed to `GuardEvaluator` where links are offered and to the engine as `WorkflowEngine.Ports.guardFacts`. `configured(condition)` reads the effective configuration of the scope's project: held where the key has the named value, not held for another value or none, and `CouldNotEvaluate` where the configuration cannot be read, never an empty answer for an unreadable file. An act on a link with a `depends_on_config` clause is an internal fault while the engine has no such port. The route answers the refusal of an act whose guard does not hold like one on a link that is not offered.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The open firings at the entry of a fallback state
 |PLAN-CL-117 deliverable 1 (Workflow DSL, Rule 9; State Catalogue 04, _Plan Fallbacks & Terminal States_; ADR `workflow-engine/042`)
 |The transaction that enters `finalize.hand-back` or `plan.return` records every begun, unsettled step `failed`. The engine writes no step record but that of a landing step, so the caller of the advance writes these beside it: `PhaseExitCompleteness.complete` with the outcome `failed` for every step record with an open firing, into the status the advance answers.

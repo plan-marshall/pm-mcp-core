@@ -21,16 +21,24 @@ import java.util.List;
 import java.util.Map;
 
 
+import org.easymock.EasyMock;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.Primitive;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.ast.ConfigCondition;
+import de.planmarshall.workflow.ast.GuardResult;
+import de.planmarshall.workflow.ast.InputType;
+import de.planmarshall.workflow.verify.ConfigKeyRegistry;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
 
 /**
@@ -169,6 +177,116 @@ class OperatorWaitTest {
 
         assertEquals(List.of(Map.of("note", NOTE)), seen, "the binder sees the link's parameters");
         assertEquals(List.of(NOTE), fixtures.note.notes, "the note primitive receives the parameter");
+    }
+
+    /**
+     * An act on a guarded link (ADR {@code workflow-verify/056}); the key, its values and the clause are the form of
+     * the configuration and of the workflow language.
+     */
+    @Nested
+    @DisplayName("Guarded link")
+    class GuardedLink {
+
+        private static final String GUARDED = """
+                state execute.wait
+                    link next strict_way ()
+                        guard in_worktree
+                        depends_on_config [project.review.mode=strict]
+                        do test.proceed
+                            done -> completed
+                            failed -> handed_back
+                    link next worktree_way ()
+                        guard in_worktree
+                        do test.proceed
+                            done -> completed
+                            failed -> handed_back
+                    link alt plain ()
+                        do test.proceed
+                            done -> completed
+                            failed -> handed_back
+                """;
+
+        private static final GuardResult HELD = new GuardResult.Held();
+
+        private WorkflowEngine engine(GuardEvaluator.@Nullable GuardFacts facts) {
+            var keys = ConfigKeyRegistry.of(List.of(new ConfigKeyRegistry.ConfigKey("project.review.mode",
+                    new InputType.Enumeration(List.of("strict", "lenient")), true)));
+            var ports = WorkflowEngine.Ports.builder().jobs(fixtures.jobStarter).tasks(fixtures.taskCreator)
+                    .questions(fixtures.questionReader).clock(fixtures.clock).ids(fixtures.ids).guardFacts(facts)
+                    .build();
+            return new WorkflowEngine(EngineFixtures.plan("execute.wait", GUARDED), WorkflowCatalog.empty(),
+                    fixtures.validator(keys), fixtures.registry(), (_, _) -> new EngineFixtures.NoParams(), ports);
+        }
+
+        private EngineStep act(WorkflowEngine engine, String link) {
+            var waiting = assertInstanceOf(EngineStep.Resting.class,
+                    engine.start(JournalScopeType.PLAN, WAITING_PLAN), "the plan rests in its operator wait");
+            return engine.advance(waiting.status(), new EngineEvent.OperatorAct("execute.wait", link));
+        }
+
+        private static GuardEvaluator.GuardFacts facts(GuardResult worktree, GuardResult mode) {
+            GuardEvaluator.GuardFacts facts = EasyMock.createMock(GuardEvaluator.GuardFacts.class);
+            EasyMock.expect(facts.inWorktree()).andReturn(worktree).anyTimes();
+            EasyMock.expect(facts.configured(new ConfigCondition("project.review.mode", "strict"))).andReturn(mode)
+                    .anyTimes();
+            EasyMock.replay(facts);
+            return facts;
+        }
+
+        @Test
+        @DisplayName("Should refuse the act where the configuration has another value, and take it where it matches")
+        void clauseDecidesTheAct() {
+            var lenient = engine(facts(HELD, new GuardResult.NotHeld()));
+
+            var refusal = assertThrows(IllegalArgumentException.class, () -> act(lenient, "strict_way"),
+                    "a link the configuration switches off is refused");
+
+            assertAll(
+                    () -> assertTrue(refusal.getMessage().contains("'strict_way'"), "the refusal names the link"),
+                    () -> assertInstanceOf(EngineStep.Ended.class, act(lenient, "plain"),
+                            "a link without a guard is taken as before"),
+                    () -> assertInstanceOf(EngineStep.Ended.class, act(engine(facts(HELD, HELD)), "strict_way"),
+                            "the link is taken where the value matches"));
+        }
+
+        @Test
+        @DisplayName("Should raise guard_indeterminate for a configuration that cannot be read and stay in the wait")
+        void unreadableConfigurationRaises() {
+            var unreadable = engine(facts(HELD, new GuardResult.CouldNotEvaluate("the configuration is unreadable")));
+
+            var raised = assertInstanceOf(EngineStep.ConditionRaised.class, act(unreadable, "strict_way"),
+                    "an unreadable configuration decides nothing");
+
+            assertAll(
+                    () -> assertEquals(EngineStep.GUARD_INDETERMINATE, raised.kind(), "the guard is undecided"),
+                    () -> assertTrue(raised.facts().contains("project.review.mode=strict"),
+                            "the condition names the key and its value"),
+                    () -> assertEquals("execute.wait", raised.status().state(), "the plan stays in its wait"));
+        }
+
+        @Test
+        @DisplayName("Should refuse the act where the expression of the guard does not hold")
+        void expressionDecidesTheAct() {
+            var elsewhere = engine(facts(new GuardResult.NotHeld(), HELD));
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class, () -> act(elsewhere, "strict_way"),
+                            "a guard whose expression fails is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, () -> act(elsewhere, "worktree_way"),
+                            "a guard without the clause is refused too"));
+        }
+
+        @Test
+        @DisplayName("Should never take a link with the clause without the port, and leave another guard to the caller")
+        void withoutThePort() {
+            var unwired = engine(null);
+
+            assertAll(
+                    () -> assertThrows(InternalFaultException.class, () -> act(unwired, "strict_way"),
+                            "nothing can say what the configuration holds"),
+                    () -> assertInstanceOf(EngineStep.Ended.class, act(unwired, "worktree_way"),
+                            "a guard without the clause is the caller's"));
+        }
     }
 
     private static Record bindParameters(Primitive<?, ?> primitive, Map<String, String> parameters) {

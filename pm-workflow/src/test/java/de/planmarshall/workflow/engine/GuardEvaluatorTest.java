@@ -31,10 +31,16 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.ast.ConfigCondition;
 import de.planmarshall.workflow.ast.GuardExpr;
 import de.planmarshall.workflow.ast.GuardResult;
+import de.planmarshall.workflow.ast.GuardSpec;
+import de.planmarshall.workflow.ast.LinkAction;
+import de.planmarshall.workflow.ast.LinkForm;
+import de.planmarshall.workflow.ast.LinkRelation;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.ResultGuard;
+import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
@@ -44,7 +50,8 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
  * naming the guard, the link and the reason, and a result guard always decides.
  * <p>
  * The guard is proven by making it fire: the undecided {@code in_worktree} raises the condition, and the matched
- * controls, the same link with a decided {@code in_worktree}, held or not held, raise nothing.
+ * controls, the same link with a decided {@code in_worktree}, held or not held, raise nothing. The clause
+ * {@code depends_on_config} takes part in the decision like an operand of {@code and} (ADR {@code workflow-verify/056}).
  */
 @EnableGeneratorController
 @DisplayName("GuardEvaluator")
@@ -61,7 +68,11 @@ class GuardEvaluatorTest {
 
     /** The values the atoms read, fixed per test. */
     private record Facts(GuardResult worktree, GuardResult findings, GuardResult tasks,
-    Map<String, GuardResult> predicates) implements GuardEvaluator.GuardFacts {
+    Map<String, GuardResult> predicates, Map<String, GuardResult> configuration) implements GuardEvaluator.GuardFacts {
+
+        Facts(GuardResult worktree, GuardResult findings, GuardResult tasks, Map<String, GuardResult> predicates) {
+            this(worktree, findings, tasks, predicates, Map.of());
+        }
 
         Facts(GuardResult worktree, GuardResult findings) {
             this(worktree, findings, HELD, Map.of());
@@ -85,6 +96,11 @@ class GuardEvaluatorTest {
         @Override
         public GuardResult predicate(String primitiveId) {
             return predicates.get(primitiveId);
+        }
+
+        @Override
+        public GuardResult configured(ConfigCondition condition) {
+            return configuration.get(condition.sourceText());
         }
     }
 
@@ -146,6 +162,72 @@ class GuardEvaluatorTest {
                     () -> assertThrows(NullPointerException.class,
                             () -> GuardEvaluator.evaluate(unknownPredicate, facts),
                             "an unregistered predicate faults"));
+        }
+    }
+
+    static Stream<Arguments> clauses() {
+        return Stream.of(
+                Arguments.of(HELD, HELD, HELD, HELD),
+                Arguments.of(HELD, HELD, NOT_HELD, NOT_HELD),
+                Arguments.of(HELD, UNDECIDED, HELD, UNDECIDED),
+                Arguments.of(HELD, UNDECIDED, NOT_HELD, NOT_HELD),
+                Arguments.of(NOT_HELD, HELD, HELD, NOT_HELD),
+                Arguments.of(NOT_HELD, UNDECIDED, HELD, NOT_HELD),
+                Arguments.of(UNDECIDED, HELD, HELD, UNDECIDED),
+                Arguments.of(UNDECIDED, NOT_HELD, HELD, NOT_HELD));
+    }
+
+    /** The clause {@code depends_on_config} of a guard; its keys and values are the form of the configuration. */
+    @Nested
+    @DisplayName("Configuration clause")
+    class ConfigurationClause {
+
+        private static final ConfigCondition STRICT = new ConfigCondition("project.review.mode", "strict");
+        private static final ConfigCondition WRITES = new ConfigCondition("project.issues.write_back", "true");
+
+        private final GuardSpec guard = new GuardSpec(WORKTREE, List.of(STRICT, WRITES));
+
+        private Facts facts(GuardResult worktree, GuardResult strict, GuardResult writes) {
+            return new Facts(worktree, NOT_HELD, HELD, Map.of(),
+                    Map.of(STRICT.sourceText(), strict, WRITES.sourceText(), writes));
+        }
+
+        @ParameterizedTest(name = "expression {0}, keys {1} and {2} -> {3}")
+        @MethodSource("de.planmarshall.workflow.engine.GuardEvaluatorTest#clauses")
+        @DisplayName("Should hold only where the expression holds and every key has the named value")
+        void shouldNeedTheExpressionAndEveryKey(GuardResult worktree, GuardResult strict, GuardResult writes,
+                GuardResult expected) {
+            assertEquals(expected, GuardEvaluator.evaluate(guard, facts(worktree, strict, writes)),
+                    "the clause and the expression decide together");
+        }
+
+        @Test
+        @DisplayName("Should read no configuration for a guard without the clause, as a matched control")
+        void shouldReadNothingWithoutTheClause() {
+            var plain = new GuardSpec(WORKTREE, List.of());
+
+            assertEquals(HELD, GuardEvaluator.evaluate(plain, new Facts(HELD, NOT_HELD)),
+                    "a guard without the clause is its expression");
+        }
+
+        @Test
+        @DisplayName("Should raise guard_indeterminate with the clause for a configuration that cannot be read")
+        void shouldRaiseForAnUnreadableConfiguration() {
+            var link = LinkSpec.builder().rel(LinkRelation.NEXT).idPattern("strict_way").form(LinkForm.NOOP)
+                    .freeParams(List.of()).guard(guard).action(new LinkAction.ExecutePrimitive("test.proceed"))
+                    .transitions(List.of()).location(new SourceLocation("session.pmwf", 1, 1)).build();
+            var status = planStatus(EngineFixtures.EXECUTE, "session.choose");
+            var evaluator = new GuardEvaluator(fixtures.clock);
+
+            var raised = evaluator.raiseUndecided(status, List.of(link), facts(HELD, UNDECIDED, HELD)).orElseThrow();
+
+            assertAll(
+                    () -> assertEquals("{\"guard\":\"in_worktree depends_on_config [project.review.mode=strict, "
+                            + "project.issues.write_back=true]\",\"link\":\"strict_way\","
+                            + "\"reason\":\"worktree unreadable\"}", raised.facts(),
+                            "the condition names the guard with its clause"),
+                    () -> assertTrue(evaluator.raiseUndecided(status, List.of(link), facts(HELD, UNDECIDED, NOT_HELD))
+                            .isEmpty(), "a key with another value decides the guard"));
         }
     }
 

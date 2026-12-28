@@ -42,7 +42,7 @@ import de.planmarshall.workflow.ast.WorkflowScope;
  * column.</li>
  * <li><b>Links</b>: one row per declared link and per implicit link (see
  * {@link StateTransitions#implicitLinks(WorkflowScope, StateNode)}) with its relation, identifier, form, free
- * parameters and guard; emitted only for a group that has a link.</li>
+ * parameters and guard, the configuration clause of the guard included; emitted only for a group that has a link.</li>
  * <li><b>Outcomes</b>: one row per transition with its outcome (and the link whose action it routes), its result
  * guard and its next state; emitted only for a group that has a transition.</li>
  * </ul>
@@ -138,7 +138,7 @@ final class AsciiDocTableRenderer {
 
     private static String guardCell(LinkSpec link) {
         var guard = link.guard();
-        return guard != null ? code(StateTransitions.guard(guard.expr())) : NONE;
+        return guard != null ? code(StateTransitions.guard(guard)) : NONE;
     }
 
     private void header(PhaseGroup phase, String title, String cols, String... columns) {

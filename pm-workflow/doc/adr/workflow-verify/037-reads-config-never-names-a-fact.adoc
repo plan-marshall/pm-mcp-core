@@ -15,7 +15,7 @@ A unit that wants a derived fact can reach it two ways: the fact kind through `r
 configuration form `derived.<kind>`. Two spellings for one value would let a unit declare the same read twice and let
 the two namespaces - configuration and facts - blur, which is what the plan's three-namespace split prevents.
 
-`depends_on_config` of a guard keeps accepting `derived.<kind>` unchanged (the guard reads the effective configuration,
+The grammar of `depends_on_config` keeps admitting `derived.<kind>` unchanged (the guard reads the effective configuration,
 `01-grammar.adoc` line 243); that clause is out of this plan's scope.
 
 == Decision
@@ -23,8 +23,10 @@ the two namespaces - configuration and facts - blur, which is what the plan's th
 * A `reads_config` key with the bare value `derived` or the stem `derived.` is refused as `CONFIG_KEY_BINDING`, naming
   the key and pointing at `reads_fact`; the fact kind is declared without the stem.
 * `reads_fact` names the kind alone; the domain of a fact is not a configuration key and has no fallback.
-* `depends_on_config` keeps accepting `derived.<kind>`: the guard clause is a configuration read of the guard, not an
-  input declaration of the unit.
+* The grammar of `depends_on_config` keeps admitting `derived.<kind>`: the guard clause is a configuration read of the
+  guard, not an input declaration of the unit. The verifier refuses such a clause since
+  link:056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056], because no fact kind declares a closed set of
+  values and the values of the key cannot be enumerated; the refusal ends for a kind that declares one.
 
 == Alternatives Considered
 

@@ -11,6 +11,7 @@ package de.planmarshall.workflow.verify;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -26,6 +27,7 @@ import de.planmarshall.workflow.ast.ConfigCondition;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.SourceLocation;
+import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 
@@ -37,16 +39,19 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
  * A declared link is active under a combination when every key its clause names has the named value; a link without a
  * clause and every transition the engine takes on its own are always active. The check compares values and evaluates
  * no predicate: the guard expression of a link is never read. A state or a transition that no combination reaches is
- * a violation at its line, one that some combinations miss is an advisory that lists them. A clause that names a key
+ * a violation at its line, one that some combinations miss is an advisory that lists them. A state that a combination
+ * reaches and leaves without any active transition is a violation too, because the scope would rest there with nothing
+ * to choose; the implicit {@code step_out} and the default route of {@code lost} count as a way on. A clause that names a key
  * the closed configuration does not hold, a key whose domain is neither an enumeration nor a boolean, or a value
  * outside the domain is refused, and so is a unit whose keys span more than {@link #COMBINATION_CAP} combinations:
  * such a unit is never checked in part. A key the configuration compiles no default for can be absent, and it is
  * enumerated with that case as one more value, under which no clause on the key holds.
  * <p>
  * Three limits (ADR 056): a transition of a sub-workflow call counts as taken under every combination, the callee is
- * not entered; the paths to an exit are judged on the unconditional graph, so a state whose every exit a combination
- * switches off is reported as an advisory of its transitions and refuses nothing; and the clause is a declaration the
- * check takes at its word, never held against the predicate of the guard.
+ * not entered; the path from a state to an exit of the unit is judged on the unconditional graph, so states that lead
+ * only to each other under a combination are not refused as long as each has a way on; and the clause is held against
+ * no predicate, so a guard whose predicate reads a key the clause leaves out is checked for nothing. At run time the
+ * clause decides with the expression of the guard ({@code GuardEvaluator}).
  */
 final class ConfigReachability {
 
@@ -267,6 +272,7 @@ final class ConfigReachability {
             judge(reached, combinations, state.id(), state.location(), "the state '%s'".formatted(state.id()));
             if (!reached.isEmpty()) {
                 reportTransitions(state, reached, reach, combinations);
+                refuseWithoutAWayOn(state, reached, combinations);
             }
         }
     }
@@ -281,6 +287,26 @@ final class ConfigReachability {
                         "the transition '%s' -> '%s' of the state '%s'".formatted(transition.outcomeName(),
                                 transition.targetStateId(), state.id()));
             }
+        }
+    }
+
+    /**
+     * Refuses a state that some combination reaching it leaves without an active transition: the scope would rest there
+     * with nothing to choose. An implicit exit is a way on, as it is for the exit paths of the unit.
+     */
+    private void refuseWithoutAWayOn(StateNode state, BitSet reached, List<Map<String, String>> combinations) {
+        if (state.behavior() instanceof StateBehavior.TerminalState
+                || UnitGraph.hasImplicitExit(definition.scope(), state)) {
+            return;
+        }
+        var stranded = reached.stream().filter(index -> activeTransitions(state, combinations.get(index)).isEmpty())
+                .toArray();
+        if (stranded.length > 0) {
+            violations.add(violation(VerificationRule.REACHABILITY, state.id(), state.location(),
+                    "the state '%s' keeps no way on under %d of the %d combinations of the depends_on_config values that reach it: %s"
+                            .formatted(state.id(), stranded.length, reached.cardinality(), Arrays.stream(stranded)
+                                    .mapToObj(index -> text(combinations.get(index)))
+                                    .collect(Collectors.joining("; ")))));
         }
     }
 

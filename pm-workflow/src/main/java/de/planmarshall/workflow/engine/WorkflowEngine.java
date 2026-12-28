@@ -72,6 +72,7 @@ import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.InputDecl;
 import de.planmarshall.workflow.ast.InputType;
 import de.planmarshall.workflow.ast.LinkAction;
+import de.planmarshall.workflow.ast.GuardResult;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.ParamSpec;
@@ -225,6 +226,7 @@ public final class WorkflowEngine {
     private final @Nullable InputBindingContext bindingContext;
     private final @Nullable InstanceComposition composition;
     private final @Nullable InstanceUnits versionUnits;
+    private final GuardEvaluator.@Nullable GuardFacts guardFacts;
 
     /**
      * The ports through which the engine causes and observes what lies outside the status store.
@@ -242,6 +244,9 @@ public final class WorkflowEngine {
      * @param composition composes and records the plan instance versions; {@code null} for a scope that composes none
      * @param units       reads the units of the version in force; {@code null} runs the verified unit the engine was
      *                    built with
+     * @param guardFacts  the values the guard of a link reads when the operator acts on it; {@code null} leaves the
+     *                    guards to the caller, and a link whose guard carries {@code depends_on_config} is then an
+     *                    internal fault
      * @since 0.1
      */
     @Builder
@@ -252,7 +257,8 @@ public final class WorkflowEngine {
     @Nullable InstanceUnits units,
     @Nullable ProgressAwakeClock progress,
     @Nullable Supplier<String> project,
-    @Nullable WaitSlices waits) {
+    @Nullable WaitSlices waits,
+    GuardEvaluator.@Nullable GuardFacts guardFacts) {
 
         /** @throws NullPointerException if a port other than the two instance ports is {@code null} */
         public Ports {
@@ -332,6 +338,7 @@ public final class WorkflowEngine {
         this.bindingContext = ports.bindingContext();
         this.composition = ports.composition();
         this.versionUnits = ports.units();
+        this.guardFacts = ports.guardFacts();
         var verified = new LinkedHashMap<String, WorkflowDefinition>();
         verifyWithCallees(unit, catalog, validator, verified);
         this.units = Collections.unmodifiableMap(verified);
@@ -638,6 +645,10 @@ public final class WorkflowEngine {
                 resolve(run, status, node, question, resolved);
             case StateBehavior.InteractiveLinks links when event instanceof EngineEvent.OperatorAct act -> {
                 var link = linkOf(links, act);
+                var undecided = undecidedGuard(status, link);
+                if (undecided.isPresent()) {
+                    yield undecided.orElseThrow();
+                }
                 run.fillSlotFromOperator(node, act);
                 yield chainOrRaise(status, run, run.runPrimitive(node, primitiveOf(link), link.transitions(),
                         act.parameters()));
@@ -1142,6 +1153,33 @@ public final class WorkflowEngine {
         }
         link.freeParams().forEach(param -> requireSecretFits(link, param, act.parameters().get(param.name())));
         return link;
+    }
+
+    /**
+     * Holds an act to the guard of its link: the operator may act on a representation the facts have left behind, so
+     * the guard is asked again with the act. An engine without {@link Ports#guardFacts()} leaves a guard to its
+     * caller, but never takes a link with a configuration clause: nothing tells it what the configuration holds.
+     *
+     * @return the condition of a guard that could not be evaluated; empty when the link may be taken
+     * @throws IllegalArgumentException if the guard does not hold
+     */
+    private Optional<EngineStep> undecidedGuard(WorkflowStatus status, LinkSpec link) {
+        var guard = link.guard();
+        if (guard == null || (guardFacts == null && guard.dependsOnConfig().isEmpty())) {
+            return Optional.empty();
+        }
+        if (guardFacts == null) {
+            throw fault(Reason.UNRESOLVED_NAME, "the link '%s' depends on the configuration, but the engine has no guard facts",
+                    link.idPattern());
+        }
+        return switch (GuardEvaluator.evaluate(guard, guardFacts)) {
+            case GuardResult.Held _ -> Optional.empty();
+            case GuardResult.NotHeld _ -> throw new IllegalArgumentException(
+                    "the operator wait '%s' does not offer the link '%s': its guard does not hold"
+                            .formatted(status.state(), link.idPattern()));
+            case GuardResult.CouldNotEvaluate(var reason) ->
+                Optional.of(new GuardEvaluator(clock).raise(status, link.idPattern(), guard, reason));
+        };
     }
 
     /**

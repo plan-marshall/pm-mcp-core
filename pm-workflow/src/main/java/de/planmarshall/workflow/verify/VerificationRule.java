@@ -29,7 +29,11 @@ public enum VerificationRule {
     SCHEMA_BINDING(1),
     /** Every question clause names a registered question class. */
     QUESTION_CLASS_BINDING(1),
-    /** Every {@code reads_config} key of the frontmatter names a key of the closed configuration and no derived fact. */
+    /**
+     * Every {@code reads_config} key of the frontmatter names a key of the closed configuration and no derived fact, and
+     * every entry of a {@code depends_on_config} clause names such a key whose domain is an enumeration or a boolean,
+     * with a value of that domain.
+     */
     CONFIG_KEY_BINDING(1),
     /** Every {@code reads_fact} of the frontmatter names a known fact kind. */
     FACT_KIND_BINDING(1),
@@ -55,7 +59,12 @@ public enum VerificationRule {
     STATE_ID_UNIQUE(3),
     /** The start state and every transition target exist in the unit's states. */
     STATE_EXISTS(3),
-    /** Every state is reachable from the start state or from at least one entry (interface rule 4). */
+    /**
+     * Every state is reachable from the start state or from at least one entry (interface rule 4). Where guards carry
+     * {@code depends_on_config}, some combination of the values of their keys reaches every state and every outcome
+     * transition, a state keeps a way on under every combination that reaches it, and a unit spans no more combinations
+     * than the verifier enumerates.
+     */
     REACHABILITY(3),
     /** {@code plan.aborted} is never targeted, and {@code epic.aborted} only by {@code abort_landed} of {@code epic.next-work}. */
     ABORT_TERMINAL_TARGETING(3),
