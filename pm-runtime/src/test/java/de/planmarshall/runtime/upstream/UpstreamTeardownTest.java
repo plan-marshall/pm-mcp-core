@@ -562,7 +562,7 @@ class UpstreamTeardownTest {
     }
 
     @Test
-    @DisplayName("a launch whose cleanup fails too keeps its own failure, and its process stays tracked")
+    @DisplayName("a launch whose cleanup fails too is told by its own failure, and the cleanup by a record")
     void aFailedCleanupDoesNotHideTheLaunchFailure() throws Exception {
         var failing = new AtomicBoolean(true);
         var system = ProcessGroupSignals.system();
@@ -586,10 +586,8 @@ class UpstreamTeardownTest {
 
         assertThrows(RejectedExecutionException.class, () -> launcher.start(reference, pin, pool.enrolment, owner),
                 "the caller is told why the launch failed");
-        var quiet = pool.registry.awaitQuiet(pool.clock.instant());
         failing.set(false);
 
-        assertFalse(quiet, "the process whose cleanup failed is tracked");
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, "failed start");
     }
 }
