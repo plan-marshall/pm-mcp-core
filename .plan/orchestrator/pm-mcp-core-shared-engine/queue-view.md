@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-28: eight staged plans, nothing runs; the specs are re-read after PLAN-CL-108, -110 and -116 landed. NEXT: PLAN-SE-01 needs only the operator's word on the dependency; PLAN-SE-02 and PLAN-SE-04 need no new dependency and wait for PLAN-CL-117 of pm-mcp-core-closure; SE-03, SE-05 and SE-06 wait for cuioss/cui-workflow#70. The ledger is landed before the first emit. OPERATOR DECISIONS: the dependency de.cuioss:workflow-core with its test JAR for pm-workflow, before SE-01.
+**Resume anchor**: 2026-12-28: eight plans staged, nothing runs, nothing emitted. The operator approved the dependency de.cuioss:workflow-core with its test JAR, set up to 3 parallel plans, and has the plans run with /land-spec. PLAN-CL-108, -110 and -116 have landed and are read into the specs (claims stamped at 24bf20057). NEXT: next slug=pm-mcp-core-shared-engine; PLAN-SE-01 waits for nothing. PLAN-SE-02 and PLAN-SE-04 wait for PLAN-CL-117 of pm-mcp-core-closure, which changes the same code; SE-03, SE-05 and SE-06 wait for cuioss/cui-workflow#70.
 **Phase**: orchestrating
 **Archived**: 0 rows in queue/archive/, 0 files in plans/archive/ and 0 charters in workstreams/archive/
 **Queue** (staged, in order):
