@@ -584,7 +584,7 @@ class InstanceVersionEngineTest {
             composedUnitsOf(2, units(Map.of(2, adoptingUnit(2)), Map.of()));
             var composition = compositionAt(entry -> RETURNED.equals(entry)
                     ? Optional.of(CompositionEvent.FALLBACK) : Optional.empty(), new CompositionResult.Composed(
-                            instance(2, CompositionEvent.FALLBACK, adoptingUnit(2), List.of())));
+                    instance(2, CompositionEvent.FALLBACK, adoptingUnit(2), List.of())));
             var engine = fixtures.engine(adoptingUnit(1), fixtures.instancePorts(composition, noFiles()));
             committedStep(transaction -> engine.advance(before, store, transaction, history));
             return store.read().orElseThrow();

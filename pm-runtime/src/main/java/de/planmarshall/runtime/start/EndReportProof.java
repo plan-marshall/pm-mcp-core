@@ -14,8 +14,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Objects;
-
-
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.store.JournalScope;
@@ -63,7 +61,7 @@ final class EndReportProof {
         if (kind == ReportKind.PLAN_ENDED && planId != null) {
             return !Files.notExists(JournalScope.plan(base, projectId, planId).pathBase(), LinkOption.NOFOLLOW_LINKS)
                     || holdsAStore(new ProjectStore(base, projectId).directory(ProjectStore.Directory.ARCHIVE)
-                            .resolve(planId));
+                    .resolve(planId));
         }
         return false;
     }

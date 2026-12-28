@@ -12,8 +12,10 @@ package de.planmarshall.workflow.plan;
 import java.util.Objects;
 import java.util.Optional;
 
-import de.planmarshall.core.store.ScopeTransaction;
+
 import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.store.ScopeTransaction;
 
 /**
  * The port through which the engine composes and records the versions of a plan instance (PM-IMPL-5, Workflow DSL §

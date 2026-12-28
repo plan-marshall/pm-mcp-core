@@ -16,7 +16,6 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -230,7 +229,7 @@ class PlanCountersTest {
 
     @Test
     @DisplayName("the compiled re-offer budget is the value Timeouts 04 fixes for every task")
-    void reOfferBudgetIsTheValueOfTheSpecification() throws IOException {
+    void reOfferBudgetIsTheValueOfTheSpecification() throws Exception {
         // the row "Re-offer budget" of the specification is the contract: "`3` re-offers per task", "fixed"
         var lines = Files.readAllLines(Path.of("../doc/specification/timeouts/04-supervision-and-remediation.adoc"),
                 StandardCharsets.UTF_8);

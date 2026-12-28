@@ -474,7 +474,7 @@ class EpicIdentityActsTest {
                     () -> assertEquals(Optional.of(new EpicIdentity(letters)), storeOf("epic-first").read(),
                             "the first epic keeps its mark"),
                     () -> assertEquals(List.of("read under the lock: true",
-                            "ledger of epic-first before its record: true", "read under the lock: true"), steps,
+                                    "ledger of epic-first before its record: true", "read under the lock: true"), steps,
                             "each reads under the lock, the ledger comes first"));
         }
 
@@ -498,7 +498,7 @@ class EpicIdentityActsTest {
             };
 
             assertThrows(UncheckedIOException.class, () -> EpicIdentityActs.writeAtCreation(locks, projectLock,
-                    firstStore, created, letters, this::listed, stoppingLedger),
+                            firstStore, created, letters, this::listed, stoppingLedger),
                     "the stop of the ledger step ends the creation");
 
             assertAll(
@@ -560,7 +560,7 @@ class EpicIdentityActsTest {
             var letters = mark("IM", EpicColour.TONE_1);
 
             assertThrows(IllegalArgumentException.class, () -> EpicIdentityActs.writeAtCreation(locks, epicLock,
-                    firstStore, created, letters, List::of, () -> steps.add("ledger")),
+                            firstStore, created, letters, List::of, () -> steps.add("ledger")),
                     "an epic lock is not one lock of the project");
             assertTrue(steps.isEmpty(), "a refused lock runs no ledger step");
         }

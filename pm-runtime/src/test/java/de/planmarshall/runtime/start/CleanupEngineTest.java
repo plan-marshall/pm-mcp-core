@@ -348,7 +348,7 @@ class CleanupEngineTest {
 
     @Test
     @DisplayName("the report of an end whose store came back before its turn is skipped as no_longer_due")
-    void endReportWhoseStoreCameBackIsSkipped() throws IOException {
+    void endReportWhoseStoreCameBackIsSkipped() throws Exception {
         var project = project();
         var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
         var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
@@ -371,7 +371,7 @@ class CleanupEngineTest {
                 () -> assertTrue(stored.report(epicEnded).isPresent(), "the report epic.ended stays"),
                 () -> assertTrue(stored.report(planEnded).isPresent(), "the report plan.ended stays"),
                 () -> assertEquals(List.of("no_longer_due", "no_longer_due"), jobEvents(opened).stream()
-                        .filter(event -> event.event() == Event.DELETED).map(CleanupEvent::reason).toList(),
+                                .filter(event -> event.event() == Event.DELETED).map(CleanupEvent::reason).toList(),
                         "both items are skipped as no_longer_due"),
                 () -> assertTrue(audit.stream().noneMatch(event -> "cleanup_deleted".equals(event.event())),
                         "a kept report writes no deletion record"));
@@ -379,7 +379,7 @@ class CleanupEngineTest {
 
     @Test
     @DisplayName("control: the report of an end is removed once only the tombstone of its store is left")
-    void endReportBehindATombstoneIsRemoved() throws IOException {
+    void endReportBehindATombstoneIsRemoved() throws Exception {
         var project = project();
         var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
         var epicEnded = writeReadEnd(ReportKind.EPIC_ENDED, ReportFrom.epic(project, epicId));

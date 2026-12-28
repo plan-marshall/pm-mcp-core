@@ -301,7 +301,7 @@ class CleanupCheckTest {
 
         @Test
         @DisplayName("a read epic.ended is not due while epics/<epic_id>/ stands and due behind its tombstone")
-        void epicEndedIsDueOnlyBehindTheTombstone() throws IOException {
+        void epicEndedIsDueOnlyBehindTheTombstone() throws Exception {
             var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
             writeArchivedEpic(epicId, NOW);
             var report = writeReadReport(ReportKind.EPIC_ENDED, ReportFrom.epic(project, epicId));
@@ -319,7 +319,7 @@ class CleanupCheckTest {
 
         @Test
         @DisplayName("a read plan.ended is not due while the live store or the archive entry of the plan stands")
-        void planEndedIsDueOnlyWithoutLiveStoreAndArchiveEntry() throws IOException {
+        void planEndedIsDueOnlyWithoutLiveStoreAndArchiveEntry() throws Exception {
             var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
             var report = writeReadReport(ReportKind.PLAN_ENDED, ReportFrom.plan(project, planId));
             writeLivePlan(planId, NOW);
@@ -342,7 +342,7 @@ class CleanupCheckTest {
 
         @Test
         @DisplayName("a store that cannot be listed keeps the report: a file stands where the directory belongs")
-        void aStoreThatCannotBeReadKeepsTheReport() throws IOException {
+        void aStoreThatCannotBeReadKeepsTheReport() throws Exception {
             var epicId = "epic-" + CoreGenerators.lowerCaseWords(3, 8).next();
             var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 8).next();
             writeReadReport(ReportKind.EPIC_ENDED, ReportFrom.epic(project, epicId));
