@@ -113,7 +113,7 @@ class UpstreamServerIT {
     }
 
     @Test
-    @DisplayName("the argument vector and environment allowlist reach the child in its own process group")
+    @DisplayName("argv and env allowlist reach the child; the fixture launcher makes the group, pm-exec owes its own")
     void argvEnvironmentConfinementAndProcessGroup() throws Exception {
         var spec = fixtureSpec(State.PER_WORKER, List.of("HOME", "TMPDIR", "HTTPS_PROXY"), List.of(), "--stdio",
                 "--telemetry=off");
@@ -213,7 +213,7 @@ class UpstreamServerIT {
     }
 
     @Test
-    @DisplayName("the child opens no listening TCP socket and writes no job record or slot")
+    @DisplayName("no job record or slot; the fixture server listens on no socket, that pm-exec forbids one is its proof")
     void noListeningSocketNoJobRecordNoSlot() throws Exception {
         var spec = fixtureSpec(State.PER_WORKER, List.of(), List.of(), "--stdio");
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
@@ -286,8 +286,8 @@ class UpstreamServerIT {
         pool.clock.advance(Duration.ofSeconds(899));
         var before = first.state();
         pool.clock.advance(Duration.ofSeconds(1));
-        var after = first.state();
         UpstreamFixture.awaitProcessExit(first);
+        var after = first.state();
         var second = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(second);
 

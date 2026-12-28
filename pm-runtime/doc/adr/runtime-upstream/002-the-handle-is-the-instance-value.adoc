@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted.
+Accepted. The rejected alternative "Expose a separate touch method instead of wrapping the streams" is superseded by
+link:005-a-call-in-flight-holds-the-idle-clock.adoc[ADR runtime-upstream/005]: the handle has a call scope
+(`beginCall()`) beside its wrapped streams, and the idle end no longer runs on the timer thread.
 
 == Date
 

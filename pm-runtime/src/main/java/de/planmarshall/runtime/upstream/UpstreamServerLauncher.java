@@ -48,9 +48,14 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * an environment built from the record's {@code env} allowlist only, the listed confinement of an upstream server of
  * the project ({@link JobConfinementComposer#forUpstreamServer}), and its network through a {@link WorkerEgressProxy}
  * that admits exactly the record's {@code egress_hosts} as a build job's proxy does. The proxy is advisory: the
- * allowlist is the only route by which the server learns of it, so a record with {@code egress_hosts} and no proxy
- * variable in its allowlist is refused, and keeping the server from every other route is {@code pm-exec}'s. It is no job: the launcher writes no job
- * record, takes no build or model slot and allocates no {@code job_id}; the instance it returns carries its own id.
+ * allowlist is the only route by which the server learns of it, so a record with {@code egress_hosts} whose allowlist
+ * does not name {@code HTTPS_PROXY} is refused, and keeping the server from every other route is {@code pm-exec}'s.
+ * It is no job: the launcher writes no job record, takes no build or model slot and allocates no {@code job_id}; the
+ * instance it returns carries its own id.
+ * <p>
+ * The process is spawned outside the registry monitor; a stop or an owner's end that arrives during the spawn refuses
+ * the start with an {@link IllegalStateException} and ends the spawned process group. A launch that fails after its
+ * spawn ends the whole process group, not only its leader.
  * <p>
  * A {@code shared} template reuses a live instance of the same owner and reference; concurrent starts of one reference
  * for one owner share one pending launch, and a {@code per_worker} template started for another worker starts another
@@ -105,7 +110,7 @@ public final class UpstreamServerLauncher {
 
     /**
      * @param launcher        the {@code pm-exec} launcher
-     * @param confinement     the composer of the project's job confinement
+     * @param confinement     the confinement composer
      * @param environment     the composer of the job environment
      * @param registry        the registry of live instances
      * @param termination     the termination protocol of an instance's process group
@@ -127,7 +132,7 @@ public final class UpstreamServerLauncher {
 
     /**
      * @param launcher        the {@code pm-exec} launcher
-     * @param confinement     the composer of the project's job confinement
+     * @param confinement     the confinement composer
      * @param environment     the composer of the job environment
      * @param registry        the registry of live instances
      * @param termination     the termination protocol of an instance's process group
@@ -153,7 +158,7 @@ public final class UpstreamServerLauncher {
 
     /**
      * @param launcher        the {@code pm-exec} launcher
-     * @param confinement     the composer of the project's job confinement
+     * @param confinement     the confinement composer
      * @param environment     the composer of the job environment
      * @param registry        the registry of live instances
      * @param termination     the termination protocol of an instance's process group
@@ -202,9 +207,10 @@ public final class UpstreamServerLauncher {
      * @param owner        the single owner of the instance
      * @return the started or reused instance
      * @throws UpstreamRefusal  before any spawn when the template is unknown, outdated, its catalogue unreadable, or
-     *                          it names {@code egress_hosts} without a proxy variable in its {@code env} allowlist
+     *                          it names {@code egress_hosts} without {@code HTTPS_PROXY} in its {@code env} allowlist
      * @throws IOException      if the process cannot be started or the ignored secret files cannot be listed
-     * @throws IllegalStateException if the owner is a worker that ended before the start, or ended while it began
+     * @throws IllegalStateException if the owner is a worker that ended before the start, or the owner ended or the
+     *                               runtime stopped admitting starts while the start began or its process spawned
      * @throws NullPointerException if an argument is {@code null}
      * @throws IllegalArgumentException if the owner kind does not match the template state, or the project root is
      *                                  one no server can be confined to (the home, a credential location, the base)
@@ -261,7 +267,7 @@ public final class UpstreamServerLauncher {
         var registered = false;
         Throwable failure = null;
         try {
-            // the listing reads the project's git state, so it runs before the registry monitor is taken
+            // the listing reads the project's git state; like the spawn it runs outside the registry monitor
             var scope = scope(instanceId, template, owner);
             var withheld = withheldFiles(project, scope);
             var startedProxy = startEgress(instanceId, template.egressHosts());
@@ -287,10 +293,11 @@ public final class UpstreamServerLauncher {
             throw e;
         } finally {
             if (!registered) {
-                registry.cancel(reservation, failure);
                 if (spawned != null) {
-                    spawned.destroyForcibly();
+                    // before the reservation goes, so that a drain never finds the process untracked
+                    registry.endSpawned(new UpstreamServerRegistry.Spawned(instanceId, spawned, termination));
                 }
+                registry.cancel(reservation, failure);
                 if (proxy != null) {
                     proxy.close();
                 }
@@ -299,8 +306,9 @@ public final class UpstreamServerLauncher {
     }
 
     /**
-     * Refuses a template that names {@code egress_hosts} and no proxy variable: the allowlist is the only route by
-     * which the server learns of its egress proxy, so without one it would start with hosts nothing applies to it.
+     * Refuses a template that names {@code egress_hosts} and not {@code HTTPS_PROXY}: the allowlist is the only route
+     * by which the server learns of its egress proxy, so without that variable it would start with hosts nothing
+     * applies to it. {@code HTTP_PROXY} beside {@code HTTPS_PROXY} is allowed; alone it is refused.
      */
     private static void requireProxyAllowlisted(ServerTemplate template, TemplateRef reference) {
         if (!template.egressHosts().isEmpty() && !namesProxy(template.env())) {
@@ -315,10 +323,13 @@ public final class UpstreamServerLauncher {
         return new UpstreamServerScope(instanceId, program, worktree);
     }
 
-    /** @return whether an {@code env} allowlist names a variable that carries the egress proxy */
+    /**
+     * @return whether an {@code env} allowlist names {@code HTTPS_PROXY}, the variable that carries the egress proxy.
+     *         {@code HTTP_PROXY} alone is no route: the proxy serves {@code CONNECT} alone, and a client reads
+     *         {@code HTTP_PROXY} for plain HTTP only (ADR runtime-upstream/007)
+     */
     private static boolean namesProxy(List<String> allowlist) {
-        return allowlist.contains(JobEnvironmentComposer.HTTPS_PROXY)
-                || allowlist.contains(JobEnvironmentComposer.HTTP_PROXY);
+        return allowlist.contains(JobEnvironmentComposer.HTTPS_PROXY);
     }
 
     /**

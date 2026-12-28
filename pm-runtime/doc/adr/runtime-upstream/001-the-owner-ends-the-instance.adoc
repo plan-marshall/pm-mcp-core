@@ -8,7 +8,10 @@ superseded by link:../runtime-worker/046-the-end-path-tells-an-end-listener-once
 link:../runtime-workspace/002-a-worktree-removal-is-reported-through-one-seam.adoc[ADR runtime-workspace/002]: both
 packages now report the end themselves, and the two registry methods are the listeners they tell. The owner
 bookkeeping is extended by link:003-an-ended-worker-generation-is-remembered-within-a-bound.adoc[ADR
-runtime-upstream/003].
+runtime-upstream/003]. The spawn under the registry monitor is reversed by
+link:006-the-spawn-runs-outside-the-registry-monitor.adoc[ADR runtime-upstream/006]: the process is spawned outside the
+monitor and checked when it is bound. The loops that end several instances go on after a failed end
+(link:008-a-pass-over-instances-goes-on-after-a-failed-end.adoc[ADR runtime-upstream/008]).
 
 == Date
 

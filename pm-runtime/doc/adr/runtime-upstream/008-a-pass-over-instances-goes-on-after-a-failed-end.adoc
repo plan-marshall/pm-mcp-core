@@ -1,0 +1,98 @@
+= ADR runtime-upstream/008: A pass over instances goes on after a failed end, and a group that outlives its leader is named
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-28
+
+== Context
+
+Four places end several instances in a loop: an owner's end, the drain (`endIdle`), the forced end after the drain's
+deadline (`terminateRemaining`) and the stop (`close`). An end calls the `ProcessGroupSignals` port and closes the
+egress proxy, and both may fail with any runtime exception. The first such fault left the loop, and the instances
+after it were never ended.
+
+Three more holes lay in the end of one instance:
+
+* A signal the kernel refused left the instance running with its streams open. That is right while the leader lives.
+  When the leader had exited and a member of its group refused the signal, the runtime kept the streams and the egress
+  proxy of a server that was gone, and no record said so: `PM_RUNTIME-185` is written at an owner's end only, and the
+  watcher of a server that exits by itself wrote nothing.
+* `forceKill` sent `SIGKILL` to the group id without asking whether the group still existed. After the leader is
+  reaped its id is free, and the kernel may give it to another process group.
+* A launch that failed after its spawn ended the leader by its handle and left the other members of the group.
+
+== Decision
+
+* *A pass goes on.* Each of the four loops runs the end of one instance through `UpstreamServerRegistry.attempt`,
+  which catches a `RuntimeException`, logs it as `PM_RUNTIME-188` with the instance id and the pass (`owner end`,
+  `drain`, `forced end`, `stop`; the idle end of one instance logs `idle timeout`, the watcher of a leader that exited
+  by itself `process exit`, the end of a process that became no instance `failed start`) and goes on. Every fault is in
+  the log, one record each, and three of the passes throw nothing.
+* *The forced end says what it could not end.* `terminateRemaining` runs through and then throws an
+  `IncompleteTerminationException` when the end of one failed or its group refused `SIGKILL`: the message names those,
+  and the exception carries the ids of the others. `RuntimeDrain` reports the first in the failures of its outcome and
+  the second as terminated, so the drain names nothing as terminated whose kill failed. A forced end that failed at an
+  earlier step counts as failed, also when the kill after it succeeded.
+* *A failed end is no end in progress.* `end()` puts the instance back when the termination throws — not ending, its
+  idle timer running again — so a later end can try, and a claim that waits for the termination is released. When the
+  owner of the instance has ended, by this end or while it was in progress, the instance is retired: it runs on until
+  its idle timeout or the drain, and no start returns it, because a worktree created again at the same path would
+  otherwise be given the server of its predecessor. Retirement is final. An owner's end marks all instances of the owner before it ends the
+  first one, and a start waits for one that is marked as it waits for one that is ending. A refused signal is no fault and keeps the instance active (ADR
+  002). When the leader exited meanwhile, or the fault is the watcher's, the instance gives up its streams and its proxy instead and
+  stays tracked and unsettled for the drain.
+* *A forced end settles.* `forceKill` closes the streams and the proxy and settles the instance whatever the
+  signalling primitive answers.
+* *The group is asked for first.* `forceKill` and `endSpawned` send `SIGKILL` to a group only while its leader
+  lives or the probe finds a member.
+* *A group that outlives its leader is named.* When a signal is refused and the leader has exited, the instance
+  closes its streams and its egress proxy and logs `PM_RUNTIME-187` once, at an end as in the watcher of a server
+  that exited by itself. It leaves the active map, so the next start is a new instance, and it stays tracked and
+  unsettled, so the drain reports it and `terminateRemaining` tries the group again. A refused signal with a live
+  leader is unchanged: the instance runs on with its streams open.
+* *What is gone is forgotten.* A group the pool could not end is watched (`RemainingGroupWatch`): once its leader has
+  exited it is probed every 200 ms, and when no member is left the instance settles, or the process that became no
+  instance leaves tracking. So a drain does not wait for a group that is gone, and no later pass signals its id, which
+  the kernel may have given to another group. A probe that fails says nothing and is
+  repeated. The watch ends nothing itself. The interval between the last probe and a
+  signal remains, as in the termination protocol.
+* *A failed launch ends the group.* The launcher ends a spawned process that became no instance through
+  `UpstreamServerRegistry.endSpawned`, before it gives up the reservation. A fault of that end is logged and does not
+  replace the failure of the launch; the process stays tracked for the later passes
+  (link:006-the-spawn-runs-outside-the-registry-monitor.adoc[ADR runtime-upstream/006]). `register` starts the watcher also when marking the instance running fails, so the instance
+  leaves tracking when its process exits.
+
+== Alternatives Considered
+
+Throw from every pass after it ran through:: Not taken. An owner's end, the drain's `endIdle` and the stop are
+listeners or steps whose callers must go on and have no use for the fault; an exception there would have to be caught
+and logged one level up, with less to say. The forced end differs: its result is the drain's statement of what ended.
+
+Return the failed ones from `terminateRemaining` as well:: Not taken. `DrainParticipant` promises what was terminated;
+the first version of this decision did so, and the drain reported a group as terminated that still ran.
+
+Narrow the catch to the exceptions the primitives throw today:: Not taken. `ProcessGroupSignals` and the proxy are
+ports whose contract allows any runtime exception; a narrowed catch lets the next one end the pass again. The
+sites are recorded in the table of
+link:../../../../doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035].
+
+Settle an instance whose group refuses the signal after the leader exited:: Not taken. The drain would report the
+pool quiet while a process of it lives.
+
+== Consequences
+
+Two WARN records are new: `PM_RUNTIME-187` and `PM_RUNTIME-188`. An instance whose group outlives its leader holds
+no descriptor and no proxy port of the runtime any more; what remains of it is a tracked process group the drain
+names. Whether a group that refuses the runtime's signal can be ended at all is `pm-exec`'s, as the crash cleanup is
+(`doc/plans/owed-outside.adoc`).
+
+== Source
+
+* PLAN-KIT-15 deliverable 1
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* `UpstreamServerInstance.java`, `UpstreamServerRegistry.java`, `UpstreamServerLauncher.java`, `UpstreamTeardownTest.java`

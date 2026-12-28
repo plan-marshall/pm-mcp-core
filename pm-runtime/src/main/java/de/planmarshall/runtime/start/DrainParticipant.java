@@ -81,7 +81,8 @@ public interface DrainParticipant {
      * slots and task leases.
      *
      * @return what was terminated and recorded {@code killed}, for the drain outcome
-     * @throws IOException if the participant cannot terminate or record what still runs
+     * @throws IOException if the participant cannot terminate or record what still runs; an
+     *                     {@link IncompleteTerminationException} when it terminated a part of it
      */
     List<String> terminateRemaining() throws IOException;
 

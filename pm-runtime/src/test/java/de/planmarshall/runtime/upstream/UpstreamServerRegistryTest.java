@@ -48,6 +48,7 @@ import de.planmarshall.runtime.job.FakePmExec;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.TerminationProtocol;
+import de.planmarshall.runtime.start.IncompleteTerminationException;
 
 /**
  * The registry of live upstream-server instances (Job Runtime § Local Upstream MCP Servers): an instance ends with
@@ -357,7 +358,8 @@ class UpstreamServerRegistryTest {
                         "no replacement process was launched"),
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(),
                         "the refused end leaves the instance running"));
-        pool.registry.terminateRemaining();
+        assertThrows(IncompleteTerminationException.class, pool.registry::terminateRemaining,
+                "a group that refuses the signal is not named ended");
         UpstreamFixture.awaitProcessExit(instance);
     }
 

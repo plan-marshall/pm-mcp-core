@@ -1746,6 +1746,33 @@ public final class RuntimeLogMessages {
                 .identifier(186)
                 .template("Task '%s' of a refused start of role '%s' on harness '%s' is not closed yet, the next start tries again: %s")
                 .build();
+
+        /**
+         * The process of a local upstream MCP server exited, a member of its process group still lives and the
+         * termination signal to the group was refused: the streams and the egress proxy of the instance are closed,
+         * the instance stays tracked and the drain ends the group. Logged once per instance by
+         * {@code UpstreamServerInstance} with the instance id and the template reference.
+         */
+        public static final LogRecord UPSTREAM_SERVER_GROUP_OUTLIVES_LEADER = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(187)
+                .template("Upstream server '%s' of template '%s' exited, its process group lives on: the signal was refused")
+                .build();
+
+        /**
+         * The end of one local upstream MCP server failed: a runtime fault of the signalling primitive or of the
+         * proxy's close, or a {@code SIGKILL} the kernel refused. Logged with the cause, the instance id and the
+         * pass that ended it: by {@code UpstreamServerRegistry} for a pass over several instances
+         * ({@code owner end}, {@code drain}, {@code forced end}, {@code stop}), which ends the other instances all
+         * the same, and for a process that became no instance ({@code failed start}); by
+         * {@code UpstreamServerInstance} for its own idle end ({@code idle timeout}) and for the group a leader
+         * left that exited by itself ({@code process exit}).
+         */
+        public static final LogRecord UPSTREAM_SERVER_END_FAILED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(188)
+                .template("The end of upstream server '%s' failed during '%s'")
+                .build();
     }
 
     /** ERROR level messages. */

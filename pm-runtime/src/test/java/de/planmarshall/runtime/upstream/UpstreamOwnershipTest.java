@@ -45,6 +45,7 @@ import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
+import de.planmarshall.runtime.start.IncompleteTerminationException;
 import de.planmarshall.runtime.worker.WorkerEndProbe;
 import de.planmarshall.runtime.workspace.WorktreeRemovals;
 
@@ -249,7 +250,8 @@ class UpstreamOwnershipTest {
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.UPSTREAM_SERVER_OUTLIVES_OWNER.resolveIdentifierString());
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, owner.id());
-        pool.registry.terminateRemaining();
+        assertThrows(IncompleteTerminationException.class, pool.registry::terminateRemaining,
+                "a group that refuses the signal is not named ended");
         UpstreamFixture.awaitProcessExit(instance);
     }
 

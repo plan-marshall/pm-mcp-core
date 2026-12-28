@@ -18,6 +18,7 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,6 +30,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -63,6 +65,17 @@ import de.planmarshall.runtime.worker.VirtualClock;
 @EnabledOnOs({OS.LINUX, OS.MAC})
 @DisplayName("Upstream idle timeout and crash end")
 class UpstreamIdleTimerTest {
+
+    /**
+     * The closed key set of the machine configuration, a schema literal: a key added to the schema fails the test, so
+     * a key that sets the idle timeout cannot arrive unseen.
+     */
+    private static final Set<String> MACHINE_CONFIG_KEYS = Set.of("audit_rotation", "cleanup", "console",
+            "credentials", "diagrams", "drain_timeout_seconds", "ecosystems", "escalation_cap_seconds",
+            "format_version", "harness_profiles", "harnesses", "language", "lsp_idle_timeout_seconds",
+            "lsp_request_timeout_seconds", "lsp_start_timeout_seconds", "max_build_slots", "max_lsp_instances",
+            "model_slots", "plan_defaults", "progress_wait_max_seconds", "project_defaults", "providers", "proxy",
+            "revision", "sources", "transcribe", "web");
 
     @TempDir
     Path temp;
@@ -102,7 +115,7 @@ class UpstreamIdleTimerTest {
     }
 
     @Test
-    @DisplayName("the idle timeout is the fixed compiled 900 seconds and no configuration could change it")
+    @DisplayName("the idle timeout is the compiled 900 seconds, and the machine configuration has its closed key set")
     void idleTimeoutIsFixed900() throws Exception {
         var schema = Path.of("src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json");
         var properties = JsonDocument.parse(Files.readAllBytes(schema), "machine-config.schema.json")
@@ -113,8 +126,8 @@ class UpstreamIdleTimerTest {
                         "the timeout is the compiled 900 seconds"),
                 () -> assertEquals(UpstreamIdleTimer.IDLE_TIMEOUT, Duration.ofSeconds(900),
                         "the duration is derived from the compiled constant"),
-                () -> assertTrue(properties.stream().noneMatch(name -> name.contains("upstream")),
-                        "no machine configuration key names an upstream timeout"));
+                () -> assertEquals(MACHINE_CONFIG_KEYS, properties,
+                        "the machine configuration has no further key"));
     }
 
     @Test
@@ -142,6 +155,32 @@ class UpstreamIdleTimerTest {
     }
 
     @Test
+    @DisplayName("a call in flight holds the timer, and the 900 seconds run again from the end of the last call")
+    void aCallInFlightHoldsTheTimer() {
+        var clock = new VirtualClock(Instant.ofEpochSecond(1_000_000L));
+        var expired = new AtomicInteger();
+        var timer = new UpstreamIdleTimer(clock, clock, UpstreamIdleTimer.IDLE_TIMEOUT, expired::incrementAndGet);
+
+        timer.start();
+        var began = timer.callBegan();
+        clock.advance(Duration.ofSeconds(2 * UpstreamIdleTimer.IDLE_TIMEOUT_SECONDS));
+        var duringTheCall = expired.get();
+        timer.callEnded();
+        clock.advance(Duration.ofSeconds(899));
+        var beforeDeadline = expired.get();
+        clock.advance(Duration.ofSeconds(1));
+        var atDeadline = expired.get();
+        var afterExpiry = timer.callBegan();
+
+        assertAll("The idle timer with a call in flight",
+                () -> assertTrue(began, "a running timer takes the call"),
+                () -> assertEquals(0, duringTheCall, "the timer does not fire during the call"),
+                () -> assertEquals(0, beforeDeadline, "the timer does not fire 899 s after the call"),
+                () -> assertEquals(1, atDeadline, "the timer fires 900 s after the call ended"),
+                () -> assertFalse(afterExpiry, "an expired timer takes no further call"));
+    }
+
+    @Test
     @DisplayName("a shared instance ends after 900 seconds and the next call starts a new instance")
     void sharedInstanceEndsAfterIdleTimeoutAndRestartsNew() throws Exception {
         var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
@@ -157,6 +196,7 @@ class UpstreamIdleTimerTest {
         pool.clock.advance(Duration.ofSeconds(899));
         var before = first.state();
         pool.clock.advance(Duration.ofSeconds(1));
+        UpstreamFixture.awaitProcessExit(first);
         var ended = first.state();
 
         assertAll("The shared idle end",
@@ -166,7 +206,6 @@ class UpstreamIdleTimerTest {
                 () -> assertTrue(signals.contains(Signal.SIGKILL), "the group is sent SIGKILL after the grace"),
                 () -> assertTrue(signals.indexOf(Signal.SIGTERM) < signals.indexOf(Signal.SIGKILL),
                         "SIGTERM precedes the SIGKILL escalation"));
-        UpstreamFixture.awaitProcessExit(first);
 
         var second = launcher.start(spec.reference(), pin, pool.enrolment, owner);
         pool.started.add(second);
@@ -195,13 +234,13 @@ class UpstreamIdleTimerTest {
         pool.clock.advance(Duration.ofSeconds(899));
         var alive = instance.state();
         pool.clock.advance(Duration.ofSeconds(1));
+        UpstreamFixture.awaitProcessExit(instance);
         var ended = instance.state();
 
         assertAll("The reset idle timeout",
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, alive,
                         "the instance lives 899 s after the call"),
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, ended, "the instance ends 900 s after the call"));
-        UpstreamFixture.awaitProcessExit(instance);
     }
 
     @Test
@@ -245,7 +284,7 @@ class UpstreamIdleTimerTest {
 
     @Test
     @EnabledOnOs(OS.LINUX)
-    @DisplayName("the child inherits a single descriptor for its stdin pipe")
+    @DisplayName("launchPiped gives the child one pipe as stdin: its end of input is the runtime's alone to give")
     void childHasOneDescriptorForItsStdinPipe() throws Exception {
         var spec = fixtureSpec(State.PER_WORKER);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);

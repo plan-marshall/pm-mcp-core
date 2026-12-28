@@ -20,10 +20,18 @@ import de.planmarshall.runtime.worker.WorkerTimers;
 /**
  * The idle timeout of one {@code shared} local upstream MCP server instance (Timeouts § Local MCP Server Idle Timeout):
  * the fixed compiled {@value #IDLE_TIMEOUT_SECONDS} seconds without a call to the instance. It measures the deadline on
- * the injected {@link InstantSource} and schedules the single action on the injected {@link WorkerTimers}; a call
- * ({@link #touch()}) moves the deadline to the call's instant plus the timeout, and {@link #cancel()} ends the timer
+ * the injected {@link InstantSource} and schedules the single action on the injected {@link WorkerTimers}; a read or
+ * a write ({@link #touch()}) moves the deadline to its instant plus the timeout, and {@link #cancel()} ends the timer
  * with the instance. A scheduled action that wakes before the deadline schedules the remaining time again, so a timer
  * that fires early neither ends a live instance nor needs a new task on every call.
+ * <p>
+ * A call in flight holds the timer (ADR runtime-upstream/005): between {@link #callBegan()} and {@link #callEnded()}
+ * the timer does not expire, however long the call takes, and the timeout runs again from the end of the last call.
+ * The calls are counted, because calls to one instance may overlap. A wake-up that finds a call in flight schedules
+ * nothing; the end of the last call schedules the new deadline.
+ * <p>
+ * The expiry action runs on the thread of the timers and must not block it: the instance hands its end to a thread of
+ * its own.
  * <p>
  * The value is a compiled constant and no configuration key: the machine's key table does not gain one.
  *
@@ -45,6 +53,7 @@ public final class UpstreamIdleTimer {
     private WorkerTimers.@Nullable Cancellable pending;
     private @Nullable Instant deadline;
     private boolean active;
+    private int callsInFlight;
 
     /**
      * @param clock      the clock the deadline is measured on
@@ -73,10 +82,48 @@ public final class UpstreamIdleTimer {
         arm();
     }
 
+    /** @return whether the timer runs: it was started and has neither expired nor been cancelled since */
+    synchronized boolean running() {
+        return active;
+    }
+
     /** Moves the deadline to the current instant plus the timeout without scheduling a new task. */
     public synchronized void touch() {
         if (active) {
             deadline = clock.instant().plus(timeout);
+        }
+    }
+
+    /**
+     * Counts a call to the instance that is now in flight: the timer does not expire until every counted call ended.
+     *
+     * @return {@code true} when the call is counted; {@code false} when the timer is not running, because it expired
+     *         or was cancelled, and the instance it belongs to is ending
+     */
+    public synchronized boolean callBegan() {
+        if (!active) {
+            return false;
+        }
+        callsInFlight++;
+        return true;
+    }
+
+    /**
+     * Ends one counted call and moves the deadline to the current instant plus the timeout. When it was the last call
+     * in flight and the wake-up passed during the call, the deadline is scheduled again.
+     */
+    public synchronized void callEnded() {
+        if (callsInFlight == 0) {
+            return;
+        }
+        callsInFlight--;
+        if (!active) {
+            return;
+        }
+        var at = clock.instant().plus(timeout);
+        deadline = at;
+        if (callsInFlight == 0 && pending == null) {
+            pending = timers.schedule(at, this::expired);
         }
     }
 
@@ -102,6 +149,10 @@ public final class UpstreamIdleTimer {
     private void expired() {
         synchronized (this) {
             if (!active || deadline == null) {
+                return;
+            }
+            if (callsInFlight > 0) {
+                pending = null;
                 return;
             }
             var now = clock.instant();

@@ -9,12 +9,21 @@
  */
 package de.planmarshall.runtime.upstream;
 
+import static org.easymock.EasyMock.anyLong;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.getCurrentArguments;
+import static org.easymock.EasyMock.replay;
+
 import de.cuioss.test.generator.Generators;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,12 +37,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.locks.LockSupport;
+import java.util.function.BiFunction;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 
@@ -50,12 +63,14 @@ import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.job.FakePmExec;
 import de.planmarshall.runtime.job.JobConfinementComposer;
 import de.planmarshall.runtime.job.JobEnvironmentComposer;
 import de.planmarshall.runtime.job.PmExecLauncher;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
+import de.planmarshall.runtime.start.IncompleteTerminationException;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.worker.VirtualClock;
@@ -171,6 +186,49 @@ final class UpstreamFixture {
 
     private static String pythonString(String value) {
         return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
+    /**
+     * @param pidFile the file the helper's process id is written to
+     * @return a started shell that leads a process group of its own and has a helper process in it
+     * @throws IOException if the process cannot start
+     */
+    static Process groupWithHelper(Path pidFile) throws IOException {
+        // setsid(1) is absent on macOS, so the interpreter of the fixture launcher makes the group
+        return new ProcessBuilder(pythonExecutable().toString(), "-c",
+                "import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])", "/bin/sh", "-c",
+                FakePmExec.tool("sleep") + " 60 & echo $! > '" + pidFile + "'; wait")
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+    }
+
+    /**
+     * @param pidFile the file a helper's process id is written to
+     * @return whether the id is written completely
+     */
+    static boolean helperStarted(Path pidFile) {
+        try {
+            return Files.isRegularFile(pidFile) && Files.readString(pidFile, StandardCharsets.UTF_8).endsWith("\n");
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    /**
+     * @param pidFile the file the helper's process id was written to
+     * @return whether the helper lives
+     * @throws IOException if the file cannot be read
+     */
+    static boolean helperLives(Path pidFile) throws IOException {
+        return helper(pidFile).map(ProcessHandle::isAlive).orElse(false);
+    }
+
+    /**
+     * @param pidFile the file the helper's process id was written to
+     * @return the helper, when a process of that id exists
+     * @throws IOException if the file cannot be read
+     */
+    static Optional<ProcessHandle> helper(Path pidFile) throws IOException {
+        return ProcessHandle.of(Long.parseLong(Files.readString(pidFile, StandardCharsets.UTF_8).strip()));
     }
 
     private static Path pythonExecutable() {
@@ -334,6 +392,52 @@ final class UpstreamFixture {
      */
     static void awaitProcessExit(UpstreamServerInstance instance) throws Exception {
         instance.exited().get(15, TimeUnit.SECONDS);
+    }
+
+    /**
+     * @param script what the signalling primitive answers for a process-group id and a signal; a signal to a bare
+     *               process id is answered as no such process
+     * @return the scripted signalling primitive
+     */
+    static ProcessGroupSignals signals(BiFunction<Long, ProcessGroupSignals.Signal, ProcessGroupSignals.Answer> script) {
+        ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+        expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+            var arguments = getCurrentArguments();
+            return script.apply((Long) arguments[0], (ProcessGroupSignals.Signal) arguments[1]);
+        }).anyTimes();
+        expect(signals.signalProcess(anyLong(), anyObject(ProcessGroupSignals.Signal.class)))
+                .andReturn(new ProcessGroupSignals.NoSuchProcess()).anyTimes();
+        replay(signals);
+        return signals;
+    }
+
+    /**
+     * Waits until a condition holds, for at most 15 seconds.
+     *
+     * @param what      what is waited for, named in the failure
+     * @param condition the condition
+     * @throws AssertionError if the condition does not hold in time
+     */
+    static void await(String what, BooleanSupplier condition) {
+        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        while (!condition.getAsBoolean()) {
+            if (System.nanoTime() > deadline) {
+                throw new AssertionError("Not reached within 15 seconds: " + what);
+            }
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+        }
+    }
+
+    /**
+     * @param port a TCP port of the loopback address
+     * @return whether a listener accepts a connection on it
+     */
+    static boolean accepts(int port) {
+        try (var _ = new Socket(InetAddress.getLoopbackAddress(), port)) {
+            return true;
+        } catch (IOException _) {
+            return false;
+        }
     }
 
     /**
@@ -539,7 +643,11 @@ final class UpstreamFixture {
             } catch (IOException _) {
                 // the drain only records that starts are no longer admitted
             }
-            registry.terminateRemaining();
+            try {
+                registry.terminateRemaining();
+            } catch (IncompleteTerminationException _) {
+                // a test whose signals fail or are refused asserts that itself; the leaders are ended by their handles
+            }
             for (var instance : started) {
                 try {
                     instance.exited().get(5, TimeUnit.SECONDS);

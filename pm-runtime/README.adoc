@@ -39,8 +39,10 @@ purpose, drawn from the first sentence of its `package-info.java`.
 * `web`: the state of web access and the self-signed TLS certificate of the web listener on a LAN address.
 * `verify`: the profile verification's stages: the stage runner on its injected `StageWorkers` port, the harness scan and the login and model probes, the compiled task list of the process stages and the settings stage.
 * `worker`: the worker supervisor, one per project and role.
-* `upstream`: the local upstream MCP server pool: a server started from its template record through `pm-exec` under the
-  confinement of a job of its project and its egress proxy, its owner lifecycle, idle timeout and drain participant.
+* `upstream`: the local upstream MCP server pool: a server started from its template record through `pm-exec` under a
+  confinement of its own, the listed read set of
+  link:../doc/specification/job-runtime/02-confinement-and-environment.adoc#upstream-read-set[Job Runtime § The read set of a local upstream MCP server],
+  and its egress proxy, its owner lifecycle, idle timeout and drain participant.
 * `workspace`: the entry through which the file, git and build operations of the daemon obtain a confined path of a project, and the seam through which a worktree removal is reported.
 
 == Null Contract
@@ -179,6 +181,14 @@ class. The directories have the form `/tmp/<prefix>-<8 hex>`.
      worker generation is remembered within a bound, so a late start is refused;
   ** link:doc/adr/runtime-upstream/004-egress-hosts-need-a-proxy-variable-in-the-allowlist.adoc[ADR 004] the proxy is
      advisory, and a template with egress hosts must allowlist a proxy variable;
+  ** link:doc/adr/runtime-upstream/005-a-call-in-flight-holds-the-idle-clock.adoc[ADR 005] a call in flight holds the
+     idle clock, and the idle end runs off the timer thread;
+  ** link:doc/adr/runtime-upstream/006-the-spawn-runs-outside-the-registry-monitor.adoc[ADR 006] the spawn runs outside
+     the registry monitor;
+  ** link:doc/adr/runtime-upstream/007-a-template-with-egress-hosts-names-https-proxy.adoc[ADR 007] a template with
+     egress hosts names `HTTPS_PROXY`;
+  ** link:doc/adr/runtime-upstream/008-a-pass-over-instances-goes-on-after-a-failed-end.adoc[ADR 008] a pass over
+     instances goes on after a failed end, and a group that outlives its leader is named;
   ** with them link:doc/adr/runtime-worker/046-the-end-path-tells-an-end-listener-once.adoc[ADR runtime-worker/046] the
      end listener of the worker end path,
      link:doc/adr/runtime-workspace/002-a-worktree-removal-is-reported-through-one-seam.adoc[ADR runtime-workspace/002]
