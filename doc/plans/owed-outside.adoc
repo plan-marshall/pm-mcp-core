@@ -1817,6 +1817,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
+|The renderer's lookup of a file a technique precondition asks for
+|PLAN-AR-34 deliverable 1 (ADR `core-discovery/014`, amendment of 2026-12-27)
+|The renderer that evaluates `technique_preconditions` against the project's discovered modules answers a `file_exists` predicate from the module's directory, as `ArchitectureQueries` does for the applicability rules: it looks the asked names up with `ModuleFiles.of(projectRoot, ignoredPaths).present(facts, asked)` (the root is the canonical one its confinement approved: `of` does not resolve it, and through a root that is a link no file counts; the same holds for `ArchitectureQueries.Inputs.projectRoot`), whose entry point is public for it, and evaluates the predicate against `DiscoveredModuleFacts.withFiles(found)`. The ignored paths it hands over, and those of the `FileInventorySource` it builds the queries with, are relative to the project root also where that root lies below the repository's root. The stored `files` alone do not name such a file, and a second lookup with other limits could answer differently from the crawl.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The job that opens a review with the planning role's proposals
 |PLAN-CL-113 deliverable 1 (State Catalogue 17, `review.open` and `review.propose`)
 |The states `review.open` and `review.propose` of `review.pmwf` with the job `job llm review-proposals role decompose`, its unit text and its prompt: the guard of `review.open` is `ReviewProposals.proposalMissing` over the register's current records and the stored draft; the job is handed the items `ReviewProposals.withoutProposal` names, as data, an item from outside the machine still marked untrusted; its submit is `ReviewProposals.submit`, whose refusal is answered to the role with the code and the item; `infeasible` and `lost` go on to `review.item` with the reason shown and submit nothing. The act `accept_remaining` answers the items `ReviewDraft.acceptRemaining` left open (`Remaining.leftOpen`) and writes the draft only when one item was decided.

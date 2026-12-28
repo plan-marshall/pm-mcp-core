@@ -8531,6 +8531,33 @@ Documentation: link:../pm-core/doc/developer/core-domain.adoc#_documentation_dom
 Documentation Domain Verbs], link:../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006],
 link:../doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[Implementation Watch § PM-WATCH-EXT-50]
 
+Implementation (an applicability rule of a domain that asks for a file, `file_exists`, is answered from the module's
+directory when it is evaluated. `ModuleFiles` is the lookup of the crawl, moved out of `ModuleDiscovery` and called by
+both: a name that is absolute or not in its shortest form names no file, and a file counts when it is a regular file in
+the module's directory and the project and in no git-ignored path, third-party tree, version control or plan state.
+`DomainCatalog.askedFiles` and `DeclarativeDomainAxisA.askedFiles` name the files the rules of the held domains ask
+for, the parents of an additive domain included. `ArchitectureQueries.overview` and `module` look those names alone up,
+with the ignored paths of `Inputs.fileInventorySource`, and evaluate the rules against the stored facts with what was
+found; where such a rule exists and the listing is not complete they answer `indeterminate` with
+`file_listing_incomplete`. The stored record, the descriptor tree hash and the drift report do not change. The renderer
+that evaluates `technique_preconditions` with the same lookup is owed outside to `plan-marshall-mcp`):
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleFiles.java[ModuleFiles],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ArchitectureQueries.java[ArchitectureQueries],
+link:../pm-core/src/main/java/de/planmarshall/core/discovery/ModuleDiscovery.java[ModuleDiscovery],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DomainCatalog.java[DomainCatalog],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DeclarativeDomainAxisA.java[DeclarativeDomainAxisA],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/DiscoveredModuleFacts.java[DiscoveredModuleFacts],
+link:../pm-core/src/main/java/de/planmarshall/core/domain/WhenPredicate.java[WhenPredicate]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/discovery/ArchitectureQueriesOverviewTest.java[ArchitectureQueriesOverviewTest],
+link:../pm-core/src/test/java/de/planmarshall/core/discovery/ModuleFileRulesTest.java[ModuleFileRulesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/domain/SkillLoadingAxisTest.java[SkillLoadingAxisTest]
+
+Documentation: link:../pm-core/doc/developer/core-domain.adoc#_axis_a_skill_loading_and_applicability[Core Domain Developer Guide § Axis A: Skill Loading and Applicability],
+link:../pm-core/doc/developer/core-discovery.adoc#_the_kit_facts_of_a_module[Core Discovery Developer Guide § The Kit Facts of a Module],
+link:../pm-core/doc/adr/core-discovery/014-a-file-rule-is-answered-by-the-crawl-and-stays-out-of-the-record.adoc[ADR core-discovery/014],
+link:../doc/specification/domain-extensions/01-four-axis-architecture.adoc[Domain Extensions § Four-Axis Architecture]
+
 [#PM-EXT-2]
 === PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges
 

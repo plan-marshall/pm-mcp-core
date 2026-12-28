@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The declarative Axis A of one domain: a validated {@link DomainDescriptor} read through the {@link SkillLoadingAxis}
@@ -24,7 +25,9 @@ import java.util.Set;
  * <p>
  * {@link #evaluateApplicability(DiscoveredModuleFacts)} is the {@code when} evaluation the specification states: all
  * predicates of one rule must hold, a module matches the domain when any rule matches, and an empty {@code when}
- * matches every module. The activated profiles and the promoted skills are the union of the matching rules'.
+ * matches every module. The activated profiles and the promoted skills are the union of the matching rules'. A rule on
+ * a file is answered from the facts handed over, which the stored module record fills only with the paths the crawl
+ * keeps; {@link #askedFiles()} names what the evaluating caller looks up in the working tree beforehand.
  * {@link #resolveProfile(ActivatableProfile, ApplicabilityMatch)} is the {@code core} merge and the promotion, and
  * {@link #verificationSkills()} is the one universal skill a verification task resolves.
  *
@@ -91,6 +94,21 @@ public record DeclarativeDomainAxisA(DomainDescriptor descriptor) implements Ski
     }
 
     /**
+     * @return the module-relative names the {@code file_exists} predicates of this descriptor's own rules ask for,
+     *         without those of an additive parent ({@link DomainCatalog#askedFiles()} names them all); empty where no
+     *         rule asks for a file
+     */
+    public Set<String> askedFiles() {
+        return descriptor.applicabilityRules().stream().map(rule -> rule.when().fileExists())
+                .filter(Objects::nonNull).collect(Collectors.toUnmodifiableSet());
+    }
+
+    /**
+     * Evaluates the rules against the facts as they are given. A {@code file_exists} predicate holds for a path the
+     * facts carry and reads no working tree: the caller that evaluates the rules of a deployment looks up
+     * {@link #askedFiles()} in the module's directory first and hands over the facts with what it found
+     * ({@link DiscoveredModuleFacts#withFiles(Set)}).
+     *
      * @param moduleFacts the discovered facts of one module
      * @return the match of the descriptor's rules against that module
      */

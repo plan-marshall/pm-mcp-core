@@ -288,9 +288,113 @@ class ModuleFileRulesTest {
         }
     }
 
+    /**
+     * The entry point other callers of the lookup use ({@link ModuleFiles}): the queries of this module and the
+     * renderer of the assembly. The file names are the contract of the fixture.
+     */
+    @Nested
+    @DisplayName("The lookup's entry point")
+    class Lookup {
+
+        private static DiscoveredModuleFacts facts(String path) {
+            return DiscoveredModuleFacts.builder().moduleId(CoreGenerators.lowerCaseWords(4, 10).next()).path(path)
+                    .declaredDependencies(List.of()).buildSystems(Set.of()).testDirectoryPresent(false)
+                    .files(Set.of()).coordinates(Map.of()).componentRefs(List.of()).descriptorHash("a".repeat(64))
+                    .build();
+        }
+
+        @Test
+        @DisplayName("answers the asked names that are files of the module, and nothing for no name")
+        void answersTheAskedFiles(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "service/Dockerfile", FROM);
+            DiscoveryFixtures.file(root, "service/conf/app.cfg", "");
+            var files = ModuleFiles.of(root.toRealPath(), Set.of());
+
+            assertAll("the asked names",
+                    () -> assertEquals(Set.of(DOCKERFILE, "conf/app.cfg"), files.present(facts("service"),
+                            Set.of(DOCKERFILE, "conf/app.cfg", "absent.cfg")), "the files of the module are found"),
+                    () -> assertEquals(Set.of(), files.present(facts("service"), Set.of()),
+                            "no name is asked, so none is found"),
+                    () -> assertEquals(Set.of(), files.present(facts("other"), Set.of(DOCKERFILE)),
+                            "a module without the directory holds no file"));
+        }
+
+        @Test
+        @DisplayName("a root given through a link is not resolved: no file counts, where the canonical root finds it")
+        void rootThroughALink(@TempDir Path root, @TempDir Path elsewhere) throws Exception {
+            DiscoveryFixtures.file(root, "service/Dockerfile", FROM);
+            DiscoveryFixtures.file(root, "service/node_modules/marker.cfg", "");
+            var linked = DiscoveryFixtures.symlink(elsewhere, "project", root);
+
+            var asked = Set.of(DOCKERFILE, "node_modules/marker.cfg");
+
+            assertAll("the root of a listing's lookup",
+                    () -> assertEquals(Set.of(), ModuleFiles.of(linked, Set.of()).present(facts("service"), asked),
+                            "a root that is a link is not resolved again"),
+                    () -> assertEquals(Set.of(DOCKERFILE), ModuleFiles.of(root.toRealPath(), Set.of())
+                            .present(facts("service"), asked), "the canonical root finds the module's file alone"));
+        }
+
+        @Test
+        @DisplayName("the crawl's lookup keeps the root it is handed and does not resolve it a second time")
+        void approvedRootIsKept(@TempDir Path root, @TempDir Path elsewhere) throws Exception {
+            DiscoveryFixtures.file(root, "service/Dockerfile", FROM);
+            var linked = DiscoveryFixtures.symlink(elsewhere, "project", root);
+
+            assertAll("the root of the crawl's lookup",
+                    () -> assertEquals(Set.of(DOCKERFILE), ModuleFiles.ofApprovedRoot(root.toRealPath(), Set.of())
+                            .present(facts("service"), Set.of(DOCKERFILE)), "the approved root finds the file"),
+                    () -> assertEquals(Set.of(), ModuleFiles.ofApprovedRoot(linked, Set.of())
+                                    .present(facts("service"), Set.of(DOCKERFILE)),
+                            "a root that is a link is not resolved again"));
+        }
+
+        @Test
+        @DisplayName("the crawl's lookup takes its ignored paths as they stand and normalizes none a second time")
+        void crawlIgnoredPathsAreKept(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "service/ /marker.cfg", "");
+            DiscoveryFixtures.file(root, "service/gen/marker.cfg", "");
+            DiscoveryFixtures.file(root, "service/kept.cfg", "");
+            var canonical = root.toRealPath();
+            var asked = Set.of(" /marker.cfg", "gen/marker.cfg", "kept.cfg");
+
+            assertAll("the blank directory name and the trailing separator, the contract of this case",
+                    () -> assertEquals(Set.of("kept.cfg"), ModuleFiles.ofApprovedRoot(canonical,
+                                    Set.of("service/ ", "service/gen")).present(facts("service"), asked),
+                            "the crawl's ignored directories stay left out"),
+                    () -> assertEquals(Set.of("kept.cfg", "gen/marker.cfg"), ModuleFiles.ofApprovedRoot(canonical,
+                                    Set.of("service/ ", "service/gen/")).present(facts("service"), asked),
+                            "a spelling the crawl did not normalize matches nothing"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"service/gen/", "./service/gen", "service\\gen", "service/gen"})
+        @DisplayName("an ignored path counts in every spelling a listing gives it")
+        void ignoredPathSpellings(String ignored, @TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "service/gen/marker.cfg", "");
+            DiscoveryFixtures.file(root, "service/kept.cfg", "");
+
+            var files = ModuleFiles.of(root.toRealPath(), List.of(ignored));
+
+            assertEquals(Set.of("kept.cfg"), files.present(facts("service"),
+                    Set.of("gen/marker.cfg", "kept.cfg")), "the file of the ignored directory does not count");
+        }
+
+        @Test
+        @DisplayName("a module path that leaves the project holds no file, though the file exists there")
+        void modulePathLeavingTheProject(@TempDir Path parent) throws Exception {
+            DiscoveryFixtures.file(parent, "project/pom.xml", POM);
+            DiscoveryFixtures.file(parent, "sibling/Dockerfile", FROM);
+
+            assertEquals(Set.of(), ModuleFiles.of(parent.toRealPath().resolve("project"), Set.of())
+                    .present(facts("../sibling"), Set.of(DOCKERFILE)), "a directory outside the project is not read");
+        }
+    }
+
     static Stream<Arguments> pathsTheCrawlDoesNotRead() {
         return Stream.of(
                 Arguments.of("an ignored file", "marker.cfg", List.of("service/marker.cfg")),
+                Arguments.of("a name that leaves the module and comes back", "../service/marker.cfg", List.of()),
                 Arguments.of("a file of an ignored directory", "gen/marker.cfg", List.of("service/gen/")),
                 Arguments.of("a file of an npm tree", "node_modules/marker.cfg", List.of()),
                 Arguments.of("a file of a virtual environment", "venv/marker.cfg", List.of()),
