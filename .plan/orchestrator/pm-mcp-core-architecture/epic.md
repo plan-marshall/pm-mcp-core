@@ -18,7 +18,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 
 - **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
 - **Shipped:** PLAN-AR-01 to PLAN-AR-34, 34 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-33: #1308, PLAN-AR-34: #1313) and its record in `landings/`. **Staged:** PLAN-AR-35 (four deliverables), not emitted. **Running:** none; both slots are free.
-- **Against the kit epic (2026-12-28):** PLAN-KIT-15 has landed (#1323). The surface of PLAN-AR-35 is compared with its staged plans before the emit.
+- **Against the kit epic (2026-12-28):** PLAN-KIT-15 has landed (#1323). PLAN-AR-35 shares nine files with PLAN-KIT-16 (weight 8.5, test classes of `core.build` above all) and 17 with PLAN-KIT-18 (weight 17). Neither has started; the cheaper order is PLAN-AR-35 first, and it runs beside neither.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
