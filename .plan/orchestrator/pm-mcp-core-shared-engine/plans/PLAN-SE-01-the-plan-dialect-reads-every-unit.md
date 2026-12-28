@@ -40,7 +40,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 4. **The step kinds, the guard atoms and the declared actions, as far as reading needs them.** `job`, `job llm` with `consult`, `composite_job` and `question` with their tokens, clauses, outcomes and awaited events; `in_worktree`, `has_open_findings`, `all_tasks_completed` with a keyword alias, the predicates, and `result.<f>` as an atom with a dotted argument on the guarded pair of routes; every registered `Primitive` as an action that declares its parameters and outcomes, read once from `PrimitiveRegistry`, which stays in `pm-core` with its reflection. What they do when they run is PLAN-SE-03's: until then running one is a fault.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-5. **Every unit is read and printed the same (the measure of WFP-1 for reading).** A projection turns a unit of the core into today's `WorkflowDefinition`. For each of the 165 units of the test resources that do not stand below `dsl/malformed` the projection of the core's reading equals the reading of `WorkflowParser`, locations included, and the core prints the text `WorkflowPrinter` prints. Each of the 35 malformed units is refused by both, and a table in the test names the core's rule beside pm's `RefusalRule`, with the place. The generic verifier runs over the 18 default units **and over the versions `PlanInstanceComposer` composes of them, one for each lane and variant the tests know**: its findings are listed in the landing. Two are expected: a cycle that pm admits, and an outcome without a route where the composition pruned its target (see PLAN-SE-03). A test derives the list of units from the directories, so a new unit joins by itself.
+5. **Every unit is read and printed the same (the measure of WFP-1 for reading).** A projection turns a unit of the core into today's `WorkflowDefinition`. For each of the 170 units (at `0a4367daf`) of the test resources that do not stand below `dsl/malformed` the projection of the core's reading equals the reading of `WorkflowParser`, locations included, and the core prints the text `WorkflowPrinter` prints. Each of the 35 malformed units is refused by both, and a table in the test names the core's rule beside pm's `RefusalRule`, with the place. The generic verifier runs over the 18 default units **and over the versions `PlanInstanceComposer` composes of them, one for each lane and variant the tests know**: its findings are listed in the landing. Two are expected: a cycle that pm admits, and an outcome without a route where the composition pruned its target (see PLAN-SE-03). A test derives the list of units from the directories, so a new unit joins by itself.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: module-tester
 
@@ -64,14 +64,14 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: The snapshot repository of Central is switched on for `de.cuioss` alone, and `git-core` is resolved through it.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: .mvn/settings.xml profile cuioss-snapshots; .mvn/rrf/groupId-sonatype-snapshots.txt; pom.xml version.git-document-repository
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: .mvn/settings.xml profile cuioss-snapshots; .mvn/rrf/groupId-sonatype-snapshots.txt; pom.xml version.git-document-repository
 - OBSERVED: No main class outside `ast`, `dsl`, `verify`, `engine`, `unit` and `plan` calls the parser or the printer.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: git grep workflow.dsl: 13 files, all in unit, plan and engine
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep workflow.dsl: 13 files, all in unit, plan and engine
 - OBSERVED: The core has words, clauses at eight places, step kinds, atoms with an alias and a dotted argument, and a guarded pair of routes.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 workflow-core/doc/design.adoc § The dialect; types.adoc § The dialect
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 workflow-core/doc/design.adoc § The dialect; types.adoc § The dialect
 - HYPOTHESIS: every production of pm's grammar has a place in the dialect; confirm by the table of deliverable 3 before code.
 - OBSERVED: The assembly `plan-marshall-mcp` does not depend on `pm-workflow` yet, so the new dependency reaches no build but this one; its settings have the same snapshot profile for the day it does.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: plan-marshall-mcp@6503cd8 pom.xml, pm-mcp-server/pom.xml; .mvn/settings.xml
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: plan-marshall-mcp@6503cd8 pom.xml, pm-mcp-server/pom.xml; .mvn/settings.xml
 
 ## Expected Surface
 
@@ -93,7 +93,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Waits outside this epic: PLAN-CL-110 of `pm-mcp-core-closure` (it changes the grammar of a guard: `GuardSpec`, `GrammarClause`, `WorkflowParser`, `WorkflowPrinter`), and PLAN-CL-108 (it changes the root POM).
+- Waits outside this epic: none any more. PLAN-CL-108 (#1303) and PLAN-CL-110 (#1316, #1318) landed on 2026-12-28; since then an entry of `depends_on_config` is `key=value` (`ConfigCondition`), a key without a value or named twice is refused by the parser, and a value may be joined by dots.
 - Overlaps: only new packages and the POMs; no class of a running plan.
 
 ## Hand-Off Command

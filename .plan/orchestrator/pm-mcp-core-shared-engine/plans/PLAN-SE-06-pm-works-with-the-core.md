@@ -64,9 +64,9 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: 49 main classes outside the five packages import `workflow.ast`.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: git grep "import de.planmarshall.workflow.ast" at 8e6ef3ce8
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep "import de.planmarshall.workflow.ast" at 8e6ef3ce8
 - OBSERVED: The digest of a sub-unit is taken of its text, so a text that prints differently would change the header of an instance.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: PlanInstanceStore: mcp/units/<digest>.pmwf; SubUnitText
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: PlanInstanceStore: mcp/units/<digest>.pmwf; SubUnitText
 - HYPOTHESIS: the tests that build a `WorkflowDefinition` by hand can take a unit from its text instead; count them at outline (164 test classes name a type of the old packages).
 
 ## Expected Surface

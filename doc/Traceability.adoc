@@ -1029,7 +1029,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueNeedsOpera
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/OverdueActs.java[OverdueActs],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/WaitObservation.java[WaitObservation],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/RunCancelPort.java[RunCancelPort]
-(link:plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
+(link:https://github.com/plan-marshall/pm-mcp-core/blob/dbd7535/doc/plans/finalize-pipeline-and-merge.adoc[`finalize-pipeline-and-merge`]); the open verifier gaps of the guarantee,
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-1[PM-WATCH-DSL-1] and
 link:implementation-watch/workflow-dsl.adoc#PM-WATCH-DSL-4[PM-WATCH-DSL-4], which no package owns yet;
 the bounds of the registered primitives of the product, which the assembly `plan-marshall-mcp` declares and checks with

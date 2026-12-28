@@ -28,13 +28,13 @@ The general rules come from the core, and pm's rules and compiled invariants run
 
 One pull request unless a deliverable or the file limit says otherwise, one commit per deliverable. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
-1. **The plan parts and the compiled invariants are checks of the dialect (tests first).** The classes of PLAN-SE-04 that know a plan, Rules 4, 8, 10, 13 and 14, and the compiled invariants (`InvariantId`) are given to the dialect as a rule set. Each reads the unit through the projection of PLAN-SE-01, so no check is written twice. Baseline, configuration keys, fact kinds, schemas and entity kinds enter as today.
+1. **The plan parts and the compiled invariants are checks of the dialect (tests first).** The classes of PLAN-SE-04 that know a plan, `ConfigReachability` among them, Rules 4, 8, 10, 13 and 14, and the compiled invariants (`InvariantId`) are given to the dialect as a rule set. Each reads the unit through the projection of PLAN-SE-01, so no check is written twice. An advisory of pm is a finding of the severity `WARNING` there, which refuses nothing. Baseline, configuration keys, fact kinds, schemas and entity kinds enter as today.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **The known differences are decided one by one.** An outcome settled by a prune record goes through what the core offers for it (PLAN-SE-03, _Waits outside_), and pm's rule keeps refusing an unrouted outcome that no record settles. An undeclared `lost` is left out of the outcomes by the step kind, which sees its own routes, and pm's rule refuses it where no default route exists. The six rows of cui-workflow's `open-points.adoc` § _Where the verifier and pm's validator differ_: the depth of calls, a call without entries, a `submit` act without parameters, a unit with very many cycles and a cycle through a call that rests get a rule of pm that restores the verdict. Where the core refuses more than pm (a bounding action whose state has no route out of the cycle; some migrations), no rule can take it back: the plan shows whether a unit of pm is hit, and if one is, it asks `cui-workflow` and does not change the unit.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-3. **One verdict for every fixture (the measure of P2).** Over all units of the golden files of PLAN-SE-04 the new pass refuses exactly those the old one refuses, with pm's rule id and the same place. A difference of the wording or of the number of findings is allowed and listed. The conformance kit runs over the 18 default units in pm's own build. The landing states the result for P2.
+3. **One verdict for every fixture (the measure of P2).** Over all units of the golden files of PLAN-SE-04 the new pass refuses exactly those the old one refuses, with pm's rule id and the same place, and reports the same advisories. A difference of the wording or of the number of findings is allowed and listed. The conformance kit runs over the 18 default units in pm's own build. The landing states the result for P2.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: module-tester
 
@@ -58,9 +58,9 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: A client's rule can add a finding and take none away.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 open-points.adoc § verdicts
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 open-points.adoc § verdicts
 - OBSERVED: The verifier of the core takes further checks with their own rule ids and reports them in the same pass.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 design.adoc § Verification, One pass
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 design.adoc § Verification, One pass
 - HYPOTHESIS: no unit of pm is refused by the stricter rule on cycles; confirm with the list of PLAN-SE-01 deliverable 5.
 
 ## Expected Surface

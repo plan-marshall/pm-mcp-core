@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-110",
+  "slug": "the-configuration-a-guard-needs",
+  "workstream": "WS-08",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-110-the-configuration-a-guard-needs",
+  "pr": "#1318",
+  "landing": "landings/PLAN-CL-110.md",
+  "seq": 110
+}

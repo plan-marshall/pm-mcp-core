@@ -31,7 +31,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 1. **The engine no longer reaches back into its callers (tests unchanged).** The imports of `engine` from `plan`, `finalize`, `input`, `verify` and `dsl` (18 lines at `8e6ef3ce8`) are turned around or their types moved to where both sides may read them, so that the cycles `engine` with `plan` and `engine` with `verify` are gone. A test reads the import lines of the package and names the packages the engine may use, as the scans of this repository do; no new test dependency. `RemediationInvariants` of `verify` names two types of the engine: PLAN-SE-04 turns that side.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. **What happens between two states has one place.** Entering and leaving a state: the phase and its instant, the cleared bindings, the window of a revision, the history lines, the wait that is closed, the version composed at an entry and the switch of the units in force. All of it moves from `WorkflowEngine.Run` behind one package-private type with two calls, the state entered and the state left with its outcome and reason. The order within one transition stays as it is, and the Javadoc states it.
+2. **What happens between two states has one place.** Entering and leaving a state: the phase and its instant, the cleared bindings, the window of a revision, the history lines, the wait that is closed, the version composed at an entry and the switch of the units in force. Since #1317 this place also hands the state left and its outcome to the composition (`InstanceComposition.Entry`) and closes the window of a revision at the state that calls the hand-back, asked behind the composition of the entry (`callsTheHandBack`). All of it moves from `WorkflowEngine.Run` behind one package-private type with two calls, the state entered and the state left with its outcome and reason. The order within one transition stays as it is, and the Javadoc states it.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 3. **The walk is a type of its own.** The loop over the states that do not rest, the route by an outcome with the result guard, the call, the return through a frame, `step_out` and the fallback stand behind one package-private interface that knows the call stack and the units, and asks the type of deliverable 2 and the parts below. The binding of the inputs of a call with its refusals, the slots, and the pause become one class each. `WorkflowEngine` keeps every public method and its signature.
@@ -61,11 +61,11 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: `Run.chain` enters a state, composes a version there, asks the pause and then does what the state says, in this order.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: WorkflowEngine.java Run.chain, enter, composeAtEntry
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.java Run.chain, enter, composeAtEntry
 - OBSERVED: A version composed at an entry replaces the units in force for the rest of the same advance.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: WorkflowEngine.takeForce: justComposed, unitsInForce.clear()
-- OBSERVED: No main class constructs a `WorkflowEngine`; ten test classes do.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: git grep "new WorkflowEngine(" at 8e6ef3ce8
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.takeForce: justComposed, unitsInForce.clear()
+- OBSERVED: No main class constructs a `WorkflowEngine`; eleven test classes do.
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep "new WorkflowEngine(" at 8e6ef3ce8
 - HYPOTHESIS: the types of `plan` that the engine imports (`CompositionEvent`, `CompositionResult`, `InstanceComposition`, `InstancePosition`, `InstanceUnits`) can stand behind a port of the engine; confirm at their own imports.
 
 ## Expected Surface
@@ -96,7 +96,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Waits outside this epic: PLAN-CL-116 of `pm-mcp-core-closure` (it changes `WorkflowEngine`, `RevisionWindow` and `InstanceComposition`).
+- Waits outside this epic: PLAN-CL-117 of `pm-mcp-core-closure` (it changes what `WorkflowEngine`, `RevisionWindow`, `InstanceComposition` and `GuardEvaluator` do; this plan moves them unchanged, so it comes after). PLAN-CL-116 (#1317) landed on 2026-12-28.
 - Overlaps: `plan/` with PLAN-KIT-16, which declares the package by directory; the gate decides at the emit.
 
 ## Hand-Off Command

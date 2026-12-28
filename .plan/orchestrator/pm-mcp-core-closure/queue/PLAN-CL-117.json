@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-CL-113",
-  "slug": "the-code-follows-the-corpus-review",
+  "id": "PLAN-CL-117",
+  "slug": "what-the-engine-forgets-on-the-way",
   "workstream": "WS-03",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 113
+  "seq": 117
 }

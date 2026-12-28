@@ -23,4 +23,4 @@ pm's interpreter is separated from what pm does between two states, and the core
 
 ## Sequencing and Surface Notes
 
-- SE-02 waits outside for PLAN-CL-116. SE-03 needs SE-01 and SE-02, and waits outside for the answer of `cui-workflow` to the pruned outcome.
+- SE-02 waits outside for PLAN-CL-117. SE-03 needs SE-01 and SE-02, and waits outside for the answer of `cui-workflow` to the pruned outcome.

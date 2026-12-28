@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-108",
+  "slug": "leftovers-of-the-chat-subjects-landing",
+  "workstream": "WS-12",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-108-leftovers-of-the-chat-subjects-landing",
+  "pr": "#1303",
+  "landing": "landings/PLAN-CL-108.md",
+  "seq": 108
+}

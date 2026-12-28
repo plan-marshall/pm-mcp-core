@@ -60,5 +60,5 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 - **cuioss/cui-workflow#70** (opened 2026-12-27 on the operator's word): the pruned outcome (blocks SE-03, SE-05, SE-06); whether a hold at every state is a supported use; WFP-2 against WFP-5, with the clients' texts. Trigger: an answer there; every emit of this epic.
 - The version of the core is a snapshot until `cui-workflow` releases 0.1.0, which waits for this epic. Trigger: the landing of PLAN-SE-07; then one change of the property.
 - The core moves: its pages are cited at `915b681`. Trigger: every emit; re-read what changed since.
-- Waits outside: PLAN-KIT-16 (SE-06). Trigger: its landing.
-- **Landed 2026-12-28, not yet read into the specs:** PLAN-CL-108 (#1303, `edfb3e734`; SE-01, root POM), PLAN-CL-110 (#1316 `18404bcd3`, #1318 `99e415729`; SE-01, SE-04) and PLAN-CL-116 (#1317, `270c87e40`; SE-02). They changed files these specs build on. Trigger: before the emit of SE-01, SE-02 and SE-04, re-ground their claims at the head of `main`.
+- Waits outside: PLAN-CL-117 of `pm-mcp-core-closure` (SE-02, SE-04; also what a guard's clause does at run time, for SE-03), cuioss/cui-workflow#70 (SE-03, SE-05, SE-06) and PLAN-KIT-16 (SE-06). PLAN-CL-108, -110 and -116 landed on 2026-12-28; the specs were read again at `0a4367daf`, and what they changed is written into SE-01 to SE-05 and SE-08.
+  [keep: owed_outside — `pm-mcp-core-closure`, `pm-mcp-core-kit` and cuioss/cui-workflow]
