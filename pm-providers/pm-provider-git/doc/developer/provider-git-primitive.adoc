@@ -560,8 +560,10 @@ whether that process still runs, so the prepare deletes neither the file nor the
 file with it: it works in the landing's next directory and names the one it left (`leftover_index_locked: <path>`). An
 index whose lock is held when the staging is taken back is answered the same way, because `unstage` answers a held lock
 with `WORKTREE_LOCKED` and changes nothing. A lock taken after the listing on a leftover git removes at once is not
-seen: only a second run of the same landing takes one, which stays the caller's to prevent. Once the lock file is gone the leftover is cleared as the entry on the worktree
-of a landing says. A worktree a person locked still refuses the prepare, whatever its index.
+seen: a second run of the same landing takes one, which stays the caller's to prevent, and so does a person who runs
+git in that worktree at that moment. Once the lock file is gone the leftover is cleared as the entry on the worktree
+of a landing says. A worktree a person locked still refuses the prepare, whatever its index: the prepare answers the
+person's lock (`WORKTREE_LOCKED`) before it looks at the index and changes nothing of that worktree.
 Converted line ends:: Where the attributes of the repository convert line ends (`text=auto`, `eol=crlf`), the bytes of a
 file are not the bytes git stores. `unstage` compares the staged content with what git would store for the file. A path
 git's status calls unchanged is the head's content when it differs from the stored bytes in its line ends alone, and

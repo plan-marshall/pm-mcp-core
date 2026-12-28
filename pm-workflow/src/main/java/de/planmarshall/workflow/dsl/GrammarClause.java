@@ -91,9 +91,9 @@ public enum GrammarClause {
     /** The guard of a link or transition. */
     GUARD("guard", "guard {guard}", "the guard of a link"),
 
-    /** The configuration keys a guard reads. */
-    DEPENDS_ON_CONFIG("depends_on_config", "depends_on_config [{configuration_key}]",
-            "the configuration keys a guard depends on"),
+    /** The configuration a guard needs: each key with the value under which the guard is active. */
+    DEPENDS_ON_CONFIG("depends_on_config", "depends_on_config [{configuration_key}={configuration_value}]",
+            "the configuration keys a guard depends on, each with the value it needs"),
 
     /** The action of a link. */
     DO("do", "do {primitive}", "the action of a link"),

@@ -49,6 +49,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.catalogue.CatalogueAudit;
 import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.catalogue.CatalogueLevel;
+import de.planmarshall.core.config.SharedSettings;
 import de.planmarshall.core.id.RoleName;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StrictJson;
@@ -118,12 +119,13 @@ public class MachineConfigurationCodec {
 
     /**
      * The members the schema names and this codec copies through unread: together with the members {@link Pass#run}
-     * reads they are the closed set of the document ({@code additionalProperties: false}).
+     * reads they are the closed set of the document ({@code additionalProperties: false}). {@code project_defaults} is
+     * none of them: its members are held against {@link SharedSettings} and their values copied through.
      */
     private static final Set<String> COPIED_MEMBERS = Set.of("model_slots", "lsp_start_timeout_seconds",
             "lsp_request_timeout_seconds", "max_lsp_instances", "drain_timeout_seconds", "escalation_cap_seconds",
             "progress_wait_max_seconds", "audit_rotation", "harness_profiles", "proxy", "web", "language", "diagrams",
-            "harnesses", "credentials", "console", "project_defaults");
+            "harnesses", "credentials", "console");
 
     /** The lowest and highest {@code max_build_slots} the schema admits. */
     static final int MIN_BUILD_SLOTS = 1;
@@ -456,7 +458,8 @@ public class MachineConfigurationCodec {
 
     /**
      * Reads the machine's ecosystems and reports a defect of that one member instead of refusing the document, so that
-     * the operator can replace it. A member of {@link #COPIED_MEMBERS} is not checked, here as in every other read. A
+     * the operator can replace it. A member of {@link #COPIED_MEMBERS} is not checked, here as in every other read; the
+     * members of {@code project_defaults} are held against {@link SharedSettings}, here as in every other read. A
      * tampered provider catalogue is audited once.
      *
      * @param file     the document's file, named by a refusal
@@ -823,6 +826,7 @@ public class MachineConfigurationCodec {
                                     MIN_BUILD_SLOTS, MAX_BUILD_SLOTS);
                             case FIELD_LSP_IDLE_TIMEOUT_SECONDS -> copyBoundedInteger(parser, generator, field,
                                     MIN_LSP_IDLE_TIMEOUT_SECONDS, Integer.MAX_VALUE);
+                            case SharedSettings.PROJECT_DEFAULTS -> copyProjectDefaults(parser, generator);
                             default -> copyMember(parser, generator, field);
                         }
                     }
@@ -1378,6 +1382,27 @@ public class MachineConfigurationCodec {
             }
             ecosystems = normalizedEcosystems(values);
             writeEcosystems(generator, ecosystems);
+        }
+
+        /**
+         * Copies {@code project_defaults} through and refuses a member of it the shared settings do not declare, by its
+         * name: the schema closes the object, and a misspelled member would leave its setting at the compiled default
+         * without a word. The values of the declared members are copied unread.
+         */
+        private static void copyProjectDefaults(JsonParser parser, JsonGenerator generator) throws IOException {
+            requireObject(parser, SharedSettings.PROJECT_DEFAULTS);
+            generator.writeObjectFieldStart(SharedSettings.PROJECT_DEFAULTS);
+            var seen = new HashSet<String>();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var member = nextField(parser, seen);
+                var refusal = SharedSettings.refusalOf(member);
+                if (refusal.isPresent()) {
+                    throw unreadable(refusal.get());
+                }
+                generator.writeFieldName(member);
+                generator.copyCurrentStructure(parser);
+            }
+            generator.writeEndObject();
         }
 
         /** Copies a member of {@link #COPIED_MEMBERS} through, and refuses one the schema does not name. */

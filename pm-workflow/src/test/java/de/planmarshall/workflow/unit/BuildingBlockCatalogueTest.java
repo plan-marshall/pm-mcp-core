@@ -44,6 +44,7 @@ import de.planmarshall.workflow.unit.BuildingBlockCatalogue.Block;
 import de.planmarshall.workflow.unit.BuildingBlockCatalogue.Catalogue;
 import de.planmarshall.workflow.unit.BuildingBlockCatalogue.Input;
 import de.planmarshall.workflow.unit.UnitValidation.ProjectTarget;
+import de.planmarshall.workflow.verify.ConfigKeyRegistry;
 
 /**
  * The catalogue of building blocks (Workflow DSL § Designing a Process, items 1 and 2): generated from the primitive
@@ -61,6 +62,11 @@ class BuildingBlockCatalogueTest {
     private static Catalogue projectCatalogue(String runtimeVersion) {
         return BuildingBlockCatalogue.project(new Input(DesignerFixtures.context(), DesignerFixtures.resolver(),
                 DesignerFixtures.roles(), runtimeVersion));
+    }
+
+    private static BuildingBlockCatalogue.KeywordBlock dependsOnConfig(Catalogue catalogue) {
+        return catalogue.keywords().stream().filter(block -> "depends_on_config".equals(block.keyword())).findFirst()
+                .orElseThrow();
     }
 
     private static Catalogue machineCatalogue(String runtimeVersion) {
@@ -161,6 +167,20 @@ class BuildingBlockCatalogueTest {
                             "every keyword carries a template"),
                     () -> assertEquals(1, catalogue.guards().stream().filter(block -> "in_worktree".equals(block.id()))
                             .count(), "the guard condition kinds are listed"));
+        }
+
+        @Test
+        @DisplayName("the depends_on_config template names a key and a value of the registry, or is not offered")
+        void dependsOnConfigNeedsANameableKey() {
+            var without = BuildingBlockCatalogue.project(new Input(DesignerFixtures.context(ConfigKeyRegistry.empty()),
+                    DesignerFixtures.resolver(), DesignerFixtures.roles(), DesignerFixtures.RUNTIME_VERSION));
+
+            assertAll(
+                    () -> assertEquals("depends_on_config [project.review.mode=strict]",
+                            dependsOnConfig(projectCatalogue(DesignerFixtures.RUNTIME_VERSION)).template(),
+                            "the template names the first nameable key"),
+                    () -> assertNull(dependsOnConfig(without).template(),
+                            "no template is formed without a nameable key"));
         }
 
         @Test

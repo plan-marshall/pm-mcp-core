@@ -178,6 +178,29 @@ class ProductRegistriesTest {
         }
 
         @Test
+        @DisplayName("Should offer a guard the values of an enumeration and of a boolean, and of no other domain")
+        void shouldOfferTheGuardValues() {
+            var keys = ProductRegistries.configKeys();
+            var dottedEnum = (ConfigValueDomain.Enumeration) EffectiveConfigKeys
+                    .find("local-config.plan_defaults.method").orElseThrow().domain();
+
+            assertAll("Guard values",
+                    () -> assertEquals(List.of("true", "false"),
+                            keys.find("project.issues.write_back").orElseThrow().guardValues(),
+                            "A boolean should offer true and false"),
+                    () -> assertEquals(dottedEnum.values(),
+                            keys.find("local-config.plan_defaults.method").orElseThrow().guardValues(),
+                            "A dotted enumeration should offer its values"),
+                    () -> assertEquals(List.of(),
+                            keys.find("local-config.epic.overlap_max_files").orElseThrow().guardValues(),
+                            "A range should offer no guard value"),
+                    () -> assertEquals(List.of(), keys.find("project.base_branch").orElseThrow().guardValues(),
+                            "Text should offer no guard value"),
+                    () -> assertEquals(List.of(), ProductRegistries.guardValues(new ConfigValueDomain.Object()),
+                            "An object should offer no guard value"));
+        }
+
+        @Test
         @DisplayName("Should keep the compiled-default flag of every key")
         void shouldKeepTheCompiledDefaultFlag() {
             assertTrue(ProductRegistries.configKeys().find("project.review.currency").orElseThrow().compiledDefault(),

@@ -141,8 +141,8 @@ Envelopes run serially as tasks of the writer role `implement`: a plan runs at m
 |`phase-5-execute`
 |`call`
 |`execute.envelope-ready` (`remediation_chain_tail`); `execute.exit-barrier` (`dirty`).
-|`call git.commit_and_push (message_mode=interactive, push_mode=never)` with the message of a `commit-message` task; the transition writes the rows of the commit, and of a dirty tree only the real changes are committed (link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing]).
-|`done` -> `execute.route-commit-cause`; `stepped_out` -> the phase's exit `hand_back`.
+|`call git.commit_and_push (message_mode=interactive, push_mode=never)` with the message of a `commit-message` task; the transition writes the rows of the commit, and of a dirty tree only the real changes are committed (link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_remediation_routing[Execute Phase Developer Guide § The Remediation Routing]). A tree that holds only leftovers the artifact review kept is not committed and writes no row: the state ends without the call.
+|`done` -> `execute.route-commit-cause`; `stepped_out` -> the phase's exit `hand_back`; a tree of kept leftovers alone (cause `leftovers_kept`, the paths named) -> the phase's exit `hand_back`, never back through the sweep to `execute.exit-barrier`.
 |link:../workflow-dsl/06-reusable-sub-workflows.adoc#_call_site_reuse_matrix_across_workflows[Workflow DSL Specification, Call-Site Reuse Matrix]
 
 |[[state-execute.route-commit-cause]]`execute.route-commit-cause`

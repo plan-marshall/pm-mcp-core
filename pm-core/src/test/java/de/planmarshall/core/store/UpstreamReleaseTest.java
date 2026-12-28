@@ -313,8 +313,11 @@ class UpstreamReleaseTest {
         @Test
         @DisplayName("two lessons on one component with different titles are no duplicates")
         void differentTitlesAreNoDuplicates() {
-            var first = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
-            var second = moreLesson(submission(SHIPPED_COMPONENT, LessonFixtures.text(), Category.BUG, null));
+            var title = LessonFixtures.text();
+            // longer than the first by construction: two drawn titles can be equal, and they are compared without case
+            var other = title + LessonFixtures.text();
+            var first = moreLesson(submission(SHIPPED_COMPONENT, title, Category.BUG, null));
+            var second = moreLesson(submission(SHIPPED_COMPONENT, other, Category.BUG, null));
 
             var released = assertInstanceOf(Released.class, release(id(second), destination(), now),
                     "the second lesson is released without a duplicate");

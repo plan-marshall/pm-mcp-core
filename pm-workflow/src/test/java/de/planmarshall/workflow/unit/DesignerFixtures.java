@@ -42,6 +42,7 @@ import de.planmarshall.core.spi.PrimitiveOutcome;
 import de.planmarshall.core.spi.PrimitiveRegistry;
 import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
+import de.planmarshall.workflow.ast.InputType;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
@@ -53,6 +54,8 @@ import de.planmarshall.workflow.plan.PlanInstanceHeader;
 import de.planmarshall.workflow.unit.UnitValidation.Environment;
 import de.planmarshall.workflow.unit.UnitValidation.Request;
 import de.planmarshall.workflow.unit.UnitValidation.Target;
+import de.planmarshall.workflow.verify.ConfigKeyRegistry;
+import de.planmarshall.workflow.verify.FactKindRegistry;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 import de.planmarshall.workflow.verify.QuestionClassRegistry;
 import de.planmarshall.workflow.verify.SchemaRegistry;
@@ -123,12 +126,25 @@ final class DesignerFixtures {
         return message;
     }
 
+    /** The one configuration key of the fixture context, whose values a {@code depends_on_config} clause may name. */
+    static final ConfigKeyRegistry.ConfigKey GUARD_KEY = new ConfigKeyRegistry.ConfigKey("project.review.mode",
+            new InputType.Enumeration(List.of("strict", "lenient")), true);
+
     /**
      * @return the verification context over the fixture registries and the fixture entity unit
      */
     static VerificationContext context() {
+        return context(ConfigKeyRegistry.of(List.of(GUARD_KEY)));
+    }
+
+    /**
+     * @param configKeys the keys of the closed configuration the context carries
+     * @return the verification context over the fixture registries, the given keys and the fixture entity unit
+     */
+    static VerificationContext context(ConfigKeyRegistry configKeys) {
         return new VerificationContext(registry(), InvariantFixtures.entityKinds(), QuestionClassRegistry.defaults(),
-                SchemaRegistry.defaults(), List.of(InvariantFixtures.entityUnit()));
+                SchemaRegistry.defaults(), configKeys, FactKindRegistry.empty(),
+                List.of(InvariantFixtures.entityUnit()));
     }
 
     /**

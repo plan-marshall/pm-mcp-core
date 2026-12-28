@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 
 
 import lombok.Builder;
@@ -26,7 +27,8 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.store.EpicQueueRow;
 
 /**
- * Admits launchable rows in {@code position} order, breaking a tie of two rows sharing a position by {@code plan_id}
+ * Admits launchable rows, those a running plan waits for first and the others in {@code position} order, breaking a
+ * tie of two rows sharing a position by {@code plan_id}
  * (Model Work § Server-Started Plans, _Admission_). A duplicate position is tolerated and reported through the listing's
  * {@code duplicatePositions}, never refused (crash window of a row-by-row re-order).
  * <p>
@@ -35,8 +37,9 @@ import de.planmarshall.core.store.EpicQueueRow;
  * running plan's realized footprint. The footprint arrives as a value; a running plan whose footprint is
  * {@code unresolved} is compared by its declared surface instead (conservative). Over the limit the row waits with the
  * reason {@code overlap} naming that running plan until it has ended. A running plan that relies on the row, directly or
- * through other rows, holds it for no overlap: that plan waits for the row, so neither would ever go on. The wait
- * reasons are derived on read.
+ * through other rows, holds it for no overlap and takes no slot of the scope from it: that plan waits for the row, so
+ * neither would ever go on. Such a row comes before the position order, so that no other row takes the place first.
+ * The running plan counts as before for every other row. The wait reasons are derived on read.
  * <p>
  * A row the pass admits counts as running for every row after it in the same pass: it takes a slot of the scope, and
  * a later row is compared with its declared surface, because a row that has not started has no realized footprint. Two
@@ -134,6 +137,7 @@ public class EpicAdmission {
      *
      * @param admitted           the admitted rows, in admission order
      * @param waiting            every waiting row, the launchability waits first and then the scope and overlap waits
+     *                           in the order of the admission, a row a running plan waits for before the others
      * @param duplicatePositions the duplicate positions reported
      */
     public record Decision(List<Admitted> admitted, List<Waiting> waiting, List<Integer> duplicatePositions) {
@@ -165,37 +169,47 @@ public class EpicAdmission {
                 case EpicLaunchability.Launchable _ -> candidates.add(row);
             }
         }
-        candidates.sort(Comparator.comparingInt(EpicQueueRow::position).thenComparing(EpicQueueRow::planId));
         var running = new ArrayList<EpicQueueRow>();
         for (var row : request.rows()) {
             if (row.status().countsTowardParallelizationScope()) {
                 running.add(row);
             }
         }
+        var awaited = candidates.stream().filter(candidate -> !racing(candidate, request, running).equals(running))
+                .map(EpicQueueRow::planId).collect(Collectors.toSet());
+        candidates.sort(Comparator.comparing((EpicQueueRow candidate) -> !awaited.contains(candidate.planId()))
+                .thenComparingInt(EpicQueueRow::position).thenComparing(EpicQueueRow::planId));
         var admitted = new ArrayList<Admitted>();
-        var scopeCount = running.size();
         for (var candidate : candidates) {
-            var overlapWith = overlapViolation(candidate, request, running);
+            var racing = racing(candidate, request, running);
+            var overlapWith = overlapViolation(candidate, request, racing);
             if (overlapWith != null) {
                 waiting.add(new Waiting(candidate.planId(), EpicLaunchability.WaitReason.OVERLAP, overlapWith,
                         "overlap_over_limit"));
-            } else if (scopeCount >= request.settings().parallelizationScope()) {
+            } else if (racing.size() >= request.settings().parallelizationScope()) {
                 waiting.add(new Waiting(candidate.planId(), EpicLaunchability.WaitReason.SCOPE, null,
                         "scope_full"));
             } else {
                 admitted.add(new Admitted(candidate.planId(), candidate.position()));
                 running.add(candidate);
-                scopeCount++;
             }
         }
         return new Decision(admitted, waiting, request.duplicatePositions());
     }
 
-    private static @Nullable String overlapViolation(EpicQueueRow candidate, Request request,
-            List<EpicQueueRow> running) {
-        var candidateSurface = declaredPaths(candidate, request);
-        var racing = running.stream()
+    /**
+     * The running rows a candidate is held against, for the scope and for the overlap alike: every one but those that
+     * rely on the candidate, directly or through other rows. Such a row waits for the candidate, so it neither fills
+     * the candidate's slot nor races with it.
+     */
+    private static List<EpicQueueRow> racing(EpicQueueRow candidate, Request request, List<EpicQueueRow> running) {
+        return running.stream()
                 .filter(row -> !EpicStagingCheck.dependsOn(request.rows(), row.planId(), candidate.planId())).toList();
+    }
+
+    private static @Nullable String overlapViolation(EpicQueueRow candidate, Request request,
+            List<EpicQueueRow> racing) {
+        var candidateSurface = declaredPaths(candidate, request);
         for (var runningRow : racing) {
             var footprint = request.footprints().get(runningRow.planId());
             Set<String> compared;

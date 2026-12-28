@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.workflow.ast.InputType;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 
@@ -303,7 +304,17 @@ class WorkflowValidatorTest {
             new Check("Rule 12: a noop link declares none",
                     VerificationRule.LINK_COMPATIBILITY, "link-noop-with-params.pmwf"),
             new Check("Rule 12: an escalate link is request_waiver",
-                    VerificationRule.LINK_COMPATIBILITY, "link-escalate-id.pmwf"));
+                    VerificationRule.LINK_COMPATIBILITY, "link-escalate-id.pmwf"),
+            new Check("Rule 3: a state or an outcome transition no combination of the depends_on_config values reaches",
+                    VerificationRule.REACHABILITY, "config-unreached.pmwf"),
+            new Check("Rule 3: a unit above the bound of depends_on_config combinations is refused by name",
+                    VerificationRule.REACHABILITY, "config-combinations-above-bound.pmwf"),
+            new Check("Rule 3: a depends_on_config key is a key of the closed configuration",
+                    VerificationRule.CONFIG_KEY_BINDING, "config-key-unregistered.pmwf"),
+            new Check("Rule 3: the domain of a depends_on_config key is an enumeration or a boolean",
+                    VerificationRule.CONFIG_KEY_BINDING, "config-key-not-enumerable.pmwf"),
+            new Check("Rule 3: a depends_on_config value lies in the domain of its key",
+                    VerificationRule.CONFIG_KEY_BINDING, "config-value-outside-domain.pmwf"));
 
     /**
      * The checks no fixture of this harness can plant: the language, the primitive registry or the harness's empty read
@@ -322,22 +333,18 @@ class WorkflowValidatorTest {
                     "PrimitiveRegistry refuses such a primitive at registration"),
             new Unpinned("Rule 1: every reads_config key names a key of the closed configuration",
                     VerificationRule.CONFIG_KEY_BINDING,
-                    "the fixture harness's validator carries the empty registries, so a unit that declares a reads_config"
-                            + " key cannot pass; pinned by UnitInterfaceChecksTest with a fixture registry"),
+                    "the fixture harness's validator carries only the keys of the depends_on_config fixtures; the"
+                            + " reads_config checks are pinned by UnitInterfaceChecksTest with a fixture registry"),
             new Unpinned("Rule 1: every reads_fact names a known fact kind", VerificationRule.FACT_KIND_BINDING,
-                    "the fixture harness's validator carries the empty registries, so a unit that declares a reads_fact"
+                    "the fixture harness's validator carries no fact kind, so a unit that declares a reads_fact"
                             + " cannot pass; pinned by UnitInterfaceChecksTest with a fixture registry"),
             new Unpinned("Rule 1: every input fallback is a listed reads_config key of an assignable domain",
                     VerificationRule.INPUT_DECLARATION,
-                    "the fixture harness's validator carries the empty registries, so a unit that declares an input"
-                            + " fallback cannot pass; pinned by UnitInterfaceChecksTest with a fixture registry"));
+                    "the fixture harness's validator carries only the keys of the depends_on_config fixtures; the"
+                            + " fallback checks are pinned by UnitInterfaceChecksTest with a fixture registry"));
 
     /** What the specification asks and the verifier does not check: the seams, each named by its ADR. */
     private static final List<Unpinned> SEAMS = List.of(
-            new Unpinned("Rule 3: configuration reachability over the depends_on_config values (no activation rule;"
-                    + " removed)", VerificationRule.REACHABILITY,
-                    "ADR 006: the specification defines no rule by which a depends_on_config value activates a"
-                            + " guard, so the check and its advisories are removed (ADR 004)"),
             new Unpinned("Rule 1: each runs over a read-only list primitive, role each over one returning role names",
                     VerificationRule.ENTITY_KIND_BINDING,
                     "ADR 010: the primitive SPI cannot express either; only the registration is checked"),
@@ -367,9 +374,22 @@ class WorkflowValidatorTest {
                     "ADR 001: the primitive SPI declares no waiver request; the link is told by its identifier"
                             + " request_waiver"));
 
+    /**
+     * The keys the {@code depends_on_config} fixtures name: an enumeration, an integer range, whose values no
+     * combination enumerates, and nine switches, whose 512 combinations pass the bound.
+     */
+    private static final ConfigKeyRegistry CONFIG = ConfigKeyRegistry.of(Stream.concat(
+            Stream.of(new ConfigKeyRegistry.ConfigKey("project.review.mode",
+                            new InputType.Enumeration(List.of("strict", "lenient")), true),
+                    new ConfigKeyRegistry.ConfigKey("project.review.retries", new InputType.IntRange(0, 5), true)),
+            Stream.of("a", "b", "c", "d", "e", "f", "g", "h", "i")
+                    .map(flag -> new ConfigKeyRegistry.ConfigKey("local-config.verify.flag_" + flag,
+                            new InputType.Enumeration(List.of("on", "off")), false)))
+            .toList());
+
     private final WorkflowValidator validator = new WorkflowValidator(TestPrimitives.registry(), RELEASED,
             TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(), SchemaRegistry.defaults(),
-            TestPrimitives.catalog());
+            TestPrimitives.catalog(), CONFIG, FactKindRegistry.empty());
 
     static List<String> refusedFixtures() {
         return VerifyFixtures.list(VerifyFixtures.REFUSED);
