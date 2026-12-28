@@ -47,8 +47,8 @@ Accepted by the operator on 2026-12-26 ("yes" to the recommendation of the orche
 - **PLAN-AR-31 L3-1 to L3-4**, no evidence for npm, Python and several failing Maven modules, a false sentence on the failing count and the Maven tree in other characters: PLAN-AR-32, landed (#1247).
 - **PLAN-AR-32 L3-1 to L3-6 and L2-1 to L2-3**, runs that broke off, the shipped npm and Python commands, Jest's `todo` and deprecation block, and the documents: PLAN-AR-33 deliverables 1 to 4, staged.
 - **PLAN-AR-29 L3-5** (the duty to keep secrets out of a fault's message), **PLAN-AR-05 L1-2** (the example key of `SeededWaitBudget`), and of PLAN-AR-32 **L2-4** (the cut asserted for one case each), **Gradle without the cut** and **the run time in the header of a Jest suite**: PLAN-AR-33 deliverable 7, staged (operator, 2026-12-26).
-- **The finding of the kit epic (`pm-mcp-core-kit-001`)**, a domain rule on a file never holds: PLAN-AR-34 deliverable 1, staged.
-- **The weak tests** (operator, 2026-12-26), PLAN-AR-34, staged: deliverable 2 takes PLAN-AR-01 L2-3 and L2-4, PLAN-AR-02 L2-5, L2-6, L2-8 and the seed, PLAN-AR-07 L2-5, PLAN-AR-12 the read guard, PLAN-AR-13 the keys and the stored value; deliverable 3 PLAN-AR-04 L2-4, PLAN-AR-05 L2-3 and L2-5, PLAN-AR-20 the nested table and the recorded output, PLAN-AR-26 L2-2 to L2-5, PLAN-AR-27 M-1 and M-4; deliverable 4 the literals of PLAN-AR-06, 10, 11, 12, 21 and 26.
+- **The finding of the kit epic (`pm-mcp-core-kit-001`)**, a domain rule on a file never holds: PLAN-AR-34 deliverable 1, landed (#1313).
+- **The weak tests** (operator, 2026-12-26), PLAN-AR-34, landed (#1313): deliverable 2 takes PLAN-AR-01 L2-3 and L2-4, PLAN-AR-02 L2-5, L2-6, L2-8 and the seed, PLAN-AR-07 L2-5, PLAN-AR-12 the read guard, PLAN-AR-13 the keys and the stored value; deliverable 3 PLAN-AR-04 L2-4, PLAN-AR-05 L2-3 and L2-5, PLAN-AR-20 the nested table and the recorded output, PLAN-AR-26 L2-2 to L2-5, PLAN-AR-27 M-1 and M-4; deliverable 4 the literals of PLAN-AR-06, 10, 11, 12, 21 and 26.
 
 ## Dropped
 
@@ -60,9 +60,10 @@ None.
 
 ## Open (to be dispositioned)
 
-Five points nobody has checked; each needs a run or a search. They are settled before the close.
+All read by the orchestrator at `0a4367daf` on 2026-12-28. Recommended for acceptance; each waits for the operator's word.
 
-- **PLAN-AR-12**, the reactor on a case-insensitive file system, and **L3-10** (resource use).
-- **PLAN-AR-13**, the malformed carried entry: PLAN-AR-34 deliverable 2(j) shows what happens.
-- **PLAN-AR-15**, the `.gitignore` control.
-- **PLAN-AR-18 L3-8** (cost).
+- **PLAN-AR-12, the reactor on a case-insensitive file system:** a `<module>App</module>` over the directory `app` is not recognised, and a diagnostic says so for the descriptor (`ModuleDiscovery.modulePaths`). The same project does not build on Linux.
+- **PLAN-AR-12 L3-10 (resource use) and PLAN-AR-18 L3-8 (cost):** a descriptor holds at most 1 MiB, third-party trees are left out, and the declared test roots are parsed once per descriptor since then. What remains grows with the number of descriptors and the depth of the tree, not with the number of files. Not measured on a very large project.
+- **PLAN-AR-13, the malformed carried entry:** carried on and written anew by the next job of its template; nothing here reads it (`landings/PLAN-AR-34.md`, Residue).
+- **PLAN-AR-15, the `.gitignore` control:** the crawl reads no `.gitignore`; it is handed the ignored paths (`IgnoredPathSource`), which the assembly supplies, so its test can only hand paths over.
+- **PLAN-AR-34, residue and L2-3 to L2-6:** three points of the shared file lookup that are older than the plan, the named holes of three test guards, and four minors of its tests.
