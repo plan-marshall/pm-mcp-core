@@ -2,10 +2,10 @@
   "id": "PLAN-AR-34",
   "slug": "domain-file-rules-and-tests-that-pin-their-rule",
   "workstream": "WS-06-recorded-red-leftovers",
-  "status": "staged",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "ar-34-domain-file-rules-and-tests-that-pin-their-rule",
+  "pr": "1313",
+  "landing": "landings/PLAN-AR-34.md",
   "seq": 34
 }
