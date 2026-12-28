@@ -1830,9 +1830,9 @@ public final class WorkflowEngine {
                     : RevisionWindow.keptOrLapsed(status);
             record(PlanHistoryLine.Event.ENTERED, node.id(), null);
             var refused = composeAtEntry(entry);
-            // Asked behind the composition: the callee is read from the version in force, which the entry may have
-            // composed.
-            if (refused == null && callsTheHandBack(node)) {
+            // Asked behind the composition: the state and its callee are read from the version in force, which the
+            // entry may have composed.
+            if (refused == null && callsTheHandBack(stateOf(unitOf(stack), node.id()))) {
                 status = RevisionWindow.left(status);
             }
             return refused;

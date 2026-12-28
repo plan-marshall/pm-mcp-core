@@ -43,7 +43,8 @@ import de.planmarshall.workflow.unit.UnitValidation.ProjectTarget;
  * project, {@code no_project_to_compose} while no project is enrolled, {@code conflict} when the digest of the unit it
  * replaces changed meanwhile, {@code unit_not_designable} and the name-confinement refusals of {@link UnitNames}), or
  * the accepted file change to make. The decision writes no audit record: a placing and a removal are operator acts
- * whose audit record, with the channel and the paired device, is written by the route that applies them.
+ * whose audit record, with the channel and the paired device, is owed by the route that applies them; neither that
+ * route nor the event of the audit log for it is built yet.
  * <p>
  * {@link #apply(Request)} performs the write at machine level through the confined path of {@link UnitNames} and
  * returns the project level's file change unwritten: {@link ProjectUnitLanding} hands it to the short landing

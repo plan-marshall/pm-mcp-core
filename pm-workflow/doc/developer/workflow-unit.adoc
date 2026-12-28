@@ -330,8 +330,8 @@ an accepted machine-level placing or removal through `UnitNames.place`/`UnitName
 project-level `Change` without writing it (<<_placing_at_project_level>>). A text above the size cap is the refusal
 `unit_invalid` with the finding `unit_too_large`, from `decide` and from `apply`, and nothing is written. The decision
 writes no audit record: a placing and a removal are operator acts, and their audit record with the channel and the
-paired device is written by the route that applies them (row "The process designer's routes and units" of the owed
-register). `UnitValidationTest` and `UnitPlacementTest` cover the frontmatter, parse, rule, invariant and
+paired device is owed by the route that applies them, which is not built yet, as the event of the audit log for it
+is not (row "The process designer's routes and units" of the owed register). `UnitValidationTest` and `UnitPlacementTest` cover the frontmatter, parse, rule, invariant and
 pipeline findings, an unreached candidate's role check, the composed process, the per-project machine target and
 `no_project` case, the unchanged store snapshot, every refusal code with nothing written, the conflicting digest and
 accepted unchanged control, the machine removal that breaks a project, and the unchanged audit file.
