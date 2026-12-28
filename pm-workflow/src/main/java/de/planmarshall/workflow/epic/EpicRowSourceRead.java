@@ -40,7 +40,8 @@ import de.planmarshall.core.store.SourceManifest;
  * or refuses {@code row_unknown}, {@code row_not_launchable} (deliverable 2's launchability) or
  * {@code spec_unreadable} (the row's claim section not {@code parsed}).
  * <p>
- * A refusal creates nothing and names the reason the row is held with ({@link Refused#holdReason()}). On {@code bound} it stores the row's staged
+ * A refusal creates nothing and names the reason the row is held with ({@link Refused#holdReason()}). On
+ * {@code bound} it stores the row's staged
  * section as the source {@code epic-row.md} of kind {@code epic_row} with its manifest entry through
  * {@link PendingEntryStore#replaceSources} in the caller's transaction. The parse state is taken as a value; the
  * caller hands in the parsed claim sections and this class builds no parser.

@@ -32,7 +32,8 @@ import de.planmarshall.workflow.ast.ResultGuard;
  * {@link GuardResult.CouldNotEvaluate}. {@code and}, {@code or} and {@code not} propagate the third value unless the
  * other operand decides the result: {@code NOT_HELD and anything} is {@code NOT_HELD}, {@code HELD or anything} is
  * {@code HELD}. The clause {@code depends_on_config} of a guard decides with its expression
- * ({@link #evaluate(GuardSpec, GuardFacts)}). A guard that could not be evaluated is never folded into held or not held: it raises the condition
+ * ({@link #evaluate(GuardSpec, GuardFacts)}). A guard that could not be evaluated is never folded into held or not
+ * held: it raises the condition
  * {@value EngineStep#GUARD_INDETERMINATE} on the current state, naming the guard, the link and the reason
  * ({@link #raiseUndecided(WorkflowStatus, List, GuardFacts)}).
  * <p>

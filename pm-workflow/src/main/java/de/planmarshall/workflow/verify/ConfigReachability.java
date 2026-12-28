@@ -41,7 +41,8 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
  * no predicate: the guard expression of a link is never read. A state or a transition that no combination reaches is
  * a violation at its line, one that some combinations miss is an advisory that lists them. A state that a combination
  * reaches and leaves without any active transition is a violation too, because the scope would rest there with nothing
- * to choose; the implicit {@code step_out} and the default route of {@code lost} count as a way on. A clause that names a key
+ * to choose; the implicit {@code step_out} and the default route of {@code lost} count as a way on. A clause that
+ * names a key
  * the closed configuration does not hold, a key whose domain is neither an enumeration nor a boolean, or a value
  * outside the domain is refused, and so is a unit whose keys span more than {@link #COMBINATION_CAP} combinations:
  * such a unit is never checked in part. A key the configuration compiles no default for can be absent, and it is

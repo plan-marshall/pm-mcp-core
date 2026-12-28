@@ -34,6 +34,10 @@ options and recommended the second).
   nothing for it, because a release can still be refused and the hold would outlive it. That does not happen: every run
   asks again, and the run after the refused release lifts the hold. Without the hold, a row of a project enrolled again
   without `--pilot` was started and refused on every run, with no recorded reason.
+* *The schema says so.* The description of `held` in `queue-row.schema.json` names the refusals that hold a row, in place
+  under `format_version: 1` (R13; amended 2026-12-29, PLAN-CL-117). Its digest is
+  `dc0a2c76c551e2a6d729b5896d76e15588893c7799c82d399618ae9563a9f38b`, which
+  `ConfigFileKindPinTest` pins with this ADR; no line of `schema-first-digests.txt` changes.
 * *Every run asks again.* The reconciliation pass of `epic.next-work` takes `Pass.startCheck`, which answers for one
   held row the reason its start is refused with now. A hold whose reason is still the answer is not written; no
   refusal, or one that holds nothing, lifts it (`Result.holdsLifted`), and the admission of the same run starts the row

@@ -243,7 +243,7 @@ public class RemediationCommit {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
-        var decision = record(scope, transaction, input);
+        var decision = decideAndStage(scope, transaction, input);
         return new Settled(decision,
                 decision.exit() == Exit.DONE ? RouteCommitCause.STATE_ID : RemediateBuildExit.HAND_BACK);
     }
@@ -252,7 +252,7 @@ public class RemediationCommit {
      * Decides the end of the state and stages what the decision owes: the rows of the ledger, the unplanned changes of
      * a fix and the commit in the record of its round.
      */
-    private static Decision record(JournalScope scope, ScopeTransaction transaction, Input input) {
+    private static Decision decideAndStage(JournalScope scope, ScopeTransaction transaction, Input input) {
         var statuses = new WorkflowStatusStore(scope);
         var status = statuses.read(transaction).orElseThrow(NO_STATUS);
         var cause = enteredCause(status);
@@ -320,7 +320,7 @@ public class RemediationCommit {
             throw new IllegalArgumentException("A tree with changes that are no kept leftovers is committed: " + others);
         }
         var reason = "The tree holds only leftovers the artifact review kept: " + String.join(", ", paths);
-        var decision = record(scope, transaction, Input.builder().deliverableId(tree.deliverableId())
+        var decision = decideAndStage(scope, transaction, Input.builder().deliverableId(tree.deliverableId())
                 .message(tree.message()).call(new CommitCall.SteppedOut(CAUSE_LEFTOVERS_KEPT, reason))
                 .changedPaths(List.of()).earlier(tree.earlier()).fix(tree.fix()).worktreeSha(tree.worktreeSha())
                 .worktreeShaFailure(tree.worktreeShaFailure()).at(tree.at()).build());

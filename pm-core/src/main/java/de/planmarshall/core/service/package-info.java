@@ -13,7 +13,8 @@
  * <p>
  * Locking is the {@link de.planmarshall.core.service.LockManager lock manager}, through which every lock with a key in
  * the total lock order is acquired, with the {@link de.planmarshall.core.service.LockTransaction transaction} that holds
- * the locks; the four locks taken past it are named there. An acquisition against the total lock order is refused with the failure class
+ * the locks; the four locks taken past it are named there. An acquisition against the total lock order is refused with
+ * the failure class
  * {@link de.planmarshall.core.service.InternalFaultException internal_fault} and recorded through the audit seam: an
  * {@link de.planmarshall.core.service.AuditEvent audit event} handed to the
  * {@link de.planmarshall.core.service.AuditSink audit sink}, which the audit store implements.

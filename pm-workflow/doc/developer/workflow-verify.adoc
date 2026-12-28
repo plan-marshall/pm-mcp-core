@@ -18,7 +18,7 @@ The rules themselves are defined by the specification, link:../../../doc/specifi
 
 [horizontal]
 `WorkflowValidator`:: The entry point. Runs every check over one unit and returns a `VerificationResult`; no check stops at the first violation.
-`VerificationRule`:: The closed set of checks, 32 constants; each names the number of the specification rule it implements a part of.
+`VerificationRule`:: The closed set of checks, 35 constants; each names the number of the specification rule it implements a part of.
 `Violation`:: One finding: its `VerificationRule`, the state it concerns, its `SourceLocation` (resource and line) and a message.
 `VerificationResult`:: The record of the `violations` and the `advisories`, both immutable and ordered. `passed()` is `true` when there is no violation; an advisory reports and does not refuse. The only advisories are those of configuration reachability (<<_rule_3_the_state_graph>>, link:../adr/workflow-verify/056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056]).
 `UnitGraph`:: The transition graph of one unit: successors and predecessors, forward and backward closures, simple cycles (enumerated inside the strongly connected component of the start state, link:../adr/workflow-verify/034-simple-cycle-enumeration-scale.adoc[ADR 034], and at most `CYCLE_CAP` of them, link:../adr/workflow-verify/045-the-cycle-enumeration-is-capped.adoc[ADR 045]), the reachability without a producer, the implicit exits of a state, and the outcomes of the terminals reachable from the entry-bound states (`outcomesReachedFromEntries`).

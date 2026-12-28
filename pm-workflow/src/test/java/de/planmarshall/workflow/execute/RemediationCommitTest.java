@@ -115,9 +115,9 @@ class RemediationCommitTest {
     }
 
     /** A tree that holds the kept leftovers alone, as the state finds it after the artifact review. */
-    private RemediationCommit.KeptLeftovers.KeptLeftoversBuilder leftovers(List<String> kept) {
+    private RemediationCommit.KeptLeftovers leftovers(List<String> kept) {
         return RemediationCommit.KeptLeftovers.builder().changes(kept).kept(kept).deliverableId("D1")
-                .message("fix: " + ExecuteTestData.text()).worktreeSha(ExecuteTestData.worktreeSha()).at(AT);
+                .message("fix: " + ExecuteTestData.text()).worktreeSha(ExecuteTestData.worktreeSha()).at(AT).build();
     }
 
     private Settled settleLeftovers(RemediationCommit.KeptLeftovers tree) {
@@ -324,7 +324,7 @@ class RemediationCommitTest {
         });
         var call = RemediationCommit.call("chore: " + ExecuteTestData.text(), kept, kept);
 
-        var settled = settleLeftovers(leftovers(kept).build());
+        var settled = settleLeftovers(leftovers(kept));
 
         assertAll("The tree of kept leftovers",
                 () -> assertEquals(Optional.empty(), call, "Leftovers alone give no call"),
@@ -346,14 +346,14 @@ class RemediationCommitTest {
         var kept = List.of("target/" + ExecuteTestData.text());
         var scope = plan.scope();
         var uncaused = plan.open(AT);
-        var tree = leftovers(kept).build();
+        var tree = leftovers(kept);
         assertThrows(IllegalStateException.class, () -> RemediationCommit.settleLeftovers(scope, uncaused, tree),
                 "An entry without a cause is refused");
         entered(RemediationCause.EXIT_BARRIER);
         var caused = plan.open(AT);
-        var none = leftovers(List.of()).build();
-        var clean = leftovers(kept).changes(List.of()).build();
-        var withAChange = leftovers(kept).changes(List.of(kept.getFirst(), "src/" + ExecuteTestData.text())).build();
+        var none = leftovers(List.of());
+        var clean = leftovers(kept).toBuilder().changes(List.of()).build();
+        var withAChange = leftovers(kept).toBuilder().changes(List.of(kept.getFirst(), "src/" + ExecuteTestData.text())).build();
 
         assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none),
                 "An end without a kept path is refused");
@@ -373,7 +373,7 @@ class RemediationCommitTest {
         chargedRound();
         var fix = new FixRound("build-failure", 1);
         var kept = List.of("target/" + ExecuteTestData.text());
-        var resumed = leftovers(kept).earlier(new EarlierCommit(commit, List.of(path))).fix(fix).build();
+        var resumed = leftovers(kept).toBuilder().earlier(new EarlierCommit(commit, List.of(path))).fix(fix).build();
 
         var settled = settleLeftovers(resumed);
         var written = rows();
@@ -404,12 +404,12 @@ class RemediationCommitTest {
     void keptLeftoversRecordTheCommitOfADirtyTree() {
         entered(RemediationCause.EXIT_BARRIER);
         var kept = List.of("target/" + ExecuteTestData.text());
-        var resumed = leftovers(kept).earlier(new EarlierCommit(commit, List.of(path)));
+        var resumed = leftovers(kept).toBuilder().earlier(new EarlierCommit(commit, List.of(path))).build();
 
-        settleLeftovers(resumed.build());
+        settleLeftovers(resumed);
 
         var written = rows();
-        var fixed = resumed.fix(new FixRound("build-failure", 1)).build();
+        var fixed = resumed.toBuilder().fix(new FixRound("build-failure", 1)).build();
         assertAll("The commit of a dirty tree beside a kept leftover",
                 () -> assertEquals(List.of(commit, commit), written.stream().map(ChangeLedgerRecord::commitSha)
                         .toList(), "The ledger holds its two rows"),

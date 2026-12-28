@@ -165,7 +165,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * (amended) and PLAN-CL-76; {@code de/planmarshall/core/store/queue-row.schema.json} raises the bound of
  * {@code ordinal} to 69, {@code PLAN-} and the longest plan id — decided by ADR
  * {@code pm-core/doc/adr/core-store/158-the-ordinal-of-a-queue-row-admits-every-valid-plan-id.adoc} and PLAN-CL-76
- * deliverable 2(d).</li>
+ * deliverable 2(d); and says which refusals of a start hold the row, in place under {@code format_version: 1} per
+ * standing rule R13 — decided by ADR
+ * {@code pm-workflow/doc/adr/workflow-epic/020-a-refused-start-holds-its-row-and-every-run-asks-again.adoc}, for PLAN-CL-117
+ * deliverable 4, which the pin names since.</li>
  * <li>{@code de/planmarshall/core/store/fact-module-discovery.schema.json}: adds the optional module members
  * {@code ecosystems} and {@code technologies} (the kit facts with their evidence) in place per standing rule R13 —
  * decided by ADR {@code pm-core/doc/adr/core-discovery/013-the-module-record-carries-the-kit-facts.adoc} (PLAN-KIT-08
@@ -371,8 +374,8 @@ class ConfigFileKindPinTest {
                 Pin.of("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
                 Pin.changed(
-                        "pm-core/doc/adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc",
-                        "807c8404d87f5775ef7bfea947bfbe511f317b3e6c1ffe6447b1b2f5bc03f375"));
+                        "pm-workflow/doc/adr/workflow-epic/020-a-refused-start-holds-its-row-and-every-run-asks-again.adoc",
+                        "dc0a2c76c551e2a6d729b5896d76e15588893c7799c82d399618ae9563a9f38b"));
         pins.put("de/planmarshall/core/store/references.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/162-the-fix-commit-is-an-origin-of-the-commit-row.adoc",
                         "5c2fe307caf8a12e7ab8ca4f13048e0bff79e06ebd5e97fc34b06fd3f62ade69"));

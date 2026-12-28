@@ -44,7 +44,8 @@ then; the code did not follow yet.
    findings of every forge fall under Predicate 1 alike. The waiver of the class is `findings:review`. A
    `findings:<provider>` waiver stays the key of an analysis provider: a review finding is not waived by the name of
    its forge. The two keys share one grammar, so `CodeAnalysisProviderRegistry` refuses a provider whose id is the wire
-   name of a finding source, by that name (added 2026-12-29, `PLAN-CL-117` deliverable 5): `findings:review` can never
+   name of a finding source, by that name, and `FindingSourceKey` an analysis key with such an id, under which a source
+   of its findings would be registered (added 2026-12-29, `PLAN-CL-117` deliverable 5): `findings:review` can never
    mean a provider.
 6. *The neutrality guard has no exemption.* `ProviderNeutralityArchTest` checks every member of `pm-core`, the
    constants of `FindingSourceKind` included, and a control fixture with a constant named after a provider proves that

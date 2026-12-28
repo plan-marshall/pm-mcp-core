@@ -57,7 +57,8 @@ public final class RefusedStartHolds {
             EpicRowSourceRead.SPEC_UNREADABLE);
 
     /**
-     * The refusals of a start that hold no row: {@code row_unknown}, because there is no row a hold could be written on.
+     * The refusals of a start that hold no row: {@code row_unknown}, because there is no row a hold could be written
+     * on.
      */
     public static final Set<String> HOLDS_NOTHING = Set.of(EpicRowSourceRead.ROW_UNKNOWN);
 
