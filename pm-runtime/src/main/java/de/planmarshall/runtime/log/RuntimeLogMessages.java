@@ -1735,6 +1735,17 @@ public final class RuntimeLogMessages {
                 .identifier(185)
                 .template("Upstream server '%s' did not end with its owner %s '%s': the signal was refused")
                 .build();
+
+        /**
+         * The task of a refused {@code zero_tool} start could not be closed as {@code role_unavailable}: the task
+         * store or its lock refused the close. The task stays owed and the next start of the supervisor closes it.
+         * Logged by {@code WorkerSupervisor} with the task, the role, the harness and the cause.
+         */
+        public static final LogRecord WORKER_REFUSED_TASK_NOT_CLOSED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(186)
+                .template("Task '%s' of a refused start of role '%s' on harness '%s' is not closed yet, the next start tries again: %s")
+                .build();
     }
 
     /** ERROR level messages. */

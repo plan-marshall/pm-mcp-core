@@ -48,6 +48,16 @@ transaction takes it.
   refuses is logged (`PM_RUNTIME-177`) and keeps the mark: the start keeps its result and the next one closes the tasks. A
   fault outside the contract of `closeUnavailable` keeps the mark too and is passed on. A failure counted during a close
   has a mark of its own and is closed after it.
+* While a probe of the role is under way, no close is made, an owed one included: the probe's own task is one of the
+  role's tasks, and a close made good at that moment would end the task the probe was started for. The guard keeps
+  the roles with a probe under way in a concurrent set beside the marks; `closeHeld` returns for such a role, and
+  `stillHeld` answers no; a close that was answered so keeps its mark. A probe that fails or is declined leaves the mark to the next `closeHeld`, and one that
+  connects forgets it with the hold (PLAN-CL-110 deliverable 8).
+* The task of a refused `zero_tool` start is closed the same way, by `WorkerSupervisor` itself through
+  `WorkerProtocol.closeRefused`: noted under the supervisor's monitor, closed after the start with no monitor held, and
+  kept for the next start when the store refuses the close (`PM_RUNTIME-186`) or the close ends with another fault. A
+  later start for the same task that succeeds forgets the owed close. `closeRefused` follows the rule of
+  `closeUnavailable`: it calls neither the guard nor the chat binding.
 * A hold can be cleared while its close waits for the queue lock. `closeUnavailable` takes the question `stillHeld` and
   asks it inside its transaction, before the first task: the tasks of an opened role stay. The answer reads a concurrent
   map and no monitor.
