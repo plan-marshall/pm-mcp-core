@@ -1,0 +1,25 @@
+---
+name: verify.config-key-unregistered
+description: A unit written for the verifier tests.
+type: system
+icon: workflow.default
+modification_date: 2026-01-15
+version: 0.1.0
+author: plan-marshall
+---
+# expect: CONFIG_KEY_BINDING state verify.entry line 16
+workflow verify.config-key-unregistered version 1 format 1
+scope entity
+start verify.entry
+
+state verify.entry
+    link next guarded ()
+        guard in_worktree
+        depends_on_config [project.review.unknown=strict]
+        do test.proceed
+            done -> verify.done
+    link alt plain ()
+        do test.proceed
+            done -> verify.done
+
+state verify.done terminal done success

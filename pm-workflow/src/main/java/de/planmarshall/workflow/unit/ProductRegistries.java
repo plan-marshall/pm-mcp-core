@@ -97,6 +97,23 @@ public final class ProductRegistries {
         };
     }
 
+    /**
+     * The values a {@code depends_on_config} clause may name for a key of the domain: the values of an enumeration as
+     * the schema states them, also where no input type expresses them, and {@code true} and {@code false} of a
+     * boolean.
+     *
+     * @param domain the domain of a configuration key
+     * @return the values Rule 3 enumerates; empty for every other domain
+     */
+    static List<String> guardValues(ConfigValueDomain domain) {
+        return switch (domain) {
+            case ConfigValueDomain.Enumeration(var values) -> values;
+            case ConfigValueDomain.Bool _ -> ConfigKeyRegistry.ConfigKey.BOOLEAN_VALUES;
+            case ConfigValueDomain.IntegerRange _, ConfigValueDomain.ListOf _, ConfigValueDomain.Text _,
+                ConfigValueDomain.Object _, ConfigValueDomain.Union _ -> List.of();
+        };
+    }
+
     private static Optional<InputType> enumeration(List<String> values) {
         return validEnumValues(values)
                 ? Optional.of(new InputType.Enumeration(values))
@@ -122,6 +139,6 @@ public final class ProductRegistries {
 
     private static ConfigKeyRegistry.ConfigKey configKey(EffectiveConfigKey key) {
         return new ConfigKeyRegistry.ConfigKey(key.key(), inputType(key.domain()).orElse(null),
-                key.hasCompiledDefault());
+                key.hasCompiledDefault(), guardValues(key.domain()));
     }
 }

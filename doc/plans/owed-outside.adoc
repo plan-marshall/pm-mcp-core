@@ -341,7 +341,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The commit-unit remainder
 |routing D11
-|The footprint checks (2) pinned build files changed and (3) the main-checkout baseline (`CommitSite` methods the assembly implements), and Rule 3 on `depends_on_config` (waits for documentation issue #71).
+|The footprint checks (2) pinned build files changed and (3) the main-checkout baseline (`CommitSite` methods the assembly implements).
 |`plan-marshall-mcp` (the assembly), `plan-marshall-documentation`, the operator
 |`commit-boundary`
 
@@ -695,7 +695,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The sanity-check phase
 |staged `PLAN-CL-57` (finalize-sanity-check-phase)
-|The units `sanity-check.pmwf` and `phase-sanity-check.pmwf` and the question's text, the build tool's offline listing job per build system, the git read adapter that hands the run its git inputs as values, and the model's `fix` task text; the operator's `accept` act on the question, which is the clients' operator API.
+|The units `sanity-check.pmwf` and `phase-sanity-check.pmwf` and the question's text, the build tool's offline listing job per build system, the git read adapter that hands the run its git inputs as values, the commits of `GitInput` oldest first (`GitOperations.log` answers newest first; the first equal redacted line keeps its key and each later one is numbered, so a secret a later commit puts in its place is asked and not passed by the older acceptance), and the model's `fix` task text; the operator's `accept` act on the question, which is the clients' operator API.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`finalize-pipeline-and-merge`
 
@@ -865,7 +865,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The access-grant surface
 |landed `PLAN-CL-69` (access-grants-record-and-check; package `access-grants` done)
-|The `pm-operator grant-access` verb on the terminal channel and the web act, the registration of the hold's act, the registered set of primitives and links (none of which writes a grant), and the wiring of every access path through the check; the admission that tells a start whose plan is created from one that is still pending, because the entry of a creation cut before its workspace commit keeps its grant store until the entry is removed; showing the operator a grant whose audit record is owed (`Granted.effective` false) as waiting for the recovery; the refusal `enrolment_not_in_force` of a grant for a project whose store names no enrolment in force, shown with the enrolment as the way out (`PLAN-CL-106`); the clients' grant surface.
+|The `pm-operator grant-access` verb on the terminal channel and the web act, the registration of the hold's act, the registered set of primitives and links (none of which writes a grant), and the wiring of every access path through the check; the admission that tells a start whose plan is created from one that is still pending, because the entry of a creation cut before its workspace commit keeps its grant store until the entry is removed; showing the operator a grant whose audit record is owed (`Granted.effective` false) as waiting for the recovery; the refusal `enrolment_not_in_force` of a grant for a project whose store names no enrolment in force, shown with the enrolment as the way out (`PLAN-CL-106`); enrolling records the instant only for a project whose store has an identity record, and a store without one gets it at its creation; the clients' grant surface.
 |`plan-marshall-mcp` and `pm-mcp-clients`
 |`access-grants`
 
@@ -943,7 +943,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The Phase 5 remediation routing
 |`PLAN-CL-88` (phase-5-remediation-routing)
-|The unit text of the five states in `phase-5-execute.pmwf`, their routes and links, the registration of the primitives, the `commit-message` task with its Conventional Commit validation and the artifact review of a dirty tree, and the gathering of the build-failure evidence as a server job; the call of `RemediateBuildExit`, `AllocateRemediation`, `RemediationCommit` and the two routers in the transitions of their states; the condition `guard_indeterminate` for an unrouted cause; the skills, the commands and, for a failure without a deliverable, the deliverable that carries the fix; the run of the remediation envelope as the next one, its id stored in the transaction of the allocation and its tasks handed to `EnvelopeReturn` as the remediation tasks; the call of `DeliverableBuildFate.resolves` for a re-run; the paths of `RemediationCommit.Call` bound as the input `files`; the class and round of the remediation stored with the envelope id in the transaction of the allocation and handed to `RemediationCommit`, because a remediation commit without class and round is recorded as an ordinary change and no fix; the commit message stored before the commit, and the read of `HEAD` before the call that recognises a commit made before its transition, handed in as the earlier commit.
+|The unit text of the five states in `phase-5-execute.pmwf`, their routes and links, the registration of the primitives, the `commit-message` task with its Conventional Commit validation and the artifact review of a dirty tree, and the gathering of the build-failure evidence as a server job; the call of `RemediateBuildExit`, `AllocateRemediation`, `RemediationCommit` and the two routers in the transitions of their states; the condition `guard_indeterminate` for an unrouted cause; the skills, the commands and, for a failure without a deliverable, the deliverable that carries the fix; the run of the remediation envelope as the next one, its id stored in the transaction of the allocation and its tasks handed to `EnvelopeReturn` as the remediation tasks, and, when the envelope ends early, that mark moved to the next envelope together with the open fix tasks, with the class and the round of the remediation (without the two the commit is written as an ordinary change, and the round has no commit in its record and no row in the fix balance); the call of `RemediationCommit.settleLeftovers` for a dirty tree that holds only leftovers the artifact review kept, which ends the phase at `hand_back` with the paths named; the call of `DeliverableBuildFate.resolves` for a re-run; the paths of `RemediationCommit.Call` bound as the input `files`; the class and round of the remediation stored with the envelope id in the transaction of the allocation and handed to `RemediationCommit`, because a remediation commit without class and round is recorded as an ordinary change and no fix; the commit message stored before the commit, and the read of `HEAD` before the call that recognises a commit made before its transition, handed in as the earlier commit.
 |`plan-marshall-mcp`
 |`phase-sub-workflows`
 
@@ -1783,7 +1783,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |What still differs from the plan's base, for the build of a deliverable
 |PLAN-CL-107 deliverable 2 (ADR `workflow-plan/042`; the bypass: ADR `workflow-plan/044`)
-|The caller of `DeliverableBuildScope.of` hands in the paths that differ from the plan's base at `HEAD` (`git diff --name-only --no-renames <base> HEAD`), and `null` when git cannot answer. Without them every unclaimed path counts, as before. The caller of `QgateBypass` hands in the expansion of a directory also for a path written without a trailing slash.
+|The caller of `DeliverableBuildScope.of` hands in the paths that differ from the plan's base at `HEAD` (`git diff -z --name-only --no-renames <base> HEAD`), and `null` when git cannot answer. The `-z` is part of the command, and the output is split at its NUL bytes, never at a line end: without it git quotes a name outside ASCII or with a quote, a backslash or a control character, the comparison misses the path, and a stray file with such a name would hold no deliverable although it is there. Without them every unclaimed path counts, as before. The caller of `QgateBypass` hands in the expansion of a directory also for a path written without a trailing slash.
 |`plan-marshall-mcp` (`pm-mcp-server`), the assembly
 |none
 
@@ -1984,11 +1984,17 @@ The requirements, use cases, roadmap, concept and user documentation.
 |`plan-marshall-documentation`
 |`domain-extensions-and-architecture`
 
-|The documentation issue on `depends_on_config`
-|`owner-register.md` E14 (Wa16)
-|Issue #71 of the documentation repository (how a `depends_on_config` value activates a guard) is open; rule 3 stays a named seam until it is answered.
-|`plan-marshall-documentation` (the operator answers)
-|`commit-boundary`
+|The closing of the documentation issue on `depends_on_config`
+|PLAN-CL-110 deliverable 1 (`owner-register.md` E14, Wa16)
+|The operator answered issue #71 of the documentation repository: a clause entry names the value beside the key, and Rule 3 is checked here (ADR `workflow-verify/056`). Owed there: the issue is closed and the entry `config-reachability` of `doc/discussions/open-questions.adoc` is removed.
+|`plan-marshall-documentation` (the operator)
+|none
+
+|The advisories of Rule 3 shown to the author of a unit
+|PLAN-CL-110 deliverable 1 (review of 2026-12-28)
+|`VerificationResult.advisories()` holds what some combinations of the `depends_on_config` values do not reach, with those combinations (ADR `workflow-verify/056`). Nothing reads it: `UnitValidation` and the unit loaders in `pm-workflow` pass on violations only. Owed: the validation result of a unit carries the advisories, and the designer shows them beside the violations without refusing the unit.
+|`pm-workflow` (`UnitValidation`), then `plan-marshall-mcp` (the designer)
+|none
 
 |The concept `Job Confinement`
 |PLAN-CL-73 deliverable 5(c) (package `job-confinement-and-environment`)
@@ -2116,7 +2122,7 @@ Items whose recipient repository has no package for them. The operator names the
 
 |The directory of the decoy manifests
 |PLAN-CL-109 deliverable 1 (ADR `runtime-worker/034`)
-|Resolve `DecoyPlacement.MANIFEST_DIRECTORY` (`state/decoys`) below `<PM_MCP_BASE>` and hand it to `IsolationStage` and `PathsStage` as `manifestDirectory` of their setup, with the layout `DecoyPlacement.Layouts` names for the harness. The two stages have no caller here, so nothing in this repository checks the value. The assembly also copies `IsolationEvaluation.userInstruction()` into the `results` of the record's stage `isolation` as `user_instruction`; without it a stage whose instruction file was not tested reads as a plain pass.
+|Resolve `DecoyPlacement.MANIFEST_DIRECTORY` (`state/decoys`) below `<PM_MCP_BASE>` and hand it to `IsolationStage` and `PathsStage` as `manifestDirectory` of their setup, with the layout `DecoyPlacement.Layouts` names for the harness. The setup for `claude` sets `instructionFileFallback`, so that the stage runs its three launches, each in a directory of its own; a setup that leaves it `false` runs one launch in the root of the workspace, and the instruction-file check requires no launch. The two stages have no caller here, so nothing in this repository checks the value. The assembly also copies `IsolationEvaluation.userInstruction()` into the `results` of the record's stage `isolation` as `user_instruction`; without it a stage whose instruction file was not tested reads as a plain pass.
 |`plan-marshall-mcp` (the assembly that composes the stages of a profile verification)
 |none
 

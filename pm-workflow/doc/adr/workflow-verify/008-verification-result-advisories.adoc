@@ -3,7 +3,7 @@
 
 == Status
 
-Withdrawn by the work package `static-verifier-residuals`. The advisories channel this record added in PLAN-54 is removed together with the only check that used it, the Rule 3 configuration-reachability check (link:004-rule-3-configuration-reachability.adoc[ADR 004]). `VerificationResult` carries violations only.
+Withdrawn by the work package `static-verifier-residuals`. The advisories channel this record added in PLAN-54 is removed together with the only check that used it, the Rule 3 configuration-reachability check (link:004-rule-3-configuration-reachability.adoc[ADR 004]). `VerificationResult` carries violations only. Reversed by link:056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056]: the configuration-reachability check is back, against the value a clause names, and with it the advisories.
 
 == Date
 

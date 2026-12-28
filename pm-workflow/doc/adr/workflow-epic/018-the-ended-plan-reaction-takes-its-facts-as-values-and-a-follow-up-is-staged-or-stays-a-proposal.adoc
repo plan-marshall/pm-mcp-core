@@ -103,8 +103,11 @@ Several decisions were open, and three of them are corrections of what the work 
 * A follow-up that stays a proposal is not retried by the engine; the re-plan's record is the proposal.
 * A hold placed by this reaction stands while its reason stands; an operator who wants the row to go on without the ended
   plan re-cuts the edge away.
-* With a `parallelization_scope` of 1 a running source that waits for its `prerequisite` follow-up holds the one slot, so
-  the follow-up waits with the reason `scope` until the operator raises the scope or takes _next plan_.
+* A running source that waits for its `prerequisite` follow-up does not count toward `parallelization_scope` for the
+  follow-up, and the follow-up is admitted before the position order (`EpicAdmission.admit`, PLAN-CL-110): with a
+  scope of 1 the follow-up starts, by the epic or by _next plan_ without a confirmation, and no other row takes the
+  place first. The source counts as before for every other row, and every other running row counts for the follow-up:
+  a second follow-up of the same source waits with `scope` until the first has ended.
 
 == Source
 

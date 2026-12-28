@@ -47,6 +47,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.config.SharedSettings;
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.qualification.GradedConfiguration;
@@ -364,6 +365,41 @@ class MachineQualificationTest {
 
         assertTrue(refused.getMessage().contains("'project_defaults' is not an object"),
                 "the refusal names the project defaults");
+    }
+
+    // qualificaton is the misspelled member of the finding: without the refusal the levels stay at 80 and 5 silently
+    @Test
+    @DisplayName("a member of project_defaults the shared settings do not declare is a refusal that names it")
+    void undeclaredProjectDefaultIsRefused() {
+        var lookup = lookup(artifactsWith(freshOnly(90)),
+                writeConfig(withProjectDefaults("{\"qualificaton\":{\"agreement_level\":95}}")));
+        var digest = digest();
+
+        var refused = assertThrows(StoreRefusal.class,
+                () -> lookup.qualifiedForm(GraderFixtures.ROLE, digest, RoleForm.FRESH),
+                "an undeclared member of the project defaults is refused");
+
+        assertTrue(refused.getMessage().contains(SharedSettings.refusalOf("qualificaton").orElseThrow()),
+                "the refusal names the member as the codec does");
+    }
+
+    @Test
+    @DisplayName("project defaults with every declared member are read (a control)")
+    void declaredProjectDefaultsAreRead() {
+        var defaults = "{\"commit_identity\":{\"name\":\"a\",\"email\":\"a@example.org\"},"
+                + "\"epic\":{\"auto_start\":false},\"qualification\":{\"agreement_level\":90},"
+                + "\"commit_trailer\":{\"name\":\"b\",\"email\":\"b@example.org\"},"
+                + "\"envelope_budget_tokens\":300000,\"derivation_resolvers\":{\"x\":{\"enabled\":true}},"
+                + "\"retention\":{\"task_records_days\":30}}";
+        var lookup = lookup(artifactsWith(freshOnly(90)), writeConfig(withProjectDefaults(defaults)));
+
+        assertAll("The declared members",
+                () -> assertEquals(Optional.of(RoleForm.FRESH),
+                        lookup.qualifiedForm(GraderFixtures.ROLE, digest(), RoleForm.FRESH),
+                        "the declared members do not hold the levels up"),
+                () -> assertTrue(SharedSettings.members().stream()
+                                .allMatch(member -> defaults.contains("\"" + member + "\":")),
+                        "the control holds every declared member"));
     }
 
     // 80 is the compiled agreement level of the specification.

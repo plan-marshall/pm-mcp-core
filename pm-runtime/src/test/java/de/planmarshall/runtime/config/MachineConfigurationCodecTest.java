@@ -31,6 +31,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.config.SharedSettings;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
@@ -440,6 +441,62 @@ class MachineConfigurationCodecTest {
                 () -> assertEquals(revision + 1, read.revision(), "the write carries the given revision"),
                 () -> assertTrue(new String(repaired, UTF_8).contains("\"harnesses\":{\"default\":\"" + harness
                         + "\"}"), "the members after the invalid one are kept"));
+    }
+
+    // qualificaton is the misspelled member of the finding; the members of the control are those of $defs/settings
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"qualificaton", "Epic", "retention_days"})
+    @DisplayName("a member of project_defaults the shared settings do not declare is refused by name, read and write")
+    void undeclaredProjectDefaultIsRefused(String member) {
+        var document = documentWithMember("\"project_defaults\":{\"epic\":{},\"" + member + "\":{}}");
+
+        var read = readRefused(document);
+        var written = writeRefused(document);
+
+        assertAll(
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, read.outcome(),
+                        "the read refuses the document as unreadable"),
+                () -> assertTrue(read.getMessage().contains(SharedSettings.refusalOf(member).orElseThrow()),
+                        "the read names the undeclared member"),
+                () -> assertTrue(written.getMessage().contains("undeclared member '" + member + "'"),
+                        "the write names the undeclared member"));
+    }
+
+    @Test
+    @DisplayName("project_defaults that are no object are refused on read and on write")
+    void projectDefaultsOfAnotherTypeAreRefused() {
+        var document = documentWithMember("\"project_defaults\":[]");
+
+        var read = readRefused(document);
+        var written = writeRefused(document);
+
+        assertAll(
+                () -> assertTrue(read.getMessage().contains("'project_defaults' must be an object"),
+                        "the read names the member of the wrong type"),
+                () -> assertEquals(StoreRefusal.Outcome.UNREADABLE, written.outcome(),
+                        "the write refuses the document as unreadable"));
+    }
+
+    @Test
+    @DisplayName("project_defaults with every declared member are read and written back unchanged (a control)")
+    void declaredProjectDefaultsAreCopied() {
+        var defaults = "\"project_defaults\":{\"commit_identity\":{\"name\":\"a\",\"email\":\"a@example.org\"},"
+                + "\"epic\":{\"auto_start\":false},\"qualification\":{\"agreement_level\":90},"
+                + "\"commit_trailer\":{\"name\":\"b\",\"email\":\"b@example.org\"},"
+                + "\"envelope_budget_tokens\":300000,\"derivation_resolvers\":{\"x\":{\"enabled\":true}},"
+                + "\"retention\":{\"task_records_days\":30}}";
+        var document = bytes(documentWithMember(defaults));
+
+        var read = MachineConfigurationCodec.read(file, document);
+        var written = new String(MachineConfigurationCodec.write(file, document, ProviderDefaults.none(),
+                revision + 1), UTF_8);
+
+        assertAll(
+                () -> assertEquals(revision, read.revision(), "the document is read"),
+                () -> assertTrue(written.contains(defaults), "the write copies the member unchanged"),
+                () -> assertTrue(SharedSettings.members().stream()
+                                .allMatch(member -> defaults.contains("\"" + member + "\":")),
+                        "the control holds every declared member"));
     }
 
     @Test

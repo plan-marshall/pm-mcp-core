@@ -376,7 +376,10 @@ The caller hands in the skills, the commands and, for a failure that belongs to 
 the fix. The envelope must run next, and the caller hands its tasks to `EnvelopeReturn` as the remediation tasks, so
 its end is `remediation_chain_tail`. No plan task record says that it is a fix, and the cause stays set also after a
 remediation that ended without one. The caller therefore stores the envelope id in the transaction of the allocation:
-an end that lost the mark is taken for a plain chain tail, and its cause is never routed. `EnvelopeAllocator` does not
+an end that lost the mark is taken for a plain chain tail, and its cause is never routed. When the envelope ends early,
+the mark moves to the next envelope together with the open fix tasks, and with it the class and the round of the
+remediation: without the two the commit is written as an ordinary change, and the round has no commit in its record and
+no row in the fix balance. `EnvelopeAllocator` does not
 return the envelope, because its tasks are in one already.
 
 === Committing the Fix
@@ -384,7 +387,14 @@ return the envelope, because its tasks are in one already.
 `RemediationCommit.call` builds the call of `git.commit_and_push` in the mode `interactive` without a push, with the
 message handed in and without the paths the artifact review named as build leftovers. The caller binds the paths as the
 input `files`, whose absence means the whole staging set. A tree of leftovers alone gives no call and nothing is
-committed. `RemediationCommit.settle` refuses an entry without a cause of its row. It takes the
+committed: these are the leftovers the artifact review kept (`keep_tracked`), since one it deleted leaves the tree
+clean, and the caller then ends the state with `settle` and the clean end of a call. For kept leftovers the caller ends
+the state with `RemediationCommit.settleLeftovers`, which takes the changed paths and the kept ones, refuses a tree
+that holds a change beside them, writes no row and answers the phase's exit `hand_back` with the cause
+`leftovers_kept` and the kept paths. The state does not continue to the router for such
+a tree: the sweep after it would find the same tree at `execute.exit-barrier`, which would enter the state again,
+without an end. Nothing in the phase removes a kept leftover; the operator does, after the hand-back.
+`RemediationCommit.settle` refuses an entry without a cause of its row. It takes the
 decision of `ChainTailCommit` and stages its rows in the transition's transaction. Only a commit of the cause
 `deliverable` names its deliverable: a row that named one for a fix of the sweep, of finalize or for a dirty tree would
 add foreign paths to that deliverable's build. The changes of a dirty tree carry no fix round. A path of the fix that the

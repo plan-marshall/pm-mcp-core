@@ -234,7 +234,11 @@ public class SanityRun {
      * {@code base_ref..HEAD} adds and each commit message; an unreadable input is marked as such.
      *
      * @param files     the added lines per file against the base ref
-     * @param commits   the commits of {@code base_ref..HEAD}, each with its added lines and message
+     * @param commits   the commits of {@code base_ref..HEAD}, each with its added lines and message, oldest first. The
+     *                  order is part of the contract: the first equal redacted line of a file keeps its item key and
+     *                  each later one is numbered, so a secret that a later commit puts in the place of an accepted
+     *                  one is asked and not passed by the older acceptance. A caller that reads the commits from
+     *                  {@code git log}, which answers newest first, reverses them
      * @param unreadable why the git input could not be read; {@code null} when it is readable
      * @since 0.1
      */

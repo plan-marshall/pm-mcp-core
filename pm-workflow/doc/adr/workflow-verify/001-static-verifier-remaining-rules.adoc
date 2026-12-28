@@ -74,7 +74,7 @@ Assuming links do not await events unless they have a `SUBMIT` form.
 ** link:003-rule-11b-per-link-awaited-event.adoc[ADR 003]: Rule 11b is decided per traversed link, question-state links included.
 ** link:004-rule-3-configuration-reachability.adoc[ADR 004]: Rule 3 configuration reachability is not implemented; the check `CONFIG_REACHABILITY`, which PLAN-44 added and PLAN-54 turned into advisories under an all-keys-true activation, is removed, because it could refuse nothing.
 ** link:005-rule-6-stepped-out-and-registries.adoc[ADR 005]: the specified entity units and the `ask` question class; its conditional `stepped_out` decision is superseded by ADR 009.
-** link:006-rule-3-value-activation-gap.adoc[ADR 006]: seam: Rule 3 configuration reachability as a whole, since the specification states no rule by which a `depends_on_config` value activates a guard.
+** link:006-rule-3-value-activation-gap.adoc[ADR 006]: seam: Rule 3 configuration reachability as a whole, since the specification states no rule by which a `depends_on_config` value activates a guard; superseded by link:056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056], which implements the check against the value the clause names and restores the advisories ADR 008 withdrew.
 ** link:007-rule-9-derived-firing-openings.adoc[ADR 007]: the openings of a firing, derived from the `STEP_LIST` hub.
 ** link:008-verification-result-advisories.adoc[ADR 008]: the advisories channel PLAN-54 added to `VerificationResult` is removed with the check that used it; the result carries violations only.
 ** link:009-rule-6-implicit-stepped-out.adoc[ADR 009]: `stepped_out` is implicit in every sub-workflow's exit contract.

@@ -42,6 +42,27 @@ no repository: such a directory is searched by the rules of the outer one, so a 
 administration was pruned stops no worker and hides no file. A repository whose index cannot be read, or whose format
 JGit does not know, fails the listing.
 
+A checkout can be a linked worktree of a bare repository, as `git clone --bare` with `git worktree add` leaves one.
+`git-core` opens the main worktree for its listing (`JGitWorktreeOperations.worktreeList`), a bare repository has none,
+and the listing answers `FAILED` (`NoWorkTreeException`); every start of a role then failed, and three of them hold the
+role. When the listing fails, `GitWithheldFiles` therefore looks whether the repository of the checkout is marked bare
+(`core.bare`), and reads the registered worktrees itself from git's own layout: one directory per
+worktree below `worktrees` of the common directory, whose file `gitdir` names the `.git` of the worktree. The paths are
+what the repository says and are trusted for nothing: as for a listing of the library, only one below a project root, by
+its real path, is kept, and it is read as a checkout of its own, by its own ignore rules. The mark is a line of a
+configuration file a worker may be able to write, so it takes no checkout out of the listing: the directory around a
+common directory named `.git`, the main worktree before the mark, is a candidate like a registered one, and a root or a
+nested repository that is itself marked bare is read as before, with its registered worktrees. As for the library, an
+entry that is no directory, one whose `gitdir` is gone or blank, and one whose `.git` is no longer there name no
+directory, and a repository without the directory `worktrees` registers none. What cannot be reached is never taken
+for gone: an entry or a pointer that cannot be read fails the listing. A registration that is removed while it is
+read names no directory. The path of a pointer is not shortened before it is followed: a segment before `..` may be a
+link, and the file system decides which directory the path names. A pointer that is there and is no regular file, is longer than 8192 bytes, is no UTF-8 text or names no path
+fails the listing, as does an administration that cannot be read and a failed listing of any repository that is not
+marked bare. Two forms are not covered and fail as before: a bare repository whose configuration has no `core.bare`
+line, and a linked worktree of a repository that is not bare and whose main worktree is gone. A change of `git-core` that leaves out the missing main entry
+would make this reading unnecessary; it is not waited for (PLAN-CL-110 deliverable 7, 2026-12-27).
+
 A directory that is gone when the walk reaches it holds no file and fails nothing, a checkout and a nested repository
 included: builds delete directories, and lanes remove worktrees, at any moment. The failure is met first and the absence
 is asked for afterwards; one that is there, or whose absence cannot be told, stays a failure.
@@ -70,5 +91,5 @@ repository costs the walk of its own names.
 
 == Source
 
-* PLAN-CL-102 deliverable 5; PLAN-CL-107 deliverable 4
+* PLAN-CL-102 deliverable 5; PLAN-CL-107 deliverable 4; PLAN-CL-110 deliverable 7
 * `GitWithheldFiles.java`, `WorktreeStatusReader.java`, `GitWithheldFilesTest.java`

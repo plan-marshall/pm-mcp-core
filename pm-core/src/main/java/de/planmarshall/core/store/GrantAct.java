@@ -85,8 +85,9 @@ public final class GrantAct {
         /** The target project is not enrolled on this machine. */
         PROJECT_NOT_ENROLLED("project_not_enrolled"),
         /**
-         * The project has no enrolment in force its store can name, so a grant for it would count for nothing;
-         * enrolling the project records one.
+         * The project has no enrolment in force its store can name, so a grant for it would count for nothing.
+         * Enrolling the project records the instant only where the store has an identity record
+         * ({@link ProjectStore#startEnrolment}); a store without one gets the instant at its creation.
          */
         ENROLMENT_NOT_IN_FORCE("enrolment_not_in_force"),
         /** The plan ended; a grant holds until the plan ends, so none is given after it. */

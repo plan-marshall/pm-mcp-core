@@ -209,6 +209,10 @@ public final class AddedLinesStep implements SanityStep {
         }
     }
 
+    /**
+     * Marks the credential-shaped lines and messages of the commits in the order {@link SanityRun.GitInput#commits()}
+     * hands them in, oldest first: the first equal redacted line keeps its key and each later one is numbered.
+     */
     private static void markCommits(LinkedHashMap<String, SanityItem> items, Map<String, Integer> occurrences,
             SanityRun.Input input) {
         var commits = input.git().commits();
