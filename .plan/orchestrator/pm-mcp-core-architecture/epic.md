@@ -17,8 +17,8 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-32 and PLAN-AR-34, 33 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-34: #1313) and its record in `landings/`. **Running:** PLAN-AR-33 since 2026-12-27 (operator), pull request #1308 open. **Staged:** none; one slot is free and nothing waits for it.
-- **Against the kit epic (2026-12-28):** PLAN-KIT-14 has landed (#1306) and PLAN-KIT-15 runs. PLAN-KIT-16 shares many test classes with PLAN-AR-33 (weight 13.5, read on 2026-12-27) and PLAN-KIT-18 runs alone; the cheaper order is PLAN-AR-33 first.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-34, 34 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-33: #1308, PLAN-AR-34: #1313) and its record in `landings/`. **Staged:** PLAN-AR-35 (four deliverables), not emitted. **Running:** none; both slots are free.
+- **Against the kit epic (2026-12-28):** PLAN-KIT-15 has landed (#1323). PLAN-AR-35 shares nine files with PLAN-KIT-16 (weight 8.5, test classes of `core.build` above all) and 17 with PLAN-KIT-18 (weight 17). Neither has started; the cheaper order is PLAN-AR-35 first, and it runs beside neither.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -140,6 +140,11 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - Where the listing of the ignored paths is not complete and a rule asks for a file, the answer is `indeterminate` (74).
   - Tests that only pin existing behaviour cannot fail at the base; the run breaks each rule once in the working tree and quotes the failure instead (85).
   - PLAN-AR-34 waits for PLAN-KIT-12 (running since 2026-12-26, weight 5.5): both change the file lookup of `ModuleDiscovery`, though neither builds what the other does (85). PLAN-AR-33 does not wait; with PLAN-KIT-12 it shares three documents only.
+- **Orchestrator, 2026-12-28, analyze of PLAN-AR-33 (#1308, `9b1dc6f8f`; `landings/PLAN-AR-33.md`), PLAN-AR-35 staged** (operator: "analyze, cleanup, condense, land").
+  - All seven deliverables are in; condition 5(d) stands in the ADR alone. The reading found three majors: two let a failure or an unchecked module pass, one is older and keeps a passing Jest run from succeeding.
+  - PLAN-AR-35 takes them with every false sentence of both landings, four deliverables. It was not emitted, because the operator did not ask for it this time.
+  - Decided above the threshold: the build system comes from the job's budget key (80), a chain keeps its evidence only where the failing tool is its last link (75), a block that states no failure is not filed (75).
+  - Open for the operator: a plan that touches two build systems gets no passing gate (Open Defects).
 - **Orchestrator, 2026-12-28, analyze of PLAN-AR-34 (#1313, `0a4367daf`; `landings/PLAN-AR-34.md`):** full ship, 4 of 4 deliverables, 26 of 26 conditions, no defect found in the code. Two false sentences in the documents, no major. Decided by the orchestrator, reversible:
   - The two sentences wait for the leftovers of PLAN-AR-33 instead of costing a plan of their own (85, R22 points 3b and 4).
   - A malformed stored job entry needs no repair: nothing reads it and the next job overwrites it (85).
@@ -152,10 +157,6 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 
 ## Open Defects
 
-- **PLAN-AR-32 landing, L3-1 to L3-6 and two false claims, placed under R22 (2026-12-26)** (`landings/PLAN-AR-32.md`): a run that broke off can pass a failure of the plan as the base's, and the shipped npm and Python commands never give the proof. Placed in PLAN-AR-33 deliverables 1 to 4. Close when that plan lands. On 2026-12-26 the plan grew by additions to seven deliverables (R22 point 3a): 6 is a major found while 5 was grounded, a clean ruff or mypy run is never a success because the parser reads pytest's summary alone; 7 takes five open minors in the same code.
-  [keep: open_item — PLAN-AR-33 is running and has not landed]
-- **What a gate without tests examined (answered by the operator, 2026-12-26: the scope of the command):** the logs of ESLint and TypeScript name no module, and the findings of ruff and mypy name the source folder while the label of a Python module comes from its test path, so their red is almost always blamed on the plan. Placed in PLAN-AR-33 deliverable 5. A clean `tsc` or ESLint run stays `indeterminate` before the step is asked (operator, 2026-11-09, ADR `runtime-job/016`), so for npm the answer helps a red run only. Close when that plan lands.
-  [keep: open_item — PLAN-AR-33 is running and has not landed]
 - **Owed to `plan-marshall-mcp` (R24), nothing left to do here:** each fact has its row in `doc/plans/owed-outside.adoc`, named in brackets.
   - From PLAN-AR-07 L1-1: the phase caller keeps over-provisioned additions out of the recorded domains, because a recorded domain is immune to the narrowing (row of `PLAN-AR-07`, added by PLAN-AR-28 deliverable 5). (`history.md:744-749`)
   - From PLAN-AR-09: the changed-line set and the wiring of the excerpt validator (row of `PLAN-AR-09`). (`history.md:752-757`)
@@ -163,17 +164,17 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - From PLAN-AR-24 and PLAN-AR-26: the recompile for `PathConfinement.Detailed`, the switch over the `LanguageServerProposal` proposals and the `DefaultTemplates` port change (a row each). (`history.md:819-827`, `history.md:832-839`)
   - From PLAN-AR-23 and PLAN-AR-28: the `GateInputs` adapter with `coverageOnlyFailure`, `discoveredModules` and the ignored-path listing, the `Optional` return of `Port.existingTree`, and the native build without the three schema registrations (a row each). (`history.md:840-844`, `history.md:845-848`)
   [keep: owed_outside — the rows are carried by `plan-marshall-mcp`; the epic closes with them as blocked outside]
-- **Closed and digested:** the findings of all landed plans, each with its own range: up to PLAN-AR-30 `history.md:1020-1032`, the two majors and four raised minors PLAN-AR-31 (#1230) carried `history.md:1181`, the two majors and two false claims PLAN-AR-32 (#1247) carried `history.md:1179-1180`, the domain rule on a file that never held (`pm-mcp-core-kit-001`) with PLAN-AR-34 (#1313, `landings/PLAN-AR-34.md`).
+- **Closed and digested:** the findings of all landed plans, each with its own range: up to PLAN-AR-30 `history.md:1020-1032`, the two majors and four raised minors PLAN-AR-31 (#1230) carried `history.md:1181`, the two majors and two false claims PLAN-AR-32 (#1247) carried `history.md:1179-1180`, the domain rule on a file that never held (`pm-mcp-core-kit-001`) with PLAN-AR-34 (#1313, `landings/PLAN-AR-34.md`), the six findings of PLAN-AR-32 and the question what a gate without tests examined with PLAN-AR-33 (#1308, `landings/PLAN-AR-33.md`).
   > ↪ Archived to history.md § "Open Defects" — settled: the plans that carried them have landed; condense of 2026-12-24, 2026-12-25 and 2026-12-26 (generations 5 to 7)
-- **Two false sentences of the PLAN-AR-34 landing (L2-1, L2-2, 2026-12-28)** (`landings/PLAN-AR-34.md`): `core-domain.adoc:131` and ADR `core-discovery/014` line 112 say that the package `core.domain` reads no working tree (true is: the evaluation of a rule reads none), and lines 87 and 88 of the ADR name a follow-up on the confined traversal that does not exist. No plan is staged; they go with the leftovers of PLAN-AR-33, or in a small direct pull request when that landing leaves none.
-  [keep: open_item — waits for the landing of PLAN-AR-33]
+- **PLAN-AR-33 landing, three majors and the false sentences of two landings (2026-12-28)** (`landings/PLAN-AR-33.md`, `landings/PLAN-AR-34.md`): a green gate of another build system is recorded as fresh for npm modules, a chain of commands that stopped passes as the base's red, and a passing Jest run with console output is read as a failure. Placed in PLAN-AR-35 deliverables 1 to 4. Close when that plan lands.
+  [keep: open_item — PLAN-AR-35 is staged and has not landed]
+- **A plan that touches two build systems gets no passing gate (question to the operator, 2026-12-28):** item 1 of Gate Honesty Verification asks one run to cover every module of the footprint, and a run of one build system names only its own, so a plan over Maven and npm modules gets a fresh row from neither gate. It fails closed and is older than PLAN-AR-33 by the specification; it bites when the adapter of `plan-marshall-mcp` is built. A repair needs the row to say which build system it speaks for, a change of its schema. Recommended: a plan of its own before that adapter, not in PLAN-AR-35.
+  [keep: open_item — waits for the operator's answer]
 
 ## Watches
 
-- **PLAN-AR-05's feed and its neighbours** (armed for the closure epic, whose PLAN-CL-55 has landed as #1154 without the correction): the Javadoc of `SeededWaitBudget` (line 89) still gives `ci:checks` as an example of a wait key, which is an operation key. `TimingObservationStep.ignored()` clears the one-shot escalation for a killed or cancelled retry too, and a throwing residue or cold-start probe fails the step instead of reading as `poisoned`. The example is corrected by PLAN-AR-33 deliverable 7. (`history.md:863-866`)
-  [keep: open_item — PLAN-AR-33 has not landed; the other two points are accepted in `closing-register.md`]
 - **What the assembly must follow, from PLAN-AR-13, PLAN-AR-02 and PLAN-AR-14:** the start and wiring of the Maven and Gradle discovery jobs with one Gradle run per project (row "The Maven and Gradle discovery jobs" of `doc/plans/owed-outside.adoc`); until then both resolvers answer `NOT_RUN`. Two points have no row of their own: a real Gradle run of a root project with a description (the fixture is a composite), and that a producer of failure envelopes in `plan-marshall-mcp` follows the fingerprint kind table of `FailureFingerprint`. (`history.md:875-878`, `history.md:879-882`, `history.md:867-870`)
   [keep: owed_outside — `plan-marshall-mcp` starts the jobs and holds the producer]
-- **Closed and digested:** every other watch, each with its own range (`history.md:1040-1043`).
+- **Closed and digested:** every other watch, each with its own range (`history.md:1040-1043`); PLAN-AR-05's feed (`history.md:863-866`): its example key was right (PLAN-AR-33, #1308), the other two points are accepted in `closing-register.md`.
   > ↪ Archived to history.md § "Watches" — settled: all plan ids terminal; condense of 2026-12-24 (generation 5)
 <!-- condensed: history.md -->
