@@ -115,6 +115,9 @@ public final class WorkerSupervisor implements GradingWorkers {
      * same task succeeds.
      */
     private final Set<RefusedTask> refusedTasks = ConcurrentHashMap.newKeySet();
+
+    /** The noted tasks a start is closing at this moment, so two starts never close one task at the same time. */
+    private final Set<RefusedTask> closingRefused = ConcurrentHashMap.newKeySet();
     private final AtomicReference<Consumer<WorkerGeneration>> observationBegin =
             new AtomicReference<>(_ -> {
             });
@@ -250,21 +253,20 @@ public final class WorkerSupervisor implements GradingWorkers {
      * {@link WorkerProtocol#closeRefused}. A close the store or its lock refuses is logged and stays owed, so the
      * next start makes it good and the start that asked keeps its result, as for the tasks of a hold; a fault the
      * contract of {@link WorkerProtocol#closeRefused} does not name is passed on and leaves the task owed too. A task
-     * another start takes from the set meanwhile is closed by that start.
+     * stays noted until its close succeeded, so a start for it that succeeds meanwhile takes it away for good: a close
+     * that fails after that start restores nothing. A task another start is closing at this moment is left to it.
      */
     private void closeRefused() {
-        var owed = new ArrayList<RefusedTask>();
-        try {
-            for (var refused : List.copyOf(refusedTasks)) {
-                if (refusedTasks.remove(refused)) {
-                    owed.add(refused);
-                    if (closed(refused)) {
-                        owed.removeLast();
+        for (var refused : List.copyOf(refusedTasks)) {
+            if (closingRefused.add(refused)) {
+                try {
+                    if (refusedTasks.contains(refused) && closed(refused)) {
+                        refusedTasks.remove(refused);
                     }
+                } finally {
+                    closingRefused.remove(refused);
                 }
             }
-        } finally {
-            refusedTasks.addAll(owed);
         }
     }
 

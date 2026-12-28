@@ -36,6 +36,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -339,6 +342,36 @@ class WorkerSupervisorStartFailureTest {
                 () -> assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, outcome,
                         "the second start of the task succeeds"),
                 () -> assertTrue(fixture.closedRefused.isEmpty(), "the task of a running worker stays open"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.WORKER_REFUSED_TASK_NOT_CLOSED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a close that fails after a start for its task succeeded is not owed again")
+    void aCloseOvertakenByASuccessfulStartIsNotRestored() throws Exception {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 2);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        fixture.refuseStart = true;
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+        var entered = new CountDownLatch(1);
+        var proceeds = new CountDownLatch(1);
+        fixture.closeRefusedEntered.set(entered);
+        fixture.closeRefusedProceeds.set(proceeds);
+        fixture.closeRefusedFailure.set(new UncheckedIOException(new IOException(failure)));
+        var refused = CompletableFuture.supplyAsync(
+                () -> supervisor.start(List.of(zeroToolRequest(role, task, failure))), Thread::startVirtualThread);
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the close of the refused start is under way");
+        fixture.refuseStart = false;
+
+        var outcome = supervisor.start(List.of(zeroToolRequest(role, task, failure))).getFirst();
+        proceeds.countDown();
+        refused.get(10, TimeUnit.SECONDS);
+        supervisor.start(List.of(zeroToolRequest(role, null, failure)));
+
+        assertAll(
+                () -> assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, outcome,
+                        "the start during the close succeeds"),
+                () -> assertTrue(fixture.closedRefused.isEmpty(), "the overtaken close is not tried again"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 WARN.WORKER_REFUSED_TASK_NOT_CLOSED.resolveIdentifierString());
     }

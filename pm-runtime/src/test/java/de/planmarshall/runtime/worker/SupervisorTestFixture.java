@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.crypto.SecretKey;
@@ -190,6 +191,12 @@ final class SupervisorTestFixture {
 
     /** Whether each close of a refused start's task ran under the watched monitor, in order. */
     final List<Boolean> closedUnderMonitor = new CopyOnWriteArrayList<>();
+
+    /** Counted down when a close of a refused start's task is entered; {@code null} signals nothing. */
+    final AtomicReference<CountDownLatch> closeRefusedEntered = new AtomicReference<>();
+
+    /** What a close of a refused start's task waits for after it was entered; {@code null} waits for nothing. */
+    final AtomicReference<CountDownLatch> closeRefusedProceeds = new AtomicReference<>();
 
     /** The failure the next close of a refused start's task ends with, once; {@code null} lets it pass. */
     final AtomicReference<RuntimeException> closeRefusedFailure = new AtomicReference<>();
@@ -555,6 +562,14 @@ final class SupervisorTestFixture {
             var watched = watchedMonitor.get();
             closedUnderMonitor.add(watched != null && Thread.holdsLock(watched));
             var failure = closeRefusedFailure.getAndSet(null);
+            var entered = closeRefusedEntered.getAndSet(null);
+            var proceeds = closeRefusedProceeds.getAndSet(null);
+            if (entered != null) {
+                entered.countDown();
+            }
+            if (proceeds != null && !proceeds.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("the paused close was never released");
+            }
             if (failure != null) {
                 throw failure;
             }
