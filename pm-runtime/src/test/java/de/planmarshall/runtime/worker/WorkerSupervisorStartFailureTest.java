@@ -39,6 +39,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -377,12 +378,103 @@ class WorkerSupervisorStartFailureTest {
     }
 
     @Test
-    @DisplayName("a start request refuses a blank queue task id")
-    void aBlankQueueTaskIdIsRefused() {
+    @DisplayName("a close that waits for the queue closes no task a worker was started for meanwhile")
+    void aCloseOvertakenByASuccessfulStartClosesNothing() throws Exception {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 2);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        fixture.refuseStart = true;
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+        var proceeds = new CountDownLatch(1);
+        var refused = refusedWhileItsCloseWaits(supervisor, zeroToolRequest(role, task, failure), proceeds);
+        fixture.refuseStart = false;
+        var owedAtTheSpawn = new AtomicReference<Boolean>();
+        fixture.startHook = _ -> owedAtTheSpawn.set(fixture.closeRefusedStillOwed.get().getAsBoolean());
+
+        var outcome = supervisor.start(List.of(zeroToolRequest(role, task, failure))).getFirst();
+        proceeds.countDown();
+        refused.get(10, TimeUnit.SECONDS);
+
+        assertAll(
+                () -> assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, outcome,
+                        "the start during the close succeeds"),
+                () -> assertEquals(Boolean.FALSE, owedAtTheSpawn.get(), "the close is off before the worker spawns"),
+                () -> assertTrue(fixture.closedRefused.isEmpty(), "the task of the running worker stays open"));
+    }
+
+    @Test
+    @DisplayName("a start that throws leaves the owed close of its task to the next start")
+    void aThrowingStartKeepsTheOwedClose() {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        fixture.refuseStart = true;
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+        fixture.closeRefusedFailure.set(new UncheckedIOException(new IOException(failure)));
+        var requests = List.of(zeroToolRequest(role, task, failure));
+        supervisor.start(requests);
+        fixture.startFailure = new IllegalStateException(failure);
+
+        assertThrows(IllegalStateException.class, () -> supervisor.start(requests), "the runner's failure passes on");
+
+        assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()), fixture.closedRefused,
+                "no worker runs, so the owed close is made good");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.WORKER_REFUSED_TASK_NOT_CLOSED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a close put off by a start that is then refused stays owed for the next start")
+    void aCloseThatWasPutOffStaysOwed() throws Exception {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        fixture.refuseStart = true;
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+        var proceeds = new CountDownLatch(1);
+        var asked = new CountDownLatch(1);
+        fixture.closeRefusedAsked.set(asked);
+        var refused = refusedWhileItsCloseWaits(supervisor, zeroToolRequest(role, task, failure), proceeds);
+        fixture.refuseHook = _ -> {
+            proceeds.countDown();
+            awaitUninterrupted(asked);
+        };
+
+        supervisor.start(List.of(zeroToolRequest(role, task, failure)));
+        refused.get(10, TimeUnit.SECONDS);
+        fixture.refuseHook = null;
+        supervisor.start(List.of(zeroToolRequest(role, null, failure)));
+
+        assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()), fixture.closedRefused,
+                "the refused task is closed once in the end");
+    }
+
+    /** Refuses a start on a thread of its own and returns while the close of its task waits for the latch. */
+    private CompletableFuture<List<WorkerSupervisor.StartOutcome>> refusedWhileItsCloseWaits(
+            WorkerSupervisor supervisor, WorkerStartRequest request, CountDownLatch proceeds)
+            throws InterruptedException {
+        var entered = new CountDownLatch(1);
+        fixture.closeRefusedEntered.set(entered);
+        fixture.closeRefusedProceeds.set(proceeds);
+        var refused = CompletableFuture.supplyAsync(() -> supervisor.start(List.of(request)),
+                Thread::startVirtualThread);
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the close of the refused start is under way");
+        return refused;
+    }
+
+    private static void awaitUninterrupted(CountDownLatch latch) {
+        try {
+            assertTrue(latch.await(10, TimeUnit.SECONDS), "the waiting close asks its question");
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    @ParameterizedTest(name = "[{0}]")
+    @ValueSource(strings = {" ", "", "task", "qt-0123", "qt-0123456789ABCDEF", "../qt-0123456789abcdef"})
+    @DisplayName("a start request refuses a queue task id outside the id's form (^qt-[0-9a-f]{16}$)")
+    void aMalformedQueueTaskIdIsRefused(String queueTaskId) {
         var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
 
-        var thrown = assertThrows(IllegalArgumentException.class, () -> zeroToolRequest(role, " ", failure),
-                "a blank task id names no task");
+        var thrown = assertThrows(IllegalArgumentException.class, () -> zeroToolRequest(role, queueTaskId, failure),
+                "what is no task id names no task");
 
         assertTrue(thrown.getMessage().contains("queueTaskId"), "the refusal names the component");
     }

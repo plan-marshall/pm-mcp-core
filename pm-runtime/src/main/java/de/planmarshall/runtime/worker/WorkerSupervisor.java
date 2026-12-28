@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -67,7 +68,8 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * landed {@link LaunchComposer} and {@link SubprocessJobRunner#startWorker(WorkerStart)} — the supervisor keeps no
  * launch composition and no process of its own. A launch the runtime refuses before its spawn is recorded through
  * {@link SubprocessJobRunner#refuseWorker(WorkerStart.Refusal)} and reported as a declined start of the role on its
- * harness.
+ * harness; it is counted here into the start-failure guard. A worker that died after its spawn and before its first
+ * call is counted by the {@link SupervisionPass}, which alone sees that end.
  * <p>
  * Every generation is registered with its {@link WorkerLifecycle}, which maps onto the job record's worker state
  * ({@link WorkerState.State}); {@link WorkerLifecycle#transitionTo(WorkerLifecycle)} refuses a transition the protocol
@@ -111,8 +113,8 @@ public final class WorkerSupervisor implements GradingWorkers {
 
     /**
      * The tasks of refused {@code zero_tool} starts that are still to be ended, each once: noted by the start that
-     * was refused, ended by {@link #closeRefused()} with no monitor held, and forgotten when a later start for the
-     * same task succeeds.
+     * was refused, ended by {@link #closeRefused()} with no monitor held, and taken back before a later start for the
+     * same task spawns its worker. A close asks this set inside its queue transaction, so it is read without a monitor.
      */
     private final Set<RefusedTask> refusedTasks = ConcurrentHashMap.newKeySet();
 
@@ -253,8 +255,10 @@ public final class WorkerSupervisor implements GradingWorkers {
      * {@link WorkerProtocol#closeRefused}. A close the store or its lock refuses is logged and stays owed, so the
      * next start makes it good and the start that asked keeps its result, as for the tasks of a hold; a fault the
      * contract of {@link WorkerProtocol#closeRefused} does not name is passed on and leaves the task owed too. A task
-     * stays noted until its close succeeded, so a start for it that succeeds meanwhile takes it away for good: a close
-     * that fails after that start restores nothing. A task another start is closing at this moment is left to it.
+     * stays noted until its close succeeded, and the close asks for the note inside its queue transaction. A start for
+     * the task takes the note away before it spawns its worker, so from then on a close that still waits closes nothing,
+     * and one that fails restores nothing; a start that brings no worker puts the note back. A task another start is
+     * closing at this moment is left to it.
      */
     private void closeRefused() {
         for (var refused : List.copyOf(refusedTasks)) {
@@ -270,11 +274,19 @@ public final class WorkerSupervisor implements GradingWorkers {
         }
     }
 
-    /** @return whether the task was closed; a close the store or its lock refused is logged and answers no */
+    /**
+     * @return whether the task was closed; a close the store or its lock refused is logged and answers no, as does one a
+     *         start of the task put off, so a note that start put back is not dropped with it
+     */
     private boolean closed(RefusedTask refused) {
+        var putOff = new AtomicBoolean();
         try {
-            environment.protocol().closeRefused(refused.queueTaskId(), refused.role(), refused.harness());
-            return true;
+            environment.protocol().closeRefused(refused.queueTaskId(), refused.role(), refused.harness(), () -> {
+                var owed = refusedTasks.contains(refused);
+                putOff.set(!owed);
+                return owed;
+            });
+            return !putOff.get();
         } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException failure) {
             LOGGER.warn(failure, WARN.WORKER_REFUSED_TASK_NOT_CLOSED, refused.queueTaskId(), refused.role(),
                     refused.harness(), failure.getMessage());
@@ -576,6 +588,7 @@ public final class WorkerSupervisor implements GradingWorkers {
         synchronized (this) {
             var started = false;
             var spawned = false;
+            var takenBack = List.<RefusedTask>of();
             @Nullable WorkerEgressProxy proxy = null;
             try {
                 if (!admitting) {
@@ -592,6 +605,10 @@ public final class WorkerSupervisor implements GradingWorkers {
                 if (request.chat() != null) {
                     chatGenerations.add(generationId);
                 }
+                // a close still owed from an earlier refusal would end the task under the worker started for it now
+                takenBack = refusedTasks.stream()
+                        .filter(refused -> refused.queueTaskId().equals(request.queueTaskId())).toList();
+                takenBack.forEach(refusedTasks::remove);
                 var result = startWorker(role, block, launch, lease, request, proxy);
                 if (result instanceof Launched.Refused(String detail)) {
                     environment.slots().release(lease);
@@ -604,8 +621,6 @@ public final class WorkerSupervisor implements GradingWorkers {
                 if (proxy != null) {
                     egressProxies.put(generationId, proxy);
                 }
-                // a close still owed from an earlier refusal would end the task under the worker started for it now
-                refusedTasks.removeIf(refused -> refused.queueTaskId().equals(request.queueTaskId()));
                 started = true;
                 LOGGER.info(INFO.WORKER_GENERATION_STARTED, generation.generationId(), generation.role(),
                         generation.harness());
@@ -615,6 +630,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                     proxy.close();
                 }
                 if (!started && !spawned) {
+                    refusedTasks.addAll(takenBack);
                     chatGenerations.remove(generationId);
                     environment.spacing().ended(harness, generationId);
                 }

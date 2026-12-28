@@ -12,13 +12,18 @@ package de.planmarshall.runtime.worker;
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
 import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -74,6 +79,18 @@ public final class SupervisionPass {
     private final Map<String, WorkerActivityPump> active = new ConcurrentHashMap<>();
     private final Set<String> beginFailed = ConcurrentHashMap.newKeySet();
     private final Set<String> finished = new HashSet<>();
+
+    /**
+     * The claimed ends of workers that made no call, which the start-failure guard is still to be told, in the order
+     * they were claimed. Guarded by this pass's monitor.
+     */
+    private final Deque<UnconnectedEnd> untold = new ArrayDeque<>();
+
+    /**
+     * The generations whose claimed end waits until the start-failure guard was told of it. Another run of the pass
+     * leaves such an end alone, so no successor starts ahead of the count.
+     */
+    private final Set<String> awaitingGuard = ConcurrentHashMap.newKeySet();
 
     /**
      * @param supervisor the supervisor whose registry the pass advances
@@ -190,26 +207,98 @@ public final class SupervisionPass {
      * Runs one step of the supervision over the supervisor's registry, the job records and the job logs. A failure of
      * one generation's step is reported and the later generations still run, and the idle yield runs even then, so a
      * single failing generation neither hides the others nor starves a role that waits for a slot.
+     * <p>
+     * A worker that ended before its first call is handed to the start-failure guard between two parts of the step,
+     * with no monitor of the pass, the calls or the supervisor held: the guard counts it before the end path starts a
+     * successor, so a role the count holds gets none, and the tasks of a hold are closed last, because closing them
+     * waits for the queue lock (ADR {@code runtime-worker/042}).
      */
-    public synchronized void run() {
-        var environment = supervisor.environment();
-        var now = environment.clock().instant();
-        var jobs = JobRecordStore.ofProject(environment.base(), environment.projectId());
+    public void run() {
+        var told = new ArrayList<WorkerGeneration>();
         try {
-            // A task handed over by another path still gets its baseline before its lines are read: the call is a
-            // no-op for an attempt already begun, and it retries an attempt whose tail could not be closed at the
-            // hand-over.
-            for (var generation : supervisor.generations()) {
-                if (!generation.terminal() && generation.leasedTask() != null) {
-                    begin(generation);
-                }
-            }
-            for (var generation : supervisor.generations()) {
-                advanceReported(generation, now, jobs);
-            }
+            advanceAll();
+            tellGuard(told);
+            completeUnconnected(told);
         } finally {
             yieldIdleSlot();
         }
+        closeHeld(told);
+    }
+
+    /** Advances every generation of the registry; the end of a worker that made no call is claimed and left open. */
+    private synchronized void advanceAll() {
+        var environment = supervisor.environment();
+        var now = environment.clock().instant();
+        var jobs = JobRecordStore.ofProject(environment.base(), environment.projectId());
+        // A task handed over by another path still gets its baseline before its lines are read: the call is a
+        // no-op for an attempt already begun, and it retries an attempt whose tail could not be closed at the
+        // hand-over.
+        for (var generation : supervisor.generations()) {
+            if (!generation.terminal() && generation.leasedTask() != null) {
+                begin(generation);
+            }
+        }
+        for (var generation : supervisor.generations()) {
+            advanceReported(generation, now, jobs);
+        }
+    }
+
+    /**
+     * Tells the start-failure guard of every worker whose end was claimed before its first call, each once. A worker
+     * that died or fell silent is one start failure, reported with the output it left. A worker the runtime ended for
+     * another reason (its plan ended, a drain, a pause) says nothing about the harness: it counts nothing, and a probe
+     * ended so is over. A guard that throws has its failure reported as that generation's; the count is not repeated,
+     * and the end of the worker completes all the same.
+     *
+     * @param told receives the generations the guard was told of
+     */
+    private void tellGuard(List<WorkerGeneration> told) {
+        var environment = supervisor.environment();
+        for (var next = nextUntold(); next.isPresent(); next = nextUntold()) {
+            var end = next.get();
+            var generation = end.generation();
+            told.add(generation);
+            try {
+                if (end.failed()) {
+                    environment.startGuard().startFailed(generation.role(), generation.harness(),
+                            outputOf(generation));
+                } else {
+                    environment.startGuard().probeDeclined(generation.role(), generation.harness());
+                }
+            } catch (StoreRefusal | UncheckedIOException | IllegalStateException | IllegalArgumentException failure) {
+                LOGGER.warn(failure, WARN.WORKER_ADVANCE_FAILED, generation.generationId(), failure.getMessage());
+            } finally {
+                awaitingGuard.remove(generation.generationId());
+            }
+        }
+    }
+
+    /** @return the next claimed end the guard is still to be told, taken off the queue; empty when none is left */
+    private synchronized Optional<UnconnectedEnd> nextUntold() {
+        return Optional.ofNullable(untold.poll());
+    }
+
+    /** Completes the ends the guard was told of; one another run completed meanwhile is left alone. */
+    private synchronized void completeUnconnected(List<WorkerGeneration> told) {
+        var environment = supervisor.environment();
+        var now = environment.clock().instant();
+        var jobs = JobRecordStore.ofProject(environment.base(), environment.projectId());
+        for (var generation : told) {
+            supervisor.generation(generation.generationId()).filter(registered -> !registered.terminal())
+                    .ifPresent(registered -> advanceReported(registered, now, jobs));
+        }
+    }
+
+    /** Lets the guard close the tasks of each role the told ends belong to, when it holds; no monitor is held. */
+    private void closeHeld(List<WorkerGeneration> told) {
+        var guard = supervisor.environment().startGuard();
+        told.stream().map(generation -> List.of(generation.role(), generation.harness())).distinct()
+                .forEach(held -> guard.closeHeld(held.getFirst(), held.getLast()));
+    }
+
+    /** @return what the worker wrote before it ended, for the operator's report; {@code ""} when its log is unreadable */
+    private String outputOf(WorkerGeneration generation) {
+        return logOf(generation).readWhole(0) instanceof JobLog.Complete(var reading, _) ? reading.jobOutput() : "";
     }
 
     /**
@@ -229,7 +318,7 @@ public final class SupervisionPass {
      * Yields an idle slot to a waiting role and reports a failure of the yield instead of letting it replace the
      * failure of a generation's step that is still in flight.
      */
-    private void yieldIdleSlot() {
+    private synchronized void yieldIdleSlot() {
         try {
             recycling.yieldIdleSlot();
         } catch (StoreRefusal | UncheckedIOException | IllegalStateException failure) {
@@ -364,6 +453,14 @@ public final class SupervisionPass {
                 synchronized (calls) {
                     finished.add(generationId);
                 }
+                if (claim.unconnected()) {
+                    // the guard is told first, with no monitor held; the end completes in the second part of the step
+                    awaitingGuard.add(generationId);
+                    untold.add(new UnconnectedEnd(generation, claim.startFailed()));
+                }
+            }
+            if (awaitingGuard.contains(generationId)) {
+                return;
             }
             terminal = ending.exited(generation);
         } finally {
@@ -404,7 +501,8 @@ public final class SupervisionPass {
                 ending.end(generation, EndCause.START_FAILURE);
                 requested = ending.requestedCause(generationId).orElse(null);
             }
-            return new Claim(requested, loss, recorded);
+            return Claim.builder().cause(requested).loss(loss).recorded(recorded)
+                    .unconnected(detection.awaitsFirstCall()).build();
         }
     }
 
@@ -528,10 +626,27 @@ public final class SupervisionPass {
     /**
      * What a claimed end hands to the attempt's journal write, so that write runs outside the calls' monitor.
      *
-     * @param cause    why the generation was ended; {@code null} when the registry holds no requested end
-     * @param loss     the signal that settled its detection; {@code null} when it was not lost
-     * @param recorded the end reason the settled record carries; {@code null} when it carries none
+     * @param cause       why the generation was ended; {@code null} when the registry holds no requested end
+     * @param loss        the signal that settled its detection; {@code null} when it was not lost
+     * @param recorded    the end reason the settled record carries; {@code null} when it carries none
+     * @param unconnected whether the worker, of a role with a connection, made no call
      */
-    private record Claim(@Nullable EndCause cause, @Nullable LossSignal loss, @Nullable EndReason recorded) {
+    @Builder
+    private record Claim(@Nullable EndCause cause, @Nullable LossSignal loss, @Nullable EndReason recorded,
+    boolean unconnected) {
+
+        /** @return whether the worker died or was lost before its first call, and no reason of the runtime's ended it */
+        private boolean startFailed() {
+            return unconnected && (cause == null || cause == EndCause.START_FAILURE || cause == EndCause.LOST);
+        }
+    }
+
+    /**
+     * The end of a worker that made no call.
+     *
+     * @param generation the generation as the pass read it
+     * @param failed     whether the start failed; {@code false} when the runtime ended the worker for another reason
+     */
+    private record UnconnectedEnd(WorkerGeneration generation, boolean failed) {
     }
 }

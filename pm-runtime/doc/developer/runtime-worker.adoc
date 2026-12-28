@@ -420,24 +420,35 @@ one task through `WorkerProtocol.closeRefused`, as `lost` with the reason `role_
 off (no model slot, an ineligible harness, the update evidence) notes nothing, and a request without a task closes none.
 A close the task store refuses is logged as `WORKER_REFUSED_TASK_NOT_CLOSED` and made good by the next start of the
 supervisor; a fault outside the contract of `closeRefused` is passed on and leaves the task owed too. A task is owed
-once and stays noted until its close succeeded, and a later start for the same task that succeeds forgets it: a close
-that fails after that start restores nothing. A close that is under way at that moment is not called back: there the
-adapter's own rule holds, which leaves a task that is no longer queued as it is.
+once and stays noted until its close succeeded. A later start for the same task takes the note back before it spawns its
+worker, and puts it back when it brings none. The close asks for the note (`stillOwed`) inside its queue transaction, so
+one that still waits for the queue lock at that moment closes nothing: the task leaves the queue only when the caller of
+the start takes it out, once the start answered that the worker runs, and is still queued until then. A `queueTaskId`
+that is no queue task id is refused by the `WorkerStartRequest` itself, so an owed close never fails on its id.
 
 * *Count* — `startFailed(role, harness, logTail)` counts one failure per role and harness. A launch the runtime refuses
   before its spawn counts: the four enrolment-store refusals (`harness_store_unreadable`, `harness_tampered`,
   `harness_version_unsupported`, `harness_not_enrolled`), a launch the composer cannot compose, a start the runner
   refuses, and one whose ignored secret files cannot be listed (`WithheldFilesUnlistedException`, reported with its cause). A refusal of `harness_update_unverified` counts nothing, and neither does a start the supervisor declines
-  itself (ADR `runtime-worker/025`). The
+  itself (ADR `runtime-worker/025`). A worker that died or fell silent between its spawn and its first call is counted by
+  the `SupervisionPass`, the only reader of its settled record: the pass claims the end, tells the guard with no monitor
+  of its own held, and only then lets the end path start a successor and register the generation as `START_FAILED`. So
+  the third such worker holds the role before a fourth starts, and a guard rebuilt from the registry finds no failure
+  the live one lacks. A worker the runtime ended for a reason of its own before that call (its plan ended, a drain, a
+  pause, a cancellation) says nothing about the harness and counts nothing. An exit at the usage limit of the harness's
+  account counts like any other until the hold of `PM-WATCH-DISP-91` is built, which belongs to the package
+  `doc/plans/worktree-build-and-wait-gaps.adoc`. The
   link:{src}/StartFailureReport.java[`StartFailureReport`] bounds the worker's own error text to the job record's
   `MAX_HARNESS_ERROR` tail and redacts a minted job token, a minted worker secret, the user information of a URI and an
   e-mail address. The report goes to the audit log as `workerStartFailed`, to the assembly's clients on the declined
   `StartOutcome`, and nowhere to a model. `WorkerSupervisor` records a verifier or composition refusal through the
   runner's refused-job path and releases the model slot BEFORE it counts, so a count that throws, as the audit sink
-  can, loses neither; a refusal of the runner itself is already the runner's record. A
+  can, loses neither; a refusal of the runner itself is already the runner's record. The guard appends its audit record
+  after it counted, so a sink that refuses the record costs neither the count nor the end of a probe. A
   batch of starts stops at the first request after which the guard holds, so one failure is counted once.
 * *Hold* — at `StartFailureGuard.HOLD_THRESHOLD` (three) consecutive failures the guard holds. It logs
-  `WORKER_START_GUARD_HELD`. The supervisor calls `closeHeld` once its start holds no lock, and the guard closes the
+  `WORKER_START_GUARD_HELD`. The supervisor calls `closeHeld` once its start holds no lock, the pass at the end of its
+  step, and the guard closes the
   role's queued and new tasks through `WorkerProtocol.closeUnavailable`, once per hold, as `lost` with the reason
   `role_unavailable`, with their conservative fallback (PM-WORK-6;
   link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]). A close the task store
@@ -448,9 +459,10 @@ adapter's own rule holds, which leaves a task that is no longer queued as it is.
   its mark. A probe that fails
   or is declined leaves the tasks to the next `closeHeld`; one that connects forgets them with the hold.
 * *Probe* — after `PROBE_BACKOFF` (1,800 seconds) the next start of the role on that harness is admitted as one probe
-  instead of a hold. A probe that failed restarts the backoff; a probe that never produced a started worker — the caller
-  declined it, the gate's decline included, or the start threw before the worker started — restarts it too
-  (`probeDeclined`), so a consumed probe never holds the guard forever; a probe's first call clears the guard.
+  instead of a hold. A probe that failed, before its spawn or after it, restarts the backoff; a probe that never produced
+  a started worker — the caller declined it, the gate's decline included, or the start threw before the worker started —
+  and one the runtime ended before its first call restart it too (`probeDeclined`). So every probe ends: by its first
+  call, which clears the guard, or by the pass, at the latest at the silence deadline of its worker.
 * *Clear* — `firstCall(role, harness)` clears the count on the first call of any worker of the role on the harness.
   `clear` does the same when the role's configuration changes or the harness is enrolled again, and retires the role's
   failed generations from the registry the count is rebuilt from, so a guard constructed later over that registry does
@@ -845,8 +857,8 @@ the `SubprocessJobRunner` adapter, the `JobTokenStore`, the `SkillSource`, the e
 * `WorkerProtocol` — the module-boundary contract to the task protocol. `pm-runtime` may not reference `pm-workflow`, so
   the assembly `pm-mcp-server` adapts `de.planmarshall.workflow.task.TaskProtocol` to this interface. The protocol stays
   the owner of the fences, the re-offers and the `agent_started` security record: the supervisor reports the fact and
-  never writes those records itself. Its notifications are `fence`, `agentStarted`, `offTrack`, `closeUnavailable` and
-  the ended hold, `holdEnded` (<<_the_hold>>).
+  never writes those records itself. Its notifications are `fence`, `agentStarted`, `offTrack`, `closeUnavailable`,
+  `closeRefused` and the ended hold, `holdEnded` (<<_the_hold>>).
 
 `StartGuard` and `EligibilityGate` are the two further seams of the start path. Their production implementations live
 beside the supervisor (`StartFailureGuard`, `ProfileWorkerEligibility`); their `open()` defaults hold for no role and
@@ -968,11 +980,6 @@ enrolment, and no plan cleanup calls `ActivityJournal.archiveInto` or `delete`.
 
 Gaps of the package itself:
 
-* `StartFailureGuard.startFailed` is not called for a start that ends before its first call as the pass observes it, so
-  a live guard does not count that failure while a guard rebuilt over the registry does, because the pass enters the
-  `START_FAILED` state on that path. The pass is the only reader of the settled record, so only the pass can count it;
-  that count is owed to PLAN-V2-126. The live guard does count every launch the runtime refuses before its spawn, with
-  the reasons and the one exclusion ADR `runtime-worker/025` names.
 * `AgentStartedDetector` has no `forget` for a terminal generation, which the pass makes long-lived.
 * The pass's pump map and finished-attempt set, with the calls' detection, loss and digest maps, are removed by the
   pass's completion. The registry's only removal is `forgetStartFailures`, which takes terminal `START_FAILED`
@@ -1140,9 +1147,8 @@ supervisor's own declines (ADR `runtime-worker/025`); the task stays queued.
 
 |The worker exits before its first call
 |`LossDetection.exit` answers empty and sets `startFailure`
-|The supervisor records the start failure (`LossDetection.startFailure()`) and the pass enters `START_FAILED`; a live
-guard does not count it, a guard rebuilt over the registry does, and the count through a live guard is owed to
-PLAN-V2-126 (the gap above). The task takes its start-failure path. A `zero_tool` worker is never counted.
+|The pass counts the start failure into the guard and enters `START_FAILED`
+(<<_the_start_failure_guard_and_the_start_spacing>>). A `zero_tool` worker is never counted.
 
 |The worker exits after its first call
 |`LossDetection.exit`

@@ -172,6 +172,12 @@ public interface WorkerProtocol {
      * task (Model Work § Start-Failure Guard). No other task of the role is touched. A task that is closed already,
      * or is no longer queued, is left as it is.
      * <p>
+     * A {@code zero_tool} worker never takes its task from the queue itself: the caller of the start does, once the
+     * start answered that the worker runs, so the task is still queued while that worker is started. A later start can
+     * therefore bring a worker for the task while this close waits: the implementation asks {@code stillOwed} inside
+     * its queue transaction, before it closes the task, and closes nothing when the answer is {@code false}. The
+     * question takes no monitor, so it is safe under the queue lock.
+     * <p>
      * The implementation takes the queue lock and may wait for it. The caller holds neither the supervisor's monitor
      * nor the guard's and is in no queue transaction; it can hold the monitors {@link #closeUnavailable} names for
      * its caller, so the same rule holds: the implementation calls neither the guard nor the chat binding.
@@ -179,10 +185,11 @@ public interface WorkerProtocol {
      * @param queueTaskId the task the refused start was for
      * @param role        the role
      * @param harness     the harness id of the harness
+     * @param stillOwed   whether the task is still to be closed: no worker was started for it meanwhile
      * @throws StoreRefusal           if a record of the queue is unreadable or in another format version
      * @throws UncheckedIOException   if the queue or its lock cannot be read or written
      * @throws InternalFaultException if the queue lock must not be acquired after the locks the caller holds
      * @throws IllegalStateException  if the queue lock is held by this process past its lock manager
      */
-    void closeRefused(String queueTaskId, String role, String harness);
+    void closeRefused(String queueTaskId, String role, String harness, BooleanSupplier stillOwed);
 }

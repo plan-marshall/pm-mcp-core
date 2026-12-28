@@ -17,6 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.queue.QueueTaskId;
 import de.planmarshall.runtime.launch.ChatLaunch;
 import de.planmarshall.runtime.launch.ContractEnvelope;
 import de.planmarshall.runtime.launch.LaunchRequest;
@@ -55,7 +56,8 @@ List<String> domainSkills, String zeroToolPrompt, @Nullable String resumeSession
      * @throws NullPointerException     if a required component is {@code null}
      * @throws IllegalArgumentException if the working-directory pair is inconsistent, a fresh worker has no envelope, a
      *                                  fresh worker resumes a stored session, a warmed worker carries an envelope, or
-     *                                  the queue task is named with a blank id
+     *                                  the queue task is named with what is no queue task id: the close of a refused
+     *                                  start would fail on it, and with it the later starts of every role
      */
     public WorkerStartRequest {
         Objects.requireNonNull(role, "role");
@@ -80,8 +82,8 @@ List<String> domainSkills, String zeroToolPrompt, @Nullable String resumeSession
         if (fresh && resumeSessionId != null) {
             throw new IllegalArgumentException("A resumed generation is a warm worker's");
         }
-        if (queueTaskId != null && queueTaskId.isBlank()) {
-            throw new IllegalArgumentException("'queueTaskId' must not be blank");
+        if (queueTaskId != null && QueueTaskId.parse(queueTaskId).isEmpty()) {
+            throw new IllegalArgumentException("'queueTaskId' is not a queue task id: " + queueTaskId);
         }
     }
 

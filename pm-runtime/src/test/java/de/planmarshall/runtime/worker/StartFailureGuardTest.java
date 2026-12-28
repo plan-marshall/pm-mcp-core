@@ -43,6 +43,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
@@ -180,6 +181,29 @@ class StartFailureGuardTest {
         assertEquals(Thread.State.BLOCKED, reached, "the second caller waits for the close");
         first.get(10, TimeUnit.SECONDS);
         assertTrue(second.join(Duration.ofSeconds(10)), "the second caller ends after the close");
+    }
+
+    @Test
+    @DisplayName("a failed probe is over although its audit record cannot be written")
+    void aFailedProbeIsOverWithoutItsAuditRecord() {
+        var refuses = new AtomicBoolean();
+        var guard = new StartFailureGuard(project, List::of, protocol, event -> {
+            if (refuses.get()) {
+                throw new UncheckedIOException(new IOException(failure));
+            }
+        }, clock());
+        reachTheHold(guard);
+        now.set(now.get().plus(StartFailureGuard.PROBE_BACKOFF));
+        var firstProbeHeld = guard.holds(role, harness);
+        refuses.set(true);
+
+        assertThrows(UncheckedIOException.class, () -> guard.startFailed(role, harness, failure),
+                "the audit sink's failure passes on");
+        now.set(now.get().plus(StartFailureGuard.PROBE_BACKOFF));
+
+        assertAll(
+                () -> assertFalse(firstProbeHeld, "the first probe is admitted"),
+                () -> assertFalse(guard.holds(role, harness), "another probe follows after the backoff"));
     }
 
     @Test

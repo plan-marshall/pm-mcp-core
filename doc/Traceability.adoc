@@ -9435,6 +9435,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerEndingTest
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerDrainParticipantTest.java[WorkerDrainParticipantTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerRecyclingTest.java[WorkerRecyclingTest] (the four triggers, the idle yield, and the hold-ended notification before the fence and the release),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartFailureGuardTest.java[StartFailureGuardTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassStartFailureTest.java[SupervisionPassStartFailureTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerStartLockOrderTest.java[WorkerStartLockOrderTest] (an offer inside a queue transaction beside a start that reaches the hold),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/HarnessStartSpacingTest.java[HarnessStartSpacingTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartSpacingInterleavingTest.java[StartSpacingInterleavingTest] (the waiting start outside the registry monitor, the owner that alone releases the turn, the bound that hands it on, the three release sites and the throwing runner),
