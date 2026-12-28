@@ -83,11 +83,11 @@ The plan adds its own entry to `doc/Traceability.adoc` for deliverable 1, in the
 - OBSERVED: the tests of deliverable 2 leave the named rules open; the read guard is a pattern over source text — read at the eight test classes.
   - verdict: corroborated | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: code unchanged since 9d2fbb661: read test by test: one-sided length bound, first contender alone, one of six lists, path suffix alone, static generator fields, regex FILE_READ, output map keyed app
 - OBSERVED: the tests of deliverable 3 leave the named rules open: the seams are nice mocks with stub answers, which `verify` does not check, and `pm-runtime` names no schema in a literal — read at the eight test classes.
-  - verdict: corroborated | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: code unchanged since 9d2fbb661: read test by test: createNiceMock with andStubReturn, no schema literal in pm-runtime src/main, message contains core, whole-class exemption, constructions counted in the test supplier, table column 1 unused
+  - verdict: contradicted | checked_at: 0a4367daf | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: one of its points was false: asciidoctorBlockLineCases compared the recorded class of asciidoctor-block-cases.tsv at the parent already; the other points held
 - OBSERVED: `BuildSystemEdgeResolversTest`, `CrossRefResolversTest`, `GradleDiscoveryOutputParserTest`, `ArtifactPatternTableTest` and `AsciidocFormatterTest` use no generator — read at the five test classes.
   - verdict: corroborated | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: code unchanged since 9d2fbb661: count of Generators calls is 0 in each of the five classes
 - HYPOTHESIS: a malformed job entry in the stored value neither throws nor costs another module its facts — confirm at `DiscoveryJobFacts.java` § the merge (verify-at-outline); a refutation is reported, see deliverable 2(j).
-  - verdict: unverifiable | checked_at: 03507fc10 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the merge was read, a malformed job entry was not run; no test covers it
+  - verdict: corroborated | checked_at: 0a4367daf | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: carriesAMalformedStoredEntry ran green in the checks of #1313; the entry is carried on, no fact of another module is lost, nothing throws
 
 ## Expected Surface
 
