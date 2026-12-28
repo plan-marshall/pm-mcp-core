@@ -40,12 +40,16 @@ import de.planmarshall.runtime.launch.LaunchRequest;
  * @param chat            the chat whose worker is started, with the core it is primed with; {@code null} for every
  *                        other worker. A chat's worker takes its form from the turn and not from its role: with
  *                        the envelope of its one turn it is fresh, without one it is the chat's warm generation
+ * @param queueTaskId     the queue task the start is for, which a refused start of a {@code zero_tool} role ends
+ *                        ({@link WorkerProtocol#closeRefused}); {@code null} for a start whose caller ends the
+ *                        task itself or that is for no one task
  * @since 0.1
  */
 @Builder
 public record WorkerStartRequest(EffectiveRole role, LaunchRequest.WorkdirKind workdirKind, @Nullable String planId,
 @Nullable Path workdir, @Nullable ContractEnvelope envelope, boolean writesFreeText, List<String> stateSkills,
-List<String> domainSkills, String zeroToolPrompt, @Nullable String resumeSessionId, @Nullable ChatLaunch chat) {
+List<String> domainSkills, String zeroToolPrompt, @Nullable String resumeSessionId, @Nullable ChatLaunch chat,
+@Nullable String queueTaskId) {
 
     /**
      * @throws NullPointerException     if a required component is {@code null}

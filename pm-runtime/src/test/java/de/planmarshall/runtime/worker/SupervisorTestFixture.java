@@ -33,6 +33,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.Consumer;
 import javax.crypto.SecretKey;
@@ -180,6 +181,12 @@ final class SupervisorTestFixture {
 
     /** The role and harness of every closed-unavailable report, in order. */
     final List<String> closedUnavailable = new CopyOnWriteArrayList<>();
+
+    /** The task, role and harness of every refused start whose task the protocol closed, in order. */
+    final List<String> closedRefused = new CopyOnWriteArrayList<>();
+
+    /** The failure the next close of a refused start's task ends with, once; {@code null} lets it pass. */
+    final AtomicReference<RuntimeException> closeRefusedFailure = new AtomicReference<>();
 
     /** The hold-ended notifications the protocol received, in order. */
     final List<WorkerProtocol.HoldEndedReport> holdEnds = new CopyOnWriteArrayList<>();
@@ -370,13 +377,13 @@ final class SupervisorTestFixture {
     WorkerStartRequest freshRequest(EffectiveRole role) {
         return new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE,
                 plan, workdir, envelope(), false, List.of(STATE_SKILL), List.of(DOMAIN_SKILL), "",
-                null, null);
+                null, null, null);
     }
 
     /** @return a warm start request in the given plan worktree */
     WorkerStartRequest warmRequest(EffectiveRole role, Path directory) {
         return new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE,
-                plan, directory, null, false, List.of(), List.of(), "", null, null);
+                plan, directory, null, false, List.of(), List.of(), "", null, null, null);
     }
 
     /** @return a supervisor over the fixture environment with an open guard and gate */
@@ -535,6 +542,16 @@ final class SupervisorTestFixture {
         mock.closeUnavailable(anyObject(String.class), anyObject(String.class), anyObject());
         expectLastCall().andAnswer(() -> {
             closedUnavailable.add(getCurrentArguments()[0] + "/" + getCurrentArguments()[1]);
+            return null;
+        }).anyTimes();
+        mock.closeRefused(anyObject(String.class), anyObject(String.class), anyObject(String.class));
+        expectLastCall().andAnswer(() -> {
+            var failure = closeRefusedFailure.getAndSet(null);
+            if (failure != null) {
+                throw failure;
+            }
+            var arguments = getCurrentArguments();
+            closedRefused.add(arguments[0] + "/" + arguments[1] + "/" + arguments[2]);
             return null;
         }).anyTimes();
         mock.holdEnded(anyObject(WorkerProtocol.HoldEndedReport.class));

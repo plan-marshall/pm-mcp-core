@@ -164,4 +164,25 @@ public interface WorkerProtocol {
      * @throws IllegalStateException  if the queue lock is held by this process past its lock manager
      */
     void closeUnavailable(String role, String harness, BooleanSupplier stillHeld);
+
+    /**
+     * Closes one queued task as lost with the reason {@code role_unavailable}, with its conservative fallback: the
+     * task a {@code zero_tool} worker was started for, when the runtime refused that start with a report. Such a role
+     * makes no call, so its refused start is not counted by the start-failure guard, and nothing else would end the
+     * task (Model Work § Start-Failure Guard). No other task of the role is touched. A task that is closed already,
+     * or is no longer queued, is left as it is.
+     * <p>
+     * The implementation takes the queue lock and may wait for it. The caller holds neither the supervisor's monitor
+     * nor the guard's and is in no queue transaction; it can hold the monitors {@link #closeUnavailable} names for
+     * its caller, so the same rule holds: the implementation calls neither the guard nor the chat binding.
+     *
+     * @param queueTaskId the task the refused start was for
+     * @param role        the role
+     * @param harness     the harness id of the harness
+     * @throws StoreRefusal           if a record of the queue is unreadable or in another format version
+     * @throws UncheckedIOException   if the queue or its lock cannot be read or written
+     * @throws InternalFaultException if the queue lock must not be acquired after the locks the caller holds
+     * @throws IllegalStateException  if the queue lock is held by this process past its lock manager
+     */
+    void closeRefused(String queueTaskId, String role, String harness);
 }

@@ -1629,7 +1629,8 @@ public final class RuntimeLogMessages {
          * Logged when the queued tasks of a role whose start-failure guard holds could not be closed; the next start of
          * the role on that harness tries again; names the role, the harness and the cause.
          * <p>
-         * The component is {@code StartFailureGuard}.
+         * The component is {@code StartFailureGuard}, and {@code WorkerSupervisor} for the task of a refused
+         * {@code zero_tool} start.
          */
         public static final LogRecord WORKER_TASKS_NOT_CLOSED = LogRecordModel.builder()
                 .prefix(PREFIX)

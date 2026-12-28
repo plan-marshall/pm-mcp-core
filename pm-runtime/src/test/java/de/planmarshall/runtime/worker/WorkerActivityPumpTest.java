@@ -878,6 +878,23 @@ class WorkerActivityPumpTest {
         }
 
         @Test
+        @DisplayName("a pass before the facts of a worker's first task can be read passes over no line")
+        void thePassBeforeTheFirstTasksFactsKeepsItsLines() {
+            var fresh = pump(journal);
+            var own = log.resolveSibling("fresh.log");
+            append(own, "{\"type\":\"assistant\",\"message\":{\"content\":\"start\"}}");
+            fresh.offered(next, new JobLog(own));
+            append(own, "{\"type\":\"assistant\",\"message\":{\"content\":\"reply\"}}");
+
+            var closed = fresh.closePrevious(generation, new JobLog(own));
+            fresh.pump(next, generation, 1, new JobLog(own));
+
+            assertAll("the lines written before the facts were there are the first task's",
+                    () -> assertTrue(closed, "no attempt lies before the first task"),
+                    () -> assertEquals(List.of("start", "reply"), texts(next), "the first task has every line"));
+        }
+
+        @Test
         @DisplayName("a task that is handed over again before it is begun starts at its first hand-over")
         void aRepeatedOfferOfAWaitingTaskKeepsItsLines() {
             pump.offered(next, new JobLog(log));

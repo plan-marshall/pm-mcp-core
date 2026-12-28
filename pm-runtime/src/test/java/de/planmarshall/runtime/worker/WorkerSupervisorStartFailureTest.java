@@ -17,18 +17,25 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -41,9 +48,11 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.runtime.job.WithheldFilesUnlistedException;
 import de.planmarshall.runtime.launch.LaunchRefusal;
 import de.planmarshall.runtime.launch.LaunchRequest;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
 /**
@@ -56,6 +65,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * contracts; the digests are generated.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Worker supervisor start failure")
 class WorkerSupervisorStartFailureTest {
 
@@ -147,7 +157,7 @@ class WorkerSupervisorStartFailureTest {
         }
         var supervisor = new WorkerSupervisor(fixture.environment(guard, OPEN_GATE));
         var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.JOB_PRIVATE, null, null, null, false,
-                List.of(), List.of(), cause, null, null);
+                List.of(), List.of(), cause, null, null, null);
 
         var outcomes = new ArrayList<WorkerSupervisor.StartOutcome>();
         for (var start = 0; start <= StartFailureGuard.HOLD_THRESHOLD; start++) {
@@ -164,6 +174,107 @@ class WorkerSupervisorStartFailureTest {
                 () -> assertFalse(guard.holds(role.artifact().name(), role.harness()), "the role is never held"),
                 () -> assertTrue(fixture.closedUnavailable.isEmpty(), "no task of the role is closed"),
                 () -> assertEquals(fixture.claimed, fixture.released, "no refused start keeps its model slot"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"harness_not_enrolled", "harness_tampered", "prompt_composition_failed"})
+    @DisplayName("a zero_tool start refused with a report closes its one task and counts nothing (refusal codes)")
+    void aRefusedZeroToolStartClosesItsTask(String code) throws Exception {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var guard = guard();
+        var task = RuntimeGenerators.queueTaskIds().next();
+        var reason = LaunchRefusal.valueOf(code.toUpperCase(Locale.ROOT));
+        var supervisor = supervisorRefusing(reason, guard);
+        // an empty server-fixed prompt is what the composer refuses for a zero_tool role
+        var prompt = reason == LaunchRefusal.PROMPT_COMPOSITION_FAILED ? "" : RuntimeGenerators.words().next();
+
+        var outcome = supervisor.start(List.of(zeroToolRequest(role, task, prompt))).getFirst();
+
+        assertAll(
+                () -> assertEquals(code, fixture.refusals.getFirst().reason().code(), "the start is refused as named"),
+                () -> assertNotNull(((WorkerSupervisor.StartOutcome.Declined) outcome).report(),
+                        "the refusal is reported with its cause"),
+                () -> assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()),
+                        fixture.closedRefused, "the one task of the start is closed"),
+                () -> assertEquals(0, countedFailures(), "a zero_tool refusal counts nothing"),
+                () -> assertTrue(fixture.closedUnavailable.isEmpty(), "no other task of the role is closed"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"no model slot", "ineligible harness", "update evidence"})
+    @DisplayName("a zero_tool start that is only put off closes no task")
+    void aZeroToolStartPutOffClosesNothing(String cause) {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var gate = OPEN_GATE;
+        switch (cause) {
+            case "no model slot" -> fixture.grant = false;
+            case "ineligible harness" -> gate = closedGate();
+            default -> {
+                fixture.executableDigest = Optional.of(otherDigest());
+                fixture.evidencePasses = false;
+            }
+        }
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), gate));
+        var request = zeroToolRequest(role, RuntimeGenerators.queueTaskIds().next(), failure);
+
+        var outcomes = supervisor.start(List.of(request));
+
+        assertAll(
+                () -> assertTrue(outcomes.stream().allMatch(WorkerSupervisor.StartOutcome.Declined.class::isInstance),
+                        "the start is not made"),
+                () -> assertTrue(fixture.starts.isEmpty(), "no worker is started"),
+                () -> assertTrue(fixture.closedRefused.isEmpty(), "a start put off closes no task"),
+                () -> assertEquals(0, countedFailures(), "a start put off counts nothing"));
+    }
+
+    @Test
+    @DisplayName("a refused zero_tool start that names no task closes none")
+    void aRefusedZeroToolStartWithoutATaskClosesNothing() throws Exception {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var supervisor = supervisorRefusing(LaunchRefusal.HARNESS_TAMPERED, guard());
+
+        supervisor.start(List.of(zeroToolRequest(role, null, failure)));
+
+        assertAll(
+                () -> assertEquals(1, fixture.refusals.size(), "the refused launch is recorded once"),
+                () -> assertTrue(fixture.closedRefused.isEmpty(), "no task is named, so none is closed"));
+    }
+
+    @Test
+    @DisplayName("a refused start of a role with a connection is counted and closes no single task")
+    void aRefusedStartOfAConnectedRoleIsCountedAsBefore() throws Exception {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var supervisor = supervisorRefusing(LaunchRefusal.HARNESS_TAMPERED, guard());
+        var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE, fixture.plan,
+                fixture.workdir, fixture.envelope(), false, List.of(), List.of(), "", null, null,
+                RuntimeGenerators.queueTaskIds().next());
+
+        supervisor.start(List.of(request));
+
+        assertAll(
+                () -> assertEquals(1, countedFailures(), "the refusal counts one start failure"),
+                () -> assertTrue(fixture.closedRefused.isEmpty(), "the guard, not the start, closes its tasks"));
+    }
+
+    @Test
+    @DisplayName("a close of a refused start's task that fails is logged and made good by the next start")
+    void aFailedCloseOfARefusedStartIsMadeGood() throws Exception {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        var supervisor = supervisorRefusing(LaunchRefusal.HARNESS_TAMPERED, guard());
+        fixture.closeRefusedFailure.set(new UncheckedIOException(new IOException(failure)));
+
+        var first = supervisor.start(List.of(zeroToolRequest(role, task, failure)));
+        var owed = List.copyOf(fixture.closedRefused);
+        supervisor.start(List.of(zeroToolRequest(role, null, failure)));
+
+        assertAll(
+                () -> assertEquals(1, first.size(), "the start keeps its result"),
+                () -> assertTrue(owed.isEmpty(), "the failed close closed nothing"),
+                () -> assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()),
+                        fixture.closedRefused, "the next start closes the owed task once"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.WORKER_TASKS_NOT_CLOSED.resolveIdentifierString());
     }
 
     @Test
@@ -191,7 +302,7 @@ class WorkerSupervisorStartFailureTest {
         var supervisor = new WorkerSupervisor(fixture.environment(guard, OPEN_GATE));
         var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE, fixture.plan,
                 fixture.workdir, fixture.envelope(), false, List.of("skill://pm/state/unknown/SKILL.md"), List.of(),
-                "", null, null);
+                "", null, null, null);
 
         supervisor.start(List.of(request));
 
@@ -333,6 +444,18 @@ class WorkerSupervisorStartFailureTest {
         assertFalse(held, "the open guard never holds the role");
     }
 
+    private static WorkerStartRequest zeroToolRequest(EffectiveRole role, @Nullable String queueTaskId,
+            String prompt) {
+        return WorkerStartRequest.builder()
+                .role(role)
+                .workdirKind(LaunchRequest.WorkdirKind.JOB_PRIVATE)
+                .stateSkills(List.of())
+                .domainSkills(List.of())
+                .zeroToolPrompt(prompt)
+                .queueTaskId(queueTaskId)
+                .build();
+    }
+
     private WorkerSupervisor supervisorRefusing(LaunchRefusal reason, StartFailureGuard guard) throws IOException {
         prepareBeforeTheEnrolment(reason);
         var supervisor = new WorkerSupervisor(fixture.environment(guard, OPEN_GATE));
@@ -372,6 +495,13 @@ class WorkerSupervisorStartFailureTest {
 
     private StartFailureGuard guard() {
         return new StartFailureGuard(fixture.project, List::of, fixture.protocol, fixture.eventSink, fixture.clock);
+    }
+
+    private static SupervisorEnvironment.EligibilityGate closedGate() {
+        SupervisorEnvironment.EligibilityGate mock = createMock(SupervisorEnvironment.EligibilityGate.class);
+        expect(mock.admits(anyString(), anyString())).andReturn(false).anyTimes();
+        replay(mock);
+        return mock;
     }
 
     private static SupervisorEnvironment.StartGuard throwingGuard(String message) {

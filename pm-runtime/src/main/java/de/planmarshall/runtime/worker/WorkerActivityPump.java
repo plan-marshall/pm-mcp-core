@@ -169,7 +169,9 @@ public final class WorkerActivityPump {
     /**
      * Notes the length of the log at the moment the worker is handed a task, before it can write a line for it. The
      * attempt may be begun later, when the task's facts can be read; it still starts at this length. When it is never
-     * begun, the attempt before still ends there, and the lines after it go to no other task.
+     * begun, the attempt before still ends there, and the lines after it go to no other task. The first task a worker
+     * is handed has no length to note while nothing of the log is read: the lines the worker wrote at its start are
+     * its own, also when its attempt is begun only after a pass that could not read its facts.
      *
      * @param queueTaskId the task the worker is handed
      * @param log         the worker's job log
@@ -177,6 +179,11 @@ public final class WorkerActivityPump {
     synchronized void offered(String queueTaskId, JobLog log) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         offers++;
+        if (offers == 1 && task == null && unopened == null && offset == 0 && handovers.isEmpty()) {
+            // the first task of the log: what the worker wrote at its start is read with it, so nothing lies before it
+            unopened = queueTaskId;
+            return;
+        }
         var known = handovers.isEmpty() ? queueTaskId.equals(unopened) : handovers.getLast().isOffer(queueTaskId);
         if (!known) {
             note(queueTaskId, null, log);

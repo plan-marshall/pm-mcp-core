@@ -280,6 +280,65 @@ class StartFailureGuardTest {
         verify(slow);
     }
 
+    @ParameterizedTest(name = "the probe fails: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("a close that failed is not made good while a probe runs: a failing probe makes it good")
+    void anOwedCloseWaitsForTheProbe(boolean probeFails) {
+        var stillHeld = new AtomicReference<BooleanSupplier>();
+        WorkerProtocol failing = createStrictMock(WorkerProtocol.class);
+        failing.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().andAnswer(() -> {
+            stillHeld.set((BooleanSupplier) getCurrentArguments()[2]);
+            throw new UncheckedIOException(new IOException(failure));
+        });
+        if (probeFails) {
+            failing.closeUnavailable(eq(role), eq(harness), anyObject());
+            expectLastCall().once();
+        }
+        replay(failing);
+        var guard = new StartFailureGuard(project, List::of, failing, audits::add, clock());
+        reachTheHold(guard);
+        guard.closeHeld(role, harness);
+        now.set(NOW.plus(StartFailureGuard.PROBE_BACKOFF));
+        var held = guard.holds(role, harness);
+
+        guard.closeHeld(role, harness);
+        var askedDuringTheProbe = stillHeld.get().getAsBoolean();
+        if (probeFails) {
+            guard.startFailed(role, harness, failure);
+        } else {
+            guard.firstCall(role, harness);
+        }
+        guard.closeHeld(role, harness);
+
+        assertAll(
+                () -> assertFalse(held, "the start after the backoff is the probe"),
+                () -> assertFalse(askedDuringTheProbe, "a close under way closes nothing during a probe"),
+                () -> assertDoesNotThrow(() -> verify(failing), "only a failed probe has the tasks closed"));
+    }
+
+    @Test
+    @DisplayName("a declined probe leaves an owed close to the next caller")
+    void aDeclinedProbeLeavesTheOwedClose() {
+        WorkerProtocol failing = createStrictMock(WorkerProtocol.class);
+        failing.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().andThrow(new UncheckedIOException(new IOException(failure)));
+        failing.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().once();
+        replay(failing);
+        var guard = new StartFailureGuard(project, List::of, failing, audits::add, clock());
+        reachTheHold(guard);
+        guard.closeHeld(role, harness);
+        now.set(NOW.plus(StartFailureGuard.PROBE_BACKOFF));
+        guard.holds(role, harness);
+
+        guard.closeHeld(role, harness);
+        guard.probeDeclined(role, harness);
+        guard.closeHeld(role, harness);
+
+        assertDoesNotThrow(() -> verify(failing), "the close is made good after the declined probe");
+    }
+
     @Test
     @DisplayName("the question whether the hold is in force waits for no monitor of the guard")
     void theQuestionTakesNoMonitor() throws Exception {
