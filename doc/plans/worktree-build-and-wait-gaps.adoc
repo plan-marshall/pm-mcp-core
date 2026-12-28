@@ -10,7 +10,7 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 == Tasks
 
-The specification section named is the single statement of what the task builds. The first task is a defect of what is built: no Python project can build today.
+The specification section named is the single statement of what the task builds. The first task is a defect of what is built: no Python project can build with the shipped commands.
 
 . *The commands a project names itself*: `command_names` in the record, its schema and validator, the lookup in the descriptor, the npm and pyproject records without a guessed name: link:../specification/domain-extensions/07-catalogues.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself].
 . *`prepare`*: the verb, its due check per tree, its failure: link:../specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb[Job Runtime § Server-Only `prepare` Verb].
