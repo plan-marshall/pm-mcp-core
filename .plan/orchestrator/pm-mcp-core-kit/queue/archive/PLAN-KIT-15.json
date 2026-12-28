@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-KIT-15",
+  "slug": "upstream-lifecycle-hardening",
+  "workstream": "WS-07",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "kit-15-upstream-lifecycle-hardening",
+  "pr": "1323",
+  "landing": "landings/PLAN-KIT-15.md",
+  "seq": 15
+}
