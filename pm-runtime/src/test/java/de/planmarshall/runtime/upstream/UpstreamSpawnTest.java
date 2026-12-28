@@ -123,7 +123,7 @@ class UpstreamSpawnTest {
                             () -> pool.registry.activeEnded(id), () -> pool.registry.processExited(id));
                     pool.registry.register(instance, reservation);
                 }
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | IllegalStateException e) {
                 start.refusal.set(e);
                 pool.registry.cancel(reservation, e);
             }
@@ -148,7 +148,7 @@ class UpstreamSpawnTest {
                     UpstreamFixture.await("the slow spawn is released", () -> release.getCount() == 0);
                     return fixtureProcess();
                 }));
-            } catch (IOException | RuntimeException _) {
+            } catch (IOException | IllegalStateException _) {
                 // the assertions below read what the spawn left
             }
         });
@@ -243,7 +243,7 @@ class UpstreamSpawnTest {
         interfering.set(Thread.ofPlatform().start(() -> {
             try {
                 pool.registry.stopAdmitting();
-            } catch (IOException | RuntimeException e) {
+            } catch (IOException | IllegalStateException e) {
                 stopFailure.set(e);
             }
         }));

@@ -470,7 +470,7 @@ class UpstreamServerLauncherTest {
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(),
                         "the server starts with HTTPS_PROXY"),
                 () -> assertTrue(allowlist.stream().allMatch(
-                        variable -> environment.get(variable).startsWith("http://127.0.0.1:")),
+                                variable -> environment.get(variable).startsWith("http://127.0.0.1:")),
                         "every named variable carries the egress proxy"));
     }
 
