@@ -139,6 +139,8 @@
 |PM_RUNTIME-184 |No listing of ignored secret files is wired, upstream server '%s' has none listed
 |PM_RUNTIME-185 |Upstream server '%s' did not end with its owner %s '%s': the signal was refused
 |PM_RUNTIME-186 |Task '%s' of a refused start of role '%s' on harness '%s' is not closed yet, the next start tries again: %s
+|PM_RUNTIME-187 |Upstream server '%s' of template '%s' exited, its process group lives on: the signal was refused
+|PM_RUNTIME-188 |The end of upstream server '%s' failed during '%s', the remaining instances are ended
 |===
 
 === ERROR Level (200-299)

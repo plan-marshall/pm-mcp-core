@@ -1,0 +1,50 @@
+= ADR runtime-upstream/007: A template with egress hosts names `HTTPS_PROXY`
+:nofooter:
+
+== Status
+
+Accepted. Reverses the part of
+link:004-egress-hosts-need-a-proxy-variable-in-the-allowlist.adoc[ADR runtime-upstream/004] that accepted either
+proxy variable, and takes its rejected alternative "Require `HTTPS_PROXY` alone". That the proxy is advisory, and
+that the template is refused and not logged, stands.
+
+== Date
+
+2026-12-28
+
+== Context
+
+ADR 004 let a template with `egress_hosts` start when its `env` allowlist named `HTTPS_PROXY` or `HTTP_PROXY`, on
+the ground that a server speaking plain HTTP reads `HTTP_PROXY`. The egress proxy cannot serve such a server:
+`WorkerEgressProxy` answers `CONNECT` alone and refuses every other method, and a client uses `HTTP_PROXY` for plain
+HTTP requests, which it sends to the proxy as absolute-form `GET` or `POST`. A template that named `HTTP_PROXY` alone
+therefore started a server whose every request to its hosts the proxy refused, and the start said nothing.
+
+== Decision
+
+Operator decision of 2026-12-28: a template whose `egress_hosts` are not empty must name `HTTPS_PROXY` in its `env`
+allowlist. `UpstreamServerLauncher.start` refuses one that does not with `proxy_not_allowlisted`, after the template
+verdict and before any reservation, proxy or process; `HTTP_PROXY` alone does not satisfy it. `HTTP_PROXY` beside
+`HTTPS_PROXY` stays allowed and is passed on. A template without `egress_hosts` needs neither.
+
+== Alternatives Considered
+
+Keep either variable:: Not taken. It admits a template that cannot work.
+
+Serve plain HTTP in the proxy:: Not taken. The proxy would have to read and forward requests in clear text; its
+allowlist is by tunnel destination, and the hosts of a template are reached over TLS.
+
+Refuse `HTTP_PROXY` wherever it appears:: Not taken. Beside `HTTPS_PROXY` it does no harm, and a client library may
+read both.
+
+== Consequences
+
+A shipped template with `egress_hosts` and `HTTP_PROXY` alone no longer starts; the content check of the shipped
+templates is the assembly's. The refusal's message names `HTTPS_PROXY`. The reason code and the closed set of
+`UpstreamRefusal.Reason` do not change.
+
+== Source
+
+* PLAN-KIT-15 deliverable 5; operator decision of 2026-12-28
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* `UpstreamServerLauncher.java`, `UpstreamRefusal.java`, `WorkerEgressProxy.java`, `UpstreamServerLauncherTest.java`

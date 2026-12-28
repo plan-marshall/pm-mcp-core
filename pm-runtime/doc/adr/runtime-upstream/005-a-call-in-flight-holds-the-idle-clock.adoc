@@ -1,0 +1,73 @@
+= ADR runtime-upstream/005: A call in flight holds the idle clock, and the idle end runs off the timer thread
+:nofooter:
+
+== Status
+
+Accepted. Supersedes the rejected alternative "Expose a separate touch method instead of wrapping the streams" of
+link:002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002]: the handle now has a call scope beside its
+wrapped streams. The rest of ADR 002 stands.
+
+== Date
+
+2026-12-28
+
+== Context
+
+The idle timer of a `shared` instance counted from the last read or write through the handle. A call whose answer
+takes longer than the timeout has no traffic while the server works: the timer expired and ended the server in the
+middle of the call it was serving. ADR 002 had rejected a second method because a caller that writes and reads "is
+making a call"; that holds for the two instants of traffic and not for the time between them.
+
+The expiry ran `UpstreamServerInstance.end()` on the thread of the injected `WorkerTimers`. An end sends `SIGTERM`,
+waits through the grace period and sends `SIGKILL`; for that time the supervisor's timer thread ran no other action.
+
+The two streams of a handle are one pipe pair. Nothing said whether two callers of one `shared` handle may use it at
+once.
+
+== Decision
+
+* *A call is a scope.* `UpstreamServerInstance.beginCall()` returns a `Call` that the caller closes when the server
+  answered or the call was given up. While a call is open the idle timer does not expire; the timeout runs again from
+  the close of the last open call. The calls are counted (`UpstreamIdleTimer.callBegan()`, `callEnded()`), because
+  calls to one instance may overlap. A second close of one call is a no-op.
+* *A call needs a running instance.* `beginCall()` on an instance that does not run, or whose end has begun, throws an
+  `IllegalStateException`; the caller starts the server again through the launcher. A call that is open does not keep
+  an instance from its owner's end, the drain or the stop: those end it, and the caller sees the streams close.
+* *The streams still touch the timer.* A read or a write outside a call scope moves the deadline as before, so a
+  consumer that does not bracket its calls keeps the earlier behaviour.
+* *The idle end has a thread of its own.* The expiry starts a virtual thread that runs `end()`; the timer thread
+  returns at once. A fault of that end is logged as `PM_RUNTIME-188`
+  (link:008-a-pass-over-instances-goes-on-after-a-failed-end.adoc[ADR runtime-upstream/008]). An owner's end that
+  arrives while the idle end waits through the grace period finds the end in progress, sends no second signal, and
+  the instance ends once.
+* *The handle does not serialise its callers.* The relay that owns the handle writes whole frames one after the other
+  and assigns the answers by their JSON-RPC ids; the handle gives it the two streams and the call scope and no lock.
+  The relay is the assembly's and owed (`doc/plans/owed-outside.adoc`).
+
+== Alternatives Considered
+
+Count requests and answers in the wrapped streams:: Not taken. The streams carry bytes; counting calls there means
+parsing JSON-RPC frames in the pool, including notifications, which have no answer, and requests the server sends.
+The relay already knows where a call begins and ends.
+
+A lock in the handle, one caller at a time:: Not taken. MCP over `stdio` multiplexes by request id, and a relay that
+serialises whole calls would hold every caller behind one slow answer.
+
+Let an open call refuse the owner's end:: Not taken. The owner's end is the rule the pool exists for (ADR 001); a
+server must not outlive its worker or worktree because a call hangs.
+
+Run the idle end on a platform thread pool:: Not taken. The end blocks in a timed wait and nothing else; a virtual
+thread per end needs no pool to size or close.
+
+== Consequences
+
+A relay that brackets its calls is never cut off by the idle timeout; one that does not is cut off as before when an
+answer takes longer than `900` seconds. The state `ENDED` is reached a moment after the expiry, not within the
+advance of the clock; tests wait for the process to exit before they read it. `UpstreamIdleTimer` has one more
+counter under its monitor. The Timeouts Specification states the rule for a call in flight.
+
+== Source
+
+* PLAN-KIT-15 deliverable 2
+* link:../../../../doc/specification/timeouts/02-runtime-leases-operator-web.adoc#upstream-server-idle-timeout[Timeouts § Local MCP Server Idle Timeout]
+* `UpstreamServerInstance.java`, `UpstreamIdleTimer.java`, `UpstreamCallInFlightTest.java`, `UpstreamIdleTimerTest.java`

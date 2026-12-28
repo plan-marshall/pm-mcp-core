@@ -1,0 +1,62 @@
+= ADR runtime-upstream/006: The spawn runs outside the registry monitor
+:nofooter:
+
+== Status
+
+Accepted. Reverses the part of link:001-the-owner-ends-the-instance.adoc[ADR runtime-upstream/001] that spawned a
+process under the registry monitor; its owner seam, its reservation and its drain participant stand.
+
+== Date
+
+2026-12-28
+
+== Context
+
+ADR 001 spawned the process of a start while holding the monitor of `UpstreamServerRegistry`, so that a stop either
+refused the spawn or saw the process bound to its reservation. The monitor also guards every claim, every lookup
+(`findActive`), every owner's end and the drain. A spawn that is slow — a cold `pm-exec`, a loaded machine — held all
+of them for every owner for as long as it took.
+
+== Decision
+
+`UpstreamServerRegistry.launch` takes the monitor twice and spawns between:
+
+. Under the monitor it reads the reservation; one that a stop or its owner's end already marked ended is refused with
+  an `IllegalStateException` and nothing is spawned.
+. Outside the monitor it runs the spawn.
+. Under the monitor again it binds the process, its instance id and its termination protocol to the reservation, if
+  the reservation is still not ended. From here `terminateRemaining()` sees the process.
+. A reservation that was marked ended during the spawn is not bound: the process group is killed
+  (`killLaunched`: `SIGKILL` to the group while its leader or a member lives, then the leader by its handle) and the
+  start is refused with an `IllegalStateException`.
+
+*What the caller gets.* `UpstreamServerLauncher.start` throws an `IllegalStateException` when the runtime stopped
+admitting starts or the owner ended before the spawn or during it, as it already did for an owner that ended before the
+claim. No handle is returned, the reservation is released, the egress proxy is closed, and callers that joined the
+pending start are failed with an `IllegalStateException` as well. An owner's end between the binding and the registration is still
+kept on the reservation, and `register` ends the instance the moment it has started.
+
+== Alternatives Considered
+
+Keep the spawn under the monitor:: Not taken. It is the defect: one slow spawn stops the pool for every owner.
+
+A lock per reservation key:: Not taken. It would let other keys through, but the stop and the owner's end read every
+reservation and would wait behind the spawn all the same.
+
+Bind first, check in `register` alone:: Not taken. `register` runs after the instance is constructed; a failure
+between the spawn and the registration would leave a process of an ended start that only `terminateRemaining()` ends.
+The check at the binding ends it where it is found.
+
+== Consequences
+
+A slow spawn blocks no other owner's claim, lookup or end. Between the spawn and the binding a process exists that the
+registry does not see; the check at the binding is what ends it, and two tests hold a stop and an owner's end in that
+window (`UpstreamSpawnTest`, seen failing with the check taken out). A start that a stop reaches during its spawn is
+now refused to its caller, where before the stop waited for the spawn and the caller received a handle that was ended
+at once.
+
+== Source
+
+* PLAN-KIT-15 deliverable 3
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* `UpstreamServerRegistry.java`, `UpstreamServerLauncher.java`, `UpstreamSpawnTest.java`

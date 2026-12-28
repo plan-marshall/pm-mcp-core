@@ -417,8 +417,10 @@ Every member is operator-only, and the machine file carries the HMAC sidecar.
 
 A local MCP server is started only from a record of this catalogue
 (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_selective_upstream_mcp_proxy_meta_provenance_pm_svc_3[MCP Tools Specification, Selective Upstream MCP Proxy]),
-as a pool process like a warm language server: through `pm-exec`, with the confinement of a job of its project and
-the record's `egress_hosts`, and without a job record
+as a pool process like a warm language server: through `pm-exec`, with a confinement of its own, whose listed read set
+holds no credential location
+(link:../job-runtime/02-confinement-and-environment.adoc#upstream-read-set[Job Runtime Specification, The read set of a local upstream MCP server]),
+and the record's `egress_hosts`, and without a job record
 (link:../job-runtime/01-pipeline-and-subprocesses.adoc#_warm_language_server_pool_orthogonal_service_access_pm_svc_2_pm_svc_4_pm_tool_2[Job Runtime Specification, Warm Language Server Pool]).
 It ends with its owner: a `per_worker` server with its worker, a `shared` one when the worktree it serves is removed or
 after its idle timeout (link:../timeouts/02-runtime-leases-operator-web.adoc#runtime-lifecycle[Timeouts & Budgets Specification, Runtime Lifecycle]).

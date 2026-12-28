@@ -467,6 +467,8 @@ public final class UpstreamServerInstance {
         Thread.ofVirtual().name("upstream-idle-end-" + id).start(this::endAfterIdleTimeout);
     }
 
+    // the signalling primitive and the proxy's close may fail any runtime way; nothing stands above this thread
+    @SuppressWarnings("java:S1181")
     private void endAfterIdleTimeout() {
         try {
             end();

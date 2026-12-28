@@ -246,6 +246,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
      *
      * @return what the end answered; {@code false} when it failed
      */
+    // the signalling primitive and the proxy's close may fail any runtime way; the pass must reach the next instance
+    @SuppressWarnings("java:S1181")
     private static boolean attempt(String instanceId, String pass, BooleanSupplier end) {
         try {
             return end.getAsBoolean();

@@ -152,7 +152,7 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |link:../job-runtime/01-pipeline-and-subprocesses.adoc#_warm_language_server_pool_orthogonal_service_access_pm_svc_2_pm_svc_4_pm_tool_2[Job Runtime, Warm Language Server Pool]; link:../../../../plan-marshall-documentation/doc/specification/mcp-tools.adoc[MCP Tools] (Warm LSP Pool Lifecycle)
 
 |[[upstream-server-idle-timeout]]Local MCP server idle timeout
-|`900` without a call to the instance.
+|`900` without a call to the instance. A call in flight counts as a call for as long as it is open: the time runs from the last read or write and from the end of the last open call, so an answer that takes longer than the timeout is not cut off.
 |fixed (compiled constant)
 |—
 |instances of a `shared` local upstream MCP server template (an instance of a `per_worker` template ends with its worker)

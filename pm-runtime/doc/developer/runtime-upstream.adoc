@@ -38,18 +38,21 @@ item is link:../../../doc/implementation-watch/job-runtime.adoc#PM-WATCH-JOB-52[
 
 |`UpstreamServerLauncher` |Resolves the effective template record through `TemplateVerdict` against the kit item's recorded pin,
 refuses `template_unknown`, `update_available` (another version or another pin), `catalogue_unreadable` or
-`proxy_not_allowlisted` (`egress_hosts` without a proxy variable in the `env` allowlist) before any spawn, lists the
+`proxy_not_allowlisted` (`egress_hosts` without `HTTPS_PROXY` in the `env` allowlist) before any spawn, lists the
 ignored secret files through its optional `WithheldFilesPort` (`Seams`), starts the egress proxy, composes the environment and the confinement, launches through
 `PmExecLauncher.launchPiped`, constructs the instance and registers it. It claims the start atomically in the registry:
 a live `shared` instance of the same owner, reference and effective pin is returned again, a concurrent start of that
 reference and pin joins the pending start, an owner that ended while the catalogue was loading is refused before any
-reservation, and a `per_worker` start for another worker starts another instance.
+reservation, and a `per_worker` start for another worker starts another instance. A launch that fails after its spawn
+ends the whole process group of the spawned process.
 
 |`UpstreamServerInstance` |The handle of one instance: its id, template reference, owner, the two streams `stdin()` and
-`stdout()`, and the state (`STARTING`, `RUNNING`, `ENDED`). It wraps the streams so a read or a write touches the idle
-timer of a `shared` instance, ends the process group with `TerminationProtocol` (skipping the bare-PID signal once the
-process exit was observed, and on a refused signal leaving the instance active with its idle timer rearmed), closes the
-streams and the egress proxy, and logs its end once.
+`stdout()`, the call scope `beginCall()` and the state (`STARTING`, `RUNNING`, `ENDED`). It wraps the streams so a read
+or a write touches the idle timer of a `shared` instance, holds that timer while a `Call` is open, ends the process
+group with `TerminationProtocol` (skipping the bare-PID signal once the process exit was observed; on a refused signal
+with a live leader leaving the instance active with its idle timer rearmed, and on one after the leader exited closing
+the streams and the proxy and naming the group in `PM_RUNTIME-187`), closes the streams and the egress proxy, and logs
+its end once.
 
 |`UpstreamServerRegistry` |The live instances by owner, template reference and effective pin, the pending start claims
 and the `DrainParticipant` of the pool. It owns the owner-end listener seam `workerEnded(String)` and
@@ -60,7 +63,8 @@ started, and an owner that ended while the catalogue was loading is refused befo
 while a termination is in progress (rechecking admission and the owner lifetime), does not join an ended predecessor
 reservation, and keys reuse by the effective pin so a changed record cannot reuse an old child. It is
 idempotent, ends every instance on the drain and stop, awaits quiet against the injected clock including pending
-starts, requests the drain's terminations off the drain thread, and terminates and names what did not end.
+starts, requests the drain's terminations off the drain thread, and terminates and names what did not end. It spawns
+the process of a start outside its monitor, and every pass over several instances goes on after an end that failed.
 
 |`UpstreamServerOwner` |The single owner of an instance: `worker` for a `per_worker` template or `worktree` for a
 `shared` one, named by its typed id. A worker owner is one worker generation: its id is the generation id, which is
@@ -68,7 +72,8 @@ the job id of the worker job, never the stable worker name.
 
 |`UpstreamIdleTimer` |The fixed compiled `900` seconds idle timeout of a `shared` instance on the injected
 `InstantSource` and `WorkerTimers`; `touch()` moves the deadline without scheduling a new task and the one pending
-wake-up reschedules the remaining time when it fires early, and `cancel()` ends it.
+wake-up reschedules the remaining time when it fires early, `callBegan()` and `callEnded()` count the calls in flight,
+during which it does not expire, and `cancel()` ends it.
 
 |`UpstreamRefusal` |The typed refusal with the closed reasons `template_unknown`, `update_available`,
 `catalogue_unreadable` and `proxy_not_allowlisted`, each carrying the refused template reference.
@@ -87,11 +92,17 @@ to the job base environment of `JobEnvironmentComposer.forUpstreamServer`, the c
 `JobConfinementComposer.forUpstreamServer` (<<confinement>>), the record's working directory (the worktree of a `shared` instance, the project root of a
 `per_worker` instance) and the launcher's own process group. The proxy is a `WorkerEgressProxy` started
 for the instance with the record's `egress_hosts` and no record mode; its URL is available to the environment when the
-record's `env` allowlist names `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`. The process is no job: no job record, no job
+record's `env` allowlist names `HTTPS_PROXY` (and `HTTP_PROXY` and `NO_PROXY`, when it names them too). The process is no job: no job record, no job
 log, no slot and no `job_id` are written; the instance id has the form `u-` and 16 lower-case hex digits, outside the
-`job_id` grammar. The spawned process is created under the registry monitor and bound to its start reservation before
-registration, so a stop either refuses that spawn or sees the process for `terminateRemaining()`, which escalates the
-whole bound process group, not only its leader. The fixture launcher and the fixture MCP server of the tests are below
+`job_id` grammar.
+
+The process is spawned outside the registry monitor, so a slow spawn holds no other owner's claim, lookup or end
+(link:../adr/runtime-upstream/006-the-spawn-runs-outside-the-registry-monitor.adoc[ADR runtime-upstream/006]).
+`UpstreamServerRegistry.launch` reads the reservation under the monitor before the spawn and again when it binds the
+spawned process: a reservation a stop or its owner's end marked ended in between is not bound, its process group is
+killed, and `start` throws an `IllegalStateException`. A bound process is seen by `terminateRemaining()`, which
+escalates the whole process group, not only its leader, and sends no signal to a group that is gone. A launch that
+fails after its spawn, at whatever step, ends the group the same way. The fixture launcher and the fixture MCP server of the tests are below
 `pm-runtime/src/test/resources/upstream-fixture/`.
 
 [#confinement]
@@ -130,15 +141,18 @@ read set for a pool process is `pm-exec`'s and owed (`doc/plans/owed-outside.ado
 === The Proxy Is Advisory
 
 The server learns of its egress proxy only through its environment, and its environment holds only what the template's
-`env` allowlist names. `HTTPS_PROXY` (or `HTTP_PROXY`) in that allowlist is therefore the only route from the server to
+`env` allowlist names. `HTTPS_PROXY` in that allowlist is therefore the only route from the server to
 the proxy, and a server may ignore the variable: nothing in this repository leaves the child no other route. That
 enforcement is `pm-exec`'s network confinement and owed to `pm-mcp-clients`. Until it lands the `egress_hosts` of a
 template describe what the proxy admits, not what the server can reach.
 
-A template that names `egress_hosts` and neither proxy variable describes a boundary nothing would apply, so
+A template that names `egress_hosts` and not `HTTPS_PROXY` describes a boundary nothing would apply, so
 `UpstreamServerLauncher.start` refuses it with `proxy_not_allowlisted` before any reservation, proxy or process
-(link:../adr/runtime-upstream/004-egress-hosts-need-a-proxy-variable-in-the-allowlist.adoc[ADR runtime-upstream/004]).
-A template without `egress_hosts` needs no proxy variable.
+(link:../adr/runtime-upstream/004-egress-hosts-need-a-proxy-variable-in-the-allowlist.adoc[ADR runtime-upstream/004],
+link:../adr/runtime-upstream/007-a-template-with-egress-hosts-names-https-proxy.adoc[ADR runtime-upstream/007]).
+`HTTP_PROXY` alone is refused as well: the proxy serves `CONNECT` alone, and a client sends the plain HTTP requests it
+routes by `HTTP_PROXY` in another form, which the proxy refuses. `HTTP_PROXY` beside `HTTPS_PROXY` is allowed. A
+template without `egress_hosts` needs no proxy variable.
 
 == Ownership, Idle Timeout and End
 
@@ -161,7 +175,8 @@ generation.
   claim for the same key waits while termination is in progress so no replacement is admitted until the end settles,
   and a refused signal leaves the instance active with its idle timer rearmed for a retry; the registry names such
   an instance in `PM_RUNTIME-185`, because a `per_worker` instance has no idle timer and its worker tells the registry
-  once, so only the drain ends it. A start records its owner
+  once, so only the drain ends it. An end that fails with a runtime fault of the signalling primitive or of the
+  proxy's close is logged as `PM_RUNTIME-188` and the other instances of the owner are ended (<<teardown>>). A start records its owner
   end count before loading the catalogue and releases that owner bookkeeping when its claim is made or abandoned; an
   owner end during that load refuses the start before any reservation (the catalogue-loading race cannot produce a
   live handle for an ended owner or bind it to a successor lifetime). An owner end after the claim is kept on the
@@ -182,10 +197,20 @@ generation.
   instance.
 * *Idle timeout.* A `shared` instance has the fixed compiled `900` seconds idle timeout
   (link:../adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002]). Its timer runs
-  on the injected `InstantSource` and `WorkerTimers`; every call through `stdin()` or `stdout()` moves the deadline
-  without scheduling a new task, and the pending wake-up reschedules the remaining time if it fires early;
+  on the injected `InstantSource` and `WorkerTimers`; every read or write through `stdin()` or `stdout()` moves the
+  deadline without scheduling a new task, and the pending wake-up reschedules the remaining time if it fires early;
   expiry ends the instance with `SIGTERM` and, after the grace period, `SIGKILL`, and the next start creates a new
-  instance. A `per_worker` instance has no idle timer. The value is no configuration key and the machine configuration
+  instance. A call in flight holds the timer
+  (link:../adr/runtime-upstream/005-a-call-in-flight-holds-the-idle-clock.adoc[ADR runtime-upstream/005]): the relay
+  opens a call with `beginCall()` and closes the returned `Call` when the server answered or the call was given up;
+  while a call is open the instance is not ended by the timeout, and the `900` seconds run again from the close of the
+  last open call. Calls may overlap and are counted. `beginCall()` on an instance that does not run or whose end has
+  begun throws an `IllegalStateException`, and an open call does not keep an instance from its owner's end, the drain
+  or the stop. The expiry ends the instance on a virtual thread of its own, so the thread of the timers is free during
+  the grace period; the state reads `ENDED` a moment after the expiry, not within it. An owner's end that arrives
+  during that grace period joins the end in progress and sends no second signal. The handle does not serialise its
+  callers: the relay writes whole frames one after the other and assigns the answers by their ids. A `per_worker`
+  instance has no idle timer; its `Call` holds nothing. The value is no configuration key and the machine configuration
   schema does not gain one.
 * *Runtime crash.* The child's stdin is the runtime's pipe write end. When the runtime dies, that end closes and the
   server sees EOF on `stdin`; a server that honours EOF exits by itself. The launch keeps no descriptor in the child
@@ -203,6 +228,28 @@ generation.
   `terminateRemaining()` sends `SIGKILL` to a bound pending process's group and escalates every unsettled instance,
   naming their ids. Stopping the runtime closes every instance too.
 
+[#teardown]
+=== Teardown
+
+The rules of an end that does not go the plain way
+(link:../adr/runtime-upstream/008-a-pass-over-instances-goes-on-after-a-failed-end.adoc[ADR runtime-upstream/008]):
+
+* *A pass goes on.* An owner's end, the drain (`endIdle`), the forced end (`terminateRemaining`) and the stop (`close`)
+  each end several instances. A runtime fault in the end of one of them is logged as `PM_RUNTIME-188` with the instance
+  id and the pass (`owner end`, `drain`, `forced end`, `stop`, and `idle timeout` for the idle end of one instance), and
+  the pass ends the others. Nothing is thrown to the caller of the pass.
+* *A failed end is no end in progress.* The instance is put back as it was, its idle timer running, so a later end can
+  try again and a claim that waits for the termination is released.
+* *A refused signal.* While the leader lives the instance runs on with its streams open. When the leader has exited and
+  a member of its group refuses the signal, the instance closes its streams and its egress proxy, logs
+  `PM_RUNTIME-187` once and leaves the active map; it stays tracked and unsettled, so the drain reports it and
+  `terminateRemaining()` tries the group again. The same holds for a server that exits by itself and leaves such a
+  group behind.
+* *The forced end.* `forceKill` sends `SIGKILL` to the group only while its leader or a member of it lives, since the id
+  of a group that is gone may name another group, and it closes the streams and the proxy and settles the instance
+  whatever the signalling primitive answers.
+* *A failed launch.* A spawned process that became no instance is ended with its whole group (`killLaunched`).
+
 == Logging
 
 The `LogRecord`s of the pool live in `RuntimeLogMessages` (the module's holder, `PM_RUNTIME`):
@@ -219,6 +266,10 @@ The `LogRecord`s of the pool live in `RuntimeLogMessages` (the module's holder, 
   a `WithheldFilesPort`.
 * `WARN.UPSTREAM_SERVER_OUTLIVES_OWNER` (`PM_RUNTIME-185`) — logged by `UpstreamServerRegistry` when the termination
   signal of an instance was refused at its owner's end.
+* `WARN.UPSTREAM_SERVER_GROUP_OUTLIVES_LEADER` (`PM_RUNTIME-187`) — logged once per instance by
+  `UpstreamServerInstance` when its leader exited and a member of its group refused the signal.
+* `WARN.UPSTREAM_SERVER_END_FAILED` (`PM_RUNTIME-188`) — logged by `UpstreamServerRegistry`, and by
+  `UpstreamServerInstance` for its idle end, when the end of an instance failed with a runtime fault.
 
 The generated listing is `doc/log-messages/pm-runtime.adoc`; every record is asserted by its constant with `LogAsserts`
 in the tests.
@@ -227,10 +278,12 @@ in the tests.
 
 link:{test}/UpstreamServerLauncherTest.java[`UpstreamServerLauncherTest`]: the `template_unknown`, version
 `update_available` and pin `update_available` refusals before any spawn and the matched control that a current
-template starts; the `proxy_not_allowlisted` refusal of a template with `egress_hosts` and no proxy variable, with the
-matched controls of either proxy variable and of no `egress_hosts`; the record's `argv` and allowlisted environment
+template starts; the `proxy_not_allowlisted` refusal of a template with `egress_hosts` and no proxy variable or with
+`HTTP_PROXY` alone, with the matched controls of `HTTPS_PROXY` alone, of both variables and of no `egress_hosts`; the record's `argv` and allowlisted environment
 reaching the child and nothing else; the listed confinement arguments of a `per_worker` and of a `shared` instance with
-its worktree and withheld files, the start without a listing and the start a failed listing refuses; the child's process group and the absence of a listening TCP socket; the egress proxy admitting
+its worktree and withheld files, the start without a listing and the start a failed listing refuses; the process group
+and the absence of a listening TCP socket of the child the fixture launcher starts (the test's name says that the
+proof for `pm-exec` is owed); the egress proxy admitting
 exactly the record's `egress_hosts` and refusing another destination; the shared reuse and changed-pin edges; and that
 no job record, slot or `job_id` is written.
 
@@ -264,12 +317,29 @@ withheld files listed and logged.
 link:{test}/UpstreamIdleTimerTest.java[`UpstreamIdleTimerTest`]: the fixed compiled `900` seconds and the machine
 configuration schema without a key for it; the injected fixture clock driving every expiry without a sleep; a call
 resetting the shared deadline; the next start creating a new instance; the `per_worker` matched control that silence
-does not end; the end on `stdin` close after a simulated crash without a signal; and the child's single descriptor for
-its stdin pipe.
+does not end; the end on `stdin` close after a simulated crash without a signal; a call in flight holding the timer;
+and the child's single descriptor for its stdin pipe, which proves of `PmExecLauncher.launchPiped` that it gives the
+child a pipe of the runtime as `stdin` (seen failing with `/dev/null` there). The schema test names the closed key set
+of the machine configuration, so a key added to the schema fails it.
+
+link:{test}/UpstreamTeardownTest.java[`UpstreamTeardownTest`], each with its matched control: a refused signal after
+the leader exited closing the streams and the proxy, against one with a live leader that keeps them; the forced end
+sending no `SIGKILL` to a group that is gone; each of the four passes going on after a failed end; an idle end that
+failed being reported and tried again; the exited leader whose group refuses the signal being named; and a failed
+launch ending the helper of its group.
+
+link:{test}/UpstreamCallInFlightTest.java[`UpstreamCallInFlightTest`]: a call across the idle timeout surviving and
+the timeout running again from its close; overlapping calls; an ended instance taking no call; the expiry not
+blocking a second timer action, on real timers; and an owner's end during the grace period of an idle end joining it.
+
+link:{test}/UpstreamSpawnTest.java[`UpstreamSpawnTest`]: a slow spawn not blocking `findActive` of another owner; a
+stop and an owner's end between the spawn and the binding ending the process (both seen failing with the check at
+the binding and the one in `register` taken out); and a start a stop reached during its spawn being refused.
 
 link:{test}/UpstreamServerIT.java[`UpstreamServerIT`]: the integration guard of `PM-WATCH-JOB-52` with the fixture
 template and fixture server on Linux and macOS (`@EnabledOnOs`): the launch arguments, environment allowlist, own
-process group and job confinement; the egress host through the proxy and another host refused; no listening TCP socket;
+process group of the fixture launcher and job confinement; the egress host through the proxy and another host refused;
+no listening TCP socket of the fixture server;
 no job record or slot; a `per_worker` instance ending with its worker; a `shared` instance ending on worktree removal
 and after the idle time on the fixture clock; every instance ending on drain and stop; the simulated crash on `stdin`
 close; and the matched controls of an unknown template refused before spawn and a remote upstream server called over
@@ -284,6 +354,10 @@ egress-tunnel enforcement owed to `pm-mcp-clients` lands (`doc/plans/owed-outsid
 * link:../adr/runtime-upstream/002-the-handle-is-the-instance-value.adoc[ADR runtime-upstream/002: The handle is the instance value]
 * link:../adr/runtime-upstream/003-an-ended-worker-generation-is-remembered-within-a-bound.adoc[ADR runtime-upstream/003: An ended worker generation is remembered within a bound]
 * link:../adr/runtime-upstream/004-egress-hosts-need-a-proxy-variable-in-the-allowlist.adoc[ADR runtime-upstream/004: The proxy is advisory]
+* link:../adr/runtime-upstream/005-a-call-in-flight-holds-the-idle-clock.adoc[ADR runtime-upstream/005: A call in flight holds the idle clock]
+* link:../adr/runtime-upstream/006-the-spawn-runs-outside-the-registry-monitor.adoc[ADR runtime-upstream/006: The spawn runs outside the registry monitor]
+* link:../adr/runtime-upstream/007-a-template-with-egress-hosts-names-https-proxy.adoc[ADR runtime-upstream/007: A template with egress hosts names `HTTPS_PROXY`]
+* link:../adr/runtime-upstream/008-a-pass-over-instances-goes-on-after-a-failed-end.adoc[ADR runtime-upstream/008: A pass over instances goes on after a failed end]
 * link:../adr/runtime-worker/046-the-end-path-tells-an-end-listener-once.adoc[ADR runtime-worker/046: The end path tells an end listener once]
 * link:../adr/runtime-workspace/002-a-worktree-removal-is-reported-through-one-seam.adoc[ADR runtime-workspace/002: A worktree removal is reported through one seam]
 * link:../adr/runtime-job/041-an-upstream-server-reads-a-listed-set-without-credentials.adoc[ADR runtime-job/041: An upstream server reads a listed set without credentials]

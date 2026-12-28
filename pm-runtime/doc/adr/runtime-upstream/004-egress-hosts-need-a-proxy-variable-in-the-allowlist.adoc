@@ -3,7 +3,9 @@
 
 == Status
 
-Accepted.
+Accepted. The acceptance of either proxy variable, and with it the rejected alternative "Require `HTTPS_PROXY` alone",
+is reversed by link:007-a-template-with-egress-hosts-names-https-proxy.adoc[ADR runtime-upstream/007]: the template
+must name `HTTPS_PROXY`, and `HTTP_PROXY` alone is refused.
 
 == Date
 
