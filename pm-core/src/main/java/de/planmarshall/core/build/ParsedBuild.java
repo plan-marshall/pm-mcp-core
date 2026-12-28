@@ -39,8 +39,8 @@ import org.jspecify.annotations.Nullable;
  * base while another one may stand unfiled beside it. Each tool has its own rule: Maven files every error line, so only a
  * cut log and a dropped line with other words lose one; the parsers of Gradle, TypeScript, ESLint, Jest, pytest, mypy and
  * ruff compare the number of failures the tool states with what they filed, and those of TypeScript, ESLint and Jest say
- * {@code false} where a chain of commands stopped before its end ({@link NpmCommandChain}); TAP and npm's own errors state no number that
- * compares and are never complete. A parse that does not know says {@code false}, which is also the value of a builder
+ * {@code false} where a chain of commands can have stopped before its end ({@link NpmCommandChain}); TAP and npm's own
+ * errors state no number that compares and are never complete. A parse that does not know says {@code false}, which is also the value of a builder
  * that does not set it.</li>
  * </ul>
  *

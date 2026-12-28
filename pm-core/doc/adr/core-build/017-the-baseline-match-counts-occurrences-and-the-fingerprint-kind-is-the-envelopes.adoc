@@ -267,7 +267,7 @@ npm prints the command line of a script before it runs it. Where such a line cha
 ESLint, TypeScript and Jest say `everyFailureFiled` only when the last link runs their tool and no other command of the
 log names it (`NpmCommandChain`, asked by `NpmTool.readsTheWholeRun`). A log without a chain is judged as before.
 
-Three points are stricter than a look at one line:
+Four points are stricter than a look at one line:
 
 * Every command line of the log counts, those of nested scripts and of other workspaces included. In a log with two
   chains, or in one where a nested script runs the tool as well, the red can be the one of either.
@@ -277,6 +277,8 @@ Three points are stricter than a look at one line:
 * A chain with a further line beside it gives no evidence. npm 12 prints no blank line between the scripts it nests, and
   the banner of a package without a version is the name of the script alone, so the lines of two scripts and those of one
   command with a line break look alike.
+* A `;` or `||` in front of the last `&&` gives no evidence. In `npm run gen && tsc; npm run build && jest` the first
+  chain can stop and the shell goes on to the second.
 
 Not taken: to read the exit code or the time of each link, which npm does not print, and to read the `package.json` of
 the tree, because the parser is a reader of the log and the file can have changed since the run. What npm does not print

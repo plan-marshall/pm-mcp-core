@@ -41,8 +41,10 @@ import lombok.experimental.UtilityClass;
  * be the one in the log. The commands of a nested script ({@code npm run build && jest}) are read as well.
  * <p>
  * A chain with a further line beside it is no evidence. npm 12 prints no blank line between the scripts it nests, and
- * every npm leaves the version out of the banner of a package that has none, so such a line can be the banner of another
- * script as well as the rest of the command.
+ * for a package without a name or a version the banner of every npm is the name of the script alone, so such a line can
+ * be the banner of another script as well as the rest of the command. A line that joins commands with {@code ;} or
+ * {@code ||} in front of its last {@code &&} is none either, because the chain before that point can have stopped and
+ * the shell went on.
  * <p>
  * A log without a chain is not judged here. What npm does not print is not seen: a run with {@code npm --silent}, or of
  * npm 12 with a log level below {@code notice}, has no command line. Neither is a script that stops in another way
@@ -55,6 +57,9 @@ import lombok.experimental.UtilityClass;
 class NpmCommandChain {
 
     private static final String CHAIN = "&&";
+
+    /** The words of the shell behind which a command runs although the one before it failed. */
+    private static final Pattern GOES_ON = Pattern.compile(";|\\|\\|");
 
     /** The lines npm prints for a script whose command holds no line break. */
     private static final int BANNER_AND_COMMAND = 2;
@@ -70,8 +75,8 @@ class NpmCommandChain {
     /**
      * @param log  the log text without ANSI escape sequences
      * @param tool the command by which a script runs the tool whose red the log holds
-     * @return whether no command line of the log chains commands, or the tool is the last link of the only chain and no
-     *         other command names it
+     * @return whether no command line of the log chains commands, or the tool is the last link of the only chain, no
+     *         other command names it, and nothing in or beside the chain leaves open what ran
      */
     static boolean leavesNothingOut(String log, String tool) {
         var blocks = printedBlocks(log);
@@ -84,7 +89,14 @@ class NpmCommandChain {
         long mentions = blocks.stream().flatMap(List::stream).flatMap(line -> Stream.of(line.split(CHAIN, -1)))
                 .filter(link -> mention.matcher(link).find()).count();
         return chained.size() == 1 && chained.getFirst().size() <= BANNER_AND_COMMAND && mentions == 1
-                && runs(command.substring(command.lastIndexOf(CHAIN) + CHAIN.length()), tool);
+                && endsWithTheTool(command, tool);
+    }
+
+    /** Whether a command is one chain whose last link runs the tool. */
+    private static boolean endsWithTheTool(String command, String tool) {
+        int last = command.lastIndexOf(CHAIN);
+        return last >= 0 && !GOES_ON.matcher(command.substring(0, last)).find()
+                && runs(command.substring(last + CHAIN.length()), tool);
     }
 
     /**
@@ -97,8 +109,7 @@ class NpmCommandChain {
         for (var line : NpmScriptFailure.LINE_END.split(log, -1)) {
             var printed = NpmScriptFailure.BANNER_STARTS.stream().filter(line::startsWith).findFirst()
                     .map(start -> line.substring(start.length()));
-            // A command may start as a banner does (MAIL=a@b.c jest && tsc), but no banner chains.
-            boolean banner = NpmScriptFailure.isScriptBanner(line) && !line.contains(CHAIN);
+            boolean banner = NpmScriptFailure.isScriptBanner(line);
             if (printed.isEmpty() || banner) {
                 blocks.add(open);
                 open = new ArrayList<>();

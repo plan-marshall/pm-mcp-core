@@ -81,8 +81,10 @@ class JestFailureEvidence {
 
     /**
      * Whether a block is output of the run and states no failure. The title alone does not say that, because a test can
-     * be named as such a block is: console output is a block whose first line is the call that wrote it and nothing else, and
-     * a warning about the configuration starts its line, while Jest indents the title of a failing test.
+     * be named as such a block is: console output is a block whose first line is the call that wrote it and nothing
+     * else, and a warning about the configuration starts its line, while Jest indents the title of a failing test. A
+     * failing test named {@code Console} whose message has such a call alone in its first line is taken for output; the
+     * log then gives no evidence, because it filed one failure less than it states.
      *
      * @param title       the title of the block
      * @param startsALine whether the marker of the block is the first character of its line

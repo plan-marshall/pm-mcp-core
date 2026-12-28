@@ -62,6 +62,8 @@ class NpmCommandChainTest {
             "tsc -b && jest-report",
             "npm run unit && echo jest",
             "tsc -b &&",
+            "npm run gen && tsc --noEmit; npm run build && jest",
+            "npm run gen || tsc --noEmit && jest",
             "MAIL=dev@example.org jest && tsc --noEmit"})
     @DisplayName("can leave a command out where the tool is not the one that runs last")
     void toolBeforeAnotherCommandLeavesItOut(String command) {
@@ -97,10 +99,25 @@ class NpmCommandChainTest {
                     + "npm notice run jest\n",
             "npm notice run web@1.0.0 test\nnpm notice run npm run unit -w api && jest\nnpm notice run unit\n"
                     + "npm notice run jest\n",
-            "\n> web@1.0.0 test\n> tsc   &&\n>  jest\n\n"})
+            "\n> web@1.0.0 test\n> tsc   &&\n>  jest\n\n",
+            "\n> web@1.0.0 test\n> MAIL=dev@example.org jest\n>   && jest -c e2e.config.js\n\n",
+            "> tsc && jest\n> \n"})
     @DisplayName("gives no evidence where the lines of a chain cannot be told from those of another script")
     void chainAmongFurtherLinesIsNoEvidence(String log) {
         assertFalse(NpmCommandChain.leavesNothingOut(log, "jest"), "a further line can be another script");
+    }
+
+    // Contract: the first word of a command can hold an @ as the banner of a package does, in an address or in a path.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "DATABASE_URL=postgres://test:***@localhost:5432/test jest",
+            "MAIL=dev@1.example.org jest",
+            "node_modules/@jest/cli/bin/jest.js --ci"})
+    @DisplayName("takes a command whose first word holds an @ for no banner")
+    void commandWithAnAtSignIsNoBanner(String nested) {
+        var log = BANNER + "> npm run unit && jest -c e2e.config.js\n\n\n> web@1.0.0 unit\n> " + nested + "\n\n";
+
+        assertFalse(NpmCommandChain.leavesNothingOut(log, "jest"), "the red can be the one of the nested script");
     }
 
     @Test

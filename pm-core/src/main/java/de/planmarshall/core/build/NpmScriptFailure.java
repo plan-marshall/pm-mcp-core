@@ -88,6 +88,12 @@ class NpmScriptFailure {
      */
     static final List<String> BANNER_STARTS = List.of("> ", "npm notice run ");
 
+    /**
+     * A package with its version in front of a script. A name holds no {@code =} and, but for its scope, no {@code /},
+     * and a version starts with a digit, so neither an address nor a path in the first word of a command is a package.
+     */
+    private static final Pattern PACKAGE_AND_SCRIPT = Pattern.compile("^(?:@[^\\s/@=]++/)?[^\\s/@=]++@\\d\\S*+ .*$");
+
     /** A summary line of Jest that states at least one failed test or suite. */
     private static final Pattern FAILING_RUN =
             Pattern.compile("^\\s*+(?:Tests|Test Suites):.*\\b0*+[1-9]\\d*+ failed\\b");
@@ -130,18 +136,15 @@ class NpmScriptFailure {
     /**
      * Whether a line is the banner of a script: it starts as a banner does and names a package with its version,
      * {@code web@1.0.0} or {@code @scope/web@1.0.0}, before the script. The line with the command of the script,
-     * {@code > jest --coverage}, starts the same way and is none.
+     * {@code > jest --coverage}, starts the same way and is none, also where its first word holds an {@code @}
+     * ({@code > MAIL=dev@example.org jest}).
      */
     static boolean isScriptBanner(String line) {
         return BANNER_STARTS.stream().anyMatch(start -> namesAPackageBehind(start, line));
     }
 
     private static boolean namesAPackageBehind(String start, String line) {
-        if (!line.startsWith(start)) {
-            return false;
-        }
-        int blank = line.indexOf(' ', start.length());
-        return blank > 0 && line.lastIndexOf('@', blank) > start.length();
+        return line.startsWith(start) && PACKAGE_AND_SCRIPT.matcher(line.substring(start.length())).matches();
     }
 
     private static boolean isNewLineOfTheBlock(String content, Set<Pattern> seen) {
