@@ -352,8 +352,8 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   counts as a skipped one, and a run of `todo` tests alone has no passed test and so no success marker. A `Tests:` line
   with any other part is not read and leaves the population `Unmeasured`.
   A block that states no failure is not filed (ADR `core-build/003`, amendment of 2026-12-28; the rule is
-  `JestFailureEvidence.isOutput`): what a suite wrote to the console (`● Console`, whose first line names the call,
-  `console.log`) and a warning about the configuration (`● Validation Warning:`, `● Deprecation Warning:`, which stand at
+  `JestFailureEvidence.isOutput`): what a suite wrote to the console (`● Console`, whose first line is the call
+  alone, `console.log`) and a warning about the configuration (`● Validation Warning:`, `● Deprecation Warning:`, which stand at
   the start of their line, where Jest indents the title of a failing test). Jest prints the console block of a passing
   suite too when a run has several suites (recorded with Jest 30.5.2), so such a run keeps the status `SUCCESS` and its
   success marker, and a red is compared with the base without what its tests wrote.
@@ -767,8 +767,11 @@ scope is the better evidence. The modules are compared by their paths, as the sc
 the labels a log would print. The log is read by `PopulationCheck` for a gate that claims tests, for a footprint with a
 Maven or a Gradle module, whose logs name their modules, for a footprint of both families, where one command cannot have
 covered both, for an empty footprint, and for the command of any other build system. A `maven:quality-gate` over a
-footprint of npm modules looked at none of them, whatever its scope says: its log names other modules or none, so a
+footprint of npm modules looked at none of them, whatever its scope says: where its log names other modules or none, a
 passing run gets no fresh row and a red no `baseline_red` one. The same holds for a build system no catalogue knows.
+The check compares labels and not families, so one case stays open, as it was before the scope decided anything: a log
+that names a label of the footprint by coincidence passes, as the `src` of mypy (`src/main.py`) does beside an npm module
+whose tests lie in `src`.
 
 One limit is accepted: the command is trusted to have looked at what it names. What the project's own `lint` script or
 the configuration of a tool leaves out is not seen: a script that lints one folder (`eslint src`), an `ignores` entry of
@@ -1228,7 +1231,9 @@ with `&&`, a red log of ESLint, TypeScript or Jest keeps its evidence only when 
 left out. So `tsc --noEmit && eslint .` keeps the evidence of an ESLint red, and `npm run build && jest`, whose nested
 script npm prints as well, that of a Jest red. `eslint . && tsc --noEmit` gives none for an ESLint red, a chain whose last
 link names no tool (`npm run lint && npm run format:check`) none at all, and neither does a log with two chains, because
-the red can be the one of either. The last link may set variables, pass options and start the tool through `npx`,
+the red can be the one of either. A chain with a further line beside it gives none as well: npm 12 prints no blank line
+between nested scripts, and the banner of a package without a version is the name of the script alone, so such a line can
+be another script as well as the rest of the command. The last link may set variables, pass options and start the tool through `npx`,
 `node` or `cross-env`; a link that starts it in another form (`react-scripts test`, `yarn jest`) gives no evidence. Such
 a red is a failed `build` row. A log without a chain is judged as before.
 
@@ -1269,10 +1274,13 @@ failure the base explains is taken for the base's.
   not seen. The block of npm after a failed script of a workspace does not stand in for it: where one script runs Jest
   and then such a tool whatever Jest answered (`jest ; <tool>`), one block follows one failing Jest run and the log keeps
   its evidence. A tool chained behind Jest with `&&` takes the evidence away.
-* *A command that never ran and that no line names.* `npm --silent` prints no command line, and neither does a chain in
-  the command of a Python project, so a chain there is not seen. A script that stops at its first failure without a chain
-  shows none either: a `pretest` or `prelint` script that failed, `run-s` of `npm-run-all`, or a shell script the command
-  starts.
+* *A command that never ran and that no line names.* `npm --silent` prints no command line, npm 12 prints none with a
+  log level below `notice` (`--loglevel=warn`), and neither does a chain in the command of a Python project, so a chain
+  there is not seen. A script that stops at its first failure without a chain shows none either: a `pretest` or `prelint`
+  script that failed, `run-s` of `npm-run-all`, a shell script the command starts, and a stop in the shell's other words
+  (`jest || exit 1; tsc --noEmit`, `set -e; jest; tsc --noEmit`).
+* *A link that runs the tool under another name.* In `react-scripts test && jest -c e2e.js` the last link names Jest and
+  no other link does, but the red can be the one of the first, and the last did not run then.
 * *A finding a Maven plugin prints at `[INFO]` only.* The Maven parser files the `[ERROR]` and `[WARNING]` lines, and it
   does not know that such a finding was printed.
 * *A Maven compile error without a file.* `warnings found and -Werror specified` reads alike in every module, so the

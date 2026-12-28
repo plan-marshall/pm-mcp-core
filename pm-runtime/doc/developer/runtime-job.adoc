@@ -847,9 +847,9 @@ decides in place of the log, on one condition: the build system of the job, the 
 (`BuildOutputParser.buildSystem`), is the one the footprint modules belong to, `npm` for modules that are all of the npm
 family and `pyproject` for modules that are all of the Python family. A command that names no module then covers the
 whole footprint, and one scoped to a module covers that module, and only where the row states that scope. For every
-other build system the log is asked as well: a passing `maven:quality-gate` over npm modules alone gets no fresh row, and
-a red one whose failures all stand on the base gets a failed `build` row and no `baseline_red` one, because no tool
-looked at a module of the footprint (ADR
+other build system the log is asked as well, and one that names no module of the footprint withholds the row: a passing
+`maven:quality-gate` over npm modules alone gets no fresh row, and a red one whose failures all stand on the base gets a
+failed `build` row and no `baseline_red` one, because no tool looked at a module of the footprint (ADR
 link:../../../pm-core/doc/adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[`core-build/019`],
 amendments of 2026-12-27 and 2026-12-28).
 The step then applies the side-state filter, the

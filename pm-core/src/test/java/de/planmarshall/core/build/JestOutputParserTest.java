@@ -319,6 +319,27 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertFalse(build.everyFailureFiled(), "The title does not tell a failure from output"));
     }
 
+    // Recorded: Jest 30.5.2 on 2026-12-28 leaves the "Error: " of a thrown error out.
+    @Test
+    @DisplayName("files a failing test named Console whose message starts as console output does (Jest wire format)")
+    void failingTestNamedConsoleWithSuchAMessageStaysFiled() {
+        var build = JestOutputParser.parse("""
+                FAIL src/c.test.js
+                  ● Console
+
+                    console.log must not be called here
+
+                      at Object.<anonymous> (src/c.test.js:1:59)
+
+                Test Suites: 1 failed, 1 total
+                Tests:       1 failed, 1 total
+                """);
+
+        assertAll(
+                () -> assertEquals(1, build.diagnostics().size(), "The failing test is filed"),
+                () -> assertFalse(build.everyFailureFiled(), "The title does not tell a failure from output"));
+    }
+
     @Test
     @DisplayName("files a failing test that is named as a warning is, which Jest indents (Jest wire format)")
     void failingTestNamedAsAWarningStaysFiled() {

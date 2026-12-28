@@ -447,7 +447,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * the scope of the command decides where the build system of the job is the one of that family
      * ({@link FootprintLabels#isCommandScoped(String, Collection)}): a command without a module covers every module of
      * the footprint, and one scoped to a module covers that module, and only where the row states that scope. A command
-     * of another build system looked at no such module, so its log is asked, and withholds the row.
+     * of another build system looked at no such module, so its log is asked, and one that names none withholds the row.
      */
     private @Nullable String populationProblem(JobRecord job, GateInput input, boolean testEvidenceRequired) {
         var buildSystem = BuildOutputParser.buildSystem(job);

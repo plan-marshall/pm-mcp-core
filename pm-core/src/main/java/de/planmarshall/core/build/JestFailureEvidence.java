@@ -58,8 +58,8 @@ class JestFailureEvidence {
     private static final Set<String> NO_FAILURE =
             Set.of(CONSOLE, "Validation Warning:", "Deprecation Warning:");
 
-    /** How each entry of a block of console output starts, {@code console.log}. */
-    private static final String CONSOLE_ENTRY = "console.";
+    /** The first line of a block of console output, the call that wrote it and nothing else: {@code console.log}. */
+    private static final Pattern CONSOLE_CALL = Pattern.compile("^\\s*+console\\.\\w++\\s*+$");
 
     private static final Pattern JEST_MESSAGE = Pattern.compile("^\\s*+(?:Error: )?Jest: ");
 
@@ -81,8 +81,8 @@ class JestFailureEvidence {
 
     /**
      * Whether a block is output of the run and states no failure. The title alone does not say that, because a test can
-     * be named as such a block is: console output is a block whose first line names the call that wrote it, and a warning
-     * about the configuration starts its line, while Jest indents the title of a failing test.
+     * be named as such a block is: console output is a block whose first line is the call that wrote it and nothing else, and
+     * a warning about the configuration starts its line, while Jest indents the title of a failing test.
      *
      * @param title       the title of the block
      * @param startsALine whether the marker of the block is the first character of its line
@@ -94,7 +94,7 @@ class JestFailureEvidence {
             return false;
         }
         return CONSOLE.equals(title)
-                ? body.stream().findFirst().filter(line -> line.strip().startsWith(CONSOLE_ENTRY)).isPresent()
+                ? body.stream().findFirst().filter(line -> CONSOLE_CALL.matcher(line).matches()).isPresent()
                 : startsALine;
     }
 

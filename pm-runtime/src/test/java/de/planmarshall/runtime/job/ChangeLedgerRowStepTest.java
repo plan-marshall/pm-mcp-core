@@ -2883,15 +2883,15 @@ class ChangeLedgerRowStepTest {
     // them, each with what its tool prints for a run that ended well.
     static Stream<Arguments> passingGatesOfOtherBuildSystems() {
         return Stream.of(
-                Arguments.of("maven:quality-gate", passingBuild(), "population UNKNOWN"),
+                Arguments.of("maven:quality-gate", passingBuild(), "population MISSING_MODULES"),
                 Arguments.of("gradle:quality-gate", GradleOutputParser.parse("""
                         > Task :app:compileJava
 
                         BUILD SUCCESSFUL in 4s
-                        """), "population UNKNOWN"),
+                        """), "population MISSING_MODULES"),
                 Arguments.of("pyproject:quality-gate", PyprojectOutputParser.parse("All checks passed!\n"),
                         "population UNKNOWN"),
-                Arguments.of("cargo:quality-gate", passingBuild(), "population UNKNOWN"));
+                Arguments.of("cargo:quality-gate", passingBuild(), "population MISSING_MODULES"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -2899,7 +2899,7 @@ class ChangeLedgerRowStepTest {
     @DisplayName("a passing quality gate of another build system is no fresh gate of a footprint of npm modules")
     void passingGateOfAnotherBuildSystemIsNotFresh(String key, ParsedBuild parsed, String reason) {
         budgetKey = key;
-        var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", null)))
+        var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
                 .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json"))).build();
 
         var outcome = settle(step(input), Fate.SUCCEEDED);

@@ -173,8 +173,9 @@ Jest 30.5.2 prints the console block below the header of a passing suite when a 
 warnings before the first suite at the start of a line (recorded on 2026-12-28).
 
 The title alone does not decide, because a test can have the same one. A `Console` block is output where its first line
-names the call that wrote it (`console.log`, `console.warn`), and a warning is one where its marker starts the line: Jest
-indents the title of a failing test. Any other block of these titles is filed, so every failing test is. The evidence
+is the call that wrote it and nothing else (`console.log`, `console.warn`), and a warning is one where its marker starts the line: Jest
+indents the title of a failing test. Any other block of these titles is filed, also the one of a failing test named
+`Console` whose message starts with `console.log`, because a message goes on behind the call. The evidence
 that every failure is filed still goes by the title (`JestFailureEvidence.isFailure`), so the log of a failing test named
 `Console` gives none. `JestFailureEvidence` holds the titles and the rule for both questions.
 

@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.build;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -75,7 +76,6 @@ class NpmCommandChainTest {
             'npm notice run web@1.0.0 test\nnpm notice run jest && tsc\n', false
             'npm notice run web@1.0.0 test\nnpm notice run tsc && jest\n', true
             '\n> web@1.0.0 test\n> jest   &&\n>  tsc\n\n', false
-            '\n> web@1.0.0 test\n> tsc   &&\n>  jest\n\n', true
             '\n> web@1.0.0 test\n> jest\n>   && tsc\n\n', false
             '\r\n> web@1.0.0 test\r\n> jest && tsc\r\n\r\n', false
             'A line that is no command: jest && tsc\n', true
@@ -83,8 +83,24 @@ class NpmCommandChainTest {
             """)
     @DisplayName("reads the command line in each form npm prints it in")
     void everyFormOfTheCommandLineIsRead(String log, boolean expected) {
-        assertTrue(expected == NpmCommandChain.leavesNothingOut(log.translateEscapes(), "jest"),
+        assertEquals(expected, NpmCommandChain.leavesNothingOut(log, "jest"),
                 "the chain is read in the printed form");
+    }
+
+    // Contract: npm 12 prints no blank line between the scripts it nests, and no version for a package that has none, so
+    // the lines of two scripts and those of one script with a line break look alike (recorded with 12.2.3 on 2026-12-28).
+    @ParameterizedTest(name = "[{index}]")
+    @ValueSource(strings = {
+            "npm notice run check\nnpm notice run npm run test && npm run lint\nnpm notice run test\n"
+                    + "npm notice run npm run build && jest\nnpm notice run build\nnpm notice run tsc\n",
+            "npm notice run test\nnpm notice run npm run unit && jest -c e2e.config.js\nnpm notice run unit\n"
+                    + "npm notice run jest\n",
+            "npm notice run web@1.0.0 test\nnpm notice run npm run unit -w api && jest\nnpm notice run unit\n"
+                    + "npm notice run jest\n",
+            "\n> web@1.0.0 test\n> tsc   &&\n>  jest\n\n"})
+    @DisplayName("gives no evidence where the lines of a chain cannot be told from those of another script")
+    void chainAmongFurtherLinesIsNoEvidence(String log) {
+        assertFalse(NpmCommandChain.leavesNothingOut(log, "jest"), "a further line can be another script");
     }
 
     @Test
