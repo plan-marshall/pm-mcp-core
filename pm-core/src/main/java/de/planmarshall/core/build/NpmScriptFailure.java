@@ -46,9 +46,10 @@ import lombok.experimental.UtilityClass;
  * suite ends what an earlier run stated, and so does the banner with which npm starts the next script, so a block
  * behind a passing run, or behind another script that printed no summary of Jest, has no failing run of its own.
  * <p>
- * One limit is accepted: the block names the script and not the tool. Where one script of a workspace runs Jest and then
- * a second tool whose failure has no form the parsers know, one block follows one failing Jest run and the log keeps its
- * evidence, as it would if npm printed nothing.
+ * One limit is accepted: the block names the script and not the tool. A second tool chained behind Jest with
+ * {@code &&} takes the evidence away ({@link NpmCommandChain}). Where one script of a workspace runs Jest and then,
+ * whatever Jest answered ({@code jest ; <tool>}), a second tool whose failure has no form the parsers know,
+ * one block follows one failing Jest run and the log keeps its evidence, as it would if npm printed nothing.
  *
  * @since 0.1
  */
@@ -61,7 +62,7 @@ class NpmScriptFailure {
      * Every line end the marker of npm knows ({@link NpmTool#NPM} reads the log in multi-line mode), so no error line
      * of npm stands behind a carriage return or a Unicode line end where this class does not see it.
      */
-    private static final Pattern LINE_END = Pattern.compile("\\r\\n|[\\n\\r\\u0085\\u2028\\u2029]");
+    static final Pattern LINE_END = Pattern.compile("\\r\\n|[\\n\\r\\u0085\\u2028\\u2029]");
 
     private static final Pattern FIRST_LINE = Pattern.compile("^Lifecycle script `[^`]++` failed with error:$");
 
@@ -81,10 +82,11 @@ class NpmScriptFailure {
     private static final String SUITES_LINE = "Test Suites:";
 
     /**
-     * How the banner starts that npm prints before it runs a script: {@code > <package>@<version> <script>}, and
-     * {@code npm notice run <package>@<version> <script>}, the form a review reported for npm 12.
+     * How each line of the banner starts that npm prints before it runs a script, the line that names the script and
+     * the one with its command: {@code > <package>@<version> <script>}, and
+     * {@code npm notice run <package>@<version> <script>}, as a run of npm 12.2.3 printed it (recorded 2026-12-27).
      */
-    private static final List<String> BANNER_STARTS = List.of("> ", "npm notice run ");
+    static final List<String> BANNER_STARTS = List.of("> ", "npm notice run ");
 
     /** A summary line of Jest that states at least one failed test or suite. */
     private static final Pattern FAILING_RUN =
@@ -130,7 +132,7 @@ class NpmScriptFailure {
      * {@code web@1.0.0} or {@code @scope/web@1.0.0}, before the script. The line with the command of the script,
      * {@code > jest --coverage}, starts the same way and is none.
      */
-    private static boolean isScriptBanner(String line) {
+    static boolean isScriptBanner(String line) {
         return BANNER_STARTS.stream().anyMatch(start -> namesAPackageBehind(start, line));
     }
 

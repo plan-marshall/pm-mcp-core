@@ -1196,9 +1196,30 @@ because the lost head can hold another failure; `BuildLogParsers` of `pm-runtime
 the Gradle parser hold the same rule. `parse(String)` answers as for a whole log, so a caller that read the log itself
 has to pass the cut; `CutLogFileTest` reads a file longer than the read takes through `parse(Path)` of each of the six. And a log of the npm
 family that carries the marker of a second tool is `false`: it is handed to one parser and the findings of the other tool
-are not read. The parser decides that itself (`NpmTool.isMarkedByAnother`), by the patterns `BuildLogParsers` dispatches
+are not read. The parser decides that itself (`NpmTool.readsTheWholeRun`), by the patterns `BuildLogParsers` dispatches
 with, so the answer does not depend on who calls it. npm is a tool of the family, so a log with its own `npm error` lines
 or with the summary of an install is `false` as well, and so is one with the lines of a Prettier check.
+
+A second tool that never ran leaves no marker. A script that chains commands (`eslint . && tsc --noEmit`) stops at the
+first one that fails, so an ESLint red says nothing about the type check behind it. `NpmTool.readsTheWholeRun` therefore
+also reads the command lines npm prints before it runs a script (`NpmCommandChain`):
+
+----
+> web@1.0.0 lint
+> eslint . && tsc --noEmit
+----
+
+npm 8, 9, 10 and 11 print that form, and npm 12 prints `npm notice run web@1.0.0 lint` and
+`npm notice run eslint . && tsc --noEmit`; a script that holds a line break goes on in a further line with the same
+start (recorded with 8.19.4, 9.9.4, 10.2.0, 10.9.11, 11.21.3 and 12.2.3 on 2026-12-28). Where such a line chains commands
+with `&&`, a red log of ESLint, TypeScript or Jest keeps its evidence only when the last link runs the tool of the parser
+(`eslint`, `tsc`, `jest`) and no other command of the log names it: then every link before it ended well and none was
+left out. So `tsc --noEmit && eslint .` keeps the evidence of an ESLint red, and `npm run build && jest`, whose nested
+script npm prints as well, that of a Jest red. `eslint . && tsc --noEmit` gives none for an ESLint red, a chain whose last
+link names no tool (`npm run lint && npm run format:check`) none at all, and neither does a log with two chains, because
+the red can be the one of either. The last link may set variables, pass options and start the tool through `npx`,
+`node` or `cross-env`; a link that starts it in another form (`react-scripts test`, `yarn jest`) gives no evidence. Such
+a red is a failed `build` row. A log without a chain is judged as before.
 
 One kind of `npm error` lines is no finding of a second tool, for the Jest parser alone (`NpmScriptFailure`). The shipped
 module test of an npm project is `npm test --workspace <module>`, and after a failed script of a workspace npm prints a
@@ -1235,8 +1256,13 @@ Limits remain. These are the six known ways in which a failure stays unseen, so 
 failure the base explains is taken for the base's.
 
 * *A tool without a known form.* A failure of a tool the parsers do not know, in words none of the forms above has, is
-  not seen. The block of npm after a failed script of a workspace does not stand in for it any more: where one script
-  runs Jest and then such a tool, one block follows one failing Jest run and the log keeps its evidence.
+  not seen. The block of npm after a failed script of a workspace does not stand in for it: where one script runs Jest
+  and then such a tool whatever Jest answered (`jest ; <tool>`), one block follows one failing Jest run and the log keeps
+  its evidence. A tool chained behind Jest with `&&` takes the evidence away.
+* *A command that never ran and that no line names.* `npm --silent` prints no command line, and neither does a chain in
+  the command of a Python project, so a chain there is not seen. A script that stops at its first failure without a chain
+  shows none either: a `pretest` or `prelint` script that failed, `run-s` of `npm-run-all`, or a shell script the command
+  starts.
 * *A Maven compile error without a file.* `warnings found and -Werror specified` reads alike in every module, so the
   same error of a second module leaves no line of its own; the new warnings behind it do.
 * *A parallel Maven build that hides the line about its threads.* A build with several threads (`-T`) is without

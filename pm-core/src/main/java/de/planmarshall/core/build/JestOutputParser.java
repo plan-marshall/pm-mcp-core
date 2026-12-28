@@ -46,7 +46,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The parse says that it filed every failure ({@link ParsedBuild#everyFailureFiled()}) by the count of failing tests and
  * suites ({@link JestFailureEvidence}), in a whole log that carries no marker of another tool of the npm family. The
- * lines npm prints after the failed script of a workspace are no such marker ({@link NpmScriptFailure}).
+ * lines npm prints after the failed script of a workspace are no such marker ({@link NpmScriptFailure}); a chain of
+ * commands that Jest is not the last link of takes the evidence away ({@link NpmCommandChain}).
  * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
@@ -147,7 +148,7 @@ public class JestOutputParser {
                 .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, testCounts, false))
                 .skippedTests(skippedTests(lines))
                 .examinedPopulation(ExaminedPopulation.of(examinedModules(lines)))
-                .everyFailureFiled(!cut && !blocks.lost && !NpmTool.JEST.isMarkedByAnother(logText)
+                .everyFailureFiled(!cut && !blocks.lost && NpmTool.JEST.readsTheWholeRun(logText)
                         && JestFailureEvidence.isComplete(lines, diagnostics, testCounts))
                 .build();
     }

@@ -21,8 +21,9 @@ import java.util.regex.Pattern;
  * A log is handed to one parser, the one of the first tool whose marker it carries ({@link #of(String)}). The findings of
  * a second tool are then not read, so a parser says that it filed every failure
  * ({@link ParsedBuild#everyFailureFiled()}) only of a log that carries no marker of another tool
- * ({@link #isMarkedByAnother(String)}). The dispatch and that question read the same patterns, so they cannot disagree.
- * That question also knows Prettier, which has no parser here; any other tool without a parser is not seen.
+ * and whose command lines leave no command out ({@link #readsTheWholeRun(String)}). The dispatch and that question read
+ * the same patterns, so they cannot disagree. That question also knows Prettier, which has no parser here; any other tool
+ * without a parser is seen only where a chain of commands names it ({@link NpmCommandChain}).
  * <p>
  * One marker is no finding of a second tool: the lines npm prints after the failed script of a workspace, in a log of
  * Jest. They say only that the script failed, which the failing run above them already states, so they do not mark the
@@ -34,27 +35,31 @@ import java.util.regex.Pattern;
 public enum NpmTool {
 
     /** The TypeScript compiler, by an {@code error TSnnnn}. */
-    TYPESCRIPT(Pattern.compile("\\berror TS\\d+\\b")),
+    TYPESCRIPT("tsc", Pattern.compile("\\berror TS\\d+\\b")),
 
     /** ESLint, by a row of its stylish formatter or by its problem summary. */
-    ESLINT(Pattern.compile("(?m)^[ \\t]*\\d+:\\d+[ \\t]+(?:error|warning)\\b"),
+    ESLINT("eslint", Pattern.compile("(?m)^[ \\t]*\\d+:\\d+[ \\t]+(?:error|warning)\\b"),
             Pattern.compile("[✖✗][ \\t]*\\d+[ \\t]+problems?")),
 
     /** Jest, by a suite header or its test summary. */
-    JEST(Pattern.compile("(?m)^[ \\t]*(?:PASS|FAIL)[ \\t]+\\S+|^[ \\t]*Tests:[ \\t]+")),
+    JEST("jest", Pattern.compile("(?m)^[ \\t]*(?:PASS|FAIL)[ \\t]+\\S+|^[ \\t]*Tests:[ \\t]+")),
 
     /** A TAP producer, by the version line, a plan or a test line. */
-    TAP(Pattern.compile("(?m)^(?:TAP version \\d+|1\\.\\.\\d+|(?:not )?ok \\d+)")),
+    TAP("tap", Pattern.compile("(?m)^(?:TAP version \\d+|1\\.\\.\\d+|(?:not )?ok \\d+)")),
 
     /** npm itself, by an error line or the summary of an install. */
-    NPM(Pattern.compile("(?m)^(?:npm ERR!|npm error) "), NpmErrorParser.INSTALL_SUMMARY);
+    NPM("npm", Pattern.compile("(?m)^(?:npm ERR!|npm error) "), NpmErrorParser.INSTALL_SUMMARY);
 
     /** The lines of a Prettier check that found a file to change or could not read one. */
     private static final Pattern PRETTIER = Pattern.compile("(?m)^\\[(?:warn|error)\\] ");
 
+    /** The command by which a script runs the tool. */
+    private final String command;
+
     private final List<Pattern> markers;
 
-    NpmTool(Pattern... markers) {
+    NpmTool(String command, Pattern... markers) {
+        this.command = command;
         this.markers = List.of(markers);
     }
 
@@ -68,10 +73,18 @@ public enum NpmTool {
     }
 
     /**
+     * Whether a red of this tool is all the run has to say: no other tool left a marker, and no command the script
+     * chained behind this one was left out.
+     *
      * @param log the log text without ANSI escape sequences
-     * @return whether the log carries the marker of a tool of the family that is not this one, or of Prettier
+     * @return {@code false} where the log carries the marker of another tool of the family or of Prettier, or a chain of
+     *         commands this tool is not the last link of
      */
-    boolean isMarkedByAnother(String log) {
+    boolean readsTheWholeRun(String log) {
+        return !isMarkedByAnother(log) && NpmCommandChain.leavesNothingOut(log, command);
+    }
+
+    private boolean isMarkedByAnother(String log) {
         return Arrays.stream(values()).anyMatch(tool -> tool != this && tool.marks(log) && !isExplainedFor(tool, log))
                 || PRETTIER.matcher(log).find();
     }
