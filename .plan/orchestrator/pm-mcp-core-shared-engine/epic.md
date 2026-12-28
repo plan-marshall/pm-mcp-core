@@ -33,7 +33,7 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 ## Queue annotations
 
 - The order is one chain with two arms: SE-01, then the engine (SE-02, SE-03) and the verifier (SE-04, SE-05), then SE-06, SE-07, SE-08. SE-02 and SE-04 need neither the core nor SE-01.
-- PLAN-SE-01 — the only plan that needs a word of the operator: the new dependency. Its code is additive; until PLAN-SE-06 the product runs on pm's own engine.
+- PLAN-SE-01 — the only plan that needed a word of the operator: the new dependency, approved 2026-12-28. Its code is additive; until PLAN-SE-06 the product runs on pm's own engine.
 - PLAN-SE-02, PLAN-SE-04 — neutral splits of the two largest classes. They are worth having even if the move ends.
 - PLAN-SE-03 — the plan that can end the move: it shows P1, P3 and P4. It waits for the answer of `cui-workflow` to the pruned outcome. If the core would have to know a job, the decision "one core" goes back to the operator.
 - PLAN-SE-06 — broad; no other plan of any epic runs in `pm-workflow` beside it. PLAN-KIT-16 lands before it or starts after it.
@@ -47,6 +47,9 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 - 2026-12-27 — A bridge from the core's model to today's `WorkflowDefinition` stands from SE-01 to SE-06 (~85 %). Alternative: every reader moves at once; rejected, because parser, verifier, engine and 49 readers would change in one plan.
 - 2026-12-27 — The adapter goes one state at a time (~80 %). `pm-design.adoc` names the hold for the pause alone. The core gives no trace of a chain, runs on fixed units and shows the hold the subject of the start of the step, while pm writes a line of history for each state, can compose a new version in the middle of a chain and reads a status its primitives have changed. A hold at every state with `resume` in between needs nothing new of the core.
 - 2026-12-27 — The rename also changes one constant, two comments and one schema description of `pm-core`, against the wording of WFP-5 (~85 %): WFP-2 cannot hold otherwise. No plan stored under the old names is carried over, because the assembly does not depend on `pm-workflow` yet (R13; ~95 %).
+- 2026-12-28 — **Operator: the dependency is approved**, `de.cuioss:workflow-core` (compile) with its test JAR (test) for `pm-workflow`. PLAN-SE-01 records it.
+- 2026-12-28 — **Operator: up to three plans run in parallel** (`parallelization_scope` 3, before 1). SE-01, SE-02 and SE-04 share only the two append-only documents, so they can run side by side once their outside waits have landed.
+- 2026-12-28 — **Operator: the plans run with the project skill `land-spec`.** The specs name it as their runner already. The emit is `/land-spec <spec>` as in each spec's Hand-Off Command; the row's lane stays `runbook`, because the ledger has no value of its own for `land-spec`.
 
 ## Open Defects
 
@@ -54,8 +57,8 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 
 ## Watches
 
-- **Operator decision owed:** the dependency `de.cuioss:workflow-core` (compile) with its test JAR (test) for `pm-workflow`. Trigger: before the emit of PLAN-SE-01.
 - **cuioss/cui-workflow#70** (opened 2026-12-27 on the operator's word): the pruned outcome (blocks SE-03, SE-05, SE-06); whether a hold at every state is a supported use; WFP-2 against WFP-5, with the clients' texts. Trigger: an answer there; every emit of this epic.
 - The version of the core is a snapshot until `cui-workflow` releases 0.1.0, which waits for this epic. Trigger: the landing of PLAN-SE-07; then one change of the property.
 - The core moves: its pages are cited at `915b681`. Trigger: every emit; re-read what changed since.
-- Waits outside: PLAN-CL-110 (SE-01, SE-04), PLAN-CL-108 (SE-01, root POM), PLAN-CL-116 (SE-02), PLAN-KIT-16 (SE-06). Trigger: their landings.
+- Waits outside: PLAN-KIT-16 (SE-06). Trigger: its landing.
+- **Landed 2026-12-28, not yet read into the specs:** PLAN-CL-108 (#1303, `edfb3e734`; SE-01, root POM), PLAN-CL-110 (#1316 `18404bcd3`, #1318 `99e415729`; SE-01, SE-04) and PLAN-CL-116 (#1317, `270c87e40`; SE-02). They changed files these specs build on. Trigger: before the emit of SE-01, SE-02 and SE-04, re-ground their claims at the head of `main`.
