@@ -201,8 +201,17 @@ Every module that ships a catalogue resource registers it for the native image, 
 === The Published View
 
 The effective configuration the local API serves carries `catalogues[]`, which the resource `pm://project/config` leaves
-out: per catalogue its digest, and per record its `key`, `enabled`, the level of every member, and the refused entries with their findings
-(link:../store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas Specification, Project Configuration]).
+out (link:../store-schemas/07-project-configuration.adoc#project-configuration-store[Store Schemas Specification, Project Configuration]).
+Per catalogue it holds
+
+* the digest, and per level what stands there: a file that was read with its `revision`, no file, or a file that is
+  refused whole. A change names the revision it read here (<<catalogue-operator-acts>>);
+* per record its `key`, `enabled`, every member with the level it comes from and, where a level set the member above
+  another, the value of the level below, which an unset puts back in force;
+* the records a level switched off, apart from those in force and in the same form, so that the operator sees what was
+  switched off and where, and can switch it on again;
+* the refused entries with their findings.
+
 The view is for the operator's clients: no model sees a catalogue record beyond what a task already receives from it.
 
 [#catalogue-operator-acts]

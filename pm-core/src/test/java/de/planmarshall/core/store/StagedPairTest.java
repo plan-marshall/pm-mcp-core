@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,6 +30,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockTransaction;
@@ -128,6 +131,24 @@ class StagedPairTest {
             pair.write(transaction, content, null, id(), steps::add);
 
             assertEquals(List.of(Step.values()), steps, "every step is reported, in its order");
+        }
+
+        @ParameterizedTest(name = "the sidecar is the directory: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("to a path that holds a directory is refused before anything is staged")
+        void refusesADirectoryAsTarget(boolean asSidecar) throws Exception {
+            var occupied = asSidecar ? sidecar : file;
+            Files.createDirectories(occupied);
+            var id = id();
+
+            var refused = assertThrows(UncheckedIOException.class,
+                    () -> pair.write(transaction, content, null, id, StagedPair.StepHook.NONE),
+                    "a directory is not replaced by the write");
+
+            assertAll(
+                    () -> assertTrue(refused.getCause().getMessage().contains(occupied.toString()),
+                            "the refusal names the path"),
+                    () -> assertEquals(List.of(occupied.getFileName().toString()), names(), "nothing is staged by it"));
         }
 
         @Test
@@ -330,6 +351,101 @@ class StagedPairTest {
                     () -> assertEquals(List.of(new Settled(id, true)), settled, "the write is completed"),
                     () -> assertArrayEquals(sidecarOf(content), Files.readAllBytes(sidecar),
                             "the sidecar follows the file"));
+        }
+
+        @Test
+        @DisplayName("removes the sidecar for the marker of no sidecar that is left behind the replaced file")
+        void appliesTheMarkerBehindAReplacedFile() throws Exception {
+            var id = id();
+            Files.write(file, content);
+            Files.write(staged(sidecar, id), NO_SIDECAR);
+
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(List.of(new Settled(id, true)), settled, "the write is completed"),
+                    () -> assertArrayEquals(content, Files.readAllBytes(file), "the file is the replaced one"),
+                    () -> assertEquals(List.of("level.json"), names(), "the sidecar and the marker are gone"));
+        }
+
+        @ParameterizedTest(name = "the sidecar is the directory: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("keeps a complete pair while its target holds a directory, and completes it when that is gone")
+        void waitsForAFreeTarget(boolean asSidecar) throws Exception {
+            var occupied = asSidecar ? sidecar : file;
+            Files.delete(occupied);
+            Files.createDirectories(occupied);
+            var kept = Files.writeString(occupied.resolve("kept"), "content");
+            var id = id();
+            Files.write(staged(file, id), content);
+            Files.write(staged(sidecar, id), sidecarOf(content));
+
+            var first = pair.settle(transaction);
+            var second = pair.settle(transaction);
+            var stillThere = Files.exists(kept);
+            Files.delete(kept);
+            Files.delete(occupied);
+            var third = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertTrue(first.isEmpty() && second.isEmpty(), "nothing is settled meanwhile"),
+                    () -> assertTrue(stillThere, "the directory is left as it is"),
+                    () -> assertEquals(List.of(new Settled(id, true)), third, "the write is completed then"),
+                    () -> assertArrayEquals(content, Files.readAllBytes(file), "the file has the new content"),
+                    () -> assertArrayEquals(sidecarOf(content), Files.readAllBytes(sidecar),
+                            "the sidecar is the one of the write"));
+        }
+
+        @ParameterizedTest(name = "the companion says no sidecar: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("keeps the companion of a replaced file while the sidecar's path holds a directory")
+        void waitsForTheSidecarOfAReplacedFile(boolean marker) throws Exception {
+            Files.write(file, content);
+            Files.delete(sidecar);
+            Files.createDirectories(sidecar);
+            var id = id();
+            Files.write(staged(sidecar, id), marker ? NO_SIDECAR : sidecarOf(content));
+
+            var blocked = pair.settle(transaction);
+            var directoryKept = Files.isDirectory(sidecar);
+            Files.delete(sidecar);
+            var settled = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertTrue(blocked.isEmpty(), "nothing is settled meanwhile"),
+                    () -> assertTrue(directoryKept, "the directory is left as it is"),
+                    () -> assertEquals(List.of(new Settled(id, true)), settled, "the write is completed then"),
+                    () -> assertEquals(!marker, Files.exists(sidecar), "the sidecar is the one of the write"));
+        }
+
+        @Test
+        @DisplayName("leaves a directory with a staged name, which no write made, and settles the file beside it")
+        void leavesADirectoryWithAStagedName() throws Exception {
+            var id = id();
+            Files.write(staged(file, id), content);
+            var companion = Files.createDirectories(staged(sidecar, id));
+            Files.writeString(companion.resolve("kept"), "content");
+            var alone = Files.createDirectories(staged(file, id()));
+
+            var first = pair.settle(transaction);
+            var second = pair.settle(transaction);
+
+            assertAll(
+                    () -> assertEquals(List.of(new Settled(id, false)), first, "the staged file is discarded"),
+                    () -> assertTrue(second.isEmpty(), "a directory is no stopped write"),
+                    () -> assertTrue(Files.exists(companion.resolve("kept")), "the directory keeps its content"),
+                    () -> assertTrue(Files.isDirectory(alone), "the other directory is left as well"),
+                    () -> assertArrayEquals(old, Files.readAllBytes(file), "the file is as it was"));
+        }
+
+        @Test
+        @DisplayName("answers nothing where a file stands in the place of the directory")
+        void answersNothingWithoutADirectory() throws Exception {
+            var occupied = Files.writeString(directory.resolve("occupied"), "content");
+            var below = new StagedPair(occupied.resolve("level.json"), occupied.resolve("level.json.hmac"), lockKey,
+                    BOUND);
+
+            assertTrue(below.settle(transaction).isEmpty(), "a file holds no staged write");
         }
 
         @Test

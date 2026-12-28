@@ -90,7 +90,7 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
 * *The revision of a level file*: `Catalogue.levelFiles` says for the machine's level and, where the load names a
   project, for the project's what the load found of the file (`CatalogueLevelFile`): `read` with the file's `revision`,
   `absent`, or `refused` for a file refused whole (a wrong level, an unreadable or oversized file, a sidecar that does
-  not verify, a shape that is not a level file), whose finding is among the refused entries. Only a file that was read
+  not verify, a path that holds something other than a regular file, a shape that is not a level file), whose finding is among the refused entries. Only a file that was read
   gives a number; a load without a project names no project file. A client that changes a level names the revision it
   read here.
 * *Degrade*: an invalid record of a level is refused with its finding (`catalogue_record_invalid`,
@@ -106,7 +106,7 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
   what the operator's view gained changes no `config_hash` (`CatalogueLoaderTest`, the golden digest).
 * *Published view*: `EffectiveConfiguration` carries `catalogues`, one entry per effective catalogue with its digest,
   records, provenance and refused entries. The body of the local API's catalogue read
-  (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc[Runtime
+  (link:{docs}/specification/runtime-model/02-local-api-resources.adoc#catalogue-bodies[Runtime
   Model § The Bodies of the Configuration Check and the Catalogue Acts]) is composed from the values above: `revision`
   from the level file, `enabled`, and per member `level` and `overrides`.
 
@@ -123,11 +123,15 @@ without the integrity key).
 It runs under `locks/catalogues.lock` and writes nothing unless all of this holds:
 
 * *The revision*: the change names the revision of the file it is based on, and none for a file that does not exist.
-  An older revision, a file that appeared and a file that went away are refused `conflict`. The first write of a file
+  An older revision, a file that appeared and a file that went away are refused `conflict`, with the revision the file
+  is at (`currentRevision`) where it has one. The first write of a file
   has revision 1, every later one the revision before plus one.
 * *By name*: a level the catalogue does not have (the release level included), a retired key, the key member, a
   member a team file sets, a member that is set and unset at once, and a member to unset that the level does not set
   are refused `invalid_arguments`; the refusal names the member.
+* *A record there is*: a change that unsets a member, or whose one member is `enabled`, is refused
+  `target_not_found` when no level holds the key. A record switched off is held, and so is one whose entry the loader
+  refused, which the operator can take out of the file. A set of other members can name a new record.
 * *The confirmation*: every member the change sets or unsets that is one of the descriptor's `sealedMembers` is named
   in `confirmed`, and `confirmed` names nothing else. An unset counts, because it puts the value of the level below
   back in force. A list that names every host-deciding member "to be safe" is
@@ -136,7 +140,14 @@ It runs under `locks/catalogues.lock` and writes nothing unless all of this hold
   and the change is refused with the loader's findings when the loader refuses anything it did not refuse before, at
   this level or at the one above. So nothing is stored that the next read would refuse. Two findings are the same
   one when their code, level, key and reason agree; the pointer is left out, because removing an entry moves the
-  entries behind it.
+  entries behind it. A finding on the entry the change writes, and one on the file as a whole, is always new. A finding
+  is on the file as a whole when its pointer names no entry, not when it carries no key: an entry without a key is
+  another entry and stops no change.
+* *An entry of the key that was refused*: it goes, and nothing of it is joined into the entry the change writes.
+  `Applied.dropped` names the members that went with it.
+* *A regular file*: the paths of the level file and of its sidecar hold a regular file or nothing. A directory or a
+  symbolic link is not replaced; the change is refused `FILE_REFUSED` before anything is staged, also when it names the
+  refused file.
 * *A refused file*: a level file the loader refuses as a whole (one that reads as tampered, or one that is no level
   file) is written again only by a change that names it (`rewritesRefusedFile`) and names no revision. That change is
   the re-baseline: the records of the refused file are not trusted and not kept, the new file holds the record of the
@@ -154,7 +165,9 @@ companion is staged last, so a staged pair with its companion is complete and is
 stopped, and a staged file without one never replaced anything and is discarded. `CatalogueLoader.load` settles the
 stopped writes under the lock before it reads, and so does the next act; a caller that holds the lock itself calls
 `CatalogueLoader.settle` first. The pair carries the bound of the level file's reader (`JsonDocument.MAX_BYTES`): a
-staged file, a companion or a file in place above it is never read, and its staging is discarded. A read therefore finds the state before the write or the one after it, and never a
+staged file, a companion or a file in place above it is never read, and its staging is discarded. A complete pair
+whose target holds something other than a regular file stays staged and fails no read; the first settling after the path
+is free completes it. A read therefore finds the state before the write or the one after it, and never a
 file beside the sidecar of another write, which would read as tampered.
 
 *The audit record*: `CatalogueAudit.operator` receives the `Applied` record before the first byte is staged: the
@@ -186,6 +199,9 @@ says which. The channel and the device of the record are the request's, so the a
   its own version and pin (ADR 004).
 * *Providers* (`runtime.config`): `classpath:/catalogues/providers.json` of `pm-runtime`, keyed by `provider_id`, with
   the closed compiled set `git`, `github`, `gitlab`, `forgejo`, `sonar`; the reader is `ProviderCatalogue`.
+  `MachineConfigurationStore` reads the `providers` of `machine-config.json` against it under `locks/catalogues.lock`,
+  taken before `locks/machine-config.lock`
+  (link:../../../pm-runtime/doc/developer/runtime-config.adoc[Machine Configuration Developer Guide]).
 * *Harness profiles*: the shipped profiles are found through `META-INF/pm-api/profiles.index` and never by listing a
   resource directory.
 

@@ -13,9 +13,11 @@ import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
+import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -24,6 +26,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.InternalFaultException;
@@ -39,6 +42,8 @@ import de.planmarshall.core.service.LockTransaction;
  * <p>
  * The companion is staged last, so a staged pair with its companion is complete, and {@link #settle} rolls it forward
  * at whatever point the write stopped; a staged file without its companion never replaced anything and is discarded.
+ * A target that holds something other than a regular file (a directory, a symbolic link) is never replaced: a write to
+ * it is refused before anything is staged, and a complete pair that meets it stays staged until the path is free.
  * A reader that settles under the lock before it reads therefore finds the state before the write or the state after
  * it, and never the file of one beside the sidecar of the other.
  * <p>
@@ -99,6 +104,15 @@ public final class StagedPair {
         }
     }
 
+    /** What the settling of one stopped write came to. */
+    private enum Outcome {
+        COMPLETED,
+        DISCARDED,
+
+        /** The write is complete, but a target holds something other than a regular file; its staging is kept. */
+        BLOCKED
+    }
+
     /**
      * The content of a companion that says "the new state has no sidecar". It is not empty, because an empty companion
      * is what a write leaves that stopped between creating the companion and writing it.
@@ -145,8 +159,9 @@ public final class StagedPair {
      * @throws InternalFaultException   if the transaction does not hold the lock; nothing was touched then
      * @throws IllegalArgumentException if the sidecar content is empty or is the marker of "no sidecar", or if the
      *                                  content or the sidecar is above the bound of the pair
-     * @throws UncheckedIOException     if a file cannot be written, moved or deleted; what was staged is left for
-     *                                  {@link #settle}
+     * @throws UncheckedIOException     if the path of the file or of the sidecar is {@linkplain #occupied() occupied},
+     *                                  and nothing is staged then; or if a file cannot be written, moved or deleted,
+     *                                  and what was staged is left for {@link #settle}
      */
     public void write(LockTransaction transaction, byte[] content, byte @Nullable [] sidecarContent,
             TransactionId transactionId, StepHook hook) {
@@ -161,6 +176,10 @@ public final class StagedPair {
             throw new IllegalArgumentException("A staged pair holds at most %d bytes a file".formatted(maxBytes));
         }
         settle(transaction);
+        occupied().ifPresent(path -> {
+            throw new UncheckedIOException("Staged pair is not written: " + file, new FileSystemException(
+                    path.toString(), null, "the path holds something other than a regular file"));
+        });
         var stagedFile = staged(file, transactionId);
         var companion = staged(sidecar, transactionId);
         try {
@@ -179,6 +198,17 @@ public final class StagedPair {
     }
 
     /**
+     * The first path of the pair, the file before the sidecar, that holds something other than a regular file. No write
+     * and no settling replaces what lies there.
+     *
+     * @return the occupied path; empty where each of the two holds a regular file or nothing
+     */
+    public Optional<Path> occupied() {
+        return Stream.of(file, sidecar).filter(path -> Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)).findFirst();
+    }
+
+    /**
      * Settles the stopped writes of the pair, in the ascending order of their transaction ids: a staged file with its
      * companion is rolled forward when the companion is the marker of "no sidecar" or records the size and SHA-256 of
      * the staged file, and is discarded otherwise; a staged file without a companion is discarded; a companion whose
@@ -186,9 +216,14 @@ public final class StagedPair {
      * otherwise. An empty companion is a torn one: the write stopped before its content was there. No file above the
      * bound of the pair is read: its staging is discarded as it is, and a staged file is read only when its companion
      * is there.
+     * <p>
+     * A write that would be completed while a path of the pair is {@linkplain #occupied() occupied} is left staged and
+     * is no entry of the answer: the settling goes on, so no read fails for it, and the first one after the path is
+     * free completes the write.
      *
      * @param transaction a transaction that holds the lock of the pair
-     * @return what was done, one entry per stopped write; empty if nothing was staged or the directory does not exist
+     * @return what was done, one entry per stopped write that was completed or discarded; empty if nothing was staged
+     *         or the directory does not exist or is none
      * @throws InternalFaultException if the transaction does not hold the lock; nothing was touched then
      * @throws UncheckedIOException   if the directory cannot be listed or a staged file cannot be read, moved or
      *                                deleted
@@ -198,9 +233,11 @@ public final class StagedPair {
         var settled = new ArrayList<Settled>();
         try {
             for (var transactionId : stagedTransactions()) {
-                var completed = settle(transactionId);
-                LOGGER.debug("Stopped write '%s' of '%s' settled, completed: %s", transactionId, file, completed);
-                settled.add(new Settled(transactionId, completed));
+                var outcome = settle(transactionId);
+                LOGGER.debug("Stopped write '%s' of '%s': %s", transactionId, file, outcome);
+                if (outcome != Outcome.BLOCKED) {
+                    settled.add(new Settled(transactionId, outcome == Outcome.COMPLETED));
+                }
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Stopped write cannot be settled: " + file, e);
@@ -208,33 +245,37 @@ public final class StagedPair {
         return List.copyOf(settled);
     }
 
-    private boolean settle(TransactionId transactionId) throws IOException {
+    private Outcome settle(TransactionId transactionId) throws IOException {
         var stagedFile = staged(file, transactionId);
         var companion = staged(sidecar, transactionId);
         // the companion first: a staged file without one is discarded unread, whatever its size
         var companionContent = bounded(companion);
-        if (Files.isRegularFile(stagedFile, LinkOption.NOFOLLOW_LINKS)) {
-            var stagedContent = companionContent.isPresent() ? bounded(stagedFile) : Optional.<byte[]>empty();
-            if (stagedContent.isPresent() && fits(companion, companionContent.get(), stagedContent.get())) {
-                Files.move(stagedFile, file, StandardCopyOption.ATOMIC_MOVE);
-                SyncedFiles.forceDirectory(directory());
-                applyCompanion(companion, noSidecar(companionContent.get()));
-                return true;
-            }
-            Files.deleteIfExists(companion);
-            Files.deleteIfExists(stagedFile);
+        var fileStaged = Files.isRegularFile(stagedFile, LinkOption.NOFOLLOW_LINKS);
+        // the file the companion belongs to: the staged one, or the one in place that was replaced already
+        var content = companionContent.isPresent() ? bounded(fileStaged ? stagedFile : file)
+                : Optional.<byte[]>empty();
+        if (content.isEmpty() || !fits(companion, companionContent.get(), content.get())) {
+            discard(companion);
+            discard(stagedFile);
             SyncedFiles.forceDirectory(directory());
-            return false;
+            return Outcome.DISCARDED;
         }
-        var current = companionContent.isPresent() ? bounded(file) : Optional.<byte[]>empty();
-        var completed = current.isPresent() && fits(companion, companionContent.get(), current.get());
-        if (completed) {
-            applyCompanion(companion, noSidecar(companionContent.get()));
-        } else {
-            Files.deleteIfExists(companion);
+        if (occupied().isPresent()) {
+            return Outcome.BLOCKED;
+        }
+        if (fileStaged) {
+            Files.move(stagedFile, file, StandardCopyOption.ATOMIC_MOVE);
             SyncedFiles.forceDirectory(directory());
         }
-        return completed;
+        applyCompanion(companion, noSidecar(companionContent.get()));
+        return Outcome.COMPLETED;
+    }
+
+    /** Deletes a staged name. A directory of that name is no part of a write and is left with what it holds. */
+    private static void discard(Path staged) throws IOException {
+        if (!Files.isDirectory(staged, LinkOption.NOFOLLOW_LINKS)) {
+            Files.deleteIfExists(staged);
+        }
     }
 
     /** The content of a regular file within the bound; empty for a file that is absent, no regular file or larger. */
@@ -282,12 +323,14 @@ public final class StagedPair {
         try (var entries = Files.newDirectoryStream(directory())) {
             for (var entry : entries) {
                 var name = entry.getFileName().toString();
-                if (name.startsWith(filePrefix) || name.startsWith(sidecarPrefix)) {
+                // a write stages regular files alone, so nothing else is a stopped write
+                if ((name.startsWith(filePrefix) || name.startsWith(sidecarPrefix))
+                        && Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)) {
                     idOf(name, name.startsWith(filePrefix) ? filePrefix : sidecarPrefix).ifPresent(ids::add);
                 }
             }
-        } catch (NoSuchFileException e) {
-            LOGGER.debug(e, "The directory of '%s' does not exist, nothing is staged", file);
+        } catch (NoSuchFileException | NotDirectoryException e) {
+            LOGGER.debug(e, "The directory of '%s' does not exist or is none, nothing is staged", file);
             return List.of();
         }
         return ids.stream().map(TransactionId::new).toList();

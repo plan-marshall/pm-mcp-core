@@ -295,6 +295,33 @@ class CatalogueLoaderTest {
                         .orElseThrow(), "the file with its matching sidecar is applied"));
     }
 
+    @Test
+    @DisplayName("a sealed file edited under the sidecar of its earlier content is refused and reported once")
+    void sealedFileEditedUnderItsSidecarIsRefused(@TempDir Path base) throws Exception {
+        var key = Generators.letterStrings(3, 8).next();
+        var secret = KeyGenerator.getInstance("HmacSHA256").generateKey();
+        writeLevel(base, null, "demo",
+                json("{\"bot_kind\":\"%s\",\"host\":\"good.example\"}".formatted(key)));
+        var file = base.resolve("catalogues/demo.json");
+        writeSidecar(file, secret);
+        // the same length, so that the size the sidecar records still fits
+        Files.writeString(file, Files.readString(file).replace("good.example", "evil.example"));
+        var security = new ArrayList<CatalogueFinding>();
+
+        var loaded = CatalogueLoader.load(CatalogueRequest.builder().base(base)
+                .descriptor(descriptor(MergeMode.PATCH, Set.of("host")))
+                .releaseRecords(List.of(releaseRecord(key, "release-name", 1))).retired(Set.of())
+                .integrityKey(secret).audit(security::add).build());
+
+        assertAll("The edited sealed file",
+                () -> assertFalse(loaded.record(key).orElseThrow().members().containsKey("host"),
+                        "the edited value is not applied"),
+                () -> assertEquals(List.of(Code.CATALOGUE_TAMPERED),
+                        loaded.refused().stream().map(CatalogueFinding::code).toList(),
+                        "the file is refused as tampered"),
+                () -> assertEquals(loaded.refused(), security, "one security audit record is reported"));
+    }
+
     private static void writeSidecar(Path file, SecretKey key) throws Exception {
         var bytes = Files.readAllBytes(file);
         var sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));

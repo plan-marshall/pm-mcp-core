@@ -45,6 +45,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.catalogue.CatalogueChange.Applied;
 import de.planmarshall.core.catalogue.CatalogueChange.Refusal;
@@ -171,6 +172,20 @@ class CatalogueChangeTest {
 
     private Path sidecar(CatalogueLevel level) {
         return file(level).resolveSibling(CATALOGUE + ".json.hmac");
+    }
+
+    /** Writes the machine's level file at revision 1 with the given entries, as a hand edit does. */
+    private void writeRecords(String entries) throws IOException {
+        Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
+        Files.writeString(file(CatalogueLevel.MACHINE),
+                "{\"format_version\":1,\"revision\":1,\"records\":[" + entries + "]}");
+    }
+
+    /** @return an audit port that fails the test when the change hands it an operator record */
+    private static CatalogueAudit withoutOperatorRecord() {
+        CatalogueAudit audit = EasyMock.createMock(CatalogueAudit.class);
+        EasyMock.replay(audit);
+        return audit;
     }
 
     private JsonNode member(Catalogue catalogue, String member) {
@@ -435,6 +450,7 @@ class CatalogueChangeTest {
 
             assertAll(
                     () -> assertEquals(Refusal.CONFLICT, refused.reason(), "the change is refused conflict"),
+                    () -> assertEquals(Long.MAX_VALUE, refused.currentRevision(), "the last revision is named"),
                     () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.MACHINE)),
                             "the level file is as it was"));
         }
@@ -605,6 +621,35 @@ class CatalogueChangeTest {
         }
 
         @Test
+        @DisplayName("a set on an entry the loader refuses names the members that went with it")
+        void namesTheMembersItDropped() throws Exception {
+            writeRecords("{\"bot_kind\":\"" + key + "\",\"count\":\"bad\",\"note\":\"n\",\"label\":\"l\","
+                    + "\"name\":\"mine\"}");
+
+            var applied = applied(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.integer(3)), Set.of("label"),
+                    Set.of());
+
+            var loaded = load();
+            assertAll(
+                    () -> assertEquals(List.of(NAME, "note"), applied.dropped(),
+                            "neither the set, the unset nor the key is named"),
+                    () -> assertEquals(JsonNode.string("shipped"), member(loaded, NAME), "the dropped member is gone"));
+        }
+
+        @Test
+        @DisplayName("a set on an entry in force drops nothing")
+        void dropsNothingOfAnEntryInForce() throws Exception {
+            writeRecords("{\"bot_kind\":\"" + key + "\",\"count\":2,\"name\":\"mine\"}");
+
+            var applied = applied(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.integer(3)), Set.of(),
+                    Set.of());
+
+            assertAll(
+                    () -> assertTrue(applied.dropped().isEmpty(), "no member is named as dropped"),
+                    () -> assertEquals(JsonNode.string("mine"), member(load(), NAME), "the other member stays"));
+        }
+
+        @Test
         @DisplayName("a value the loader refuses is not written over one it refused for the same reason")
         void refusedValueIsNotReplacedByAnother() throws Exception {
             Files.createDirectories(file(CatalogueLevel.MACHINE).getParent());
@@ -671,6 +716,228 @@ class CatalogueChangeTest {
                             refused.findings().stream().map(CatalogueFinding::level).toList(),
                             "the finding is the project entry's"),
                     () -> assertTrue(load().record(key + "own").isPresent(), "the record is still in force"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Beside an entry the loader refuses because it names no key")
+    class BesideAnEntryWithoutAKey {
+
+        // the entry stands first, so that a removal of the entry behind it and one before it are both possible
+        private static final String WITHOUT_KEY = "{\"count\":4}";
+
+        @BeforeEach
+        void writeTheFile() throws Exception {
+            writeRecords(WITHOUT_KEY + ",{\"bot_kind\":\"" + key + "\",\"count\":2}");
+        }
+
+        @Test
+        @DisplayName("a member of the valid record is set, and the entry stays as it is")
+        void setsAMemberOfTheValidRecord() {
+            applied(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.integer(3)), Set.of(), Set.of());
+
+            var loaded = load();
+            assertAll(
+                    () -> assertEquals(JsonNode.integer(3), member(loaded, COUNT), "the change is in force"),
+                    () -> assertEquals(List.of("/records/0/bot_kind"), pointers(loaded),
+                            "the entry without a key is still reported"));
+        }
+
+        @Test
+        @DisplayName("a new record is added")
+        void addsANewRecord() {
+            var added = key + "new";
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(CatalogueAudit.NONE))
+                    .level(CatalogueLevel.MACHINE).key(added).revision(1L)
+                    .set(Map.of(NAME, JsonNode.string("own"), "implementation", JsonNode.string("one-impl")))
+                    .clock(Clock.systemUTC()).build();
+
+            var result = CatalogueChange.apply(request);
+
+            assertAll(
+                    () -> assertInstanceOf(Applied.class, result, "the change is written"),
+                    () -> assertTrue(load().record(added).isPresent(), "the new record is in force"));
+        }
+
+        @Test
+        @DisplayName("a record is unset although the index of the entry moves with it")
+        void theIndexOfTheEntryMoves() throws Exception {
+            writeRecords("{\"bot_kind\":\"" + key + "\",\"count\":2}," + WITHOUT_KEY + ",7");
+
+            applied(CatalogueLevel.MACHINE, 1L, Map.of(), Set.of(COUNT), Set.of());
+
+            assertEquals(List.of("/records/0/bot_kind", "/records/1"), pointers(load()),
+                    "both refused entries are kept and moved up");
+        }
+
+        @Test
+        @DisplayName("a change that itself yields an entry the loader refuses is still refused")
+        void refusesWhatTheChangeItselfBreaks() throws Exception {
+            var before = Files.readAllBytes(file(CatalogueLevel.MACHINE));
+
+            var refused = refused(change(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.string("many")),
+                    Set.of(), Set.of()));
+
+            assertAll(
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, refused.reason(), "the change is refused"),
+                    () -> assertEquals(List.of(key), refused.findings().stream().map(CatalogueFinding::key).toList(),
+                            "the finding is the one of the change alone"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.MACHINE)),
+                            "the level file is as it was"));
+        }
+
+        private List<String> pointers(Catalogue loaded) {
+            return loaded.refused().stream().map(CatalogueFinding::pointer).toList();
+        }
+    }
+
+    @Nested
+    @DisplayName("A record no level holds")
+    class UnknownRecord {
+
+        private CatalogueChange.Request onKey(String named, Map<String, JsonNode> set, Set<String> unset) {
+            return CatalogueChange.Request.builder().catalogue(catalogue(CatalogueAudit.NONE))
+                    .level(CatalogueLevel.MACHINE).key(named).set(set).unset(unset).clock(Clock.systemUTC()).build();
+        }
+
+        static Stream<Arguments> changesOfARecord() {
+            return Stream.of(
+                    Arguments.of("an unset", Map.of(), Set.of(COUNT)),
+                    Arguments.of("a set and an unset", Map.of(NAME, JsonNode.string("own")), Set.of(COUNT)),
+                    Arguments.of("a switch-off", Map.of("enabled", JsonNode.bool(false)), Set.of()),
+                    Arguments.of("a switch-on", Map.of("enabled", JsonNode.bool(true)), Set.of()));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("changesOfARecord")
+        @DisplayName("is not found by a change that only a record there is can take")
+        void isNotFound(String label, Map<String, JsonNode> set, Set<String> unset) {
+            var unknown = key + "unknown";
+
+            var refused = refused(onKey(unknown, set, unset));
+
+            assertAll(
+                    () -> assertEquals(Refusal.TARGET_NOT_FOUND, refused.reason(), "refused target_not_found"),
+                    () -> assertTrue(refused.detail().contains(unknown), "the refusal names the key"),
+                    () -> assertFalse(Files.exists(file(CatalogueLevel.MACHINE)), "nothing is written at all"));
+        }
+
+        @Test
+        @DisplayName("is told from a member a known record does not set, and from a new record that is incomplete")
+        void isToldFromAWrongMember() {
+            var member = refused(onKey(key, Map.of(), Set.of(COUNT)));
+            var incomplete = refused(onKey(key + "new", Map.of(COUNT, JsonNode.integer(2)), Set.of()));
+
+            assertAll(
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, member.reason(), "the member is the wrong one"),
+                    () -> assertEquals(List.of(COUNT), member.members(), "the refusal names the member"),
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, incomplete.reason(), "a new record is incomplete"));
+        }
+
+        @Test
+        @DisplayName("is known again when a level switched it off, and when its one entry is refused")
+        void aSwitchedOffAndARefusedRecordAreHeld() throws Exception {
+            applied(CatalogueLevel.MACHINE, null, Map.of("enabled", JsonNode.bool(false)), Set.of(), Set.of());
+            var on = applied(CatalogueLevel.MACHINE, 1L, Map.of("enabled", JsonNode.bool(true)), Set.of(), Set.of());
+            var refusedKey = key + "own";
+            writeRecords("{\"bot_kind\":\"" + refusedKey + "\",\"count\":2}");
+            var removal = CatalogueChange.Request.builder().catalogue(catalogue(CatalogueAudit.NONE))
+                    .level(CatalogueLevel.MACHINE).key(refusedKey).revision(1L).unset(Set.of(COUNT))
+                    .clock(Clock.systemUTC()).build();
+
+            var removed = CatalogueChange.apply(removal);
+
+            assertAll(
+                    () -> assertEquals(2, on.revision(), "the record is switched on again"),
+                    () -> assertInstanceOf(Applied.class, removed, "the refused entry is removed"),
+                    () -> assertTrue(load().refused().isEmpty(), "nothing is refused any more"));
+        }
+    }
+
+    @Nested
+    @DisplayName("A path that holds something other than a regular file")
+    class NoRegularFile {
+
+        private void directoryAt(Path path) throws Exception {
+            Files.createDirectories(path);
+            Files.writeString(path.resolve("kept"), "content");
+        }
+
+        private List<String> names() throws Exception {
+            try (var entries = Files.list(file(CatalogueLevel.MACHINE).getParent())) {
+                return entries.map(entry -> entry.getFileName().toString()).sorted().toList();
+            }
+        }
+
+        @ParameterizedTest(name = "the change names the refused file: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("in the place of the level file refuses the change with nothing staged and nothing recorded")
+        void inThePlaceOfTheLevelFile(boolean rewrites) throws Exception {
+            directoryAt(file(CatalogueLevel.MACHINE));
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(withoutOperatorRecord()))
+                    .level(CatalogueLevel.MACHINE).key(key).set(Map.of(COUNT, JsonNode.integer(3)))
+                    .rewritesRefusedFile(rewrites).clock(Clock.systemUTC()).build();
+
+            var refused = refused(request);
+
+            var loaded = load();
+            assertAll(
+                    () -> assertEquals(Refusal.FILE_REFUSED, refused.reason(), "the path refuses the change"),
+                    () -> assertEquals(1, refused.findings().size(), "the loader's finding is handed out"),
+                    () -> assertTrue(refused.detail().contains(CATALOGUE + ".json"), "the refusal names the path"),
+                    () -> assertEquals(List.of(CATALOGUE + ".json"), names(), "nothing is staged beside it"),
+                    () -> assertEquals(CatalogueLevelFile.State.REFUSED,
+                            loaded.levelFile(CatalogueLevel.MACHINE).orElseThrow().state(),
+                            "the next load reports the path"),
+                    () -> assertEquals(JsonNode.integer(1), member(loaded, COUNT), "the release is in force"));
+        }
+
+        @Test
+        @DisplayName("in the place of the sidecar refuses the change, and the file is read as before")
+        void inThePlaceOfTheSidecar() throws Exception {
+            applied(CatalogueLevel.MACHINE, null, Map.of(COUNT, JsonNode.integer(2)), Set.of(), Set.of());
+            directoryAt(sidecar(CatalogueLevel.MACHINE));
+
+            var refused = refused(change(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.integer(3)), Set.of(),
+                    Set.of()));
+
+            assertAll(
+                    () -> assertEquals(Refusal.FILE_REFUSED, refused.reason(), "the path refuses the change"),
+                    () -> assertTrue(refused.detail().contains(CATALOGUE + ".json.hmac"),
+                            "the refusal names the sidecar"),
+                    () -> assertEquals(List.of(CATALOGUE + ".json", CATALOGUE + ".json.hmac"), names(),
+                            "nothing is staged beside them"),
+                    () -> assertEquals(JsonNode.integer(2), member(load(), COUNT), "the file is read as before"));
+        }
+
+        @Test
+        @DisplayName("a symbolic link in the place of the level file is not replaced")
+        void aLinkIsNotReplaced() throws Exception {
+            applied(CatalogueLevel.MACHINE, null, Map.of(COUNT, JsonNode.integer(2)), Set.of(), Set.of());
+            var target = base.resolve("elsewhere.json");
+            Files.move(file(CatalogueLevel.MACHINE), target);
+            Files.createSymbolicLink(file(CatalogueLevel.MACHINE), target);
+
+            var refused = refused(change(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.integer(3)), Set.of(),
+                    Set.of()));
+
+            assertAll(
+                    () -> assertEquals(Refusal.FILE_REFUSED, refused.reason(), "the link refuses the change"),
+                    () -> assertTrue(Files.isSymbolicLink(file(CatalogueLevel.MACHINE)), "the symbolic link is kept"));
+        }
+
+        @Test
+        @DisplayName("where the directory of the level files belongs stops the change before its record")
+        void inThePlaceOfTheDirectory() throws Exception {
+            Files.writeString(base.resolve("catalogues"), "no directory");
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(withoutOperatorRecord()))
+                    .level(CatalogueLevel.MACHINE).key(key).set(Map.of(COUNT, JsonNode.integer(3)))
+                    .clock(Clock.systemUTC()).build();
+
+            assertAll(
+                    () -> assertThrows(IllegalStateException.class, () -> CatalogueChange.apply(request),
+                            "the change needs a directory"),
+                    () -> assertEquals(JsonNode.integer(1), member(load(), COUNT), "the next load works again"));
         }
     }
 
@@ -797,6 +1064,29 @@ class CatalogueChangeTest {
         }
 
         @Test
+        @DisplayName("behind the replaced file leaves the old sidecar, which the next read removes")
+        void removesTheSidecarTheStoppedWriteLeft() {
+            applied(CatalogueLevel.MACHINE, null,
+                    Map.of(HOST, JsonNode.string("old.example"), COUNT, JsonNode.integer(5)), Set.of(), Set.of(HOST));
+            var request = change(CatalogueLevel.MACHINE, 1L, Map.of(), Set.of(HOST), Set.of(HOST));
+            assertThrows(IllegalStateException.class, () -> CatalogueChange.apply(request, step -> {
+                if (step == StagedPair.Step.FILE_REPLACED) {
+                    throw new IllegalStateException("stopped after " + step);
+                }
+            }), "the write stops behind the file");
+            var sidecarLeft = Files.exists(sidecar(CatalogueLevel.MACHINE));
+            var security = new ArrayList<CatalogueFinding>();
+
+            var loaded = CatalogueLoader.load(catalogue(security::add));
+
+            assertAll(
+                    () -> assertTrue(sidecarLeft, "the sidecar of the old file was left"),
+                    () -> assertEquals(JsonNode.integer(5), member(loaded, COUNT), "the new file is applied"),
+                    () -> assertFalse(Files.exists(sidecar(CatalogueLevel.MACHINE)), "the old sidecar is removed"),
+                    () -> assertTrue(security.isEmpty(), "no security record is reported"));
+        }
+
+        @Test
         @DisplayName("leaves the old state when only the file was staged")
         void leavesTheOldState() throws Exception {
             applied(CatalogueLevel.MACHINE, null, Map.of(HOST, JsonNode.string("old.example")), Set.of(),
@@ -827,6 +1117,7 @@ class CatalogueChangeTest {
 
             assertAll(
                     () -> assertEquals(Refusal.CONFLICT, stale.reason(), "the repeated change is a conflict"),
+                    () -> assertEquals(1L, stale.currentRevision(), "the conflict names the settled revision"),
                     () -> assertEquals(2, next.revision(), "the next change follows the settled one"));
         }
     }
@@ -955,7 +1246,10 @@ class CatalogueChangeTest {
 
             var refused = refused(request);
 
-            assertEquals(Refusal.CONFLICT, refused.reason(), "a wrong naming is a conflict");
+            assertAll(
+                    () -> assertEquals(Refusal.CONFLICT, refused.reason(), "a wrong naming is a conflict"),
+                    () -> assertEquals(!refusedFile && named != null ? Long.valueOf(2) : null,
+                            refused.currentRevision(), "only a file that was read has a revision"));
         }
     }
 }

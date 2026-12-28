@@ -9083,6 +9083,7 @@ member provenance, owner classes, sealed HMAC sidecar, findings and canonical di
 `config_hash` and `catalogues[]` of the published view, the lock `locks/catalogues.lock`, the review-bot records and
 their reader, the provider records and their reader, and the profile index of `ShippedProfiles`;
 the operator's act on a level file `CatalogueChange` with its staged pair of file and sidecar;
+the settling of that pair before `MachineConfigurationStore` reads the providers;
 the served `catalogues[]`, the routes of the operator acts and the native-binary test are owed
 outside; the domain, build-system and language-server records are the next paragraph):
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader],
@@ -9099,6 +9100,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/LockKey.java[LockKey],
 link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewBotCatalogue.java[ReviewBotCatalogue],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ShippedProfiles.java[ShippedProfiles],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/ProviderCatalogue.java[ProviderCatalogue],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationStore.java[MachineConfigurationStore],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/Provider.java[Provider]
 
 Implementation (the in-repository share of the domain, build-system and language-server records: the domain
@@ -9145,7 +9147,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTe
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ShippedProfilesTest.java[ShippedProfilesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/UpstreamMcpRemovalTest.java[UpstreamMcpRemovalTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/RemovedSchemaMembersTest.java[RemovedSchemaMembersTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ProviderCatalogueTest.java[ProviderCatalogueTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ProviderCatalogueTest.java[ProviderCatalogueTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationStoreTest.java[MachineConfigurationStoreTest]
 
 Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide],
 link:../pm-core/doc/adr/core-catalogue/007-a-level-file-is-written-by-one-act-as-a-staged-pair.adoc[ADR core-catalogue/007],
@@ -9158,7 +9161,8 @@ link:../pm-core/doc/adr/core-domain/008-the-descriptor-is-validated-whole-agains
 link:../pm-core/doc/developer/core-buildsystem.adoc[Build-System Records Developer Guide],
 link:../pm-core/doc/adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
 link:../pm-runtime/doc/adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR runtime-lsp/003],
-link:../pm-runtime/doc/adr/runtime-config/010-the-providers-are-catalogue-records.adoc[ADR runtime-config/010]
+link:../pm-runtime/doc/adr/runtime-config/010-the-providers-are-catalogue-records.adoc[ADR runtime-config/010],
+link:../pm-runtime/doc/adr/runtime-config/015-the-machine-configuration-is-read-under-the-lock-of-the-catalogues.adoc[ADR runtime-config/015]
 
 Implementation (the review-bot no-new-commits remedy over the shared reader, a bot
 with a `full` trigger verb answering that verb and a bot without one resolving `refused` with mode

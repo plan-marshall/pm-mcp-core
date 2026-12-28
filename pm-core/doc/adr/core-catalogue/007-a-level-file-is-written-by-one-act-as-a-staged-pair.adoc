@@ -23,14 +23,18 @@ renames, between which a stop leaves a file that reads as tampered.
 . `CatalogueChange` of `core.catalogue` is the one writer. It sets and unsets members of one record at the machine or
 the project level, under `locks/catalogues.lock`; switching a record on or off is the member `enabled`.
 . A change names the revision it is based on, and none for a file that does not exist. Any other base is refused
-`conflict`. The first write has revision 1. So does the first write after a file was deleted: a change based on
+`conflict`, and the refusal carries the revision the file is at. The first write has revision 1. So does the first write after a file was deleted: a change based on
 revision 1 of the deleted file then passes for one based on the new file. That is accepted, because nothing here
 deletes a level file and the absent file leaves no revision to go on from.
 . The file the change would write is read by `CatalogueLoader` in the place of the file. The change is refused when
 the loader refuses anything it did not refuse before, at any level it reads, and when it refuses the entry the change
 writes, also for a reason it refused that entry for before. No rule of the loader is written twice.
+  A finding that was there before on another entry stops no change, also when that entry names no key. Whether a finding
+  is on the file as a whole is read from its pointer, which names no entry then; the missing key does not say it, and one
+  entry without a key had closed the file to every change.
   The entries of the key that the load refused one by one were not in force: the change removes them and joins nothing
-  of them into the entry it writes.
+  of them into the entry it writes. The answer names the members that went with them, because the operator sees them in
+  the file and not in the view.
   The records the change starts from are the ones the load before it verified and parsed (`loadLocked` hands them
   out). The file is not read a second time: a hand editor takes no lock, and a file put in place between two reads
   would be written back under a sidecar that verifies.
@@ -47,6 +51,14 @@ the level file's reader: the settle reads the companion first and no file above 
 of the pair made is discarded without being read into memory.
 . A level file the loader refuses as a whole is written again only by a change that names it, and that change keeps
 none of its records.
+. A change that unsets a member, or only switches a record on or off, needs a record: where no level holds the key it is
+refused `target_not_found`, which the Runtime Model answers for an unknown record. A member that a known record does not
+set stays an invalid argument.
+. No write replaces something other than a regular file. The change refuses a directory or a symbolic link at the path of
+the file or the sidecar before anything is staged, also when it names the refused file, and the loader reports such a
+path as a file refused whole instead of an absent one. A complete staged pair that meets it stays staged: discarding it
+would lose the sidecar of a file that was replaced already, and a failure would fail every load until someone removed
+the staging by hand.
 . The record of the change goes to `CatalogueAudit.operator` before anything is staged, without a value. The method
 has a default that records nothing, so `CatalogueAudit` stays the functional interface the assembly implements.
 
@@ -63,6 +75,7 @@ companion that says "no sidecar".
 * An audit record after the write: a stop in between would leave a write nobody recorded. A record of a write that did
 not happen is the smaller fault, and the revision of the file settles it.
 * A confirmation flag for the whole change: it would confirm members the operator was never shown.
+* Telling findings apart by the pointer of their entry: a change can remove an entry and move the ones behind it.
 
 == Consequences
 
@@ -75,7 +88,8 @@ can put a pair in place that the loader then refuses, which whoever can write th
 
 == Source
 
-PLAN-CL-113 deliverable 6;
+PLAN-CL-113 deliverable 6; PLAN-CL-118 deliverable 5 (the entry without a key, `target_not_found`, the revision of a
+conflict, the dropped members, the path that holds no regular file);
 link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level
 Files];
 link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-operator-acts[Domain Extensions §

@@ -12,6 +12,7 @@ package de.planmarshall.core.catalogue;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
@@ -119,8 +120,9 @@ public final class CatalogueLoader {
 
     /**
      * Settles the stopped writes of the level files the request reads ({@link StagedPair#settle}), so that the read
-     * finds each file with the sidecar of the same write. {@link #load} does it for a request that carries the lock
-     * manager; a caller that holds the lock itself calls this first.
+     * finds each file with the sidecar of the same write. A stopped write to a path that holds something other than a
+     * regular file waits until the path is free and fails no load. {@link #load} does it for a request that carries
+     * the lock manager; a caller that holds the lock itself calls this first.
      *
      * @param transaction a transaction that holds {@link LockKey#catalogues(Path)}
      * @param request     the load request
@@ -225,7 +227,7 @@ public final class CatalogueLoader {
             Map<String, Working> effective, List<CatalogueFinding> refused) {
         var level = site.level();
         var fileName = site.fileName();
-        if (source.candidate() == null && !Files.isRegularFile(source.file())) {
+        if (source.candidate() == null && !Files.exists(source.file(), LinkOption.NOFOLLOW_LINKS)) {
             return CatalogueLevelFile.absent(level);
         }
         var before = refused.size();
@@ -259,6 +261,11 @@ public final class CatalogueLoader {
         if (!descriptor.levels().contains(level)) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                     "the catalogue has no " + level.wireName() + " level"));
+            return OptionalLong.empty();
+        }
+        if (candidate == null && !Files.isRegularFile(file)) {
+            refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
+                    "the path of the level file holds something other than a regular file"));
             return OptionalLong.empty();
         }
         byte[] bytes;
