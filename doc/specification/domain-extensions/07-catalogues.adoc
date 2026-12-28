@@ -354,6 +354,7 @@ is the effective review-bot catalogue of the project, read through its digest in
 
 [#catalogue-build-systems]
 === Build Systems
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51[PM-WATCH-EXT-51]_
 
 A build system is the record that Axis B, the module discovery and the build jobs read
 (link:01-four-axis-architecture.adoc#four-axis-architecture[Four-Axis Architecture];
@@ -369,6 +370,7 @@ ships `maven`, `gradle`, `npm` and `pyproject`.
 |`classify_globs` |The routes `{glob, role, build_class}` the build map is seeded from (link:03-module-discovery.adoc#build-map[Build Map]).
 |`wrappers` |The wrapper names an enrolment may pin at the tree's root (`mvnw`, `gradlew`, `pw`).
 |`canonical_templates` |The default argument template per canonical verb, in the form of the enrolled templates (xref:06-configuration.adoc#enrolled-argument-templates[Enrolled Argument Templates]).
+|`command_names` |Per canonical verb the names a project may give it, in the order they are looked for, or empty for a build system whose commands are the same in every project (<<project-command-names>>).
 |`discovery_templates` |The default discovery job templates by name.
 |`discovery` |The implementation id of the descriptor parser and of the reading of the discovery job's output.
 |`log_parser` |The implementation id of the build-log parser, or `project-script`.
@@ -379,6 +381,11 @@ ships `maven`, `gradle`, `npm` and `pyproject`.
 * *Levels*: the release, the machine, and per project the enrolment: `build.canonical_templates` and
   `build.discovery_templates` of the enrolment replace the record's templates for that project, as an enrolled
   template always has (link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas Specification, Project Enrolment Store]).
+* [[project-command-names]]*Commands a project names itself*: npm runs the scripts of `package.json` and `pw` the aliases of `[tool.pyprojectx.aliases]`, so no default template can know them. The project's onboarding looks up each verb's `command_names` in the descriptor, takes the first the project defines and proposes the template that calls it; a verb without any is not proposed, and a job of it is refused with `verb_not_supported`, never run under a guessed name. The record of these two holds no default template that assumes a name.
+** *npm*: `clean`: `clean`; `compile`: `build`, `typecheck`, `type-check`; `test-compile`: `typecheck`, `type-check`; `module-tests`: `test`; `integration-tests`: `test:integration`; `coverage`: `test:coverage`, `coverage`; `quality-gate`: `lint`, `check`; `verify`: `verify`, `test`. Each is called as `run <name>` with the group `--workspace {module}`. Without a name: `install` is `install`, and `prepare` is `ci` where the package tracks `package-lock.json` or `npm-shrinkwrap.json`, else `install --no-package-lock`.
+** [[standalone-packages]]*A standalone npm package*: a package that no `workspaces` glob of a package above it names, in a subfolder of the project, is a root of its own to npm: `--workspace` does not reach it, and an install at the project's root misses it. Its commands are looked up in its own descriptor and proposed as templates of that package (`build.package_templates.<module path>`, link:../store-schemas/11-enrolment-store.adoc#enrolment-field-semantics[Store Schemas Specification, Field Semantics]) with its path written in: `["run", "lint", "--prefix", "web-app"]`, `["ci", "--prefix", "web-app"]`. A job scoped to that module takes them and never falls back to the project's templates. A whole-tree gate of npm is one job for the package at the root, where there is one, and one for each standalone package.
+** [[other-package-managers]]*Another package manager*: a package that tracks `pnpm-lock.yaml`, `yarn.lock`, `bun.lock` or `bun.lockb`, or whose `packageManager` field names another tool than npm, is not npm's: running npm there would install other versions than the project's and leave a second lockfile. Nothing is proposed for it, the onboarding says which package manager it found and that it is not supported, and a job for it is refused with `verb_not_supported` naming the package manager.
+** *pyproject with `pw`*: each verb's own name, `verify` also as `test`, `module-tests` also as `test`; called as `<name>` with the group `{module}`. The wrapper takes a command name first and refuses an interpreter's option such as `-m`. A Python project without `pw` has no enrolled launcher for its commands, so none is proposed for it.
 * *Operator-only and sealed*: every member decides what a build job runs or which code parses its output; the machine
   file carries the HMAC sidecar.
 * *A record the operator adds* names a compiled implementation for `discovery` and `coverage_parser`, and a compiled

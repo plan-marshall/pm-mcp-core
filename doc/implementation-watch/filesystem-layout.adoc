@@ -107,3 +107,20 @@ link:../specification/credentials-and-enrolment/02-enrolment-and-project-lifecyc
 (unenrolment and re-enrolment of the same `project_id`),
 link:../specification/timeouts/03-retention-harness-config.adoc#cleanup[Timeouts & Budgets § One Cleanup]
 (the tombstone keeps the id taken).
+
+[#PM-WATCH-FS-7]
+=== PM-WATCH-FS-7: Planning reads one tree, and it is the base
+
+Anchor:: link:../specification/filesystem-layout/01-repository-workspace.adoc#planning-tree[Filesystem Layout § Planning Tree],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-5[PM-ARCH-5]
+Hazard:: Before Phase 5 a planning worker runs in the operator's checkout while `main_sha` is the head of
+`origin/<base_branch>`. When the checkout is behind, on another branch or edited, the worker plans on one tree, the
+server checks the plan's paths against it, and the branch starts from another. In plan-marshall both plans that recorded
+how far their base had moved (2 and 4 commits) overlapped the files they planned to change.
+Guard:: A test over a real repository with four checkouts (behind the remote, on another branch, with an edited tracked file,
+clean at the base): in all four the planning worker's working directory and the server's path check are the planning tree at
+`main_sha`, and the checkout's `HEAD`, index and files are byte-identical before and after. A project without a remote plans and
+synchronises on its local base branch; one whose first fetch fails does so too and says `base_not_fetched`. The branch of a planned
+change starts at `main_sha`. The sweep never removes the planning tree of a live plan.
+Source:: Article analysis `t3-code-life-t3code-topics` of plan-marshall-documentation; plan-marshall phase 2, baseline
+reconciliation.

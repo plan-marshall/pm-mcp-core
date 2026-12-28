@@ -158,6 +158,14 @@ The supervisor ends, recycles, and replaces workers by these values (link:../mod
 |The guard holds, and the probe backoff decides the next start, as the guard states (link:../model-work/03-supervision-and-recycling.adoc#start-failure-guard[Model Work, Start-Failure Guard]).
 |link:../model-work/03-supervision-and-recycling.adoc#start-failure-guard[Model Work, Start-Failure Guard]
 
+|[[usage-limit-hold]]Usage-limit hold
+|Until the reset time the harness reported; at most `604800` (a week) ahead. A reset time further ahead begins no hold.
+|fixed
+|cap `604800`
+|worker starts per role and harness, of every class, on a harness whose profile declares `headless.usage_limit`
+|The next task of the role starts one worker as the probe, whose end decides as the hold states.
+|link:../model-work/03-supervision-and-recycling.adoc#usage-limit-hold[Model Work, Usage-Limit Hold]
+
 |[[task-reoffer-budget]]Re-offer budget
 |`3` re-offers per task after an attempt that ended without a result, spent as the <<condition-budget>> of the state's `job_incomplete` condition; which attempts spend none is stated with the re-offer (link:../model-work/02-task-protocol.adoc#re-offer[Model Work, Re-Offer]).
 |fixed

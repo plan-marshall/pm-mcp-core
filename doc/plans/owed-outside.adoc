@@ -1828,6 +1828,30 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |The states `review.open` and `review.propose` of `review.pmwf` with the job `job llm review-proposals role decompose`, its unit text and its prompt: the guard of `review.open` is `ReviewProposals.proposalMissing` over the register's current records and the stored draft; the job is handed the items `ReviewProposals.withoutProposal` names, as data, an item from outside the machine still marked untrusted; its submit is `ReviewProposals.submit`, whose refusal is answered to the role with the code and the item; `infeasible` and `lost` go on to `review.item` with the reason shown and submit nothing. The act `accept_remaining` answers the items `ReviewDraft.acceptRemaining` left open (`Remaining.leftOpen`) and writes the draft only when one item was decided.
 |`plan-marshall-mcp` (`pm-mcp-server`, `default-units-and-drift-tests`)
 |none
+
+|The need `disk_short`
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|The need in the summary of what needs the operator, from the free space the runtime reads.
+|`plan-marshall-mcp` (`live-view-routes`)
+|none
+
+|The keep-alive of the event streams
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|A line on every open stream at the interval of link:../specification/timeouts/02-runtime-leases-operator-web.adoc#event-stream-keep-alive[Timeouts § Event Stream Keep-Alive].
+|`plan-marshall-mcp` (`live-view-routes`)
+|none
+
+|A plan's changes by commit
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|The commits of a plan's changes in the local API.
+|`plan-marshall-mcp` (`live-view-routes`)
+|none
+
+|A report unread again
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|`POST /api/v1/reports/unread`, which appends the event `unread` of the report journal.
+|`plan-marshall-mcp` (`live-view-routes`)
+|none
 |===
 
 == To `pm-mcp-clients`

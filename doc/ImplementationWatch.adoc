@@ -28,22 +28,22 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 
 |link:implementation-watch/phase-workflows.adoc[Phase Workflows]
 |`PHASE`, `GEN`
-|112
+|113
 |link:specification/phase-workflows.adoc[Phase Workflows & Finalize Specification]
 
 |link:implementation-watch/model-work.adoc[Model Work]
 |`DISP`, `CLI`
-|66
+|67
 |link:specification/model-work.adoc[Model Work Specification]
 
 |link:implementation-watch/domain-extensions.adoc[Domain Extensions]
 |`EXT`
-|38
+|39
 |link:specification/domain-extensions.adoc[Domain Extensions, Build Map & Configuration Split Specification]
 
 |link:implementation-watch/filesystem-layout.adoc[Filesystem Layout]
 |`FS`
-|5
+|6
 |link:specification/filesystem-layout.adoc[Filesystem Layout Specification]
 
 |link:implementation-watch/store-schemas.adoc[Store Schemas]
@@ -53,7 +53,7 @@ The runtime-lifecycle watch keeps its `RUN` items, a code shared with the runtim
 
 |link:implementation-watch/job-runtime.adoc[Job Runtime]
 |`JOB`, `GEN`
-|43
+|44
 |link:specification/job-runtime.adoc[Job Runtime Specification]
 
 |link:implementation-watch/harness-profiles.adoc[Harness Profiles]

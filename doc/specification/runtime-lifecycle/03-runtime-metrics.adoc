@@ -21,6 +21,7 @@ The runtime keeps its figures as metrics in one registry of named counters, gaug
 |`runtime.version` (with its build), `runtime.started_at`, `runtime.uptime` |text, instant, seconds |the start sequence
 |`runtime.memory.heap`, `runtime.memory.resident`, `runtime.cpu` |bytes, bytes, percent |read from the process at a snapshot (`/proc` on Linux, the task information on macOS)
 |`runtime.disk.machine_store` |bytes, with when it was measured |the periodic sweep (link:01-startup-recovery-drain.adoc#periodic-sweep[Periodic Sweep])
+|`runtime.disk.free` |bytes, with the size of the disk and when it was measured; `project`, without a label the disk of the machine store |the periodic sweep, and the admission of a job that reads it (link:../job-runtime/01-pipeline-and-subprocesses.adoc#disk-short[Job Runtime Specification, A Short Disk])
 |`runtime.listeners` |state per listener |the transport
 |`work.scopes` |count; `kind` (plan, epic), `state` (an activity, waiting for the operator, held), `project` |the transitions
 |`work.tasks` |count; `state` (queued, running), `role` |the task queue

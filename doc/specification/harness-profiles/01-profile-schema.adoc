@@ -339,6 +339,16 @@ The stage `isolation` measures extension isolation once per harness version (xre
 * *`claude`*: the line whose `/subtype` is `init`; `plugins` `/plugins` with `plugin_name` `/name`, `mcp_servers` `/mcp_servers` with `mcp_server_name` `/name`, `tools` `/tools`; `expected_plugins` empty _(provisional until its stage `isolation` has run)_. `opencode`, `antigravity`, and `codex` declare `null`.
 * *What it does not see*: hooks are not listed in the line, and a loaded plugin may have run its code before the line arrives. The check stops a worker that loaded more than its launch before it takes a task; what bounds a worker remains its confinement and the server's per-request binding (link:../model-work/04-worker-launch.adoc#job-token[Model Work Specification, Job Token, Generation & Connection Binding]).
 
+[#usage-limit-line]
+=== A Usage Limit
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2: Data-Driven On-the-Fly Profile Translation]_
+
+A harness that reports a usage limit of its account in a line of its output lets the supervisor wait for the reset (link:../model-work/03-supervision-and-recycling.adoc#usage-limit-hold[Model Work Specification, Usage-Limit Hold]).
+
+* *The line*: `headless.usage_limit` names it (`match_pointer` with its values `match`), the pointer `status` with the values `refused` that mean the account serves no further request, and the pointer `resets_at` to the reset time in seconds since the epoch. `null`: the harness gives no such line, and a limit is a start failure or a loss like any other.
+* *`claude`*: the line whose `/type` is `rate_limit_event`; `status` `/rate_limit_info/status` with `refused` `rejected`; `resets_at` `/rate_limit_info/resetsAt` _(provisional until a recorded output of a limited account is its fixture)_. `opencode`, `antigravity`, and `codex` declare `null` until such an output of theirs is recorded.
+* *No stage provokes it*: a profile verification would have to spend the operator's allowance, so the declaration rests on a recorded output of the harness version.
+
 [#profile-sets]
 === Profile Sets
 
