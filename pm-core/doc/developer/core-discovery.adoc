@@ -201,8 +201,9 @@ The lookup is `ModuleFiles`: `ModuleFiles.of(projectRoot, ignoredPaths)` takes t
 the git-ignored paths relative to it, with or without a trailing separator and one leading `./`, and
 `present(facts, asked)` answers which of the asked module-relative names are files of the module. A name that is
 absolute, not in its shortest form or holds a step to a parent directory names no file, and no name asked means no
-read. The crawl calls it for the detection rules of the kit, and `ArchitectureQueries` for the applicability rules of
-the domains (_The Architecture Queries_ below); `of` and `present` are public, because the renderer of the assembly
+read. The crawl calls it for the detection rules of the kit, through `ofApprovedRoot`, which takes the root the
+confinement approved and the ignored paths the crawl decided with as they stand and resolves or normalizes neither
+again, and `ArchitectureQueries` for the applicability rules of the domains (_The Architecture Queries_ below); `of` and `present` are public, because the renderer of the assembly
 that evaluates `technique_preconditions` is to use the same lookup; that part is owed to `plan-marshall-mcp`
 (link:../../../doc/plans/owed-outside.adoc[Owed Outside], the row of PLAN-AR-34) and is not built here. Add a further
 limit in `ModuleFiles`, never in a caller: two lookups with different limits would let a file count for one rule and

@@ -282,7 +282,7 @@ public final class ModuleDiscovery {
         }
         documentation(root, ignored, modules, diagnostics);
         marshallPlugins(root, ignored, treeDescriptors, refusedDescriptors, modules, diagnostics);
-        var moduleFiles = ModuleFiles.of(root, ignored);
+        var moduleFiles = ModuleFiles.ofApprovedRoot(root, ignored);
         var detected = values(modules).stream()
                 .map(facts -> detector.detect(facts, moduleFiles.present(facts, detector.askedFiles(facts))))
                 .toList();

@@ -43,6 +43,10 @@ import de.planmarshall.core.role.corpus.JsonValue;
  * otherwise, and a read of a project that is not enrolled is refused with the closed outcome
  * {@link QueryResult.Refused#PROJECT_NOT_ENROLLED}. The resource routing, the URI parsing and the TOON encoding of the
  * URIs are owed to the assembly and are not part of this class.
+ * <p>
+ * Every path of a request, of the module facts and of the file listing has one base, the project root. The Javadoc of
+ * this package calls such a path repository-relative, which it is where the project is the repository; for a project
+ * root below a repository's root the caller hands over, and asks with, paths relative to the project root.
  *
  * @since 0.1
  */

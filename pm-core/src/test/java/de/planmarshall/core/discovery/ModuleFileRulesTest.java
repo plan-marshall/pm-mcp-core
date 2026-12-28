@@ -330,6 +330,38 @@ class ModuleFileRulesTest {
                     Set.of(DOCKERFILE, "node_modules/marker.cfg")), "the linked root finds the module's file alone");
         }
 
+        @Test
+        @DisplayName("the crawl's lookup keeps the root it is handed and does not resolve it a second time")
+        void approvedRootIsKept(@TempDir Path root, @TempDir Path elsewhere) throws Exception {
+            DiscoveryFixtures.file(root, "service/Dockerfile", FROM);
+            var linked = DiscoveryFixtures.symlink(elsewhere, "project", root);
+
+            assertAll("the root of the crawl's lookup",
+                    () -> assertEquals(Set.of(DOCKERFILE), ModuleFiles.ofApprovedRoot(root.toRealPath(), Set.of())
+                            .present(facts("service"), Set.of(DOCKERFILE)), "the approved root finds the file"),
+                    () -> assertEquals(Set.of(), ModuleFiles.ofApprovedRoot(linked, Set.of())
+                            .present(facts("service"), Set.of(DOCKERFILE)),
+                            "a root that is a link is not resolved again"));
+        }
+
+        @Test
+        @DisplayName("the crawl's lookup takes its ignored paths as they stand and normalizes none a second time")
+        void crawlIgnoredPathsAreKept(@TempDir Path root) throws Exception {
+            DiscoveryFixtures.file(root, "service/ /marker.cfg", "");
+            DiscoveryFixtures.file(root, "service/gen/marker.cfg", "");
+            DiscoveryFixtures.file(root, "service/kept.cfg", "");
+            var canonical = root.toRealPath();
+            var asked = Set.of(" /marker.cfg", "gen/marker.cfg", "kept.cfg");
+
+            assertAll("the blank directory name and the trailing separator, the contract of this case",
+                    () -> assertEquals(Set.of("kept.cfg"), ModuleFiles.ofApprovedRoot(canonical,
+                            Set.of("service/ ", "service/gen")).present(facts("service"), asked),
+                            "the crawl's ignored directories stay left out"),
+                    () -> assertEquals(Set.of("kept.cfg", "gen/marker.cfg"), ModuleFiles.ofApprovedRoot(canonical,
+                            Set.of("service/ ", "service/gen/")).present(facts("service"), asked),
+                            "a spelling the crawl did not normalize matches nothing"));
+        }
+
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"service/gen/", "./service/gen", "service\\gen", "service/gen"})
         @DisplayName("an ignored path counts in every spelling a listing gives it")

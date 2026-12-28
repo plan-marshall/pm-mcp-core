@@ -78,6 +78,10 @@ The answer needs no place in the record. It is looked up when the rule is evalua
   decision above hold for both: the same names are refused, and the same files do not count. The rule for build
   outputs, test roots and fixture directories (ADR core-discovery/015) holds for the list of the project's files alone;
   the lookup never asked it, and it does not ask it now.
+* The crawl builds its lookup from the root the confinement approved and the ignored paths it decided with
+  (`ModuleFiles.ofApprovedRoot`): neither is resolved or normalized a second time, so a directory put in the root's
+  place afterwards does not become the project, and the lookup leaves out exactly what the crawl left out. A caller
+  without an approved root, the queries and the assembly, uses `ModuleFiles.of`, which resolves the root once.
 * With two callers the lookup refuses one name more: a name that holds a step to a parent directory, also one that
   leaves the module and comes back (`../service/x` asked of the module `service`). Before, such a name passed as the
   shortest form of itself and found the module's own file by a second path. The ignored paths the queries hand over
