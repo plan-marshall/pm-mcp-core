@@ -236,7 +236,7 @@ The rules of an end that does not go the plain way
 
 * *A pass goes on.* An owner's end, the drain (`endIdle`), the forced end (`terminateRemaining`) and the stop (`close`)
   each end several instances. A runtime fault in the end of one of them is logged as `PM_RUNTIME-188` with the instance
-  id and the pass (`owner end`, `drain`, `forced end`, `stop`, and `idle timeout` for the idle end of one instance), and
+  id and the pass (`owner end`, `drain`, `forced end`, `stop`, `idle timeout` for the idle end of one instance and `process exit` for the group of a leader that exited by itself), and
   the pass ends the others. Nothing is thrown to the caller of the pass.
 * *A failed end is no end in progress.* The instance is put back as it was, its idle timer running, so a later end can
   try again and a claim that waits for the termination is released.
@@ -333,12 +333,14 @@ the timeout running again from its close; overlapping calls; an ended instance t
 blocking a second timer action, on real timers; and an owner's end during the grace period of an idle end joining it.
 
 link:{test}/UpstreamSpawnTest.java[`UpstreamSpawnTest`]: a slow spawn not blocking `findActive` of another owner; a
-stop and an owner's end between the spawn and the binding ending the process (both seen failing with the check at
-the binding and the one in `register` taken out); and a start a stop reached during its spawn being refused.
+stop and an owner's end between the spawn and the binding ending the process and refusing the start (seen failing
+with the check at the binding taken out; with it gone the process of the owner's end is still ended by `register`,
+and the test fails on the start that is no longer refused); and a start a stop reached during its spawn being
+refused.
 
 link:{test}/UpstreamServerIT.java[`UpstreamServerIT`]: the integration guard of `PM-WATCH-JOB-52` with the fixture
 template and fixture server on Linux and macOS (`@EnabledOnOs`): the launch arguments, environment allowlist, own
-process group of the fixture launcher and job confinement; the egress host through the proxy and another host refused;
+process group of the fixture launcher and the listed confinement of a server; the egress host through the proxy and another host refused;
 no listening TCP socket of the fixture server;
 no job record or slot; a `per_worker` instance ending with its worker; a `shared` instance ending on worktree removal
 and after the idle time on the fixture clock; every instance ending on drain and stop; the simulated crash on `stdin`

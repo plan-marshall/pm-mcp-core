@@ -73,6 +73,9 @@ public final class UpstreamServerInstance {
     /** The pass named in the record of an idle end that failed. */
     private static final String PASS_IDLE_TIMEOUT = "idle timeout";
 
+    /** The pass named in the record of a failed end of the group a leader left that exited by itself. */
+    private static final String PASS_PROCESS_EXIT = "process exit";
+
     /** How an end went that did not end the instance, or that it did. */
     private enum Refusal {
 
@@ -308,7 +311,9 @@ public final class UpstreamServerInstance {
 
     /**
      * Ends the instance, once: an ended instance answers a second end with {@code false} and sends no signal again. A
-     * fault of the signalling primitive leaves the instance as it was before the call, so a later end can try again.
+     * fault of the signalling primitive leaves no end in progress, so a later end can try again: a running instance
+     * runs on with its idle timeout started anew, and one whose leader exited meanwhile gives up its streams and its
+     * egress proxy and stays tracked for the drain.
      *
      * @return {@code true} when this call ended the instance; {@code false} when it already ended, another end is in
      *         progress or the signal was refused
@@ -317,12 +322,12 @@ public final class UpstreamServerInstance {
         if (settled() || !ending.compareAndSet(false, true)) {
             return false;
         }
-        if (idleTimer != null) {
-            idleTimer.cancel();
-        }
         Refusal refusal;
         var answered = false;
         try {
+            if (idleTimer != null) {
+                idleTimer.cancel();
+            }
             refusal = terminateGroup();
             answered = true;
         } finally {
@@ -370,8 +375,17 @@ public final class UpstreamServerInstance {
 
     /** Puts an instance whose termination failed with a fault back, so that the end is no end in progress. */
     private void restoreAfterFailedEnd() {
-        ending.set(false);
-        if (state.get() == State.RUNNING && idleTimer != null) {
+        boolean leaderExited;
+        synchronized (lifecycle) {
+            leaderExited = exitObserved || !process.isAlive();
+            ending.set(false);
+        }
+        if (leaderExited) {
+            // the watcher has run or found this end in progress: nothing else gives up what the runtime holds
+            onActiveEnded.run();
+            closeStreams();
+            closeEgress();
+        } else if (state.get() == State.RUNNING && idleTimer != null) {
             idleTimer.start();
         }
     }
@@ -387,12 +401,12 @@ public final class UpstreamServerInstance {
             report = !groupRemainsReported;
             groupRemainsReported = true;
         }
-        onActiveEnded.run();
-        closeStreams();
-        closeEgress();
         if (report) {
             LOGGER.warn(WARN.UPSTREAM_SERVER_GROUP_OUTLIVES_LEADER, id, templateRef.text());
         }
+        onActiveEnded.run();
+        closeStreams();
+        closeEgress();
     }
 
     private void finishEnded() {
@@ -403,19 +417,26 @@ public final class UpstreamServerInstance {
             ending.set(true);
             state.set(State.ENDED);
         }
-        if (clean) {
-            if (idleTimer != null) {
-                idleTimer.cancel();
+        try {
+            if (clean) {
+                releaseEnded();
             }
-            onActiveEnded.run();
-            try {
-                closeStreams();
-                closeEgress();
-            } finally {
-                LOGGER.info(INFO.UPSTREAM_SERVER_ENDED, id, templateRef.text());
-            }
+        } finally {
+            publishExitIfComplete();
         }
-        publishExitIfComplete();
+    }
+
+    private void releaseEnded() {
+        if (idleTimer != null) {
+            idleTimer.cancel();
+        }
+        onActiveEnded.run();
+        try {
+            closeStreams();
+            closeEgress();
+        } finally {
+            LOGGER.info(INFO.UPSTREAM_SERVER_ENDED, id, templateRef.text());
+        }
     }
 
     /**
@@ -444,8 +465,6 @@ public final class UpstreamServerInstance {
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } finally {
-            closeStreams();
-            closeEgress();
             finishEnded();
         }
     }
@@ -486,17 +505,36 @@ public final class UpstreamServerInstance {
             clean = !finished && ending.compareAndSet(false, true);
         }
         if (clean) {
-            var refused = termination.groupAlive(process.pid())
-                    && termination.terminate(process.pid(), false).ending() == TerminationProtocol.Ending.SIGNAL_REFUSED;
-            if (refused) {
-                ending.set(false);
-                releaseForRemainingGroup();
-                return;
-            }
-            finishEnded();
+            endGroupOfExitedLeader();
             return;
         }
         publishExitIfComplete();
+    }
+
+    /**
+     * Ends what the leader that exited by itself left of its group. A fault of the signalling primitive would be lost
+     * with the watcher's thread: it is logged, the streams and the proxy are given up, and the instance stays tracked
+     * and unsettled for the drain.
+     */
+    // the signalling primitive may fail any runtime way; nothing stands above the watcher's thread
+    @SuppressWarnings("java:S1181")
+    private void endGroupOfExitedLeader() {
+        boolean refused;
+        try {
+            refused = termination.groupAlive(process.pid())
+                    && termination.terminate(process.pid(), false).ending() == TerminationProtocol.Ending.SIGNAL_REFUSED;
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            LOGGER.warn(failure, WARN.UPSTREAM_SERVER_END_FAILED, id, PASS_PROCESS_EXIT);
+            restoreAfterFailedEnd();
+            return;
+        }
+        if (refused) {
+            ending.set(false);
+            releaseForRemainingGroup();
+            return;
+        }
+        finishEnded();
     }
 
     private void publishExitIfComplete() {

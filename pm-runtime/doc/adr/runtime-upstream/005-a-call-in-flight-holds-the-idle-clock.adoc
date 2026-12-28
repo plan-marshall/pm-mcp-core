@@ -64,7 +64,9 @@ thread per end needs no pool to size or close.
 A relay that brackets its calls is never cut off by the idle timeout; one that does not is cut off as before when an
 answer takes longer than `900` seconds. The state `ENDED` is reached a moment after the expiry, not within the
 advance of the clock; tests wait for the process to exit before they read it. `UpstreamIdleTimer` has one more
-counter under its monitor. The Timeouts Specification states the rule for a call in flight.
+counter under its monitor. The Timeouts Specification states the rule for a call in flight. No code of this repository
+opens a call: until the assembly's relay does, a long answer is cut off as before. A `Call` that is never closed holds
+its `shared` instance until its owner ends or the runtime drains; the count is not reset.
 
 == Source
 

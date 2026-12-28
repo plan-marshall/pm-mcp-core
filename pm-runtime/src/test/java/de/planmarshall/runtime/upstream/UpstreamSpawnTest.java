@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -221,7 +222,9 @@ class UpstreamSpawnTest {
                 () -> assertTrue(spawned, "the process was spawned before the owner ended"),
                 () -> assertDoesNotThrow(() -> start.spawned.get().onExit().get(10, TimeUnit.SECONDS),
                         "the process spawned during the owner's end is ended"),
-                () -> assertFalse(start.spawned.get().isAlive(), "no process outlives its owner"));
+                () -> assertFalse(start.spawned.get().isAlive(), "no process outlives its owner"),
+                () -> assertInstanceOf(IllegalStateException.class, start.refusal.get(),
+                        "the binding refuses the ended start"));
     }
 
     @Test
@@ -236,13 +239,20 @@ class UpstreamSpawnTest {
 
         var starting = startDuring(start, reservation, owner, spec, true, spawnedLatch, interfering);
         var spawned = spawnedLatch.await(10, TimeUnit.SECONDS);
-        interfering.set(Thread.ofPlatform().start(() -> assertDoesNotThrow(pool.registry::stopAdmitting,
-                "the stop closes the admission")));
+        var stopFailure = new AtomicReference<Exception>();
+        interfering.set(Thread.ofPlatform().start(() -> {
+            try {
+                pool.registry.stopAdmitting();
+            } catch (IOException | RuntimeException e) {
+                stopFailure.set(e);
+            }
+        }));
         starting.join();
         interfering.get().join();
 
         assertAll("The start that a stop reached during its spawn",
                 () -> assertTrue(spawned, "the process was spawned before the stop"),
+                () -> assertNull(stopFailure.get(), "the stop closes the admission"),
                 () -> assertInstanceOf(IllegalStateException.class, start.refusal.get(),
                         "the caller is told that the start ended"),
                 () -> assertTrue(pool.registry.awaitQuiet(pool.clock.instant()),

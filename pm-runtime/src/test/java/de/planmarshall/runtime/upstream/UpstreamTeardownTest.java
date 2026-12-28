@@ -69,7 +69,7 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * Contract literals that stay: the signal names, the errno {@code 1} ({@code EPERM}) of a refused signal, the fixture
  * MCP script with its {@code /bin/sh} shell, argument and methods, the sleep tool and its {@code 60} seconds, the
  * variable name {@code HTTPS_PROXY} and the file name of the helper's process id. The template ids, versions, worker
- * ids and worktree names are generated.
+ * ids are generated; the directory name {@code worktree} below the generated project root is a fixture literal.
  */
 @EnableGeneratorController
 @EnableTestLogger
@@ -362,6 +362,28 @@ class UpstreamTeardownTest {
                 "'" + instance.id() + "' of template '" + spec.reference().text() + "' exited");
         LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.UPSTREAM_SERVER_OUTLIVES_OWNER.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a fault while the group of an exited server is ended is reported, and its proxy is closed")
+    void aFaultAtTheEndOfAnExitedLeadersGroupIsReported() throws Exception {
+        scripted((_, _) -> {
+            throw new IllegalStateException("the signalling primitive failed");
+        });
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var spec = fixtureSpec(State.PER_WORKER, List.of("HTTPS_PROXY"));
+        var instance = pool.start(UpstreamFixture.catalogue(pool.base, spec), spec, owner);
+        var port = URI.create(UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"))
+                .get("HTTPS_PROXY")).getPort();
+
+        instance.stdin().close();
+        UpstreamFixture.await("the egress proxy of the exited server closes", () -> !UpstreamFixture.accepts(port));
+
+        assertAll("The exited leader whose group could not be probed",
+                () -> assertFalse(instance.endInProgress(), "the failed end is no end in progress"),
+                () -> assertFalse(instance.settled(), "the instance stays tracked for the drain"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, END_FAILED);
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "process exit");
     }
 
     @Test

@@ -110,7 +110,7 @@ public final class UpstreamServerLauncher {
 
     /**
      * @param launcher        the {@code pm-exec} launcher
-     * @param confinement     the composer of the project's job confinement
+     * @param confinement     the confinement composer
      * @param environment     the composer of the job environment
      * @param registry        the registry of live instances
      * @param termination     the termination protocol of an instance's process group
@@ -132,7 +132,7 @@ public final class UpstreamServerLauncher {
 
     /**
      * @param launcher        the {@code pm-exec} launcher
-     * @param confinement     the composer of the project's job confinement
+     * @param confinement     the confinement composer
      * @param environment     the composer of the job environment
      * @param registry        the registry of live instances
      * @param termination     the termination protocol of an instance's process group
@@ -158,7 +158,7 @@ public final class UpstreamServerLauncher {
 
     /**
      * @param launcher        the {@code pm-exec} launcher
-     * @param confinement     the composer of the project's job confinement
+     * @param confinement     the confinement composer
      * @param environment     the composer of the job environment
      * @param registry        the registry of live instances
      * @param termination     the termination protocol of an instance's process group
@@ -294,11 +294,14 @@ public final class UpstreamServerLauncher {
         } finally {
             if (!registered) {
                 registry.cancel(reservation, failure);
-                if (spawned != null) {
-                    UpstreamServerRegistry.killLaunched(spawned, termination);
-                }
-                if (proxy != null) {
-                    proxy.close();
+                try {
+                    if (spawned != null) {
+                        UpstreamServerRegistry.killLaunched(spawned, termination);
+                    }
+                } finally {
+                    if (proxy != null) {
+                        proxy.close();
+                    }
                 }
             }
         }

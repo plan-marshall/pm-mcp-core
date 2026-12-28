@@ -30,11 +30,14 @@ Three more holes lay in the end of one instance:
 
 * *A pass goes on.* Each of the four loops runs the end of one instance through `UpstreamServerRegistry.attempt`,
   which catches a `RuntimeException`, logs it as `PM_RUNTIME-188` with the instance id and the pass (`owner end`,
-  `drain`, `forced end`, `stop`; the idle end of one instance logs `idle timeout`) and goes on. Nothing is thrown to
+  `drain`, `forced end`, `stop`; the idle end of one instance logs `idle timeout`, the watcher of a leader that exited
+  by itself `process exit`) and goes on. Nothing is thrown to
   the caller of the pass: every fault is in the log, one record each. `terminateRemaining` names the instance whose
   forced end failed like the others.
 * *A failed end is no end in progress.* `end()` puts the instance back when the termination throws — not ending, its
-  idle timer running again — so a later end can try, and a claim that waits for the termination is released.
+  idle timer running again — so a later end can try, and a claim that waits for the termination is released. When the
+  leader exited meanwhile, or the fault is the watcher's, the instance gives up its streams and its proxy instead and
+  stays tracked and unsettled for the drain.
 * *A forced end settles.* `forceKill` closes the streams and the proxy and settles the instance whatever the
   signalling primitive answers.
 * *The group is asked for first.* `forceKill` and `killLaunched` send `SIGKILL` to a group only while its leader

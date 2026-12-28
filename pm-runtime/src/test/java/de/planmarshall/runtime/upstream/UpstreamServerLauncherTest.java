@@ -69,7 +69,7 @@ import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
  * The launcher of local upstream MCP servers (Job Runtime § Local Upstream MCP Servers; Domain Extensions § Local MCP
  * Server Templates): the effective template is resolved before any spawn and refused as {@code template_unknown} or
  * {@code update_available}, the process runs through {@code pm-exec} with the record's argument vector and environment
- * allowlist, the confinement of a job and the egress proxy of its {@code egress_hosts}, and it writes no job record,
+ * allowlist, the listed confinement of a server and the egress proxy of its {@code egress_hosts}, and it writes no job record,
  * takes no slot and allocates no job id.
  * <p>
  * Contract literals that stay: the fixture paths and launcher option names, the JSON-RPC method names and protocol

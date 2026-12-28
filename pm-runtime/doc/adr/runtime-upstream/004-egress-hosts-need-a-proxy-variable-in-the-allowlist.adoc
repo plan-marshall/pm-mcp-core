@@ -26,7 +26,8 @@ described a boundary nothing applied, and the start said nothing.
   the proxy, a server may ignore it, and the enforcement that leaves the child no other route is `pm-exec`'s and owed
   (`doc/plans/owed-outside.adoc`). The guide says so.
 * *Refused, not logged.* `UpstreamServerLauncher.start` refuses a template whose `egress_hosts` are not empty and
-  whose `env` allowlist names neither `HTTPS_PROXY` nor `HTTP_PROXY`, with the new closed reason
+  whose `env` allowlist names neither `HTTPS_PROXY` nor `HTTP_PROXY` (since ADR 007: does not name `HTTPS_PROXY`),
+  with the new closed reason
   `proxy_not_allowlisted` of `UpstreamRefusal`, after the template verdict and before any reservation, proxy or
   process. A template without `egress_hosts` needs no proxy variable, and one that names either variable starts.
 
@@ -39,8 +40,9 @@ refusal names the template once, where it is corrected.
 Add the proxy variables whatever the allowlist says:: Not taken. The allowlist is the record's closed statement of what
 the server's environment holds (Job Runtime § Local Upstream MCP Servers); the runtime adds nothing to it.
 
-Require `HTTPS_PROXY` alone:: Not taken. A server that speaks plain HTTP to a local host reads `HTTP_PROXY`; either
-variable is a route to the proxy.
+Require `HTTPS_PROXY` alone:: Not taken at the time, on a reason that was false: "A server that speaks plain HTTP to a
+local host reads `HTTP_PROXY`; either variable is a route to the proxy." The proxy serves `CONNECT` alone and refuses
+an address that is not public, so `HTTP_PROXY` is no route to it. ADR 007 takes this alternative.
 
 == Consequences
 

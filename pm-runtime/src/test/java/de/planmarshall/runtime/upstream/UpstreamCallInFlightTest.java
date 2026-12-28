@@ -55,7 +55,7 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * <p>
  * Contract literals that stay: the fixed {@code 900} seconds and the instants around it, the signal names, the fixture
  * MCP script with its {@code /bin/sh} shell and argument, and the {@code 50} millisecond timeout of the one test that
- * runs on the production timers. The template ids, versions, worker ids and worktree names are generated.
+ * runs on the production timers. The template ids, versions and worker ids are generated; the directory name {@code worktree} is a fixture literal.
  */
 @EnableGeneratorController
 @EnableTestLogger
@@ -228,11 +228,17 @@ class UpstreamCallInFlightTest {
         var owner = worktreeOwner();
         var instance = shared(owner);
 
-        pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT);
-        var inGrace = entered.await(10, TimeUnit.SECONDS);
-        var endedByOwner = pool.registry.ownerEnded(owner);
-        var inProgress = instance.endInProgress();
-        release.countDown();
+        int endedByOwner;
+        boolean inGrace;
+        boolean inProgress;
+        try {
+            pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT);
+            inGrace = entered.await(10, TimeUnit.SECONDS);
+            endedByOwner = pool.registry.ownerEnded(owner);
+            inProgress = instance.endInProgress();
+        } finally {
+            release.countDown();
+        }
         UpstreamFixture.awaitProcessExit(instance);
 
         assertAll("The owner end during the idle end",

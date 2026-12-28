@@ -16,7 +16,8 @@ that the template is refused and not logged, stands.
 
 ADR 004 let a template with `egress_hosts` start when its `env` allowlist named `HTTPS_PROXY` or `HTTP_PROXY`, on
 the ground that a server speaking plain HTTP reads `HTTP_PROXY`. The egress proxy cannot serve such a server:
-`WorkerEgressProxy` answers `CONNECT` alone and refuses every other method, and a client uses `HTTP_PROXY` for plain
+`WorkerEgressProxy` answers `CONNECT` alone, refuses every other method and refuses an address that is not public
+(the local host ADR 004 had in mind among them), and a client uses `HTTP_PROXY` for plain
 HTTP requests, which it sends to the proxy as absolute-form `GET` or `POST`. A template that named `HTTP_PROXY` alone
 therefore started a server whose every request to its hosts the proxy refused, and the start said nothing.
 

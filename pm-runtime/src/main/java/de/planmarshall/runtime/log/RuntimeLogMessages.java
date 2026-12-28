@@ -1760,14 +1760,17 @@ public final class RuntimeLogMessages {
                 .build();
 
         /**
-         * The end of one local upstream MCP server failed with a runtime fault while its owner ended, the pool
-         * drained or the runtime stopped; the other instances of that pass are ended all the same. Logged by
-         * {@code UpstreamServerRegistry} with the cause, the instance id and the pass that ended it.
+         * The end of one local upstream MCP server failed with a runtime fault of the signalling primitive or of
+         * the proxy's close. Logged with the cause, the instance id and the pass that ended it: by
+         * {@code UpstreamServerRegistry} for a pass over several instances ({@code owner end}, {@code drain},
+         * {@code forced end}, {@code stop}), which ends the other instances all the same, and by
+         * {@code UpstreamServerInstance} for its own idle end ({@code idle timeout}) and for the group a leader
+         * left that exited by itself ({@code process exit}).
          */
         public static final LogRecord UPSTREAM_SERVER_END_FAILED = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(188)
-                .template("The end of upstream server '%s' failed during '%s', the remaining instances are ended")
+                .template("The end of upstream server '%s' failed during '%s'")
                 .build();
     }
 

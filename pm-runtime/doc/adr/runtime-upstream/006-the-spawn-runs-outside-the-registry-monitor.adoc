@@ -51,7 +51,11 @@ The check at the binding ends it where it is found.
 
 A slow spawn blocks no other owner's claim, lookup or end. Between the spawn and the binding a process exists that the
 registry does not see; the check at the binding is what ends it, and two tests hold a stop and an owner's end in that
-window (`UpstreamSpawnTest`, seen failing with the check taken out). A start that a stop reaches during its spawn is
+window (`UpstreamSpawnTest`, seen failing with the check taken out: the stop leaves its process alive, and the start
+the owner's end reached is no longer refused, its process then being ended by `register` alone). The forced end of a
+drain that runs while a spawn has not returned does not see that process and does not name it: `launch` kills it when
+the spawn returns, and if the runtime exits first, the child is left to the end of its `stdin`, as after a crash
+(`doc/plans/owed-outside.adoc`). A start that a stop reaches during its spawn is
 now refused to its caller, where before the stop waited for the spawn and the caller received a handle that was ended
 at once.
 
