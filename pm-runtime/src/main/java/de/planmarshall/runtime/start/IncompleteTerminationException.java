@@ -34,10 +34,10 @@ public final class IncompleteTerminationException extends IOException {
      * @throws IllegalArgumentException if nothing failed
      */
     public IncompleteTerminationException(List<String> terminated, List<String> failed) {
-        super("not terminated: " + String.join(", ", failed));
         if (failed.isEmpty()) {
             throw new IllegalArgumentException("A termination without a failure is complete");
         }
+        super("not terminated: " + String.join(", ", failed));
         this.terminated = List.copyOf(terminated);
     }
 

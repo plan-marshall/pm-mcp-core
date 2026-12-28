@@ -390,7 +390,7 @@ class UpstreamSpawnTest {
 
     @Test
     @DisplayName("a process whose end failed leaves tracking by itself when its exit leaves no group behind")
-    void aFailedEndWithoutAGroupLeavesTracking() throws Exception {
+    void aFailedEndWithoutAGroupLeavesTracking() {
         pool.termination = new TerminationProtocol(UpstreamFixture.signals((_, signal) -> {
             if (signal == Signal.SIGKILL) {
                 throw new IllegalStateException("the signalling primitive failed");
@@ -399,9 +399,10 @@ class UpstreamSpawnTest {
         }));
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
         var reservation = reserve(owner, fixtureSpec(), UpstreamFixture.digest());
+        var id = UpstreamServerInstance.newId();
 
         assertThrows(IllegalStateException.class,
-                () -> pool.registry.launch(reservation, UpstreamServerInstance.newId(), pool.termination, () -> {
+                () -> pool.registry.launch(reservation, id, pool.termination, () -> {
                     pool.registry.workerEnded(owner.id());
                     return fixtureProcess();
                 }), "a start whose owner ended during the spawn is refused");
@@ -439,14 +440,15 @@ class UpstreamSpawnTest {
 
     @Test
     @DisplayName("a spawn that returns after the stop has passed gets the second try of the stop")
-    void aSpawnAfterTheStopIsTriedAgain() throws Exception {
+    void aSpawnAfterTheStopIsTriedAgain() {
         pool.termination = failingKills(1);
         var pidFile = temp.resolve("helper.pid");
         var reservation = reserve(UpstreamServerOwner.worker(UpstreamFixture.workerId()), fixtureSpec(),
                 UpstreamFixture.digest());
+        var id = UpstreamServerInstance.newId();
 
         assertThrows(IllegalStateException.class,
-                () -> pool.registry.launch(reservation, UpstreamServerInstance.newId(), pool.termination, () -> {
+                () -> pool.registry.launch(reservation, id, pool.termination, () -> {
                     var process = UpstreamFixture.groupWithHelper(pidFile);
                     UpstreamFixture.await("the helper started", () -> UpstreamFixture.helperStarted(pidFile));
                     pool.registry.close();

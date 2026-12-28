@@ -206,6 +206,8 @@ class RuntimeDrainTest {
         expect(partial.terminateRemaining())
                 .andThrow(new IncompleteTerminationException(List.of(job1), List.of(job2)));
         replay(partial);
+        var ended = List.of(job1);
+        List<String> nothing = List.of();
 
         var outcome = drain(timeout, partial).drain();
 
@@ -215,7 +217,7 @@ class RuntimeDrainTest {
                         "what was not terminated is a failure"),
                 () -> assertParticipantFailureLogged(jobs, "terminateRemaining", "not terminated: " + job2),
                 () -> assertThrows(IllegalArgumentException.class,
-                        () -> new IncompleteTerminationException(List.of(job1), List.of()),
+                        () -> new IncompleteTerminationException(ended, nothing),
                         "a termination without a failure is refused"));
         assertFilesRemovedAndLockReleased();
     }
