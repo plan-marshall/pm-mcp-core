@@ -118,9 +118,9 @@ Hazard:: Before Phase 5 a planning worker runs in the operator's checkout while 
 server checks the plan's paths against it, and the branch starts from another. In plan-marshall both plans that recorded
 how far their base had moved (2 and 4 commits) overlapped the files they planned to change.
 Guard:: A test over a real repository with four checkouts (behind the remote, on another branch, with an edited tracked file,
-clean at the base): in the first three the planning worker's working directory and the server's path check are the
-planning tree at `main_sha`, in the last the checkout; the checkout's `HEAD`, index and files are byte-identical before and
-after in all four. An edit made between two planning jobs moves the second one to the planning tree. A plan's branch
-starts at `main_sha`. The sweep never removes the planning tree of a live plan.
+clean at the base): in all four the planning worker's working directory and the server's path check are the planning tree at
+`main_sha`, and the checkout's `HEAD`, index and files are byte-identical before and after. A project without a remote plans and
+synchronises on its local base branch; one whose first fetch fails does so too and says `base_not_fetched`. The branch of a planned
+change starts at `main_sha`. The sweep never removes the planning tree of a live plan.
 Source:: Article analysis `t3-code-life-t3code-topics` of plan-marshall-documentation; plan-marshall phase 2, baseline
 reconciliation.

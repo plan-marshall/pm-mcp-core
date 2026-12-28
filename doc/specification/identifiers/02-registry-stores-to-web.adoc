@@ -326,7 +326,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |`pm://architecture/modules/{module_id}`, `pm_build.module` link:../../../../plan-marshall-documentation/doc/specification/mcp-tools.adoc[MCP Tools]; link:../domain-extensions.adoc[Domain Extensions]
 
 |[[id-build-verb]]Canonical build verb
-|`^(clean\|compile\|test-compile\|module-tests\|integration-tests\|e2e\|coverage\|benchmark\|mutation\|quality-gate\|arch-gate\|verify\|install\|clean-install\|package)$`, at most 17: exactly the link:../job-runtime/02-confinement-and-environment.adoc#canonical-build-verbs[Canonical Build Verb Set].
+|`^(clean\|compile\|test-compile\|module-tests\|integration-tests\|e2e\|coverage\|benchmark\|mutation\|prepare\|quality-gate\|arch-gate\|verify\|install\|clean-install\|package)$`, at most 17: exactly the link:../job-runtime/02-confinement-and-environment.adoc#canonical-build-verbs[Canonical Build Verb Set].
 |build
 |Binary
 |Closed; `plan-marshall`'s `ALL_CANONICAL_COMMANDS` plus the server-only `mutation` and `prepare`

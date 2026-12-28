@@ -246,7 +246,8 @@ system call never ends, so its job stays `running`, its build slot is held, a dr
 budget helps, because the budget has already expired.
 Guard:: A test with a process handle whose end never completes: the job is settled within the bound with the fate of its
 termination, the slot is free, the audit record names the group, and a second job in the same tree is refused with
-`tree_occupied` until the handle reports its end. Matched control: a process that ends during the bound leaves no
+`tree_occupied` until the group is gone, and so is a removal of the tree that runs from the checkout. A second case ends the
+leader and leaves a descendant: the tree stays occupied. Matched control: a process that ends during the bound leaves no
 audit note and no occupied tree.
 Source:: Article analysis `t3-code-life-t3code-topics` of plan-marshall-documentation, compared with our own runner.
 == Linux Filesystem Confinement (Landlock)

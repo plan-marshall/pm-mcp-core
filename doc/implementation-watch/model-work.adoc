@@ -988,8 +988,10 @@ reported reset time is taken unchecked, and a time in the past starts workers in
 ahead holds the role for good.
 Guard:: Tests over recorded output lines with a fixed clock: a refusal with a reset two hours ahead and an exit without a
 result holds the role, closes no task and spends no re-offer, for a worker before its first call, one that holds its task
-and a `zero_tool` worker; the probe starts at the reset and not before. The same reset reported again by the probe counts
-as a start failure; a later one renews the hold. Matched controls: the same line of a worker that submits holds nothing; a
-reset that is missing, past or beyond the bound, and an error text that only mentions a limit, count as a start failure.
+and a `zero_tool` worker; the probe starts at the reset and not before. A later reset
+reported by the probe renews the hold. Matched controls: the same line of a worker that submits holds nothing; the same reset
+reported again, a reset that is missing, past or beyond the bound, and an error text that only mentions a limit hold nothing
+either, and the end is what it is without the line: a start failure for a worker with a connection before its first call, a loss
+after it, and the exit loss for a `zero_tool` worker. A vote whose deadline passes during the hold closes `lost`.
 Source:: Article analysis `t3-code-life-t3code` of plan-marshall-documentation; the measured start failures of the Evaluation
 Reference.
