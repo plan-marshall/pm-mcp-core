@@ -140,7 +140,10 @@ public class SecretRedactor {
      * What can stand between the white space behind a scheme and its credential: the marks of a Markdown text around an
      * opening quote, which backslashes may precede ({@code Bearer "x"}, {@code Bearer `x`}, {@code Bearer **x**}). Each
      * part is optional and bounded, and the credential behind it is read by its own class, so a quote that opens no
-     * credential ({@code "Bearer " + token}) is none.
+     * credential ({@code "Bearer " + token}) is none. The cost: the pattern cannot tell the closing quote of the
+     * literal {@code "Bearer "} from the opening quote of a value, so an expression that follows that literal without white
+     * space is masked when it has the length of a credential ({@code "Bearer "+accessToken}; with white space around
+     * the operator it stays; ADR {@code core-build/009}).
      */
     private static final String CREDENTIAL_OPENER = MARK + "(?:\\\\*[\"'])?" + MARK;
 
@@ -805,7 +808,10 @@ public class SecretRedactor {
     /**
      * Appends the mask of a part of a text: the marker, then the line ends the part holds, each as it is written
      * ({@code \n}, {@code \r} and the pair); a carriage return and a line feed that the part held apart stay apart, with
-     * a mask between them. A masked value therefore hides its characters and never a line: a reader
+     * a mask between them. The same holds at the end of the part: where it holds a carriage return, then other
+     * characters, and a line feed follows the part, a second marker stands for those characters, so the two do not read
+     * as one pair. No caller starts a part at the line feed of a pair: a part starts at the text's start, at a marker's
+     * first dash or behind an opening quote. A masked value therefore hides its characters and never a line: a reader
      * that counts or splits the lines of the masked text finds as many as the text had.
      *
      * @param out  where the mask is appended
@@ -825,6 +831,15 @@ public class SecretRedactor {
                 out.append(character);
             }
         }
+        if (to > from && to < text.length() && text.charAt(to) == '\n' && text.charAt(to - 1) != '\r'
+                && endsWith(out, '\r')) {
+            // Masked characters stood between the carriage return and the line feed behind the part.
+            out.append(REDACTED);
+        }
+    }
+
+    private static boolean endsWith(StringBuilder out, char character) {
+        return !out.isEmpty() && out.charAt(out.length() - 1) == character;
     }
 
     /** The index of the first line end at or behind the index, the length of the text where none follows. */
@@ -974,8 +989,8 @@ public class SecretRedactor {
     }
 
     /**
-     * Masks the head of a text that continues a key block an earlier text of the same read opened: everything up to and
-     * including the block's {@code END} line, or the whole text where it holds none. The line ends stay. A worker's
+     * Masks the head of a text that continues a key block an earlier text of the same attempt opened: everything up to
+     * and including the block's {@code END} line, or the whole text where it holds none. The line ends stay. A worker's
      * stream gives the lines of one block as events of their own, and each of them alone shows no marker.
      *
      * @param text a text that follows one that left a key block open ({@link #leavesKeyBlockOpen})

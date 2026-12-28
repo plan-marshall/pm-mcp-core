@@ -441,6 +441,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/SweepRun.java[Swe
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/DiskUse.java[DiskUse],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/QuietWindowRetirement.java[QuietWindowRetirement],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/EndReportProof.java[EndReportProof],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupItemKind.java[CleanupItemKind],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupEngine.java[CleanupEngine],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanDeletion.java[PlanDeletion],
@@ -3348,7 +3349,8 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java[Repo
 link:../pm-core/src/main/java/de/planmarshall/core/service/ReportSink.java[ReportSink],
 link:../pm-core/src/main/java/de/planmarshall/core/store/UnknownReportException.java[UnknownReportException],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldReleasedReport.java[HoldReleasedReport],
-link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck]
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/CleanupCheck.java[CleanupCheck],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/EndReportProof.java[EndReportProof]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventCodecTest.java[ReportEventCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/ReportEventSchemaParityTest.java[ReportEventSchemaParityTest],
@@ -3815,6 +3817,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/NarrativeLinesTe
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/SubjectHistoryTest.java[SubjectHistoryTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/chat/ChatReplyMaskingTest.java[ChatReplyMaskingTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RevisionWindowTest.java[RevisionWindowTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/InstanceVersionEngineTest.java[InstanceVersionEngineTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/RevisionWindowEngineTest.java[RevisionWindowEngineTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolRevisionTest.java[TaskProtocolRevisionTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/NarrativeLineTest.java[NarrativeLineTest],

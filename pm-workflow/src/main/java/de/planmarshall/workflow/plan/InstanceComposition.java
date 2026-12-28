@@ -9,7 +9,11 @@
  */
 package de.planmarshall.workflow.plan;
 
+import java.util.Objects;
 import java.util.Optional;
+
+
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ScopeTransaction;
 
@@ -23,7 +27,7 @@ import de.planmarshall.core.store.ScopeTransaction;
  * ({@link PlanInstanceComposer} behind it).
  * <p>
  * A mounted port makes the engine compose a server event in the transaction that enters its target state
- * ({@link #serverEventAt(String)}) and expose the operator and configuration events through
+ * ({@link #serverEventAt(Entry)}) and expose the operator and configuration events through
  * {@link de.planmarshall.workflow.engine.WorkflowEngine#composeOperatorEvent}. Without a port the engine runs the
  * verified unit it was built with, unchanged.
  *
@@ -32,15 +36,43 @@ import de.planmarshall.core.store.ScopeTransaction;
 public interface InstanceComposition {
 
     /**
-     * @param stateId the identifier of a state of the unit the scope is in
-     * @return the server event whose target state the state is, so that entering it composes the event's version; empty
-     *         for a state that composes none. Only a {@link CompositionEvent.Trigger#SERVER} event other than
+     * The entry of a state as the engine makes it: the state entered and, where a transition led there, what tells
+     * that transition. A state every plan enters can be the target of a server event for one way in alone: {@code
+     * finalize.next-step} composes the post-run-only version of a returned plan where it is entered from {@code
+     * finalize.adopt-pr} with the outcome {@code pr_not_open} (State Catalogue § {@code finalize.adopt-pr}), and for
+     * no other entry. The status holds no lasting outcome of the adoption, so the port is told and does not guess.
+     *
+     * @param stateId     the identifier of the entered state, of the unit the scope is in
+     * @param leftStateId the state the transition left: the state itself, or for the return of a sub-workflow the
+     *                    calling state; {@code null} where the advance enters the state without a transition (the
+     *                    start of the scope, a state the advance resumes at, the entry state of a called unit,
+     *                    the fallback state of an unwind)
+     * @param outcome     the outcome the transition was chosen by; {@code null} with {@code leftStateId}
+     */
+    record Entry(String stateId, @Nullable String leftStateId, @Nullable String outcome) {
+
+        /**
+         * @throws NullPointerException     if the entered state is {@code null}
+         * @throws IllegalArgumentException if only one of the state left and its outcome is named
+         */
+        public Entry {
+            Objects.requireNonNull(stateId, "stateId");
+            if ((leftStateId == null) != (outcome == null)) {
+                throw new IllegalArgumentException("a transition names the state left and its outcome together");
+            }
+        }
+    }
+
+    /**
+     * @param entry the entry of a state of the unit the scope is in: the state, the state left and its outcome
+     * @return the server event whose target state the entry is, so that entering it composes the event's version; empty
+     *         for an entry that composes none. Only a {@link CompositionEvent.Trigger#SERVER} event other than
      *         {@link CompositionEvent#START} may be returned, because {@code START} is version 1 of the plan's
      *         creation transaction and never composed at an entry; the engine ignores it should a port return it. An
      *         operator or configuration event enters through
      *         {@link de.planmarshall.workflow.engine.WorkflowEngine#composeOperatorEvent}
      */
-    Optional<CompositionEvent> serverEventAt(String stateId);
+    Optional<CompositionEvent> serverEventAt(Entry entry);
 
     /**
      * Composes the version of the event at the position of the scope.

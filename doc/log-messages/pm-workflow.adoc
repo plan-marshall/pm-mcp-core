@@ -9,7 +9,7 @@
 |PM_WORKFLOW-2 |Plan instance version %s of plan '%s' recorded for the event '%s'
 |PM_WORKFLOW-3 |Machine units verified: %s units
 |PM_WORKFLOW-4 |%s remediation tasks in %s allocated for plan '%s'
-|PM_WORKFLOW-5 |Held task '%s' of plan '%s' withdrawn for the revision recorded at %s
+|PM_WORKFLOW-5 |Waiting task '%s' of plan '%s' withdrawn for the revision recorded at %s
 |===
 
 === WARN Level (100-199)

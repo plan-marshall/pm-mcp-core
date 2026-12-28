@@ -32,6 +32,11 @@ post-run band: a revision was accepted there, and its boundary re-entered execut
   engine of `pm-workflow` sets it in the transaction that enters `finalize.hand-back`, and in the one that puts a
   post-run-only instance version in force (the composition events `fallback` and `empty_harvest`). Every later
   status is built from that one, so the member is never taken back.
+* Amended 2026-12-28 (`PLAN-CL-116`): the engine also sets it where the plan enters the state that calls the
+  hand-back (a call whose callee is entered at `finalize.hand-back`), so a plan a pause holds before that call has left
+  its run already. A plan returned at its adoption gets the member with the version its return composes at
+  `finalize.next-step`: the composition port is told the state left and its outcome, and answers the event `fallback`
+  for that entry alone (ADR workflow-engine/042). The member, its codec and the schema are unchanged.
 * The record does not derive the member from its other members: no other member says it. Off the plan scope the
   value is always `false`.
 * The codec writes the member only where it is `true`, after `follow_ups`, and reads an absent member as `false`. A

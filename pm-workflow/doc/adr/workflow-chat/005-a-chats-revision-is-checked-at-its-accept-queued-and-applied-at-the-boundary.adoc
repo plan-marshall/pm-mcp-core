@@ -7,8 +7,9 @@ Accepted
 
 == Date
 
-2026-12-23, amended 2026-12-25 (PLAN-CL-106: the epic is told after the commit) and 2026-12-27 (PLAN-CL-114: a held
-task is withdrawn after the commit)
+2026-12-23, amended 2026-12-25 (PLAN-CL-106: the epic is told after the commit), 2026-12-27 (PLAN-CL-114: a held
+task is withdrawn after the commit) and 2026-12-28 (PLAN-CL-116: a suspended task is withdrawn as well, the withdrawal
+is the first action behind the commit, and the recovery runs before an answer is delivered)
 
 == Context
 
@@ -37,27 +38,39 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
   for a plan no live epic started.
 * A decision's chat takes the same two functions; its member names the subject kind `decision`. The wait of a plan
   that is not paused and runs no task is itself the boundary: the caller calls `boundary` there.
-* When the plan waits on a decision whose asking task holds its envelope for the answer (`awaiting_answer`),
-  `DecisionWaitPort` withdraws that task, whether the revision removes the task or keeps it: its attempt is not
-  counted and its question is kept. The task queue is another store than the plan's scope, so the withdrawal is no
+* When the plan waits on a decision whose asking task waits for the answer in its envelope, holding it
+  (`awaiting_answer`) or suspended with its session (`suspended`; `AskedDecision.waitsForAnswer`),
+  `DecisionWaitPort.withdrawWaitingTask` withdraws that task, whether the revision removes the task or keeps it: a
+  running attempt is not counted and its question is kept. A suspended task is withdrawn and not resumed (amended
+  2026-12-28, PLAN-CL-116): its session belongs to the old envelope, and no check of a resume knows the plan. The
+  task queue is another store than the plan's scope, so the withdrawal is no
   part of the apply's transaction: the plan's commit comes first and the withdrawal follows it
-  (`ScopeTransaction.afterCommit`), and a commit that fails withdraws nothing. The act is
-  `TaskProtocol.withdrawForRevision`: a task in `awaiting_answer` closes `asked` with the fallback reason
-  `plan_revised` (link:../../../../pm-core/doc/adr/core-queue/016-a-held-task-withdrawn-by-a-revision-falls-back-with-plan-revised.adoc[ADR core-queue/016]),
-  its lease released and its attempt ended `closed`. The decision is closed `withdrawn` with the reason
+  (`ScopeTransaction.afterCommit`), and a commit that fails withdraws nothing. The boundary registers the withdrawal
+  before the apply registers the report `plan.revised` and before the epic's notice, so it is the first of the
+  boundary's actions behind the commit: the commit ends its actions at the first failure that is no I/O failure, and
+  a failing report or notice would otherwise skip the withdrawal. The action withdraws only where the revision was
+  applied. The act is
+  `TaskProtocol.withdrawForRevision`: a task in `awaiting_answer` or `suspended` closes `asked` with the fallback
+  reason `plan_revised` (link:../../../../pm-core/doc/adr/core-queue/016-a-held-task-withdrawn-by-a-revision-falls-back-with-plan-revised.adoc[ADR core-queue/016]),
+  its lease released and a running attempt ended `closed`; the attempt of a suspended task ended with its
+  suspension. The act answers what the recovery answers, the tasks it withdrew and those it left because their
+  delivered-answer record is unreadable. The decision is closed `withdrawn` with the reason
   `removed_by_revision` only where the revision removed the task that asked it, and that close stays in the
   transaction, because the question log belongs to the plan's scope. Where the task is kept, the decision stays open,
   and the question's continuation is offered again once it closes.
-* A stop between the commit and the withdrawal is made good by the recovery, from the plan's own record:
+* A stop between the commit and the withdrawal, and a withdrawal that failed while the daemon went on, are made good
+  by the recovery, from the plan's own record:
   `PlanChatApply.lastRevision` answers the instant of the last re-planning record the operator decided, and
-  `TaskProtocol.withdrawRevised` withdraws every task of the plan's scope that holds its envelope for an answer and
-  whose current attempt was offered before that instant. A task offered behind the revision holds an envelope of the
+  `TaskProtocol.withdrawRevised` withdraws every task of the plan's scope that waits for an answer, held or
+  suspended, and whose last attempt was offered before that instant. The recovery therefore runs not at the start
+  alone: the adapter runs it also before it delivers the answer to a question of a revised plan, so an answer never
+  reaches a task of the old envelope and never resumes its session. A task offered behind the revision holds an envelope of the
   revised plan and stays. The recovery asks for the offer and not for the question: an envelope made before the
   revision is stale whenever its task asked, so it also withdraws a task of the plan that was offered before the
   revision and asked behind it, which the call after the commit, naming one task, does not reach. A withdrawn task is closed, so a second recovery finds none and writes no record.
   The recovery runs before the restart sweep and before a wait of the plan's tasks is served (amended 2026-12-27,
   review of #1301): after a stop the sweep ends the attempt of a dead generation as `restart` and leaves the task
-  `queued` with its question, and the recovery, which looks for `awaiting_answer`, skips it. Withdrawing such a task
+  `queued` with its question, and the recovery, which looks for `awaiting_answer` and `suspended`, skips it. Withdrawing such a task
   behind the sweep was tried and rejected: a task that took its answer and went back to its work keeps its
   continuation too, so behind the sweep the two records are the same, and the recovery would close a working task as
   `asked`. Its result names the tasks it left because their delivered-answer record is unreadable, so a normal return
@@ -102,8 +115,12 @@ of a plan proposes revisions of the same plan, and a revision can remove the tas
 * The epic is told only of a revision that was committed. A boundary that is retried after its commit finds no queued
   revision, answers `revision_not_queued` and tells nothing, so the epic hears of one revision once.
 * A process that ends between the commit and the call, and a call that fails on I/O (which the commit logs), leaves the
-  revision applied and the epic untold. Nothing makes the record of a revision up. The withdrawal of a held task is
-  made up by the recovery, as the decision above says; the caller of the recovery is a row of `owed-outside.adoc`.
+  revision applied and the epic untold. Nothing makes the record of a revision up. The withdrawal of a task that
+  waits for the answer is made up by the recovery, as the decision above says; the caller of the recovery is a row of `owed-outside.adoc`.
+* The withdrawal is the first action behind the commit, so a failure of it that is no I/O failure ends the actions
+  behind it: the report `plan.revised` and the epic's notice are then not made, with the revision applied. The port
+  therefore logs what it cannot write and does not throw (`DecisionWaitPort.withdrawWaitingTask`); the order was
+  chosen because a task that goes on in a stale envelope costs more than a report that is missing.
 * `queued_revision` names the chat and the turn, not the content of the revision. The caller of `boundary` hands in
   the revision of that turn again; nothing here holds a different revision under the same turn apart, as the
   re-planning record holds no digest of a submit either (ADR workflow-engine/036).
