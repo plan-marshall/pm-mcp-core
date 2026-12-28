@@ -43,11 +43,11 @@ class DiscoveryJobOutputTest {
         return Generators.letterStrings(3, 8).next() + ":" + Generators.letterStrings(3, 8).next();
     }
 
-    /** The seven members a job that did not run must not state, each as the only one stated. */
     /** The members this fixture can state alone; {@code none} states no member. */
     private static final Set<String> STATED_ALONE = Set.of("none", "reported", "activeProfiles", "optionalProfiles",
             "plugins", "sourceSets", "moduleDependencies", "externalDependencies", "diagnostics");
 
+    /** @return an output of the outcome that states the one member and no other */
     private static DiscoveryJobOutput withOnly(DiscoveryJobOutput.Outcome outcome, String member) {
         if (!STATED_ALONE.contains(member)) {
             throw new IllegalStateException("the fixture cannot state the member alone: " + member);
