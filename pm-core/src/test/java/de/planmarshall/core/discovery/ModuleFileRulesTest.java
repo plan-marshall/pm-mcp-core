@@ -308,7 +308,7 @@ class ModuleFileRulesTest {
         void answersTheAskedFiles(@TempDir Path root) throws Exception {
             DiscoveryFixtures.file(root, "service/Dockerfile", FROM);
             DiscoveryFixtures.file(root, "service/conf/app.cfg", "");
-            var files = ModuleFiles.of(root, Set.of());
+            var files = ModuleFiles.of(root.toRealPath(), Set.of());
 
             assertAll("the asked names",
                     () -> assertEquals(Set.of(DOCKERFILE, "conf/app.cfg"), files.present(facts("service"),
@@ -320,14 +320,19 @@ class ModuleFileRulesTest {
         }
 
         @Test
-        @DisplayName("a root given through a link is resolved, so the limits hold for it as for the canonical one")
+        @DisplayName("a root given through a link is not resolved: no file counts, where the canonical root finds it")
         void rootThroughALink(@TempDir Path root, @TempDir Path elsewhere) throws Exception {
             DiscoveryFixtures.file(root, "service/Dockerfile", FROM);
             DiscoveryFixtures.file(root, "service/node_modules/marker.cfg", "");
             var linked = DiscoveryFixtures.symlink(elsewhere, "project", root);
 
-            assertEquals(Set.of(DOCKERFILE), ModuleFiles.of(linked, Set.of()).present(facts("service"),
-                    Set.of(DOCKERFILE, "node_modules/marker.cfg")), "the linked root finds the module's file alone");
+            var asked = Set.of(DOCKERFILE, "node_modules/marker.cfg");
+
+            assertAll("the root of a listing's lookup",
+                    () -> assertEquals(Set.of(), ModuleFiles.of(linked, Set.of()).present(facts("service"), asked),
+                            "a root that is a link is not resolved again"),
+                    () -> assertEquals(Set.of(DOCKERFILE), ModuleFiles.of(root.toRealPath(), Set.of())
+                            .present(facts("service"), asked), "the canonical root finds the module's file alone"));
         }
 
         @Test
@@ -369,7 +374,9 @@ class ModuleFileRulesTest {
             DiscoveryFixtures.file(root, "service/gen/marker.cfg", "");
             DiscoveryFixtures.file(root, "service/kept.cfg", "");
 
-            assertEquals(Set.of("kept.cfg"), ModuleFiles.of(root, List.of(ignored)).present(facts("service"),
+            var files = ModuleFiles.of(root.toRealPath(), List.of(ignored));
+
+            assertEquals(Set.of("kept.cfg"), files.present(facts("service"),
                     Set.of("gen/marker.cfg", "kept.cfg")), "the file of the ignored directory does not count");
         }
 
@@ -379,7 +386,7 @@ class ModuleFileRulesTest {
             DiscoveryFixtures.file(parent, "project/pom.xml", POM);
             DiscoveryFixtures.file(parent, "sibling/Dockerfile", FROM);
 
-            assertEquals(Set.of(), ModuleFiles.of(parent.resolve("project"), Set.of())
+            assertEquals(Set.of(), ModuleFiles.of(parent.toRealPath().resolve("project"), Set.of())
                     .present(facts("../sibling"), Set.of(DOCKERFILE)), "a directory outside the project is not read");
         }
     }

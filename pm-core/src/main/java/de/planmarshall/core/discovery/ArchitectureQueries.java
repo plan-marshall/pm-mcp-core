@@ -65,7 +65,9 @@ public final class ArchitectureQueries {
      * map, the file listing seam, the domain catalogue, the structural snapshot value and the enrolment port.
      *
      * @param projectRoot        the confined project root, read for the persisted enrichment files and for the files
-     *                           the domain rules ask for
+     *                           the domain rules ask for; the lookup of those files takes it as the canonical root
+     *                           the caller's confinement approved and does not resolve it, so through a root that
+     *                           is no canonical path no file meets a rule
      * @param modules            the discovered module facts
      * @param derivation         the merged Axis-C graph and its resolver status reports
      * @param owningModule       the owning-module lookup over the module roots and the surviving path claims

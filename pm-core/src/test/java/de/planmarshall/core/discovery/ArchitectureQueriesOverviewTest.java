@@ -194,7 +194,7 @@ class ArchitectureQueriesOverviewTest {
         var owning = OwningModule.of(roots,
                 new PathAttributionMerge.AttributionTable(List.of(), List.of(), List.of()));
         return new ArchitectureQueries(ArchitectureQueries.Inputs.builder()
-                .projectRoot(root)
+                .projectRoot(ConfinedFiles.canonicalRoot(root))
                 .modules(modules)
                 .derivation(derivation(ids))
                 .owningModule(owning)
@@ -789,7 +789,8 @@ class ArchitectureQueriesOverviewTest {
                     Map.of("module_testing", new ProfileSkills(List.of(defaultSkill), List.of(promoted))),
                     rule(WhenPredicate.builder().fileExists(DOCKERFILE).build(), ActivatableProfile.MODULE_TESTING,
                             Set.of(promoted)))));
-            var lookedUp = stored.withFiles(ModuleFiles.of(root, Set.of()).present(stored, catalog.askedFiles()));
+            var lookedUp = stored.withFiles(ModuleFiles.of(root.toRealPath(), Set.of())
+                    .present(stored, catalog.askedFiles()));
 
             var answer = answered(queries(root, List.of(stored), COMPLETE, catalog).module(id)).value();
 

@@ -49,10 +49,12 @@ public final class ModuleFiles {
     }
 
     /**
-     * @param projectRoot  the confined project root, canonical or not
+     * @param projectRoot  the canonical project root the caller's confinement approved; it is taken as it stands and
+     *                     never resolved here, so a root that is a link, or a directory put in the root's place
+     *                     afterwards, finds no file
      * @param ignoredPaths the git-ignored paths, relative to the project root; a path that is blank, absolute or starts
      *                     with a step out of the root is dropped, and a trailing separator is not part of a path
-     * @return the lookup over that project; the root is resolved here, once, for a caller that holds no approved one
+     * @return the lookup over that project
      * @throws NullPointerException if the root or the paths are {@code null}
      */
     public static ModuleFiles of(Path projectRoot, Collection<String> ignoredPaths) {
@@ -62,13 +64,14 @@ public final class ModuleFiles {
         for (var path : ignoredPaths) {
             ModuleDiscovery.normalizeIgnored(path).ifPresent(normalized::add);
         }
-        return new ModuleFiles(ConfinedFiles.canonicalRoot(projectRoot), normalized);
+        return new ModuleFiles(projectRoot, normalized);
     }
 
     /**
      * The lookup of a crawl, over the root the confinement approved and the ignored paths the crawl decided with. The
-     * root is taken as it stands: resolving it again would let a directory put in its place afterwards become the
-     * project. The paths are taken as they stand too, so the lookup leaves out exactly what the crawl left out.
+     * root is taken as it stands, as {@link #of(Path, Collection)} takes it: resolving it again would let a directory
+     * put in its place afterwards become the project. The paths are taken as they stand too, where {@code of}
+     * normalizes a listing, so the lookup leaves out exactly what the crawl left out.
      *
      * @param canonicalRoot the canonical project root the confinement approved
      * @param ignored       the ignored paths, already normalized and relative to that root
