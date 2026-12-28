@@ -31,7 +31,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 1. **The code reads and writes `.cwf` alone.** One constant for `pm-workflow`, taken from the core's `TextFormat`; `RecipeRegistry.WORKFLOW_SUFFIX` in `pm-core`, which does not see the core, is a constant of its own, and a test of `pm-workflow` holds the two equal. The names of an instance's files, of the stored units, of the default units and of the designable ones follow. No file with the old suffix is read (R13).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. **The files are renamed with their content byte-identical.** The 200 unit files of the test resources move with `git mv`; a check over the commit shows no changed byte. A reviewer refuses a pull request above 100 files, so the plan is several of them, each green: first the fixtures that only a test loads by its path (`dsl`, then `verify/refused` in two parts, then `verify/passing`, `reasons`, `fuzz`, `diagram`, `chat`, `plan`, `task`), each with the paths in its tests; last the default units with the code of deliverable 1 and the documents.
+2. **The files are renamed with their content byte-identical.** The 205 unit files (at `0a4367daf`) of the test resources move with `git mv`; a check over the commit shows no changed byte. A reviewer refuses a pull request above 100 files, so the plan is several of them, each green: first the fixtures that only a test loads by its path (`dsl`, then `verify/refused` in two parts, then `verify/passing`, `reasons`, `fuzz`, `diagram`, `chat`, `plan`, `task`), each with the paths in its tests; last the default units with the code of deliverable 1 and the documents.
    - Skills: none
    - Persona: module-tester
 3. **The documents and the schema text say `.cwf`.** The specification, the watch, the guides, Javadoc and the ADR that decides it. `status.schema.json` names the file of an instance in a description: its pin becomes `Pin.changed` with the ADR and the new digest. In `plan-marshall-documentation` the requirements, use cases and the page of the resource addresses follow in their own pull request.
@@ -61,13 +61,13 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: `RecipeRegistry` of `pm-core` finds the workflow of a recipe by the suffix `.pmwf`.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: RecipeRegistry.java:67, :278
+  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: RecipeRegistry.java:67, :278
 - OBSERVED: `status.schema.json` names `instance/plan.v<N>.pmwf` in a description.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: status.schema.json:79
+  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: status.schema.json:79
 - OBSERVED: `pm-mcp-clients` names the suffix in `pm-api` and in the web app.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: pm-mcp-clients@d0bb044f designer.*.properties; ProcessDesigner.svelte:2148, :2429
+  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: pm-mcp-clients@d0bb044f designer.*.properties; ProcessDesigner.svelte:2148, :2429
 - OBSERVED: No daemon runs this engine: the assembly depends on `pm-core`, `pm-runtime` and four providers, not on `pm-workflow`.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: plan-marshall-mcp@6503cd8 pom.xml, pm-mcp-server/pom.xml
+  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: plan-marshall-mcp@6503cd8 pom.xml, pm-mcp-server/pom.xml
 
 ## Expected Surface
 

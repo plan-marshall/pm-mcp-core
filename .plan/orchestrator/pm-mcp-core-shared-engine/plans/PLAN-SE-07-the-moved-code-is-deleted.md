@@ -61,7 +61,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: Of the golden files of the diagrams the core can draw one, `diagram-fixture.mmd`.
-  - verdict: corroborated | checked_at: dbd753545 | by: pm-mcp-core-shared-engine/decompose | rescoped: n/a | evidence: cui-workflow@915b681 pm-design.adoc § What must not change
+  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 pm-design.adoc § What must not change
 - HYPOTHESIS: the bodies of `ReservedKeywordsSpecificationParityTest` and of other parity tests read blocks of `01-grammar.adoc`; list them before a block moves.
 
 ## Expected Surface

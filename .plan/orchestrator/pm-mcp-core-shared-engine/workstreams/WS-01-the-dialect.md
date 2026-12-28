@@ -22,4 +22,4 @@ What a plan adds to a workflow is written down as a dialect of the core, and the
 
 ## Sequencing and Surface Notes
 
-- Additive. Waits outside for PLAN-CL-110 and PLAN-CL-108, and for the operator's word on the dependency.
+- Additive. Waits for the operator's word on the dependency alone.
