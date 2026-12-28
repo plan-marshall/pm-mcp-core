@@ -61,11 +61,11 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: `Run.chain` enters a state, composes a version there, asks the pause and then does what the state says, in this order.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.java Run.chain, enter, composeAtEntry
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.java Run.chain, enter, composeAtEntry
 - OBSERVED: A version composed at an entry replaces the units in force for the rest of the same advance.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.takeForce: justComposed, unitsInForce.clear()
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.takeForce: justComposed, unitsInForce.clear()
 - OBSERVED: No main class constructs a `WorkflowEngine`; eleven test classes do.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep "new WorkflowEngine(" at 24bf20057
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep "new WorkflowEngine(" at 8e6ef3ce8
 - HYPOTHESIS: the types of `plan` that the engine imports (`CompositionEvent`, `CompositionResult`, `InstanceComposition`, `InstancePosition`, `InstanceUnits`) can stand behind a port of the engine; confirm at their own imports.
 
 ## Expected Surface

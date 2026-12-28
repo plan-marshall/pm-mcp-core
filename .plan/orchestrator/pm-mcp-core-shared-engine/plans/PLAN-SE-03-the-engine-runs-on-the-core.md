@@ -64,17 +64,17 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: A composed version may leave an outcome without a route: the prune record settles it, and `WorkflowValidator.verify(definition, settledByPrune)` admits it.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: InstancePruner.settledOutcomes; PlanInstanceComposer:963; WorkflowValidator.coverOutcomes
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: InstancePruner.settledOutcomes; PlanInstanceComposer:963; WorkflowValidator.coverOutcomes
 - OBSERVED: The core refuses each outcome of an action that a state does not route, and an action does not know the routes of its state.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 OutcomesCheck.java, Action.java
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 OutcomesCheck.java, Action.java
 - OBSERVED: `StateHold.holdsAt` gets the subject as it was when the step began, and is asked at every state a step enters except the one `resume` goes on from.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 StateHold.java, Runtime.java resume
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 StateHold.java, Runtime.java resume
 - OBSERVED: A step of the core returns the instance and the effects, and no list of the states it passed.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 Step.java
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 Step.java
 - OBSERVED: `Runtime.of` takes a fixed set of verified units.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 Runtime.java
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 Runtime.java
 - OBSERVED: pm writes ENTERED, LEFT, CALLED and RETURNED lines within one advance, LEFT with the outcome and the reason.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.java record, leave, call, returnFromFrame at 8e6ef3ce8
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.java record, leave, call, returnFromFrame at 8e6ef3ce8
 - HYPOTHESIS: the units of pm pass the generic rules of the core, so that a `Runtime` can be made of them; PLAN-SE-01 deliverable 5 lists the findings. A refusal that a rule of pm cannot take back is asked of the core.
 
 ## Expected Surface
