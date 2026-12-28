@@ -54,7 +54,8 @@ List<String> domainSkills, String zeroToolPrompt, @Nullable String resumeSession
     /**
      * @throws NullPointerException     if a required component is {@code null}
      * @throws IllegalArgumentException if the working-directory pair is inconsistent, a fresh worker has no envelope, a
-     *                                  fresh worker resumes a stored session, or a warmed worker carries an envelope
+     *                                  fresh worker resumes a stored session, a warmed worker carries an envelope, or
+     *                                  the queue task is named with a blank id
      */
     public WorkerStartRequest {
         Objects.requireNonNull(role, "role");
@@ -78,6 +79,9 @@ List<String> domainSkills, String zeroToolPrompt, @Nullable String resumeSession
         }
         if (fresh && resumeSessionId != null) {
             throw new IllegalArgumentException("A resumed generation is a warm worker's");
+        }
+        if (queueTaskId != null && queueTaskId.isBlank()) {
+            throw new IllegalArgumentException("'queueTaskId' must not be blank");
         }
     }
 

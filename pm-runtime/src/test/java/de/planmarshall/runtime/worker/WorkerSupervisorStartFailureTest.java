@@ -17,6 +17,7 @@ import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -44,11 +45,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.JobId;
-import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.runtime.job.WithheldFilesUnlistedException;
 import de.planmarshall.runtime.launch.LaunchRefusal;
 import de.planmarshall.runtime.launch.LaunchRequest;
@@ -201,18 +202,15 @@ class WorkerSupervisorStartFailureTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"no model slot", "ineligible harness", "update evidence"})
-    @DisplayName("a zero_tool start that is only put off closes no task")
-    void aZeroToolStartPutOffClosesNothing(String cause) {
+    @EnumSource(value = WorkerStartRefusal.class, names = {"NO_MODEL_SLOT", "HARNESS_INELIGIBLE", "LAUNCH_REFUSED"})
+    @DisplayName("a zero_tool start that is only put off closes no task (LAUNCH_REFUSED: the update evidence)")
+    void aZeroToolStartPutOffClosesNothing(WorkerStartRefusal cause) {
         var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
-        var gate = OPEN_GATE;
-        switch (cause) {
-            case "no model slot" -> fixture.grant = false;
-            case "ineligible harness" -> gate = closedGate();
-            default -> {
-                fixture.executableDigest = Optional.of(otherDigest());
-                fixture.evidencePasses = false;
-            }
+        var gate = cause == WorkerStartRefusal.HARNESS_INELIGIBLE ? closedGate() : OPEN_GATE;
+        fixture.grant = cause != WorkerStartRefusal.NO_MODEL_SLOT;
+        if (cause == WorkerStartRefusal.LAUNCH_REFUSED) {
+            fixture.executableDigest = Optional.of(otherDigest());
+            fixture.evidencePasses = false;
         }
         var supervisor = new WorkerSupervisor(fixture.environment(guard(), gate));
         var request = zeroToolRequest(role, RuntimeGenerators.queueTaskIds().next(), failure);
@@ -220,8 +218,13 @@ class WorkerSupervisorStartFailureTest {
         var outcomes = supervisor.start(List.of(request));
 
         assertAll(
-                () -> assertTrue(outcomes.stream().allMatch(WorkerSupervisor.StartOutcome.Declined.class::isInstance),
-                        "the start is not made"),
+                () -> assertEquals(List.of(cause), outcomes.stream()
+                        .map(WorkerSupervisor.StartOutcome.Declined.class::cast)
+                        .map(WorkerSupervisor.StartOutcome.Declined::reason).toList(), "the start is put off as named"),
+                () -> assertEquals(cause == WorkerStartRefusal.LAUNCH_REFUSED
+                                ? List.of(LaunchRefusal.HARNESS_UPDATE_UNVERIFIED.code()) : List.of(),
+                        fixture.refusals.stream().map(refusal -> refusal.reason().code()).toList(),
+                        "only the update evidence refuses a launch"),
                 () -> assertTrue(fixture.starts.isEmpty(), "no worker is started"),
                 () -> assertTrue(fixture.closedRefused.isEmpty(), "a start put off closes no task"),
                 () -> assertEquals(0, countedFailures(), "a start put off counts nothing"));
@@ -269,12 +272,86 @@ class WorkerSupervisorStartFailureTest {
         supervisor.start(List.of(zeroToolRequest(role, null, failure)));
 
         assertAll(
-                () -> assertEquals(1, first.size(), "the start keeps its result"),
+                () -> assertEquals(WorkerStartRefusal.LAUNCH_REFUSED,
+                        ((WorkerSupervisor.StartOutcome.Declined) first.getFirst()).reason(),
+                        "the start keeps its result"),
+                () -> assertNotNull(((WorkerSupervisor.StartOutcome.Declined) first.getFirst()).report(),
+                        "the start keeps its report"),
                 () -> assertTrue(owed.isEmpty(), "the failed close closed nothing"),
                 () -> assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()),
                         fixture.closedRefused, "the next start closes the owed task once"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                WARN.WORKER_TASKS_NOT_CLOSED.resolveIdentifierString());
+                WARN.WORKER_REFUSED_TASK_NOT_CLOSED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a close that ends with a fault outside its contract passes it on and keeps the task owed")
+    void anUnexpectedFaultOfTheCloseKeepsTheTaskOwed() throws Exception {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        var supervisor = supervisorRefusing(LaunchRefusal.HARNESS_TAMPERED, guard());
+        fixture.closeRefusedFailure.set(new IllegalArgumentException(failure));
+        var requests = List.of(zeroToolRequest(role, task, failure));
+
+        var thrown = assertThrows(IllegalArgumentException.class, () -> supervisor.start(requests),
+                "a fault outside the contract is passed on");
+        supervisor.start(List.of(zeroToolRequest(role, null, failure)));
+
+        assertAll(
+                () -> assertEquals(failure, thrown.getMessage(), "the fault is the close's own"),
+                () -> assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()),
+                        fixture.closedRefused, "the next start closes the owed task"));
+    }
+
+    @Test
+    @DisplayName("a start the runner refuses closes the zero_tool task with no monitor of the supervisor held")
+    void aRunnerRefusalClosesTheTaskOutsideTheMonitor() {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        fixture.refuseStart = true;
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+        fixture.watchedMonitor.set(supervisor);
+
+        supervisor.start(List.of(zeroToolRequest(role, task, failure)));
+
+        assertAll(
+                () -> assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()),
+                        fixture.closedRefused, "the runner's refusal closes the task"),
+                () -> assertEquals(List.of(false), fixture.closedUnderMonitor,
+                        "the close holds no monitor of the supervisor"),
+                () -> assertEquals(0, countedFailures(), "a zero_tool refusal counts nothing"));
+    }
+
+    @Test
+    @DisplayName("an owed close is forgotten when a later start for the same task succeeds")
+    void aLaterStartOfTheTaskForgetsTheOwedClose() {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        fixture.refuseStart = true;
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+        fixture.closeRefusedFailure.set(new UncheckedIOException(new IOException(failure)));
+        supervisor.start(List.of(zeroToolRequest(role, task, failure)));
+        fixture.refuseStart = false;
+
+        var outcome = supervisor.start(List.of(zeroToolRequest(role, task, failure))).getFirst();
+
+        assertAll(
+                () -> assertInstanceOf(WorkerSupervisor.StartOutcome.Started.class, outcome,
+                        "the second start of the task succeeds"),
+                () -> assertTrue(fixture.closedRefused.isEmpty(), "the task of a running worker stays open"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.WORKER_REFUSED_TASK_NOT_CLOSED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a start request refuses a blank queue task id")
+    void aBlankQueueTaskIdIsRefused() {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
+
+        var thrown = assertThrows(IllegalArgumentException.class, () -> zeroToolRequest(role, " ", failure),
+                "a blank task id names no task");
+
+        assertTrue(thrown.getMessage().contains("queueTaskId"), "the refusal names the component");
     }
 
     @Test

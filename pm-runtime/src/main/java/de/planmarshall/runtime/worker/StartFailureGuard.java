@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
@@ -295,7 +296,7 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * fault the contract of {@link WorkerProtocol#closeUnavailable} does not name is passed on and leaves it owed too.
      * While a probe of the role is under way nothing is closed, an owed close included: the probe's own task is among
      * the role's tasks. A probe admitted while the close waits for the queue lock answers the close's question with
-     * no, and a probe that fails leaves the tasks to this method again.
+     * no, and that close keeps its mark; a probe that fails or is declined leaves the tasks to this method again.
      */
     @Override
     public void closeHeld(String role, String harness) {
@@ -305,13 +306,32 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
             if (mark == null || probing.contains(key)) {
                 return;
             }
+            var putOff = new AtomicBoolean();
             try {
-                protocol.closeUnavailable(role, harness, () -> unclosed.containsKey(key) && !probing.contains(key));
-                unclosed.remove(key, mark);
+                protocol.closeUnavailable(role, harness, () -> stillOwed(key, putOff));
+                if (!putOff.get()) {
+                    // a probe admitted during the wait closed nothing: its failure or decline finds the mark
+                    unclosed.remove(key, mark);
+                }
             } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException failure) {
                 LOGGER.warn(failure, WARN.WORKER_TASKS_NOT_CLOSED, role, harness, failure.getMessage());
             }
         }
+    }
+
+    /**
+     * Answers a close whether the hold's tasks are still to be closed, and notes when a probe under way puts the
+     * close off. It reads concurrent sets alone, so it waits for no monitor.
+     */
+    private boolean stillOwed(StartFailureState.Key key, AtomicBoolean putOff) {
+        if (!unclosed.containsKey(key)) {
+            return false;
+        }
+        if (probing.contains(key)) {
+            putOff.set(true);
+            return false;
+        }
+        return true;
     }
 
     /**

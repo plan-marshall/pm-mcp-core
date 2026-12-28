@@ -33,8 +33,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -184,6 +184,12 @@ final class SupervisorTestFixture {
 
     /** The task, role and harness of every refused start whose task the protocol closed, in order. */
     final List<String> closedRefused = new CopyOnWriteArrayList<>();
+
+    /** The object whose monitor a close of a refused start's task must not hold; {@code null} checks none. */
+    final AtomicReference<Object> watchedMonitor = new AtomicReference<>();
+
+    /** Whether each close of a refused start's task ran under the watched monitor, in order. */
+    final List<Boolean> closedUnderMonitor = new CopyOnWriteArrayList<>();
 
     /** The failure the next close of a refused start's task ends with, once; {@code null} lets it pass. */
     final AtomicReference<RuntimeException> closeRefusedFailure = new AtomicReference<>();
@@ -546,6 +552,8 @@ final class SupervisorTestFixture {
         }).anyTimes();
         mock.closeRefused(anyObject(String.class), anyObject(String.class), anyObject(String.class));
         expectLastCall().andAnswer(() -> {
+            var watched = watchedMonitor.get();
+            closedUnderMonitor.add(watched != null && Thread.holdsLock(watched));
             var failure = closeRefusedFailure.getAndSet(null);
             if (failure != null) {
                 throw failure;

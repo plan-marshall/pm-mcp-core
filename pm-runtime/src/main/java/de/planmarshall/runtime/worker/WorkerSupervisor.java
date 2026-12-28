@@ -25,10 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.jspecify.annotations.Nullable;
@@ -112,10 +110,11 @@ public final class WorkerSupervisor implements GradingWorkers {
     private final Map<String, WorkerEgressProxy> egressProxies = new ConcurrentHashMap<>();
 
     /**
-     * The tasks of refused {@code zero_tool} starts that are still to be ended: noted under the supervisor's monitor,
-     * ended by {@link #closeRefused()} with no monitor held.
+     * The tasks of refused {@code zero_tool} starts that are still to be ended, each once: noted by the start that
+     * was refused, ended by {@link #closeRefused()} with no monitor held, and forgotten when a later start for the
+     * same task succeeds.
      */
-    private final Queue<RefusedTask> refusedTasks = new ConcurrentLinkedQueue<>();
+    private final Set<RefusedTask> refusedTasks = ConcurrentHashMap.newKeySet();
     private final AtomicReference<Consumer<WorkerGeneration>> observationBegin =
             new AtomicReference<>(_ -> {
             });
@@ -249,20 +248,36 @@ public final class WorkerSupervisor implements GradingWorkers {
     /**
      * Ends the tasks of the refused {@code zero_tool} starts noted since the last call, each through
      * {@link WorkerProtocol#closeRefused}. A close the store or its lock refuses is logged and stays owed, so the
-     * next start makes it good and the start that asked keeps its result, as for the tasks of a hold.
+     * next start makes it good and the start that asked keeps its result, as for the tasks of a hold; a fault the
+     * contract of {@link WorkerProtocol#closeRefused} does not name is passed on and leaves the task owed too. A task
+     * another start takes from the set meanwhile is closed by that start.
      */
     private void closeRefused() {
         var owed = new ArrayList<RefusedTask>();
-        for (var refused = refusedTasks.poll(); refused != null; refused = refusedTasks.poll()) {
-            try {
-                environment.protocol().closeRefused(refused.queueTaskId(), refused.role(), refused.harness());
-            } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException failure) {
-                LOGGER.warn(failure, WARN.WORKER_TASKS_NOT_CLOSED, refused.role(), refused.harness(),
-                        failure.getMessage());
-                owed.add(refused);
+        try {
+            for (var refused : List.copyOf(refusedTasks)) {
+                if (refusedTasks.remove(refused)) {
+                    owed.add(refused);
+                    if (closed(refused)) {
+                        owed.removeLast();
+                    }
+                }
             }
+        } finally {
+            refusedTasks.addAll(owed);
         }
-        refusedTasks.addAll(owed);
+    }
+
+    /** @return whether the task was closed; a close the store or its lock refused is logged and answers no */
+    private boolean closed(RefusedTask refused) {
+        try {
+            environment.protocol().closeRefused(refused.queueTaskId(), refused.role(), refused.harness());
+            return true;
+        } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException failure) {
+            LOGGER.warn(failure, WARN.WORKER_REFUSED_TASK_NOT_CLOSED, refused.queueTaskId(), refused.role(),
+                    refused.harness(), failure.getMessage());
+            return false;
+        }
     }
 
     /** The task of a refused {@code zero_tool} start that is still to be ended. */
@@ -587,6 +602,8 @@ public final class WorkerSupervisor implements GradingWorkers {
                 if (proxy != null) {
                     egressProxies.put(generationId, proxy);
                 }
+                // a close still owed from an earlier refusal would end the task under the worker started for it now
+                refusedTasks.removeIf(refused -> refused.queueTaskId().equals(request.queueTaskId()));
                 started = true;
                 LOGGER.info(INFO.WORKER_GENERATION_STARTED, generation.generationId(), generation.role(),
                         generation.harness());

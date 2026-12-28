@@ -318,6 +318,36 @@ class StartFailureGuardTest {
     }
 
     @Test
+    @DisplayName("a close put off by a probe admitted during its wait keeps its tasks to close")
+    void aProbeAdmittedDuringTheCloseKeepsTheMark() {
+        var self = new AtomicReference<StartFailureGuard>();
+        var answers = new CopyOnWriteArrayList<Boolean>();
+        WorkerProtocol waiting = createStrictMock(WorkerProtocol.class);
+        waiting.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().andAnswer(() -> {
+            // the probe is admitted while the close waits for the queue lock
+            now.set(NOW.plus(StartFailureGuard.PROBE_BACKOFF));
+            self.get().holds(role, harness);
+            answers.add(((BooleanSupplier) getCurrentArguments()[2]).getAsBoolean());
+            return null;
+        });
+        waiting.closeUnavailable(eq(role), eq(harness), anyObject());
+        expectLastCall().once();
+        replay(waiting);
+        var guard = new StartFailureGuard(project, List::of, waiting, audits::add, clock());
+        self.set(guard);
+        reachTheHold(guard);
+
+        guard.closeHeld(role, harness);
+        guard.probeDeclined(role, harness);
+        guard.closeHeld(role, harness);
+
+        assertAll(
+                () -> assertEquals(List.of(false), answers, "the close is put off during the probe"),
+                () -> assertDoesNotThrow(() -> verify(waiting), "the declined probe leaves the tasks to close"));
+    }
+
+    @Test
     @DisplayName("a declined probe leaves an owed close to the next caller")
     void aDeclinedProbeLeavesTheOwedClose() {
         WorkerProtocol failing = createStrictMock(WorkerProtocol.class);
