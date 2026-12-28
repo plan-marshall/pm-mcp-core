@@ -38,7 +38,6 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
@@ -638,7 +637,7 @@ class UpstreamTeardownTest {
                 () -> assertTrue(firstEnds, "the first server's end is in progress"),
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, secondDuring, "its own end has not begun"),
                 () -> assertTrue(during.isEmpty(), "it is active for no start any more"),
-                () -> assertEquals(UpstreamServerInstance.State.ENDED, second.state(), "the removal ends it"));
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, second.state(), "the removal ends it as well"));
     }
 
     private void startShared(UpstreamServerOwner owner) throws IOException {
