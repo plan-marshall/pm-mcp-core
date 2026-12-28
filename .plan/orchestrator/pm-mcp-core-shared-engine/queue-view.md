@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-28: eight plans staged, nothing runs, nothing emitted. The operator approved the dependency de.cuioss:workflow-core with its test JAR, set up to 3 parallel plans, and has the plans run with /land-spec. PLAN-CL-108, -110 and -116 have landed and are read into the specs (claims stamped at 24bf20057). NEXT: next slug=pm-mcp-core-shared-engine; PLAN-SE-01 waits for nothing. PLAN-SE-02 and PLAN-SE-04 wait for PLAN-CL-117 of pm-mcp-core-closure, which changes the same code; SE-03, SE-05 and SE-06 wait for cuioss/cui-workflow#70.
+**Resume anchor**: 2026-12-28: PLAN-SE-01 is emitted (/land-spec) and awaits the operator's launch; its row stays staged until the operator says that it runs. Two of three slots are free, but no other plan may start: PLAN-SE-02 and PLAN-SE-04 wait for PLAN-CL-117 of pm-mcp-core-closure (emitted there, not landed), which changes the same code; PLAN-SE-03, -05 and -06 wait for cuioss/cui-workflow#70 (open, no answer on 2026-12-28) and for their predecessors. PLAN-KIT-16 and PLAN-KIT-18 of pm-mcp-core-kit must not run beside PLAN-SE-01: they share BuildGuardsIT.java and the dialect directories. NEXT: on the operator's word transition PLAN-SE-01 to running; when PLAN-CL-117 has landed, read SE-02 and SE-04 again at the new main and run next.
 **Phase**: orchestrating
 **Archived**: 0 rows in queue/archive/, 0 files in plans/archive/ and 0 charters in workstreams/archive/
 **Queue** (staged, in order):
