@@ -160,6 +160,27 @@ alone stays without a marker, because it has no passed test. This is a sixteenth
 original, which returns no count for such a line. `JestOutputParserTest.todoTestsCountAsSkipped` holds it, and
 `reportsAnUnreadSummaryAsUnmeasured` now uses a part Jest does not print.
 
+== Amendment of 2026-12-28
+
+A block that states no failure is no diagnostic any more (PLAN-AR-35 deliverable 3). The original files every `●` block
+with a body as a failing test, and the port kept that. Three of them state no failure: `● Console`, which holds what a
+suite wrote to the console, and the warnings `● Validation Warning:` and `● Deprecation Warning:` about the configuration.
+A passing run whose tests write to the console was therefore a failure without a success marker, and its job ended
+`failed` although Jest ended with exit code 0. And a red that stood on the base was the plan's as soon as the console
+output of the two sides differed.
+
+Jest 30.5.2 prints the console block below the header of a passing suite when a run has several suites, and the two
+warnings before the first suite at the start of a line (recorded on 2026-12-28).
+
+The title alone does not decide, because a test can have the same one. A `Console` block is output where its first line
+names the call that wrote it (`console.log`, `console.warn`), and a warning is one where its marker starts the line: Jest
+indents the title of a failing test. Any other block of these titles is filed, so every failing test is. The evidence
+that every failure is filed still goes by the title (`JestFailureEvidence.isFailure`), so the log of a failing test named
+`Console` gives none. `JestFailureEvidence` holds the titles and the rule for both questions.
+
+This is a seventeenth deliberate difference against the original. `JestOutputParserTest.blockThatStatesNoFailureIsNotFiled`
+and `failingTestNamedConsoleStaysFiled` hold it.
+
 == Source
 
 Work package link:../../../../doc/plans/README.adoc[the closed `build-parsers-and-gate-honesty` package]; plan `PLAN-V2-28-native-build-parsers-npm-and-python`;

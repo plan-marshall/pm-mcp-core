@@ -351,6 +351,12 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   `skipped`, `todo`, `passed` and `total` (`Tests: 2 failed, 1 todo, 2 passed, 5 total`). A `todo` test did not run, so it
   counts as a skipped one, and a run of `todo` tests alone has no passed test and so no success marker. A `Tests:` line
   with any other part is not read and leaves the population `Unmeasured`.
+  A block that states no failure is not filed (ADR `core-build/003`, amendment of 2026-12-28; the rule is
+  `JestFailureEvidence.isOutput`): what a suite wrote to the console (`● Console`, whose first line names the call,
+  `console.log`) and a warning about the configuration (`● Validation Warning:`, `● Deprecation Warning:`, which stand at
+  the start of their line, where Jest indents the title of a failing test). Jest prints the console block of a passing
+  suite too when a run has several suites (recorded with Jest 30.5.2), so such a run keeps the status `SUCCESS` and its
+  success marker, and a red is compared with the base without what its tests wrote.
 * *TAP* — each `not ok N - <name>` line is a `TEST_FAILURE`; the YAML block that follows supplies `error`, `location` and
   `stack`, and without a block the test's own name is the message. The `# tests` / `# pass` / `# fail` / `# skipped`
   block supplies the counts. The plan is checked per run: a run starts at every line that starts with `TAP version`, and
@@ -1149,8 +1155,9 @@ parser does not know can stand beside the old one the base explains. A builder t
   coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`, and so does a run
   that found no test (`No tests found, exiting with code 1`). So does an obsolete
   snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console`, a
-  `● Validation Warning:` and a `● Deprecation Warning:` block are filed, but they are no failures and count for neither
-  number.
+  `● Validation Warning:` and a `● Deprecation Warning:` block state no failure, are not filed and count for neither
+  number. A failing test that has one of these titles is filed and is not counted either, because the title does not
+  tell the two apart, so its log leaves the member `false`.
   A run that ended before its last suite leaves it `false` as well: the failed, the skipped and the passed suites of each
   `Test Suites:` line have to be as many as its total, so `Test Suites: 1 failed, 1 of 3 total`, which `--bail` prints,
   names two suites whose tests are stated nowhere. Jest leaves the skipped suites out of the number before `of`, so

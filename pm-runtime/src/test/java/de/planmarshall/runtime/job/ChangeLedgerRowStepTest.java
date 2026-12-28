@@ -3031,6 +3031,29 @@ class ChangeLedgerRowStepTest {
         assertBaselineRedRow();
     }
 
+    /** Recorded: the block Jest 30.5.2 printed on 2026-12-28 for a suite that writes to the console. */
+    private static final String CONSOLE_BLOCK = """
+              ● Console
+
+                console.warn
+                  side effect
+
+                  at Object.warn (src/a.test.js:1:29)
+
+            """;
+
+    @Test
+    @DisplayName("the same failing test beside other console output on the plan's side gets its baseline_red row")
+    void otherConsoleOutputIsNoFailureOfThePlan() {
+        var baseRun = JestOutputParser.parse(NPM_WORKSPACE_TEST);
+        var plan = JestOutputParser.parse(NPM_WORKSPACE_TEST.replace("  ● adds\n", CONSOLE_BLOCK + "  ● adds\n"));
+        var input = moduleTestsInput(plan, baseRun);
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
     /** Contract: the module of the footprint, as the selection and the row name it. */
     private static final String MODIFIED_MODULE = "mod/core";
 

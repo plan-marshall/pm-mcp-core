@@ -25,7 +25,8 @@ import org.jspecify.annotations.Nullable;
  * parser files a block per failing test and one per suite that failed to run, so both numbers are compared with what was
  * filed: the tests with the blocks that name a test, the suites with the files that hold a filed failure. A block of
  * console output and one that warns about the configuration ({@code ● Validation Warning:},
- * {@code ● Deprecation Warning:}) are filed as well and are no failures, so they count for neither.
+ * {@code ● Deprecation Warning:}) are no failures: the parser files none of them ({@link #isOutput}), and a failing test
+ * that has such a title is filed and counts for neither number, so its log has no evidence.
  * <p>
  * Two failing tests that leave one diagnostic are one filed test too few. A failure Jest prints in a line of its own, as
  * a missed coverage threshold ({@code Jest: "global" coverage threshold for lines (80%) not met: 75%}) or a global
@@ -47,11 +48,18 @@ class JestFailureEvidence {
     /** The title of the block of a suite that failed before it ran a test. */
     static final String SUITE_FAILED_TO_RUN = "Test suite failed to run";
 
+    /** The title of the block of what a suite wrote to the console. */
+    private static final String CONSOLE = "Console";
+
     /**
      * The titles of the blocks that hold no failure: what a suite wrote to the console, an unknown option and a
      * deprecated one.
      */
-    private static final Set<String> NO_FAILURE = Set.of("Console", "Validation Warning:", "Deprecation Warning:");
+    private static final Set<String> NO_FAILURE =
+            Set.of(CONSOLE, "Validation Warning:", "Deprecation Warning:");
+
+    /** How each entry of a block of console output starts, {@code console.log}. */
+    private static final String CONSOLE_ENTRY = "console.";
 
     private static final Pattern JEST_MESSAGE = Pattern.compile("^\\s*+(?:Error: )?Jest: ");
 
@@ -69,6 +77,25 @@ class JestFailureEvidence {
      */
     static boolean isFailure(String title) {
         return !NO_FAILURE.contains(title);
+    }
+
+    /**
+     * Whether a block is output of the run and states no failure. The title alone does not say that, because a test can
+     * be named as such a block is: console output is a block whose first line names the call that wrote it, and a warning
+     * about the configuration starts its line, while Jest indents the title of a failing test.
+     *
+     * @param title       the title of the block
+     * @param startsALine whether the marker of the block is the first character of its line
+     * @param body        the lines below the title
+     * @return whether the block is console output or a warning about the configuration
+     */
+    static boolean isOutput(String title, boolean startsALine, List<String> body) {
+        if (isFailure(title)) {
+            return false;
+        }
+        return CONSOLE.equals(title)
+                ? body.stream().findFirst().filter(line -> line.strip().startsWith(CONSOLE_ENTRY)).isPresent()
+                : startsALine;
     }
 
     /**
