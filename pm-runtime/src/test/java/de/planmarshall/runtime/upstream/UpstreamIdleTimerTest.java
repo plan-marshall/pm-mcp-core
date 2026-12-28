@@ -30,6 +30,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -64,6 +65,17 @@ import de.planmarshall.runtime.worker.VirtualClock;
 @EnabledOnOs({OS.LINUX, OS.MAC})
 @DisplayName("Upstream idle timeout and crash end")
 class UpstreamIdleTimerTest {
+
+    /**
+     * The closed key set of the machine configuration, a schema literal: a key added to the schema fails the test, so
+     * a key that sets the idle timeout cannot arrive unseen.
+     */
+    private static final Set<String> MACHINE_CONFIG_KEYS = Set.of("audit_rotation", "cleanup", "console",
+            "credentials", "diagrams", "drain_timeout_seconds", "ecosystems", "escalation_cap_seconds",
+            "format_version", "harness_profiles", "harnesses", "language", "lsp_idle_timeout_seconds",
+            "lsp_request_timeout_seconds", "lsp_start_timeout_seconds", "max_build_slots", "max_lsp_instances",
+            "model_slots", "plan_defaults", "progress_wait_max_seconds", "project_defaults", "providers", "proxy",
+            "revision", "sources", "transcribe", "web");
 
     @TempDir
     Path temp;
@@ -103,7 +115,7 @@ class UpstreamIdleTimerTest {
     }
 
     @Test
-    @DisplayName("the idle timeout is the fixed compiled 900 seconds and no configuration could change it")
+    @DisplayName("the idle timeout is the compiled 900 seconds, and the machine configuration has its closed key set")
     void idleTimeoutIsFixed900() throws Exception {
         var schema = Path.of("src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json");
         var properties = JsonDocument.parse(Files.readAllBytes(schema), "machine-config.schema.json")
@@ -114,8 +126,8 @@ class UpstreamIdleTimerTest {
                         "the timeout is the compiled 900 seconds"),
                 () -> assertEquals(UpstreamIdleTimer.IDLE_TIMEOUT, Duration.ofSeconds(900),
                         "the duration is derived from the compiled constant"),
-                () -> assertTrue(properties.stream().noneMatch(name -> name.contains("upstream")),
-                        "no machine configuration key names an upstream timeout"));
+                () -> assertEquals(MACHINE_CONFIG_KEYS, properties,
+                        "the machine configuration has no further key"));
     }
 
     @Test
@@ -272,7 +284,7 @@ class UpstreamIdleTimerTest {
 
     @Test
     @EnabledOnOs(OS.LINUX)
-    @DisplayName("the child inherits a single descriptor for its stdin pipe")
+    @DisplayName("launchPiped gives the child one pipe as stdin: its end of input is the runtime's alone to give")
     void childHasOneDescriptorForItsStdinPipe() throws Exception {
         var spec = fixtureSpec(State.PER_WORKER);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);

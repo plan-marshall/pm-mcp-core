@@ -233,7 +233,7 @@ class UpstreamServerLauncherTest {
     }
 
     @Test
-    @DisplayName("the launch passes argv, the allowlisted environment, the listed confinement and its own group")
+    @DisplayName("the launch passes argv, env and confinement; group and socket are the fixture launcher's, not pm-exec's")
     void launchPassesArgvEnvironmentConfinementAndOwnGroup() throws Exception {
         var allowedEnv = List.of("HOME", "TMPDIR", "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY");
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER, allowedEnv,
