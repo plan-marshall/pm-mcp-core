@@ -254,7 +254,7 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
   [keep: owed_outside — pm-mcp-clients, the pointer `call_id`]
 - **Documentation owed in plan-marshall-documentation** (the operator's word, 2026-12-25): the pull requests that close the open question on unenforced egress and answer P-1; the open question `config-reachability` and issue #71, answered by PLAN-CL-110, and the link to the deleted `PM-WATCH-DSL-5` in `12-testing.adoc`. The refusal reason `action_not_offered` is missing in the closed table of `mcp-tools/04-errors-and-testing.adoc` (PLAN-CL-85, minor 10). The wire form of the time has no place for four things (a wait without a group, the nodes of an unmeasured wait, the kind of a subject, a wait the state of a plan does not tell; `landings/PLAN-CL-111.md`, minor 1), and the concept and user documentation of the chat narrative is not written. (history.md:3556-3557)
   [keep: owed_outside — plan-marshall-documentation]
-- **Operator decisions owed:** none of this epic. The dependency on `de.cuioss:workflow-core` and what goes back to `cui-workflow` are watched in `pm-mcp-core-shared-engine`. (history.md:3558-3558)
+- **Operator decisions owed:** none of this epic. The dependency on `de.cuioss:workflow-core` is approved (2026-12-28), and what goes back to `cui-workflow` is watched in `pm-mcp-core-shared-engine`. (history.md:3558-3558)
 - **Settled or carried by a plan** (## Decisions, 2026-12-25): the decoys (landed with PLAN-CL-109), the points of the predecessor and of the first closure wave, the JGit override (PLAN-CL-108 D6), the knowledge search and the questions of PLAN-V2-52. (history.md:3559-3560)
   > ↪ Archived to history.md § "Watches" — decided or landed
 
