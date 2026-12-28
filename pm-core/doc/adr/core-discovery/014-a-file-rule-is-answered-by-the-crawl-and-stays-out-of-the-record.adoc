@@ -79,11 +79,13 @@ The answer needs no place in the record. It is looked up when the rule is evalua
   outputs, test roots and fixture directories (ADR core-discovery/015) holds for the list of the project's files alone;
   the lookup never asked it, and it does not ask it now.
 * The crawl builds its lookup from the root the confinement approved and the ignored paths it decided with
-  (`ModuleFiles.ofApprovedRoot`): neither is resolved or normalized a second time, so a directory put in the root's
-  place afterwards does not become the project, and the lookup leaves out exactly what the crawl left out. A caller
+  (`ModuleFiles.ofApprovedRoot`): neither is resolved or normalized a second time, so the target of a link put in the
+  root's place afterwards does not become the project, and the lookup leaves out exactly what the crawl left out. A caller
   that holds a listing, the queries and the assembly, uses `ModuleFiles.of`, which normalizes the listing's entries
   and takes the root as it stands too: it is the canonical root that caller's confinement approved, and through a
-  root that is a link, or that was replaced, no file counts.
+  root that is a link, also one put in the root's place afterwards, no file counts. A real directory at the same path
+  is the project: the comparison is one of path names, and a probe bound to the directory itself is left to the
+  follow-up on the confined traversal.
 * With two callers the lookup refuses one name more: a name that holds a step to a parent directory, also one that
   leaves the module and comes back (`../service/x` asked of the module `service`). Before, such a name passed as the
   shortest form of itself and found the module's own file by a second path. The ignored paths the queries hand over
