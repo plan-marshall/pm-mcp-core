@@ -62,12 +62,14 @@ import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.job.FakePmExec;
 import de.planmarshall.runtime.job.JobConfinementComposer;
 import de.planmarshall.runtime.job.JobEnvironmentComposer;
 import de.planmarshall.runtime.job.PmExecLauncher;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
+import de.planmarshall.runtime.start.IncompleteTerminationException;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 import de.planmarshall.runtime.worker.VirtualClock;
@@ -183,6 +185,41 @@ final class UpstreamFixture {
 
     private static String pythonString(String value) {
         return '"' + value.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+    }
+
+    /**
+     * @param pidFile the file the helper's process id is written to
+     * @return a started shell that leads a process group of its own and has a helper process in it
+     * @throws IOException if the process cannot start
+     */
+    static Process groupWithHelper(Path pidFile) throws IOException {
+        // setsid(1) is absent on macOS, so the interpreter of the fixture launcher makes the group
+        return new ProcessBuilder(pythonExecutable().toString(), "-c",
+                "import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])", "/bin/sh", "-c",
+                FakePmExec.tool("sleep") + " 60 & echo $! > '" + pidFile + "'; wait")
+                .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+    }
+
+    /**
+     * @param pidFile the file a helper's process id is written to
+     * @return whether the id is written completely
+     */
+    static boolean helperStarted(Path pidFile) {
+        try {
+            return Files.isRegularFile(pidFile) && Files.readString(pidFile, StandardCharsets.UTF_8).endsWith("\n");
+        } catch (IOException _) {
+            return false;
+        }
+    }
+
+    /**
+     * @param pidFile the file the helper's process id was written to
+     * @return whether the helper lives
+     * @throws IOException if the file cannot be read
+     */
+    static boolean helperLives(Path pidFile) throws IOException {
+        return ProcessHandle.of(Long.parseLong(Files.readString(pidFile, StandardCharsets.UTF_8).strip()))
+                .map(ProcessHandle::isAlive).orElse(false);
     }
 
     private static Path pythonExecutable() {
@@ -597,7 +634,11 @@ final class UpstreamFixture {
             } catch (IOException _) {
                 // the drain only records that starts are no longer admitted
             }
-            registry.terminateRemaining();
+            try {
+                registry.terminateRemaining();
+            } catch (IncompleteTerminationException _) {
+                // a test whose signals fail or are refused leaves nothing the wait below does not see
+            }
             for (var instance : started) {
                 try {
                     instance.exited().get(5, TimeUnit.SECONDS);

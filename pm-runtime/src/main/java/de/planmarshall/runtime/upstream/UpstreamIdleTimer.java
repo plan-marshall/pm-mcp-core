@@ -82,6 +82,11 @@ public final class UpstreamIdleTimer {
         arm();
     }
 
+    /** @return whether the timer runs: it was started and has neither expired nor been cancelled since */
+    synchronized boolean running() {
+        return active;
+    }
+
     /** Moves the deadline to the current instant plus the timeout without scheduling a new task. */
     public synchronized void touch() {
         if (active) {

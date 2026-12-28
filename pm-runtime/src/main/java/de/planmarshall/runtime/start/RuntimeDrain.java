@@ -551,6 +551,8 @@ public final class RuntimeDrain {
                     var killed = call(participant, "terminateRemaining", participant::terminateRemaining, failures);
                     if (killed.value() != null) {
                         terminated.addAll(killed.value());
+                    } else if (killed.failure() instanceof IncompleteTerminationException incomplete) {
+                        terminated.addAll(incomplete.terminated());
                     }
                 }
             }

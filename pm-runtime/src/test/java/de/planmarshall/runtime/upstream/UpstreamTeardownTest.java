@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,8 +35,10 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.AfterEach;
@@ -58,6 +62,7 @@ import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
+import de.planmarshall.runtime.start.IncompleteTerminationException;
 import de.planmarshall.runtime.worker.WorkerTimers;
 
 /**
@@ -289,7 +294,7 @@ class UpstreamTeardownTest {
     }
 
     @ParameterizedTest
-    @EnumSource(Pass.class)
+    @EnumSource(value = Pass.class, mode = EnumSource.Mode.EXCLUDE, names = "TERMINATE_REMAINING")
     @DisplayName("a pass goes on after an instance whose end failed and reports the failure")
     void aPassGoesOnAfterAFailedEnd(Pass pass) throws Exception {
         var failing = new AtomicLong(-1);
@@ -408,14 +413,6 @@ class UpstreamTeardownTest {
                 State.SHARED);
     }
 
-    private static boolean written(Path pidFile) {
-        try {
-            return Files.isRegularFile(pidFile) && Files.readString(pidFile, StandardCharsets.UTF_8).endsWith("\n");
-        } catch (IOException _) {
-            return false;
-        }
-    }
-
     private static long helper(Path pidFile) throws IOException {
         return Long.parseLong(Files.readString(pidFile, StandardCharsets.UTF_8).strip());
     }
@@ -432,7 +429,7 @@ class UpstreamTeardownTest {
         var owner = UpstreamServerOwner.worktree(worktree);
         WorkerTimers closedTimers = createMock(WorkerTimers.class);
         expect(closedTimers.schedule(anyObject(Instant.class), anyObject(Runnable.class))).andAnswer(() -> {
-            UpstreamFixture.await("the helper of the server started", () -> written(pidFile));
+            UpstreamFixture.await("the helper of the server started", () -> UpstreamFixture.helperStarted(pidFile));
             throw new RejectedExecutionException("the timers are closed");
         }).anyTimes();
         replay(closedTimers);
@@ -459,7 +456,7 @@ class UpstreamTeardownTest {
         var owner = UpstreamServerOwner.worktree(worktree);
 
         var instance = pool.start(UpstreamFixture.catalogue(pool.base, spec), spec, owner);
-        UpstreamFixture.await("the helper of the server started", () -> written(pidFile));
+        UpstreamFixture.await("the helper of the server started", () -> UpstreamFixture.helperStarted(pidFile));
         var helper = ProcessHandle.of(helper(pidFile)).orElseThrow();
         var aliveWithItsServer = helper.isAlive();
         pool.registry.worktreeRemoved(worktree);
@@ -469,5 +466,130 @@ class UpstreamTeardownTest {
                 () -> assertTrue(aliveWithItsServer, "the helper lives while its server runs"),
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
                         "the server ends with its worktree"));
+    }
+
+    @Test
+    @DisplayName("the forced end goes on after an instance whose end failed and names it apart from what it ended")
+    void theForcedEndSeparatesWhatItCouldNotEnd() throws Exception {
+        var failing = new AtomicLong(-1);
+        failingFor(failing);
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var first = startFor(owner);
+        var second = startFor(owner);
+        failing.set(first.pid());
+
+        var incomplete = assertThrows(IncompleteTerminationException.class, pool.registry::terminateRemaining,
+                "a forced end that failed is a failure of the drain");
+        failing.set(-1);
+        UpstreamFixture.awaitProcessExit(second);
+
+        assertAll("The forced end with a failure",
+                () -> assertEquals(List.of(second.id()), incomplete.terminated(), "the ended instance alone is named ended"),
+                () -> assertTrue(incomplete.getMessage().contains(first.id()), "the message names the failed one"),
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, second.state(),
+                        "the instance after the failed one is ended"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, END_FAILED);
+    }
+
+    /** Lets every signal to the process of that id fail with a fault; the others find no process. */
+    private void failingFor(AtomicLong failing) {
+        scripted((pid, signal) -> {
+            if (pid == failing.get() && signal != Signal.PROBE) {
+                throw new IllegalStateException("the signalling primitive failed");
+            }
+            return new NoSuchProcess();
+        });
+    }
+
+    private UpstreamServerOwner worktreeOwner() throws IOException {
+        return UpstreamServerOwner.worktree(Files.createDirectories(pool.projectRoot.resolve("worktree")));
+    }
+
+    @Test
+    @DisplayName("a server whose end failed at its worktree's removal runs on and is given to no later start")
+    void aFailedOwnerEndRetiresTheServer() throws Exception {
+        var failing = new AtomicLong(-1);
+        failingFor(failing);
+        var owner = worktreeOwner();
+        var spec = fixtureSpec(State.SHARED, List.of());
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var first = pool.start(catalogue, spec, owner);
+        failing.set(first.pid());
+
+        pool.registry.ownerEnded(owner);
+        var state = first.state();
+        var active = pool.registry.findActive(owner, spec.reference(), UpstreamFixture.pin(catalogue));
+        failing.set(-1);
+        var second = pool.start(catalogue, spec, owner);
+        var third = pool.start(catalogue, spec, owner);
+
+        assertAll("The start after a failed owner end",
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, state, "the failed end leaves the server running"),
+                () -> assertTrue(active.isEmpty(), "the server of the removed worktree is not active"),
+                () -> assertNotSame(first, second, "the next worktree gets a server of its own"),
+                () -> assertSame(second, third, "the new server is reused as before"));
+    }
+
+    @Test
+    @DisplayName("an owner that ends while an idle end is in progress retires the server when that end fails")
+    void anOwnerEndDuringAFailingEndRetiresTheServer() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        scripted((_, _) -> {
+            if (release.getCount() == 0) {
+                return new NoSuchProcess();
+            }
+            entered.countDown();
+            UpstreamFixture.await("the idle end is released", () -> release.getCount() == 0);
+            throw new IllegalStateException("the signalling primitive failed");
+        });
+        var owner = worktreeOwner();
+        var spec = fixtureSpec(State.SHARED, List.of());
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var instance = pool.start(catalogue, spec, owner);
+
+        pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT);
+        var idleEndBegan = entered.await(10, TimeUnit.SECONDS);
+        pool.registry.ownerEnded(owner);
+        release.countDown();
+        UpstreamFixture.await("the failed idle end is taken back", () -> !instance.endInProgress());
+
+        assertAll("The owner's end during an end that fails",
+                () -> assertTrue(idleEndBegan, "the idle end was in progress"),
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, instance.state(), "the failed end ended nothing"),
+                () -> assertTrue(pool.registry.findActive(owner, spec.reference(), UpstreamFixture.pin(catalogue))
+                        .isEmpty(), "the server of the ended owner is not active"));
+    }
+
+    @Test
+    @DisplayName("a launch whose cleanup fails too keeps its own failure, and its process stays tracked")
+    void aFailedCleanupDoesNotHideTheLaunchFailure() throws Exception {
+        var failing = new AtomicBoolean(true);
+        var system = ProcessGroupSignals.system();
+        pool.termination = new TerminationProtocol(UpstreamFixture.signals((pid, signal) -> {
+            if (failing.get()) {
+                throw new IllegalStateException("the signalling primitive failed");
+            }
+            return system.signalGroup(pid, signal);
+        }));
+        var spec = fixtureSpec(State.SHARED, List.of());
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
+        var reference = spec.reference();
+        var owner = worktreeOwner();
+        WorkerTimers closedTimers = createMock(WorkerTimers.class);
+        expect(closedTimers.schedule(anyObject(Instant.class), anyObject(Runnable.class)))
+                .andThrow(new RejectedExecutionException("the timers are closed")).anyTimes();
+        replay(closedTimers);
+        var launcher = new UpstreamServerLauncher(pool.launcher, pool.confinement, pool.environment, pool.registry,
+                pool.termination, pool.clock, closedTimers, pool.audit, _ -> catalogue);
+
+        assertThrows(RejectedExecutionException.class, () -> launcher.start(reference, pin, pool.enrolment, owner),
+                "the caller is told why the launch failed");
+        var quiet = pool.registry.awaitQuiet(pool.clock.instant());
+        failing.set(false);
+
+        assertFalse(quiet, "the process whose cleanup failed is tracked");
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, "failed start");
     }
 }

@@ -433,7 +433,7 @@ class UpstreamServerLauncherTest {
 
     @Test
     @DisplayName("a template with egress_hosts and HTTP_PROXY alone is refused before any reservation or process")
-    void egressHostsWithHttpProxyAloneAreRefused() throws Exception {
+    void egressHostsWithHttpProxyAloneAreRefused() {
         var host = RuntimeGenerators.shortWords().next() + ".test:" + Generators.integers(1, 65535).next();
         // Contract: HTTP_PROXY is the allowlist name that carries no route for HTTPS, the proxy serves CONNECT alone
         var spec = fixtureSpec(UpstreamFixture.templateId(), UpstreamFixture.version(), State.PER_WORKER,

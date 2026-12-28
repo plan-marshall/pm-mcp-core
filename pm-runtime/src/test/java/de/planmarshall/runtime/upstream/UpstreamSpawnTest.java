@@ -15,16 +15,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,8 +40,14 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.catalogue.ServerTemplate.State;
+import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
+import de.planmarshall.runtime.job.ProcessGroupSignals;
+import de.planmarshall.runtime.job.TerminationProtocol;
+import de.planmarshall.runtime.log.RuntimeLogMessages;
 
 /**
  * The spawn of an upstream server outside the registry monitor (Job Runtime § Local Upstream MCP Servers; ADR
@@ -46,6 +58,7 @@ import de.planmarshall.core.catalogue.ServerTemplate.State;
  * the waits. The template ids, versions, digests and worker ids are generated.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @Timeout(value = 60, unit = TimeUnit.SECONDS)
 @EnabledOnOs({OS.LINUX, OS.MAC})
 @DisplayName("Upstream server spawn outside the registry monitor")
@@ -189,10 +202,10 @@ class UpstreamSpawnTest {
         interfering.set(Thread.ofPlatform().start(() -> {
             try {
                 pool.registry.stopAdmitting();
+                pool.registry.terminateRemaining();
             } catch (IOException e) {
                 throw new IllegalStateException("the stop failed", e);
             }
-            pool.registry.terminateRemaining();
         }));
         starting.join();
         interfering.get().join();
@@ -280,6 +293,100 @@ class UpstreamSpawnTest {
         } finally {
             process.destroyForcibly();
             pool.registry.cancel(reservation, null);
+        }
+    }
+
+    /** Spawns a server with a helper in its group whose owner ends during the spawn. */
+    private IllegalStateException spawnEndedByItsOwner(String id, Path pidFile) {
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var reservation = reserve(owner, fixtureSpec(), UpstreamFixture.digest());
+        try {
+            return assertThrows(IllegalStateException.class,
+                    () -> pool.registry.launch(reservation, id, pool.termination, () -> {
+                        var process = UpstreamFixture.groupWithHelper(pidFile);
+                        UpstreamFixture.await("the helper started", () -> UpstreamFixture.helperStarted(pidFile));
+                        pool.registry.workerEnded(owner.id());
+                        return process;
+                    }), "a start whose owner ended during the spawn is refused");
+        } finally {
+            pool.registry.cancel(reservation, null);
+        }
+    }
+
+    @Test
+    @DisplayName("a process whose start ended during its spawn is ended with its whole group")
+    void anEndedSpawnTakesItsGroupWithIt() throws Exception {
+        var pidFile = temp.resolve("helper.pid");
+
+        spawnEndedByItsOwner(UpstreamServerInstance.newId(), pidFile);
+
+        UpstreamFixture.await("the helper ends with its group", () -> !lives(pidFile));
+        assertTrue(pool.registry.awaitQuiet(pool.clock.instant()), "nothing of the ended start stays tracked");
+    }
+
+    /** The passes that end what an earlier end left over. */
+    enum Retry {
+        END_IDLE, CLOSE, TERMINATE_REMAINING
+    }
+
+    @ParameterizedTest
+    @EnumSource(Retry.class)
+    @DisplayName("a group whose end failed after its start ended stays tracked, and the next pass ends it")
+    void aFailedEndOfASpawnIsTriedAgain(Retry retry) throws Exception {
+        var failing = new AtomicBoolean(true);
+        var system = ProcessGroupSignals.system();
+        pool.termination = new TerminationProtocol(UpstreamFixture.signals((pid, signal) -> {
+            if (failing.get() && signal == Signal.SIGKILL) {
+                throw new IllegalStateException("the signalling primitive failed");
+            }
+            return system.signalGroup(pid, signal);
+        }));
+        var pidFile = temp.resolve("helper.pid");
+        var id = UpstreamServerInstance.newId();
+
+        var refusal = spawnEndedByItsOwner(id, pidFile);
+        var helperLeft = lives(pidFile);
+        var quietWithTheHelper = pool.registry.awaitQuiet(pool.clock.instant());
+        failing.set(false);
+        var named = switch (retry) {
+            case END_IDLE -> {
+                pool.registry.endIdle();
+                yield List.of(id);
+            }
+            case CLOSE -> {
+                pool.registry.close();
+                yield List.of(id);
+            }
+            case TERMINATE_REMAINING -> pool.registry.terminateRemaining();
+        };
+        UpstreamFixture.await("the helper ends with the next pass", () -> !lives(pidFile));
+        UpstreamFixture.await("the group leaves tracking", this::quiet);
+
+        assertAll("The group whose first end failed",
+                () -> assertTrue(refusal.getMessage().contains("ended while its process spawned"),
+                        "the caller is told that the start ended"),
+                () -> assertTrue(helperLeft, "the failed end left the helper alive"),
+                () -> assertFalse(quietWithTheHelper, "the pool is not quiet while the group lives"),
+                () -> assertEquals(List.of(id), named, "the forced end names the group it ended"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                RuntimeLogMessages.WARN.UPSTREAM_SERVER_END_FAILED.resolveIdentifierString());
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "failed start");
+    }
+
+    private boolean quiet() {
+        try {
+            return pool.registry.awaitQuiet(pool.clock.instant());
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    private static boolean lives(Path pidFile) {
+        try {
+            return UpstreamFixture.helperLives(pidFile);
+        } catch (IOException e) {
+            throw new UncheckedIOException("the helper's process id cannot be read", e);
         }
     }
 }

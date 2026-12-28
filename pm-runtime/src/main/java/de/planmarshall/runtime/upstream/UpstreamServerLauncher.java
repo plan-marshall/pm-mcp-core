@@ -293,15 +293,13 @@ public final class UpstreamServerLauncher {
             throw e;
         } finally {
             if (!registered) {
+                if (spawned != null) {
+                    // before the reservation goes, so that a drain never finds the process untracked
+                    registry.endSpawned(new UpstreamServerRegistry.Spawned(instanceId, spawned, termination));
+                }
                 registry.cancel(reservation, failure);
-                try {
-                    if (spawned != null) {
-                        UpstreamServerRegistry.killLaunched(spawned, termination);
-                    }
-                } finally {
-                    if (proxy != null) {
-                        proxy.close();
-                    }
+                if (proxy != null) {
+                    proxy.close();
                 }
             }
         }

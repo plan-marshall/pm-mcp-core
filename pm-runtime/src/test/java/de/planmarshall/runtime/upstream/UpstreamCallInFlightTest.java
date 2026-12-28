@@ -29,6 +29,7 @@ import java.time.InstantSource;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.catalogue.ServerTemplate.State;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Delivered;
 import de.planmarshall.runtime.job.ProcessGroupSignals.NoSuchProcess;
+import de.planmarshall.runtime.job.ProcessGroupSignals.Refused;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
@@ -102,25 +104,26 @@ class UpstreamCallInFlightTest {
     void aLongCallAcrossTheTimeoutSurvives() throws Exception {
         var instance = shared(worktreeOwner());
         UpstreamServerInstance.State during;
-        boolean endingDuring;
+        boolean timerRunsDuring;
 
         try (var _ = instance.beginCall()) {
             pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT.plusSeconds(1));
             during = instance.state();
-            endingDuring = instance.ending();
+            // the expiry stops the timer on the clock's thread, before the end has a thread of its own
+            timerRunsDuring = instance.idleTimerRuns();
         }
         pool.clock.advance(Duration.ofSeconds(899));
         var afterTheCall = instance.state();
-        var endingAfterTheCall = instance.ending();
+        var timerRunsAfterTheCall = instance.idleTimerRuns();
         pool.clock.advance(Duration.ofSeconds(1));
         UpstreamFixture.awaitProcessExit(instance);
 
         assertAll("The call across the idle timeout",
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, during, "the call in flight is not ended"),
-                () -> assertFalse(endingDuring, "no end begins while the call is in flight"),
+                () -> assertTrue(timerRunsDuring, "no timeout expires while the call is in flight"),
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, afterTheCall,
                         "the instance lives 899 s after the call ended"),
-                () -> assertFalse(endingAfterTheCall, "no end begins 899 s after the call ended"),
+                () -> assertTrue(timerRunsAfterTheCall, "no timeout expires 899 s after the call ended"),
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
                         "the instance ends 900 s after the call ended"));
     }
@@ -149,13 +152,13 @@ class UpstreamCallInFlightTest {
         first.close();
         first.close();
         pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT.plusSeconds(1));
-        var withOneCallLeft = instance.ending();
+        var timerRunsWithOneCallLeft = instance.idleTimerRuns();
         second.close();
         pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT);
         UpstreamFixture.awaitProcessExit(instance);
 
         assertAll("The overlapping calls",
-                () -> assertFalse(withOneCallLeft, "the call still in flight holds the instance"),
+                () -> assertTrue(timerRunsWithOneCallLeft, "the call still in flight holds the instance"),
                 () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
                         "the instance ends 900 s after the last call"));
     }
@@ -250,5 +253,40 @@ class UpstreamCallInFlightTest {
                 () -> assertEquals(1, sigterms.get(), "the group is sent SIGTERM once"));
         LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.UPSTREAM_SERVER_OUTLIVES_OWNER.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("an idle end that arrives after the timer was started anew ends nothing, one of an expired timer does")
+    void aStaleIdleEndEndsNothing() throws Exception {
+        var refusing = new AtomicBoolean(true);
+        var signalled = new AtomicInteger();
+        pool.termination = new TerminationProtocol(UpstreamFixture.signals((_, _) -> {
+            signalled.incrementAndGet();
+            // Contract: 1 is the errno EPERM of a refused signal
+            return refusing.get() ? new Refused(1) : new NoSuchProcess();
+        }), pool.clock, pool.clock::advance);
+        var owner = worktreeOwner();
+        var instance = shared(owner);
+        // the end another caller began is refused: it starts the timer anew, and the next call is admitted
+        pool.registry.ownerEnded(owner);
+        refusing.set(false);
+        signalled.set(0);
+        int sentByTheStaleEnd;
+        UpstreamServerInstance.State afterTheStaleEnd;
+
+        try (var _ = instance.beginCall()) {
+            instance.endAfterIdleTimeout();
+            sentByTheStaleEnd = signalled.get();
+            afterTheStaleEnd = instance.state();
+        }
+        pool.clock.advance(UpstreamIdleTimer.IDLE_TIMEOUT);
+        UpstreamFixture.awaitProcessExit(instance);
+
+        assertAll("The idle end that arrives late",
+                () -> assertEquals(0, sentByTheStaleEnd, "the stale idle end sends no signal"),
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, afterTheStaleEnd,
+                        "the call admitted since is not cut off"),
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, instance.state(),
+                        "the next idle timeout ends the instance"));
     }
 }

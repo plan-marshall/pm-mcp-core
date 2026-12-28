@@ -9,6 +9,9 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -193,6 +196,28 @@ class RuntimeDrainTest {
                         "Drain timeout of " + timeout.toSeconds() + " seconds expired, terminating what still runs"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.INFO,
                         "Runtime drained: [" + lsp + "] ended, [" + job1 + ", " + job2 + "] terminated, exit code 0"));
+    }
+
+    @Test
+    @DisplayName("a participant that terminated a part names it as terminated and the rest as a failure")
+    void shouldReportAnIncompleteTermination() throws Exception {
+        DrainParticipant partial = createNiceMock(DrainParticipant.class);
+        expect(partial.name()).andReturn(jobs).anyTimes();
+        expect(partial.terminateRemaining())
+                .andThrow(new IncompleteTerminationException(List.of(job1), List.of(job2)));
+        replay(partial);
+
+        var outcome = drain(timeout, partial).drain();
+
+        assertAll(
+                () -> assertEquals(List.of(job1), outcome.terminated(), "only what was terminated is named so"),
+                () -> assertEquals(List.of(jobs + " terminateRemaining: not terminated: " + job2), outcome.failures(),
+                        "what was not terminated is a failure"),
+                () -> assertParticipantFailureLogged(jobs, "terminateRemaining", "not terminated: " + job2),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new IncompleteTerminationException(List.of(job1), List.of()),
+                        "a termination without a failure is refused"));
+        assertFilesRemovedAndLockReleased();
     }
 
     @Test

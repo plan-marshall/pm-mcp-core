@@ -167,6 +167,8 @@ public final class UpstreamServerInstance {
     private boolean exitObserved;
     private boolean exitPublished;
     private boolean groupRemainsReported;
+    private boolean ownerEnded;
+    private boolean retired;
 
     /**
      * @param id              the instance id
@@ -319,7 +321,36 @@ public final class UpstreamServerInstance {
      *         progress or the signal was refused
      */
     boolean end() {
-        if (settled() || !ending.compareAndSet(false, true)) {
+        return end(false);
+    }
+
+    /**
+     * Ends the instance because its owner ended. An end that fails with a fault, this one or one that was in progress
+     * already, leaves the instance {@link #retired()}: it runs on, and no later owner of the same worktree is given it.
+     *
+     * @return as {@link #end()}
+     */
+    boolean endForOwner() {
+        synchronized (lifecycle) {
+            ownerEnded = true;
+        }
+        return end();
+    }
+
+    /** @return whether an end failed after the owner of the instance ended, so that no start may return it any more */
+    boolean retired() {
+        synchronized (lifecycle) {
+            return retired;
+        }
+    }
+
+    /** @return whether the idle timer runs; {@code false} for an instance without one */
+    boolean idleTimerRuns() {
+        return idleTimer != null && idleTimer.running();
+    }
+
+    private boolean end(boolean idle) {
+        if (!beginEnd(idle)) {
             return false;
         }
         Refusal refusal;
@@ -346,6 +377,17 @@ public final class UpstreamServerInstance {
                 yield false;
             }
         };
+    }
+
+    /**
+     * Takes the end of the instance for the caller. An idle end is not taken while the idle timer runs: the timer
+     * stopped when it expired, so another end was refused or failed since and started it anew, and a call may be in
+     * flight again.
+     */
+    private boolean beginEnd(boolean idle) {
+        synchronized (lifecycle) {
+            return !finished && !(idle && idleTimerRuns()) && ending.compareAndSet(false, true);
+        }
     }
 
     private Refusal terminateGroup() {
@@ -378,15 +420,17 @@ public final class UpstreamServerInstance {
         boolean leaderExited;
         synchronized (lifecycle) {
             leaderExited = exitObserved || !process.isAlive();
+            retired = ownerEnded;
             ending.set(false);
+            if (!leaderExited && state.get() == State.RUNNING && idleTimer != null) {
+                idleTimer.start();
+            }
         }
         if (leaderExited) {
             // the watcher has run or found this end in progress: nothing else gives up what the runtime holds
             onActiveEnded.run();
             closeStreams();
             closeEgress();
-        } else if (state.get() == State.RUNNING && idleTimer != null) {
-            idleTimer.start();
         }
     }
 
@@ -444,6 +488,8 @@ public final class UpstreamServerInstance {
      * signalled only while its leader or a member of it lives: once the leader exited and the group is gone, its id
      * may name another process group. The instance is settled whatever the signalling primitive answers, so a fault
      * of it leaves the pool no instance that never ends.
+     *
+     * @throws IllegalStateException if the kernel refused the signal and a member of the group outlives the leader
      */
     void forceKill() {
         try {
@@ -458,10 +504,13 @@ public final class UpstreamServerInstance {
     private void killAndSettle() {
         process.destroyForcibly();
         try {
-            if (process.isAlive() || termination.groupAlive(process.pid())) {
-                termination.killGroupNow(process.pid());
-            }
+            var refused = (process.isAlive() || termination.groupAlive(process.pid()))
+                    && termination.killGroupNow(process.pid()).ending() == TerminationProtocol.Ending.SIGNAL_REFUSED;
             process.waitFor(Duration.ofSeconds(FORCE_WAIT_SECONDS));
+            // asked again after the leader's exit: only a member that outlives the leader is left over
+            if (refused && termination.groupAlive(process.pid())) {
+                throw new IllegalStateException("The signal to the process group was refused");
+            }
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } finally {
@@ -486,11 +535,12 @@ public final class UpstreamServerInstance {
         Thread.ofVirtual().name("upstream-idle-end-" + id).start(this::endAfterIdleTimeout);
     }
 
+    /** The idle end; one that arrives after the timer was started anew ends nothing. */
     // the signalling primitive and the proxy's close may fail any runtime way; nothing stands above this thread
     @SuppressWarnings("java:S1181")
-    private void endAfterIdleTimeout() {
+    void endAfterIdleTimeout() {
         try {
-            end();
+            end(true);
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException failure) {
             LOGGER.warn(failure, WARN.UPSTREAM_SERVER_END_FAILED, id, PASS_IDLE_TIMEOUT);
