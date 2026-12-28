@@ -5767,8 +5767,9 @@ parser where it filed every error line and each printed count agrees; a cut log,
 failure no count includes, in one of the forms the guide lists, and the marker of a second tool of the npm family (`NpmTool`) leave it `false`, and TAP and
 npm's own errors never set it; the goal lines of two Maven projects that differ in the project alone lose no failure where
 each failing test or compile error has a line of its own, and the tests of each project are in the log
-(`MavenFailureEvidence`); a red of TypeScript or ESLint stays a failed `build` row,
-because their logs name no examined module; a line inside a Maven dependency tree that is neither a branch nor a line of
+(`MavenFailureEvidence`); a red of TypeScript or ESLint under a gate that claims tests stays a failed `build` row,
+because their logs name no examined module, while under a gate without tests the scope of the command decides (the entry
+below); a line inside a Maven dependency tree that is neither a branch nor a line of
 the build leaves the module `reported: false`):
 link:../pm-core/src/main/java/de/planmarshall/core/build/BuildToolLines.java[BuildToolLines],
 link:../pm-core/src/main/java/de/planmarshall/core/build/DiagnosticCollector.java[DiagnosticCollector],
@@ -5788,8 +5789,8 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildLogParsers.jav
 
 Verified by (each settled end to end: the failing tests and the compile errors of two Maven modules, the recorded Jest
 failure, a pytest red and a red of mypy and pytest, each on both sides, with their `baseline_red` row; a new failing test,
-a crashed test process, an unfiled failure beside an old one and the completely filed red of TypeScript and ESLint as
-failed `build` rows; per tool the logs whose counts agree, whole and cut, and those with a missing, unreadable or higher
+a crashed test process, an unfiled failure beside an old one and the completely filed red of TypeScript and ESLint under a
+gate that claims tests as failed `build` rows; per tool the logs whose counts agree, whole and cut, and those with a missing, unreadable or higher
 count, a dropped duplicate, an uncounted failure or a second tool; the dependency tree in the characters of
 `-Dtokens=extended` and `-Dtokens=whitespace`, and the lines the build prints inside a tree):
 link:../pm-core/src/test/java/de/planmarshall/core/build/MavenOutputParserTest.java[MavenOutputParserTest],
