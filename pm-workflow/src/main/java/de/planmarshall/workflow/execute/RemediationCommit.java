@@ -53,6 +53,11 @@ import de.planmarshall.workflow.execute.ChainTailCommit.MessageMode;
  * with the class and round of the fix. The cause stays set; {@link RouteCommitCause} reads and clears it. A tree that
  * holds only leftovers the artifact review kept is committed by nobody and ends the phase at its exit
  * {@code hand_back} ({@link #settleLeftovers}).
+ * <p>
+ * An attempt that committed and stopped before its transition is resumed from the tree it finds. A tree with a real
+ * change makes the call again and a clean one has nothing to call for; both end with {@link #settle}. A tree with a
+ * kept leftover alone ends with {@link #settleLeftovers}. Each of the two takes the commit of the earlier attempt and
+ * writes what the ledger lacks of it.
  *
  * @since 0.1
  */
@@ -119,6 +124,37 @@ public class RemediationCommit {
             Objects.requireNonNull(message, "message");
             Objects.requireNonNull(call, "call");
             changedPaths = List.copyOf(Objects.requireNonNull(changedPaths, "changedPaths"));
+            Objects.requireNonNull(worktreeSha, "worktreeSha");
+            Objects.requireNonNull(at, "at");
+        }
+    }
+
+    /**
+     * A tree that holds only leftovers the artifact review kept, and what an attempt of the state that stopped before
+     * its transition left to record.
+     *
+     * @param changes            the changed paths of the tree, as {@link #call} was given them
+     * @param kept               the leftovers the artifact review kept, never empty
+     * @param deliverableId      the deliverable the remediation belongs to; read for the cause {@code deliverable}
+     *                           alone, where it is required
+     * @param message            the handed-in message, as {@link #call} was given it
+     * @param earlier            the commit of an attempt that stopped before its transition; {@code null} for none
+     * @param fix                the class and round of the fix; {@code null} for a dirty tree, which is no fix
+     * @param worktreeSha        the hash of the tree, or {@code unavailable}
+     * @param worktreeShaFailure why the hash is unavailable; {@code null} when it was measured
+     * @param at                 the instant of the transition
+     * @since 0.1
+     */
+    @Builder(toBuilder = true)
+    public record KeptLeftovers(List<String> changes, List<String> kept, @Nullable String deliverableId,
+    String message, @Nullable EarlierCommit earlier, @Nullable FixRound fix, String worktreeSha,
+    @Nullable WorktreeShaFailure worktreeShaFailure, Instant at) {
+
+        /** @throws NullPointerException if a required component is {@code null} */
+        public KeptLeftovers {
+            changes = List.copyOf(Objects.requireNonNull(changes, "changes"));
+            kept = List.copyOf(Objects.requireNonNull(kept, "kept"));
+            Objects.requireNonNull(message, "message");
             Objects.requireNonNull(worktreeSha, "worktreeSha");
             Objects.requireNonNull(at, "at");
         }
@@ -207,6 +243,16 @@ public class RemediationCommit {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(input, "input");
+        var decision = record(scope, transaction, input);
+        return new Settled(decision,
+                decision.exit() == Exit.DONE ? RouteCommitCause.STATE_ID : RemediateBuildExit.HAND_BACK);
+    }
+
+    /**
+     * Decides the end of the state and stages what the decision owes: the rows of the ledger, the unplanned changes of
+     * a fix and the commit in the record of its round.
+     */
+    private static Decision record(JournalScope scope, ScopeTransaction transaction, Input input) {
         var statuses = new WorkflowStatusStore(scope);
         var status = statuses.read(transaction).orElseThrow(NO_STATUS);
         var cause = enteredCause(status);
@@ -230,14 +276,16 @@ public class RemediationCommit {
         if (attached != status) {
             statuses.update(transaction, _ -> attached);
         }
-        return new Settled(decision,
-                decision.exit() == Exit.DONE ? RouteCommitCause.STATE_ID : RemediateBuildExit.HAND_BACK);
+        return decision;
     }
 
     /**
      * Ends the state for a tree that holds leftovers alone, which {@link #call} answers with no call: the leftovers the
-     * artifact review kept. Nothing is committed and no row is written, and the phase ends at its exit
-     * {@value RemediateBuildExit#HAND_BACK} with the paths named. The state never continues to
+     * artifact review kept. Nothing is committed, and the phase ends at its exit
+     * {@value RemediateBuildExit#HAND_BACK} with the paths named. The commit of an attempt that stopped before its
+     * transition is recorded as {@link #settle} records it: where the ledger lacks its rows they are written with the
+     * hand-back, with the unplanned changes and the commit in the record of its round; where it has them, and without
+     * such a commit, no row is written. The state never continues to
      * {@link RouteCommitCause} for such a tree: the sweep after it would find the same tree at the exit barrier,
      * which would enter this state again, without an end. A leftover the review deleted is no case of this, because
      * the tree is clean then. Nothing here removes a kept leftover; the operator does, after the hand-back. The
@@ -245,22 +293,22 @@ public class RemediationCommit {
      *
      * @param scope       the plan scope
      * @param transaction the scope transaction of the transition
-     * @param changes     the changed paths of the tree, as {@link #call} was given them
-     * @param kept        the leftovers the artifact review kept, never empty
+     * @param tree        the tree, and the commit an earlier attempt left to record
      * @return the step-out with the cause {@value #CAUSE_LEFTOVERS_KEPT}, the kept paths and the phase's exit
      * @throws NullPointerException     if an argument is {@code null}
      * @throws IllegalArgumentException if no path is named, the tree is clean, or it holds a change that is no kept
-     *                                  leftover: that
-     *                                  change is committed, never handed back
+     *                                  leftover: that change is committed, never handed back; also as for
+     *                                  {@link #settle}, if a remediation of a deliverable names none, a dirty tree
+     *                                  carries a fix round, or the message is blank
      * @throws IllegalStateException    if the plan has no status, or its remediation cause is absent or none of this
-     *                                  state
+     *                                  state; also if the record of the fix's round names another commit already
      */
-    public static Settled settleLeftovers(JournalScope scope, ScopeTransaction transaction, List<String> changes,
-            List<String> kept) {
+    public static Settled settleLeftovers(JournalScope scope, ScopeTransaction transaction, KeptLeftovers tree) {
         Objects.requireNonNull(scope, "scope");
         Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(changes, "changes");
-        var paths = List.copyOf(Objects.requireNonNull(kept, "kept"));
+        Objects.requireNonNull(tree, "tree");
+        var changes = tree.changes();
+        var paths = tree.kept();
         if (paths.isEmpty()) {
             throw new IllegalArgumentException("A tree of kept leftovers names its paths");
         }
@@ -271,10 +319,13 @@ public class RemediationCommit {
         if (!others.isEmpty()) {
             throw new IllegalArgumentException("A tree with changes that are no kept leftovers is committed: " + others);
         }
-        enteredCause(new WorkflowStatusStore(scope).read(transaction).orElseThrow(NO_STATUS));
         var reason = "The tree holds only leftovers the artifact review kept: " + String.join(", ", paths);
-        return new Settled(Decision.builder().exit(Exit.STEPPED_OUT).clean(true).cause(CAUSE_LEFTOVERS_KEPT)
-                .reason(reason).rows(List.of()).build(), RemediateBuildExit.HAND_BACK, paths);
+        var decision = record(scope, transaction, Input.builder().deliverableId(tree.deliverableId())
+                .message(tree.message()).call(new CommitCall.SteppedOut(CAUSE_LEFTOVERS_KEPT, reason))
+                .changedPaths(List.of()).earlier(tree.earlier()).fix(tree.fix()).worktreeSha(tree.worktreeSha())
+                .worktreeShaFailure(tree.worktreeShaFailure()).at(tree.at()).build());
+        return new Settled(decision.toBuilder().clean(tree.earlier() == null).build(),
+                RemediateBuildExit.HAND_BACK, paths);
     }
 
     /** The cause of the plan's entry into the state, refused when it is absent or none of this state. */
