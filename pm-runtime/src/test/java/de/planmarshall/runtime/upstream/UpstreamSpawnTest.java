@@ -11,6 +11,7 @@ package de.planmarshall.runtime.upstream;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -257,5 +259,27 @@ class UpstreamSpawnTest {
                         "the caller is told that the start ended"),
                 () -> assertTrue(pool.registry.awaitQuiet(pool.clock.instant()),
                         "no reservation and no process stay tracked"));
+    }
+
+    @Test
+    @DisplayName("the forced end kills and names the bound process of a start that is still pending, once")
+    void theForcedEndKillsAPendingStart() throws Exception {
+        var reservation = reserve(UpstreamServerOwner.worker(UpstreamFixture.workerId()), fixtureSpec(),
+                UpstreamFixture.digest());
+        var id = UpstreamServerInstance.newId();
+        var process = pool.registry.launch(reservation, id, pool.termination, UpstreamSpawnTest::fixtureProcess);
+        try {
+            var named = pool.registry.terminateRemaining();
+            var exited = process.waitFor(Duration.ofSeconds(10));
+            var namedAgain = pool.registry.terminateRemaining();
+
+            assertAll("The forced end of a pending start",
+                    () -> assertEquals(List.of(id), named, "the pending start is named by its id"),
+                    () -> assertTrue(exited, "the bound process of the start is killed"),
+                    () -> assertTrue(namedAgain.isEmpty(), "a process that is gone is not named again"));
+        } finally {
+            process.destroyForcibly();
+            pool.registry.cancel(reservation, null);
+        }
     }
 }
