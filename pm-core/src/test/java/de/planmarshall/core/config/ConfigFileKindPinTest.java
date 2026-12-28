@@ -155,7 +155,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * calling step of each frame of {@code call_path}, in place under {@code format_version: 1} per standing rule R13 —
  * decided by the amendment of 2026-12-23 of ADR
  * {@code pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc}, for PLAN-CL-104
- * deliverable 2.</li>
+ * deliverable 2; and says that {@code outcome} of an {@code instance} line names the composition event, in place under
+ * {@code format_version: 1} per standing rule R13 — decided by the amendment of 2026-12-28 of ADR
+ * {@code pm-workflow/doc/adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc},
+ * for PLAN-CL-117 deliverable 1, which the pin names since.</li>
  * <li>{@code de/planmarshall/core/store/chat-record.schema.json}: adds the scope type {@code entry}, the scope of a
  * decision asked in a pending entry, in place under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/112-the-chat-record-is-one-file-per-subject-at-the-transcripts-location.adoc}
@@ -324,8 +327,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/grant-record.schema.json",
                 Pin.of("0f8d999db4dd68165cc01d29ffff82ee983d0dd02b08d309b1b249fdd9fbd6a8"));
         pins.put("de/planmarshall/core/store/history-line.schema.json",
-                Pin.changed("pm-workflow/doc/adr/workflow-plan/036-the-node-id-is-the-path-of-state-ids.adoc",
-                        "9a05b7b77b1242e1c4b7f2f1f8d67f3cde18ef95feaf096c2f97909bb3dbb7cb"));
+                Pin.changed("pm-workflow/doc/adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc",
+                        "0e27f06e1d036cd352666b5561b0eff4160128196ba1f2e0d029a99fdf3a22e9"));
         pins.put("de/planmarshall/core/store/intent-record-v1.schema.json",
                 Pin.unversioned("an intent record is a type plus codec, not a versioned file kind",
                         "7bd68f82eef34ee663f327f337e8b53e19495a9864553ee3c27a59838e63d176"));

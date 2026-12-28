@@ -475,7 +475,8 @@ A line of the plan's history `mcp/history.jsonl` (`PlanHistoryLine`, written by 
 link:{spec}/store-schemas/02-workflow-state-store.adoc#plan-history[Store Schemas § The Plan's History]) carries the
 optional member `reason` after `outcome`: the wire name of the reason the result of the state's primitive carried with the
 outcome its transition was chosen by. The workflow engine writes it on the `left` line of a routed result and on no other
-line; a reason that raises a condition writes no `left` line at all
+line; a reason that raises a condition writes no `left` line at all. On an `instance` line `outcome` names the composition
+event the version took force by
 (link:../../../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide], Reasons and Conditions).
 
 * *Optional, omitted when absent.* `PlanHistoryLine.reason` is a `@Nullable` component after `outcome`, read through

@@ -556,6 +556,7 @@ public final class WorkflowEngine {
         if (pauseHolds(status, node, PauseStage.BEFORE_WORK, false)) {
             return run.hold(node);
         }
+        run.resumeEntry(node);
         return switch (node.behavior()) {
             case StateBehavior.AutoStep _, StateBehavior.SubWorkflowCall _ -> run.chain(node.id());
             case StateBehavior.TerminalState _ ->
@@ -1808,8 +1809,9 @@ public final class WorkflowEngine {
         /**
          * Makes the state current: its phase applies, the bindings of the state left are cleared, and a queued revision
          * lapses where the state lies outside the window of a revision. The hand-back is entered for good: the status
-         * says from here on that the plan left its run ({@code post_run_only}), and it says so already at the state
-         * that calls the hand-back, where a pause can hold the plan before the call is made.
+         * says from here on that the plan left its run ({@code post_run_only}), and it says so already at every state
+         * where the exit is taken and a pause can hold the plan before the hand-back: the state that calls it, and the
+         * terminal of a phase, or of a unit the phase called, whose exit leads there.
          */
         private @Nullable Map<String, String> enter(StateNode node) {
             var entry = new InstanceComposition.Entry(node.id(), leftStateId, leftOutcome);
@@ -1832,10 +1834,87 @@ public final class WorkflowEngine {
             var refused = composeAtEntry(entry);
             // Asked behind the composition: the state and its callee are read from the version in force, which the
             // entry may have composed.
-            if (refused == null && callsTheHandBack(stateOf(unitOf(stack), node.id()))) {
+            if (refused == null && leadsToTheHandBack(stateOf(unitOf(stack), node.id()))) {
                 status = RevisionWindow.left(status);
             }
             return refused;
+        }
+
+        /**
+         * Tells the entry the advance makes again at the state it resumes at: the transition that led there, as the
+         * plan's history holds it, while no server event has composed at that entry. A composition the port refused
+         * is so asked for again with the entry it was refused for, however often the condition is raised, and also
+         * where the operator composed a version meanwhile. An entry whose event took force, one without a transition,
+         * and a history that does not end with the entry of the state tell nothing, and the state is entered without
+         * a state left.
+         */
+        void resumeEntry(StateNode node) {
+            if (composition == null || history == null || status.scopeType() != JournalScopeType.PLAN) {
+                return;
+            }
+            var path = stack.toStore().stream().map(WorkflowStatus.CallFrame::subworkflowId).toList();
+            PlanHistoryLine later = null;
+            var entered = false;
+            for (var line : history.read().records().reversed()) {
+                if (later != null && line.seq() != later.seq() - 1) {
+                    return;
+                }
+                later = line;
+                if (line.event() == PlanHistoryLine.Event.INSTANCE && operatorComposed(line)) {
+                    continue;
+                }
+                if (line.event() == PlanHistoryLine.Event.LEFT && entered && line.callPath().equals(path)) {
+                    leftStateId = line.node();
+                    leftOutcome = line.outcome();
+                    return;
+                }
+                if (line.event() != PlanHistoryLine.Event.ENTERED || !line.node().equals(node.id())
+                        || !line.callPath().equals(path)) {
+                    return;
+                }
+                entered = true;
+            }
+        }
+
+        /** Whether an instance line tells a version of an operator or configuration event, which no entry composed. */
+        private static boolean operatorComposed(PlanHistoryLine line) {
+            return line.outcomeValue().flatMap(CompositionEvent::fromWireName)
+                    .filter(event -> event.trigger() == CompositionEvent.Trigger.OPERATOR).isPresent();
+        }
+
+        /**
+         * Whether the plan takes the exit to the hand-back at the state: the state calls the hand-back, or it is a
+         * terminal whose outcome the calling state routes there, through as many units as the exit passes (the lane
+         * {@code land} ends in a phase, whose own exit leads on). A plan paused at {@code after_task} rests at such a
+         * terminal. The routes are read from the units in force, so the name of an exit decides nothing; an outcome
+         * the caller does not route to one state is no such exit here, and the return itself reports it.
+         */
+        private boolean leadsToTheHandBack(StateNode node) {
+            var reached = node;
+            var remaining = stack;
+            var frameResults = results.iterator();
+            while (reached.behavior() instanceof StateBehavior.TerminalState && !remaining.isEmpty()) {
+                var outcome = terminalOutcomeOf(reached).id();
+                var result = frameResults.next();
+                var popped = remaining.pop();
+                remaining = popped.remaining();
+                var unit = unitOf(remaining);
+                var targets = stateOf(unit, popped.frame().callerStateId()).behavior()
+                        instanceof StateBehavior.SubWorkflowCall call ? targetsOf(call, outcome, result)
+                        : List.<String>of();
+                if (targets.size() != 1) {
+                    return false;
+                }
+                reached = stateOf(unit, targets.getFirst());
+            }
+            return RevisionWindow.HAND_BACK.equals(reached.id()) || callsTheHandBack(reached);
+        }
+
+        private static List<String> targetsOf(StateBehavior.SubWorkflowCall call, String outcome,
+                Map<String, Object> result) {
+            return call.transitions().stream()
+                    .filter(transition -> transition.outcomeName().equals(outcome) && resultGuardHolds(transition, result))
+                    .map(OutcomeTransition::targetStateId).toList();
         }
 
         /**
@@ -1942,7 +2021,8 @@ public final class WorkflowEngine {
             if (composed.instance().header().event().postRunOnly()) {
                 status = RevisionWindow.left(status);
             }
-            record(PlanHistoryLine.Event.INSTANCE, PlanInstanceComposer.PLAN_UNIT, null);
+            record(PlanHistoryLine.Event.INSTANCE, PlanInstanceComposer.PLAN_UNIT,
+                    composed.instance().header().event().wireName());
         }
 
         private static Map<String, String> refusalFacts(CompositionEvent event, CompositionResult.Refused refused) {

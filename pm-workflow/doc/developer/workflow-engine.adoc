@@ -171,7 +171,12 @@ link:../adr/workflow-engine/016-the-composition-runs-in-the-entering-transaction
   event, from the state entered, the state the transition left and its outcome (`InstanceComposition.Entry`; a state
   every plan enters, as `finalize.next-step`, composes for one way in alone), the composition reads the position of the advance, and the version takes force immediately, so the rest of the
   chain selects from it. A refused composition raises `precondition_unmet` on the composing transition with the
-  refusal's reason as its facts, and the version in force stays.
+  refusal's reason as its facts, and the version in force stays. The next advance, once the condition is cleared, enters
+  the same state with the same entry and composes again: `Run.resumeEntry` reads the state left and its outcome from the
+  last `left` line of the plan's history. The `instance` line behind an entry names the event its version was composed
+  by, so an entry that composed is not composed twice, and a version the operator composed between the refusal and the
+  next advance hides nothing. A second server event in one advance is refused the same way, because the first version is
+  not committed, and is composed by the next advance.
 * *An operator or configuration event* (`config_adopted`, `waiver`, `override`) enters through
   `composeOperatorEvent(status, event, store, transaction, history)`: the version is composed at the current position and
   takes force from the next transition, never mid-state; the state does not move, and a refusal is returned to the
@@ -1167,8 +1172,9 @@ re-planning. `check`: the same derivation without a write, answering the refusal
 Behind a landing, a hand-back and a return the plan goes on in `phase-6-finalize`, through the post-run band, so the
 state it stands in does not tell that the window is closed. Two lasting facts of the status do. The landing step's
 record says `done`. The member `post_run_only` says that the plan was handed back or returned: the engine sets it in
-the transaction that enters `finalize.hand-back` or the state of the plan unit that calls it (where a pause
-`after_phase` holds the plan before the call), and in the one that puts a post-run-only instance version in force
+the transaction that takes the exit to the hand-back: at the terminal of a phase whose exit leads there (where a pause
+`after_task` holds the plan, also in the unit of the land lane two calls deep), at the state of the plan unit that calls
+it (where a pause `after_phase` holds the plan before the call) and at `finalize.hand-back`; and in the one that puts a post-run-only instance version in force
 (the events `fallback` and `empty_harvest`), which is the only sign of a returned plan, since `plan.return` never
 enters the hand-back (`RevisionWindow.left`). A plan returned at its adoption composes that version at
 `finalize.next-step`: the port answers `fallback` for the entry from `finalize.adopt-pr` with `pr_not_open`, which the
@@ -1184,7 +1190,7 @@ work also writes the record of its landing step, `done`, so the status alone tel
 the records of other completed steps are not written by the engine yet. The record of `default:land-files` carries
 `work_performed` as well: `true` where the transition goes on (the exit `written`), `false` where a transition
 that completes it enters `finalize.hand-back`, so `LessonClaimEnd` can retire or release a claimed lesson after a
-crash; the record of `default:branch-cleanup` says nothing about its work. The verifier refuses a `completes` clause on a transition into `finalize.hand-back` (Rule 9: the entry of that state records an open firing as failed), so a verified unit never takes the second form: there the step has no `done` record and the gap `files_not_applicable` says that nothing was written, which `LessonClaimEnd` reads as a release. State Catalogue 18 follows the rule: neither `not_applicable` of `finalize.land-files` nor `local_only` of `finalize.land-main` completes a step. A step is completed on the way into the hand-back only behind `finalize.merge-gate`, where its firing has ended. A caller that sees the merge at the provider
+crash; the record of `default:branch-cleanup` says nothing about its work. The verifier refuses a `completes` clause on a transition into `finalize.hand-back` (Rule 9: the entry of that state records an open firing as failed, a record the engine does not write and the caller owes in the transaction of the advance), so a verified unit never takes the second form: there the step has no `done` record and the gap `files_not_applicable` says that nothing was written, which `LessonClaimEnd` reads as a release. State Catalogue 18 follows the rule: neither `not_applicable` of `finalize.land-files` nor `local_only` of `finalize.land-main` completes a step. A step is completed on the way into the hand-back only behind `finalize.merge-gate`, where its firing has ended. A caller that sees the merge at the provider
 before that transition says so with `inWindow`. `RevisionWindowEngineTest` checks each way out beside a transition that
 stays within, `RevisionWindowTest` the window itself, and `InstanceVersionEngineTest` the returned plan.
 

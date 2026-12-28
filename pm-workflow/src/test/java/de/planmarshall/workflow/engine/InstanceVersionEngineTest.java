@@ -610,6 +610,108 @@ class InstanceVersionEngineTest {
                     () -> assertFalse(RevisionWindow.contains(status), "the returned plan takes no revision"));
         }
 
+        /** The refusal a composition answers before its condition clears. */
+        private static final CompositionResult.Refused REFUSED = new CompositionResult.Refused(
+                CompositionResult.Refusal.POSITION_NOT_CONTAINED, List.of("position: the version lacks the state"));
+
+        private static final CompositionResult.Composed FALLBACK_VERSION = new CompositionResult.Composed(
+                instance(2, CompositionEvent.FALLBACK, adoptingUnit(2), List.of()));
+
+        private WorkflowEngine returningEngine(CompositionResult... results) {
+            fixtures.step.then(EngineFixtures.StepOutcome.FAILED);
+            composedUnitsOf(2, units(Map.of(2, adoptingUnit(2)), Map.of()));
+            composedUnitsOf(3, units(Map.of(3, adoptingUnit(3)), Map.of()));
+            return fixtures.engine(adoptingUnit(1), fixtures.instancePorts(compositionAt(entry -> RETURNED.equals(entry)
+                    ? Optional.of(CompositionEvent.FALLBACK) : Optional.empty(), results),
+                    units(Map.of(1, adoptingUnit(1), 2, adoptingUnit(2), 3, adoptingUnit(3)), Map.of())));
+        }
+
+        /** Clears the condition, and the job the state waits for, so the advance enters the resting state again. */
+        private EngineStep advanceStored(WorkflowEngine engine) {
+            var cleared = store.read().orElseThrow().toBuilder().pendingCondition(null).activeJob(null).build();
+            return committedStep(transaction -> engine.advance(cleared, store, transaction, history));
+        }
+
+        @Test
+        @DisplayName("composes the version it was refused before, as often as it takes, once the condition clears")
+        void theRefusedReturnComposesLater() {
+            var engine = returningEngine(REFUSED, REFUSED, FALLBACK_VERSION);
+            committedStep(transaction -> engine.advance(EngineFixtures.planStatus(FINALIZE, ADOPT), store, transaction,
+                    history));
+
+            var again = advanceStored(engine);
+            var composed = advanceStored(engine);
+            var status = store.read().orElseThrow();
+
+            assertAll(
+                    () -> assertInstanceOf(EngineStep.ConditionRaised.class, again,
+                            "a condition that did not clear is raised again"),
+                    () -> assertInstanceOf(EngineStep.Resting.class, composed, "the plan goes on once it composed"),
+                    () -> assertEquals(List.of(RETURNED, RETURNED, RETURNED), entries.getValues().stream()
+                                    .filter(entry -> NEXT_STEP.equals(entry.stateId())).toList(),
+                            "every attempt is asked for the refused entry"),
+                    () -> assertEquals(2, status.instanceVersion().intValue(), "the returned version took force"),
+                    () -> assertTrue(status.postRunOnly(), "the status says that the plan was returned"));
+        }
+
+        @Test
+        @DisplayName("composes the refused version also behind a configuration the operator adopted meanwhile")
+        void theRefusedReturnComposesBehindAnAdoptedConfiguration() {
+            var adopted = new CompositionResult.Composed(
+                    instance(2, CompositionEvent.CONFIG_ADOPTED, adoptingUnit(2), List.of()));
+            var engine = returningEngine(REFUSED, adopted, new CompositionResult.Composed(
+                    instance(3, CompositionEvent.FALLBACK, adoptingUnit(3), List.of())));
+            committedStep(transaction -> engine.advance(EngineFixtures.planStatus(FINALIZE, ADOPT), store, transaction,
+                    history));
+            committedOperator(engine, store.read().orElseThrow(), CompositionEvent.CONFIG_ADOPTED);
+
+            advanceStored(engine);
+            var status = store.read().orElseThrow();
+
+            assertAll(
+                    () -> assertEquals(List.of("config_adopted", "fallback"), history.read().records().stream()
+                                    .filter(line -> line.event() == PlanHistoryLine.Event.INSTANCE)
+                                    .map(PlanHistoryLine::outcome).toList(),
+                            "an instance line names its composition event"),
+                    () -> assertEquals(3, status.instanceVersion().intValue(), "the returned version took force"),
+                    () -> assertTrue(status.postRunOnly(), "the status says that the plan was returned"));
+        }
+
+        @Test
+        @DisplayName("matched control: an entry whose version took force is not composed again when the plan goes on")
+        void theComposedReturnIsNotComposedAgain() {
+            var engine = returningEngine(FALLBACK_VERSION);
+            committedStep(transaction -> engine.advance(EngineFixtures.planStatus(FINALIZE, ADOPT), store, transaction,
+                    history));
+
+            advanceStored(engine);
+
+            assertAll(
+                    () -> assertEquals(1, recorded().size(), "the version was composed once"),
+                    () -> assertEquals(new InstanceComposition.Entry(NEXT_STEP, null, null),
+                            entries.getValues().getLast(), "the resumed state names no transition"));
+        }
+
+        @Test
+        @DisplayName("composes in the next advance where the advance that creates the plan composed already")
+        void theReturnBehindTheCreationComposesInTheNextAdvance() {
+            var created = new CompositionResult.Composed(
+                    instance(1, CompositionEvent.START, adoptingUnit(1), List.of()));
+            composedUnitsOf(1, units(Map.of(1, adoptingUnit(1)), Map.of()));
+            var engine = returningEngine(created, FALLBACK_VERSION);
+            var first = committedStep(transaction -> engine.start(JournalScopeType.PLAN, PLAN_ID, store, transaction,
+                    history));
+
+            advanceStored(engine);
+            var status = store.read().orElseThrow();
+
+            assertAll(
+                    () -> assertInstanceOf(EngineStep.ConditionRaised.class, first,
+                            "the second composition waits for the commit"),
+                    () -> assertEquals(2, status.instanceVersion().intValue(), "the next advance composed it"),
+                    () -> assertTrue(status.postRunOnly(), "the status says that the plan was returned"));
+        }
+
         @Test
         @DisplayName("matched control: an adopted plan whose pull request is open composes nothing and takes one")
         void theAdoptedPlanStaysInTheWindow() {
