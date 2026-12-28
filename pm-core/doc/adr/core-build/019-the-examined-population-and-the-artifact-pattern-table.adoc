@@ -222,6 +222,9 @@ as an argument, and `FootprintLabels.BuildFamily` holds the build system of each
 Not taken: a member of `GateInput` for the build system. The adapter would have to repeat what the job record says, and
 the two could disagree.
 
+The risk the amendment above accepts is a limit and stays one: what the project's own `lint` script or the configuration
+of a tool leaves out (`eslint src`, an `ignores` entry of ESLint, an `exclude` of `tsconfig.json`) is not seen.
+
 A footprint that mixes build systems stays with the log, as before. No row that was withheld before is stamped by this
 amendment.
 

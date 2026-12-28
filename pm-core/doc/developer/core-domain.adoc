@@ -128,7 +128,7 @@ shape, its record in the fact and the job's cache key are decided in ADR core-di
 * a matching rule activates exactly the profiles of `activate_profiles` and promotes the skills of
   `promote_optional_skills_to_default` to the defaults.
 
-`file_exists` is answered from the facts handed over, and this package reads no working tree. The stored module record
+`file_exists` is answered from the facts handed over: the evaluation of a rule reads no working tree. The stored module record
 names only the paths the crawl keeps (descriptors, source and test directories, plugin names and link targets), so a
 rule on another file, such as a `Dockerfile`, is answered from the module's directory by the caller that evaluates the
 rules: it asks `DomainCatalog.askedFiles()` for the names the rules of the held domains ask for, the parents of an

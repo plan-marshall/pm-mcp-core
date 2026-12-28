@@ -77,7 +77,7 @@ data and is not duplicated in a compiled test table.
 
 The `quality-gate` template of `pyproject` is `-m ruff check . --output-format=concise`. The option is there for the
 parser: the pyproject parser reads the rows of ruff in the `concise` format alone (`src/main.py:1:8: F401 … `), and the
-default format of ruff since 0.5, `full`, prints the place of a finding on a line of its own below the rule
+default format, as recorded with ruff 0.17.8, prints the place of a finding on a line of its own below the rule
 (`F401 … ` and then ` --> src/main.py:1:8`), which leaves the count `Found N errors.` without a located finding. A red of
 the shipped gate would then never be explained by the base
 (link:core-build.adoc[The Build Output Parsers]). An option on the command line wins over

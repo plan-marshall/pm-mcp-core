@@ -5861,6 +5861,39 @@ link:../pm-core/doc/adr/core-build/019-the-examined-population-and-the-artifact-
 link:../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-success-marker.adoc[ADR runtime-job/016],
 link:plans/owed-outside.adoc[Owed Outside]
 
+Implementation (the scope of a command decides the examined population only where the build system of the job's budget
+key is the one of the footprint modules (`BuildOutputParser.buildSystem`, `FootprintLabels.isCommandScoped`), so a
+`maven:quality-gate` over npm modules is judged by its log; a chain of commands that npm printed and that the tool of the
+parser did not end leaves `ParsedBuild.everyFailureFiled` `false` for ESLint, TypeScript and Jest (`NpmCommandChain`);
+and a Jest block that states no failure, console output or a warning about the configuration, is not filed):
+link:../pm-core/src/main/java/de/planmarshall/core/build/FootprintLabels.java[FootprintLabels],
+link:../pm-core/src/main/java/de/planmarshall/core/build/NpmCommandChain.java[NpmCommandChain],
+link:../pm-core/src/main/java/de/planmarshall/core/build/NpmTool.java[NpmTool],
+link:../pm-core/src/main/java/de/planmarshall/core/build/NpmScriptFailure.java[NpmScriptFailure],
+link:../pm-core/src/main/java/de/planmarshall/core/build/EslintOutputParser.java[EslintOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/TypeScriptOutputParser.java[TypeScriptOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/JestOutputParser.java[JestOutputParser],
+link:../pm-core/src/main/java/de/planmarshall/core/build/JestFailureEvidence.java[JestFailureEvidence],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildOutputParser.java[BuildOutputParser],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/ChangeLedgerRowStep.java[ChangeLedgerRowStep]
+
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/build/FootprintLabelsTest.java[FootprintLabelsTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/NpmCommandChainTest.java[NpmCommandChainTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/EslintOutputParserTest.java[EslintOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/TypeScriptOutputParserTest.java[TypeScriptOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/JestOutputParserTest.java[JestOutputParserTest],
+link:../pm-core/src/test/java/de/planmarshall/core/build/JestFailureEvidenceTest.java[JestFailureEvidenceTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/BuildOutputParserTest.java[BuildOutputParserTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java[ChangeLedgerRowStepTest]
+
+Documentation: link:../pm-core/doc/developer/core-build.adoc#_the_scope_of_the_command[Build Output Parsers Developer Guide § The scope of the command],
+link:../pm-core/doc/developer/core-build.adoc#_baseline_proof_sources_and_the_baseline_worktree_lifecycle[Build Output Parsers Developer Guide § Baseline Proof Sources and the Baseline Worktree Lifecycle],
+link:../pm-runtime/doc/developer/runtime-job.adoc#_change_ledger_row_settlement[Runtime Job Developer Guide § Change Ledger Row Settlement],
+link:specification/job-runtime/03-parsers-and-gates.adoc[Job Runtime Specification § Parsers and Gates (items 1 and 4)],
+link:../pm-core/doc/adr/core-build/003-the-six-remaining-parsers-and-their-deliberate-changes.adoc[ADR core-build/003],
+link:../pm-core/doc/adr/core-build/017-the-baseline-match-counts-occurrences-and-the-fingerprint-kind-is-the-envelopes.adoc[ADR core-build/017],
+link:../pm-core/doc/adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[ADR core-build/019]
+
 [#PM-SVC-1]
 === PM-SVC-1: Integrated Build Server & Working-Tree Hash Freshness
 

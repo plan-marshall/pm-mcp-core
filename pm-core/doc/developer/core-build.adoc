@@ -727,6 +727,19 @@ as `Unknown`; ruff and mypy findings certify lint or type checks only and never 
 population is module-level only: the logs carry no compiled-source inventory, so none is recorded and none is faked, and
 the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
 
+`FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
+(operator decision 2026-12-14): Maven -> POM project name; Gradle -> the full project path with the leading colon
+removed (`:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`), the same rule the Gradle parser prints;
+Jest and pytest -> first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and
+receive no module facts; the settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resulting labels to
+`PopulationCheck.evaluate` as the footprint, which stays a plain comparison of labels. Underivable labels (for example a
+missing Maven name or missing test path, or two Jest packages resolving to one `packages` label), unmatchable path labels
+(`.`, `..`, an absolute path's first directory, a Windows path), or colliding labels yield `Resolution.Unknown` /
+`Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`. `DiscoveredModuleFacts` carries neither the Maven
+project name nor the Jest/pytest test path, so `ModuleInput.fromDiscovery` takes them as extra arguments. `PopulationCheck.evaluate(population, footprintModules)` trims footprint labels cleanly (`strip`)
+like `ExaminedPopulation.Measured`, refuses blank labels, returns `PASS` for an empty footprint under a `Measured`
+population, and returns `UNKNOWN` whenever `population` is `Unknown`.
+
 ==== The scope of the command
 
 For one kind of run the log is not asked at all (ADR `core-build/019`, amendments of 2026-12-27 and 2026-12-28; the
@@ -757,18 +770,9 @@ covered both, for an empty footprint, and for the command of any other build sys
 footprint of npm modules looked at none of them, whatever its scope says: its log names other modules or none, so a
 passing run gets no fresh row and a red no `baseline_red` one. The same holds for a build system no catalogue knows.
 
-`FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
-(operator decision 2026-12-14): Maven -> POM project name; Gradle -> the full project path with the leading colon
-removed (`:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`), the same rule the Gradle parser prints;
-Jest and pytest -> first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and
-receive no module facts; the settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resulting labels to
-`PopulationCheck.evaluate` as the footprint, which stays a plain comparison of labels. Underivable labels (for example a
-missing Maven name or missing test path, or two Jest packages resolving to one `packages` label), unmatchable path labels
-(`.`, `..`, an absolute path's first directory, a Windows path), or colliding labels yield `Resolution.Unknown` /
-`Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`. `DiscoveredModuleFacts` carries neither the Maven
-project name nor the Jest/pytest test path, so `ModuleInput.fromDiscovery` takes them as extra arguments. `PopulationCheck.evaluate(population, footprintModules)` trims footprint labels cleanly (`strip`)
-like `ExaminedPopulation.Measured`, refuses blank labels, returns `PASS` for an empty footprint under a `Measured`
-population, and returns `UNKNOWN` whenever `population` is `Unknown`.
+One limit is accepted: the command is trusted to have looked at what it names. What the project's own `lint` script or
+the configuration of a tool leaves out is not seen: a script that lints one folder (`eslint src`), an `ignores` entry of
+ESLint, an `exclude` of `tsconfig.json`, of mypy or of ruff. Such a gate still covers the whole footprint by this rule.
 
 === The gate scope
 
@@ -1249,8 +1253,7 @@ log keeps its evidence where every error line of npm belongs to such a block, a 
 further line at most once with no other line between them, and a failing Jest run (a `Tests:` or a `Test Suites:` line
 with a failed count) stands before each block and after the block before it. The `Test Suites:` line of a run without a
 failed suite ends what an earlier run stated, and so does the banner with which npm starts the next script
-(`> e2e@1.0.0 test`, or `npm notice run e2e@1.0.0 test`, the form a review reported for npm 12 and which no run here
-has shown), so a block behind a passing run, or behind another script that printed no summary of Jest, has no
+(`> e2e@1.0.0 test`, or `npm notice run e2e@1.0.0 test`, as a run of npm 12.2.3 printed it, recorded 2026-12-27), so a block behind a passing run, or behind another script that printed no summary of Jest, has no
 failing run of its own, also where an earlier run of the log failed and printed no block. Any other error line of npm
 (`npm error code ERESOLVE`), a block without a failing run of its own (two blocks after one failing run, a script that
 failed before Jest started) and the summary of an install leave the member `false` as before. The dispatch of a log to
@@ -1259,7 +1262,7 @@ nothing by it: the shipped quality gate runs `npm run lint` at the root, and npm
 script there (recorded with npm 11.21.3). A lint script run in a workspace does print the block, and its red stays a
 failed `build` row.
 
-Limits remain. These are the six known ways in which a failure stays unseen, so that a red it causes beside an old
+Limits remain. These are the known ways in which a failure stays unseen, so that a red it causes beside an old
 failure the base explains is taken for the base's.
 
 * *A tool without a known form.* A failure of a tool the parsers do not know, in words none of the forms above has, is
@@ -1270,6 +1273,8 @@ failure the base explains is taken for the base's.
   the command of a Python project, so a chain there is not seen. A script that stops at its first failure without a chain
   shows none either: a `pretest` or `prelint` script that failed, `run-s` of `npm-run-all`, or a shell script the command
   starts.
+* *A finding a Maven plugin prints at `[INFO]` only.* The Maven parser files the `[ERROR]` and `[WARNING]` lines, and it
+  does not know that such a finding was printed.
 * *A Maven compile error without a file.* `warnings found and -Werror specified` reads alike in every module, so the
   same error of a second module leaves no line of its own; the new warnings behind it do.
 * *A parallel Maven build that hides the line about its threads.* A build with several threads (`-T`) is without

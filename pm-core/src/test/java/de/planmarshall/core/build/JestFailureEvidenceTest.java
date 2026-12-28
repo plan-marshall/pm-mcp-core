@@ -218,7 +218,7 @@ class JestFailureEvidenceTest {
                 Arguments.of("a failing run without a block, then another script that failed without a Jest summary",
                         FAILING + ONE_FAILED + "\n> e2e@1.0.0 test\n> playwright test\n\n  1 failed\n"
                                 + SCRIPT_FAILED),
-                // Reported: the form a review named for npm 12, "npm notice run <package>@<version> <script>".
+                // Recorded: the banner npm 12.2.3 printed on 2026-12-27, "npm notice run <package>@<version> <script>".
                 Arguments.of("a failing run without a block, then a script behind a notice that it runs",
                         FAILING + ONE_FAILED + "\nnpm notice run e2e@1.0.0 test\n\n  1 failed\n" + SCRIPT_FAILED),
                 Arguments.of("a failing run without a block, then a script of a scoped package that failed",
