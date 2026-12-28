@@ -237,6 +237,8 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             toEnd = tracked.values().stream()
                     .filter(instance -> instance.owner().equals(owner))
                     .filter(instance -> !instance.settled()).toList();
+            // the ends run one after the other: no start is given one that waits for its turn
+            toEnd.forEach(UpstreamServerInstance::ownerEnded);
         }
         var ended = 0;
         for (var instance : toEnd) {
@@ -438,21 +440,31 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     /**
      * Ends a spawned process that became no instance, with its whole group. An end that fails is said in a WARN record
-     * and does not reach the caller, whose start failed for a reason of its own; the process stays tracked, so
-     * {@link #awaitQuiet} waits for it and the drain and the stop try again.
+     * and does not reach the caller, whose start failed for a reason of its own; the process stays tracked while it or
+     * its group lives, so {@link #awaitQuiet} waits for it and the drain and the stop try again. A process that was
+     * registered as an instance is tracked as that already.
      *
      * @param spawned the spawned process
      */
     void endSpawned(Spawned spawned) {
         Objects.requireNonNull(spawned, "spawned");
         synchronized (this) {
-            unended.put(spawned.instanceId(), spawned);
+            if (!tracked.containsKey(spawned.instanceId())) {
+                unended.put(spawned.instanceId(), spawned);
+            }
         }
-        attemptUnended(spawned, PASS_FAILED_START);
+        if (!attemptUnended(spawned, PASS_FAILED_START)) {
+            // the leader is ended by its handle all the same; when it left no group, nothing is left to try again
+            spawned.process().onExit().thenRun(() -> {
+                if (!spawned.lives()) {
+                    forget(spawned);
+                }
+            });
+        }
     }
 
-    private void attemptUnended(Spawned spawned, String pass) {
-        attempt(spawned.instanceId(), pass, () -> {
+    private boolean attemptUnended(Spawned spawned, String pass) {
+        return attempt(spawned.instanceId(), pass, () -> {
             endUnended(spawned);
             return true;
         });
@@ -461,10 +473,12 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     /** Kills the process and its group and, when that did not fail, takes it out of tracking. */
     private void endUnended(Spawned spawned) {
         spawned.kill();
-        synchronized (this) {
-            unended.remove(spawned.instanceId());
-            notifyAll();
-        }
+        forget(spawned);
+    }
+
+    private synchronized void forget(Spawned spawned) {
+        unended.remove(spawned.instanceId());
+        notifyAll();
     }
 
     /** The spawn call of a reservation, run outside the registry monitor. */

@@ -564,14 +564,9 @@ class UpstreamTeardownTest {
     @Test
     @DisplayName("a launch whose cleanup fails too is told by its own failure, and the cleanup by a record")
     void aFailedCleanupDoesNotHideTheLaunchFailure() throws Exception {
-        var failing = new AtomicBoolean(true);
-        var system = ProcessGroupSignals.system();
-        pool.termination = new TerminationProtocol(UpstreamFixture.signals((pid, signal) -> {
-            if (failing.get()) {
-                throw new IllegalStateException("the signalling primitive failed");
-            }
-            return system.signalGroup(pid, signal);
-        }));
+        scripted((_, _) -> {
+            throw new IllegalStateException("the signalling primitive failed");
+        });
         var spec = fixtureSpec(State.SHARED, List.of());
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
         var pin = UpstreamFixture.pin(catalogue);
@@ -586,8 +581,68 @@ class UpstreamTeardownTest {
 
         assertThrows(RejectedExecutionException.class, () -> launcher.start(reference, pin, pool.enrolment, owner),
                 "the caller is told why the launch failed");
-        failing.set(false);
+        var incomplete = assertThrows(IncompleteTerminationException.class, pool.registry::terminateRemaining,
+                "the forced end fails like the cleanup");
 
+        assertFalse(incomplete.getMessage().contains(","), "the one process is named once");
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, "failed start");
+    }
+
+    @Test
+    @DisplayName("a refused forced end is a failure on an interrupted thread too")
+    void aRefusedForcedEndIsSeenOnAnInterruptedThread() throws Exception {
+        scripted((_, _) -> new Refused(1));
+        var process = fixtureProcess();
+        var instance = unwatched(UpstreamServerInstance.newId(), process, null);
+        boolean interrupted;
+
+        Thread.currentThread().interrupt();
+        try {
+            assertThrows(IllegalStateException.class, instance::forceKill, "the refused group is not named ended");
+        } finally {
+            interrupted = Thread.interrupted();
+        }
+
+        assertAll("The forced end on an interrupted thread",
+                () -> assertTrue(interrupted, "the interrupt of the thread is kept"),
+                () -> assertTrue(instance.settled(), "the forced end settles the instance"));
+        exit(process);
+    }
+
+    @Test
+    @DisplayName("while a removed worktree's first server ends, no start is given its second one")
+    void aServerThatWaitsForItsOwnerEndIsNotActive() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        scripted((_, _) -> {
+            entered.countDown();
+            UpstreamFixture.await("the first end is released", () -> release.getCount() == 0);
+            return new NoSuchProcess();
+        });
+        var owner = worktreeOwner();
+        startShared(owner);
+        var spec = fixtureSpec(State.SHARED, List.of());
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var second = pool.start(catalogue, spec, owner);
+        var activeBefore = pool.registry.findActive(owner, spec.reference(), UpstreamFixture.pin(catalogue)).isPresent();
+
+        var removal = Thread.ofVirtual().start(() -> pool.registry.ownerEnded(owner));
+        var firstEnds = entered.await(10, TimeUnit.SECONDS);
+        var during = pool.registry.findActive(owner, spec.reference(), UpstreamFixture.pin(catalogue));
+        var secondDuring = second.state();
+        release.countDown();
+        removal.join();
+
+        assertAll("The second server of a removed worktree",
+                () -> assertTrue(activeBefore, "it is active before the removal"),
+                () -> assertTrue(firstEnds, "the first server's end is in progress"),
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, secondDuring, "its own end has not begun"),
+                () -> assertTrue(during.isEmpty(), "it is active for no start any more"),
+                () -> assertEquals(UpstreamServerInstance.State.ENDED, second.state(), "the removal ends it"));
+    }
+
+    private void startShared(UpstreamServerOwner owner) throws IOException {
+        var spec = fixtureSpec(State.SHARED, List.of());
+        pool.start(UpstreamFixture.catalogue(pool.base, spec), spec, owner);
     }
 }

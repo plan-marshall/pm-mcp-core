@@ -168,6 +168,7 @@ public final class UpstreamServerInstance {
     private boolean exitPublished;
     private boolean groupRemainsReported;
     private boolean ownerEnded;
+    private boolean ownerEndDue;
     private boolean retired;
 
     /**
@@ -277,9 +278,11 @@ public final class UpstreamServerInstance {
         return new InFlight();
     }
 
-    /** @return whether an end is in progress or the instance has ended */
+    /** @return whether an end is in progress or due because the owner ended, or the instance has ended */
     boolean ending() {
-        return ending.get();
+        synchronized (lifecycle) {
+            return ownerEndDue || ending.get();
+        }
     }
 
     /** @return the process id of the instance's launcher and process group */
@@ -331,10 +334,22 @@ public final class UpstreamServerInstance {
      * @return as {@link #end()}
      */
     boolean endForOwner() {
+        ownerEnded();
+        try {
+            return end();
+        } finally {
+            synchronized (lifecycle) {
+                ownerEndDue = false;
+            }
+        }
+    }
+
+    /** Marks the owner of the instance ended, so that no start is given it before {@link #endForOwner()} has run. */
+    void ownerEnded() {
         synchronized (lifecycle) {
             ownerEnded = true;
+            ownerEndDue = true;
         }
-        return end();
     }
 
     /** @return whether an end failed after the owner of the instance ended, so that no start may return it any more */
@@ -405,6 +420,8 @@ public final class UpstreamServerInstance {
             ending.set(false);
             if (process.isAlive()) {
                 state.set(State.RUNNING);
+                // a refused signal keeps the instance active, also for the next owner of the same worktree
+                ownerEnded = false;
                 if (idleTimer != null) {
                     idleTimer.start();
                 }
@@ -506,15 +523,21 @@ public final class UpstreamServerInstance {
         try {
             var refused = (process.isAlive() || termination.groupAlive(process.pid()))
                     && termination.killGroupNow(process.pid()).ending() == TerminationProtocol.Ending.SIGNAL_REFUSED;
-            process.waitFor(Duration.ofSeconds(FORCE_WAIT_SECONDS));
+            awaitLeader();
             // asked again after the leader's exit: only a member that outlives the leader is left over
             if (refused && termination.groupAlive(process.pid())) {
                 throw new IllegalStateException("The signal to the process group was refused");
             }
-        } catch (InterruptedException _) {
-            Thread.currentThread().interrupt();
         } finally {
             finishEnded();
+        }
+    }
+
+    private void awaitLeader() {
+        try {
+            process.waitFor(Duration.ofSeconds(FORCE_WAIT_SECONDS));
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
         }
     }
 

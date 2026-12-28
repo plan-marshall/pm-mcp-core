@@ -44,8 +44,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.planmarshall.core.catalogue.ServerTemplate.State;
-import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
+import de.planmarshall.runtime.job.ProcessGroupSignals.NoSuchProcess;
+import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.TerminationProtocol;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
 
@@ -348,17 +349,12 @@ class UpstreamSpawnTest {
         var helperLeft = lives(pidFile);
         var quietWithTheHelper = pool.registry.awaitQuiet(pool.clock.instant());
         failing.set(false);
-        var named = switch (retry) {
-            case END_IDLE -> {
-                pool.registry.endIdle();
-                yield List.of(id);
-            }
-            case CLOSE -> {
-                pool.registry.close();
-                yield List.of(id);
-            }
-            case TERMINATE_REMAINING -> pool.registry.terminateRemaining();
-        };
+        switch (retry) {
+            case END_IDLE -> pool.registry.endIdle();
+            case CLOSE -> pool.registry.close();
+            case TERMINATE_REMAINING -> assertEquals(List.of(id), pool.registry.terminateRemaining(),
+                    "the forced end names the group it ended");
+        }
         UpstreamFixture.await("the helper ends with the next pass", () -> !lives(pidFile));
         UpstreamFixture.await("the group leaves tracking", this::quiet);
 
@@ -366,8 +362,7 @@ class UpstreamSpawnTest {
                 () -> assertTrue(refusal.getMessage().contains("ended while its process spawned"),
                         "the caller is told that the start ended"),
                 () -> assertTrue(helperLeft, "the failed end left the helper alive"),
-                () -> assertFalse(quietWithTheHelper, "the pool is not quiet while the group lives"),
-                () -> assertEquals(List.of(id), named, "the forced end names the group it ended"));
+                () -> assertFalse(quietWithTheHelper, "the pool is not quiet while the group lives"));
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.UPSTREAM_SERVER_END_FAILED.resolveIdentifierString());
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "failed start");
@@ -388,5 +383,28 @@ class UpstreamSpawnTest {
         } catch (IOException e) {
             throw new UncheckedIOException("the helper's process id cannot be read", e);
         }
+    }
+
+    @Test
+    @DisplayName("a process whose end failed leaves tracking by itself when its exit leaves no group behind")
+    void aFailedEndWithoutAGroupLeavesTracking() throws Exception {
+        pool.termination = new TerminationProtocol(UpstreamFixture.signals((_, signal) -> {
+            if (signal == Signal.SIGKILL) {
+                throw new IllegalStateException("the signalling primitive failed");
+            }
+            return new NoSuchProcess();
+        }));
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var reservation = reserve(owner, fixtureSpec(), UpstreamFixture.digest());
+
+        assertThrows(IllegalStateException.class,
+                () -> pool.registry.launch(reservation, UpstreamServerInstance.newId(), pool.termination, () -> {
+                    pool.registry.workerEnded(owner.id());
+                    return fixtureProcess();
+                }), "a start whose owner ended during the spawn is refused");
+        pool.registry.cancel(reservation, null);
+
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN, "failed start");
+        UpstreamFixture.await("the process leaves tracking with its exit", this::quiet);
     }
 }

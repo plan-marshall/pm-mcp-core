@@ -36,12 +36,14 @@ Three more holes lay in the end of one instance:
 * *The forced end says what it could not end.* `terminateRemaining` runs through and then throws an
   `IncompleteTerminationException` when the end of one failed or its group refused `SIGKILL`: the message names those,
   and the exception carries the ids of the others. `RuntimeDrain` reports the first in the failures of its outcome and
-  the second as terminated, so the drain names nothing as terminated that may still run.
+  the second as terminated, so the drain names nothing as terminated whose kill failed. A forced end that failed at an
+  earlier step counts as failed, also when the kill after it succeeded.
 * *A failed end is no end in progress.* `end()` puts the instance back when the termination throws — not ending, its
   idle timer running again — so a later end can try, and a claim that waits for the termination is released. When the
   owner of the instance has ended, by this end or while it was in progress, the instance is retired: it runs on until
   its idle timeout or the drain, and no start returns it, because a worktree created again at the same path would
-  otherwise be given the server of its predecessor. A refused signal is no fault and keeps the instance active (ADR
+  otherwise be given the server of its predecessor. An owner's end marks all instances of the owner before it ends the
+  first one, and a start waits for one that is marked as it waits for one that is ending. A refused signal is no fault and keeps the instance active (ADR
   002). When the leader exited meanwhile, or the fault is the watcher's, the instance gives up its streams and its proxy instead and
   stays tracked and unsettled for the drain.
 * *A forced end settles.* `forceKill` closes the streams and the proxy and settles the instance whatever the
@@ -69,7 +71,7 @@ Return the failed ones from `terminateRemaining` as well:: Not taken. `DrainPart
 the first version of this decision did so, and the drain reported a group as terminated that still ran.
 
 Narrow the catch to the exceptions the primitives throw today:: Not taken. `ProcessGroupSignals` and the proxy are
-ports whose contract allows any runtime exception; a narrowed catch lets the next one end the pass again. The two
+ports whose contract allows any runtime exception; a narrowed catch lets the next one end the pass again. The
 sites are recorded in the table of
 link:../../../../doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc[ADR 035].
 

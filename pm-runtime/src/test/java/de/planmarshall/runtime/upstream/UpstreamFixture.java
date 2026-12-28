@@ -637,7 +637,7 @@ final class UpstreamFixture {
             try {
                 registry.terminateRemaining();
             } catch (IncompleteTerminationException _) {
-                // a test whose signals fail or are refused leaves nothing the wait below does not see
+                // a test whose signals fail or are refused asserts that itself; the leaders are ended by their handles
             }
             for (var instance : started) {
                 try {
