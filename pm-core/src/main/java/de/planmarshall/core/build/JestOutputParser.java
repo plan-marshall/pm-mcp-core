@@ -25,9 +25,11 @@ import org.jspecify.annotations.Nullable;
  * The native parse of a Jest test log, ported from {@code build-npm/_npm_parse_jest.py}.
  * <p>
  * The scanner follows Jest's report shape: a {@code FAIL <suite>} header names the file, a {@code ● <test name>} marker
- * opens a test block, the lines below it are its report, and a blank line after a stack frame closes the block. Each
+ * opens a test block, the lines below it are its report, and a blank line after a stack frame closes the block. The
+ * file is the path alone, without the run time Jest prints behind it for a slow suite ({@code (5.213 s)}). Each
  * closed block is a {@link Category#TEST_FAILURE} diagnostic carrying the suite, the line of the first stack frame and
- * the collected frames. The {@code Tests:} summary line supplies the counts.
+ * the collected frames. The {@code Tests:} summary line supplies the counts, in the order Jest prints its parts: failed,
+ * skipped, to-do, passed and the total. A to-do test did not run, so it counts as a skipped one.
  * <p>
  * A successful run whose summary reports at least one passed test and no failed test is the tool's positive success
  * marker ({@link #printsPassingSummary}). An unreadable or {@link TestCounts.Unmeasured unmeasured} summary, a measured
@@ -43,7 +45,8 @@ import org.jspecify.annotations.Nullable;
  * printed failing count, so the status is red.
  * <p>
  * The parse says that it filed every failure ({@link ParsedBuild#everyFailureFiled()}) by the count of failing tests and
- * suites ({@link JestFailureEvidence}), in a whole log that carries no marker of another tool of the npm family.
+ * suites ({@link JestFailureEvidence}), in a whole log that carries no marker of another tool of the npm family. The
+ * lines npm prints after the failed script of a workspace are no such marker ({@link NpmScriptFailure}).
  * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
@@ -81,6 +84,9 @@ public class JestOutputParser {
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern FAIL_HEADER = Pattern.compile("^\\s*FAIL\\s+(.+)$");
 
+    /** The run time Jest prints behind the path of a slow suite, without its parentheses: {@code 5.213 s}. */
+    private static final Pattern SUITE_RUN_TIME = Pattern.compile("^\\d++(?:\\.\\d++)?+ m?s$");
+
     private static final Pattern STACK_LOCATION = Pattern.compile(":(\\d+):\\d+\\)?$");
 
     /** The failed count of a summary line, read independently of the full summary pattern. */
@@ -88,7 +94,8 @@ public class JestOutputParser {
 
     @SuppressWarnings({"java:S5843", "java:S8786"}) // ported pattern; the fixtures pin its behaviour
     private static final Pattern SUMMARY =
-            Pattern.compile("Tests:\\s+(?:(\\d+)\\s+failed,\\s+)?(?:(\\d+)\\s+skipped,\\s+)?(?:(\\d+)\\s+passed,\\s+)?(\\d+)\\s+total");
+            Pattern.compile("Tests:\\s+(?:(\\d+)\\s+failed,\\s+)?(?:(\\d+)\\s+skipped,\\s+)?(?:(\\d+)\\s+todo,\\s+)?"
+                    + "(?:(\\d+)\\s+passed,\\s+)?(\\d+)\\s+total");
 
     /**
      * Parses a Jest test log.
@@ -237,9 +244,9 @@ public class JestOutputParser {
             }
             try {
                 long failed = parseCount(matcher.group(1));
-                long skipped = parseCount(matcher.group(2));
-                long passed = parseCount(matcher.group(3));
-                long total = parseCount(matcher.group(4));
+                long skipped = skippedOrTodo(matcher);
+                long passed = parseCount(matcher.group(4));
+                long total = parseCount(matcher.group(5));
                 return failed > 0 && skipped >= 0 && passed >= 0 && total > 0
                         && Math.addExact(Math.addExact(passed, failed), skipped) == total;
             } catch (ArithmeticException _) {
@@ -339,7 +346,7 @@ public class JestOutputParser {
         for (String line : lines) {
             Matcher fail = FAIL_HEADER.matcher(line);
             if (fail.matches()) {
-                String file = fail.group(1).strip();
+                String file = withoutRunTime(fail.group(1).strip());
                 currentFile = file.isBlank() ? null : file;
             } else if (line.strip().startsWith(TEST_MARKER)) {
                 blocks.add(currentFile, currentTest, stack);
@@ -361,6 +368,23 @@ public class JestOutputParser {
         }
         blocks.add(currentFile, currentTest, stack);
         return blocks;
+    }
+
+    /**
+     * The file of a suite header without the run time Jest prints behind the path of a slow suite,
+     * {@code FAIL src/a.test.js (5.213 s)}. The run time is no part of the file: two runs of one failing suite take
+     * another time. The end is read from the last opening parenthesis, so no pattern scans the header for it.
+     *
+     * @param header the stripped text behind {@code FAIL}
+     * @return the path alone
+     */
+    private static String withoutRunTime(String header) {
+        int open = header.lastIndexOf(" (");
+        if (open < 0 || !header.endsWith(")")
+                || !SUITE_RUN_TIME.matcher(header.substring(open + 2, header.length() - 1)).matches()) {
+            return header;
+        }
+        return header.substring(0, open).stripTrailing();
     }
 
     /** The name of a Jest failure whose test name is only whitespace or invisible characters: still a failure. */
@@ -388,9 +412,9 @@ public class JestOutputParser {
                 Matcher matcher = SUMMARY.matcher(line);
                 while (matcher.find()) {
                     long blockFailed = parseCount(matcher.group(1));
-                    long blockSkipped = parseCount(matcher.group(2));
-                    long blockPassed = parseCount(matcher.group(3));
-                    long blockTotal = parseCount(matcher.group(4));
+                    long blockSkipped = skippedOrTodo(matcher);
+                    long blockPassed = parseCount(matcher.group(4));
+                    long blockTotal = parseCount(matcher.group(5));
                     if (blockPassed < 0 || blockFailed < 0 || blockSkipped < 0 || blockTotal < 0
                             || Math.addExact(Math.addExact(blockPassed, blockFailed), blockSkipped) != blockTotal) {
                         return Optional.of(TestCounts.unmeasured());
@@ -408,6 +432,20 @@ public class JestOutputParser {
             return Optional.empty();
         }
         return Optional.of(unreadSummary ? TestCounts.unmeasured() : TestCounts.from(passed, failed, skipped, null));
+    }
+
+    /**
+     * The tests of a {@code Tests:} line that did not run: its skipped and its to-do tests, which Jest counts
+     * apart and which are both in its total.
+     *
+     * @param summary a match of the summary pattern
+     * @return their sum, or {@code -1} when one of the two counts is too large for a {@code long}
+     * @throws ArithmeticException if the sum overflows a {@code long}
+     */
+    private static long skippedOrTodo(Matcher summary) {
+        long skipped = parseCount(summary.group(2));
+        long todo = parseCount(summary.group(3));
+        return skipped < 0 || todo < 0 ? -1 : Math.addExact(skipped, todo);
     }
 
     /**

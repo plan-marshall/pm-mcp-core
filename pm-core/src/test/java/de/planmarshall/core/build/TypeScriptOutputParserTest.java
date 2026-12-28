@@ -94,7 +94,13 @@ class TypeScriptOutputParserTest extends ParsedBuildPortedTest {
                                 + "Found 1 error. Watching for file changes.\n").everyFailureFiled(),
                         "each count line counts the errors above it"),
                 () -> assertFalse(TypeScriptOutputParser.parse(FIRST + SECOND, true).everyFailureFiled(),
-                        "a cut log can have lost a failure"));
+                        "a cut log can have lost a failure"),
+                () -> assertFalse(TypeScriptOutputParser.parse(BuildLogFixtures.read(DIRECTORY,
+                                "npm-typescript-error-real.log"), true).everyFailureFiled(),
+                        "the recorded log can have lost one when cut"),
+                () -> assertFalse(TypeScriptOutputParser.parse(FIRST + "Found 1 error in src/a.ts:1\n" + SECOND
+                                + "Found 1 error. Watching for file changes.\n", true).everyFailureFiled(),
+                        "count lines do not prove a cut log complete"));
     }
 
     // Contract: the lines tsc and the other tools of the npm family print.

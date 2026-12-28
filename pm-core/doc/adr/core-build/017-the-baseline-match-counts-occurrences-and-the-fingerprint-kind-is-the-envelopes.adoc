@@ -172,10 +172,13 @@ too permissive.
   `baseline_red` row, also where another failure of the log is an old one the base explains.
 * Some true `baseline_red` rows are given up: a Kotlin compile error, whose compiler prints no count line, a dependency a
   Gradle task could not resolve, an enforcer rule of Maven, every red of TAP and of npm itself, two failures that leave
-  one diagnostic, and a log with two tools of the npm family, npm's own `npm error` lines after a failed script among them.
+  one diagnostic, and a log with two tools of the npm family (npm's own `npm error` lines after a failed script were
+  among them until the amendment of 2026-12-27, which keeps the evidence of a Jest log there).
   They are failed `build` rows, which is the intended direction.
 * A red of TypeScript or ESLint is a failed `build` row although its parser can say that every failure is filed: their logs
-  name no examined module (ADR `core-build/019`), and the step asks for the population first.
+  name no examined module (ADR `core-build/019`), and the step asks for the population first. Since the amendment of
+  ADR `core-build/019` of 2026-12-27 that holds under a gate that claims tests alone; under a gate without tests the
+  scope of the command decides for a footprint of npm modules alone.
 * A tool the parsers have no form for is not seen: its failure beside an old one of a known tool is the base's. unittest,
   pylint, pyright and Prettier are known by a line of theirs and leave the member `false`.
 * A compile error Maven prints without a file (`warnings found and -Werror specified`) reads alike in every module, so the
@@ -231,6 +234,28 @@ plan's, although these tools print how many failures they found. And two Maven m
 reads; the recorded log of 2026-12-23 shows each failing test on a line of its own. Each parser now compares the number
 its tool states with what it filed, the TypeScript parser every error line, because `tsc` prints a count in some modes only, and the two endings of a Maven goal line whose failures have lines of their own are
 named. Where a tool other than `tsc` states no number the answer stays `false`. No format version changes, and no filed line or text does.
+
+== Amendment of 2026-12-27
+
+The amendment of 2026-12-25 gave the npm and Python parsers their own evidence and left five ways in which it was wrong
+or withheld (the landing analysis of PLAN-AR-32; PLAN-AR-33). None changes the rule of this ADR, that a parser says by
+the count of its tool that it filed every failure:
+
+* A run that broke off stated a count that agreed with what was filed, although the tests it did not reach are stated
+  nowhere. A pytest run that could not load a `conftest.py`, an interpreter without the tool, a fatal error of the
+  interpreter, a pytest run an option stopped after its first failures and a Jest run whose `Test Suites:` line names
+  fewer suites than its total are now without evidence. An interrupted collection of pytest keeps it.
+* The lines npm prints after the failed script of a workspace were the marker of a second tool, so no red of the shipped
+  npm module test (`npm test --workspace <module>`) had evidence. They are no such marker for Jest any more, where every
+  error line of npm belongs to such a block and a failing Jest run stands for each block (`NpmScriptFailure`), which a passing run before the block ends. Every
+  other error line of npm, and the same lines in a log of TypeScript or ESLint, keep the member `false`.
+* A `todo` test left the counts of Jest unread (ADR `core-build/003`, amendment of the same day), and a block
+  `● Deprecation Warning:` counted as a failing test.
+* The file of a failure of a slow Jest suite held the run time Jest prints behind the path, so the same failure had
+  another fingerprint in each run.
+* The Gradle parser did not take the cut of a log, so a cut Gradle log could say that every failure is filed.
+
+No format version changes.
 
 == Source
 

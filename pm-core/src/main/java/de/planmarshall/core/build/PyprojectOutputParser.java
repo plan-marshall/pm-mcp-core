@@ -42,6 +42,16 @@ import org.jspecify.annotations.Nullable;
  * collection error whose summary line carries no message tail, the message from the block's {@code E} gutter. The
  * summary line supplies the counts.
  * <p>
+ * The success marker is the passing line a tool of the log prints: a pytest summary with a passed count, and the line of
+ * a clean check, {@code All checks passed!} of ruff and {@code Success: no issues found in N source files} of mypy. The
+ * line of a clean check is a marker only in a log that holds such lines and nothing else: any further line, a finding, a
+ * count of findings, a warning or the output of another tool, takes it away, because the ways in which a log says that
+ * a tool failed or never started are an open set. A cut log has no such marker, since its kept tail is not the whole
+ * log, and neither has a log with a line that reached {@link BuildLogText#MAX_LINE_LENGTH}, whose end is not seen;
+ * pytest's summary, which ends a run, stays a marker in both. The line of a clean check says nothing about tests, so a
+ * caller that settles a run which claims tests asks {@link #printsPassingTestSummary(String)} as well (ADR
+ * {@code runtime-job/016}, amendment of 2026-12-27).
+ * <p>
  * Three behaviours are deliberate changes against the original, all recorded in ADR {@code core-build/003}: the
  * location is the deepest traceback frame rather than the test file's frame; a pytest-xdist {@code @<group>} suffix is
  * stripped before test identity matching; and every pytest summary block of a multi-run log is summed rather than the
@@ -116,6 +126,13 @@ public class PyprojectOutputParser {
     private static final Pattern SUMMARY_COUNTS = Pattern.compile("\\bin\\s++[\\d.]++s");
 
     private static final Pattern PASSED_COUNT = Pattern.compile("\\b(\\d+) passed\\b");
+
+    /** The line ruff prints for a check without a finding. */
+    private static final String RUFF_CLEAN = "All checks passed!";
+
+    /** The line mypy prints for a check without an error. */
+    private static final Pattern MYPY_CLEAN = Pattern.compile("^Success: no issues found in \\d++ source files?$");
+
 
     private static final Pattern FAILED_COUNT = Pattern.compile("\\b(\\d+) failed\\b");
 
@@ -276,15 +293,63 @@ public class PyprojectOutputParser {
         return parseStripped(read.text(), read.cut());
     }
 
+    /**
+     * Whether the log holds pytest's passing summary, a summary line with a passed count. It is the part of the success
+     * marker that says that tests ran: the passing line of ruff or mypy sets the marker of a parse too, and a run that
+     * claims tests must not settle on it.
+     *
+     * @param logText the log text as the caller holds it; ANSI escape sequences are stripped here
+     * @return whether pytest printed a summary with a passed count
+     * @throws NullPointerException if the log text is null
+     */
+    public static boolean printsPassingTestSummary(String logText) {
+        Objects.requireNonNull(logText, "logText");
+        String bounded = BuildLogText.boundLines(BuildLogText.stripAnsi(logText));
+        List<String> lines = withoutCarriageReturns(List.of(bounded.split("\n", -1)));
+        return hasPytestOutput(lines) && hasPassedSummary(lines);
+    }
+
+    /**
+     * Whether the log is that of a clean check and of nothing else: ruff or mypy printed its passing line, and every
+     * other line of the log is such a line or blank. Any further line takes the marker away, whatever it says: a
+     * finding, a count of findings, a warning (ruff's warning that it found no Python file stands before its passing
+     * line), the output of a second tool, or the words with which a shell, a wrapper or the interpreter reports a tool
+     * that failed, never started or was killed. Those words are an open set, so the rule names what a clean run prints
+     * and not what a broken one may print. The caller asks only for a log that was read whole: the kept tail of a cut
+     * log says nothing about the lines cut off before it, and a shortened line nothing about its end.
+     */
+    private static boolean hasCleanCheck(List<String> lines) {
+        boolean clean = false;
+        for (String line : lines) {
+            String stripped = line.strip();
+            if (RUFF_CLEAN.equals(stripped) || MYPY_CLEAN.matcher(stripped).matches()) {
+                clean = true;
+            } else if (!stripped.isEmpty()) {
+                return false;
+            }
+        }
+        return clean;
+    }
+
+    /**
+     * Whether a line may have been shortened by {@link BuildLogText#boundLines(String)}. It is read from the length,
+     * because a caller may have bounded the text before it came here: a shortened line has the length of the bound, or
+     * one character less where the bound would have split a surrogate pair.
+     */
+    private static boolean hasShortenedLine(List<String> boundedLines) {
+        return boundedLines.stream().anyMatch(line -> line.length() >= BuildLogText.MAX_LINE_LENGTH - 1);
+    }
+
     private static ParsedBuild parseStripped(String logText, boolean cut) {
         String bounded = BuildLogText.boundLines(logText);
-        List<String> lines = withoutCarriageReturns(List.of(bounded.split("\n", -1)));
+        List<String> boundedLines = List.of(bounded.split("\n", -1));
+        List<String> lines = withoutCarriageReturns(boundedLines);
         List<Diagnostic> mypy = List.of();
         List<Diagnostic> ruff = List.of();
         List<Diagnostic> pytest = List.of();
         var examined = new ArrayList<String>();
         @Nullable TestCounts testCounts = null;
-        boolean successMarker = false;
+        boolean testMarker = false;
         if (MYPY_DETECT.matcher(bounded).find()) {
             mypy = mypyDiagnostics(lines);
             examined.addAll(mypyModules(lines));
@@ -299,12 +364,14 @@ public class PyprojectOutputParser {
         if (hasPytestOutput(lines)) {
             pytest = pytestDiagnostics(lines);
             testCounts = pytestTestCounts(lines).orElse(null);
-            successMarker = hasPassedSummary(lines);
+            testMarker = hasPassedSummary(lines);
         }
         List<Diagnostic> result = Stream.of(mypy, ruff, pytest).flatMap(List::stream).toList();
         boolean failed = result.stream().anyMatch(diagnostic -> diagnostic.severity() == Severity.ERROR);
         BuildStatus status = failed ? BuildStatus.FAILURE : BuildStatus.SUCCESS;
-        boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, successMarker, testCounts,
+        boolean readWhole = !cut && !hasShortenedLine(boundedLines);
+        boolean successMarker = testMarker || readWhole && hasCleanCheck(lines);
+        boolean noTestsRan = ParsedBuild.noTestsRanFrom(status, testMarker, testCounts,
                 bounded.contains(NO_TESTS_MARKER));
         return ParsedBuild.builder().diagnostics(result).status(status).successMarker(successMarker)
                 .testCounts(testCounts).noTestsRan(noTestsRan).skippedTests(pytestSkippedTests(lines))

@@ -24,10 +24,13 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.build.BuildLogText;
@@ -499,6 +502,159 @@ class BuildOutputParserTest {
                         "the ESLint parser reads no marker in the log"),
                 () -> assertEquals(ParseResult.NOTHING, eslintParse, "a clean ESLint run prints no marker"),
                 () -> assertEquals(INDETERMINATE, outcome(eslintParse, 0), "a clean ESLint run stays indeterminate"));
+    }
+
+    // Recorded: the passing lines of ruff 0.17.8 and mypy 2.5.0 on 2026-12-27, and ruff's warning for a tree without a
+    // Python file; the verbs are contract literals of the budget key.
+    static Stream<Arguments> cleanPythonLogs() {
+        return Stream.of(
+                Arguments.of("ruff", "All checks passed!\n"),
+                Arguments.of("mypy", "Success: no issues found in 1 source file\n"),
+                Arguments.of("mypy over several files", "Success: no issues found in 12 source files\n"),
+                Arguments.of("both", "All checks passed!\nSuccess: no issues found in 12 source files\n"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("cleanPythonLogs")
+    @DisplayName("a clean ruff or mypy log is the marker of a Python gate that claims no tests")
+    void cleanPythonQualityGate(String tool, String log) {
+        var qualityGate = uncut(job(JobId.Kind.BUILD, "pyproject:quality-gate"), log);
+        var scoped = uncut(job(JobId.Kind.BUILD, "pyproject:quality-gate@" + words().next()), log);
+        var compile = uncut(job(JobId.Kind.BUILD, "pyproject:compile"), log);
+
+        assertAll(tool,
+                () -> assertEquals(SUCCEEDED, outcome(qualityGate, 0), "a clean quality gate decides succeeded"),
+                () -> assertEquals(SUCCEEDED, outcome(scoped, 0), "a clean gate of one module succeeds"),
+                () -> assertEquals(SUCCEEDED, outcome(compile, 0), "a verb that claims no tests succeeds"),
+                () -> assertNotEquals(Fate.SUCCEEDED, outcome(qualityGate, 1).fate(),
+                        "another exit is no success whatever the line"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("cleanPythonLogs")
+    @DisplayName("the clean line in the kept tail of a cut log is no marker: the part cut off is not seen")
+    void cleanPythonLineInACutLog(String tool, String log) {
+        var job = job(JobId.Kind.BUILD, "pyproject:quality-gate");
+
+        var cut = PARSER.parse(job, log, true);
+
+        assertAll(tool,
+                () -> assertFalse(cut.successMarker(), "a cut log has no marker of a clean check"),
+                () -> assertNotEquals(Fate.SUCCEEDED, outcome(cut, 0).fate(),
+                        "a cut clean log decides no success"));
+    }
+
+    static Stream<Arguments> pythonLogsWithAShortenedLine() {
+        // Contract: the parsers see BuildLogText.MAX_LINE_LENGTH characters of a line, so the text behind them is lost.
+        var blanks = " ".repeat(BuildLogText.MAX_LINE_LENGTH);
+        var clean = "All checks passed!\n";
+        return Stream.of(
+                Arguments.of("a failure behind a line of blanks",
+                        blanks + "Fatal Python error: Segmentation fault\n" + clean),
+                Arguments.of("a failure behind the clean line itself",
+                        "All checks passed!" + blanks + "sh: 1: mypy: not found\n"),
+                Arguments.of("a line shortened by one more character before a surrogate pair",
+                        blanks.substring(1) + Character.toString(0x1F4A5) + " crashed\n" + clean));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("pythonLogsWithAShortenedLine")
+    @DisplayName("the clean line is no marker in a log with a line that was shortened: its end is not seen")
+    void cleanPythonLineBesideAShortenedLine(String form, String log) {
+        var parse = uncut(job(JobId.Kind.BUILD, "pyproject:quality-gate"), log);
+
+        assertAll(form,
+                () -> assertFalse(parse.successMarker(), "a shortened line takes the marker away"),
+                () -> assertNotEquals(Fate.SUCCEEDED, outcome(parse, 0).fate(),
+                        "a log with a shortened line is no success"));
+    }
+
+    static Stream<String> testVerbs() {
+        return BuildLogParsers.TEST_VERBS.stream();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("testVerbs")
+    @DisplayName("a clean ruff or mypy log is no marker of a Python gate that claims tests")
+    void cleanPythonLogUnderATestVerb(String verb) {
+        var lint = uncut(job(JobId.Kind.BUILD, "pyproject:" + verb),
+                "All checks passed!\nSuccess: no issues found in 1 source file\n");
+        var tested = uncut(job(JobId.Kind.BUILD, "pyproject:" + verb), "All checks passed!\n===== 1 passed in 0.10s =====\n");
+        var skippedAlone = uncut(job(JobId.Kind.BUILD, "pyproject:" + verb), "All checks passed!\n1 skipped in 0.04s\n");
+
+        assertAll(verb,
+                () -> assertEquals(INDETERMINATE, outcome(lint, 0), "a gate that claims tests needs pytest's summary"),
+                () -> assertEquals(SUCCEEDED, outcome(tested, 0), "pytest's passing summary is the marker as before"),
+                () -> assertEquals(INDETERMINATE, outcome(skippedAlone, 0), "a summary without a passed test is none"));
+    }
+
+    // Recorded: ruff's warning of 2026-12-27; the count lines and the findings are the contract of the two tools.
+    static Stream<Arguments> pythonLogsWithoutAMarker() {
+        return Stream.of(
+                Arguments.of("ruff found no Python files",
+                        "warning: No Python files found under the given path(s)\nAll checks passed!\n"),
+                Arguments.of("a count of findings of mypy",
+                        "All checks passed!\nFound 2 errors in 2 files (checked 5 source files)\n"),
+                Arguments.of("a count of findings of ruff",
+                        "Success: no issues found in 1 source file\nFound 1 error.\n"),
+                Arguments.of("a count in the form of neither tool",
+                        "All checks passed!\nFound 3 errors (1 fixed, 2 remaining).\n"),
+                Arguments.of("a tool that did not start beside the passing line of the other",
+                        "/usr/bin/python: No module named mypy\nAll checks passed!\n"),
+                Arguments.of("an interpreter that died beside a passing line",
+                        "Fatal Python error: Segmentation fault\nSuccess: no issues found in 1 source file\n"),
+                Arguments.of("an error of ruff itself beside the passing line of mypy",
+                        "ruff failed\nSuccess: no issues found in 2 source files\n"),
+                Arguments.of("a count line of pytest with an error and no row of it",
+                        "===== 1 error in 0.01s =====\nAll checks passed!\n"),
+                Arguments.of("a quiet count line of pytest with a failed test",
+                        "1 failed, 2 deselected in 0.10s\nSuccess: no issues found in 1 source file\n"),
+                Arguments.of("a session of pytest that never printed its count line",
+                        "===== test session starts =====\ncollected 1 item\nAll checks passed!\n"),
+                Arguments.of("the traceback of a tool that crashed",
+                        "Traceback (most recent call last):\nAll checks passed!\n"),
+                Arguments.of("a tool the shell did not find", "sh: 1: mypy: not found\nAll checks passed!\n"),
+                Arguments.of("a tool another shell did not find",
+                        "bash: mypy: command not found\nAll checks passed!\n"),
+                Arguments.of("a tool the system killed", "Killed\nAll checks passed!\n"),
+                Arguments.of("a tool the shell of a wrapper did not find",
+                        "/bin/sh: 1: mypy: not found\nAll checks passed!\n"),
+                Arguments.of("a tool make saw killed",
+                        "make: *** [Makefile:4: typecheck] Killed\nAll checks passed!\n"),
+                Arguments.of("a module of another tool the interpreter did not find",
+                        "/usr/bin/python: No module named pylint\nAll checks passed!\n"),
+                Arguments.of("a step a wrapper ignored",
+                        "make: [Makefile:4: typecheck] Error 127 (ignored)\nAll checks passed!\n"),
+                Arguments.of("a warning of ruff beside its passing line",
+                        "warning: The top-level linter settings are deprecated\nAll checks passed!\n"),
+                Arguments.of("any other line beside the passing line", "ruff 0.17.8\nAll checks passed!\n"),
+                Arguments.of("a passing line that goes on", "All checks passed! (cached)\n"),
+                Arguments.of("no passing line", "ruff 0.17.8\n"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("pythonLogsWithoutAMarker")
+    @DisplayName("a Python quality gate without a clean passing line stays indeterminate")
+    void pythonQualityGateWithoutAMarker(String name, String log) {
+        var parse = uncut(job(JobId.Kind.BUILD, "pyproject:quality-gate"), log);
+
+        assertAll(name,
+                () -> assertFalse(parse.successMarker(), "the log holds no passing line that counts"),
+                () -> assertEquals(INDETERMINATE, outcome(parse, 0), "exit 0 without a marker is indeterminate"));
+    }
+
+    @Test
+    @DisplayName("a filed error of mypy beside ruff's passing line decides failed")
+    void filedPythonErrorBesideAPassingLine() {
+        var parse = uncut(job(JobId.Kind.BUILD, "pyproject:quality-gate"), """
+                All checks passed!
+                src/main.py:10: error: Incompatible types in assignment
+                Found 1 error in 1 file (checked 5 source files)
+                """);
+
+        assertAll(
+                () -> assertFalse(parse.successMarker(), "a log that files an error has no marker"),
+                () -> assertEquals(FAILED, outcome(parse, 1), "the filed error decides failed"));
     }
 
     // Build systems the runtime knows no parser for: contract literals of the budget key.

@@ -62,6 +62,36 @@ alone, proves a success.
 * `BuildOutputParser.npm` dispatches a log carrying an install completion line to `NpmErrorParser`, so the install
   family needs no second scanner.
 
+== Amendment of 2026-12-27
+
+A clean run of the shipped Python quality gate settled `indeterminate`, because the pyproject parser knew one marker,
+pytest's summary with a passed count, and `python -m ruff check .` runs no test (the landing analysis of PLAN-AR-32;
+PLAN-AR-33). Unlike `tsc` and ESLint, ruff and mypy print a line for a clean check, so there is a marker to read:
+
+* `All checks passed!` of ruff and `Success: no issues found in N source files` of mypy are success markers of a Python
+  log (recorded with ruff 0.17.8 and mypy 2.5.0). `PyprojectOutputParser` sets the marker of its parse by them.
+* They are a marker only in a log that holds such lines and nothing else. Any further line that is not blank takes
+  the marker away: a finding, a count of findings (`Found N errors`), ruff's warning that it found no Python file
+  (`warning: No Python files found under the given path(s)`, after which it prints its passing line and exits `0`,
+  although it checked nothing), the output of a second tool, and the words of a shell, a wrapper or the interpreter for a
+  tool that failed, never started or was killed. The first form of this rule was a list of refused lines; three reviews
+  each found a further line it did not know, because those words are an open set. The rule therefore names what a clean
+  run prints. Its price is that a command of the project's own which chains tools, or a ruff that warns about its
+  settings, stays `indeterminate` at a zero exit, as it was before this amendment; the shipped `quality-gate`, which
+  runs ruff alone, settles `succeeded`. A tool killed without any line beside the clean line of another is not seen. A cut log has no such marker,
+  because its kept tail is not the whole log, and neither has a log with a line that was shortened at the line bound.
+  Pytest's passing summary is the marker it was.
+* They are markers only for a job whose verb claims no tests. For `test`, `module-tests`, `verify`, `coverage` and
+  `integration-tests` the adapter admits the marker of the parse only where pytest's passing summary is in the log
+  (`BuildLogParsers.pyproject`, `PyprojectOutputParser.printsPassingTestSummary`), so those verbs settle as before.
+  This is the means of ADR `runtime-job/018`: the parser stays a pure function of the log and the adapter, which knows
+  the verb, withholds the marker. `ParsedBuild` gains no member.
+* A clean `tsc` or ESLint run stays `indeterminate` at row 8: the decision above stands, because those tools print
+  nothing to read.
+
+The set of the verbs that claim tests is stated once (`BuildLogParsers.TEST_VERBS`) and read by `ChangeLedgerRowStep`
+for the gates that claim tests.
+
 == Source
 
 * Plan link:../../../../.plan/archived-orchestrators/pm-mcp-core-m2-m4-v2/plans/archive/PLAN-V2-127-npm-parser-success-and-redaction.md[PLAN-V2-127]

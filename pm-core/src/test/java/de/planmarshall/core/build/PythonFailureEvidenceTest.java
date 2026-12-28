@@ -90,6 +90,29 @@ class PythonFailureEvidenceTest {
             1 failed in 0.12s
             """;
 
+    /** Recorded: the end of {@code pytest -x -n 2} of pytest 9.2.0 with pytest-xdist 3.9.0 on 2026-12-27. */
+    private static final String STOPPED_WORKERS_RECORDED = """
+            FAILED tests/test_x.py::test_b - assert False
+            FAILED tests/test_x.py::test_c - assert 1 == 2
+            !!!!!!!!!!!!!!!!!!!!!!!!!! stopping after 2 failures !!!!!!!!!!!!!!!!!!!!!!!!!!!
+            !!!!!!!!!!!! xdist.dsession.Interrupted: stopping after 1 failures !!!!!!!!!!!!!
+            ========================= 2 failed, 1 passed in 1.92s ==========================
+            """;
+
+    /** Recorded: what pytest 9.2.0 printed on 2026-12-27 for a {@code conftest.py} it could not load, and nothing else. */
+    private static final String CONFTEST_NOT_LOADED = """
+            ImportError while loading conftest '/home/dev/probe/conftest.py'.
+            conftest.py:1: in <module>
+                import nothere
+            E   ModuleNotFoundError: No module named 'nothere'
+            """;
+
+    /** Recorded: the interpreter of Python 3.15 on 2026-12-27 for a tool that is not installed. */
+    private static final String NO_MODULE = "/opt/homebrew/opt/python@3.15/bin/python3.15: No module named ";
+
+    /** Recorded: the first line Python 3.15 printed on 2026-12-27 for a test that aborted the interpreter. */
+    private static final String FATAL_ERROR = "Fatal Python error: Aborted\n";
+
     static Stream<Arguments> completeLogs() {
         return Stream.of(
                 Arguments.of("mypy", MYPY + MYPY_COUNT),
@@ -107,8 +130,6 @@ class PythonFailureEvidenceTest {
                 Arguments.of("a failing test whose message reads like a banner", MESSAGE_LIKE_A_BANNER),
                 Arguments.of("a quiet run of pytest", PYTEST + "1 failed, 5 passed, 1 error in 2.10s\n"),
                 Arguments.of("a collection that stopped at its error", STOPPED_COLLECTION),
-                Arguments.of("a run that stopped at the first failure", STOPPED_AT_THE_FIRST),
-                Arguments.of("a run of several workers that stopped at the first failure", STOPPED_WORKERS),
                 Arguments.of("a failing mypy beside a pytest that skipped a test", MYPY + MYPY_COUNT
                         + "5 passed, 1 skipped in 0.04s\n"),
                 Arguments.of("a failing mypy beside a passing pytest", MYPY + MYPY_COUNT + SESSION
@@ -180,7 +201,19 @@ class PythonFailureEvidenceTest {
                         + "ERROR: Coverage failure: total of 75 is less than fail-under=80\n"),
                 Arguments.of("an error ruff counts nowhere", RUFF + RUFF_COUNT + "error: Failed to parse src/a.py\n"),
                 Arguments.of("a file mypy cannot read", complete + "mypy: can't read file 'x': No such file\n"),
-                Arguments.of("a file to reformat", RUFF + RUFF_COUNT + "1 file would be reformatted\n"));
+                Arguments.of("a file to reformat", RUFF + RUFF_COUNT + "1 file would be reformatted\n"),
+                Arguments.of("a run that stopped at the first failure", STOPPED_AT_THE_FIRST),
+                Arguments.of("a run of several workers that stopped at the first failure", STOPPED_WORKERS),
+                Arguments.of("the recorded run of two workers that stopped", STOPPED_WORKERS_RECORDED),
+                Arguments.of("a pytest that could not load its conftest", complete + CONFTEST_NOT_LOADED),
+                Arguments.of("an interpreter without pytest", complete + NO_MODULE + "pytest\n"),
+                Arguments.of("an interpreter without mypy", RUFF + RUFF_COUNT + NO_MODULE + "mypy\n"),
+                Arguments.of("an interpreter without ruff", complete + NO_MODULE + "ruff\n"),
+                Arguments.of("an interpreter that aborted", complete + FATAL_ERROR),
+                Arguments.of("an interpreter that aborted behind the dots of a quiet run",
+                        complete + ".." + FATAL_ERROR),
+                Arguments.of("an interpreter that aborted behind the file of a run", complete
+                        + "tests/test_fatal.py " + FATAL_ERROR));
     }
 
     @ParameterizedTest(name = "{0}")

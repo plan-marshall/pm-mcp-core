@@ -44,6 +44,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -69,6 +70,7 @@ import de.planmarshall.core.build.GateFacts;
 import de.planmarshall.core.build.GradleOutputParser;
 import de.planmarshall.core.build.JestOutputParser;
 import de.planmarshall.core.build.MavenOutputParser;
+import de.planmarshall.core.build.NpmTool;
 import de.planmarshall.core.build.ParsedBuild;
 import de.planmarshall.core.build.PyprojectOutputParser;
 import de.planmarshall.core.build.Severity;
@@ -2449,6 +2451,137 @@ class ChangeLedgerRowStepTest {
         assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
     }
 
+    /**
+     * Recorded: the log of {@code npm test --workspace web} of npm 11.21.3 with Jest 30.5.2 on 2026-12-27, without the
+     * source Jest prints below a failure and with the directory of the probe shortened.
+     */
+    private static final String NPM_WORKSPACE_TEST = """
+
+            > web@1.0.0 test
+            > jest
+
+            FAIL src/a.test.js
+              ● adds
+
+                expect(received).toBe(expected) // Object.is equality
+
+                Expected: 3
+                Received: 2
+
+                  at Object.toBe (src/a.test.js:1:36)
+
+            FAIL src/c.test.js
+              ● also fails
+
+                expect(received).toBe(expected) // Object.is equality
+
+                Expected: 3
+                Received: 2
+
+                  at Object.toBe (src/c.test.js:1:38)
+
+            Test Suites: 2 failed, 1 passed, 3 total
+            Tests:       2 failed, 1 todo, 2 passed, 5 total
+            Snapshots:   0 total
+            Time:        1.304 s
+            Ran all test suites.
+            npm error Lifecycle script `test` failed with error:
+            npm error code 1
+            npm error path /home/dev/probe/packages/web
+            npm error workspace web@1.0.0
+            npm error location /home/dev/probe/packages/web
+            npm error command failed
+            npm error command sh -c jest
+            """;
+
+    private ChangeLedgerRowStep.GateInput moduleTestsInput(ParsedBuild parsed, ParsedBuild base) {
+        gateKind = "module-tests";
+        return inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.js")))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
+                .derived(derivedOf("web")).selection(wholeTree().moduleScope("web").build())
+                .baseDiagnostics(base.diagnostics()).build();
+    }
+
+    @Test
+    @DisplayName("the recorded red of the shipped npm module test on both sides gets a baseline_red row")
+    void recordedNpmModuleTestIsBaselineRed() {
+        var baseRun = JestOutputParser.parse(NPM_WORKSPACE_TEST);
+        var plan = JestOutputParser.parse(NPM_WORKSPACE_TEST);
+        var input = moduleTestsInput(plan, baseRun);
+
+        settle(step(input), Fate.FAILED);
+
+        assertAll("the recorded red of npm test --workspace",
+                () -> assertEquals(Optional.of(NpmTool.JEST), NpmTool.of(NPM_WORKSPACE_TEST),
+                        "the log is handed to the Jest parser as before"),
+                () -> assertEquals(TestCounts.from(2, 2, 1, null), plan.testCounts(), "the red run is measured"),
+                this::assertBaselineRedRow);
+    }
+
+    // Contract: the controls of the recorded log, a second block of npm and a dependency npm could not resolve.
+    @ParameterizedTest(name = "{index}")
+    @ValueSource(strings = {
+            "npm error Lifecycle script `test` failed with error:\nnpm error code 1\n",
+            "npm error code ERESOLVE\nnpm error ERESOLVE unable to resolve dependency tree\n"})
+    @DisplayName("an npm error that no failing Jest run stands for leaves the red of the module test a failed row")
+    void npmErrorWithoutItsJestRunIsNoBaselineRed(String npmError) {
+        var baseRun = JestOutputParser.parse(NPM_WORKSPACE_TEST);
+        var plan = JestOutputParser.parse(NPM_WORKSPACE_TEST + npmError);
+        var input = moduleTestsInput(plan, baseRun);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    // Recorded: the Tests: line of Jest 30.5.2 on 2026-12-27 for a passing run that holds a to-do test.
+    @Test
+    @DisplayName("a passing npm module test with a todo test gets its fresh row")
+    void passingNpmModuleTestWithATodoIsFresh() {
+        var passing = JestOutputParser.parse("""
+                PASS src/a.test.js
+                PASS src/b.test.js
+                Test Suites: 2 passed, 2 total
+                Tests:       1 todo, 3 passed, 4 total
+                """);
+        var input = moduleTestsInput(passing, passing);
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        var rows = rows();
+        assertAll("the fresh row of a run with a todo test",
+                () -> assertEquals(TestCounts.from(3, 0, 1, null), passing.testCounts(), "the passing run is measured"),
+                () -> assertEquals(1, rows.size(), "the passing run stamps its row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.SUCCEEDED, rows.getFirst().outcome(),
+                        "the row is the fresh row of the gate"));
+    }
+
+    // Recorded: the header Jest 30.5.2 printed on 2026-12-27 for a suite that ran longer than five seconds.
+    @Test
+    @DisplayName("the same failure of a slow Jest suite with two run times gets a baseline_red row")
+    void slowJestSuiteWithAnotherRunTimeIsBaselineRed() {
+        var log = """
+                FAIL slow/s.test.js (5.444 s)
+                  ● slow fail
+
+                    expect(received).toBe(expected) // Object.is equality
+                      at Object.toBe (slow/s.test.js:1:95)
+
+                Test Suites: 1 failed, 1 total
+                Tests:       1 failed, 1 total
+                """;
+        var baseRun = JestOutputParser.parse(log);
+        var plan = JestOutputParser.parse(log.replace("5.444 s", "6.102 s"));
+        var input = inputBuilder(plan).gateKind("verify")
+                .footprintModules(List.of(ModuleInput.jest("web", "slow/s.test.js")))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
+                .baseDiagnostics(baseRun.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
     static Stream<Arguments> npmLogsWithoutAPopulation() {
         return Stream.of(
                 // Contract: the three errors and the count line recorded in npm-typescript-error-real.log of pm-core.
@@ -2471,14 +2604,186 @@ class ChangeLedgerRowStepTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("npmLogsWithoutAPopulation")
-    @DisplayName("a completely filed red of a tool that names no examined module stays a failed build row")
+    @DisplayName("a completely filed red of a tool that names no module is not explained under a gate that claims tests")
     void redWithoutAnExaminedPopulationIsNoBaselineRed(String tool, ParsedBuild parsed) {
+        gateKind = "verify";
         var input = npmInput(parsed, parsed);
 
         var outcome = settle(step(input), Fate.FAILED);
 
         assertTrue(parsed.everyFailureFiled(), "the parser files every failure of the log");
         assertFailedRowWithoutProof(outcome, "population UNKNOWN");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("npmLogsWithoutAPopulation")
+    @DisplayName("the same completely filed red of ESLint or TypeScript under the quality gate gets a baseline_red row")
+    void redOfAGateWithoutTestsIsBaselineRedByTheScopeOfTheCommand(String tool, ParsedBuild parsed) {
+        var input = npmInput(parsed, parsed);
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    @Test
+    @DisplayName("a quality gate scoped to the one module its row names gets its baseline_red row")
+    void scopedQualityGateTheRowStatesIsBaselineRed() {
+        var parsed = eslintRed();
+        var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", null)))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
+                .derived(derivedOf("web")).selection(wholeTree().moduleScope("web").build())
+                .baseDiagnostics(parsed.diagnostics()).build();
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    /** Contract: a file and the summary as the stylish formatter of ESLint prints them. */
+    private static ParsedBuild eslintRed() {
+        return EslintOutputParser.parse("""
+                /home/dev/sample-app/src/App.tsx
+                   8:1   error    'React' must be in scope when using JSX  react/react-in-jsx-scope
+                  45:10  error    img elements must have an alt prop       jsx-a11y/alt-text
+
+                ✖ 2 problems (2 errors, 0 warnings)
+                """).build();
+    }
+
+    @Test
+    @DisplayName("a new ESLint finding beside an old one is plan-caused under the quality gate")
+    void newFindingOfAGateWithoutTestsIsPlanCaused() {
+        var baseRun = eslintRed();
+        // Contract: the same file with a third row and its summary.
+        var plan = EslintOutputParser.parse("""
+                /home/dev/sample-app/src/App.tsx
+                   8:1   error    'React' must be in scope when using JSX  react/react-in-jsx-scope
+                  45:10  error    img elements must have an alt prop       jsx-a11y/alt-text
+                  51:3   error    'state' is assigned a value but never used  no-unused-vars
+
+                ✖ 3 problems (3 errors, 0 warnings)
+                """).build();
+        var input = npmInput(plan, baseRun);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "plan-caused diagnostics: 1");
+    }
+
+    // Contract: the scopes and footprints for which the command of a gate without tests does not cover the footprint,
+    // each with the word of the report that names why.
+    static Stream<Arguments> uncoveredQualityGates() {
+        var web = ModuleInput.jest("web", "src/app.test.ts");
+        return Stream.of(
+                Arguments.of("a command scoped to another module", List.of(web), "api", derivedOf("api"),
+                        "population MISSING_MODULES"),
+                Arguments.of("a command scoped to one of two modules", List.of(web, ModuleInput.jest("api", null)),
+                        "web", derivedOf("web"), "population MISSING_MODULES"),
+                Arguments.of("a scope the row does not state", List.of(web), "web", derivedOf(),
+                        "do not state that scope"),
+                Arguments.of("a scope beside another module in the row", List.of(web), "web", derivedOf("web", "api"),
+                        "do not state that scope"),
+                Arguments.of("a footprint of an npm and a Maven module",
+                        List.of(web, ModuleInput.maven("mod/core", "Core Engine")), null, derivedOf(),
+                        "population UNKNOWN"),
+                Arguments.of("a footprint of an npm and a Python module",
+                        List.of(web, ModuleInput.pytest("lib", "tests/test_main.py")), null, derivedOf(),
+                        "population UNKNOWN"),
+                Arguments.of("a footprint of a Gradle module", List.of(ModuleInput.gradle("app")), null, derivedOf(),
+                        "population UNKNOWN"),
+                Arguments.of("no module in the footprint", List.of(), null, derivedOf(), "population UNKNOWN"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("uncoveredQualityGates")
+    @DisplayName("a red quality gate whose command does not cover the footprint stays a failed build row")
+    void qualityGateThatDoesNotCoverTheFootprintIsNoBaselineRed(String name, List<ModuleInput> footprint,
+            @Nullable String moduleScope, BuildRowMembers.Derived derived, String reason) {
+        var parsed = eslintRed();
+        var input = inputBuilder(parsed).footprintModules(footprint)
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
+                .derived(derived).selection(wholeTree().moduleScope(moduleScope).build())
+                .baseDiagnostics(parsed.diagnostics()).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, reason);
+    }
+
+    /**
+     * Recorded: the findings ruff 0.17.8 printed below {@code src} on 2026-12-27 for
+     * {@code python -m ruff check . --output-format=concise}, with their count.
+     */
+    private static final String RUFF_RED = """
+            src/main.py:1:1: I001 [*] Import block is un-sorted or un-formatted
+            src/main.py:1:8: F401 [*] `os` imported but unused
+            src/main.py:2:8: F401 [*] `sys` imported but unused
+            Found 3 errors.
+            [*] 3 fixable with `--fix`.
+            """;
+
+    private ChangeLedgerRowStep.GateInput pythonQualityGate(ParsedBuild parsed, ParsedBuild base) {
+        return inputBuilder(parsed).footprintModules(List.of(ModuleInput.pytest("lib", "tests/test_main.py")))
+                .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml")))
+                .baseDiagnostics(base.diagnostics()).build();
+    }
+
+    @Test
+    @DisplayName("the same red of ruff below src gets a baseline_red row for a module whose tests are below tests")
+    void ruffRedBelowTheSourceFolderIsBaselineRed() {
+        var parsed = PyprojectOutputParser.parse(RUFF_RED);
+        var input = pythonQualityGate(parsed, parsed);
+
+        settle(step(input), Fate.FAILED);
+
+        assertAll("the red of the shipped Python quality gate",
+                () -> assertTrue(parsed.everyFailureFiled(), "the parser files every finding of ruff"),
+                this::assertBaselineRedRow);
+    }
+
+    @Test
+    @DisplayName("a new finding of ruff beside the old ones is plan-caused under the quality gate")
+    void newRuffFindingIsPlanCaused() {
+        var baseRun = PyprojectOutputParser.parse(RUFF_RED);
+        var plan = PyprojectOutputParser.parse("src/new.py:3:1: E501 Line too long (120 > 88)\n"
+                + RUFF_RED.replace("Found 3 errors.", "Found 4 errors."));
+        var input = pythonQualityGate(plan, baseRun);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "plan-caused diagnostics: 1");
+    }
+
+    // Recorded: the line ruff 0.17.8 printed on 2026-12-27 for a tree without a finding.
+    @Test
+    @DisplayName("a passing Python quality gate gets its fresh row")
+    void passingPythonQualityGateIsFresh() {
+        var parsed = PyprojectOutputParser.parse("All checks passed!\n");
+        var input = pythonQualityGate(parsed, parsed);
+
+        settle(step(input), Fate.SUCCEEDED);
+
+        var rows = rows();
+        assertAll("the fresh row of a gate without tests",
+                () -> assertEquals(1, rows.size(), "the passing gate stamps its row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.SUCCEEDED, rows.getFirst().outcome(),
+                        "the row is the fresh row of the gate"));
+    }
+
+    @Test
+    @DisplayName("a passing Python quality gate scoped to a module its row does not state gets no fresh row")
+    void passingScopedQualityGateWithoutItsScopeInTheRowIsNotFresh() {
+        var parsed = PyprojectOutputParser.parse("All checks passed!\n");
+        var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.pytest("lib", "tests/test_main.py")))
+                .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml")))
+                .selection(wholeTree().moduleScope("lib").build()).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll("a scope the row does not state",
+                () -> assertTrue(rows().isEmpty(), "the row would claim more than the run covered"),
+                () -> assertTrue(report(outcome).contains("do not state that scope"), "the report names the scope"));
     }
 
     /** Contract: a failing test, its place and the summary as pytest prints them. */
@@ -2537,6 +2842,24 @@ class ChangeLedgerRowStepTest {
     void unfiledFailureBesideAnOldPytestFailureIsNoBaselineRed(String unfiled) {
         var baseRun = PyprojectOutputParser.parse(PYTEST_RED);
         var plan = PyprojectOutputParser.parse(PYTEST_RED + unfiled + "\n");
+        var input = pythonInput(plan, baseRun);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    // Recorded: what pytest 9.2.0 printed on 2026-12-27 for a conftest.py it could not load, and nothing else.
+    @Test
+    @DisplayName("an old mypy error beside a pytest that dies in conftest.py on the plan's side gets a failed row")
+    void pytestThatDiesInConftestIsNoBaselineRed() {
+        var baseRun = PyprojectOutputParser.parse(MYPY_RED);
+        var plan = PyprojectOutputParser.parse(MYPY_RED + """
+                ImportError while loading conftest '/home/dev/probe/conftest.py'.
+                conftest.py:1: in <module>
+                    import nothere
+                E   ModuleNotFoundError: No module named 'nothere'
+                """);
         var input = pythonInput(plan, baseRun);
 
         var outcome = settle(step(input), Fate.FAILED);

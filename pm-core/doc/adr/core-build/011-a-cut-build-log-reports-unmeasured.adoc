@@ -89,7 +89,7 @@ answers to the operator (2026-11-22), who chose the explicit absence.
   run.
 * The other parsers read their counts from the text alone. A parser whose figure a cut can falsify takes the
   flag through `readLog` in the same way when a plan touches it. The TypeScript, ESLint, Jest and pyproject parsers take it
-  since PLAN-AR-32 for one member, `ParsedBuild.everyFailureFiled`, which a cut log leaves `false`
+  since PLAN-AR-32, and the Gradle parser since PLAN-AR-33, for one member, `ParsedBuild.everyFailureFiled`, which a cut log leaves `false`
   (ADR `core-build/017`); their counts are unchanged.
 * The contradiction check of a consumer still sees only the tail: a failing module in the lost head is not in the
   diagnostics. The absent measurement says that no whole-run figure exists; it does not restore the head.

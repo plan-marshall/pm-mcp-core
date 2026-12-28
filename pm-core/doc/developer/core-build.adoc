@@ -101,6 +101,10 @@ line, column and the code prefixed to the message.
 |The tools of the npm family with the marker each leaves in a log: the dispatch of a log to one parser, and the question
 whether a log carries the marker of a second tool.
 
+|link:{src}/NpmScriptFailure.java[`NpmScriptFailure`]
+|Whether the error lines of npm in a Jest log say only that the test script of a workspace failed: each of them in the
+block of a failed script, and a failing Jest run before each block.
+
 |link:{src}/TapOutputParser.java[`TapOutputParser`]
 |The `not ok` lines with their YAML `error`, `location` and `stack`, and the `# tests` summary block.
 
@@ -294,11 +298,33 @@ The six tools share the result model and the counts rules of the JVM parsers, an
 tool prints. The marker is the passing summary the tool itself prints: Jest's `Tests:` summary and TAP's `# tests` / `# pass`
 / `# fail` block are the marker when they report at least one passed test and no failed test, and the install family's
 completion line (`added 150 packages in 10s`, `up to date, audited 5 packages`) is the marker of a clean install. A clean
-`tsc` or ESLint run prints nothing at all, so `successMarker` stays `false` there and a zero exit stays `indeterminate`; a
-pytest summary that reports a passed count is the marker of the pyproject parser. ADR
+`tsc` or ESLint run prints nothing at all, so `successMarker` stays `false` there and a zero exit stays `indeterminate`:
+there is no line to read, and the exit code alone is what row 8 of the outcome table is for. For the shipped
+`quality-gate` of an npm project (`npm run lint`) that means that a clean run does not settle `succeeded` and so gets no
+fresh row; only a red of it is settled, by its findings. The pyproject parser has
+two markers. A pytest summary that reports a passed count is one. The line of a clean check is the other:
+`All checks passed!` of ruff and `Success: no issues found in N source files` of mypy (recorded with ruff 0.17.8 and mypy
+2.5.0 on 2026-12-27). It is a marker only in a log that holds such lines and nothing else:
+any further line that is not blank takes it away, whatever it says. That covers a finding and a count of findings
+(`Found N errors`), ruff's `warning: No Python files found under the given path(s)` (ruff then checked nothing and prints
+its passing line all the same), the output of a second tool, and every way in which a shell, a wrapper or the
+interpreter says that a tool failed, never started or was killed (`/usr/bin/python: No module named mypy`,
+`/bin/sh: 1: mypy: not found`, `make: *** [Makefile:4: typecheck] Killed`). These ways are an open set, which is why the
+rule names what a clean run prints and not what a broken one may print; a list of refused lines was tried first and
+grew with every review. Two things follow. The shipped `quality-gate` runs ruff alone and settles `succeeded` on its
+clean line. A command of the project's own that chains tools, or a ruff that prints a warning about its settings,
+leaves the run `indeterminate` at a zero exit, as every such run was before the marker existed; the one limit that
+remains is a tool that was killed without any line, beside the clean line of another. A log that was cut
+has no such marker: its kept tail can hold the clean line alone while the part cut off held the failure. The same holds
+for a log with a line as long as `BuildLogText.MAX_LINE_LENGTH`: the parsers do not see what stood behind the bound.
+Pytest's passing summary is the marker it was and is held to none of this, also in a cut log, because it ends the run.
+The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
+claims tests (`test`, `module-tests`, `verify`, `coverage`, `integration-tests`) only where pytest's passing summary is
+in the log (`PyprojectOutputParser.printsPassingTestSummary`), the same means by which the install line is a marker
+for an install verb alone; `noTestsRan` reads pytest's marker alone, as before. ADR
 link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-success-marker.adoc[`runtime-job/016`] records the decision.
 
-* *npm errors* — every `npm ERR! code` line (npm up to 11) or `npm error code` line (npm 12 on) opens a block. `ERESOLVE` is `NPM_DEPENDENCY`, and its
+* *npm errors* — every `npm ERR! code` line (the older npm, still 10.2) or `npm error code` line (npm 10.9, 11 and 12) opens a block. `ERESOLVE` is `NPM_DEPENDENCY`, and its
   `Could not resolve dependency:` trailer names the peer dependency and its origin when the trailer carries them; `E404`
   is `NPM_ERROR` and names the quoted package specification it could not find; every other code is `NPM_ERROR` with the
   block's first reportable line, which is the code line itself. Both named forms point into `package.json` without a line.
@@ -318,8 +344,13 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   `EslintResult.problems()`: it counts every problem the formatter reported, including a row the scanner cannot place,
   which is why the two counts legitimately disagree. The status is `FAILURE` only when a filed row has error severity.
 * *Jest* — a `FAIL` header names the file, a `●` marker opens a test block, and the block closes at the first blank line
-  after a stack frame. Each closed block is a `TEST_FAILURE` carrying the suite, the first stack frame's line and the
-  collected frames. The `Tests:` summary blocks supply the counts.
+  after a stack frame. The file is the path alone: Jest prints the run time of a slow suite behind it
+  (`FAIL src/a.test.js (5.213 s)`), and that is no part of the file, because a finding would then name a file that does
+  not exist and the same failure would have another fingerprint in each run. Each closed block is a `TEST_FAILURE` carrying the suite, the first stack frame's line and the
+  collected frames. The `Tests:` summary blocks supply the counts, in the order Jest prints the parts: `failed`,
+  `skipped`, `todo`, `passed` and `total` (`Tests: 2 failed, 1 todo, 2 passed, 5 total`). A `todo` test did not run, so it
+  counts as a skipped one, and a run of `todo` tests alone has no passed test and so no success marker. A `Tests:` line
+  with any other part is not read and leaves the population `Unmeasured`.
 * *TAP* — each `not ok N - <name>` line is a `TEST_FAILURE`; the YAML block that follows supplies `error`, `location` and
   `stack`, and without a block the test's own name is the message. The `# tests` / `# pass` / `# fail` / `# skipped`
   block supplies the counts. The plan is checked per run: a run starts at every line that starts with `TAP version`, and
@@ -689,6 +720,31 @@ emitting no file paths) can never pass `PopulationCheck` because `pytest` prints
 as `Unknown`; ruff and mypy findings certify lint or type checks only and never count as evidence that a test ran. The
 population is module-level only: the logs carry no compiled-source inventory, so none is recorded and none is faked, and
 the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
+
+==== The scope of the command
+
+For one kind of run the log is not asked at all (ADR `core-build/019`, amendment of 2026-12-27; the operator's decision of
+2026-12-26). A gate that claims no tests — every gate that is not `test`, `module-tests`, `verify`, `coverage` or
+`integration-tests` — over a footprint whose modules are all of the npm family, or all of the Python family
+(`FootprintLabels.isCommandScoped`), examined what its command was scoped to (`FootprintLabels.evaluateCommandScope`):
+
+* a command that names no module covers every module of the footprint;
+* the scope is compared with the module paths as they stand: a footprint with a path that starts or ends with a blank is
+  left to the log, and a scope with such a blank leaves the population unknown, because `web` and `web` behind a blank
+  are two directories;
+* a command scoped to one module covers that module alone, and only where the row of the run names that module and no
+  other in `modules`. A scope the row does not state withholds the row, with the words the test-scope divergence uses
+  (`the run was scoped to <module> and the modules of its row do not state that scope`), and a scope that leaves a
+  footprint module out is `population MISSING_MODULES`.
+
+The reason is what these tools print. ESLint and `tsc` name no module, and mypy and ruff name the source folder of a
+module whose label comes from its test path, so the log of the shipped quality gate of an npm or a Python project could
+never cover its footprint: a passing run got no fresh row and a red that stood on the base no `baseline_red` row. Such a
+gate runs one command over the tree or over one module, and the adapter knows which (`GateInput.selection`), so the
+scope is the better evidence. The modules are compared by their paths, as the scope and the row name them, and not by
+the labels a log would print. Nothing changes for a gate that claims tests, for a footprint with a Maven or a Gradle
+module, whose logs name their modules, for a footprint of both families, where one command cannot have covered both,
+and for an empty footprint: there `PopulationCheck` reads the log as before.
 
 `FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
 (operator decision 2026-12-14): Maven -> POM project name; Gradle -> the full project path with the leading colon
@@ -1074,7 +1130,8 @@ parser does not know can stand beside the old one the base explains. A builder t
   must name at least one failed task, and no block `What went wrong:` may be without one. A failed test task needs its
   count line, `N tests completed, M failed`, and as many filed lines that name a failing test; a failed compile task needs
   its `N errors` or `1 error` line and as many filed located compile errors. Any other failed task states no number and
-  has no evidence.
+  has no evidence. A log whose head the read cut is `false` as well (`parse(String, boolean cut)`, and `parse(Path)`
+  through `BuildLogText.readLog`); the counts and the diagnostics of a cut log are those of its text.
 * *TypeScript* sets it when every line that holds an `error TSnnnn` left a diagnostic, at least one did, and each count
   line `Found N errors` states the errors printed since the count line before it. An error without a file, such as an
   unknown compiler option, leaves it `false`.
@@ -1086,8 +1143,14 @@ parser does not know can stand beside the old one the base explains. A builder t
   has to be filed too. A `●` block of a failure that left no diagnostic, and a message of Jest itself (`Jest: "global"
   coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`, and so does a run
   that found no test (`No tests found, exiting with code 1`). So does an obsolete
-  snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console` and a
-  `● Validation Warning:` block are filed, but they are no failures and count for neither number.
+  snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console`, a
+  `● Validation Warning:` and a `● Deprecation Warning:` block are filed, but they are no failures and count for neither
+  number.
+  A run that ended before its last suite leaves it `false` as well: the failed, the skipped and the passed suites of each
+  `Test Suites:` line have to be as many as its total, so `Test Suites: 1 failed, 1 of 3 total`, which `--bail` prints,
+  names two suites whose tests are stated nowhere. Jest leaves the skipped suites out of the number before `of`, so
+  `1 failed, 1 skipped, 4 passed, 5 of 6 total` is a whole run. A `Test Suites:` line in another form is not read and
+  leaves the member `false`.
 * *pytest, mypy and ruff* share one log, and the pyproject parser sets the member by count (`PythonFailureEvidence`) when
   at least one of them failed and each one agrees: pytest's `failed` and `error` counts with the filed entries of each
   kind, `Found N errors in M files` with the filed errors of mypy, and `Found N errors.` with the filed findings of ruff.
@@ -1100,29 +1163,104 @@ parser does not know can stand beside the old one the base explains. A builder t
   `2 deselected in 0.19s`, `NO TESTS RAN`; `1 skipped in 0.04s` counts as one, because a module that skips itself prints the
   same), `FAIL Required test coverage of …`, a line that starts with `ERROR:` or `error:`,
   `ruff failed`, a directory without a file for mypy, a file to reformat, and a finding of unittest, pylint or pyright.
+  A run that broke off states the tests it did not reach nowhere, so it leaves the member `false` too: pytest that could
+  not load a `conftest.py` (`ImportError while loading conftest '…'`, which prints neither a banner nor a count), an
+  interpreter that does not find the tool (`<interpreter>: No module named pytest`, and so for `mypy` and `ruff`), an
+  interpreter that died (`Fatal Python error: …`), and pytest stopped by an option after its first failures
+  (`!!! stopping after 1 failures !!!` of `-x` and `--maxfail`, and
+  `!!! xdist.dsession.Interrupted: stopping after 1 failures !!!` of `pytest-xdist`), whose count line agrees with what
+  is filed although the tests behind the stop did not run. `Fatal Python error:` follows the progress dots of a quiet
+  run or the file name of a verbose one, so it is looked for anywhere in a line, and `: No module named pytest` at the
+  end of any line. A test that prints one of these lines gives up the evidence of its log, and its red stays a failed
+  `build` row. An interrupted collection
+  (`!!! Interrupted: 1 error during collection !!!`) keeps the evidence, because pytest counts and files each file it
+  could not collect and ran no test at all. That is the limit of this rule: the tests of the files that were collected
+  did not run either, and the log names none of them.
   The rows of ruff are read in its `concise` format only (`--output-format=concise`); its default format leaves a count
-  without filed lines.
+  without filed lines. The shipped `quality-gate` template of `pyproject` asks for that format
+  (link:core-buildsystem.adoc[Build-System Records Developer Guide], _The Shipped Catalogue_). A project that maps the
+  gate to a command of its own without the option gets a red without located findings, which stays a failed `build`
+  row.
 * *TAP and npm's own error blocks* leave it `false`. A TAP `not ok` can be a suite, so the count of the tests and the
   number of the lines do not compare, and npm states no number of errors.
 
 Three rules hold for the parsers of TypeScript, ESLint, Jest and pyproject. Two failures that leave one diagnostic, because they agree in the
 file, the line and the first 100 characters of the message, are one filed failure too few, so the member is `false`. A log
 whose head the read cut is `false` (`parse(String, boolean cut)`, and `parse(Path)` through `BuildLogText.readLog`),
-because the lost head can hold another failure; `BuildLogParsers` of `pm-runtime` passes the fact on. And a log of the npm
+because the lost head can hold another failure; `BuildLogParsers` of `pm-runtime` passes the fact on, and the Maven and
+the Gradle parser hold the same rule. `parse(String)` answers as for a whole log, so a caller that read the log itself
+has to pass the cut; `CutLogFileTest` reads a file longer than the read takes through `parse(Path)` of each of the six. And a log of the npm
 family that carries the marker of a second tool is `false`: it is handed to one parser and the findings of the other tool
 are not read. The parser decides that itself (`NpmTool.isMarkedByAnother`), by the patterns `BuildLogParsers` dispatches
 with, so the answer does not depend on who calls it. npm is a tool of the family, so a log with its own `npm error` lines
 or with the summary of an install is `false` as well, and so is one with the lines of a Prettier check.
 
-Two limits remain. A failure of a tool the parsers do not know, in words none of the forms above has, is not seen: a red
-that such a tool causes beside an old failure of a known one is the base's. And a compile error Maven prints without a
-file, as `warnings found and -Werror specified`, reads alike in every module, so the same error of a second module leaves
-no line of its own; the new warnings behind it do.
+One kind of `npm error` lines is no finding of a second tool, for the Jest parser alone (`NpmScriptFailure`). The shipped
+module test of an npm project is `npm test --workspace <module>`, and after a failed script of a workspace npm prints a
+block that says only that the script failed:
 
-The member is one condition of the row and not the only one. The TypeScript and the ESLint log name no examined module
-(ADR `core-build/019`), so the examined-population check withholds the row of their red before the member is read: such a
-red stays a failed `build` row, also where every failure is filed. A gate of Jest, pytest, mypy or ruff gets its
-`baseline_red` row when its log names the modules of the footprint.
+----
+npm error Lifecycle script `test` failed with error:
+npm error code 1
+npm error path /work/packages/web
+npm error workspace web@1.0.0
+npm error location /work/packages/web
+npm error command failed
+npm error command sh -c jest
+----
+
+That is the form of npm 10.9, 11 and 12 (recorded with 10.9.11, 11.21.3 and 12.2.3 on 2026-12-27). npm 8, 9 and 10.2
+print `npm ERR! Lifecycle script `test` failed with error:`, `npm ERR! Error: command failed`,
+`npm ERR!   in workspace: web@1.0.0` and `npm ERR!   at location: <path>` (recorded with 8.19.4, 9.9.4 and 10.2.0). A Jest
+log keeps its evidence where every error line of npm belongs to such a block, a block being its first line and each
+further line at most once with no other line between them, and a failing Jest run (a `Tests:` or a `Test Suites:` line
+with a failed count) stands before each block and after the block before it. The `Test Suites:` line of a run without a
+failed suite ends what an earlier run stated, and so does the banner with which npm starts the next script
+(`> e2e@1.0.0 test`, or `npm notice run e2e@1.0.0 test`, the form a review reported for npm 12 and which no run here
+has shown), so a block behind a passing run, or behind another script that printed no summary of Jest, has no
+failing run of its own, also where an earlier run of the log failed and printed no block. Any other error line of npm
+(`npm error code ERESOLVE`), a block without a failing run of its own (two blocks after one failing run, a script that
+failed before Jest started) and the summary of an install leave the member `false` as before. The dispatch of a log to
+its parser does not change by this (`NpmTool.of`). The parsers of TypeScript and ESLint keep the strict rule, and lose
+nothing by it: the shipped quality gate runs `npm run lint` at the root, and npm prints no error line after a failed
+script there (recorded with npm 11.21.3). A lint script run in a workspace does print the block, and its red stays a
+failed `build` row.
+
+Limits remain. These are the six known ways in which a failure stays unseen, so that a red it causes beside an old
+failure the base explains is taken for the base's.
+
+* *A tool without a known form.* A failure of a tool the parsers do not know, in words none of the forms above has, is
+  not seen. The block of npm after a failed script of a workspace does not stand in for it any more: where one script
+  runs Jest and then such a tool, one block follows one failing Jest run and the log keeps its evidence.
+* *A Maven compile error without a file.* `warnings found and -Werror specified` reads alike in every module, so the
+  same error of a second module leaves no line of its own; the new warnings behind it do.
+* *A parallel Maven build that hides the line about its threads.* A build with several threads (`-T`) is without
+  evidence for two projects with failing tests, because its lines interleave; the parser knows such a build by the line
+  Maven prints about its threads, and a logging configuration that hides that line hides the fact.
+* *Two goals of one project and one plugin.* The count line of a test run belongs to the goal header before it by
+  project and plugin; the execution takes no part. Two executions of one plugin in one project are therefore one, and
+  the failing count of the one can stand for the other.
+* *A run of mypy, ruff or pytest that was killed without a line of its own.* A tool the system ended (`SIGKILL`, the
+  memory limit of a container) prints nothing. What it printed before agrees with what is filed, and nothing says that
+  it did not finish: mypy and ruff print their count at the end, so a log without one is without evidence, but a pytest
+  session that never printed its banner, and a second tool of the command that never started, leave no trace.
+* *A collection that stopped at its error.* `Interrupted: N errors during collection` keeps the evidence, because each
+  file that was not collected is counted and filed. The tests of the files that were collected did not run either, and
+  the log names none of them: a test that would fail there is not seen.
+
+The member is one condition of the row and not the only one: the examined population is asked first (_The examined
+population_, _The scope of the command_). Under a gate that claims tests (`test`, `module-tests`, `verify`, `coverage`,
+`integration-tests`) the log has to name the modules of the footprint. The TypeScript and the ESLint log name none (ADR
+`core-build/019`), so their red under such a gate stays a failed `build` row, also where every failure is filed, and a
+gate of Jest or pytest gets its `baseline_red` row when its log names the modules of the footprint. Under a gate that
+claims no tests, as `quality-gate`, the scope of the command decides for a footprint of npm modules alone or of Python
+modules alone, so a red of ESLint, `tsc`, mypy or ruff that stands on the base gets its `baseline_red` row there.
+
+One trap remains under a gate that claims tests. The findings of mypy and ruff name the source folder of a module
+(`src/main.py` gives `src`), while the label of a Python module of the footprint comes from the path of its tests
+(`tests/test_main.py` gives `tests`). A log with such findings and a pytest run names both, so it passes; a log with the
+findings alone names `src`, which is not the label of the footprint, and its red stays a failed `build` row with
+`population MISSING_MODULES`.
 
 The rule gives up some rows that would be true: a Kotlin compile error (the compiler prints no count line), a dependency
 that a Gradle task could not resolve, an enforcer rule of Maven, a red of TAP or of npm itself, and a log whose tool

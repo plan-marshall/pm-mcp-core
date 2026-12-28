@@ -66,6 +66,24 @@ class GradleFailureEvidenceTest {
     }
 
     @Test
+    @DisplayName("is never complete in a cut log, whose counts and diagnostics stay those of its text")
+    void cutLogIsNeverComplete() {
+        var log = String.join("\n", "> Task :a:compileJava FAILED", COMPILE_ERROR, "1 error", "",
+                "> Task :b:test", FAILING_TEST, "", "3 tests completed, 1 failed", "", "> Task :b:test FAILED",
+                report(":a:compileJava", ":b:test"));
+
+        var whole = GradleOutputParser.parse(log, false);
+        var cut = GradleOutputParser.parse(log, true);
+
+        assertAll("a cut Gradle log",
+                () -> assertTrue(whole.everyFailureFiled(), "the whole log files every failure"),
+                () -> assertFalse(cut.everyFailureFiled(), "the lost head can hold another failure"),
+                () -> assertEquals(whole.diagnostics(), cut.diagnostics(), "the diagnostics do not change"),
+                () -> assertEquals(whole.testCounts(), cut.testCounts(), "the counts do not change"),
+                () -> assertEquals(whole.status(), cut.status(), "the status does not change"));
+    }
+
+    @Test
     @DisplayName("is complete where a compile task and a test task state as many failures as are filed")
     void tasksWithTheirEvidence() {
         assertAll("failed tasks with their evidence",

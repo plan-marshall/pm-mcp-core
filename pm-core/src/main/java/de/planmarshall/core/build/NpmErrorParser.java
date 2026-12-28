@@ -24,8 +24,8 @@ import de.planmarshall.core.queue.SecretRedactor;
 /**
  * The native parse of an npm error log, ported from {@code build-npm/_npm_parse_errors.py}.
  * <p>
- * The scanner reads the {@code code <CODE>} blocks of the log — the {@code npm ERR! } prefix of npm up to 11 and the
- * {@code npm error } prefix of npm 12 on — and classifies each block by its code. An
+ * The scanner reads the {@code code <CODE>} blocks of the log — the {@code npm ERR! } prefix of the older npm (still that of npm 10.2)
+ * and the {@code npm error } prefix of the newer one (that of npm 10.9, 11 and 12) — and classifies each block by its code. An
  * {@code ERESOLVE} block is {@link Category#NPM_DEPENDENCY} and names the conflicting peer dependency when the
  * {@code Could not resolve dependency:} trailer names one; an {@code E404} block is {@link Category#NPM_ERROR} and names
  * the quoted package when the block carries the {@code '<package>' is not in this registry} form of npm up to 11,
@@ -57,7 +57,8 @@ import de.planmarshall.core.queue.SecretRedactor;
 public class NpmErrorParser {
 
     /**
-     * The two error prefixes npm prints: {@code npm ERR!} up to npm 11 and {@code npm error} from npm 12 on. The same
+     * The two error prefixes npm prints: {@code npm ERR!} of the older npm, still that of npm 10.2, and {@code npm error} of npm 10.9, 11 and
+     * 12. The same
      * failure carries the same block under either prefix.
      */
     private static final Pattern ERROR_PREFIX = Pattern.compile("^(?:npm ERR!|npm error) ");

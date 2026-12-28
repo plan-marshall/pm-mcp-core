@@ -86,7 +86,9 @@ public class SeededWaitBudget {
      * timings store, and the operator budget of the key from the project's enrolment.
      *
      * @param kind       the kind of wait
-     * @param key        the budget key of the wait, for example {@code ci:checks}
+     * @param key        the budget key of the wait: the key of the CI operation the wait re-polls, in the grammar
+     *                   {@code <kind>:<operation>} of a {@code ci} operation (Timeouts &amp; Budgets § Job Budgets), for
+     *                   example {@code ci:checks}, the key of the contract operation {@code checks}
      * @param timings    the build timings store of the project
      * @param enrolment  the verified enrolment of the project
      * @return the expected duration of a CI wait, or the empty answer of a review-bot wait
