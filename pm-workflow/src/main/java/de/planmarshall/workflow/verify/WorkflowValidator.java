@@ -293,9 +293,11 @@ public final class WorkflowValidator {
         checkOperatorLinks(definition, violations);
         checkCycleAwaitedEvent(definition, violations);
         checkReachability(definition, graph, violations);
+        var advisories = new ArrayList<Violation>();
+        ConfigReachability.check(definition, configKeys, graph, ABORT_TERMINALS, violations, advisories);
         checkExitPaths(definition, graph, defaultLostRoute, violations);
         checkReleasedStates(definition, violations);
-        return new VerificationResult(ordered(definition, violations));
+        return new VerificationResult(ordered(definition, violations), ordered(definition, advisories));
     }
 
     /**

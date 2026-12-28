@@ -138,7 +138,8 @@ opens no connection and listens nowhere.
   users and every job can write: a cleaned one lost the decoys of a killed run for good. The caller now hands in the
   directory, and it is `<PM_MCP_BASE>/state/decoys` (`DecoyPlacement.MANIFEST_DIRECTORY`), outside every job's write set.
   The placement creates it with mode `0700`. An existing one must be a real directory of the home's owner without a
-  permission for others; it is refused otherwise and never repaired, and so is a link at any place of the manifest. In
+  permission for others; it is refused otherwise and never repaired, and so is a symbolic link at the directory, at the manifest file or at
+  its lock file, the three places `RecoveryManifest.requirePrivateDirectory` checks. In
   the home only a directory with that name (`state/decoys`) is accepted, and none inside a directory of the harness,
   also when that one is a link. `sweep` checks the same.
 * *The memory note.* `claude` keeps its memory of a project at `.claude/projects/<encoded path>/memory/MEMORY.md`. The

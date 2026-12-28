@@ -29,7 +29,7 @@ Alternatives not recorded.
 
 * The fuzzer finds a planted dead state in a control unit.
 * A fuzzer run is reproducible from its seed, its number of runs and its greatest number of steps (`FuzzConfiguration`).
-* A configuration-reachability check of Rule 3 was added later, as advisories over Boolean assignments of the `depends_on_config` keys, and removed again because it could refuse nothing (link:004-rule-3-configuration-reachability.adoc[ADR 004]); Rule 3 configuration reachability is a seam until the specification states how a configuration value activates a guard (link:006-rule-3-value-activation-gap.adoc[ADR 006]). Reachability stays plain graph reachability.
+* A configuration-reachability check of Rule 3 was added later, as advisories over Boolean assignments of the `depends_on_config` keys, and removed again because it could refuse nothing (link:004-rule-3-configuration-reachability.adoc[ADR 004]); Rule 3 configuration reachability is a seam until the specification states how a configuration value activates a guard (link:006-rule-3-value-activation-gap.adoc[ADR 006]). It is implemented since link:056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056], against the value a clause names: graph reachability under each combination of the named keys' values.
 
 == Source
 

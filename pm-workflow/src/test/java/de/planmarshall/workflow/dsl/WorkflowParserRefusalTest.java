@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -602,7 +603,19 @@ class WorkflowParserRefusalTest {
                     refusal("configuration key first segment is reserved", RefusalRule.RESERVED_KEYWORD, 7,
                             withLinkGuard("guard in_worktree", "depends_on_config [do.mode]")),
                     refusal("token after configuration keys", RefusalRule.STRUCTURE, 7,
-                            withLinkGuard("guard in_worktree", "depends_on_config [project.mode] extra")));
+                            withLinkGuard("guard in_worktree", "depends_on_config [project.mode=strict] extra")),
+                    refusal("configuration key without a value", RefusalRule.STRUCTURE, 7,
+                            withLinkGuard("guard in_worktree", "depends_on_config [project.mode]")),
+                    refusal("configuration value missing behind the sign", RefusalRule.STRUCTURE, 7,
+                            withLinkGuard("guard in_worktree", "depends_on_config [project.mode=]")),
+                    refusal("configuration value is no enum value", RefusalRule.STRUCTURE, 7,
+                            withLinkGuard("guard in_worktree", "depends_on_config [project.mode=3]")),
+                    refusal("second configuration key without a value", RefusalRule.STRUCTURE, 7,
+                            withLinkGuard("guard in_worktree",
+                                    "depends_on_config [project.mode=strict, project.kind]")),
+                    refusal("configuration key named twice", RefusalRule.STRUCTURE, 7,
+                            withLinkGuard("guard in_worktree",
+                                    "depends_on_config [project.mode=strict, project.mode=lenient]")));
         }
 
         @ParameterizedTest(name = "{0}")
@@ -623,6 +636,23 @@ class WorkflowParserRefusalTest {
     @Nested
     @DisplayName("Columns and messages")
     class ColumnsAndMessages {
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = ';', textBlock = """
+                depends_on_config [project.mode];the configuration key 'project.mode' names no value
+                depends_on_config [project.mode=strict, project.kind];the configuration key 'project.kind' names no value
+                depends_on_config [project.mode=strict, project.mode=lenient];the configuration key 'project.mode' is named twice
+                """)
+        @DisplayName("names the key of a depends_on_config clause that has no value or stands twice")
+        void configClauseNamesItsKey(String clause, String fragment) {
+            var diagnostic = refuse("inline.pmwf", withLinkGuard("guard in_worktree", clause));
+
+            assertAll(
+                    () -> assertEquals(RefusalRule.STRUCTURE, diagnostic.rule(), "the clause is refused as structure"),
+                    () -> assertEquals(FRONTMATTER_LINES + 7, diagnostic.line(),
+                            "the refusal is at the line of the clause"),
+                    () -> assertTrue(diagnostic.message().contains(fragment), "the refusal names the key at fault"));
+        }
 
         @Test
         @DisplayName("refuses an empty source as a missing frontmatter, at line 1, column 1")

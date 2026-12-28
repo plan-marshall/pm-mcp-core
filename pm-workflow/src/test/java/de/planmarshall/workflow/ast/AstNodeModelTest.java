@@ -109,7 +109,8 @@ class AstNodeModelTest {
 
             var enumList = new CallValue.EnumList(strings);
             var quorum = new DecisionDeclaration.Quorum(strings, Generators.integers(1, 100).next(), LOCATION);
-            var guard = new GuardSpec(new GuardExpr.InWorktree(), strings);
+            var conditions = new ArrayList<>(List.of(new ConfigCondition(value, value)));
+            var guard = new GuardSpec(new GuardExpr.InWorktree(), conditions);
             var interactive = new StateBehavior.InteractiveLinks(links);
             var auto = new StateBehavior.AutoStep(WorkflowGenerators.identifiers(1, 8).next(), transitions);
             var job = new StateBehavior.JobStep(WorkflowGenerators.identifiers(1, 8).next(), true, transitions);
@@ -124,6 +125,7 @@ class AstNodeModelTest {
                     transitions, LOCATION);
 
             strings.add(WorkflowGenerators.identifiers(1, 8).next());
+            conditions.clear();
             transitions.add(transition(WorkflowGenerators.identifiers(1, 8).next(),
                     WorkflowGenerators.identifiers(1, 8).next()));
             links.add(link);
@@ -134,7 +136,8 @@ class AstNodeModelTest {
             assertAll(
                     () -> assertEquals(List.of(value), enumList.values(), "the enum list keeps the copied value"),
                     () -> assertEquals(List.of(value), quorum.roles(), "the quorum copies its roles"),
-                    () -> assertEquals(List.of(value), guard.dependsOnConfig(), "the guard copies its config inputs"),
+                    () -> assertEquals(List.of(new ConfigCondition(value, value)), guard.dependsOnConfig(),
+                            "the guard copies its config inputs"),
                     () -> assertEquals(List.of(), interactive.links(), "the interactive state has no links"),
                     () -> assertEquals(1, auto.transitions().size(), "the auto step keeps one transition"),
                     () -> assertEquals(1, job.transitions().size(), "the job step keeps one transition"),

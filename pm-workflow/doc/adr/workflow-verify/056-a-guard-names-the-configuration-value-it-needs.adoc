@@ -1,0 +1,48 @@
+= ADR 056: A Guard Names the Configuration Value It Needs
+:nofooter:
+
+== Status
+
+Accepted. Replaces link:006-rule-3-value-activation-gap.adoc[ADR 006] and the decision of link:004-rule-3-configuration-reachability.adoc[ADR 004] that Rule 3 configuration reachability is not implemented, and reverses the withdrawal of link:008-verification-result-advisories.adoc[ADR 008].
+
+== Date
+
+2026-12-27
+
+== Context
+
+Rule 3 of the Workflow DSL asks for reachability under every combination of the values of the configuration keys a unit's guards declare in `depends_on_config`: a state or an outcome transition that no combination reaches is refused, and one that some combinations miss is reported with them. The clause named keys only, so nothing said under which value a link is active, and the check was a named seam (ADR 006) that waited for issue #71 of the documentation repository. The operator answered the issue: the clause names the value beside the key (PLAN-CL-110, deliverable 1).
+
+== Decision
+
+1. **The clause is `depends_on_config [key=value, …]`.** `GuardSpec.dependsOnConfig` is a list of `ConfigCondition(key, value)`. A value is one or more `enum_value` tokens joined by dots, the form of the values of the closed configuration (`exact_sha`, `landing.main`, `true`). `WorkflowParser` refuses an entry without a value and a key named twice in one clause, each at the key; the form without a value has no transition, because no unit ships with it. `WorkflowPrinter` prints the clause back as it was read.
+2. **A link is active when every key of its clause has the named value.** A link without the clause, and a transition the engine takes without a link, is active under every combination. The check compares values and evaluates no guard expression: the guard atoms stay runtime facts.
+3. **The values of a key come from the registry.** `ConfigKeyRegistry.ConfigKey` carries `guardValues`: the values of an enumeration, `true` and `false` of a boolean (`ConfigKey.ofBoolean`, and `ProductRegistries.guardValues` for the closed configuration), and nothing for every other domain. `ConfigReachability` refuses, as `CONFIG_KEY_BINDING` at the link, a key the registry does not hold, a key without guard values and a value outside them. A derived fact kind declares no value domain (`DerivedFactKind`), so a clause that names a `derived.` key is refused as a key whose values cannot be enumerated, although the grammar admits the key.
+4. **The enumeration is bounded.** `ConfigReachability.COMBINATION_CAP` is 256 combinations per unit. A unit above it is refused as `REACHABILITY` at the line of the unit, by name, with the count, the keys and the bound, and nothing of it is checked in part. A key the configuration compiles no default for (`ConfigKey.compiledDefault` false) can be absent: it is enumerated with one more value, shown as `(unset)`, under which no clause on the key holds, and that value counts toward the bound.
+5. **Unreached is refused, partly reached is reported.** A state or an outcome transition that no combination reaches is a `REACHABILITY` violation at its line. One that some combinations miss is an advisory with those combinations. `VerificationResult` carries `advisories` beside `violations` again; `passed()` stays "no violation". A transition is judged only where its reach differs from that of its state.
+6. **No new `VerificationRule` constant.** The findings are reported under `REACHABILITY` and `CONFIG_KEY_BINDING`, the rules whose specification text they implement.
+
+== Alternatives Considered
+
+1. **A constant `CONFIG_REACHABILITY`.** *Rejected*: Rule 3 states one reachability, and the binding of a configuration key is Rule 1; a constant of its own would split a rule the specification does not split.
+2. **Reporting a partly reached state as a violation.** *Rejected*: the specification says such a state is reported with the combinations, and a link meant for one mode is the purpose of the clause.
+3. **Checking a unit above the bound for a sample of its combinations.** *Rejected*: a sample that finds nothing says nothing about the rest, and a verdict that depends on the sample is no verdict. The unit is refused by name.
+4. **Enumerating a `derived.` key over values the unit names.** *Rejected*: the values a unit happens to name are not the domain; a value the unit does not name would stand for "every other value" by an invented rule. The key is refused until a fact kind declares its values.
+5. **Evaluating the guard expression under a combination.** *Rejected*: the atoms of a guard are facts of the run; the clause is the only part of a guard that is static.
+
+== Consequences
+
+* `WorkflowValidatorTest` lists five refusing fixtures of the clause in its checklist and no seam for Rule 3; `ConfigReachabilityTest` holds the advisories, the boolean keys, the edge of the bound and the matched controls; `WorkflowParserRefusalTest` the refusals of the form.
+* A unit that names a key in the clause needs that key in the registry of its verifier: a caller that verifies with `ConfigKeyRegistry.empty()` refuses every clause.
+* `BuildingBlockCatalogue` forms the example of the clause from the first key of the registry that has guard values, and offers no template without one.
+* Three limits of the check are accepted. A transition of a sub-workflow call counts as taken under every combination: the callee is not entered, so a state behind a call that only some combinations of the callee reach is not judged. The paths to an exit (Rule 9) are judged on the unconditional graph: a state whose every exit a combination switches off is reported as an advisory of its transitions and refuses nothing. And the clause is a declaration the check takes at its word: it is held against no predicate, so a guard that reads a key without naming it in the clause is checked for nothing, and a link is offered at run time whatever its clause says.
+* The advisories reach no caller yet: `UnitValidation` and the unit loaders pass on violations only. Showing them in the designer is open.
+* A `derived.` key becomes usable in the clause when `DerivedFactKind` declares a closed set of values; the grammar need not change for it.
+* Issue #71 of the documentation repository and its entry `config-reachability` in the open questions are answered; closing them is owed there (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+* Workflow DSL specification, link:../../../../doc/specification/workflow-dsl/01-grammar.adoc[§ Formal EBNF Grammar] (`guard_clause`, _Configuration-dependent guards_) and link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[§ Static AST Verification Rules], Rule 3
+* PLAN-CL-110, deliverable 1 (the operator's decision that the clause names the value beside the key)
+* link:004-rule-3-configuration-reachability.adoc[ADR 004], link:006-rule-3-value-activation-gap.adoc[ADR 006], link:008-verification-result-advisories.adoc[ADR 008], link:037-reads-config-never-names-a-fact.adoc[ADR 037]
+* https://github.com/plan-marshall/plan-marshall-documentation/issues/71[Issue #71 of `plan-marshall-documentation`]

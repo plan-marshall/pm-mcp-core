@@ -58,6 +58,7 @@ import de.planmarshall.workflow.engine.LoopBackBudget.Charge;
 import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.execute.ChainTailCommit.CommitCall;
 import de.planmarshall.workflow.execute.ChainTailCommit.EarlierCommit;
+import de.planmarshall.workflow.execute.ChainTailCommit.Exit;
 import de.planmarshall.workflow.execute.ChainTailCommit.FixRound;
 import de.planmarshall.workflow.execute.RemediationCommit.Input;
 import de.planmarshall.workflow.execute.RemediationCommit.Settled;
@@ -298,6 +299,57 @@ class RemediationCommitTest {
     void leftoversAloneAreNotCommitted() {
         assertEquals(Optional.empty(), RemediationCommit.call(ExecuteTestData.text(), List.of(path), List.of(path)),
                 "Leftovers alone are not committed");
+    }
+
+    @Test
+    @DisplayName("a dirty tree of kept leftovers alone ends in hand_back with the paths named and writes no row")
+    void keptLeftoversAloneHandBack() {
+        var kept = List.of("target/" + ExecuteTestData.text(), "build/" + ExecuteTestData.text());
+        plan.committed(transaction -> {
+            ExitBarrier.settle(plan.scope(), transaction, ExitBarrier.Result.builder()
+                    .route(ExitBarrier.Route.DIRTY).dirtyPaths(kept).staleReasons(List.of())
+                    .tasks(List.of()).counts(Map.of()).unfinished(List.of()).build());
+            return null;
+        });
+        var call = RemediationCommit.call("chore: " + ExecuteTestData.text(), kept, kept);
+
+        var settled = plan.committed(transaction -> RemediationCommit.settleLeftovers(plan.scope(), transaction,
+                kept, kept));
+
+        assertAll("The tree of kept leftovers",
+                () -> assertEquals(Optional.empty(), call, "Leftovers alone give no call"),
+                () -> assertEquals(RemediateBuildExit.HAND_BACK, settled.target(), "The phase ends at hand_back"),
+                () -> assertEquals(Exit.STEPPED_OUT, settled.decision().exit(), "The state ends by a step-out"),
+                // leftovers_kept is the cause the state names for a tree of kept leftovers alone
+                () -> assertEquals("leftovers_kept", settled.decision().cause(), "The cause names the leftovers"),
+                () -> assertEquals(kept, settled.leftovers(), "The kept paths are named"),
+                () -> assertTrue(kept.stream().allMatch(settled.decision().reason()::contains),
+                        "The reason names every kept path"),
+                () -> assertEquals(List.of(), rows(), "No ledger row is written"),
+                () -> assertEquals(RemediationCause.EXIT_BARRIER, plan.status().remediationCause(),
+                        "The cause of the entry stays set"));
+    }
+
+    @Test
+    @DisplayName("the end for kept leftovers needs a cause of the state and at least one path")
+    void keptLeftoversNeedACauseAndAPath() {
+        var kept = List.of("target/" + ExecuteTestData.text());
+        var scope = plan.scope();
+        var uncaused = plan.open(AT);
+        assertThrows(IllegalStateException.class, () -> RemediationCommit.settleLeftovers(scope, uncaused, kept, kept),
+                "An entry without a cause is refused");
+        entered(RemediationCause.EXIT_BARRIER);
+        var caused = plan.open(AT);
+        var none = List.<String>of();
+        var withAChange = List.of(kept.getFirst(), "src/" + ExecuteTestData.text());
+
+        assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none, none),
+                "An end without a kept path is refused");
+        assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none, kept),
+                "A clean tree is not handed back");
+        assertThrows(IllegalArgumentException.class,
+                () -> RemediationCommit.settleLeftovers(scope, caused, withAChange, kept),
+                "A tree with a real change is not handed back");
     }
 
     @Test

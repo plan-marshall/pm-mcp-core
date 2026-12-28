@@ -12,7 +12,6 @@ package de.planmarshall.workflow.epic;
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -548,18 +547,13 @@ public final class EpicNextWork {
             return new Started(planId, false, audit(planId, false, request.channel(), request.deviceId(),
                     request.at()));
         }
-        var byId = new LinkedHashMap<String, EpicQueueRow>();
-        for (var row : request.rows()) {
-            byId.put(row.planId(), row);
-        }
         var scopeCandidates = new ArrayList<EpicAdmission.Waiting>();
         for (var waiting : decision.waiting()) {
             if (waiting.reason() == EpicLaunchability.WaitReason.SCOPE) {
                 scopeCandidates.add(waiting);
             }
         }
-        scopeCandidates.sort(Comparator.comparingInt((EpicAdmission.Waiting w) -> byId.get(w.planId()).position())
-                .thenComparing(EpicAdmission.Waiting::planId));
+        // in the order of the admission: a row a running plan waits for stands before the position order
         if (!scopeCandidates.isEmpty()) {
             var candidate = scopeCandidates.getFirst().planId();
             if (!request.confirmedOverScope()) {
