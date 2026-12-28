@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
@@ -47,11 +48,13 @@ import de.planmarshall.core.domain.DiscoveredModuleFacts;
  * <li>two distinct projects resolve to the same label (for example {@code :a:core} and {@code :b:core}).</li>
  * </ul>
  * <p>
- * A gate that claims no tests is not asked for its log where every footprint module is of the npm family, or every one
- * of the Python family ({@link #isCommandScoped(Collection)}): the logs of ESLint and {@code tsc} name no module, and
- * mypy and ruff name the source folder of a module whose label comes from its test path. What such a run examined is
- * what its command was scoped to ({@link #evaluateCommandScope(String, Collection)}; ADR {@code core-build/019},
- * amendment of 2026-12-27).
+ * A gate that claims no tests is not asked for its log where npm ran it and every footprint module is of the npm
+ * family, or where the Python build system ran it and every one is of the Python family
+ * ({@link #isCommandScoped(String, Collection)}): the logs of ESLint and {@code tsc} name no module, and mypy and ruff
+ * name the source folder of a module whose label comes from its test path. What such a run examined is what its command
+ * was scoped to ({@link #evaluateCommandScope(String, String, Collection)}; ADR {@code core-build/019}, amendments of
+ * 2026-12-27 and 2026-12-28). A command of another build system looked at none of these modules, whatever its scope, so
+ * its log is asked.
  *
  * @since 0.1
  */
@@ -71,13 +74,20 @@ public class FootprintLabels {
      */
     public enum BuildFamily {
         /** Maven reactor project names. */
-        MAVEN,
+        MAVEN("maven"),
         /** Gradle subproject paths (the full project path with the leading colon removed). */
-        GRADLE,
+        GRADLE("gradle"),
         /** Jest test suite paths (mapped to the first path segment). */
-        JEST,
+        JEST("npm"),
         /** Pyproject mypy/ruff/pytest paths (mapped to the first path segment). */
-        PYTEST
+        PYTEST("pyproject");
+
+        /** The id of the build system whose modules are of this family. */
+        private final String buildSystem;
+
+        BuildFamily(String buildSystem) {
+            this.buildSystem = buildSystem;
+        }
     }
 
     /**
@@ -170,13 +180,7 @@ public class FootprintLabels {
                 @Nullable String mavenProjectName, @Nullable String testPath) {
             Objects.requireNonNull(module, MODULE);
             Objects.requireNonNull(buildFamily, "buildFamily");
-            String buildSystem = switch (buildFamily) {
-                case MAVEN -> "maven";
-                case GRADLE -> "gradle";
-                case JEST -> "npm";
-                case PYTEST -> "pyproject";
-            };
-            if (!module.hasBuildSystem(buildSystem)) {
+            if (!module.hasBuildSystem(buildFamily.buildSystem)) {
                 return Optional.empty();
             }
             return Optional.of(switch (buildFamily) {
@@ -223,6 +227,9 @@ public class FootprintLabels {
             INSTANCE
         }
     }
+
+    /** The families whose tools name no module of the footprint in the log of a gate without tests. */
+    private static final Set<BuildFamily> COMMAND_SCOPED = Set.of(BuildFamily.JEST, BuildFamily.PYTEST);
 
     /** Matches Windows drive-letter prefixes such as {@code C:}, {@code C:\repo}, or {@code C:/repo}. */
     private static final Pattern WINDOWS_DRIVE_PREFIX = Pattern.compile("^[A-Za-z]:(?:$|[/\\\\]).*");
@@ -280,15 +287,19 @@ public class FootprintLabels {
 
     /**
      * Whether the scope of the command, and not the log, says which of these modules a gate without tests examined:
-     * there is at least one module, and all are of the npm family or all of the Python family. A footprint of Maven or
-     * Gradle modules, one of two families, an empty one and one with a module path that is blank or that starts or ends
-     * with a blank are not: the scope is compared with the path as it stands, and {@code " web"} is another directory
+     * there is at least one module, all are of the npm family or all of the Python family, and the build system that ran
+     * the command is the one of that family. A command of another build system, one no family knows among them, examined
+     * no module of the footprint, so its scope says nothing about them. A footprint of Maven or Gradle modules, one of
+     * two families, an empty one and one with a module path that is blank or that starts or ends with a blank are not
+     * decided by the scope either: it is compared with the path as it stands, and {@code " web"} is another directory
      * than {@code "web"}.
      *
-     * @param modules the footprint modules
+     * @param buildSystem the id of the build system that ran the command, as the budget key of its job names it
+     * @param modules     the footprint modules
      * @return whether the population of a gate that claims no tests is decided by the scope of its command
      */
-    public static boolean isCommandScoped(Collection<ModuleInput> modules) {
+    public static boolean isCommandScoped(String buildSystem, Collection<ModuleInput> modules) {
+        Objects.requireNonNull(buildSystem, "buildSystem");
         Objects.requireNonNull(modules, MODULES);
         var families = EnumSet.noneOf(BuildFamily.class);
         for (ModuleInput module : modules) {
@@ -297,7 +308,8 @@ public class FootprintLabels {
             }
             families.add(module.buildFamily());
         }
-        return families.equals(EnumSet.of(BuildFamily.JEST)) || families.equals(EnumSet.of(BuildFamily.PYTEST));
+        return COMMAND_SCOPED.stream()
+                .anyMatch(family -> family.buildSystem.equals(buildSystem) && families.equals(EnumSet.of(family)));
     }
 
     /**
@@ -307,17 +319,20 @@ public class FootprintLabels {
      * A scope that is blank, or that starts or ends with a blank, names no module of the footprint, whose paths have
      * none: the population is then unknown.
      *
+     * @param buildSystem the id of the build system that ran the command
      * @param moduleScope the module the command was scoped to, or {@code null} for a command over the whole tree
-     * @param modules     the footprint modules, for which {@link #isCommandScoped(Collection)} holds
+     * @param modules     the footprint modules, for which {@link #isCommandScoped(String, Collection)} holds
      * @return {@link PopulationCheck.Verdict#PASS} where the command covers every module,
      *         {@link PopulationCheck.Verdict#MISSING_MODULES} with the modules outside the scope, and
      *         {@link PopulationCheck.Verdict#UNKNOWN} for a scope that is no plain path
-     * @throws IllegalArgumentException if {@link #isCommandScoped(Collection)} does not hold for the modules
+     * @throws IllegalArgumentException if {@link #isCommandScoped(String, Collection)} does not hold for the
+     *                                  build system and the modules
      */
-    public static PopulationCheck.Result evaluateCommandScope(@Nullable String moduleScope,
+    public static PopulationCheck.Result evaluateCommandScope(String buildSystem, @Nullable String moduleScope,
             Collection<ModuleInput> modules) {
-        if (!isCommandScoped(modules)) {
-            throw new IllegalArgumentException("the scope of a command decides for npm or Python modules alone");
+        if (!isCommandScoped(buildSystem, modules)) {
+            throw new IllegalArgumentException("the scope of a command decides for the npm modules of an npm command "
+                    + "or the Python modules of a pyproject command alone");
         }
         if (moduleScope != null && !isPlainPath(moduleScope)) {
             return PopulationCheck.evaluate(ExaminedPopulation.unknown(), List.of());

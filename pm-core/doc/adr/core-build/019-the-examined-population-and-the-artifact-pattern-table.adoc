@@ -203,6 +203,28 @@ that lints one folder alone still covers the whole footprint by this rule. The s
 that the command ended well, and the gate's own mapping says what it checks; that is the same trust a Maven lifecycle
 line gets. No format version changes: the row, its members and the gate facts are unchanged.
 
+== Amendment of 2026-12-28
+
+The amendment above decided by the family of the footprint and did not name the family of the command (the landing
+analysis of PLAN-AR-33; PLAN-AR-35 deliverable 1). A green `maven:quality-gate` over a plan that touched npm modules
+alone was therefore recorded as a fresh quality gate, although no tool had looked at one of them, and a red of it that
+stood on the base as a `baseline_red` one.
+
+The scope of the command now decides only where the build system that ran the command is the one the footprint modules
+belong to: `npm` for modules of the npm family, `pyproject` for modules of the Python family. For every other build
+system, Maven, Gradle and one no catalogue knows among them, the log decides, and a population that is unknown or names
+other modules withholds the row. The build system is the first part of the budget key of the job
+(`npm:quality-gate@web`), which the step holds already: `BuildOutputParser.buildSystem` is the one place that reads it,
+for the parser of the log and for the settlement. `FootprintLabels.isCommandScoped` and `evaluateCommandScope` take it
+as an argument, and `FootprintLabels.BuildFamily` holds the build system of each family once, for this question and for
+`ModuleInput.fromDiscovery`.
+
+Not taken: a member of `GateInput` for the build system. The adapter would have to repeat what the job record says, and
+the two could disagree.
+
+A footprint that mixes build systems stays with the log, as before. No row that was withheld before is stamped by this
+amendment.
+
 == Source
 
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, items 1 and 5]; link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#side-state[§ Untracked Side State]; link:../../../../doc/specification/timeouts/03-retention-harness-config.adoc#side-state-bound[Timeouts & Budgets § Untracked side state bound]

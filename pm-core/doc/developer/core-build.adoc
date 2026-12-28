@@ -723,10 +723,13 @@ the four parsers that carry no module at all (npm errors, TypeScript, ESLint and
 
 ==== The scope of the command
 
-For one kind of run the log is not asked at all (ADR `core-build/019`, amendment of 2026-12-27; the operator's decision of
-2026-12-26). A gate that claims no tests — every gate that is not `test`, `module-tests`, `verify`, `coverage` or
-`integration-tests` — over a footprint whose modules are all of the npm family, or all of the Python family
-(`FootprintLabels.isCommandScoped`), examined what its command was scoped to (`FootprintLabels.evaluateCommandScope`):
+For one kind of run the log is not asked at all (ADR `core-build/019`, amendments of 2026-12-27 and 2026-12-28; the
+operator's decision of 2026-12-26). A gate that claims no tests — every gate that is not `test`, `module-tests`,
+`verify`, `coverage` or `integration-tests` — examined what its command was scoped to
+(`FootprintLabels.evaluateCommandScope`) where the build system that ran it is the one of the footprint
+(`FootprintLabels.isCommandScoped`): npm over modules that are all of the npm family, or `pyproject` over modules that
+are all of the Python family. The step reads the build system from the budget key of the job
+(`BuildOutputParser.buildSystem`). Then:
 
 * a command that names no module covers every module of the footprint;
 * the scope is compared with the module paths as they stand: a footprint with a path that starts or ends with a blank is
@@ -742,9 +745,11 @@ module whose label comes from its test path, so the log of the shipped quality g
 never cover its footprint: a passing run got no fresh row and a red that stood on the base no `baseline_red` row. Such a
 gate runs one command over the tree or over one module, and the adapter knows which (`GateInput.selection`), so the
 scope is the better evidence. The modules are compared by their paths, as the scope and the row name them, and not by
-the labels a log would print. Nothing changes for a gate that claims tests, for a footprint with a Maven or a Gradle
-module, whose logs name their modules, for a footprint of both families, where one command cannot have covered both,
-and for an empty footprint: there `PopulationCheck` reads the log as before.
+the labels a log would print. The log is read by `PopulationCheck` for a gate that claims tests, for a footprint with a
+Maven or a Gradle module, whose logs name their modules, for a footprint of both families, where one command cannot have
+covered both, for an empty footprint, and for the command of any other build system. A `maven:quality-gate` over a
+footprint of npm modules looked at none of them, whatever its scope says: its log names other modules or none, so a
+passing run gets no fresh row and a red no `baseline_red` one. The same holds for a build system no catalogue knows.
 
 `FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
 (operator decision 2026-12-14): Maven -> POM project name; Gradle -> the full project path with the leading colon
@@ -1253,8 +1258,8 @@ population_, _The scope of the command_). Under a gate that claims tests (`test`
 `integration-tests`) the log has to name the modules of the footprint. The TypeScript and the ESLint log name none (ADR
 `core-build/019`), so their red under such a gate stays a failed `build` row, also where every failure is filed, and a
 gate of Jest or pytest gets its `baseline_red` row when its log names the modules of the footprint. Under a gate that
-claims no tests, as `quality-gate`, the scope of the command decides for a footprint of npm modules alone or of Python
-modules alone, so a red of ESLint, `tsc`, mypy or ruff that stands on the base gets its `baseline_red` row there.
+claims no tests, as `quality-gate`, the scope of an npm command decides for a footprint of npm modules alone and that of
+a `pyproject` command for one of Python modules alone, so a red of ESLint, `tsc`, mypy or ruff that stands on the base gets its `baseline_red` row there.
 
 One trap remains under a gate that claims tests. The findings of mypy and ruff name the source folder of a module
 (`src/main.py` gives `src`), while the label of a Python module of the footprint comes from the path of its tests
