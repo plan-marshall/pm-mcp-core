@@ -58,9 +58,9 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: A client's rule can add a finding and take none away.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 open-points.adoc § verdicts
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 open-points.adoc § verdicts
 - OBSERVED: The verifier of the core takes further checks with their own rule ids and reports them in the same pass.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 design.adoc § Verification, One pass
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 design.adoc § Verification, One pass
 - HYPOTHESIS: no unit of pm is refused by the stricter rule on cycles; confirm with the list of PLAN-SE-01 deliverable 5.
 
 ## Expected Surface

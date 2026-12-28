@@ -58,9 +58,9 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: The checks of the validator write into one list and read no finding of each other; the abort check alone gathers a set over the states.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowValidator.java:258-299
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowValidator.java:258-299
 - OBSERVED: `verify` imports types of `engine`, `plan`, `finalize` and `setup` in five classes.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: import lines of verify at 8e6ef3ce8: 8 lines
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: import lines of verify at 8e6ef3ce8: 8 lines
 - HYPOTHESIS: the two types of the engine that `RemediationInvariants` reads can move below both packages; confirm at `RemediationAction` and `RemediationOutcome`.
 
 ## Expected Surface

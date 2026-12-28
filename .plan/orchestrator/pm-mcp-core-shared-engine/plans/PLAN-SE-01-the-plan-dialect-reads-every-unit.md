@@ -64,14 +64,14 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: The snapshot repository of Central is switched on for `de.cuioss` alone, and `git-core` is resolved through it.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: .mvn/settings.xml profile cuioss-snapshots; .mvn/rrf/groupId-sonatype-snapshots.txt; pom.xml version.git-document-repository
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: .mvn/settings.xml profile cuioss-snapshots; .mvn/rrf/groupId-sonatype-snapshots.txt; pom.xml version.git-document-repository
 - OBSERVED: No main class outside `ast`, `dsl`, `verify`, `engine`, `unit` and `plan` calls the parser or the printer.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep workflow.dsl: 13 files, all in unit, plan and engine
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep workflow.dsl: 13 files, all in unit, plan and engine
 - OBSERVED: The core has words, clauses at eight places, step kinds, atoms with an alias and a dotted argument, and a guarded pair of routes.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 workflow-core/doc/design.adoc § The dialect; types.adoc § The dialect
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 workflow-core/doc/design.adoc § The dialect; types.adoc § The dialect
 - HYPOTHESIS: every production of pm's grammar has a place in the dialect; confirm by the table of deliverable 3 before code.
 - OBSERVED: The assembly `plan-marshall-mcp` does not depend on `pm-workflow` yet, so the new dependency reaches no build but this one; its settings have the same snapshot profile for the day it does.
-  - verdict: corroborated | checked_at: 24bf20057 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: plan-marshall-mcp@6503cd8 pom.xml, pm-mcp-server/pom.xml; .mvn/settings.xml
+  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: plan-marshall-mcp@6503cd8 pom.xml, pm-mcp-server/pom.xml; .mvn/settings.xml
 
 ## Expected Surface
 
