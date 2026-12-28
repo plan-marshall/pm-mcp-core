@@ -58,7 +58,7 @@ optional on the wire and written only as `true`.
 
 == Source
 
-* Work package: `doc/plans/finalize-pipeline-and-merge.adoc`, task 3, deliverable 1.
+* Work package: link:https://github.com/plan-marshall/pm-mcp-core/blob/dbd7535/doc/plans/finalize-pipeline-and-merge.adoc[`doc/plans/finalize-pipeline-and-merge.adoc`], task 3, deliverable 1.
 * Specification: link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc#_cross_plan_merge_mutex_fifo_admission_queue[Phase Workflows § Cross-Plan Merge Mutex & FIFO Admission Queue],
   link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#machine-lease-stores[Store Schemas § Machine Lease Stores].
 * Developer guide: link:../../developer/core-store.adoc[`core.store` Developer Guide].
