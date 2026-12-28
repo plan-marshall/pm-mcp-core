@@ -44,6 +44,9 @@ public final class ChatOpenPrimitive
     /** The fact that carries the disabled reason code of a refusal. */
     public static final String REASON_FACT = "reason";
 
+    /** The fact that carries the detail of a refusal, which names the harness where the harness is the cause. */
+    public static final String DETAIL_FACT = "detail";
+
     /**
      * The fact that carries the chat's context summary, {@code {knows: [{key, args}], as_of}}: what the role will be
      * given at its first turn, read from the store when the chat is opened.
@@ -72,7 +75,7 @@ public final class ChatOpenPrimitive
         var route = routing.route(parameters.subject());
         return switch (route) {
             case ChatRouting.Route.Disabled disabled -> new PrimitiveResult<>(Outcome.REFUSED,
-                    Map.of(REASON_FACT, disabled.reason().wireName()), null);
+                    Map.of(REASON_FACT, disabled.reason().wireName(), DETAIL_FACT, disabled.detail()), null);
             case ChatRouting.Route.Enabled enabled -> {
                 var subject = parameters.subject().recordSubject();
                 var scope = parameters.subject().recordScope();

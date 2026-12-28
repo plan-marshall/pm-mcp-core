@@ -89,5 +89,9 @@ a chat and that the chat is offered disabled with that reason; it names the rule
   and no fifth is added. The question is asked last, after the `read_only` class and the tool set, so an earlier
   reason is not hidden. `ProfileValidator` accepts an empty `resource_tools` for a profile without a
   `tool_result_limit_chars`, so such a harness is a valid profile that serves every task but a chat.
-* *A decision's chat carries the reason.* `DecisionScopes.RoleState.of(route)` maps the routing's result to the role
+* *A decision's chat carries the reason.* `DecisionScopes.RoutedRole.of(route)` maps the routing's result to the role
   state a decision's chat offer is built from, so the caller writes no mapping of its own.
+* *Every offer carries the detail* (PLAN-CL-118 deliverable 4). `role_unqualified` has three causes with two remedies,
+  a grading run and another harness, so the reason alone does not tell the operator what to do. The `detail` fact of
+  `chat.open`, `StartChat.Offer.Disabled` and `DecisionScopes.ChatOffer` hand the routing's detail on beside the closed
+  reason; a start's own guard states a detail of its own. The reasons stay closed, and a client shows the detail as text.
