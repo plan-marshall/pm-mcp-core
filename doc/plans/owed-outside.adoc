@@ -1799,6 +1799,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`), the assembly
 |none
 
+|The task of a refused `zero_tool` start
+|PLAN-CL-110 deliverable 8 (`WorkerStartRequest.queueTaskId`, `WorkerProtocol.closeRefused`; ADR `runtime-worker/042`)
+|The caller that starts a `zero_tool` worker for a queue task names that task in the `WorkerStartRequest` (`queueTaskId`). The adapter of `WorkerProtocol.closeRefused` closes that one task `lost` with the reason `role_unavailable` and its conservative fallback, inside one queue transaction, leaves a task that is closed or no longer queued as it is, and calls neither the guard nor the chat binding.
+|`plan-marshall-mcp` (`pm-mcp-server`), the assembly
+|none
+
 |The shipped `zero_tool` roles of `RoleCatalog`
 |PLAN-KIT-17 deliverable 1 (ADR `core-role/014`)
 |A test over the shipped role artifacts, which are content of the assembly: the names of the artifacts of the class `zero_tool` are exactly `RoleCatalog.SHIPPED_ZERO_TOOL_ROLES`, so a new shipped role or a changed class fails it.

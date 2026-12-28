@@ -176,7 +176,7 @@ class PlanWorkerEndingTest {
         var mine = startedGeneration(supervisor.start(List.of(fixture.warmRequest(role, fixture.workdir))));
         var otherPlan = "other-" + RuntimeGenerators.planIds().next();
         var otherRequest = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE, otherPlan,
-                fixture.workdir, null, false, List.of(), List.of(), "", null, null);
+                fixture.workdir, null, false, List.of(), List.of(), "", null, null, null);
         var other = startedGeneration(supervisor.start(List.of(otherRequest)));
 
         var ended = PlanWorkerEnding.ending(supervisor, ending, tasks())
@@ -286,7 +286,7 @@ class PlanWorkerEndingTest {
             // a plan of its own for each worker, since one plan holds one warm worker of a role
             var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PLAN_WORKTREE,
                     RuntimeGenerators.planIds().next(), fixture.workdir, null, false, List.of(), List.of(), "", null,
-                    null);
+                    null, null);
             var started = startedGeneration(supervisor.start(List.of(request)));
             var changed = change.apply(started);
             supervisor.replaced(changed);
@@ -425,7 +425,7 @@ class PlanWorkerEndingTest {
             // a role of its own for each worker, since the checkout holds one warm worker of a role
             var role = fixture.role("role-" + (char) ('a' + roles++), RoleClass.WRITER, RoleForm.WARM, 1);
             var request = new WorkerStartRequest(role, LaunchRequest.WorkdirKind.PROJECT_CHECKOUT, null,
-                    fixture.workdir, null, false, List.of(), List.of(), "", null, null);
+                    fixture.workdir, null, false, List.of(), List.of(), "", null, null, null);
             var changed = change.apply(startedGeneration(supervisor.start(List.of(request))));
             supervisor.replaced(changed);
             return changed;

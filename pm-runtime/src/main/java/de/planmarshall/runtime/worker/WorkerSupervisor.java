@@ -11,6 +11,7 @@ package de.planmarshall.runtime.worker;
 
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,9 +35,11 @@ import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.ProfileSetKind;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleForm;
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
 import de.planmarshall.runtime.job.WithheldFilesUnlistedException;
@@ -50,6 +53,7 @@ import de.planmarshall.runtime.launch.LaunchRefusal;
 import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.launch.WorkerLaunch;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
+import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 
 /**
  * The supervisor of one role in one project (PM-WORK-3, PM-WF-14): it starts the workers its queued tasks need, up to
@@ -104,6 +108,16 @@ public final class WorkerSupervisor implements GradingWorkers {
     private final Set<String> chatGenerations = ConcurrentHashMap.newKeySet();
 
     private final Map<String, WorkerEgressProxy> egressProxies = new ConcurrentHashMap<>();
+
+    /**
+     * The tasks of refused {@code zero_tool} starts that are still to be ended, each once: noted by the start that
+     * was refused, ended by {@link #closeRefused()} with no monitor held, and forgotten when a later start for the
+     * same task succeeds.
+     */
+    private final Set<RefusedTask> refusedTasks = ConcurrentHashMap.newKeySet();
+
+    /** The noted tasks a start is closing at this moment, so two starts never close one task at the same time. */
+    private final Set<RefusedTask> closingRefused = ConcurrentHashMap.newKeySet();
     private final AtomicReference<Consumer<WorkerGeneration>> observationBegin =
             new AtomicReference<>(_ -> {
             });
@@ -226,8 +240,50 @@ public final class WorkerSupervisor implements GradingWorkers {
             return startLocked(role, requests, endedGenerationIds);
         } finally {
             // closing tasks waits for the queue lock: no monitor is held meanwhile
-            environment.startGuard().closeHeld(role.artifact().name(), role.harness());
+            try {
+                closeRefused();
+            } finally {
+                environment.startGuard().closeHeld(role.artifact().name(), role.harness());
+            }
         }
+    }
+
+    /**
+     * Ends the tasks of the refused {@code zero_tool} starts noted since the last call, each through
+     * {@link WorkerProtocol#closeRefused}. A close the store or its lock refuses is logged and stays owed, so the
+     * next start makes it good and the start that asked keeps its result, as for the tasks of a hold; a fault the
+     * contract of {@link WorkerProtocol#closeRefused} does not name is passed on and leaves the task owed too. A task
+     * stays noted until its close succeeded, so a start for it that succeeds meanwhile takes it away for good: a close
+     * that fails after that start restores nothing. A task another start is closing at this moment is left to it.
+     */
+    private void closeRefused() {
+        for (var refused : List.copyOf(refusedTasks)) {
+            if (closingRefused.add(refused)) {
+                try {
+                    if (refusedTasks.contains(refused) && closed(refused)) {
+                        refusedTasks.remove(refused);
+                    }
+                } finally {
+                    closingRefused.remove(refused);
+                }
+            }
+        }
+    }
+
+    /** @return whether the task was closed; a close the store or its lock refused is logged and answers no */
+    private boolean closed(RefusedTask refused) {
+        try {
+            environment.protocol().closeRefused(refused.queueTaskId(), refused.role(), refused.harness());
+            return true;
+        } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException failure) {
+            LOGGER.warn(failure, WARN.WORKER_REFUSED_TASK_NOT_CLOSED, refused.queueTaskId(), refused.role(),
+                    refused.harness(), failure.getMessage());
+            return false;
+        }
+    }
+
+    /** The task of a refused {@code zero_tool} start that is still to be ended. */
+    private record RefusedTask(String queueTaskId, String role, String harness) {
     }
 
     /** Starts the requests under the start lock and settles the probe the guard admitted to them. */
@@ -498,14 +554,14 @@ public final class WorkerSupervisor implements GradingWorkers {
                 var verification = environment.harnessVerifier().verify(harness, block);
                 if (verification instanceof HarnessVerification.Refused refused) {
                     handedOn = true;
-                    return declineRefused(role, generationId, refused, lease);
+                    return declineRefused(request, generationId, refused, lease);
                 }
                 var enrolment = ((HarnessVerification.Accepted) verification).enrolment();
                 try {
                     launch = environment.composer().compose(launchRequest(role, request, block, enrolment, generationId));
                 } catch (LaunchComposer.CompositionException failure) {
                     handedOn = true;
-                    return declineRefused(role, generationId,
+                    return declineRefused(request, generationId,
                             new HarnessVerification.Refused(failure.refusal(), failure.getMessage()), lease);
                 }
                 handedOn = true;
@@ -539,7 +595,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                 var result = startWorker(role, block, launch, lease, request, proxy);
                 if (result instanceof Launched.Refused(String detail)) {
                     environment.slots().release(lease);
-                    var report = startFailed(role, detail);
+                    var report = startFailed(request, detail);
                     return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
                 }
                 spawned = true;
@@ -548,6 +604,8 @@ public final class WorkerSupervisor implements GradingWorkers {
                 if (proxy != null) {
                     egressProxies.put(generationId, proxy);
                 }
+                // a close still owed from an earlier refusal would end the task under the worker started for it now
+                refusedTasks.removeIf(refused -> refused.queueTaskId().equals(request.queueTaskId()));
                 started = true;
                 LOGGER.info(INFO.WORKER_GENERATION_STARTED, generation.generationId(), generation.role(),
                         generation.harness());
@@ -573,32 +631,39 @@ public final class WorkerSupervisor implements GradingWorkers {
      * the slot is still released, and the refusal record and its count are lost with that failure, which is stated here
      * and not closed, because only the runner can record a refusal it could not write.
      *
-     * @param role         the role whose launch was refused
+     * @param request      the start whose launch was refused
      * @param generationId the refused launch's generation
      * @param refused      the refusal of the launch
      * @param lease        the model slot the refused launch held
      * @return the declined outcome, carrying the report when the refusal was counted
      */
-    private StartOutcome declineRefused(EffectiveRole role, String generationId, HarnessVerification.Refused refused,
-            ModelSlots.Lease lease) {
+    private StartOutcome declineRefused(WorkerStartRequest request, String generationId,
+            HarnessVerification.Refused refused, ModelSlots.Lease lease) {
         try {
-            refuse(role, generationId, refused);
+            refuse(request.role(), generationId, refused);
         } finally {
             environment.slots().release(lease);
         }
-        var report = countsAsStartFailure(refused.reason()) ? startFailed(role, refused.detail()) : null;
+        var report = countsAsStartFailure(refused.reason()) ? startFailed(request, refused.detail()) : null;
         return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
     }
 
     /**
      * Counts a refused start into the role's start-failure guard. A {@code zero_tool} worker makes no call that could
      * clear the guard again, so its refusal is reported with its cause and never counted (Model Work § Start-Failure
-     * Guard).
+     * Guard). Nobody else would end the task such a start was for, so it is noted here and ended once the start
+     * holds no monitor ({@link #closeRefused()}); no other task of the role is touched.
      */
-    private StartFailureReport startFailed(EffectiveRole role, String detail) {
+    private StartFailureReport startFailed(WorkerStartRequest request, String detail) {
+        var role = request.role();
         var name = role.artifact().name();
-        return role.zeroTool() ? StartFailureReport.of(name, role.harness(), detail)
-                : environment.startGuard().startFailed(name, role.harness(), detail);
+        if (!role.zeroTool()) {
+            return environment.startGuard().startFailed(name, role.harness(), detail);
+        }
+        if (request.queueTaskId() != null) {
+            refusedTasks.add(new RefusedTask(request.queueTaskId(), name, role.harness()));
+        }
+        return StartFailureReport.of(name, role.harness(), detail);
     }
 
     /**
