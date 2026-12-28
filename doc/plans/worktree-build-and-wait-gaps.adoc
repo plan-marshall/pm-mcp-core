@@ -1,0 +1,35 @@
+= Builds in a new worktree, planning on the base, and waits that end
+:nofooter:
+
+link:README.adoc[Work packages of `pm-mcp-core`] » `worktree-build-and-wait-gaps`
+
+[horizontal]
+Roadmap items:: link:../../../plan-marshall-documentation/doc/roadmap.adoc[Roadmap], Milestones 4, 6, 8, 9 and 10, each item that names a section below
+Where:: `pm-core` (`catalogues/build-systems.json`, `core.buildsystem`), `pm-runtime` (`runtime.job`, `runtime.workspace`), `pm-provider-http`, `pm-workflow` (`CompositeWaitEvaluator`, `WorktreeInit`, the planning jobs)
+Status, milestone and dependencies:: in the link:README.adoc#packages[index], the only place that states them
+
+== Tasks
+
+The specification section named is the single statement of what the task builds. The first task is a defect of what is built: no Python project can build today.
+
+. *The commands a project names itself*: `command_names` in the record, its schema and validator, the lookup in the descriptor, the npm and pyproject records without a guessed name: link:../specification/domain-extensions/07-catalogues.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself].
+. *`prepare`*: the verb, its due check per tree, its failure: link:../specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb[Job Runtime § Server-Only `prepare` Verb].
+. *The planning tree*, the fetch before the base stamp, and the branch at `main_sha`: link:../specification/filesystem-layout/01-repository-workspace.adoc#planning-tree[Filesystem Layout § Planning Tree].
+. *The CI start window*: link:../specification/timeouts/01-job-budgets-and-waits.adoc#ci-start-window[Timeouts § CI Start Window].
+. *A rate limit told by its text alone*: link:../specification/timeouts/03-retention-harness-config.adoc#provider-rate-limit-reset[Timeouts § Provider Rate-Limit Reset Instant].
+. *The kill settle bound* and the occupied tree: link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#kill-settle[Job Runtime § A Process That Outlives SIGKILL].
+. *A short disk*: the read before a start, the queue, the metric, the admission by the sweep: link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#disk-short[Job Runtime § A Short Disk].
+
+Owed outside, to the assembly `plan-marshall-mcp`: the need `disk_short`, the keep-alive line of the event streams, the commits of a plan's changes and `POST /api/v1/reports/unread` in the local API; the report journal's event `unread` is here.
+
+== Trace
+
+The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).
+
+* Requirements: link:../../../plan-marshall-documentation/doc/requirements/06-execution.adoc#PM-EXEC-1[PM-EXEC-1]; link:../../../plan-marshall-documentation/doc/requirements/06-execution.adoc#PM-EXEC-4[PM-EXEC-4]; link:../../../plan-marshall-documentation/doc/requirements/01-architecture.adoc#PM-ARCH-5[PM-ARCH-5]; link:../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-8[PM-WF-8]; link:../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-9[PM-WF-9]
+* Watch: link:../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51[PM-WATCH-EXT-51]; link:../implementation-watch/filesystem-layout.adoc#PM-WATCH-FS-7[PM-WATCH-FS-7]; link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-137[PM-WATCH-PHASE-137]; link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-55[PM-WATCH-JOB-55]
+* Reason: link:../../../plan-marshall-documentation/doc/articles/t3-code-life-t3code-topics.adoc#functions[T3 Code, Topic by Topic]
+
+== Done When
+
+* Tests: the guards of the four watch items; a disk reported short holds a build and a worker, lets a removal run, and the sweep admits both when it has space again; a `403` with a missing permission stays one.

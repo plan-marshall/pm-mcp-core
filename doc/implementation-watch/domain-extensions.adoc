@@ -111,6 +111,23 @@ dependency.
 Fixture:: multi-module project with a `test-jar` consumer.
 Source:: plan-marshall truthful-signals PLAN-TRUTH-150 D3.
 
+[#PM-WATCH-EXT-51]
+=== PM-WATCH-EXT-51: The commands of a project run in a new worktree
+
+Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself],
+link:../specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb[Job Runtime § Server-Only `prepare` Verb]
+Hazard:: The shipped `pyproject` templates call `-m pytest`, `-m ruff` and `-m pip`, and the only way to run them is the wrapper `pw`,
+whose argument parser refuses `-m` (exit 2, `unrecognized arguments`): no Python project can build. The shipped npm templates name
+`lint`, `typecheck` and `test:integration` whether or not the project has them. No template installs dependencies, so every npm build
+in a new worktree fails for want of `node_modules/`. plan-marshall read the names from each project and offered `install`; the
+transfer kept its log parsers and time bounds and lost both.
+Guard:: Integration tests over two fixture projects in a worktree created by the product, never in the fixture's own prepared
+directory: an npm project with one dependency and only the scripts `test` and `check` (the build passes; `quality-gate`
+runs `check`; `compile` is refused `verb_not_supported`; a changed lockfile runs `prepare` once more, an unchanged one does not),
+and a `pw` project started through the real wrapper file (each proposed verb is accepted by its argument parser). A template
+test asserts that no record template of `npm` or `pyproject` carries a name of the project.
+Source:: plan-marshall `_npm_cmd_discover.py` and `_pyproject_cmd_discover.py` compared with `catalogues/build-systems.json`; the wrapper
+`pw` of plan-marshall, its argument parser run alone.
 == A Recipe Is a Workflow
 
 [#PM-WATCH-EXT-41]

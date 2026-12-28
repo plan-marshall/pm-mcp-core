@@ -31,6 +31,14 @@ link:../../Specification.adoc[Specification] » link:../timeouts.adoc[Timeouts &
 |The runtime closes the idle connection; a held call never expires by it, since every wait answers within its window.
 |link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#_transport_endpoint[Runtime Model, Transport Endpoint]
 
+|[[event-stream-keep-alive]]Event stream keep-alive
+|A comment line every `20` on an event stream that sent nothing; a client takes the stream for dead after `50` without a byte.
+|fixed (compiled constants of the runtime and of both clients)
+|—
+|every event stream of `/api/v1`, over the socket and over both web listeners
+|The client closes the connection and connects again with its last event id; nothing is shown as an error before the new connection fails too.
+|link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#stream-keep-alive[Runtime Model, Transport Endpoint]
+
 |[[project-recovery-wait]]Project recovery wait
 |`10` for a call addressing a project whose per-project recovery (lazy or background pass) has not finished.
 |fixed
@@ -396,10 +404,10 @@ The runtime owns every value of this section: it serves web access itself, on it
 |link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#chat-routes[Runtime Model, The Chat's Routes]; link:../state-catalogue.adoc#chat-context[State Catalogue, What a Chat Knows]; link:../model-work/03-supervision-and-recycling.adoc#chat-worker[Model Work, The Chat Worker]
 
 |[[plan-changes-bounds]]Plan changes bounds
-|`2000` lines per file answer (`plan_changes_file_lines`); `1000` files per list answer (`plan_changes_files`).
+|`2000` lines per file answer (`plan_changes_file_lines`); `1000` files per list answer (`plan_changes_files`); `200` commits per list answer (`plan_changes_commits`).
 |fixed (compiled constants)
 |—
 |the plan's changes read by a client: the list `GET /api/v1/plans/{plan_id}/changes` and the file `GET /api/v1/plans/{plan_id}/changes/file`
-|A longer file answers its hunks up to the bound, a longer list its files in path order up to the bound; either answer carries `truncated` with the count left out (lines of the file, files of the list).
+|A longer file answers its hunks up to the bound, a longer list its files in path order up to the bound, a longer history its newest commits; each answer carries `truncated` with the count left out (lines of the file, files of the list, commits).
 |link:../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#plan-changes[Runtime Model, The Plan's Changes]
 |===

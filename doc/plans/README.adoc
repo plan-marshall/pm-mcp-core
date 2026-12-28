@@ -560,6 +560,12 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 |nothing
 |Milestone 12
 
+|link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
+|The commands a project names itself, `prepare` in a new worktree, the planning tree at the plan's base, the CI start window, a rate limit told by its text, the kill settle bound, and a short disk
+|`open`
+|nothing
+|Milestones 4, 6, 8, 9, 10
+
 |===
 
 [#how]
