@@ -66,21 +66,21 @@ Three landings of 2026-12-28 left the engine with five statements it does not ke
 ## Claim Labels
 
 - OBSERVED: `Run.chain` enters a state, closes the window only at `finalize.hand-back` or at a call state that leads there, and then lets the pause hold at any other state, a terminal of a phase included.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: WorkflowEngine.java Run.chain, enter, callsTheHandBack, pauseHolds
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: WorkflowEngine.java Run.chain, enter, callsTheHandBack, pauseHolds
 - OBSERVED: The state left and its outcome live in two fields of the advance and are gone when a later advance enters the state again.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: WorkflowEngine.Run leftStateId, leftOutcome; enter
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: WorkflowEngine.Run leftStateId, leftOutcome; enter
 - OBSERVED: `GuardEvaluator` evaluates the expression of a guard and not its clause, and `linkOf` asks no guard.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: GuardEvaluator.raiseUndecided; WorkflowEngine.linkOf; workflow-dsl/01-grammar.adoc:270
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: GuardEvaluator.raiseUndecided; WorkflowEngine.linkOf; workflow-dsl/01-grammar.adoc:270
 - OBSERVED: `settleLeftovers` takes no earlier commit and returns no rows, while the guide owes the recovered rows with the hand-back.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: RemediationCommit.settleLeftovers; workflow-execute.adoc, recovered rows
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: RemediationCommit.settleLeftovers; workflow-execute.adoc, recovered rows
 - OBSERVED: `LifecycleGate.decide` answers `lifecycle_closed` for every project without `pilot` while the gate is closed, and `RefusedStartHolds` writes nothing for it and lifts a hold on any other answer.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: LifecycleGate.decide; RefusedStartHolds.REASONS, stands; StartGate.open
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: LifecycleGate.decide; RefusedStartHolds.REASONS, stands; StartGate.open
 - OBSERVED: `prepare` fetches the branch of the pull request and goes on with its present head when it carries the change alone, so a retry after a moved head can succeed.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: ShortLandingGitPrimitive.carryingBranch, land; ADR workflow-land/003 Alternatives
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: ShortLandingGitPrimitive.carryingBranch, land; ADR workflow-land/003 Alternatives
 - OBSERVED: A waiver key of a review finding is `findings:review` and one of an analysis finding is built from its provider id, which the registry does not compare with the names of the sources.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: BarrierPredicates waiver keys; CodeAnalysisProviderRegistry
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: BarrierPredicates waiver keys; CodeAnalysisProviderRegistry
 - OBSERVED: The decoy manifest takes its lock with `tryLock` on its own channel, and Store Schemas 13 names three exceptions.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: DecoyPlacement.java:1349; store-schemas/13 Lock Manager
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: DecoyPlacement.java:1349; store-schemas/13 Lock Manager
 - HYPOTHESIS: the last `left` line of the plan history names the state and the outcome an interrupted entry needs; confirm at `PlanHistoryLine` and at the transaction the condition is written in.
 - HYPOTHESIS: the caller of the guard evaluation can hand in a read of the effective configuration without a new dependency; confirm at the facts of the guard and at `ConfigKeyRegistry`.
 - HYPOTHESIS: no shipped or test unit has a state that the new refusal of deliverable 2 (c) hits; confirm over the unit files.

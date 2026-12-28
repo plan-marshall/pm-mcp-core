@@ -56,6 +56,7 @@ Five things stay shut or stop: a role whose probe started and died is held until
 - **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
 - **Settled (Orchestrator, 2026-12-28):** the pass reports a start failure to the guard, because only the pass sees it and the watch says so (~92 %). `core.bare` is read as git reads it, `config.worktree` of the common directory included, and the listing is not made to pass over a failure, because a listing that fails must hold the start (~90 %). The repeat of an end behind a tombstone settles nothing and says so with an empty answer (~88 %). An epic whose machine directory holds no `status.json` is adoptable, and its mark is kept: that keeps the order ledger, mark, status and needs no second lock (~80 %). A deletion that failed is due again until its tombstone stands (~88 %; Timeouts 03 says so). The rule that a harness without resource tools offers no chat stays; whether the three shipped harnesses have such tools is measured by `pm-mcp-clients` (~85 %). The catalogue act tells an unknown record from a wrong member, because the Runtime Model and the clients already answer it `404 target_not_found` (~92 %). The reader of the machine configuration gets the lock manager here, because no caller outside can hand it one; the lock order puts `catalogues` before `machine-config`, so it is taken first and never under the other (~85 %).
+- **Usage limit (Orchestrator, 2026-12-28, after #1328):** Model Work 03 has the new section _Usage-Limit Hold_ (`PM-WATCH-DISP-91`): a start that ended at the usage limit of its harness's account counts nothing in the guard. This plan does not build the hold; it belongs to the package `doc/plans/worktree-build-and-wait-gaps.adoc` and needs a member of the harness profile. Until then deliverable 1 counts such an exit like every other one before the first call. It leaves that section and the references to it as they stand, and the guide and the Javadoc of the guard name the gap with the package that closes it.
 - **Operator decisions owed (R07):** none.
 - Out of scope: the routes and the wiring (`owed-outside.adoc`); the profiles themselves (`pm-mcp-clients`); the race of a chat opened during the creation (owed to the caller); the other minors in the closing register.
 - **A schema that changes under its version:** its pin becomes `Pin.changed(adr, digest)` in the `ConfigFileKindPinTest` of its module, and that ADR names the new digest; no line of `schema-first-digests.txt` changes (`CLAUDE.md`, Code Standards).
@@ -68,27 +69,27 @@ Five things stay shut or stop: a role whose probe started and died is held until
 ## Claim Labels
 
 - OBSERVED: `StartFailureGuard.startFailed` has one production caller, the refused launch; the supervision pass records `START_FAILURE` and does not tell the guard.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: WorkerSupervisor.java:661; SupervisionPass.java:403; PM-WATCH-DISP-81
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: WorkerSupervisor.java:661; SupervisionPass.java:403; PM-WATCH-DISP-81
 - OBSERVED: A holding guard with a probe under way answers `true` until `firstCall`, `startFailed`, `probeDeclined` or `clear`.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: StartFailureGuard.holds
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: StartFailureGuard.holds
 - OBSERVED: `git sparse-checkout set` in a worktree of a bare repository moves `core.bare` from `config` to `config.worktree`.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: scratch repository, git 2.53.0, 2026-12-28
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: scratch repository, git 2.53.0, 2026-12-28
 - OBSERVED: `settleTerminal` throws `IllegalStateException` for an epic without a status document, and the owed row says that the repeat behind a tombstone is refused `unknown_scope`.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: EpicArchiveLedger.java:332; owed-outside.adoc:2203
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: EpicArchiveLedger.java:332; owed-outside.adoc:2233
 - OBSERVED: The mark is written before `status.json`, its store creates the directory of the epic, and the adoption asks that the directory is absent.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: EpicIdentityActs.writeAtCreation; EpicIdentityStore.ensureDirectory; state-catalogue/09:475
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: EpicIdentityActs.writeAtCreation; EpicIdentityStore.ensureDirectory; state-catalogue/09:475
 - OBSERVED: The cleanup passes over a store without a readable status, and a deletion removes the status before the tombstone is written.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: CleanupCheck.addArchivedEpics, addArchivedPlans; EpicDeletion; ArchiveDeletion.deleteChildren
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: CleanupCheck.addArchivedEpics, addArchivedPlans; EpicDeletion; ArchiveDeletion.deleteChildren
 - OBSERVED: Three of the four shipped profiles declare no resource tools.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: pm-mcp-clients origin/main pm-api/src/main/resources/profiles/{claude,codex,antigravity}.json
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: pm-mcp-clients origin/main pm-api/src/main/resources/profiles/{claude,codex,antigravity}.json
 - OBSERVED: `newFindings` counts every finding without a key at the level as one on the file as a whole, and the loader gives an entry without its key member such a finding.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: CatalogueChange.newFindings; CatalogueLoader.applyRecord
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: CatalogueChange.newFindings; CatalogueLoader.applyRecord
 - OBSERVED: `Refusal` has three values, none for a record no level holds, and `Refused` holds the current revision in its text alone.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: CatalogueChange.java:84-94, base, conflict; Runtime Model 01:262
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: CatalogueChange.java:84-94, base, conflict; Runtime Model 01:262
 - OBSERVED: `MachineConfigurationCodec` calls `ProviderCatalogue.load` with no lock manager, although its store has one.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: MachineConfigurationCodec.java:1232; MachineConfigurationStore.java:60
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: MachineConfigurationCodec.java:1232; MachineConfigurationStore.java:60
 - OBSERVED: A settling whose target is a directory throws at the move, on every later locked load again.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: StagedPair.settle; CatalogueLoader.load
+  - verdict: corroborated | checked_at: 271e64539 | by: pm-mcp-core-closure/next | rescoped: n/a | evidence: StagedPair.settle; CatalogueLoader.load
 - HYPOTHESIS: the git library in use does not read `core.bare` from `config.worktree`; the failing test shows it.
 - HYPOTHESIS: this repository holds a predicate for the adoption of an epic; if none is here, the rule is the State Catalogue's and the assembly's.
 
