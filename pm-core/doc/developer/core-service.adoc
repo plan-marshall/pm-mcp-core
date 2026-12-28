@@ -18,7 +18,8 @@ interface, not on the class that implements it. `pm-runtime` implements them, wi
 |===
 |Interface |What it is |Implemented by
 
-|`LockManager` |The one lock manager every lock acquisition of the runtime goes through: it opens a `LockTransaction`.
+|`LockManager` |The one lock manager of the runtime: it opens a `LockTransaction`, through which every lock with a
+`LockKey` is acquired (<<_the_lock_manager_interface_and_the_lock_order>> names the four locks without one).
 |`FileLockManager` of `runtime.lock`
 |`LockTransaction` |The locks one transaction holds: `acquire(key)` asserts the total lock order and takes the lock in one
 call, `holds(key)` asks, `close()` releases them, the last acquired first. |`FileLockManager` of `runtime.lock`
@@ -116,11 +117,18 @@ link:../../../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime (`runtime.jo
 
 _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-7[PM-IMPL-7]_
 
-`LockManager.openTransaction()` returns a `LockTransaction`, and every lock acquisition of the runtime goes through it.
+`LockManager.openTransaction()` returns a `LockTransaction`, and every lock that has a `LockKey` is acquired through it.
 The interface is the engine's view: a transaction names no file and no level, it acquires keys. The key of a lock is a
 `LockKey` of `core.store`, the order they may be taken in is `LockOrder`'s, and the eleven levels are `LockLevel`'s
-(link:core-store.adoc[Scope Stores]); the interface, the order and the keys are one contract, and a second way to take a
-lock would bypass the order.
+(link:core-store.adoc[Scope Stores]); the interface, the order and the keys are one contract, and a second way to take one
+of these locks would bypass the order.
+
+Four locks of the runtime have no key and are taken by their owners: the lock of a chat record (`ChatRecordStore`), of a
+chat transcript (`ChatTranscriptStore`) and of the git metadata baseline (`GitMetadataBaselineStore`), under which no
+other lock is acquired, and the lock of the decoy manifest (`DecoyPlacement` of `runtime.verify`), which a placement
+holds until its first `close()` and which refuses a second holder instead of letting it wait. The process locks of the
+runtime are no locks of a transaction either. The statement is that of
+link:{spec}/store-schemas/13-leases-integrity-testing.adoc#lock-free-snapshot-reads[Store Schemas § Lock Manager].
 
 [horizontal]
 `acquire(key)`:: Asserts the total lock order and takes the lock in one call. A key the order refuses is logged, its

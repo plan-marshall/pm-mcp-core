@@ -2549,8 +2549,9 @@ Implementation (the short landings of State Catalogue § Short Landings: the `Sh
 takes a unit's change as a value, fetches the base, works detached in one worktree per landing and removes a document
 only while it holds its stored digest, and the pure `ShortLanding` sequence per kind and landing in force with the
 refusal causes its constants name, the check of a unit's expected version where the change takes effect among them; the `ShortLandingWait` settlement from the observation first, the one
-cause set `LandingFailureCause` it shares with the hold record, the stall bound, the retry with the operator's act and
-the `landing_failed` hold; the `ShortLandingStates` in-flight port keyed per landing; the `RemovalRequest` value with
+cause set `LandingFailureCause` it shares with the hold record, the stall bound, the retry with the operator's act,
+the `landing_failed` hold and the end `refused` of a pull request with another head, with which a landing started anew
+goes on where its branch still carries the change alone; the `ShortLandingStates` in-flight port keyed per landing; the `RemovalRequest` value with
 the digest of each stored document, filled by the documents intake; the `CaptureRefPort` declaration; the compiled sub-workflows, their unit text, the registration, the callers, the wait loop, the instances
 behind the in-flight view, the push credential, the pull-request adapter and the hold rendering are owed outside to
 `plan-marshall-mcp`; the `CreateScopeSequence` and its reconcilers are traced under <<PM-WF-10>>):

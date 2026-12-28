@@ -15,7 +15,8 @@ import java.util.List;
  * A source of findings: a provider adapter that fetches what its provider reports for a scope and returns it as
  * normalized {@link Finding}s (PM-IMPL-1). Implemented by the provider modules and registered in a
  * {@link FindingRegistry} under its {@link #key()}, the kind of producer of the findings store's {@code source}
- * vocabulary with the provider id for {@code analysis}, so a finding is fetched under the key it is stored under.
+ * vocabulary with the provider id for {@code analysis} and {@code review}, so a finding is fetched under the key it is
+ * stored under.
  *
  * @since 0.1
  */

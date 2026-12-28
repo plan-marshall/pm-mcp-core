@@ -77,7 +77,8 @@ somebody's lock and is not cleared.
 
 |`pull_request_head_mismatch`
 |The open pull request of the branch has another head than the pushed one. During the wait, the same cause ends a
-landing whose merge the provider refuses for another head (`ShortLandingWait.Refused`, below).
+landing whose merge the provider refuses for another head (`ShortLandingWait.Refused`, below). The pull request stays
+open; a landing started anew can go on with it (below).
 
 |`lifecycle_closed`
 |The project is released, or its release runs: `ShortLanding.land` asks the lifecycle gate before the prepare and
@@ -101,12 +102,24 @@ the one the landing is for (never set without the first; the input refuses that)
 ends the landing as `Refused` with the cause `pull_request_head_mismatch` and the landing's head: no hold, no act, the
 end `git-land-<kind>.refused`. A refused push beside it still holds, and so does every other refused merge.
 
-The end a caller records in the in-flight view is the wait's to name: `exitOf(result)` answers `LANDED`, `LEFT`,
-`FAILED`, `REFUSED` or `GIVEN_UP`, and empty for `Pending` and `GiveUpRefused`, which are no end; `exitOf(refused)`
-answers `FAILED` for a refused push of `ShortLanding`, the hold, and `REFUSED` for every other refusal. `Exit.FAILED`
-means the hold `landing_failed` and nothing else: a refused landing recorded as `FAILED` would read as one that waits for
-the operator, and one that stayed in the view would hold up the release of the project, which waits for that view
-(`ProjectRelease`, `release_landing_pending`).
+The pull request stays open after that end, and what the operator does next depends on what the branch now carries:
+
+* *The change alone*, as after the provider's "Update branch", which merges the base into the branch: the operator starts
+  the landing again. The prepare finds that the branch still holds the change at the set's paths and nothing else, reports
+  its new head and makes no second commit; `ShortLanding` finds the open pull request at that head, and the wait goes on
+  for it.
+* *Anything else*, a further commit of somebody: a landing started again commits on the base, and the remote refuses its
+  push onto the branch (`refused_push`, the hold `landing_failed`). The operator merges the pull request as it is, or
+  closes it, deletes its branch and presses `retry`.
+
+The end a caller records in the in-flight view has a name for each result of the wait and each refusal:
+`exitOf(result)` answers `LANDED`, `LEFT`, `FAILED`, `REFUSED` or `GIVEN_UP`, and empty for `Pending` and
+`GiveUpRefused`, which are no end; `exitOf(refused)` answers `FAILED` for a refused push of `ShortLanding`, the hold, and
+`REFUSED` for every other refusal. For the outcomes `Left` and `Landed` of `ShortLanding.land`, which end a landing before
+any wait, the caller names `LEFT` or `LANDED` itself. `Exit.FAILED` means the hold `landing_failed` and nothing else.
+`ShortLandingStates.ended` takes the landing out for every exit alike and nothing in this repository reads the exit: what
+keeps the release of the project free, which waits for that view (`ProjectRelease`, `release_landing_pending`), is that
+`ended` is called for every end.
 
 A `Failed` is the hold `landing_failed` with its cause and its acts: `retry` for every kind, `give_up` for `removal`
 and `setup` only (`giveUp` of a `unit` is `GiveUpRefused`). The causes are the constants of the enum
