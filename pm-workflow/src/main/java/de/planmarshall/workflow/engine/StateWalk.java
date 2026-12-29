@@ -12,7 +12,6 @@ package de.planmarshall.workflow.engine;
 import java.util.Map;
 import java.util.Optional;
 
-
 import de.planmarshall.core.service.InternalFaultException;
 
 /**
@@ -21,8 +20,9 @@ import de.planmarshall.core.service.InternalFaultException;
  * returns through it, and stops at the first state that rests, at a terminal of the top-level unit or at a raised
  * condition.
  * <p>
- * The walk knows the call stack and the units of the advance. What a scope does between two states it tells
- * {@link StatePassage}, state by state, and does none of it itself.
+ * The walk knows the call stack and the units of the advance. It tells {@link StatePassage} every state it leaves and
+ * enters, and writes nothing of what the passage keeps. What it changes in the status itself is the slots a call
+ * consumes, the binding of a state that parks and the stamp of a pause that holds.
  *
  * @since 0.1
  */

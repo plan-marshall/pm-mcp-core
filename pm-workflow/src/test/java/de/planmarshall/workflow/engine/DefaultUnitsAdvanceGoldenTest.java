@@ -77,6 +77,12 @@ import de.planmarshall.workflow.verify.WorkflowValidator;
  * entries, by a host plan unit written here, or started where it declares a start state; a link state that rests a
  * third time is left through the step-out, and a run that still repeats is cut there.
  * <p>
+ * What the files do not hold: the clock moves between two advances and not within one, so the order of the clock
+ * reads of one advance is not pinned; the ports of the fixture wire no instance composition, no wait slices, no
+ * binding context and no guard facts, so no {@code instance} line, no wait row, no configured input and no guard is in
+ * a file; no run raises a condition, and no submission or act fills a slot. Those paths are held by the other tests of
+ * this package.
+ * <p>
  * A golden file changes only with the behaviour of the engine. It is written again by running this class with the
  * system property {@value #REGENERATE} set to {@code true}, and the rewritten files are committed with the change that
  * explains them.
@@ -154,7 +160,7 @@ class DefaultUnitsAdvanceGoldenTest {
 
     @Test
     @DisplayName("the corpus this class runs is the 18 units of unit-fixtures/defaults (contract: the file count)")
-    void runsEveryDefaultUnit() throws IOException {
+    void runsEveryDefaultUnit() throws Exception {
         try (var files = Files.list(CORPUS)) {
             var sources = files.filter(file -> file.getFileName().toString().endsWith(".pmwf")).count();
 
@@ -170,7 +176,7 @@ class DefaultUnitsAdvanceGoldenTest {
         var actual = new StringBuilder();
 
         for (var scenario : scenariosOf(unitId)) {
-            actual.append(record(scenario));
+            actual.append(recorded(scenario));
         }
 
         assertFalse(actual.isEmpty(), "the unit is run by at least one scenario");
@@ -260,7 +266,7 @@ class DefaultUnitsAdvanceGoldenTest {
     }
 
     /** Runs one scenario in a scope of its own and returns what every advance of it left. */
-    private String record(Scenario scenario) {
+    private String recorded(Scenario scenario) {
         var run = new Recording(scenario, base.resolve(scenario.name().replace(' ', '-') + "-" + scenario.top().id()));
         return run.run();
     }
@@ -440,7 +446,7 @@ class DefaultUnitsAdvanceGoldenTest {
             var behavior = stateOf(status).behavior();
             return behavior instanceof StateBehavior.InteractiveLinks || behavior instanceof StateBehavior.QuestionWait
                     || status.activeJobBinding().filter(binding -> binding.stateId().equals(status.state()))
-                            .isPresent();
+                    .isPresent();
         }
 
         /** Answers the rest of the status with the event its state awaits. */

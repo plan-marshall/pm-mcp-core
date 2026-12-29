@@ -29,7 +29,12 @@ The split follows what an interpreter does and what the plan keeps, not the size
   outcome with its result guard, the call, the return through a frame, the step-out and the fallback. It owns the call
   stack (`Frames`) and reads the units in force (`UnitsInForce`).
 * `StatePassage` is the one place of what the plan does between two states. It has two calls, `entered(node)` and
-  `left(node, outcome, reason, transition)`, and the walk makes no other change that belongs to a transition.
+  `left(node, outcome, reason, transition)`, and what they write is written nowhere else: the phase, the cleared
+  bindings, the retry counts, the revision window, the history lines, the closed wait and the composed version.
+* Three changes of the status are no passage and stay with the walk: the slots a call consumes, the binding of a state
+  that parks, and the stamp of a pause that holds. An interpreter that replaces the walk has to make them as well.
+* The composition of an operator event and the hold of a condition the fallback clears move no state.
+  `WorkflowEngine` asks `StatePassage` for them without a walk.
 * `StatePassage` is not told a call, a return or an unwinding. It reads the call stack at each of its two calls and
   compares it with the stack of the call before: a frame more at an entry is a call, a frame less at a leave is a
   return, and frames less at an entry are an unwinding. The walk therefore tells states only, which is what an
@@ -57,8 +62,9 @@ The split follows what an interpreter does and what the plan keeps, not the size
 == Consequences
 
 * No behaviour changes: `status.json`, every history line and every public signature are as before.
-* The interpreter that replaces the walk has to make the two calls of `StatePassage` and to keep `Frames` current;
-  it needs nothing else of the plan. The golden files are the comparison for it.
+* The interpreter that replaces the walk has to make the two calls of `StatePassage`, to keep `Frames` current and
+  to make the three changes named above. The golden files are the comparison for it; they hold neither a composition
+  nor a raised condition nor a filled slot, which the other tests of the package cover.
 * `StatePassage` depends on the walk calling it for every state, in order. A walk that changed the stack twice
   between two calls, by a call and a return or by two returns, would be read wrong; the walk enters or leaves a state
   between any two changes of the stack, and the golden files cover a return that is followed by a call.

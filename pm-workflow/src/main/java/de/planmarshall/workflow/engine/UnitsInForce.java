@@ -78,7 +78,10 @@ final class UnitsInForce {
         read.clear();
     }
 
-    /** @return whether this advance composed a version already, which must be committed before another composes */
+    /**
+     * @return whether this advance composed a version whose units it reads, which must be committed before another
+     *         composes
+     */
     boolean switched() {
         return justComposed != null;
     }

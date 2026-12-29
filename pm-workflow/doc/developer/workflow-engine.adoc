@@ -201,9 +201,13 @@ written.
 the ports.
 |===
 
-`StatePassage` has two calls, and the walk makes no other change that belongs to a transition. It reads the call stack
+`StatePassage` has two calls, and what they write (the phase, the cleared bindings, the retry counts, the revision
+window, the history lines, the closed wait and the composed version) is written nowhere else. It reads the call stack
 at each call and compares it with the stack of the call before, so a call, a return and an unwinding need no call of
-their own.
+their own. Three changes of the status are no passage and stay with the walk: the slots a call consumes, the binding of
+a state that parks, and the stamp of a pause that holds. `PrimitiveRuns` makes the call `left` for the state whose
+primitive it ran. `composeOperatorEvent` and the fallback's `closeConditionHold` move no state; `WorkflowEngine` asks
+`StatePassage` for them without a walk.
 
 `left(node, outcome, reason, transition)`, in this order:
 
@@ -373,7 +377,7 @@ statement names the test that proves it.
   triggers are exactly the four entry points and one per permitted subclass of `EngineEvent`
   (`shouldNameEveryTriggerOfEntryPointsAndEvents`, which derives the expectation from
   `EngineEvent.class.getPermittedSubclasses()`). `composeOperatorEvent` and `restingWait` run no primitive and carry no
-  provenance; `runPrimitive` refuses a run without one, so a primitive never runs without a cause. This last statement
+  provenance; `PrimitiveRuns.run` refuses a run without one, so a primitive never runs without a cause. This last statement
   is established by the code, `advance.provenance().orElseThrow(...)` in `PrimitiveRuns.run`, which throws a `NullPointerException` named `provenance`, because no
   public operation reaches a primitive from those two runs.
 * *One correlation per advance*: every command of one advance carries the run's correlation id, the one its pushed
@@ -557,7 +561,7 @@ or no entry named while the callee binds none or several, is the internal fault 
 _Requirements: link:{docs}/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16]_
 
 A call resolves the whole interface of its callee before it pushes the frame: every declared input gets its value, its
-provenance is recorded, and the value is validated. It happens in `WorkflowEngine.call` and nowhere else
+provenance is recorded, and the value is validated. It happens in `CallBinding.bind`, which `EngineWalk.call` asks, and nowhere else
 (link:../adr/workflow-engine/018-the-bind-lives-in-the-call.adoc[ADR workflow-engine/018]).
 
 * *The order of resolution*: the value bound at the call site; else the `input_fallback` configuration value through
@@ -570,7 +574,7 @@ provenance is recorded, and the value is validated. It happens in `WorkflowEngin
 * *The provenance*: `arg_sources` of the frame records, per input, one of `literal`, `config`, `default`, `task_submit`
   or `operator_answer`, with the submitting entity or the act as `source_ref` where the source has one. A value that came from
   a filled slot names `task_submit` or `operator_answer`, never `literal`.
-* *The identity of the frame*: `call` draws one `command_id` for the call from `Ports.ids` and takes the `correlation_id`
+* *The identity of the frame*: `CallBinding.bind` draws one `command_id` for the call from `Ports.ids` and takes the `correlation_id`
   of the current `Advance`, which the engine mints once per advance. Both are `core.id` records written and read by
   `WorkflowStatusCodec` (link:../../../pm-core/doc/adr/core-store/078-a-call-frame-is-a-command-and-carries-its-identity.adoc[ADR
   core-store/078], link:../../../pm-core/doc/developer/core-store.adoc#_the_frame_identity_and_the_provenance_of_its_arguments[Scope
@@ -598,7 +602,7 @@ between the two.
 === A Secret Parameter
 
 A free parameter of the type `secret` (link:workflow-dsl.adoc#_the_parameter_type_secret[Workflow DSL Developer Guide §
-The Parameter Type `secret`]) is the one whose value the engine checks itself: `WorkflowEngine.linkOf` compares the
+The Parameter Type `secret`]) is the one whose value the engine checks itself: `OperatorLinks.linkOf` compares the
 submitted value with the declared length range (`requireSecretFits`, counted in code points) before the binder, a slot
 or the primitive receives it, and refuses with an `IllegalArgumentException` that names the link, the parameter and the
 range, never the value. `EngineEvent.OperatorAct.toString` prints the names of the parameters without their values,
@@ -639,7 +643,7 @@ shows with a generated value that a refused one appears in no refusal, log line,
 
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16], link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]_
 
-A phase is never declared: it is the phase sub-workflow on the scope's call stack. `phaseOf` resolves it in this order:
+A phase is never declared: it is the phase sub-workflow on the scope's call stack. `ScopePhase.of` resolves it in this order:
 the phase unit on the stack, the phase unit of the current unit (`Phase.ofUnit`), the plan unit's call state
 `phases.<name>` (`Phase.ofCallState`), and the prefix of a flat unit's state identifier. A scope that carries none, such
 as a workspace or an epic unit, records none. An ended status whose phase already matches is returned unchanged, so a
@@ -1650,7 +1654,7 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]_
 
 A resting kind is a new `StateBehavior` of the AST, which the verifier has to know first. In the engine:
 
-. map it to its `AwaitedEvent` in `awaitedEventOf` and list it in `restingWait`;
+. map it to its `AwaitedEvent` in `EngineParts.awaitedEventOf` and list it in `EngineWalk.restingWait`;
 . park it in `EngineWalk.behave`: bind what it waits for in the status, through a port of `core.spi` if something outside the
   store has to be started, and clear the binding in `StatePassage.entered`, which every leaving transition passes;
 . route it in `advance(status, event)` and decide in `advance(status)` when a stored binding means it is parked;

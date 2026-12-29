@@ -39,9 +39,11 @@ import de.planmarshall.workflow.plan.InstancePosition;
 import de.planmarshall.workflow.plan.PlanInstanceComposer;
 
 /**
- * What a scope does between two states, in one place: the walk of an advance tells that a state was left
- * ({@link #left}) and that a state was entered ({@link #entered}), and everything a plan keeps about the passage is
- * written here.
+ * What a plan keeps about the passage from one state to the next, in one place: the walk of an advance tells that a
+ * state was left ({@link #left}) and that a state was entered ({@link #entered}), and the phase with its instant, the
+ * cleared bindings, the retry counts, the revision window, the history lines, the closed wait and the version a
+ * server event composes are written here and nowhere else. Three changes of the status are not a passage and stay
+ * with the walk: the slots a call consumes, the binding of a state that parks, and the stamp of a pause that holds.
  * <p>
  * Both calls read the call stack of the advance as the walk left it and compare it with the stack of the call before,
  * so a call, a return and an unwinding need no call of their own.
@@ -81,6 +83,9 @@ import de.planmarshall.workflow.plan.PlanInstanceComposer;
  * @since 0.1
  */
 final class StatePassage {
+
+    /** The fact that names why a composition was refused. */
+    private static final String FACT_REASON = "reason";
 
     private final EngineParts parts;
     private final Advance advance;
@@ -139,7 +144,7 @@ final class StatePassage {
         leftStateId = node.id();
         leftOutcome = outcome;
         closeWait(node);
-        record(PlanHistoryLine.Event.LEFT, node.id(), outcome, reason, stack);
+        note(PlanHistoryLine.Event.LEFT, node.id(), outcome, reason, stack);
         if (transition != null) {
             advance.status(RevisionWindow.passed(advance.status(), transition, parts.clock().now()));
         }
@@ -155,7 +160,7 @@ final class StatePassage {
     Optional<Map<String, String>> entered(StateNode node) {
         var stack = frames.stack();
         if (stack.depth() > seen.depth()) {
-            record(PlanHistoryLine.Event.CALLED, stack.top().orElseThrow().subWorkflowId(), null, null, seen);
+            note(PlanHistoryLine.Event.CALLED, stack.top().orElseThrow().subWorkflowId(), null, null, seen);
         } else if (stack.depth() < seen.depth()) {
             unwound();
         }
@@ -177,7 +182,7 @@ final class StatePassage {
                 .build();
         advance.status(RevisionWindow.HAND_BACK.equals(node.id()) ? RevisionWindow.left(status)
                 : RevisionWindow.keptOrLapsed(status));
-        record(PlanHistoryLine.Event.ENTERED, node.id(), null, null, stack);
+        note(PlanHistoryLine.Event.ENTERED, node.id(), null, null, stack);
         var refused = composeAtEntry(entry);
         // Asked behind the composition: the state and its callee are read from the version in force, which the
         // entry may have composed.
@@ -313,10 +318,10 @@ final class StatePassage {
      * @param transaction the transaction of the fallback
      */
     static void closeConditionHold(EngineParts parts, WorkflowStatus status, ScopeTransaction transaction) {
-        var waits = parts.ports().waits();
-        if (waits != null) {
+        var slices = parts.ports().waits();
+        if (slices != null) {
             status.condition().filter(WorkflowStatus.PendingCondition::awaitsOperator)
-                    .ifPresent(condition -> waits.closeHold(transaction, WaitReason.CONDITION_HOLD, status.phase(),
+                    .ifPresent(condition -> slices.closeHold(transaction, WaitReason.CONDITION_HOLD, status.phase(),
                             condition.raisedAt(), parts.clock().now()));
         }
     }
@@ -336,7 +341,7 @@ final class StatePassage {
                 .callStack(stack.toStore())
                 .retryCounters(Routing.clearedFor(status.retryCounters(), callee))
                 .build());
-        record(PlanHistoryLine.Event.RETURNED, callee.id(), outcome, null, stack);
+        note(PlanHistoryLine.Event.RETURNED, callee.id(), outcome, null, stack);
     }
 
     /** The unwinding of every frame: the retry counts of every unwound sub-workflow are dropped. */
@@ -350,7 +355,7 @@ final class StatePassage {
     }
 
     /** Records a history line of the advance under the given call stack; an advance without a history records nothing. */
-    private void record(PlanHistoryLine.Event event, String node, @Nullable String outcome, @Nullable String reason,
+    private void note(PlanHistoryLine.Event event, String node, @Nullable String outcome, @Nullable String reason,
             CallStack stack) {
         if (advance.history().isPresent()) {
             var stored = stack.toStore();
@@ -507,12 +512,12 @@ final class StatePassage {
             return Optional.empty();
         }
         if (advance.transaction().isEmpty() || advance.history().isEmpty()) {
-            return Optional.of(Map.of("reason", WorkflowEngine.PRECONDITION_UNMET, "detail",
+            return Optional.of(Map.of(FACT_REASON, WorkflowEngine.PRECONDITION_UNMET, "detail",
                     ("the event '%s' composes only in an advance that carries the transaction and the plan's "
                             + "history").formatted(event.wireName())));
         }
         if (units.switched()) {
-            return Optional.of(Map.of("reason", WorkflowEngine.PRECONDITION_UNMET, "detail",
+            return Optional.of(Map.of(FACT_REASON, WorkflowEngine.PRECONDITION_UNMET, "detail",
                     "the version composed earlier in this advance must be committed before '%s' composes another"
                             .formatted(event.wireName())));
         }
@@ -575,14 +580,14 @@ final class StatePassage {
         if (composed.instance().header().event().postRunOnly()) {
             advance.status(RevisionWindow.left(advance.status()));
         }
-        record(PlanHistoryLine.Event.INSTANCE, PlanInstanceComposer.PLAN_UNIT,
+        note(PlanHistoryLine.Event.INSTANCE, PlanInstanceComposer.PLAN_UNIT,
                 composed.instance().header().event().wireName(), null, frames.stack());
     }
 
     private static Map<String, String> refusalFacts(CompositionEvent event, CompositionResult.Refused refused) {
         var facts = new LinkedHashMap<String, String>();
         facts.put("event", event.wireName());
-        facts.put("reason", refused.refusal().wireName());
+        facts.put(FACT_REASON, refused.refusal().wireName());
         if (!refused.violations().isEmpty()) {
             facts.put("violation", String.join("; ", refused.violations()));
         }

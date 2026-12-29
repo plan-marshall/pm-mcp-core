@@ -105,11 +105,13 @@ import de.planmarshall.workflow.verify.WorkflowValidator;
  * transition that reaches the point stamps {@code pause.reached_at}; the hold is an {@link EngineStep.Resting} at the
  * current state, and the engine starts no task or job and routes no event of a paused plan.
  * <p>
- * This class is the engine's public face and holds no step of an advance itself. One advance is an {@link Advance}
- * that an {@link EngineWalk} walks, behind the interface {@link StateWalk}: the loop over the states, the route by an
+ * This class is the engine's public face. One advance is an {@link Advance} that an {@link EngineWalk} walks, behind
+ * the interface {@link StateWalk}: the loop over the states, the route by an
  * outcome, the call and the return through a frame, the step-out and the fallback. What the scope does between two
  * states, its phase, its history lines, its waits and the version a server event composes, is in
- * {@link StatePassage}, which the walk tells every state it enters and leaves.
+ * {@link StatePassage}, which the walk tells every state it enters and leaves. Two operations move no state and need
+ * no walk: the composition of an operator event, and the hold of a condition the fallback clears; this class asks the
+ * passage for them itself.
  *
  * @since 0.1
  */
@@ -569,6 +571,7 @@ public final class WorkflowEngine {
 
     private Advance advanceOf(WorkflowStatus status, @Nullable PlanHistory history,
             @Nullable ScopeTransaction transaction, @Nullable Provenance provenance) {
+        Objects.requireNonNull(status, "status");
         return new Advance(status, history, transaction, provenance, CorrelationId.random(ids));
     }
 
@@ -717,7 +720,6 @@ public final class WorkflowEngine {
         return persisted(status, walk(status.toBuilder().pendingCondition(null).build(), history, transaction,
                 Provenance.of(Trigger.FALLBACK)).fallback(fallbackStateId), store, transaction);
     }
-
 
 
     private static void verifyWithCallees(WorkflowDefinition definition, WorkflowCatalog catalog,

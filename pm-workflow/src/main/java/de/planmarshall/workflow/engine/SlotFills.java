@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 
-
 import de.planmarshall.core.service.InternalFaultException.Reason;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.ArgSource;

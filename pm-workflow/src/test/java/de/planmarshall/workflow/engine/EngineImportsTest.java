@@ -85,7 +85,7 @@ class EngineImportsTest {
 
     @Test
     @DisplayName("the engine imports no caller beyond the recorded lines")
-    void importsNoCallerBeyondTheBaseline() throws IOException {
+    void importsNoCallerBeyondTheBaseline() throws Exception {
         var found = scan();
         var baseline = baseline();
 
@@ -97,7 +97,7 @@ class EngineImportsTest {
 
     @Test
     @DisplayName("no type of the walk of an advance imports a caller")
-    void theWalkImportsNoCaller() throws IOException {
+    void theWalkImportsNoCaller() throws Exception {
         var ofTheWalk = scan().stream().filter(entry -> WALK.contains(entry.substring(0, entry.indexOf(' ')))).toList();
 
         assertEquals(List.of(), ofTheWalk, "a type of the walk imports no caller of the engine");
