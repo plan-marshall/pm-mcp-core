@@ -244,7 +244,7 @@ Each aspect is a compiled sub-workflow of the machine scope (`scope subworkflow`
 |`machine`
 |`operator_wait`
 |`language.detect`.
-|Two choices, each preselected from the locale where a pack exists: the interface language (every text the system shows the operator) and the model language (what a model is told to write and is given to read: `same`, following the interface language, or a locale), with why they are separate. `set`.
+|Two choices, each preselected from the locale where a pack exists: the interface language (what the terminal client and the runtime's own texts show; the web app asks each browser for its own) and the model language (what a model is told to write and is given to read: `same`, following the interface language, or a locale), with why they are separate. `set`.
 |`set` -> `language.record`.
 |link:../../../../plan-marshall-documentation/doc/specification/module-structure/03-packages-runtime-and-server.adoc#i18n[Module Structure Specification, Languages and Internationalisation]
 
@@ -252,7 +252,7 @@ Each aspect is a compiled sub-workflow of the machine scope (`scope subworkflow`
 |`machine`
 |`auto`
 |`language.choose` (`set`).
-|Writes `language.interface` and `language.model` of `machine-config.json`; every later text is in the interface language.
+|Writes `language.interface` and `language.model` of `machine-config.json`; every later terminal and runtime text is in the interface language, while the web app keeps each browser's chosen language.
 |`recorded` -> `language.done`.
 |link:../store-schemas/12-machine-stores.adoc#machine-config[Store Schemas Specification, Machine Configuration Store]
 |===

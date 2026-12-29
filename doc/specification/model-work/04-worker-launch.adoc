@@ -22,7 +22,7 @@ pm-mcpd (workflow engine, supervisor)                                  harness C
    harness, model, effort  <- effective values (artifact, assignments, plan override)
    template                <- harness profile `headless` block of the harness
    tool set                <- role artifact `tools` (within its class)
-   cwd                     <- plan worktree | project checkout | private `cwd/` (zero_tool)
+   cwd                     <- plan worktree | planning tree | project checkout | private `cwd/` (zero_tool)
    launch prompt           <- shim + core conduct + task protocol + role skill
                               (+ task skills + contract envelope for a fresh worker)
    mcp config              <- `<PM_MCP_HOME>/bin/pm-mcp serve --job`; job token and generation in its environment

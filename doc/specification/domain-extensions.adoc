@@ -19,6 +19,7 @@ This document specifies the four-axis domain extension architecture (Axes A–D)
 _See Requirements:_
 
 * _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TOOL-3[PM-TOOL-3: Read-Only MCP Resource URI Surface]_
+* _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-1[PM-EXEC-1: Wrapper-First Execution & Enrolled Host Tools]_
 * _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-1[PM-EXT-1: Four-Axis Domain Descriptors (Axes A–D)]_
 * _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-2[PM-EXT-2: Provenance-Preserving Edge Derivation & Path Attribution Merges]_
 * _See Requirement link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-3[PM-EXT-3: Module Discovery, Build Map & Architecture Enrichment]_

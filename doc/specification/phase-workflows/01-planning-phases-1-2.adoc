@@ -50,9 +50,11 @@ Every state of Phases 1–4 is catalogued in the State Catalogue (link:../state-
 ┌──────────────────────────────────────────────────────────────────────────────────┐  │
 │ Phase 2: refine (deep lane only)                                                 │  │
 │  refine.analyze (task: refine)                                                   │  │
-│  -> [refine.awaiting_answers (<=1x)] -> [refine.builder-check (task: qgate, 1x)] │  │
-│  -> [refine.qgate (task: qgate, lesson-derived only; qgate-findings)]            │  │
-│  -> refine.ready                                                                 │  │
+│  ├── ask ──► refine.awaiting_answers (<=1x) ──► refine.analyze                   │  │
+│  ├── builder_check ──► refine.builder-check (task: qgate, 1x; ask -> awaiting)   │  │
+│  ├── [refine.hypothesis-refuted -> refine.apply-narrowing -> refine.analyze]     │  │
+│  └── refine.qgate (task: qgate, lesson-derived only; qgate-findings)             │  │
+│      -> refine.ready                                                             │  │
 │  (six quality dimensions, widen-only domains, pr_title authored)                 │  │
 └────────────────────────────────────────┬─────────────────────────────────────────┘  │
                                          │ (artifact gate: intent record              │
@@ -67,9 +69,8 @@ Every state of Phases 1–4 is catalogued in the State Catalogue (link:../state-
 │  submit:outline validates (intent markers, file-type buckets, derivation         │
 │    dry-run; refusal = invalid_link_args); change_type derived on acceptance      │
 │  -> [outline.light-gate (light only, server): |A| + |neighbours| > 25 |          │
-│     |A| > 8 | neighbours unresolved -> ratchet to deep]                          │
-│  outline.light, outline.light-gate --(escalate_to_deep) --> refine.analyze       │
-│    (planning_lane = deep, one-way)                                               │
+│     |A| > 8 | neighbours unresolved -> escalate_to_deep -> phase 2]              │
+│  outline.light, outline.light-gate --(escalate_to_deep)--> phase-2-refine       │
 │  -> [outline.qgate (deep lane only)] -> outline.gate (server)                    │
 │  -> [outline.review: operator wait where the asking variant waits at the         │
 │     outline]                                                                     │
@@ -80,9 +81,10 @@ Every state of Phases 1–4 is catalogued in the State Catalogue (link:../state-
 ┌──────────────────────────────────────────────────────────────────────────────────┐
 │ Phase 4: plan                                                                    │
 │  plan.derive-tasks (DAG cycle check, profile mapping, skill resolution)          │
+│  -> plan.order-tasks (call method.<variant>)                                     │
 │  -> plan.describe-tasks (task: plan; + server-side task sizing, envelope         │
 │     packing and plan instance composition)                                       │
-│  -> [plan.qgate (fix -> plan.revise-tasks)] -> execute.worktree-init             │
+│  -> [plan.qgate (fix -> plan.revise-tasks)] -> plan.ready -> phase 5 execute     │
 └──────────────────────────────────────────────────────────────────────────────────┘
   Any phase 1-4: exhausted remediation, server step-out, a return decision,
   or an unqualified role -> plan.return (outcome returned, through the

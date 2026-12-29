@@ -1003,7 +1003,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The documentation domain verbs
 |staged `PLAN-AR-03` (documentation-domain-verbs)
-|The registration of the three verbs as primitives, the job that writes the plan worktree for `asciidoc.format` and runs `asciidoc.validate` under confinement, and the documentation review role with its documentation vocabulary skills.
+|The registration of the three verbs as primitives, the job that writes the plan worktree for `asciidoc.format` and runs `asciidoc.validate` under confinement, and wiring `docs` × `review` kit skills on the existing review roles (`review-code` / `review-requirement`).
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |`domain-extensions-and-architecture`
 

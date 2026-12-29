@@ -171,7 +171,7 @@ state finalize.remediate-security-audit
   call remediation.review-findings (retry_budget=0, fix_budget=3, actions=[loop_back])
     resolved                 -> finalize.next-step
       completes default:finalize-step-security-audit as done
-    waived                   -> finalize.next-step  # a route the engine never takes: findings:security_audit is not waivable
+    waived                   -> finalize.next-step
       completes default:finalize-step-security-audit as waived
     fix_requested            -> finalize.allocate-remediation
     exhausted                -> finalize.replan
