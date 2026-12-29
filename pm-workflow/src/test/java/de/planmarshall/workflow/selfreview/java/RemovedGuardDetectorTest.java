@@ -428,9 +428,9 @@ class RemovedGuardDetectorTest {
                 + "of(name);\n}\n}\n";
 
         assertTrue(detector.detect(new ReviewSurface(
-                List.of(new ChangedContent(PATH, null, base, base.replace("Objects.requireNonNull(name);\n", ""))),
-                List.of(ChangedContent.unchanged(OTHER, "class Middle extends Checks {\n}\nclass Checks {\n"
-                        + "void of(String id) {\nObjects.requireNonNull(id);\n}\n}\n")))).isEmpty(),
+                        List.of(new ChangedContent(PATH, null, base, base.replace("Objects.requireNonNull(name);\n", ""))),
+                        List.of(ChangedContent.unchanged(OTHER, "class Middle extends Checks {\n}\nclass Checks {\n"
+                                + "void of(String id) {\nObjects.requireNonNull(id);\n}\n}\n")))).isEmpty(),
                 "the inherited method has the guard");
     }
 

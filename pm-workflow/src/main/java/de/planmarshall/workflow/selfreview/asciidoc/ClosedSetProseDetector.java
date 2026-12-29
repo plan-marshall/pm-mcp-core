@@ -130,7 +130,7 @@ public final class ClosedSetProseDetector implements Detector {
     private static boolean isSaidToBe(Sentence sentence, int from, int to) {
         return LINKING.containsAll(between(sentence, from, to))
                 && sentence.wording().substring(from, to).chars()
-                        .noneMatch(character -> ",;:()".indexOf(character) >= 0);
+                .noneMatch(character -> ",;:()".indexOf(character) >= 0);
     }
 
     private static List<String> between(Sentence sentence, int from, int to) {

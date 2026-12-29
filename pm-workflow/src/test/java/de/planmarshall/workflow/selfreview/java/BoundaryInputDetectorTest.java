@@ -81,7 +81,7 @@ class BoundaryInputDetectorTest {
         assertEquals(1, detector.detect(ReviewSurface.of(List.of(paths,
                 new ChangedContent(PATH, null, BASE, type(head.formatted("List")))))).size(), "a list checks nothing");
         assertEquals(0, detector.detect(ReviewSurface.of(List.of(paths,
-                new ChangedContent(PATH, null, BASE, type(head.formatted("Paths")))))).size(),
+                        new ChangedContent(PATH, null, BASE, type(head.formatted("Paths")))))).size(),
                 "the called one checks it");
     }
 

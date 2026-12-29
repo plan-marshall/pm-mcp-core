@@ -19,6 +19,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.selfreview.ReviewSurface;
@@ -212,7 +213,7 @@ final class GuardMatching {
             for (var called : helper.headMembers()) {
                 if (called.isExecutable() && (helper != placed.source() || !called.equals(member))
                         && calls.of(called, head, member).stream()
-                                .anyMatch(call -> guards(helper, called, call, placed.guard()))) {
+                        .anyMatch(call -> guards(helper, called, call, placed.guard()))) {
                     return true;
                 }
             }

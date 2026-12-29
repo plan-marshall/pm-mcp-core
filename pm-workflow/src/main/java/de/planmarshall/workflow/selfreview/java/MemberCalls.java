@@ -108,13 +108,13 @@ final class MemberCalls {
     private boolean reaches(Call call, Member called, JavaSource side, Member caller) {
         var type = simple(called.type());
         var receiver = call.receiver();
-        if (receiver.equals(THIS) && called.kind() == MemberKind.CONSTRUCTOR) {
+        if (THIS.equals(receiver) && called.kind() == MemberKind.CONSTRUCTOR) {
             return caller.type().equals(called.type());
         }
-        if (receiver.isEmpty() || receiver.equals(THIS)) {
+        if (receiver.isEmpty() || THIS.equals(receiver)) {
             return reachesWithoutReceiver(called, side, caller, call.arguments().size());
         }
-        if (receiver.equals(SUPER)) {
+        if (SUPER.equals(receiver)) {
             return extendsType(simple(caller.type()), type, new HashSet<>());
         }
         var declared = declaredTypes(side, receiver);
