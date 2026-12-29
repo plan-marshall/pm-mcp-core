@@ -92,7 +92,7 @@ Every per-bot `state` contributes to the aggregate by this closed table; a state
 |Already the exhausted form.
 |===
 
-A required bot that ends `unproven` is a review-evidence failure: the composite calls `remediation.review-findings` with the failure kind `evidence_missing` (<<short-circuit-matrix>>). Its `retry` is a window-gated re-trigger of that bot (`review.window-open`) and is never offered for a bot in `unregistered_kind` or `not_wired`, whose only ends are a `review_evidence[:<bot_kind>]` waiver or the fallback.
+A required bot that ends `unproven` is a review-evidence failure: the composite calls `remediation.review-findings` with the failure kind `evidence_missing` (<<short-circuit-matrix>>). Its `retry` is a window-gated re-trigger of that bot (`remediation.retrigger-bots`, gated by `review.window-status` as in `finalize.review-window-wait`) and is never offered for a bot in `unregistered_kind` or `not_wired`, whose only ends are a `review_evidence[:<bot_kind>]` waiver or the fallback.
 
 [#short-circuit-matrix]
 === Deterministic Evaluation & Immediate Short-Circuit Matrix
