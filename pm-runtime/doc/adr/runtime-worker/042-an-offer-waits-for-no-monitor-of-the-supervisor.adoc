@@ -72,9 +72,10 @@ transaction takes it.
   path asks for a successor, the hold refuses it, and that start closes the tasks itself, under the pass's monitor: this
   is the case the rule above allows, because no holder of the queue lock waits for that monitor. The count comes before
   the end path starts a successor, so the third failure admits no fourth worker, and before the generation is registered
-  as `START_FAILED`, so a guard built from the registry never counts it twice. A claimed end that waits for the guard is left alone by every other run of the pass. A
-  guard that throws is logged (`PM_RUNTIME-149`), is not told again, and the end completes: a slot that is never released
-  would cost more than a missing count.
+  as `START_FAILED`, so a guard built from the registry never counts it twice. A claimed end that waits for the guard is
+  left alone by every other run of the pass. A guard that throws is logged (`PM_RUNTIME-149`), is not told again, and
+  the end completes: a slot that is never released would cost more than a missing count. A fault outside the contracts
+  of the stores and the engine is passed on, and only after the end and the close of the hold's tasks.
 * A hold can be cleared while its close waits for the queue lock. `closeUnavailable` takes the question `stillHeld` and
   asks it inside its transaction, before the first task: the tasks of an opened role stay. The answer reads a concurrent
   map and no monitor.

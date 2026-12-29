@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -505,6 +506,15 @@ class MachineConfigurationStoreTest {
                     Map.entry("transcribe", (target, at) -> target.writeTranscribe(TranscribeConfiguration.off(), at)),
                     Map.entry("ecosystems", (target, at) -> target.writeEcosystems(Set.of(), at)))
                     .map(write -> Arguments.of(write.getKey(), write.getValue()));
+        }
+
+        @Test
+        @DisplayName("control: the cases of the next two tests are all public writes of the store")
+        void everyWriteIsACase() {
+            var named = Stream.of(MachineConfigurationStore.class.getMethods()).map(Method::getName)
+                    .filter(name -> name.startsWith("write")).distinct().count();
+
+            assertEquals(named, writes().count(), "each public write of the store is a case");
         }
 
         @ParameterizedTest(name = "{0}")

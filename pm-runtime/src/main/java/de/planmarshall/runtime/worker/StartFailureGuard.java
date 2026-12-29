@@ -250,7 +250,8 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * {@code WORKER_START_GUARD_HELD} and leaves the role's queued and new tasks to be closed by {@link #closeHeld}; a
      * failure of a holding guard is a failed probe and restarts the backoff the same way. No task is closed here,
      * because the caller may count under the supervisor's monitor. The audit record is appended after the failure was
-     * counted, so a sink that refuses it leaves neither the count behind nor a dead probe under way.
+     * counted: a sink that refuses it ends this call with its failure, and the count, a hold it reached and the end of
+     * the probe stay. A caller does not repeat the call.
      *
      * @param role    the role whose start failed
      * @param harness the harness id of the harness the start failed on

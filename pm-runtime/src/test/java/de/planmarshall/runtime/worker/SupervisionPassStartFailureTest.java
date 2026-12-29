@@ -20,6 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -35,6 +37,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -52,6 +55,7 @@ import de.planmarshall.core.role.RoleArtifact;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.WorkerState;
@@ -343,6 +347,64 @@ class SupervisionPassStartFailureTest {
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                 WARN.WORKER_ADVANCE_FAILED.resolveIdentifierString());
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure);
+    }
+
+    @Test
+    @DisplayName("a count that ends with a fault of the engine is reported, and the hold still closes the tasks")
+    void aCountWithAnEngineFaultStillClosesTheTasks() {
+        var failure = RuntimeGenerators.words().next();
+        var closed = new ArrayList<String>();
+        var fault = new InternalFaultException(InternalFaultException.Reason.STORE_LOCK_NOT_HELD, failure, Map.of());
+        compose(failingGuard(fault, closed), RoleClass.WRITER);
+        var worker = started();
+        closed.clear();
+
+        dies(worker, null);
+
+        assertAll(
+                () -> assertEquals(WorkerLifecycle.START_FAILED, lifecycleOf(worker),
+                        "the worker is recorded as ended"),
+                () -> assertEquals(List.of(name()), closed, "the same pass lets the guard close the tasks"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.WORKER_ADVANCE_FAILED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a count that throws anything else ends the pass with it, behind the end and the close")
+    void aCountThatThrowsOtherwiseIsPassedOnLast() {
+        var failure = new UnsupportedOperationException(RuntimeGenerators.words().next());
+        var closed = new ArrayList<String>();
+        compose(failingGuard(failure, closed), RoleClass.WRITER);
+        var worker = started();
+        closed.clear();
+        settle(worker, null);
+
+        var thrown = assertThrows(UnsupportedOperationException.class, pass::run, "the fault is passed on");
+
+        assertAll(
+                () -> assertSame(failure, thrown, "the fault of the count is the one passed on"),
+                () -> assertEquals(WorkerLifecycle.START_FAILED, lifecycleOf(worker),
+                        "the worker is recorded as ended"),
+                () -> assertEquals(1, fixture.released.size(), "its model slot is released once"),
+                () -> assertEquals(List.of(name()), closed, "the same pass lets the guard close the tasks"));
+    }
+
+    /** A guard whose count throws, and that notes each role it is asked to close the tasks of. */
+    private static SupervisorEnvironment.StartGuard failingGuard(RuntimeException failure, List<String> closed) {
+        SupervisorEnvironment.StartGuard failing = createMock(SupervisorEnvironment.StartGuard.class);
+        expect(failing.holds(anyString(), anyString())).andReturn(false).anyTimes();
+        expect(failing.startFailed(anyString(), anyString(), anyString())).andThrow(failure).once();
+        failing.closeHeld(anyString(), anyString());
+        expectLastCall().andAnswer(() -> {
+            closed.add((String) getCurrentArguments()[0]);
+            return null;
+        }).anyTimes();
+        replay(failing);
+        return failing;
+    }
+
+    private WorkerLifecycle lifecycleOf(WorkerGeneration worker) {
+        return supervisor.generation(worker.generationId()).orElseThrow().lifecycle();
     }
 
     private boolean holdsAMonitor() {

@@ -27,6 +27,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord;
+import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.StoreRefusal;
@@ -219,12 +220,20 @@ public final class SupervisionPass {
         var told = new ArrayList<WorkerGeneration>();
         try {
             advanceAll();
-            tellGuard(told);
-            completeUnconnected(told);
+            endUnconnected(told);
         } finally {
             yieldIdleSlot();
+            closeHeld(told);
         }
-        closeHeld(told);
+    }
+
+    /** Tells the guard of the claimed ends and completes them, also when a count ends in a fault that is passed on. */
+    private void endUnconnected(List<WorkerGeneration> told) {
+        try {
+            tellGuard(told);
+        } finally {
+            completeUnconnected(told);
+        }
     }
 
     /** Advances every generation of the registry; the end of a worker that made no call is claimed and left open. */
@@ -250,7 +259,8 @@ public final class SupervisionPass {
      * that died or fell silent is one start failure, reported with the output it left. A worker the runtime ended for
      * another reason (its plan ended, a drain, a pause) says nothing about the harness: it counts nothing, and a probe
      * ended so is over. A guard that throws has its failure reported as that generation's; the count is not repeated,
-     * and the end of the worker completes all the same.
+     * and the end of the worker completes all the same. A fault no store or engine contract names is passed on, behind
+     * the end and the close of the tasks; the ends not told yet stay for the next step.
      *
      * @param told receives the generations the guard was told of
      */
@@ -267,7 +277,8 @@ public final class SupervisionPass {
                 } else {
                     environment.startGuard().probeDeclined(generation.role(), generation.harness());
                 }
-            } catch (StoreRefusal | UncheckedIOException | IllegalStateException | IllegalArgumentException failure) {
+            } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException
+                    | IllegalArgumentException failure) {
                 LOGGER.warn(failure, WARN.WORKER_ADVANCE_FAILED, generation.generationId(), failure.getMessage());
             } finally {
                 awaitingGuard.remove(generation.generationId());

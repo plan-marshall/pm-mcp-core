@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
@@ -178,13 +179,16 @@ class UnfinishedDeletionTest {
     @DisplayName("a deletion that fails at a child is made good by the next job, and the end report stays until then")
     void failedDeletionIsDueAgain(Archived archived) throws Exception {
         archive(archived);
-        Files.setPosixFilePermissions(locked(archived), PosixFilePermissions.fromString("r-x------"));
-
         var first = nextJob();
-        delete();
+        Files.setPosixFilePermissions(locked(archived), PosixFilePermissions.fromString("r-x------"));
+        try {
+            assumeFalse(Files.isWritable(locked(archived)), "a directory without write permission");
+            delete();
+        } finally {
+            Files.setPosixFilePermissions(locked(archived), PosixFilePermissions.fromString("rwx------"));
+        }
         var firstChildGone = Files.notExists(directory(archived).resolve("zz-last.json"));
         var tombstoneAfterTheFailure = Files.exists(directory(archived).resolve(TOMBSTONE));
-        Files.setPosixFilePermissions(locked(archived), PosixFilePermissions.fromString("rwx------"));
         var second = nextJob();
         delete();
         var third = nextJob();
