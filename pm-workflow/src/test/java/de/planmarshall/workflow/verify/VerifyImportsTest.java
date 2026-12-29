@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -97,7 +98,7 @@ class VerifyImportsTest {
         assertTrue(relative.contains("WorkflowValidator.java"), "The scan reads the validator itself");
         assertTrue(relative.contains("check/PlanVocabulary.java"), "The scan reads the check package too");
         assertTrue(files.stream().anyMatch(file -> lines(file).stream()
-                .anyMatch(line -> line.startsWith("import de.planmarshall.workflow.ast."))),
+                        .anyMatch(line -> line.startsWith("import de.planmarshall.workflow.ast."))),
                 "The scan sees the imports of the syntax tree");
     }
 
