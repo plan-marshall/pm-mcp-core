@@ -9,7 +9,6 @@
  */
 package de.planmarshall.workflow.selfreview.java;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -19,6 +18,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+
+
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;

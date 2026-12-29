@@ -19,6 +19,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
+
+
 import lombok.Builder;
 
 import de.planmarshall.workflow.finalize.LineRange;
@@ -149,7 +151,7 @@ final class Documents {
                 })
                 .map(located -> SurfaceCandidate.atHead(detector, located.mismatch().path(), located.lines(),
                         located.mismatch().phrase(), "states %d where the enumeration has %s".formatted(
-                                located.mismatch().stated(), sizes(located.mismatch().actual()))))
+                        located.mismatch().stated(), sizes(located.mismatch().actual()))))
                 .toList();
     }
 

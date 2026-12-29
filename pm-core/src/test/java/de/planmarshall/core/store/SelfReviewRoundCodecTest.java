@@ -79,7 +79,7 @@ class SelfReviewRoundCodecTest {
         var site = SchemaParity.object(SchemaParity.member(schema, "findings").get("items"));
 
         assertAll(
-                () -> assertEquals(SchemaParity.properties(schema), SelfReviewRoundCodec.MEMBERS,
+                () -> assertEquals(SelfReviewRoundCodec.MEMBERS, SchemaParity.properties(schema),
                         "the members in the order of the schema"),
                 () -> assertEquals(SchemaParity.properties(schema), SchemaParity.required(schema),
                         "the schema requires every member"),
@@ -88,7 +88,7 @@ class SelfReviewRoundCodecTest {
                 () -> assertEquals(new TreeSet<>(SelfReviewRoundCodec.MEMBERS),
                         SchemaParity.requiredByCodec(SelfReviewRoundCodec.write(round), SelfReviewRoundCodec::read),
                         "the codec refuses a line without a member"),
-                () -> assertEquals(SchemaParity.properties(site), SelfReviewRoundCodec.SITE_MEMBERS,
+                () -> assertEquals(SelfReviewRoundCodec.SITE_MEMBERS, SchemaParity.properties(site),
                         "the members of a finding in order"),
                 () -> assertEquals(SchemaParity.properties(site), SchemaParity.required(site),
                         "the schema requires every finding member"));

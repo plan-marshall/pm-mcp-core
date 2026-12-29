@@ -69,7 +69,7 @@ public final class StaleDescriptionDetector implements Detector {
                                 .equals(GuardConstructs.text(head.body(member))))
                         .ifPresent(_ -> found.add(SurfaceCandidate.atHead(DETECTOR, source.path(), head.lines(member),
                                 member.key(), "the body of %s changed and its Javadoc did not".formatted(
-                                        member.key()))));
+                                member.key()))));
             }
         }
         return List.copyOf(found);

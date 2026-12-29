@@ -17,6 +17,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -185,7 +187,7 @@ public final class RestatedSetDetector implements Detector {
                 if (parts.size() > 1 && parts.stream().allMatch(part -> part.size() == 1
                         && part.getFirst().kind() == Kind.TEXT && part.getFirst().text().startsWith("\""))) {
                     found.add(new Literal(path, parts.stream()
-                            .map(part -> JavaSource.unquoted(part.getFirst().text())).collect(Collectors.toSet()),
+                                    .map(part -> JavaSource.unquoted(part.getFirst().text())).collect(Collectors.toSet()),
                             new LineRange(tokens.get(open).line(), tokens.get(close).lastLine()),
                             GuardConstructs.text(content)));
                 }

@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -56,7 +58,7 @@ class PairStrengthDetectorTest {
     @DisplayName("two guards of the same strength are none")
     void sameStrength() {
         assertTrue(detector.detect(surface(type("", ""),
-                type("if (name.isBlank()) throw x;", "if (title.isBlank()) throw x;"))).isEmpty(),
+                        type("if (name.isBlank()) throw x;", "if (title.isBlank()) throw x;"))).isEmpty(),
                 "both guards are strong");
     }
 

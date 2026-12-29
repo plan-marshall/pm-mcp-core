@@ -21,6 +21,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+
+
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -156,7 +158,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
     private static List<SurfaceCandidate> closure(List<Surfacer> surfacers, RoundInput input) {
         return input.scope() instanceof RoundScope.Delta(var _, var changed)
                 ? ReferenceClosure.of(input.surface().footprint(), changed.stream().map(ChangedFile::path).toList(),
-                        changedSymbols(surfacers, input.sinceAnchor()))
+                changedSymbols(surfacers, input.sinceAnchor()))
                 : List.of();
     }
 
@@ -180,10 +182,10 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         for (var file : changed) {
             input.surface().footprint().stream().filter(each -> each.path().equals(file.path())).findFirst()
                     .flatMap(ChangedContent::atHead).ifPresent(text -> file.hunks().stream()
-                            .map(hunk -> passage(surfacers, file.path(), text, hunk)).distinct()
-                            .map(lines -> SurfaceCandidate.atHead(FIX_PASSAGE, file.path(), lines, "changed lines",
-                                    "changed since the last reviewed round"))
-                            .forEach(passages::add));
+                    .map(hunk -> passage(surfacers, file.path(), text, hunk)).distinct()
+                    .map(lines -> SurfaceCandidate.atHead(FIX_PASSAGE, file.path(), lines, "changed lines",
+                            "changed since the last reviewed round"))
+                    .forEach(passages::add));
         }
         return passages;
     }

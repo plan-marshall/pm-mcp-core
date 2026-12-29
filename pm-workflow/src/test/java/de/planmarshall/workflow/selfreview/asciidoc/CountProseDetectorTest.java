@@ -15,6 +15,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -356,7 +358,7 @@ class CountProseDetectorTest {
             var stale = "== Use\n\nThirteen fields stand in <<flags.adoc#flags,the table>>.\n";
             var table = "[#flags]\n== Flags\n%s";
             var surface = new ReviewSurface(List.of(new ChangedContent("doc/guide/flags.adoc", null,
-                    table.formatted(rows(13)), table.formatted(rows(15)))),
+                            table.formatted(rows(13)), table.formatted(rows(15)))),
                     List.of(ChangedContent.unchanged(OTHER, stale)));
 
             assertEquals(List.of(OTHER), detector.detect(surface).stream().map(SurfaceCandidate::path).toList(),

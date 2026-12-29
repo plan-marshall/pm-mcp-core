@@ -21,6 +21,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -434,14 +436,14 @@ class RemovedGuardDetectorTest {
                 void write(String key) {
                 }""")).isEmpty(), "the caller guards the argument");
         assertEquals(1, changed(base, type("""
-                void put(String name) {
-                write(name);
-                }
-                void write(String key) {
-                }
-                void other(String key) {
-                Objects.requireNonNull(key);
-                }""")).size(),
+                        void put(String name) {
+                        write(name);
+                        }
+                        void write(String key) {
+                        }
+                        void other(String key) {
+                        Objects.requireNonNull(key);
+                        }""")).size(),
                 "a guard elsewhere protects nothing here");
     }
 

@@ -19,6 +19,8 @@ import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+
+
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.selfreview.ReviewSurface;
@@ -210,7 +212,7 @@ final class GuardMatching {
                 if (words.contains(called.name()) && called.isExecutable()
                         && (helper != placed.source() || !called.equals(member))
                         && callsOf(called, body).stream().filter(call -> reaches(head, call, called, helper.head()))
-                                .anyMatch(call -> guards(helper, called, call, placed.guard()))) {
+                        .anyMatch(call -> guards(helper, called, call, placed.guard()))) {
                     return true;
                 }
             }

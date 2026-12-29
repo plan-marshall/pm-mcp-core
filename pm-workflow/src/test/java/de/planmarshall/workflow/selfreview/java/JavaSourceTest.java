@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Set;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -98,7 +100,7 @@ class JavaSourceTest {
     @DisplayName("every type is found with its outer types and its form")
     void types() {
         assertEquals(List.of("Outer class", "Outer.Kind enum", "Outer.Port interface", "Outer.Pair record",
-                "Outer.Open interface", "Outer.Mark @interface"),
+                        "Outer.Open interface", "Outer.Mark @interface"),
                 source.types().stream().map(type -> type.name() + " " + type.keyword()).toList(),
                 "the six types are read");
         assertEquals(Set.of("public", "final"), source.types().getFirst().modifiers(), "the modifiers of the type");
@@ -116,8 +118,8 @@ class JavaSourceTest {
     @DisplayName("the members of every type are found, those of an anonymous class are not")
     void members() {
         assertEquals(List.of("Outer#NAMES", "Outer#other", "Outer#{}", "Outer#Outer", "Outer#read", "Outer#open",
-                "Outer.Kind.ONE#of", "Outer.Kind#of", "Outer.Port#ask",
-                "Outer.Port#hidden", "Outer.Pair#Pair", "Outer.Mark#value"),
+                        "Outer.Kind.ONE#of", "Outer.Kind#of", "Outer.Port#ask",
+                        "Outer.Port#hidden", "Outer.Pair#Pair", "Outer.Mark#value"),
                 source.members().stream().map(Member::key).toList(), "one entry per declaration");
         assertEquals(MemberKind.INITIALIZER, member("Outer#{}").kind(), "a block without a name");
         assertEquals(MemberKind.CONSTRUCTOR, member("Outer#Outer").kind(), "a member with the name of its type");
@@ -130,7 +132,7 @@ class JavaSourceTest {
         var read = member("Outer#read");
 
         assertEquals(List.of(new Parameter("String", "name", true),
-                new Parameter("Map<String,List<T>>", "map", false)), member("Outer#Outer").parameters(),
+                        new Parameter("Map<String,List<T>>", "map", false)), member("Outer#Outer").parameters(),
                 "a comma in a type argument splits no parameter");
         assertEquals(Set.of("protected"), read.modifiers(), "the modifier of the method");
         assertEquals(Set.of("Override"), read.annotations(), "the annotation of the method");

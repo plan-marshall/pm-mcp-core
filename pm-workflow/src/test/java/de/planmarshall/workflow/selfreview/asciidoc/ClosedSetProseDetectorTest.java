@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -67,7 +69,7 @@ class ClosedSetProseDetectorTest {
         var closed = surface("The closed set has the four kinds.");
 
         assertEquals(List.of(ClosedSetProseDetector.DETECTOR), new DocumentationSurfacer().detectors().stream()
-                .flatMap(each -> each.detect(closed).stream()).map(SurfaceCandidate::detector).toList(),
+                        .flatMap(each -> each.detect(closed).stream()).map(SurfaceCandidate::detector).toList(),
                 "the count detector leaves the closed set alone");
     }
 
@@ -77,7 +79,7 @@ class ClosedSetProseDetectorTest {
         var text = surface("The eight kinds below are read from a closed set of modes.");
 
         assertEquals(List.of(CountProseDetector.DETECTOR), new DocumentationSurfacer().detectors().stream()
-                .flatMap(each -> each.detect(text).stream()).map(SurfaceCandidate::detector).toList(),
+                        .flatMap(each -> each.detect(text).stream()).map(SurfaceCandidate::detector).toList(),
                 "the count is about the list");
     }
 

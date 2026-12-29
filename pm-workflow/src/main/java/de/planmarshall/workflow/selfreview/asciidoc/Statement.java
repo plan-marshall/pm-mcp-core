@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+
+
 import lombok.Builder;
 
 import de.planmarshall.workflow.selfreview.asciidoc.Prose.Sentence;
@@ -121,7 +123,7 @@ record Statement(Kind kind, int value, boolean definite, String phrase, int end)
         return count.isPresent() && count.getAsInt() > 1
                 ? Optional.of(new Statement(Kind.COUNT, count.getAsInt(), true, sentence.wording().substring(
                         sentence.words().get(position).start(), sentence.words().get(position + 1).end()),
-                        sentence.words().get(position + 1).end()))
+                sentence.words().get(position + 1).end()))
                 : Optional.empty();
     }
 

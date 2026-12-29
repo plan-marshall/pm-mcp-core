@@ -29,6 +29,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
+
+
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -354,7 +356,7 @@ class SelfReviewRoundTest {
                     .surface(ReviewSurface.of(List.of(changed("A.java", GUARDED, moved), changed("B.java", null,
                             empty)))).detectedDomains(Set.of("java")).diagnostics(List.of()).worktree("/work")
                     .sinceAnchor(List.of()).versions(List.of(new FileVersion("B.java", "TASK-1", helper),
-                            new FileVersion("A.java", "TASK-1", moved), new FileVersion("B.java", "TASK-2", empty)))
+                    new FileVersion("A.java", "TASK-1", moved), new FileVersion("B.java", "TASK-2", empty)))
                     .build();
 
             assertEquals("TASK-2", open(input).candidates().getFirst().removedBy(), "the move lost nothing");
@@ -444,7 +446,7 @@ class SelfReviewRoundTest {
             var facts = open(input(changed("A.java", GUARDED, UNGUARDED))).facts(lines());
 
             assertEquals(List.of(Map.of("domain", java.domainId(), "scope_statement", java.scopeStatement(),
-                    "structural_limit", java.structuralLimit(), "delta_coverage", java.deltaCoverage())),
+                            "structural_limit", java.structuralLimit(), "delta_coverage", java.deltaCoverage())),
                     facts.get("surfacers"), "only the surfacer that ran speaks");
         }
 
@@ -466,7 +468,7 @@ class SelfReviewRoundTest {
                     () -> assertEquals(1, facts.get("consumers_not_derived"), "the symbols without an answer count"),
                     () -> assertEquals("first_round", facts.get("scope_reason"), "the facts say why it is full"),
                     () -> assertEquals(List.of(Map.of("round", earlier.round(), "cohort_size", earlier.cohortSize(),
-                            "findings_total", 2, "findings_self_seeded", 1, "repeat_sites", 1)),
+                                    "findings_total", 2, "findings_self_seeded", 1, "repeat_sites", 1)),
                             facts.get("earlier_rounds"), "the share of the earlier rounds is published"));
         }
     }
@@ -510,7 +512,7 @@ class SelfReviewRoundTest {
                     () -> assertNull(round.verdict(), "the round never reads as clean"),
                     () -> assertFalse(round.mayClose(), "it does not close the step"),
                     () -> assertEquals(Outcome.NOT_RUN, full.close(new RoundClosing(Map.of(), null, List.of(),
-                            List.of(), Set.of(), BASE, HEAD, Instant.EPOCH), lines()).outcome(),
+                                    List.of(), Set.of(), BASE, HEAD, Instant.EPOCH), lines()).outcome(),
                             "no task is no review"));
         }
 

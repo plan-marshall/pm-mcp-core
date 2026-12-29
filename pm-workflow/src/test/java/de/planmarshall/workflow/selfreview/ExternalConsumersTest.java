@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.IntStream;
+
+
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -68,9 +70,9 @@ class ExternalConsumersTest {
         var fact = derive(CHANGED).asFacts().getFirst();
 
         assertEquals(Map.of("symbol", "store", "path", "A.java", "tested", "direct", "consumers_total", 2,
-                "consumers_omitted", 0, "external_consumers", List.of(
-                        Map.of("path", "b/B.java", "first_line", 7, "last_line", 7, "test", false),
-                        Map.of("path", "b/CTest.java", "first_line", 7, "last_line", 7, "test", true))),
+                        "consumers_omitted", 0, "external_consumers", List.of(
+                                Map.of("path", "b/B.java", "first_line", 7, "last_line", 7, "test", false),
+                                Map.of("path", "b/CTest.java", "first_line", 7, "last_line", 7, "test", true))),
                 fact, "both consumers, ordered by path");
     }
 
@@ -103,7 +105,7 @@ class ExternalConsumersTest {
 
         assertAll(
                 () -> assertEquals(Map.of("symbol", "store", "path", "A.java", "tested", "not_derived", "consumers",
-                        "not_derived", "reason", "index_incomplete"), consumers.asFacts().getFirst(),
+                                "not_derived", "reason", "index_incomplete"), consumers.asFacts().getFirst(),
                         "the fact has a reason and no list"),
                 () -> assertEquals(1, consumers.notDerived(), "the round counts the symbol"),
                 () -> assertThrows(IllegalArgumentException.class, () -> new NotDerived(" "),
