@@ -630,12 +630,14 @@ public final class WorkerSupervisor implements GradingWorkers {
             try {
                 if (!admitting) {
                     // the drain began while this start waited for its turn: nothing is started or registered
+                    removeLaunchFiles(generationId);
                     environment.slots().release(lease);
                     return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
                 }
                 try {
                     proxy = startEgressProxy(block, generationId);
                 } catch (IllegalStateException failure) {
+                    removeLaunchFiles(generationId);
                     environment.slots().release(lease);
                     throw failure;
                 }

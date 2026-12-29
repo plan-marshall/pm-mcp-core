@@ -26,6 +26,7 @@ import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -429,6 +430,41 @@ class HeldJobTest {
                         "no launch was tried, so there is no log"),
                 () -> assertTrue(admitted.isEmpty(), "a cancelled job counts as not admitted"),
                 () -> assertTrue(runner.heldJobs().isEmpty(), "the cancelled job is not held on"));
+    }
+
+    @Test
+    @DisplayName("a cancel that was accepted while the store failed ends the job at the next pass, whatever holds it")
+    void cancelOutlivesFailingStore() throws Exception {
+        var held = build();
+        var file = JobRecordStore.ofProject(fixture.base, fixture.project).recordPath(held);
+        var content = Files.readString(file);
+        var accepted = new ArrayList<Boolean>();
+        free.set(ENOUGH);
+        onTransaction.set(() -> {
+            accepted.add(runner.cancel(held, CancelCause.ENGINE_CANCEL));
+            write(file, "{");
+        });
+
+        var whileFailing = runner.admitHeld();
+        var heldOn = runner.heldJobs().size();
+        write(file, content);
+        free.set(SHORT);
+        var later = runner.admitHeld();
+
+        assertAll(
+                () -> assertEquals(List.of(true), accepted, "the cancel is accepted during the admission"),
+                () -> assertTrue(whileFailing.isEmpty(), "nothing is admitted while the store fails"),
+                () -> assertEquals(1, heldOn, "the job waits while its end cannot be recorded"),
+                () -> assertTrue(later.isEmpty(), "a cancelled job is not admitted later"),
+                () -> assertEquals(Fate.CANCELLED, settled(held).fate(), "the accepted cancel decides the fate"));
+    }
+
+    private static void write(Path file, String content) {
+        try {
+            Files.writeString(file, content);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

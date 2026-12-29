@@ -70,7 +70,8 @@ public final class ShortDiskStep implements SweepStep, NeedsOperatorSource {
     public RecoveryStep.Outcome run(String projectId, Instant at) {
         var roots = new TreeMap<String, Path>();
         var unread = 0;
-        for (var project : enrolled.projectIds()) {
+        var projects = enrolled.projectIds();
+        for (var project : projects) {
             try {
                 if (new ProjectStore(base, project).readIdentity() instanceof ProjectStore.Present(var identity)) {
                     roots.put(project, Path.of(identity.projectRoot()));
@@ -81,7 +82,7 @@ public final class ShortDiskStep implements SweepStep, NeedsOperatorSource {
                 unread++;
             }
         }
-        diskSpace.readAll(roots);
+        diskSpace.readAll(projects, roots);
         var admitted = admission.get().size();
         var disks = diskSpace.shortDisks().size();
         var report = disks + admitted + unread == 0 ? "short disks and admitted jobs: none"

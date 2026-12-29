@@ -162,10 +162,11 @@ public final class DiskSpace {
     /**
      * Reads every disk again and forgets the projects that are gone, for the periodic sweep.
      *
-     * @param roots the canonical root of each enrolled project by its id
+     * @param enrolled the ids of the enrolled projects; the last reading of one without a root is kept
+     * @param roots    the canonical root of each project whose root is known, by its id
      */
-    public void readAll(Map<String, Path> roots) {
-        forgetAllBut(roots.keySet());
+    public void readAll(Collection<String> enrolled, Map<String, Path> roots) {
+        forgetAllBut(enrolled);
         roots.forEach(this::read);
         readMachineStore();
     }

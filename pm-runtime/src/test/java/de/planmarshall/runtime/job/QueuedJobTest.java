@@ -20,7 +20,9 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,14 +69,14 @@ class QueuedJobTest {
     @DisplayName("a cancel that comes while another one is handed over waits, and then finds that the job has left")
     void firstCancelIsHandedOver() {
         var first = job.defer(CancelCause.ENGINE_CANCEL);
-        var handedOver = new ArrayList<CancelCause>();
+        var handedOver = new CopyOnWriteArrayList<CancelCause>();
         var asked = new CountDownLatch(1);
-        var second = new ArrayList<CompletableFuture<List<Boolean>>>();
+        var second = new ArrayList<CompletableFuture<List<CancelCause>>>();
 
         var cancelled = job.handOver(cause -> {
             second.add(CompletableFuture.supplyAsync(() -> {
                 asked.countDown();
-                return List.of(job.defer(CancelCause.DRAIN), job.hasLeft());
+                return !job.defer(CancelCause.DRAIN) && job.hasLeft() ? List.copyOf(handedOver) : List.of();
             }));
             awaitQuietly(asked);
             handedOver.add(cause);
@@ -84,8 +86,35 @@ class QueuedJobTest {
                 () -> assertTrue(first, "the first cancel is accepted"),
                 () -> assertTrue(cancelled, "the hand-over tells of the cancel"),
                 () -> assertEquals(List.of(CancelCause.ENGINE_CANCEL), handedOver, "the first cause is handed over"),
-                () -> assertEquals(List.of(false, true), second.getFirst().get(20, TimeUnit.SECONDS),
-                        "the second one is sent on to the running job"));
+                () -> assertEquals(List.of(CancelCause.ENGINE_CANCEL), second.getFirst().get(20, TimeUnit.SECONDS),
+                        "the second one is sent on behind the first"));
+    }
+
+    @Test
+    @DisplayName("an admission that ends without a start settles by the cancel it kept, also when that fails at first")
+    void cancelIsKeptAfterTheAdmission() {
+        job.defer(CancelCause.ENGINE_CANCEL);
+
+        var kept = job.endAdmission();
+        var meanwhile = job.claimSettlement(CancelCause.DRAIN);
+        job.giveBack();
+        var later = job.claimSettlement(CancelCause.DRAIN);
+
+        assertAll(
+                () -> assertEquals(Optional.of(CancelCause.ENGINE_CANCEL), kept, "the kept cancel is settled at once"),
+                () -> assertEquals(Optional.empty(), meanwhile, "no other cancel settles the job meanwhile"),
+                () -> assertEquals(Optional.of(CancelCause.ENGINE_CANCEL), later, "the first cause stays the cause"));
+    }
+
+    @Test
+    @DisplayName("matched control: without a cancel the job waits again, and the next one settles it by its cause")
+    void waitsAgain() {
+        var kept = job.endAdmission();
+        var next = job.claimSettlement(CancelCause.DRAIN);
+
+        assertAll(
+                () -> assertEquals(Optional.empty(), kept, "there is nothing to settle by"),
+                () -> assertEquals(Optional.of(CancelCause.DRAIN), next, "the next cancel decides the fate"));
     }
 
     @Test

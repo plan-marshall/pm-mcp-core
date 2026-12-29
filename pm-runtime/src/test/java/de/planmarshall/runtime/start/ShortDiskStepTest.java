@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +39,7 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.DiskSpace;
+import de.planmarshall.runtime.job.DiskSpace.Measured;
 import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -116,6 +118,7 @@ class ShortDiskStepTest {
     @Test
     @DisplayName("a project whose store cannot be read keeps neither the disks from their reading nor the held jobs")
     void unreadableStore() throws IOException {
+        space.isShort(project, base.resolve("checkout"));
         Files.createDirectories(LockKey.projectStore(base, project).resolve(ProjectStore.IDENTITY_FILE));
         free.set(500 * GIB);
 
@@ -123,5 +126,7 @@ class ShortDiskStepTest {
 
         assertEquals(new RecoveryStep.Outcome.Done("short disks: 0, admitted jobs: 1, unread projects: 1"), outcome,
                 "the pass goes on and names the project's failure");
+        assertEquals(List.of(project), space.last().stream().map(Measured::projectId).filter(Objects::nonNull).toList(),
+                "the last reading of the project is kept");
     }
 }

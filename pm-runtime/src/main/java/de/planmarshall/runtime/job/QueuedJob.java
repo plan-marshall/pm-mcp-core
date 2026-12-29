@@ -139,9 +139,21 @@ final class QueuedJob {
         return claim(Phase.ADMITTING);
     }
 
-    /** @return whether the caller may settle the job now */
-    synchronized boolean claimSettlement() {
-        return claim(Phase.SETTLING);
+    /**
+     * @param cause the cause of a cancel
+     * @return the cause the caller settles the job by now, which is that of a cancel answered {@code true} before when
+     *         its end could not be recorded; empty when the job is admitted, settled or gone
+     */
+    synchronized Optional<CancelCause> claimSettlement(CancelCause cause) {
+        if (!claim(Phase.SETTLING)) {
+            return Optional.empty();
+        }
+        return Optional.of(deferred != null ? deferred : cause);
+    }
+
+    /** @return the cancel that was answered {@code true} and not settled yet */
+    synchronized Optional<CancelCause> keptCancel() {
+        return Optional.ofNullable(deferred);
     }
 
     private boolean claim(Phase next) {
@@ -189,10 +201,19 @@ final class QueuedJob {
         return Optional.ofNullable(deferred);
     }
 
-    /** The job waits again. */
+    /**
+     * Ends an admission that started nothing, in one step, so that no cancel falls between it and the wait after it.
+     *
+     * @return the cancel that came meanwhile, by which the caller settles the job; empty when the job waits again
+     */
+    synchronized Optional<CancelCause> endAdmission() {
+        phase = deferred == null ? Phase.WAITING : Phase.SETTLING;
+        return Optional.ofNullable(deferred);
+    }
+
+    /** The job waits again. A cancel that was answered {@code true} is kept until its end is recorded. */
     synchronized void giveBack() {
         phase = Phase.WAITING;
-        deferred = null;
     }
 
     /** The job is running or settled. */

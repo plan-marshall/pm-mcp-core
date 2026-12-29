@@ -501,7 +501,7 @@ class WorkerSupervisorStartTest {
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = WorkerStartRefusal.class, names = {"TREE_OCCUPIED", "DISK_SHORT"})
     @DisplayName("an occupied tree or a short disk puts a start off each time, and the guard counts none of them")
-    void startIsPutOff(WorkerStartRefusal refusal) {
+    void startIsPutOff(WorkerStartRefusal refusal) throws IOException {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
         var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
         fixture.refuseStart = true;
@@ -509,7 +509,7 @@ class WorkerSupervisorStartTest {
 
         var reasons = Stream.generate(() -> supervisor.start(List.of(fixture.freshRequest(role)))).limit(5)
                 .map(outcomes -> (StartOutcome.Declined) outcomes.getFirst()).toList();
-        var left = base.resolve("run/jobs").toFile().list();
+        var left = launchFiles();
         fixture.refuseStart = false;
         var afterwards = supervisor.start(List.of(fixture.freshRequest(role)));
 
@@ -518,7 +518,7 @@ class WorkerSupervisorStartTest {
                                 declined.reason() == refusal && declined.report() == null),
                         "every start is put off without a report"),
                 () -> assertEquals(5, fixture.released.size(), "every start that is put off returns its slot"),
-                () -> assertEquals(0, left.length, "no launch that was put off leaves its files"),
+                () -> assertEquals(List.of(), left, "no launch that was put off leaves its files"),
                 () -> assertInstanceOf(StartOutcome.Started.class, afterwards.getFirst(),
                         "the role still starts once nothing holds it"));
     }
@@ -579,6 +579,12 @@ class WorkerSupervisorStartTest {
                         ((StartOutcome.Declined) outcome).reason(), "the refusal is launch_refused"),
                 () -> assertThrows(IOException.class, () -> connect(port), "the proxy is closed on refusal"),
                 () -> assertEquals(1, fixture.released.size(), "the model slot is released"));
+    }
+
+    private List<String> launchFiles() throws IOException {
+        try (var directories = Files.list(base.resolve("run/jobs"))) {
+            return directories.map(directory -> directory.getFileName().toString()).toList();
+        }
     }
 
     private static void connect(int port) throws IOException {

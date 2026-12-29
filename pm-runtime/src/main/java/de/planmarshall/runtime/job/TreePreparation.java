@@ -212,7 +212,8 @@ final class TreePreparation {
     static DefaultTemplates templates(DefaultTemplates defaults, Path tree) {
         return (buildSystem, verb) -> defaults.template(buildSystem, verb)
                 .map(found -> buildSystem == BuildSystem.NPM && found.source() == JobRecord.TemplateSource.RELEASE
-                        && NPM_LOCKED.equals(found.template()) && !hasLockfile(tree) ? new DefaultTemplates.DefaultTemplate(NPM_UNLOCKED, found.source()) : found);
+                        && NPM_LOCKED.equals(found.template()) && !hasLockfile(tree)
+                        ? new DefaultTemplates.DefaultTemplate(NPM_UNLOCKED, found.source()) : found);
     }
 
     private static boolean hasLockfile(Path tree) {

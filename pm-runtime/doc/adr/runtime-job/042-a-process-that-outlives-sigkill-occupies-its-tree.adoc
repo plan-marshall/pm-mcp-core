@@ -26,8 +26,8 @@ writes.
   the fate as always, and the record holds no exit code, no signal and no child wall time.
 * *The occupied tree.* `OccupiedTrees` holds the working tree of the job with the group id and the start instant of its
   leader. The tree is noted before the settlement, so no job can start between the two. A start that looked at the tree
-  before the note looks again before it is recorded: it compares the number of occupations, under the admission lock and
-  without reading a file. A job, a probe and a worker in
+  before the note looks again before it is recorded. Under the admission lock it compares the number of occupations and
+  reads no file, since a directory that does not answer would stop every start there. A job, a probe and a worker in
   the tree, and a `git worktree` operation that removes, moves or creates it from elsewhere, is refused `tree_occupied`;
   `SubprocessJobRunner.occupied(Path)` answers a removal in the same process. A removal whose target the parser cannot
   place is refused while any tree of the project is occupied.

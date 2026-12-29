@@ -142,10 +142,10 @@ class DiskSpaceTest {
     @DisplayName("reading every disk forgets a project that is gone")
     void forgetsAProject() throws Exception {
         var space = space(reader(root, new Reading("d", GIB, 1000 * GIB)));
-        space.readAll(Map.of(project, root));
+        space.readAll(List.of(project), Map.of(project, root));
         var before = space.last().stream().map(Measured::isShort).toList();
 
-        space.readAll(Map.of());
+        space.readAll(List.of(), Map.of());
 
         assertAll(
                 () -> assertEquals(List.of(false, true), before, "the machine store's reading comes first"),
