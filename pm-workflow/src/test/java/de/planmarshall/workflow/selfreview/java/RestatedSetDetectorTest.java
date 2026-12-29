@@ -1,0 +1,89 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.selfreview.java;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.workflow.selfreview.ChangedContent;
+import de.planmarshall.workflow.selfreview.ReviewSurface;
+import de.planmarshall.workflow.selfreview.SurfaceCandidate;
+
+/** The Java texts are the contract: a set and the forms it is restated in. */
+@DisplayName("A literal set that restates a declared one")
+class RestatedSetDetectorTest {
+
+    private static final String KIND = "enum Kind {\n BUILD(\"build\"), JOB(\"job\"), COMMIT(\"commit\");\n}\n";
+    private static final String CONSTANT = "class Names {\n static final Set<String> ALL = Set.of(\"a\", \"b\");\n}\n";
+
+    private final RestatedSetDetector detector = new RestatedSetDetector();
+
+    private static String user(String statement) {
+        return "class User {\n void use() {\n " + statement + "\n }\n}\n";
+    }
+
+    private List<SurfaceCandidate> added(String declaring, String using) {
+        return detector.detect(ReviewSurface.of(List.of(new ChangedContent("src/Kind.java", null, declaring, declaring),
+                new ChangedContent("src/User.java", null, user(""), using))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ok(Set.of(\"build\", \"job\", \"commit\"));",
+            "ok(List.of(\"BUILD\", \"JOB\", \"COMMIT\"));",
+            "String[] all = {\"commit\", \"job\", \"build\"};", "ok(Set.of(\"build\", \"job\", \"commit\", \"new\"));",
+            "ok(Set.of(\"build\", \"job\"));"})
+    @DisplayName("a literal set beside its enum is a candidate, also when it drifted by one")
+    void besideEnum(String statement) {
+        var candidates = added(KIND, user(statement));
+
+        assertEquals(1, candidates.size(), "the literals restate the enum");
+        assertEquals(3, candidates.getFirst().lines().first(), "the line of the literals");
+        assertTrue(candidates.getFirst().reason().contains("Kind"), "the reason names the enum");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ok(Names.ALL);", "ok(EnumSet.allOf(Kind.class));", "ok(Set.of(Kind.BUILD, Kind.JOB));",
+            "ok(Set.of(\"red\", \"green\"));", "ok(\"build\");", "ok(\"build\", name);"})
+    @DisplayName("a reference to the constant and another set are none")
+    void reference(String statement) {
+        assertTrue(added(KIND, user(statement)).isEmpty(), "no set is restated here");
+    }
+
+    @Test
+    @DisplayName("a literal set beside the constant that holds it is a candidate, the constant itself is none")
+    void besideConstant() {
+        var candidates = added(CONSTANT, user("ok(List.of(\"b\", \"a\"));"));
+
+        assertEquals(List.of("src/User.java"), candidates.stream().map(SurfaceCandidate::path).toList(),
+                "the second place restates the first");
+    }
+
+    @Test
+    @DisplayName("a restatement the base had is none until the declared set changes")
+    void baseHadIt() {
+        var user = user("ok(Set.of(\"build\", \"job\", \"commit\"));");
+        var grown = KIND.replace("COMMIT(\"commit\")", "COMMIT(\"commit\"), RUN(\"run\")");
+        var same = ReviewSurface.of(List.of(ChangedContent.unchanged("src/Kind.java", KIND),
+                ChangedContent.unchanged("src/User.java", user)));
+        var drifted = ReviewSurface.of(List.of(new ChangedContent("src/Kind.java", null, KIND, grown),
+                ChangedContent.unchanged("src/User.java", user)));
+
+        assertTrue(detector.detect(same).isEmpty(), "the change brought nothing");
+        assertEquals(1, detector.seed(same).size(), "the class has its place at the head");
+        assertTrue(detector.detect(drifted).getFirst().reason().endsWith("differs in run"),
+                "the drift names the value");
+    }
+}

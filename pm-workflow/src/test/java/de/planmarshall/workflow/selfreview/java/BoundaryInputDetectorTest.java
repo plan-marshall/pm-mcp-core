@@ -1,0 +1,80 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.selfreview.java;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.workflow.selfreview.ChangedContent;
+import de.planmarshall.workflow.selfreview.ReviewSurface;
+import de.planmarshall.workflow.selfreview.SurfaceCandidate;
+
+/** The Java texts are the contract: the forms of a check the narrow rule knows. */
+@DisplayName("A new parameter of a public method nothing checks")
+class BoundaryInputDetectorTest {
+
+    private static final String PATH = "src/Store.java";
+    private static final String BASE = type("public void put(String name) {\n}");
+
+    private final BoundaryInputDetector detector = new BoundaryInputDetector();
+
+    private static String type(String members) {
+        return "public class Store {\n" + members + "\nprivate void demand(String key, int limit) {\n"
+                + "Objects.requireNonNull(key);\n}\n}\n";
+    }
+
+    private List<SurfaceCandidate> changed(String head) {
+        return detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, BASE, head))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"write(name, size);", "log(\"requireNonNull(size)\");", "// if (size < 0) throw x;",
+            "demand(name, size);"})
+    @DisplayName("a parameter only used, or checked in a comment or a string, is a candidate")
+    void unchecked(String statement) {
+        var candidates = changed(type("public void put(String name, int size) {\n" + statement + "\n}"));
+
+        assertEquals(List.of("int size"), candidates.stream().map(SurfaceCandidate::cause).toList(),
+                "the new parameter is the one candidate");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"if (size.isBlank()) throw x;", "Objects.requireNonNull(size);", "demand(size, 1);",
+            "switch (size) { default -> run(); }", "assert size != null;", "if (size == null) { return; }"})
+    @DisplayName("a checked parameter is none")
+    void checked(String statement) {
+        assertTrue(changed(type("public void put(String name, String size) {\n" + statement + "\n}")).isEmpty(),
+                "a check reads the parameter");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"public void put(String name) {\nwrite(name);\n}", "public void put(String key) {\n}",
+            "void put(String name, int size) {\n}", "public void put(String name, boolean all) {\n}",
+            "public void put(String name, @NonNull String size) {\n}", "public abstract void put(String name, int i);"})
+    @DisplayName("a parameter that was there, one of no public method and one without a value to refuse are none")
+    void noBoundary(String member) {
+        assertTrue(changed(type(member)).isEmpty(), "no new unchecked boundary input");
+    }
+
+    @Test
+    @DisplayName("seeding the class names the parameters of the base too")
+    void seeding() {
+        var surface = ReviewSurface.of(List.of(ChangedContent.unchanged(PATH, BASE)));
+
+        assertTrue(detector.detect(surface).isEmpty(), "the change brought nothing");
+        assertEquals(1, detector.seed(surface).size(), "the parameter of the base is unchecked");
+    }
+}

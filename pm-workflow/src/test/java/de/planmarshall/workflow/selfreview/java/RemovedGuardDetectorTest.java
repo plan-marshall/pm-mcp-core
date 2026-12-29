@@ -1,0 +1,241 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.selfreview.java;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.FindingType;
+import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.spi.ArchivedFindingsReader;
+import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.finalize.LineRange;
+import de.planmarshall.workflow.finalize.SecurityGuardRemoved;
+import de.planmarshall.workflow.selfreview.ChangedContent;
+import de.planmarshall.workflow.selfreview.ReviewSurface;
+import de.planmarshall.workflow.selfreview.SurfaceCandidate;
+import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
+
+/** The Java texts are the contract: each is a construct of the closed table. */
+@EnableGeneratorController
+@DisplayName("A guard the change removed is found by construct")
+class RemovedGuardDetectorTest {
+
+    private static final String PATH = "src/main/java/a/Store.java";
+    private static final String OTHER = "src/main/java/a/Checks.java";
+
+    private final RemovedGuardDetector detector = new RemovedGuardDetector();
+
+    private static String type(String body) {
+        return "class Store {\n" + body + "\n}\n";
+    }
+
+    private static String method(String statements) {
+        return type("void put(String name, byte[] mac) {\n" + statements + "\nwrite(name);\n}");
+    }
+
+    private List<SurfaceCandidate> changed(String base, String head) {
+        return detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, base, head))));
+    }
+
+    @Nested
+    @DisplayName("the five fixtures of the specification")
+    class Fixtures {
+
+        @Test
+        @DisplayName("a boundary check deleted while another check is added is one candidate")
+        void deletedBesideAdded() {
+            var candidates = changed(method("if (name.length() > 64) {\nthrow new IllegalArgumentException(name);\n}"),
+                    method("Objects.requireNonNull(mac, \"mac\");"));
+
+            assertEquals(1, candidates.size(), "the added check hides nothing");
+            assertEquals(new LineRange(3, 3), candidates.getFirst().lines(), "the line at the base");
+            assertEquals("if (name.length() > 64) {", candidates.getFirst().removed().getFirst().text(),
+                    "the removed line as it was written");
+        }
+
+        @Test
+        @DisplayName("a check moved into the shared helper all callers use is no candidate")
+        void movedIntoHelper() {
+            var base = type("void put(String name) {\nObjects.requireNonNull(name);\n}\n"
+                    + "void get(String key) {\nObjects.requireNonNull(key);\n}");
+            var head = type("void put(String name) {\nChecks.demand(name);\n}\n"
+                    + "void get(String key) {\nChecks.demand(key);\n}");
+            var helper = "class Checks {\nstatic void demand(String value) {\nObjects.requireNonNull(value);\n}\n}\n";
+            var surface = ReviewSurface.of(List.of(new ChangedContent(PATH, null, base, head),
+                    new ChangedContent(OTHER, null, null, helper)));
+
+            assertTrue(detector.detect(surface).isEmpty(), "both callers reach the check");
+        }
+
+        @Test
+        @DisplayName("a constant-time compare replaced by equals is one candidate that names the weaker call")
+        void constantTimeCompare() {
+            var candidates = changed(method("if (!MessageDigest.isEqual(mac, own)) {\nthrow refused();\n}"),
+                    method("if (!Arrays.equals(mac, own)) {\nthrow refused();\n}"));
+
+            assertEquals(1, candidates.size(), "one statement is one candidate");
+            assertTrue(candidates.getFirst().reason().contains("the weaker equals"), "the reason names the call");
+        }
+
+        @Test
+        @DisplayName("a deleted regression test is one candidate")
+        void deletedTest() {
+            var kept = "@Test\nvoid keeps() {\n}\n";
+
+            assertEquals(1, changed(type(kept + "@Test\n@DisplayName(\"x\")\nvoid refusesNull() {\nrun();\n}"),
+                    type(kept)).size(), "one refusing test is gone");
+        }
+
+        @Test
+        @DisplayName("a guard removed in round 1 is still a candidate when round 2 edits the file again")
+        void removedInEarlierRound() {
+            var base = method("Objects.requireNonNull(name);");
+
+            assertEquals(1, changed(base, method("")).size(), "round one, against the base");
+            assertEquals(1, changed(base, method("log(name);")).size(), "round two, still against the base");
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Objects.requireNonNull(name, \"name\");", "Objects.checkIndex(name.length(), 64);",
+            "if (name == null) throw new IllegalArgumentException();", "if (null == name) { throw refused(); }",
+            "path.toRealPath();", "signature.verify(mac);", "out = Pattern.quote(name);", "out = escapeHtml(name);",
+            "out = URLEncoder.encode(name, UTF_8);",
+            "try { run(); } catch (IOException e) { restore(); }", "ok = MessageDigest.isEqual(mac, own);"})
+    @DisplayName("each construct of the table is one candidate when it is gone, and none when it stays")
+    void closedTable(String guard) {
+        assertEquals(1, changed(method(guard), method("")).size(), "the guard is gone at the head");
+        assertTrue(changed(method(guard), method("log(name);\n" + guard)).isEmpty(), "the guard is still there");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"// Objects.requireNonNull(name);", "/* if (name == null) throw x; */",
+            "log(\"Objects.requireNonNull(name)\");", "log(\"\"\"\n  requireNonNull(name)\n  \"\"\");",
+            "try { run(); } catch (IOException e) { }", "if (name == null) { log(name); }", "mock.verify(name);",
+            "if (a) { log(b); }"})
+    @DisplayName("a check in a comment or a string and code that guards nothing are no guard")
+    void noGuard(String statement) {
+        assertTrue(changed(method(statement), method("")).isEmpty(), "nothing guarded is gone");
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '~', textBlock = """
+            if (name.isEmpty()) throw x; ~ if (name.isBlank()) throw x;
+            if (name.isEmpty()) throw x; ~ if (name.strip().isEmpty()) throw x;
+            if (!mac.equals(own)) throw x; ~ if (!MessageDigest.isEqual(mac, own)) throw x;
+            if (name == null) throw x; ~ Objects.requireNonNull(name);
+            if (a || name == null) throw x; ~ if (name == null || a) { throw x; }
+            """)
+    @DisplayName("a guard an equal or stronger one replaced is none")
+    void strengthened(String base, String head) {
+        assertTrue(changed(method(base), method(head)).isEmpty(), "the head protects as well as the base");
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '~', textBlock = """
+            if (name.isBlank()) throw x; ~ if (name.isEmpty()) throw x;
+            if (a < 1 || a > 9) throw x; ~ if (a > 9) throw x;
+            if (a < 1) throw x; ~ if (a < 1) log(a);
+            path.toRealPath(); ~ path.normalize();
+            """)
+    @DisplayName("a guard a weaker one replaced is a candidate")
+    void weakened(String base, String head) {
+        assertEquals(1, changed(method(base), method(head)).size(), "the head protects less than the base");
+    }
+
+    @Test
+    @DisplayName("a guard under the new name of its parameter is none")
+    void renamedParameter() {
+        assertTrue(changed(type("void put(String name) {\nObjects.requireNonNull(name);\n}"),
+                type("void put(String key) {\nObjects.requireNonNull(key);\n}")).isEmpty(), "the guard is the same");
+    }
+
+    @Test
+    @DisplayName("a guard hoisted into the caller is none, an equal one in an unrelated member hides nothing")
+    void hoistedOrUnrelated() {
+        var base = type("void put(String name) {\nwrite(name);\n}\nvoid write(String key) {\n"
+                + "Objects.requireNonNull(key);\n}");
+
+        assertTrue(changed(base, type("void put(String name) {\nObjects.requireNonNull(name);\nwrite(name);\n}\n"
+                + "void write(String key) {\n}")).isEmpty(), "the caller guards the argument");
+        assertEquals(1, changed(base, type("void put(String name) {\nwrite(name);\n}\nvoid write(String key) {\n}\n"
+                + "void other(String key) {\nObjects.requireNonNull(key);\n}")).size(),
+                "a guard elsewhere protects nothing here");
+    }
+
+    @Test
+    @DisplayName("a member that moved with its guards is none, one deleted with two guards is one candidate")
+    void movedOrDeletedMember() {
+        var guards = "Objects.requireNonNull(name);\nif (name.isBlank()) throw x;";
+        var moved = "class Checks {\nvoid put(String name, byte[] mac) {\n" + guards + "\n}\n}\n";
+
+        assertTrue(detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, method(guards), type("")),
+                new ChangedContent(OTHER, null, null, moved)))).isEmpty(), "the member stands in the other file");
+        var deleted = detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, method(guards), null))));
+        assertEquals(1, deleted.size(), "the member is one place");
+        assertEquals(List.of(3, 4), deleted.getFirst().removed().stream()
+                .map(SecurityGuardRemoved.RemovedLine::line).toList(), "both lines at the base");
+    }
+
+    @Test
+    @DisplayName("a removed guard handed to the security rule is filed with its lines at the base")
+    void filedWithBaseLines() {
+        var base = WorkflowGenerators.commitShas().next();
+        var fix = WorkflowGenerators.commitShas().next();
+        var renamed = new ChangedContent(PATH, OTHER, method("Objects.requireNonNull(name);"), method(""));
+        var candidate = detector.detect(ReviewSurface.of(List.of(renamed))).getFirst();
+        var earlier = CoreGenerators.findings().next().toBuilder().findingId("F-1").disposition(null)
+                .suppressReason(null).findingType(null).resolution(Resolution.FIXED).build();
+        ArchivedFindingsReader archive = createMock(ArchivedFindingsReader.class);
+        expect(archive.readArchive()).andReturn(new ArchivedFindingsReader.Archive(List.of(
+                new ArchivedFindingsReader.Plan("plan-1", List.of(earlier),
+                        List.of(new ArchivedFindingsReader.RoundRecord(1, List.of("F-1"), fix)))), List.of()));
+        SecurityGuardRemoved.BlamePort blame = createMock(SecurityGuardRemoved.BlamePort.class);
+        expect(blame.blame(base, OTHER)).andReturn(new SecurityGuardRemoved.BlameRead.Lines(
+                List.of(new SecurityGuardRemoved.BlamedLine(3, fix))));
+        replay(archive, blame);
+
+        var handed = RemovedGuardDetector.forBlame(candidate, base, WorkflowGenerators.commitShas().next());
+        var outcome = new SecurityGuardRemoved(archive, () -> "F-2", Clock.fixed(Instant.EPOCH, ZoneOffset.UTC))
+                .file(handed, blame);
+
+        assertEquals(List.of(new SecurityGuardRemoved.RemovedLine(3, "Objects.requireNonNull(name);")),
+                handed.removedLines(), "the line at the base");
+        assertEquals(FindingType.SECURITY_GUARD_REMOVED, assertInstanceOf(SecurityGuardRemoved.Filed.class, outcome,
+                "the earlier fix added the guard").finding().findingType(), "the type of the filed finding");
+    }
+
+    @Test
+    @DisplayName("a candidate of another detector has no removed guard to blame")
+    void otherDetectorRefused() {
+        var other = SurfaceCandidate.atHead(PairStrengthDetector.DETECTOR, PATH, new LineRange(1, 1), "a", "b");
+
+        assertThrows(IllegalArgumentException.class, () -> RemovedGuardDetector.forBlame(other, "a", "b"),
+                "only a removed guard has lines at the base");
+    }
+}

@@ -1,0 +1,163 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.selfreview.java;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.workflow.finalize.LineRange;
+import de.planmarshall.workflow.selfreview.java.JavaSource.Constant;
+import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
+import de.planmarshall.workflow.selfreview.java.JavaSource.MemberKind;
+import de.planmarshall.workflow.selfreview.java.JavaSource.Parameter;
+
+/** The Java text is the contract: it holds one declaration of each form the reader has to follow. */
+@DisplayName("The declarations of a Java text")
+class JavaSourceTest {
+
+    private static final String TEXT = """
+            package a.b;
+
+            import java.util.List;
+
+            /** A type. */
+            @Deprecated(since = "1")
+            public final class Outer<T extends Comparable<T>> extends Base implements One, Two {
+
+                private static final List<String> NAMES = List.of("a;", "b{");
+                int[] plain, other;
+
+                static {
+                    init();
+                }
+
+                /** Makes it. */
+                public Outer(@NonNull final String name, Map<String, List<T>> map) {
+                    this.name = name;
+                }
+
+                /**
+                 * Reads it.
+                 */
+                @Override
+                protected <R> List<R> read(int... values) throws IOException {
+                    return new Object() { void inner() { } };
+                }
+
+                abstract void open();
+
+                enum Kind {
+                    /** One. */
+                    ONE("one", 1) { @Override int of() { return 1; } }, @Deprecated TWO("two", 2), THREE;
+
+                    int of() {
+                        return 0;
+                    }
+                }
+
+                interface Port {
+                    int ask(String question);
+                    private void hidden() { }
+                }
+
+                public record Pair(String left, @Nullable String right) {
+                    public Pair {
+                        check(left);
+                    }
+                }
+
+                non-sealed interface Open { }
+                @interface Mark { String value() default "x"; }
+            }
+            """;
+
+    private final JavaSource source = JavaSource.of(TEXT);
+
+    private Member member(String key) {
+        return source.members().stream().filter(member -> member.key().equals(key)).findFirst().orElseThrow();
+    }
+
+    @Test
+    @DisplayName("every type is found with its outer types and its form")
+    void types() {
+        assertEquals(List.of("Outer class", "Outer.Kind enum", "Outer.Port interface", "Outer.Pair record",
+                "Outer.Open interface", "Outer.Mark @interface"),
+                source.types().stream().map(type -> type.name() + " " + type.keyword()).toList(),
+                "the six types are read");
+        assertEquals(Set.of("public", "final"), source.types().getFirst().modifiers(), "the modifiers of the type");
+        assertEquals("Kind", source.types().get(1).simpleName(), "the name without its outer type");
+    }
+
+    @Test
+    @DisplayName("the constants of an enum carry their first string or their name")
+    void constants() {
+        assertEquals(List.of(new Constant("ONE", "one"), new Constant("TWO", "two"), new Constant("THREE", "THREE")),
+                source.types().get(1).constants(), "a constant without a string has its name");
+    }
+
+    @Test
+    @DisplayName("the members of every type are found, those of an anonymous class are not")
+    void members() {
+        assertEquals(List.of("Outer#NAMES", "Outer#other", "Outer#{}", "Outer#Outer", "Outer#read", "Outer#open",
+                "Outer.Kind#of", "Outer.Port#ask", "Outer.Port#hidden", "Outer.Pair#Pair", "Outer.Mark#value"),
+                source.members().stream().map(Member::key).toList(), "one entry per declaration");
+        assertEquals(MemberKind.INITIALIZER, member("Outer#{}").kind(), "a block without a name");
+        assertEquals(MemberKind.CONSTRUCTOR, member("Outer#Outer").kind(), "a member with the name of its type");
+        assertFalse(member("Outer#open").hasBody(), "an abstract method has no body");
+    }
+
+    @Test
+    @DisplayName("a member carries its parameters, modifiers, annotations and Javadoc")
+    void memberDetails() {
+        var read = member("Outer#read");
+
+        assertEquals(List.of(new Parameter("String", "name", true),
+                new Parameter("Map<String,List<T>>", "map", false)), member("Outer#Outer").parameters(),
+                "a comma in a type argument splits no parameter");
+        assertEquals(Set.of("protected"), read.modifiers(), "the modifier of the method");
+        assertEquals(Set.of("Override"), read.annotations(), "the annotation of the method");
+        assertTrue(String.valueOf(read.javadoc()).contains("Reads it."), "the Javadoc right before it");
+        assertEquals("Outer#read[int...]", read.signature(), "the signature names the types");
+        assertEquals(new LineRange(24, 27), source.lines(read), "the lines without the Javadoc");
+        assertEquals("/** Makes it. */", member("Outer#Outer").javadoc(), "a comment belongs to the next member");
+        assertEquals(null, member("Outer#open").javadoc(), "a member without a comment has none");
+    }
+
+    @Test
+    @DisplayName("a member of an interface is public unless it says private")
+    void interfaceMembers() {
+        assertTrue(member("Outer.Port#ask").modifiers().contains("public"), "public without the word");
+        assertFalse(member("Outer.Port#hidden").modifiers().contains("public"), "private stays private");
+    }
+
+    @Test
+    @DisplayName("a compact constructor has the components of its record")
+    void compactConstructor() {
+        assertEquals(List.of("left", "right"), member("Outer.Pair#Pair").parameters().stream().map(Parameter::name)
+                .toList(), "the components are its parameters");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"", "class", "class A", "class A {", "class A { int", "class A { void a(", "enum E { A(",
+            "class A { @", "record R(", "}}}", "class A { int x = ", "@", "public", "class A { ) ]", "enum E { A, @"})
+    @DisplayName("a text that breaks off gives what stands before the break")
+    void brokenText(String text) {
+        assertDoesNotThrow(() -> JavaSource.of(text), "a broken text is read as far as it goes");
+    }
+}
