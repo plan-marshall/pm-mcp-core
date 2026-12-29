@@ -14,7 +14,7 @@ Accepted
 The knowledge search answers a query over the lessons, the ADRs and the decision logs of one project: some hundreds to
 a few thousand short records. The specification fixes the order of an answer (relevance, then a match of the module,
 then recency, then the identifier) and asks that two runs over the same records give the same order. `pm-workflow`
-may not take a dependency without the operator's decision (`CLAUDE.md`, _Dependencies and Versions_), and a query is
+may not take a dependency without the operator's decision (`AGENTS.md`, _Dependencies and Versions_), and a query is
 never read as a pattern.
 
 == Decision

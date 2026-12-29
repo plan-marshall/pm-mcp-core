@@ -14,7 +14,7 @@ Accepted
 The kit's intake screens every item with the screener's prompt `kit-item` and lets the role `kit-labeller` propose its
 labels (PM-SKILL-6); the prompt is graded as a corpus topic of its own, and the labeller is measured on items of its role
 (PM-WORK-6). Two places claimed the items those measurements need. The roadmap puts the kit's corpus topics into
-`pm-corpus` of this repository, and `CLAUDE.md` names `pm-corpus` as the module of the corpus's own items. The register
+`pm-corpus` of this repository, and `AGENTS.md` names `pm-corpus` as the module of the corpus's own items. The register
 `doc/plans/owed-outside.adoc` handed the `kit-item` items to `plan-marshall-mcp`, below `test/model/verification/`: the
 rows were written while the corpus still lived there, before it moved into `pm-corpus` without history.
 

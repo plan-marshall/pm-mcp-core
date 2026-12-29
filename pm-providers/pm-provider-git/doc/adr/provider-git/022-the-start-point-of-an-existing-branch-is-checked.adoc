@@ -22,7 +22,7 @@ behaviour: the Javadoc still claimed the start point was ignored, and nothing pi
 == Decision
 
 The library's stricter behaviour is kept. No shim restores the documented "ignored" reading: this module is pre-1.0, and
-a compatibility layer for a behaviour no caller depended on would be code the next reader has to delete (`CLAUDE.md`,
+a compatibility layer for a behaviour no caller depended on would be code the next reader has to delete (`AGENTS.md`,
 "Pre-1.0: no deprecation cycles, no backward-compatibility shims").
 
 The Javadoc of `WorktreeAddInput.startPoint` and of `worktreeAdd` states what happens: the start point is resolved even

@@ -15,7 +15,7 @@ link:../runtime-upstream/001-the-owner-ends-the-instance.adoc[ADR runtime-upstre
 An instance of a `shared` template of the local upstream MCP server pool ends when the worktree it serves is removed
 (link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]). Worktrees are removed in several modules: in `pm-runtime` by `WorkerGradingHarness.release`, and outside it by
 `BaselineWorktrees`, `PlanWorktrees.removeDetached`, `JGitOperations.worktreeRemove`, `ShortLandingGitPrimitive`
-and `EpicWorktree`. The modules of the latter may not depend on `pm-runtime` (`CLAUDE.md`, Dependency Rules), so no
+and `EpicWorktree`. The modules of the latter may not depend on `pm-runtime` (`AGENTS.md`, Dependency Rules), so no
 single removal method exists that could carry the report, and ADR `runtime-upstream/001` left every call to the
 assembly.
 

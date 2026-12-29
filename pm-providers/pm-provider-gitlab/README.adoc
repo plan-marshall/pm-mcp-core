@@ -24,7 +24,7 @@ Run from the root of the repository:
 
 * Tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-providers/pm-provider-gitlab -am"`
 
-The commands for the whole repository are in `CLAUDE.md`.
+The commands for the whole repository are in `AGENTS.md`.
 
 == Test artifact
 
