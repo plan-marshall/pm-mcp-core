@@ -12,6 +12,7 @@ package de.planmarshall.core.build;
 import java.nio.CharBuffer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
@@ -74,20 +75,30 @@ class NpmCommandChain {
     /** The lines npm prints for a script whose command holds no line break. */
     private static final int BANNER_AND_COMMAND = 2;
 
+    private static final String CROSS_ENV = "cross-env";
+
+    private static final String NODE = "node";
+
     /**
-     * The words that may stand in front of the tool: the commands that run what is named behind them, and those of their
-     * options that do not change this. Another option can keep the tool from running ({@code node --version jest}).
+     * The commands that run what is named behind them, each with those of its options that do not change this. Another
+     * option can keep the tool from running ({@code node --version jest}).
      */
-    private static final Set<String> WRAPPERS = Set.of("npx", "node", "cross-env", "--yes", "-y", "--no", "--no-install",
-            "--", "--experimental-vm-modules", "--expose-gc", "--no-warnings", "--no-deprecation", "--trace-warnings",
-            "--trace-deprecation");
+    private static final Map<String, Set<String>> WRAPPERS = Map.of(
+            CROSS_ENV, Set.of(),
+            "npx", Set.of("--yes", "-y", "--no", "--no-install", "--"),
+            NODE, Set.of("--experimental-vm-modules", "--expose-gc", "--max-old-space-size=N",
+                    "--max_old_space_size=N", "--no-warnings", "--no-deprecation", "--trace-warnings",
+                    "--trace-deprecation"));
 
     /** The first word of a command with the blanks behind it. */
     private static final Pattern WORD = Pattern.compile("^(\\S++)\\s*+");
 
-    /** A variable that is set in front of a command ({@code CI=1}), or the option of {@code node} that takes a size. */
+    /** A variable that is set in front of a command, {@code CI=1}. */
     private static final Pattern ASSIGNMENT =
-            Pattern.compile("^(?:\\w++|--max[-_]old[-_]space[-_]size)=(?:\"[^\"]*+\"|'[^']*+'|[^\\s\"']*+)\\s++");
+            Pattern.compile("^\\w++=(?:\"[^\"]*+\"|'[^']*+'|[^\\s\"']*+)\\s++");
+
+    /** The number an option takes, which the list of the options writes as {@code N}. */
+    private static final Pattern NUMBER = Pattern.compile("=\\d++$");
 
     /**
      * @param log  the log text without ANSI escape sequences
@@ -138,25 +149,26 @@ class NpmCommandChain {
         return blocks;
     }
 
-    /** Whether the first command of a link is the tool, behind assignments and wrappers. */
+    /** Whether the first command of a link is the tool, behind variables and wrappers with their own options. */
     private static boolean runs(String link, String tool) {
         var executable = Pattern.compile("^(?:.*[/\\\\])?" + Pattern.quote(tool) + "(?:\\.(?:js|cmd))?(?:@.+)?$");
         // A view, so that a long line of wrappers is not copied for each of them.
         CharSequence rest = CharBuffer.wrap(link.strip());
-        for (int skipped = lengthInFront(rest); skipped > 0; skipped = lengthInFront(rest)) {
-            rest = rest.subSequence(skipped, rest.length());
+        // The start of a command takes what cross-env takes: variables and another wrapper.
+        var wrapper = CROSS_ENV;
+        for (var word = WORD.matcher(rest); word.find(); word = WORD.matcher(rest)) {
+            var name = word.group(1);
+            int end = word.end();
+            var assignment = ASSIGNMENT.matcher(rest);
+            if (WRAPPERS.containsKey(name) && !NODE.equals(wrapper)) {
+                wrapper = name;
+            } else if (CROSS_ENV.equals(wrapper) && assignment.find()) {
+                end = assignment.end();
+            } else if (!WRAPPERS.get(wrapper).contains(NUMBER.matcher(name).replaceFirst("=N"))) {
+                return executable.matcher(name).matches();
+            }
+            rest = rest.subSequence(end, rest.length());
         }
-        var word = WORD.matcher(rest);
-        return word.find() && executable.matcher(word.group(1)).matches();
-    }
-
-    /** The length of the first word with its blanks where it is an assignment or a wrapper, otherwise zero. */
-    private static int lengthInFront(CharSequence command) {
-        var assignment = ASSIGNMENT.matcher(command);
-        if (assignment.find()) {
-            return assignment.end();
-        }
-        var word = WORD.matcher(command);
-        return word.find() && WRAPPERS.contains(word.group(1)) ? word.end() : 0;
+        return false;
     }
 }

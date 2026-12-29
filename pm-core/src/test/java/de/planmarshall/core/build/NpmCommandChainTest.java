@@ -82,6 +82,12 @@ class NpmCommandChainTest {
             "tsc -b && node --check node_modules/jest/bin/jest.js",
             "tsc -b && npx --help jest",
             "tsc -b && npx -p jest echo",
+            "tsc -b && node --yes jest",
+            "tsc -b && node --max-old-space-size jest",
+            "tsc -b && npx --no_install jest",
+            "tsc -b && npx --no-warnings jest",
+            "tsc -b && node npx jest",
+            "tsc -b && npx CI=1 jest",
             "jest --testNamePattern='a && b'",
             "sh -c \"jest && tsc --noEmit\"",
             "MAIL=dev@example.org jest && tsc --noEmit"})
