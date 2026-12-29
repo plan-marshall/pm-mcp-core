@@ -180,7 +180,7 @@ class ChatRoutingTest {
                 () -> assertTrue(disabled.detail().contains("resource tools"),
                         "the detail should name the resource tools"),
                 () -> assertEquals(new DecisionScopes.RoutedRole(DecisionScopes.RoleState.UNQUALIFIED,
-                        disabled.detail()), DecisionScopes.RoutedRole.of(without),
+                                disabled.detail()), DecisionScopes.RoutedRole.of(without),
                         "a decision's chat should name the harness too"),
                 () -> assertInstanceOf(ChatRouting.Route.Enabled.class, with,
                         "a harness with resource tools is offered"));
