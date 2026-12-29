@@ -20,13 +20,13 @@ import de.planmarshall.core.store.StoreRefusal;
  * Whether the operator accepted unenforced egress for the machine (Job Runtime § Worker Egress and § Build Egress): the
  * consent {@link ConsentKind#ACCEPT_UNENFORCED_EGRESS}, read from {@link ConsentStore} every time it is asked.
  * <p>
- * The acceptance is no value of a start of the runtime. On a machine without enforced egress each start of a worker
- * asks {@link #getAsBoolean()} through the refusal of the self-check's result, whose egress need no eligibility gate
- * asks for a shipped harness profile, and each start of a {@code build} or {@code project_script} job through the
- * refusal of its own; the gate asks it for a harness profile of the operator whose verification recorded unenforced
- * egress. A withdrawal in the machine settings stops the next worker and the next job, and nothing recorded changes. A
- * store that cannot be read counts as not accepted: the worker or the job is refused {@code egress_unenforced}, the
- * closed side.
+ * The acceptance is no value of a start of the runtime. On a machine without enforced egress the assembly has each
+ * start of a worker ask {@link #getAsBoolean()} through the refusal of the self-check's result, whose egress need no
+ * eligibility gate asks for a shipped harness profile, and each start of a {@code build} or {@code project_script}
+ * job through the refusal of its own; the gate asks it for a harness profile of the operator whose verification
+ * recorded unenforced egress. A withdrawal in the machine settings stops the next worker and the next job, and nothing
+ * recorded changes. A store that cannot be read counts as not accepted: the worker or the job is refused
+ * {@code egress_unenforced}, the closed side.
  * <p>
  * {@link #current()} is the value the runtime status shows for as long as the acceptance holds.
  *

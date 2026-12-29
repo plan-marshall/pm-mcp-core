@@ -46,7 +46,8 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/16
   and its ledger. A refusal comes before the first write, and the ledger is written before the record, as the
   creation orders its stores, so a stop between the two leaves a ledger the start adopts.
 * The order is ledger, mark, status (PLAN-CL-118). A stop behind the mark leaves `epics/<epic_id>/` with
-  `identity.json` and without `status.json`. The adoption therefore asks for `status.json` and not for the directory:
+  `identity.json` and without `status.json`. The adoption therefore asks for `status.json`, and for the tombstone
+  `deleted.json` that excludes a deleted epic, and not for the directory:
   such an epic is adopted and keeps its mark. An adoption that asked for the directory would refuse it for ever, and
   nothing else could make its status. This repository holds the rule in the State Catalogue; the predicate is the
   assembly's.

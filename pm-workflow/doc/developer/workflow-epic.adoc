@@ -192,9 +192,10 @@ archive outcome `cancel_landed` of `EpicArchiveLedger.settleTerminal`.
 and a cancel alike. `EpicNextWork` selects the outcome and reports no end: a settle that fails leaves the epic
 non-terminal, unreported and resumable. An epic that is terminal already is not overwritten; it is reported only when it
 ended with the reason of the header and the journal has no report of it. Behind the tombstone the cleanup leaves in
-place of the machine store (`epics/<epic_id>/deleted.json`) a repeated settle answers empty and reports nothing: the end
-is over and was reported. A machine store with neither a status nor a tombstone is a fault, and the settle throws
-`IllegalStateException`.
+place of the machine store (`epics/<epic_id>/deleted.json`) a repeated settle answers empty and reports nothing, also
+where an unfinished deletion left the status beside it. When the outcome selects a terminal transition and the machine
+store holds neither a status nor a tombstone, the settle throws `IllegalStateException`; any other outcome answers empty
+before the store is read.
 
 `EpicRelease` ends an epic with the release of its project (PM-MIG-5), as the implementation of the port
 `EpicReleasePort`. It writes `epic.aborted` with the `terminal_reason` `released` into the epic-scope status, withdraws the
@@ -704,7 +705,8 @@ uses, repeating from the seventh active epic; a hue colour of an active epic tak
   before the record, the order of the creation: a stop between the two leaves a ledger without a machine directory,
   which the start adopts as an epic without a mark, and never a machine directory without a ledger. A stop behind the
   record and before `status.json` leaves the mark alone in `epics/<epic_id>/`: the adoption asks whether that directory
-  holds a `status.json`, not whether it is there, so this epic is adopted too and keeps its mark. The assembly asks the
+  holds a `status.json` or the tombstone `deleted.json`, not whether it is there, so this epic is adopted too and keeps
+  its mark, and a deleted one is not. The assembly asks the
   question; no class here does. The ledger step runs under the workspace lock of the project, so every other creation
   and every change of a mark waits for it: it must be short, write the ledger and wait for nothing (no network, no
   model, no other lock of the project). It must look first whether the header `epic.json` stands and leave a ledger

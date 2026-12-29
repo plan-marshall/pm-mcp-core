@@ -309,8 +309,9 @@ public final class EpicArchiveLedger {
      * failed or the process stopped behind the commit, the repeated settle reports the end.
      * <p>
      * Behind the tombstone of the machine store ({@code epics/<epic_id>/deleted.json}) nothing is settled and nothing
-     * reported: the epic ended, and its end was reported before the cleanup deleted the store. A machine store without
-     * a status and without a tombstone is no ended epic, and the settle fails.
+     * reported, also where a status is left beside it: the epic ended, and the cleanup deletes its store. The tombstone
+     * is no proof that the end was reported. A machine store without a status and without a tombstone is no ended epic,
+     * and the settle fails.
      *
      * @param outcome the outcome next work selected
      * @param header  the archived epic's header
