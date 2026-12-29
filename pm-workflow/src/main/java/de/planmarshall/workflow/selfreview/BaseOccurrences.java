@@ -15,8 +15,8 @@ import java.util.Map;
 import java.util.function.Function;
 
 /**
- * What a detector found at the base, each occurrence of it standing for one at the head: a second place that says the
- * same is one the change wrote.
+ * What a detector found at the base, each occurrence of it standing for one at the head: where the head says the same
+ * once more, the change wrote one of the places. Which one is not known, and the last is reported.
  *
  * @param <T> what a detector finds, comparable between the two sides and with its path
  * @since 0.1

@@ -103,7 +103,8 @@ class RestatedSetDetectorTest {
     @DisplayName("a second restatement beside one the base had is a candidate")
     void secondOccurrence() {
         var once = user("ok(Set.of(\"build\", \"job\", \"commit\"));");
-        var twice = once.replace("\n }\n}\n", "\n}\nvoid more() {\nok(Set.of(\"build\", \"job\", \"commit\"));\n}\n}\n");
+        var twice = once.replace("\n }\n}\n", "\n}\nvoid more() {\n"
+                + "ok(Set.of(\"build\", \"job\", \"commit\"));\n}\n}\n");
 
         assertEquals(1, detector.detect(ReviewSurface.of(List.of(ChangedContent.unchanged("src/Kind.java", KIND),
                 new ChangedContent("src/User.java", null, once, twice)))).size(), "the change wrote one of the two");

@@ -20,8 +20,8 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 /**
  * Where a guard or a call stands in the body of a member: what comes before it, and the branches in which it lies. A
  * branch is what need not run: the statement behind an {@code if}, an {@code else} or the head of a loop, an arm of a
- * {@code switch}, a {@code catch} and a lambda. A return in front of it, a conditional expression and the parts of an
- * {@code &&} are not read.
+ * {@code switch}, a {@code catch}, a lambda and the body of an anonymous class. A return in front of it, a conditional
+ * expression and the parts of an {@code &&} are not read.
  *
  * @param position its place among the tokens of the body
  * @param branches where each branch around it starts, the outermost first
@@ -34,11 +34,14 @@ record CodePlace(int position, List<Integer> branches) {
 
     private static final String IF = "if";
     private static final String ELSE = "else";
+    private static final String TRY = "try";
     private static final String CATCH = "catch";
     private static final String CASE = "case";
     private static final String DEFAULT = "default";
 
     private static final Set<String> WITH_BRANCH = Set.of(IF, "for", "while", CATCH);
+    private static final Set<String> WITH_SCOPE = Set.of("for", TRY, CATCH);
+    private static final Set<String> TYPES = Set.of("class", "interface", "enum", "record");
     private static final Set<String> WITH_HEAD = Set.of(IF, "for", "while", "switch", "synchronized");
 
     /** @throws NullPointerException if the branches are {@code null} */
@@ -52,14 +55,14 @@ record CodePlace(int position, List<Integer> branches) {
      * @return the place with its branches
      */
     static CodePlace of(List<Token> body, int position) {
-        var branches = new ArrayList<Integer>();
+        var around = new ArrayList<Integer>();
         for (var index = 0; index < position; index++) {
             var start = branchStart(body, index);
             if (start >= 0 && start <= position && position < branchEnd(body, index, start)) {
-                branches.add(start);
+                around.add(start);
             }
         }
-        return new CodePlace(position, branches);
+        return new CodePlace(position, around);
     }
 
     /** @return the number of branches around it */
@@ -75,6 +78,57 @@ record CodePlace(int position, List<Integer> branches) {
         return position < other.position && other.branches.containsAll(branches);
     }
 
+    /**
+     * @param body     the tokens of a body
+     * @param handler  the position of a {@code catch}
+     * @param position a place in the body
+     * @return whether the {@code catch} handles what fails there, because the place lies in its {@code try}
+     */
+    static boolean isHandled(List<Token> body, int handler, int position) {
+        var end = handler - 1;
+        var start = JavaSource.opening(body, end);
+        var head = headInFront(body, start);
+        while (head > 0 && body.get(head - 1).is(CATCH)) {
+            end = head - 2;
+            start = JavaSource.opening(body, end);
+            head = headInFront(body, start);
+        }
+        return position > (head < 0 ? start : head) && position < end;
+    }
+
+    /** Where the bracket in front of a block opens; -1 for a block without one. */
+    private static int headInFront(List<Token> body, int block) {
+        return block > 1 && body.get(block - 1).is(")") ? JavaSource.opening(body, block - 1) : -1;
+    }
+
+    /**
+     * How far a name that is declared in brackets reaches: to the end of the loop, the {@code try}, the {@code catch},
+     * the lambda or the method the brackets belong to.
+     *
+     * @param tokens some tokens
+     * @param name   the position of the name
+     * @return the position behind the last one the name reaches; the end of the tokens for any other name
+     */
+    static int endOfScope(List<Token> tokens, int name) {
+        var open = name - 1;
+        while (open > 0 && !isOpening(tokens.get(open))) {
+            open = isClosing(tokens.get(open)) ? JavaSource.opening(tokens, open) - 1 : open - 1;
+        }
+        if (open < 1 || !tokens.get(open).is("(")) {
+            return tokens.size();
+        }
+        var behind = JavaSource.closing(tokens, open) + 1;
+        if (WITH_SCOPE.contains(tokens.get(open - 1).text())) {
+            return endOfStatement(tokens, behind);
+        }
+        if (isArrow(tokens, behind)) {
+            return endOfLambda(tokens, behind + 2);
+        }
+        var isMethod = behind < tokens.size() && tokens.get(behind).is("{")
+                && !WITH_HEAD.contains(tokens.get(open - 1).text());
+        return isMethod ? JavaSource.closing(tokens, behind) + 1 : tokens.size();
+    }
+
     /** Where the branch a token opens starts; -1 when it opens none. */
     private static int branchStart(List<Token> body, int index) {
         var token = body.get(index);
@@ -87,17 +141,47 @@ record CodePlace(int position, List<Integer> branches) {
         if (isArm(body, index)) {
             return index;
         }
-        if (isArrow(body, index)) {
+        if (isArrow(body, index) && !isArrowOfArm(body, index)) {
             return index + 2;
         }
-        return token.is(ELSE) ? index + 1 : -1;
+        return token.is(ELSE) || isAnonymousClass(body, index + 1) ? index + 1 : -1;
+    }
+
+    /** Whether an arrow belongs to an arm, which is a branch already. */
+    private static boolean isArrowOfArm(List<Token> body, int arrow) {
+        var index = arrow - 1;
+        while (index >= 0 && !body.get(index).is(CASE) && !body.get(index).is(DEFAULT)) {
+            if (body.get(index).is(";") || isOpening(body.get(index)) || body.get(index).is("}")
+                    || isArrow(body, index)) {
+                return false;
+            }
+            index = body.get(index).is(")") ? JavaSource.opening(body, index) - 1 : index - 1;
+        }
+        return index >= 0;
+    }
+
+    /** Whether a bracket opens the body of a class that is made where it stands. */
+    private static boolean isAnonymousClass(List<Token> body, int block) {
+        var head = body.get(block).is("{") ? headInFront(body, block) : -1;
+        var index = head - 1;
+        while (index > 0 && !body.get(index).is("new") && isPartOfType(body.get(index))) {
+            index--;
+        }
+        return index >= 0 && index < head - 1 && body.get(index).is("new");
+    }
+
+    private static boolean isPartOfType(Token token) {
+        return token.kind() == Kind.IDENTIFIER || Set.of(".", ",", "<", ">", "?").contains(token.text());
     }
 
     private static int branchEnd(List<Token> body, int index, int start) {
         if (isArm(body, index)) {
             return endOfArm(body, index);
         }
-        return isArrow(body, index) ? endOfLambda(body, start) : endOfStatement(body, start);
+        if (isArrow(body, index)) {
+            return endOfLambda(body, start);
+        }
+        return isAnonymousClass(body, start) ? JavaSource.closing(body, start) : endOfStatement(body, start);
     }
 
     private static boolean isArm(List<Token> body, int index) {
@@ -157,8 +241,11 @@ record CodePlace(int position, List<Integer> branches) {
             return token.is(IF) && end < tokens.size() && tokens.get(end).is(ELSE) ? endOfStatement(tokens, end + 1)
                     : end;
         }
-        if (token.is("try")) {
+        if (token.is(TRY)) {
             return endOfTry(tokens, start);
+        }
+        if (declaresType(tokens, start)) {
+            return endOfType(tokens, start);
         }
         if (token.is("do")) {
             return endOfSimple(tokens, endOfStatement(tokens, start + 1));
@@ -166,6 +253,21 @@ record CodePlace(int position, List<Integer> branches) {
         var isLabel = token.kind() == Kind.IDENTIFIER && follows(tokens, start, ":")
                 && !follows(tokens, start + 1, ":");
         return isLabel ? endOfStatement(tokens, start + 2) : endOfSimple(tokens, start);
+    }
+
+    /** A keyword of a type in front of the name of one; {@code record} alone can be a variable. */
+    private static boolean declaresType(List<Token> tokens, int start) {
+        return TYPES.contains(tokens.get(start).text()) && start + 2 < tokens.size()
+                && tokens.get(start + 1).kind() == Kind.IDENTIFIER
+                && !tokens.get(start + 2).is("=") && !tokens.get(start + 2).is(";");
+    }
+
+    private static int endOfType(List<Token> tokens, int start) {
+        var body = start;
+        while (body < tokens.size() && !tokens.get(body).is("{")) {
+            body++;
+        }
+        return body < tokens.size() ? JavaSource.closing(tokens, body) + 1 : body;
     }
 
     private static int endOfTry(List<Token> tokens, int start) {
@@ -195,7 +297,11 @@ record CodePlace(int position, List<Integer> branches) {
 
     private static int behind(List<Token> tokens, int index) {
         var token = tokens.get(index);
-        return token.is("(") || token.is("[") || token.is("{") ? JavaSource.closing(tokens, index) + 1 : index + 1;
+        return isOpening(token) ? JavaSource.closing(tokens, index) + 1 : index + 1;
+    }
+
+    private static boolean isOpening(Token token) {
+        return token.is("(") || token.is("[") || token.is("{");
     }
 
     private static boolean isClosing(Token token) {

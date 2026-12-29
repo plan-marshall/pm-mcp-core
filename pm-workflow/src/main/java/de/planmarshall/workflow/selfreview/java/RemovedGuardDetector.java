@@ -148,7 +148,7 @@ public final class RemovedGuardDetector implements Detector {
     /** The weaker calls that are asked about nothing but what the guard was asked about. */
     private static Stream<String> weakerCall(List<Token> body, Guard guard) {
         var weaker = guard.strength().weakerForms();
-        var asked = Set.of(guard.subject().split(" "));
+        var asked = List.of(guard.subject().split(" "));
         return IntStream.range(0, body.size() - 1)
                 .filter(index -> weaker.contains(body.get(index).text()) && body.get(index + 1).is("("))
                 .filter(index -> {

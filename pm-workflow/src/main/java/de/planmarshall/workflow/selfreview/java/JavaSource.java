@@ -532,8 +532,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 }
                 position++;
             }
-            var isField = parenthesis < 0 && position > index && (position >= end || code.get(position).is(";"));
-            if (isField || position < end && code.get(position).is("=")) {
+            if (isField(position, end, parenthesis >= 0)) {
                 readFields(type, end, header, owner);
                 return;
             }
@@ -550,6 +549,11 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 add(header, type, "{}", MemberKind.INITIALIZER, body);
             }
             index = close + 1;
+        }
+
+        private boolean isField(int position, int end, boolean hasParenthesis) {
+            var isEnd = position >= end || code.get(position).is(";");
+            return isEnd ? !hasParenthesis && position > index : code.get(position).is("=");
         }
 
         private static boolean endsDeclaration(Token token) {
@@ -589,21 +593,31 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             }
             close = Math.min(close, end);
             var declared = "";
-            var from = index;
-            for (var declarator : split(code.subList(index, close), ",")) {
+            var first = Math.min(behindType(index), close);
+            var from = first;
+            for (var declarator : split(code.subList(first, close), ",")) {
                 var equals = IntStream.range(0, declarator.size()).filter(place -> declarator.get(place).is("="))
                         .findFirst().orElse(declarator.size());
                 var name = nameBefore(declarator, equals);
                 var to = from + declarator.size();
-                if (from == index) {
+                if (from == first) {
                     declared = GuardConstructs.text(code.subList(header.from, from + name));
                 }
                 members.add(new Member(type, declarator.get(name).text(), MemberKind.FIELD, List.of(),
                         Set.copyOf(header.modifiers), Set.copyOf(header.annotations), declared,
-                        from == index ? header.from : from, Math.min(from + equals + 1, to), to, header.javadoc));
+                        from == first ? header.from : from, Math.min(from + equals + 1, to), to, header.javadoc));
                 from = to + 1;
             }
             index = close + 1;
+        }
+
+        /** The position behind a type and its arguments. */
+        private int behindType(int position) {
+            var next = position;
+            while (next + 2 < code.size() && code.get(next + 1).is(".")) {
+                next += 2;
+            }
+            return behindTypeParameters(next + 1);
         }
 
         /** The place of the name in front of a position, before the dimensions that can follow it. */

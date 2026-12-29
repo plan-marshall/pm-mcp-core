@@ -84,7 +84,7 @@ record Prose(List<Sentence> sentences) {
     /** Collects the wording of the current sentence. */
     private static final class Reader {
 
-        private static final String LINK = "link:";
+        private static final String LINK_MACRO = "link:";
 
         private final List<Sentence> sentences = new ArrayList<>();
         private final StringBuilder wording = new StringBuilder();
@@ -126,7 +126,7 @@ record Prose(List<Sentence> sentences) {
             if (text.startsWith("<<", position)) {
                 return reference(text, position);
             }
-            for (var macro : List.of("xref:", LINK)) {
+            for (var macro : List.of("xref:", LINK_MACRO)) {
                 if (text.startsWith(macro, position)) {
                     return macro(text, position, macro);
                 }
@@ -154,7 +154,7 @@ record Prose(List<Sentence> sentences) {
             }
             var target = text.substring(position + macro.length(), bracket);
             // only a cross reference can name an anchor without a hash
-            links.add(LINK.equals(macro) && target.indexOf('#') < 0 ? new Link(target, null) : target(target));
+            links.add(LINK_MACRO.equals(macro) && target.indexOf('#') < 0 ? new Link(target, null) : target(target));
             return bracket + 1;
         }
 

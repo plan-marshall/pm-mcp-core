@@ -28,8 +28,8 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
  * Finds a new parameter of a public method that no check in the body reads. The rule is narrow and lexical: a check is
  * a guard, a condition of an {@code if}, a {@code while}, a {@code switch} or an {@code assert}, an annotation that
  * demands a value, or a method of the footprint that checks the argument it is handed. A {@code boolean} has no value
- * to refuse. A parameter the method had at the base is none, also under another name at the same place or in a file
- * that moved.
+ * to refuse. A parameter the method had at the base is none, also in a file that moved or under another name, when its
+ * type and its place among the parameters that kept theirs are the same.
  *
  * @since 0.1
  */
@@ -109,18 +109,20 @@ public final class BoundaryInputDetector implements Detector {
         return added;
     }
 
-    /** The parameters without an earlier one of their name, or else of their type that has no name at the head. */
+    /** The parameters without an earlier one of their name, or else of their type and place whose name is gone. */
     private static List<Parameter> added(List<Parameter> before, List<Parameter> after) {
-        var gone = before.stream().filter(old -> after.stream().noneMatch(each -> each.name().equals(old.name())))
-                .map(Parameter::type).collect(Collectors.toCollection(ArrayList::new));
-        var added = new ArrayList<Parameter>();
-        for (var parameter : after) {
-            var isKnown = before.stream().anyMatch(old -> old.name().equals(parameter.name()));
-            if (!isKnown && !gone.remove(parameter.type())) {
-                added.add(parameter);
-            }
-        }
-        return added;
+        var kept = before.stream().map(Parameter::name)
+                .filter(name -> after.stream().anyMatch(each -> each.name().equals(name))).toList();
+        var gone = before.stream().filter(old -> !kept.contains(old.name())).map(old -> typeAndPlace(before, old, kept))
+                .collect(Collectors.toCollection(ArrayList::new));
+        return after.stream().filter(parameter -> !kept.contains(parameter.name())
+                && !gone.remove(typeAndPlace(after, parameter, kept))).toList();
+    }
+
+    /** The type of a parameter with the kept ones in front of it. */
+    private static String typeAndPlace(List<Parameter> parameters, Parameter parameter, List<String> kept) {
+        return parameters.subList(0, parameters.indexOf(parameter)).stream().map(Parameter::name).filter(kept::contains)
+                .sorted().collect(Collectors.joining(" ", parameter.type() + " behind ", ""));
     }
 
     private static boolean isChecked(JavaSource source, Member member, String name) {

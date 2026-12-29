@@ -124,6 +124,17 @@ class BoundaryInputDetectorTest {
                 .map(SurfaceCandidate::cause).toList(), "only the size was added");
     }
 
+    @Test
+    @DisplayName("a parameter of the type of a gone one at another place among those that stayed is a new one")
+    void sameTypeAtAnotherPlace() {
+        var base = type("public void put(String name, int size) {\nrun();\n}");
+        var head = type("public void put(int size, String path) {\nrun();\n}");
+
+        assertEquals(List.of("String path"), detector.detect(ReviewSurface.of(List.of(
+                new ChangedContent("src/main/java/Store.java", null, base, head)))).stream()
+                .map(SurfaceCandidate::cause).toList(), "the path is no renamed name");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"assert true : size;", "assert (true) : size;", "assert a ? b : c : size;"})
     @DisplayName("the message of an assertion checks nothing")

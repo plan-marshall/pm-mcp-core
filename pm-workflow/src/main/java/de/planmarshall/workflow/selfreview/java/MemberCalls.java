@@ -29,8 +29,9 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 /**
  * Which calls in a body can be calls of a member. A call is found by the name and the number of its arguments, and what
  * it is made on has to fit: the type itself, or a name the file declares with that type, a type it extends or one that
- * extends it. Where a file does not say the type, as for {@code var}, a constant or the result of another call, the
- * call counts when the file names the member's type at all. Only the types of the handed files are known.
+ * extends it. Of a member and the one it overrides, the call means the nearest to that type. Where a file does not say
+ * the type, as for {@code var}, a constant or the result of another call, the call counts when the file names the
+ * member's type at all. Only the types of the handed files are known.
  *
  * @since 0.1
  */
@@ -102,7 +103,7 @@ final class MemberCalls {
                 var arguments = JavaSource.split(JavaSource.inner(body, index + 1), ",").stream()
                         .map(GuardConstructs::text).toList();
                 if (takes(called, arguments.size())
-                        && reaches(new Site(side, caller, index), called, arguments.size())) {
+                        && isMeant(new Site(side, caller, index), called, arguments.size())) {
                     calls.add(new Call(receiver(body, index), perParameter(called, arguments),
                             CodePlace.of(body, index)));
                 }
@@ -166,6 +167,42 @@ final class MemberCalls {
         return index > 1 && body.get(index - 1).is(".") ? body.get(index - 2).text() : "";
     }
 
+    private boolean isMeant(Site site, Member called, int arguments) {
+        return reaches(site, called, arguments) && files.stream()
+                .flatMap(file -> (file.base() == site.side() ? file.baseMembers() : file.headMembers()).stream())
+                .noneMatch(other -> hides(site, other, called));
+    }
+
+    /** Whether another member stands between the type a call is made on and the called one. */
+    private boolean hides(Site site, Member other, Member called) {
+        var type = simple(other.type());
+        return other.isExecutable() && other.hasBody() && other.kind() == called.kind()
+                && extendsType(type, simple(called.type()), new HashSet<>())
+                && (called.kind() == MemberKind.CONSTRUCTOR
+                ? other.parameters().size() == called.parameters().size()
+                : other.name().equals(called.name()) && types(other).equals(types(called)))
+                && madeOn(site).stream().anyMatch(made -> made.equals(type) || extendsType(made, type,
+                new HashSet<>()));
+    }
+
+    private static List<String> types(Member member) {
+        return member.parameters().stream().map(JavaSource.Parameter::type).toList();
+    }
+
+    /** The types a call is made on, as far as the file says them. */
+    private Set<String> madeOn(Site site) {
+        var receiver = receiver(site.body(), site.index());
+        var own = simple(site.caller().type());
+        if (SUPER.equals(receiver)) {
+            return supertypes.getOrDefault(own, Set.of());
+        }
+        if (receiver.isEmpty() || THIS.equals(receiver)) {
+            return Set.of(own);
+        }
+        var declared = declaredTypes(site, receiver);
+        return declared.isEmpty() ? Set.of(receiver) : declared;
+    }
+
     private boolean reaches(Site site, Member called, int arguments) {
         var type = simple(called.type());
         var receiver = receiver(site.body(), site.index());
@@ -220,9 +257,12 @@ final class MemberCalls {
     /**
      * The types a name is declared with where a call stands, {@code var} for one without a type: that of the nearest
      * declaration in front of the call whose block is still open, else those of the fields of the file; empty when it
-     * is declared nowhere.
+     * is declared nowhere or the call is made on no name.
      */
     private static Set<String> declaredTypes(Site site, String name) {
+        if (site.body().get(site.index() - 2).kind() != Kind.IDENTIFIER) {
+            return Set.of();
+        }
         var isQualified = site.index() > 2 && site.body().get(site.index() - 3).is(".");
         var local = isQualified ? Set.<String>of() : localType(site, name);
         if (!local.isEmpty()) {
@@ -262,7 +302,7 @@ final class MemberCalls {
     private static Optional<String> typeAt(List<Token> code, int name, int position) {
         var arrow = arrowBehind(code, name);
         if (arrow < 0) {
-            return typeBefore(code, name).findFirst();
+            return position < CodePlace.endOfScope(code, name) ? typeBefore(code, name).findFirst() : Optional.empty();
         }
         return position < CodePlace.endOfLambda(code, arrow + 2) ? Optional.of(WITHOUT_TYPE) : Optional.empty();
     }

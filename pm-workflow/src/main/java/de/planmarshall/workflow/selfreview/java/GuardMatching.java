@@ -255,16 +255,26 @@ final class GuardMatching {
     }
 
     /**
-     * Whether a guard of the caller protects each call: it stands on the way to the call, or, where the call itself is
-     * gone, in no more branches than the call and the old guard did.
+     * Whether a guard of the caller protects each call: it stands on the way to the call, or is a {@code catch} of the
+     * {@code try} around it; where the call itself is gone, it lies in no more branches than the call and the old guard
+     * did.
      */
     private boolean guardsEvery(SourcePair source, List<Member> callers, List<MemberCalls.Call> made, Guard guard,
             boolean stays) {
         var names = names(guard.member());
         return made.stream().allMatch(call -> guardsAtHead(source).stream().anyMatch(other -> callers
                 .contains(other.member()) && other.sameConstruct(guard)
-                && (stays ? other.place().isOnTheWayTo(call.place())
+                && (stays ? protects(source, other, call.place())
                 : other.place().depth() <= call.place().depth() + guard.place().depth())
                 && other.subject().equals(renamed(guard.subject(), names, call.arguments()))));
+    }
+
+    /** Whether a guard at the head stands on the way to a place, or handles what fails there. */
+    private static boolean protects(SourcePair source, Guard guard, CodePlace place) {
+        var head = source.head();
+        return guard.kind() == GuardKind.CATCH
+                ? head != null && CodePlace.isHandled(head.body(guard.member()), guard.place().position(),
+                place.position())
+                : guard.place().isOnTheWayTo(place);
     }
 }

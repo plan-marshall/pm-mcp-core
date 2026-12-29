@@ -32,10 +32,12 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
   calls it.
 * A guard at another place counts only where it is reached as the old one was (`CodePlace`). In a called member, the
   call and the guard lie together in no more branches than the old guard did. In a caller, the guard stands in front of
-  the call and in no branch the call is not in. A branch is what need not run: the statement behind an `if`, an `else`
-  or the head of a loop, an arm of a `switch`, a `catch` and a lambda. Returns in front of a call are not read.
+  the call and in no branch the call is not in; a `catch` has the call in its `try`. A branch is what need not run: the
+  statement behind an `if`, an `else` or the head of a loop, an arm of a `switch`, a `catch`, a lambda and the body of
+  an anonymous class. Returns in front of a call are not read.
 * Where a call can mean several members of the footprint, each of them needs the guard; a member without a body does not
-  count.
+  count. Of a member and the one it overrides, the call means the nearest to the type it is made on, and `super(...)`
+  means the constructor of the nearest type.
 * A call counts for a member only when what it is made on fits (`MemberCalls`): the type itself, or a name the file
   declares with that type, one it extends or one that extends it. The declaration is the nearest one in front of the
   call whose block is still open, else a field. Where the file does not say the type, as for `var`,

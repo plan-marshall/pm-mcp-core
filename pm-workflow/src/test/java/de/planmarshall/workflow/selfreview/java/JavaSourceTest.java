@@ -130,6 +130,15 @@ class JavaSourceTest {
     }
 
     @Test
+    @DisplayName("the arguments of a type written in capitals are no fields")
+    void typeInCapitals() {
+        var read = JavaSource.of("class A {\nprivate JSON<String, Integer> codec, other;\na.JSON<B>[] all;\n}\n");
+
+        assertEquals(List.of("A#codec", "A#other", "A#all"), read.members().stream().map(Member::key).toList(),
+                "the declarations name three fields");
+    }
+
+    @Test
     @DisplayName("a member carries its parameters, modifiers, annotations and Javadoc")
     void memberDetails() {
         var read = member("Outer#read");

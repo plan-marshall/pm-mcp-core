@@ -29,8 +29,9 @@ import de.planmarshall.workflow.selfreview.asciidoc.ProseStructure.Enumeration;
 import de.planmarshall.workflow.selfreview.asciidoc.ProseStructure.Text;
 
 /**
- * Finds a text that calls a set closed and gives it another number of members than the list it stands at: with a
- * number ("a closed set of five values", "exactly four kinds"), or by naming the members in the sentence.
+ * Finds a text that calls a set closed and gives it another number of members than the list it stands at, with a
+ * number ("a closed set of five values", "exactly four kinds") or by naming the members in the sentence, and one that
+ * names other members in the same number.
  * <p>
  * Members named in the sentence count only when the list holds one of them, so a sentence about another set is left
  * alone.
