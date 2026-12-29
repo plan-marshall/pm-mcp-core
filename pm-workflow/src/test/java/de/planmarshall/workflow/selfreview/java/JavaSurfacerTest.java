@@ -132,7 +132,7 @@ class JavaSurfacerTest {
         var both = "class A {\npublic int value;\npublic int value() {\nreturn value;\n}\n}\n";
 
         assertEquals(List.of("value"), changedNames(both, "class A {\npublic int value;\n}\n"),
-                "the method is gone");
+                "the method itself is gone");
     }
 
     @Test
