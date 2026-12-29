@@ -208,7 +208,7 @@ Every plan passes these states, whatever its outcome; after a fallback or an emp
 |`phase-6-finalize`
 |`auto`
 |`finalize.emit-landing` (`append_failed`, `incomplete`, `failed`).
-|`auto finalize.retry-emit-landing`, the server's choice: append, read back, and validate again, up to the compiled server-rule retry budget `2` (link:../timeouts/04-supervision-and-remediation.adoc#server-rule-retry[Timeouts & Budgets Specification, Server-Rule Retry Budget]), then `pending`. `facts`: `finalize.landing-status`. Never refuses or strands the plan.
+|`auto finalize.retry-emit-landing`, the server's choice: append, read back, and validate again, up to the compiled server-rule retry budget (link:../timeouts/04-supervision-and-remediation.adoc#server-rule-retry[Timeouts & Budgets Specification, Server-Rule Retry Budget]), then `pending`. `facts`: `finalize.landing-status`. Never refuses or strands the plan.
 |`verified` -> `finalize.next-step` (`done`); `pending` (budget spent: `landing_delivery: pending`, the envelope kept in the plan directory, link:../store-schemas/04-epic-and-change-ledger.adoc#kept-landing-envelope[Store Schemas Specification, Kept Landing Envelope], and delivered by the landing reconciliation of xref:06-setup-epic-other.adoc#state-epic.next-work[`epic.next-work`]) -> `finalize.next-step` (`completes default:emit-landing as done`).
 |link:../workflow-dsl/03-reference-excerpt.adoc#_reference_workflow_dsl_excerpt_finalize_pmwf[Workflow DSL Specification, Landing Delivery Failure]
 

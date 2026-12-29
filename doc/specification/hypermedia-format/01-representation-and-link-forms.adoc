@@ -237,7 +237,7 @@ These links are ordinary `submit` or `noop` links; their relation and form satis
 |`submit`
 |The task-question link of a task envelope entity (`envelope.task.active`). Records the question for the plan task. Where the envelope task continues, it rests in `envelope.task.awaiting_answer` and returns to the same plan task with the answer; otherwise it ends the envelope task (`yield_reason: question`, server-recorded), and the envelope's remaining plan tasks, the asking one included, go to the next envelope task, which receives the answer in `facts`. Only a held continuation keeps a worker waiting, within its hold limit.
 
-|`request_waiver` (`rationale:text[1..2000]`)
+|`request_waiver` (`rationale:text[1..2000],confidence:int[0..100]`)
 |`escalate`
 |`submit`
 |Offered on the decision task of a remediation policy unit whose failing gate is on the closed waivable list. Files a waiver request (link:../store-schemas/14-plan-instance-waivers-questions.adoc#waiver-request-record[Store Schemas Specification, Waiver Request Record]) and ends the task; the unit then rests in an operator wait without a time limit, which the operator ends by `waive` or `decline` in either client (link:../workflow-dsl/02-units-jobs-decisions.adoc#operator-wait[Workflow DSL Specification, Waiting for the Operator]). It is a request, never a decision the model waits on inside the call.

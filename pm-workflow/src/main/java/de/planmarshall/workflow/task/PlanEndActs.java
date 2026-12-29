@@ -27,14 +27,17 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.cuioss.tools.logging.CuiLogger;
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.service.ReportSink;
+import de.planmarshall.core.spi.HoldIntervals;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.SleepSpans;
 import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LessonClaimEnd;
@@ -106,6 +109,7 @@ public final class PlanEndActs implements ScopeEnd {
     @Nullable
     private final PlanFollow follow;
     private final SleepSpans sleepSpans;
+    private final HoldIntervals holds;
 
     /** The name of the plan argument, shared by the act's entry points and its non-null checks. */
     private static final String PLAN_ID_ARGUMENT = "planId";
@@ -180,6 +184,27 @@ public final class PlanEndActs implements ScopeEnd {
     public PlanEndActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
             TaskProtocol protocol, WorkerEndPort workers, ReportSink reports, @Nullable PlanFollow follow,
             SleepSpans sleepSpans) {
+        this(base, projectId, locks, audit, clock, protocol, workers, reports, follow, sleepSpans, HoldIntervals.NONE);
+    }
+
+    /**
+     * @param base       the base directory of the runtime, below which the plan stores lie
+     * @param projectId  the project whose plan the acts address
+     * @param locks      the lock manager of the runtime
+     * @param audit      where the end's audit record is handed over
+     * @param clock      the clock of the transaction ids
+     * @param protocol   the task protocol that withdraws the plan's open tasks at its end
+     * @param workers    the runtime's worker end path
+     * @param reports    where the report {@code plan.ended} is handed over after the commit
+     * @param follow     the epic-follow seam; {@code null} when the plan is not followed
+     * @param sleepSpans the sleep spans the runtime observed, which are cut out of the rows of the waits the end closes
+     * @param holds      the holds of the plan, for the stall no store keeps; read before the plan's lock is taken
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    @SuppressWarnings("java:S107") // the collaborators above plus the holds of the wait rows
+    public PlanEndActs(Path base, String projectId, LockManager locks, AuditSink audit, Clock clock,
+            TaskProtocol protocol, WorkerEndPort workers, ReportSink reports, @Nullable PlanFollow follow,
+            SleepSpans sleepSpans, HoldIntervals holds) {
         this.base = Objects.requireNonNull(base, "base");
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.locks = Objects.requireNonNull(locks, "locks");
@@ -190,6 +215,7 @@ public final class PlanEndActs implements ScopeEnd {
         this.reports = Objects.requireNonNull(reports, "reports");
         this.follow = follow;
         this.sleepSpans = Objects.requireNonNull(sleepSpans, "sleepSpans");
+        this.holds = Objects.requireNonNull(holds, "holds");
     }
 
     /**
@@ -335,6 +361,7 @@ public final class PlanEndActs implements ScopeEnd {
         requireChannel(channel, deviceId);
         var scope = JournalScope.plan(base, projectId, planId);
         var store = new WorkflowStatusStore(scope);
+        var intervals = intervalsOf(planId);
         final Confirmation confirmation;
         final PlanArchive.Outcome moved;
         try (var lock = locks.openTransaction()) {
@@ -353,7 +380,7 @@ public final class PlanEndActs implements ScopeEnd {
             }
             confirmation = confirmation(planId, status, explicit, reason, pullRequest);
             var transaction = ScopeTransaction.open(lock, scope, audit, clock, hook);
-            closeWaits(transaction, scope, status, at);
+            closeWaits(transaction, scope, status, isStalled(status, holdPrecondition, intervals), at);
             store.write(transaction, endedStatus(status, confirmation.outcome(), at));
             new QuestionLog(scope).cancelOpen(transaction, at);
             transaction.owe(AuditEvent.planEnded(planId, confirmation.outcome().wireName(), reason,
@@ -516,16 +543,50 @@ public final class PlanEndActs implements ScopeEnd {
     }
 
     /**
-     * Closes the rows of the waits the ended status no longer holds: the pause the plan had reached and its integrity
-     * hold, each from its own beginning to the end, in the transaction of the end. {@link #endedStatus} drops the pause
-     * record and the condition, so without the rows the reading of the time has nothing left to tell the wait by, and
-     * it would count as the runtime's or a build's. A phase the metrics do not know gets no row.
-     *
-     * <p>The rows of both waits are appended in one step: a plan can be paused and held at once, and a transaction
-     * takes one replacement of the store. Metrics that cannot be read do not stop the end, since they can be the very
-     * store the integrity hold is about: the file stays as it is, the rows are not written, and the loss is logged.
+     * Reads the holds of the plan, before its lock is taken: the port belongs to another module, which may take locks
+     * of its own. Holds that cannot be read cost the row of a stall and never the end.
      */
-    private void closeWaits(ScopeTransaction transaction, JournalScope scope, WorkflowStatus status, Instant at) {
+    private List<HoldIntervals.HoldInterval> intervalsOf(String planId) {
+        try {
+            return holds.read(new HoldIntervals.ReadRequest(planId));
+        } catch (StoreRefusal | UncheckedIOException | IllegalStateException e) {
+            LOGGER.warn(e, CoreLogMessages.WARN.HOLD_WAIT_UNRECORDED, WaitReason.STALLED.wireName(), planId,
+                    e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
+     * @return whether the plan ends while it is stalled: the cancelled hold or a hold of the port is a stall that
+     *         opened with the last progress of the stored status; a stall the plan has moved on from is over, and its
+     *         row is the detector's, which reads the plan before the end or never
+     */
+    private static boolean isStalled(WorkflowStatus status, ScopeEnd.@Nullable PlanCancel cancelled,
+            List<HoldIntervals.HoldInterval> intervals) {
+        var progress = status.updatedAt().toEpochMilli();
+        if (cancelled != null && WaitReason.STALLED.wireName().equals(cancelled.holdKind())
+                && cancelled.since().toEpochMilli() == progress) {
+            return true;
+        }
+        return intervals.stream().anyMatch(interval -> interval.closedAt() == null
+                && WaitReason.STALLED.wireName().equals(interval.reason())
+                && interval.openedAt().toEpochMilli() == progress);
+    }
+
+    /**
+     * Closes the rows of the waits the ended status no longer holds: the pause the plan had reached, its integrity or
+     * condition hold, and its stall, each from its own beginning to the end, in the transaction of the end.
+     * {@link #endedStatus} drops the pause record and the condition, and no store keeps a stall, so without the rows
+     * the reading of the time has nothing left to tell the wait by, and it would count as the runtime's or a build's.
+     * A phase the metrics do not know gets no row.
+     *
+     * <p>The rows of all waits are appended in one step: a plan can be paused and held at once, and a transaction
+     * takes one replacement of the store. Metrics that cannot be read, or that differ from their recorded digest, do
+     * not stop the end, since they can be the very store the integrity hold is about: the file stays as it is, the
+     * rows are not written, and the loss is logged.
+     */
+    private void closeWaits(ScopeTransaction transaction, JournalScope scope, WorkflowStatus status, boolean stalled,
+            Instant at) {
         var phase = MetricsRow.Phase.fromWireName(status.phase()).orElse(null);
         if (phase == null) {
             return;
@@ -538,9 +599,25 @@ public final class PlanEndActs implements ScopeEnd {
         status.condition().filter(condition -> INTEGRITY_BREACH.equals(condition.kind()))
                 .ifPresent(condition -> rows.addAll(waits.rows(WaitReason.INTEGRITY_HOLD, phase,
                         condition.raisedAt(), at)));
+        status.condition().filter(WorkflowStatus.PendingCondition::awaitsOperator)
+                .ifPresent(condition -> rows.addAll(waits.rows(WaitReason.CONDITION_HOLD, phase,
+                        condition.raisedAt(), at)));
+        if (rows.isEmpty() && !stalled) {
+            return;
+        }
         try {
-            metrics.append(transaction, rows);
-        } catch (StoreRefusal | UncheckedIOException e) {
+            if (HoldWaitRows.isEdited(scope)) {
+                LOGGER.warn(WorkflowLogMessages.WARN.END_WAITS_UNRECORDED, scope.scopeId(), HoldWaitRows.EDITED);
+                return;
+            }
+            if (stalled) {
+                rows.addAll(waits.rows(WaitReason.STALLED, phase,
+                        HoldWaitRows.stalledSince(metrics.snapshot().waitRows(), status.updatedAt()), at));
+            }
+            if (!rows.isEmpty()) {
+                metrics.append(transaction, rows);
+            }
+        } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal e) {
             LOGGER.warn(e, WorkflowLogMessages.WARN.END_WAITS_UNRECORDED, scope.scopeId(), e.getMessage());
         }
     }

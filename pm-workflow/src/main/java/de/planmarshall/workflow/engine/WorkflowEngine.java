@@ -1065,12 +1065,25 @@ public final class WorkflowEngine {
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(fallbackStateId, "fallbackStateId");
         Objects.requireNonNull(history, "history");
+        closeConditionHold(status, transaction);
         return persisted(status,
                 unwindToFallback(status,
                         new Run(status.toBuilder().pendingCondition(null).build(), history, transaction,
                                 Provenance.of(Trigger.FALLBACK)),
                         fallbackStateId),
                 store, transaction);
+    }
+
+    /**
+     * Closes the row of a condition hold the fallback clears, from the raise to now. The unwinding leaves no state by a
+     * transition, so no other wait writes a row in this transaction.
+     */
+    private void closeConditionHold(WorkflowStatus status, ScopeTransaction transaction) {
+        if (waits != null) {
+            status.condition().filter(WorkflowStatus.PendingCondition::awaitsOperator)
+                    .ifPresent(condition -> waits.closeHold(transaction, WaitReason.CONDITION_HOLD, status.phase(),
+                            condition.raisedAt(), clock.now()));
+        }
     }
 
     private EngineStep unwindToFallback(WorkflowStatus status, Run run, String fallbackStateId) {

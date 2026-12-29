@@ -10,19 +10,31 @@
 package de.planmarshall.core.store;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import org.easymock.CaptureType;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.store.WorkflowStatus.Integrity;
 import de.planmarshall.core.store.WorkflowStatus.Integrity.GitPart;
 
@@ -32,6 +44,7 @@ import de.planmarshall.core.store.WorkflowStatus.Integrity.GitPart;
  * are SHA-256 wire values, so repeat literals are the contract here.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Integrity breach raise and cause list")
 class IntegrityBreachRaiseTest {
 
@@ -237,5 +250,83 @@ class IntegrityBreachRaiseTest {
         assertTrue(clean.condition().isEmpty(), "a clean scope carries no condition at all");
         assertEquals(clean, IntegrityBreachRaise.raised(clean, null, AT),
                 "raising no cause leaves the clean scope unchanged");
+    }
+
+    /** Raises over the stored status of a plan; the condition kinds and wait reasons are the contract's literals. */
+    @Nested
+    @DisplayName("over a stored condition")
+    class OverAStoredCondition {
+
+        @TempDir
+        Path base;
+
+        private JournalScope scope;
+        private MetricsStore metrics;
+        private final RecordingLockManager locks = new RecordingLockManager();
+
+        private void store(String kind, String facts) throws IOException {
+            scope = JournalScope.plan(base, "project-a", "workflow-engine");
+            metrics = new MetricsStore(scope);
+            Files.createDirectories(scope.journalFile().getParent());
+            var held = status().toBuilder().pendingCondition(WorkflowStatus.PendingCondition.builder().kind(kind)
+                    .remedyAttempts(0).integrities(List.of()).facts(facts).raisedAt(AT).build()).build();
+            try (var lock = locks.openTransaction()) {
+                lock.acquire(scope.lockKey());
+                var write = ScopeTransaction.open(lock, scope, AuditSinkDoubles.capturing(newCapture(CaptureType.ALL)),
+                        Clock.fixed(AT, ZoneOffset.UTC));
+                new WorkflowStatusStore(scope).write(write, held);
+                metrics.append(write, HoldWaitRowsTest.row(WaitReason.CI, AT.minusSeconds(60), 60_000));
+                write.commit();
+            }
+        }
+
+        private boolean raise(Instant at) {
+            try (var lock = locks.openTransaction()) {
+                lock.acquire(scope.lockKey());
+                return IntegrityBreachRaise.raise(lock, scope,
+                        AuditSinkDoubles.capturing(newCapture(CaptureType.ALL)), Clock.fixed(at, ZoneOffset.UTC),
+                        gitCause(), at);
+            }
+        }
+
+        private WorkflowStatus.PendingCondition stored() {
+            return new WorkflowStatusStore(scope).read().orElseThrow().condition().orElseThrow();
+        }
+
+        @Test
+        @DisplayName("a breach that replaces a condition hold writes the condition_hold row up to the raise")
+        void replacedHoldLeavesItsRow() throws Exception {
+            store("precondition_unmet", "{}");
+
+            assertTrue(raise(LATER), "the breach is raised over the condition");
+
+            assertEquals(HoldWaitRowsTest.row(WaitReason.CONDITION_HOLD, AT, LATER.toEpochMilli() - AT.toEpochMilli()),
+                    metrics.snapshot().waitRows().getLast(), "the row spans the replaced hold");
+            assertEquals("integrity_breach", stored().kind(), "the breach is the condition now");
+        }
+
+        @Test
+        @DisplayName("a condition that is no hold writes no row when a breach replaces it")
+        void noHoldNoRow() throws Exception {
+            store("job_incomplete", "{}");
+
+            raise(LATER);
+
+            assertEquals(1, metrics.snapshot().waitRows().size(), "a condition without an act leaves no row");
+        }
+
+        @Test
+        @DisplayName("a breach over edited metrics is raised, leaves the edit as it is and logs the lost row")
+        void editedMetricsStayAsTheyAre() throws Exception {
+            store("precondition_unmet", "{}");
+            var edited = Files.readString(metrics.store()).replace("\"ci\"", "\"git\"");
+            Files.writeString(metrics.store(), edited);
+
+            assertTrue(raise(LATER), "the breach is raised beside the edited file");
+
+            assertEquals(edited, Files.readString(metrics.store()), "the edit is left for the digest check");
+            LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                    CoreLogMessages.WARN.HOLD_WAIT_UNRECORDED.resolveIdentifierString());
+        }
     }
 }

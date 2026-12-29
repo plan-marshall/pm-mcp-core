@@ -263,7 +263,7 @@ Entries: `start` (`onboard.providers`) and `verify` (`settings.verify-providers`
 |`machine`
 |`operator_wait`
 |`providers.scan`.
-|The providers available on the machine (git hosting and CI among them `github`, `gitlab`, `forgejo`; code analysis; review bots), each with its variant (native or CLI) proposed. `set`.
+|The providers available on the machine (git hosting and CI among them `github`, `gitlab`, `forgejo`; code analysis; review bots; and any speech provider chosen in `roles.speech`), each with its variant (native or CLI) proposed. `set`.
 |`set` -> `providers.credentials`.
 |link:../store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas Specification, Machine Provider Defaults]
 
@@ -271,7 +271,7 @@ Entries: `start` (`onboard.providers`) and `verify` (`settings.verify-providers`
 |`machine`
 |`operator_wait`
 |`providers.select`; `providers.failed` (`fix_credential`).
-|Each missing credential, entered by the operator only and stored on that act, without a consent, never through a model; in the web app only on the loopback listener. `set:<key>`, `continue` (every selected provider has its credential or needs none).
+|Each missing credential (including any speech provider chosen in `roles.speech`), entered by the operator only and stored on that act, without a consent, never through a model; in the web app only on the loopback listener. `set:<key>`, `continue` (every selected provider has its credential or needs none).
 |`continue` -> `providers.verify-consent`.
 |link:../../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#web-credentials[CLI, Coordination & Security Specification, Credentials in the Web App]
 

@@ -336,12 +336,15 @@ plan that ended so, it makes up what a stop behind the commit cut off: the withd
 workers, the release of the lessons, the move into the archive, and the report when the journal has none
 (link:../adr/workflow-epic/019-a-released-epic-turns-terminal-in-the-machine-store-alone.adoc[ADR workflow-epic/019]).
 The transaction of an end closes the rows of the waits the ended status no longer holds: the pause the plan had reached
-(`paused`) and its integrity hold (`integrity_hold`), each from its own beginning to the end, through `WaitSlices` with
-the sleep spans the constructor is given (`SleepSpans.NONE` without them), so the time of an ended plan shows them and
-they do not count for what lay under them. A plan can be paused and held at once; the rows of both waits are appended in
-one step, because a transaction takes one replacement of the metrics. Metrics that cannot be read do not stop the end,
-since they can be the store the hold is about: the file stays as it is, no row is written, and `PM_WORKFLOW-114` is
-logged.
+(`paused`), its integrity hold (`integrity_hold`) or its condition hold (`condition_hold`), and its stall (`stalled`),
+each from its own beginning to the end, through `WaitSlices` with the sleep spans the constructor is given
+(`SleepSpans.NONE` without them), so the time of an ended plan shows them and they do not count for what lay under them.
+No store keeps a stall, so the end reads it from the `HoldIntervals` port the constructor is given, before it takes the
+lock of the plan, or from the hold the cancel was presented from; it counts only when it opened with the last progress
+of the stored status. A plan can be paused and held at once; the rows of all waits are appended in one step, because a
+transaction takes one replacement of the metrics. Metrics that cannot be read, or that differ from their recorded
+digest, do not stop the end, since they can be the store the hold is about: the file stays as it is, no row is written,
+and `PM_WORKFLOW-114` is logged.
 Every other end this class wrote is made good the same way when it is asked for again, the operator's end included, as
 after an unreadable queue record failed the withdrawal: the repeated call is still refused (`already_ended`, or
 `unknown_scope` once the plan is in the archive), the lesson claims end by the outcome the end wrote, and `plan.ended` is

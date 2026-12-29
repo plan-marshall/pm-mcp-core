@@ -53,7 +53,11 @@ public enum WaitReason {
     /** The time a plan holds for a named prerequisite to land. */
     PREREQUISITE("prerequisite"),
     /** The scope held by an integrity breach, recorded not deliberate (the schema's description of the reason). */
-    INTEGRITY_HOLD("integrity_hold");
+    INTEGRITY_HOLD("integrity_hold"),
+    /** The plan held by a condition only an act of the operator clears ({@code PendingCondition.awaitsOperator}). */
+    CONDITION_HOLD("condition_hold"),
+    /** The plan held as stalled, from its last progress to the next one. */
+    STALLED("stalled");
 
     private final String wireName;
 
@@ -76,7 +80,7 @@ public enum WaitReason {
         return switch (this) {
             case OPERATOR_WAIT, PAUSED, ASLEEP, PREREQUISITE, REVIEW_BOT_WINDOW -> true;
             case BUILD, GIT, CI, MODEL_JOB, MERGE_QUEUE, MERGE_MUTEX, SERVER_RETRY, PROVIDER_RATE_LIMIT,
-                INTEGRITY_HOLD -> false;
+                INTEGRITY_HOLD, CONDITION_HOLD, STALLED -> false;
         };
     }
 

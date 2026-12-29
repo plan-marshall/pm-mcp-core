@@ -65,6 +65,7 @@ import de.planmarshall.core.store.WorkflowStatus.TaskEntry;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.start.StalledScopeDetector.Activity;
 import de.planmarshall.runtime.start.StalledScopeDetector.Cause;
+import de.planmarshall.runtime.start.StalledScopeDetector.EndedStall;
 import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
 import de.planmarshall.runtime.start.StalledScopeDetector.StalledHold;
 import de.planmarshall.runtime.start.StalledScopeDetector.View;
@@ -109,7 +110,7 @@ class StalledScopeDetectorTest {
 
     private final List<AuditEvent> records = new ArrayList<>();
     private final List<Hold> opened = new ArrayList<>();
-    private final List<Hold> released = new ArrayList<>();
+    private final List<EndedStall> released = new ArrayList<>();
     private final List<String> reports = new ArrayList<>();
     private String failure;
     private boolean failNextRelease;
@@ -166,13 +167,13 @@ class StalledScopeDetectorTest {
             }
 
             @Override
-            public void holdReleased(Hold hold, String report) {
+            public void holdReleased(EndedStall ended, String report) {
                 if (failNextRelease) {
                     failNextRelease = false;
                     throw new IllegalStateException("the operator port is down");
                 }
                 onReleased.run();
-                released.add(hold);
+                released.add(ended);
                 reports.add(report);
             }
         };
@@ -589,7 +590,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertEquals(2, records.size(), "the new episode must append its own record"),
                 () -> assertEquals(1, released.size(), "the old episode must be released"),
-                () -> assertEquals(lastProgress, released.getFirst().since(),
+                () -> assertEquals(lastProgress, released.getFirst().hold().since(),
                         "the released hold is the old episode"),
                 () -> assertEquals(progressAt, activity.hold().idleSince(),
                         "the new hold must count from the progress"),
@@ -650,10 +651,41 @@ class StalledScopeDetectorTest {
                 () -> assertNull(cleared.hold(), "the hold must clear after the progress"),
                 () -> assertEquals(1, released.size(), "the cleared hold must be released once"),
                 () -> assertEquals(List.of("plan.hold_released"), reports, "the release must announce the report"),
-                () -> assertEquals(lastProgress, released.getFirst().since(),
+                () -> assertEquals(lastProgress, released.getFirst().hold().since(),
                         "the released hold is the old episode"),
                 () -> assertNotNull(again.hold(), "a new stall must be held again"),
                 () -> assertEquals(2, records.size(), "the new episode must append a record"));
+    }
+
+    @Test
+    @DisplayName("a stall ends with the progress after it, not with the read that sees it")
+    void shouldEndTheStallWithTheProgress() {
+        var detector = detector();
+        var firstRead = overThreshold();
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(firstRead));
+        var progressAt = lastProgress.plusSeconds(firstRead + span());
+
+        // Fixture: a phase the plan moved on to
+        detector.detect(View.of(project, plan().phase("phase-6-finalize").updatedAt(progressAt).build()),
+                progressAt.plusSeconds(1 + span() % 60));
+
+        assertAll(
+                () -> assertEquals(progressAt, released.getFirst().endedAt(), "the progress must end the stall"),
+                () -> assertEquals(lastProgress.plusSeconds(firstRead), released.getFirst().foundAt(),
+                        "the stall must name the read that found it"));
+    }
+
+    @Test
+    @DisplayName("a stall that ends without progress ends with the read that found it")
+    void shouldEndTheStallWithTheReadWithoutProgress() {
+        var detector = detector();
+        var idle = overThreshold();
+        detector.detect(View.of(project, plan().build()), lastProgress.plusSeconds(idle));
+        var read = lastProgress.plusSeconds(idle + span());
+
+        detector.detect(new View(project, plan().pause(pausedAt(lastProgress)).build(), false, false, false), read);
+
+        assertEquals(read, released.getFirst().endedAt(), "the read must end a stall without progress");
     }
 
     @Test
@@ -668,7 +700,8 @@ class StalledScopeDetectorTest {
 
         assertAll(
                 () -> assertEquals(1, released.size(), "the epic's hold must be released once"),
-                () -> assertEquals(epicId, released.getFirst().scopeId(), "the released hold must name the epic"),
+                () -> assertEquals(epicId, released.getFirst().hold().scopeId(),
+                        "the released hold must name the epic"),
                 () -> assertEquals(List.of("plan.hold_released"), reports, "the release must announce the report"));
     }
 
@@ -729,8 +762,8 @@ class StalledScopeDetectorTest {
             }
 
             @Override
-            public void holdReleased(Hold hold, String report) {
-                released.add(hold);
+            public void holdReleased(EndedStall ended, String report) {
+                released.add(ended);
             }
         });
 
@@ -759,11 +792,11 @@ class StalledScopeDetectorTest {
             }
 
             @Override
-            public void holdReleased(Hold hold, String report) {
+            public void holdReleased(EndedStall ended, String report) {
                 if (fail.getAndSet(false)) {
                     throw new IllegalStateException(failure);
                 }
-                released.add(hold);
+                released.add(ended);
             }
         });
         var firstRead = overThreshold();
@@ -801,8 +834,8 @@ class StalledScopeDetectorTest {
             }
 
             @Override
-            public void holdReleased(Hold hold, String report) {
-                released.add(hold);
+            public void holdReleased(EndedStall ended, String report) {
+                released.add(ended);
             }
         });
 
@@ -836,8 +869,8 @@ class StalledScopeDetectorTest {
             }
 
             @Override
-            public void holdReleased(Hold hold, String report) {
-                released.add(hold);
+            public void holdReleased(EndedStall ended, String report) {
+                released.add(ended);
             }
         });
         var firstRead = overThreshold();
@@ -856,7 +889,7 @@ class StalledScopeDetectorTest {
         assertAll(
                 () -> assertEquals(2, records.size(), "both episodes must append their record"),
                 () -> assertEquals(1, released.size(), "the release must be announced once"),
-                () -> assertEquals(lastProgress, released.getFirst().since(),
+                () -> assertEquals(lastProgress, released.getFirst().hold().since(),
                         "the released hold is the old episode"));
     }
 

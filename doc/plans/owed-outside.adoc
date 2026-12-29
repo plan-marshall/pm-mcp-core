@@ -2281,4 +2281,10 @@ Items whose recipient repository has no package for them. The operator names the
 |The transaction that enters `finalize.hand-back` or `plan.return` records every begun, unsettled step `failed`. The engine writes no step record but that of a landing step, so the caller of the advance writes these beside it: `PhaseExitCompleteness.complete` with the outcome `failed` for every step record with an open firing, into the status the advance answers, and commits them in the same transaction as the entry: a stop between two commits would leave an open firing behind the fallback state.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The writers and the reading of the waits of a condition hold and a stall
+|The repair of the time groups (ADR `core-store/178`; watch item `PM-WATCH-STORE-70`)
+|One `StallWaitRows` per project, with the base directory, the lock manager, the audit sink and the observed sleep spans, handed to the project's `HoldReleasedReport`, whose constructor takes it as its fourth argument; the `OperatorPort` the assembly implements for the opening of a hold declares `holdReleased(EndedStall, String)`, which took the `Hold` before; without the adapter no `stalled` row is written. It takes the lock of the plan, so the caller of `StalledScopeDetector.detect` holds none. The `HoldIntervals` port over the detector's open hold, with the kind `hold`, the reason `stalled` and `Hold.since` as the opening (every interval names its reason, or it is listed beside the condition it stands for), answered from the last hold `detect` returned and not by a call of `detect`, which writes reports and can fail; handed to `PlanEndActs` (the constructor with the port) and as `PlanTime.Inputs.holds`; without it an open stall counts for what lies under it and a plan that ends stalled gets a row only when it is cancelled from the hold itself. Whoever clears a condition after a check that passes, or by the operator's act, appends the `condition_hold` row from `raised_at` to the clear in the same transaction, for a condition whose `awaitsOperator` holds: nothing in this repository clears one that way.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===

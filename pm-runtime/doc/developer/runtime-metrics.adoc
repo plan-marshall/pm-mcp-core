@@ -81,7 +81,9 @@ timers: the system view reads them from the runtime's stamp (ADR `runtime-metric
 The wait rows and the restore of the figures are one chain: the workflow engine's `WaitSlices` seam is the one writer
 of `pm-workflow`'s `wait` rows (PLAN-CL-23; ADR `core-store/108`), including the runtime's `build`, `model_job` and
 `git` waits, and the recorder of this package reads the plan's metrics store at the start. The `integrity_hold` row
-is written directly by its owner `HoldActs` (PLAN-CL-17); no second `pm-workflow` writer exists.
+is written directly by its owner `HoldActs` (PLAN-CL-17), the `stalled` row by `StallWaitRows` when a stall ends, and
+the `condition_hold` row of a condition a breach replaces by `IntegrityBreachRaise` (ADR `core-store/178`); no second
+`pm-workflow` writer exists.
 
 When the runtime's start sequence wires the recorder it calls `restore()` and `restoreGauges()`:
 
@@ -98,8 +100,8 @@ sleep span inside a wait. The callers wired in this plan are `operator_wait`, th
 `paused` row and the engine's `server_retry` backoff, plus `build`, `model_job` and `git` entered and left by the
 engine through the same seam. The other callers are not built here: `ci`, `merge_queue`, `merge_mutex` and
 `provider_rate_limit` are PLAN-CL-55's, `prerequisite` is PLAN-CL-43's and `review_bot_window` is PLAN-CL-51
-deliverable 5's; each calls the same seam through its own port. `integrity_hold` is written directly by its owner
-`HoldActs` (PLAN-CL-17). A zero figure for a reason whose caller is not built is no evidence that no such wait
+deliverable 5's; each calls the same seam through its own port. The writers of `integrity_hold`, `stalled` and
+`condition_hold` are named above. A zero figure for a reason whose caller is not built is no evidence that no such wait
 occurred: the seam is ready for that caller, and the zero is only the absence of stored rows.
 
 == The Models' Windows

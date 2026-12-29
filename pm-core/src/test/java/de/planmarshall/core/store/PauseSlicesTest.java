@@ -154,7 +154,7 @@ class PauseSlicesTest {
                 () -> assertTrue(reasons.contains(WaitReason.PAUSED.wireName()),
                         "paused must be a wait_reason value"),
                 () -> assertTrue(reasons.contains("asleep"), "asleep must be a wait_reason value"),
-                () -> assertEquals(14, reasons.size(), "the enum must hold its fourteen values"));
+                () -> assertEquals(16, reasons.size(), "the enum must hold its sixteen values"));
     }
 
     private static Set<String> waitReasons() throws IOException {
