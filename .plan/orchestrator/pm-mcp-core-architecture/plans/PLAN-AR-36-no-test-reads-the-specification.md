@@ -19,11 +19,11 @@ Plan parameters:
 - R06 developer documentation: the guides that describe one of the changed tests as a comparison with the specification (deliverable 5(d) lists them). No new ADR: ADR `doc/adr/016` and ADR `doc/adr/015` are amended in place with a dated section.
 - R10 describes the state this plan ends. It binds the run until the plan lands; the orchestrator changes the rule afterwards.
 - **Read the skills first (R20).** `java-core`, `javadoc`, `junit-core`, `cui-testing` and `ref-asciidoc`; say in the first progress note which you read.
-- **Verify first.** Every claim below was read at `main` `e2f091888` (2026-12-29, #1331). Re-read each point at the head you start from: PLAN-CL-117 and PLAN-CL-118 change two of the test classes, and a plan that landed since may have added another reader.
+- **Verify first.** Every claim below was read at `main` `42d35319c` (2026-12-29); PLAN-CL-117 (#1332) and PLAN-CL-118 (#1334) had landed and added no reader. Re-read each point at the head you start from: PLAN-CL-119 and PLAN-CL-120 change the schema pins, and a plan that landed since may have added another reader.
 
 ## Objective
 
-A pull request that changes only documentation skips the build. That is safe only while no test reads such a document, which ADR `doc/adr/016` decided (_Own inputs only_) and the package `adoc-reading-retired` had reached. Since then test classes that read the specification were written again. On 2026-12-28 this turned `main` red: #1328 added the verb `prepare` to a table of the specification ahead of the code, its build was skipped, and `BuildSystemRecordValidatorTest` failed for every code pull request after it (repaired by #1331). The specification is changed ahead of the code by design, so such a test fails for a state that is right. This plan takes the reading out of every test, keeps what each test says about the code, and adds a guard so that the reading does not come back.
+A pull request that changes only documentation skips the build. That is safe only while no test reads such a document, which ADR `doc/adr/016` decided (_Own inputs only_) and the package `adoc-reading-retired` had reached. Since then test classes that read the specification were written again. On 2026-12-28 this turned `main` red: #1328 added the verb `prepare` to a table of the specification ahead of the code, its build was skipped, and `BuildSystemRecordValidatorTest` failed for every code pull request after it (repaired by #1331). On 2026-12-29 it happened again: #1335 changed a table of Store Schemas 05, and `TimeGroupSpecificationTest` failed until #1337. The specification is changed ahead of the code by design, so such a test fails for a state that is right. This plan takes the reading out of every test, keeps what each test says about the code, and adds a guard so that the reading does not come back.
 
 ## Provenance
 
@@ -78,17 +78,17 @@ The plan changes the entries of `doc/Traceability.adoc` whose links or wording i
 ## Claim Labels
 
 - OBSERVED: nineteen test classes and the shared helper `SchemaPins` open a file of the four document trees, the three `ConfigFileKindPinTest` do it through the helper, and `AdrLinkTargetsTest` asks whether a file of them exists — read at the classes deliverables 1 to 4 name.
-  - verdict: corroborated | checked_at: e2f091888 | by: pm-mcp-core-architecture/next | rescoped: n/a | evidence: each of the 19 classes found once and read; kindsOfTheTable and kindsOfTheSpecification walk doc/specification
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read again at the new head: the same 19 classes and the helper read; project.yml, ADR 016, SchemaPins and HarnessIntegrationTableTest are unchanged since e2f091888
 - OBSERVED: the build skips a pull request whose files are all documentation outside `doc/log-messages` and the source trees, and its comment says that no test reads a specification any more — read at `.github/project.yml`.
-  - verdict: corroborated | checked_at: e2f091888 | by: pm-mcp-core-architecture/next | rescoped: n/a | evidence: paths-code-extra names doc/log-messages and the source trees; the comment above it says no test reads a specification any more
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read again at the new head: the same 19 classes and the helper read; project.yml, ADR 016, SchemaPins and HarnessIntegrationTableTest are unchanged since e2f091888
 - OBSERVED: ADR 016 decides _Own inputs only_ and records that the package `adoc-reading-retired` moved the last reader off the `.adoc` files — read at `doc/adr/016-schemas-are-files-of-the-implementing-module.adoc`.
-  - verdict: corroborated | checked_at: e2f091888 | by: pm-mcp-core-architecture/next | rescoped: n/a | evidence: ADR 016, Decision, Own inputs only, and Consequences, second point
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read again at the new head: the same 19 classes and the helper read; project.yml, ADR 016, SchemaPins and HarnessIntegrationTableTest are unchanged since e2f091888
 - OBSERVED: `SchemaPins.findings` reports a schema file without a pin and a pin without its file, independent of the two methods that read the specification — read at `SchemaPins.java`.
-  - verdict: corroborated | checked_at: e2f091888 | by: pm-mcp-core-architecture/next | rescoped: n/a | evidence: findings compares the files below the root with the pins and takes no document tree
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read again at the new head: the same 19 classes and the helper read; project.yml, ADR 016, SchemaPins and HarnessIntegrationTableTest are unchanged since e2f091888
 - OBSERVED: `HarnessIntegrationTableTest` compares with a committed golden copy and opens no specification file — read at `HarnessIntegrationTableTest.java`.
-  - verdict: corroborated | checked_at: e2f091888 | by: pm-mcp-core-architecture/next | rescoped: n/a | evidence: GOLDEN is a class path resource; SOURCE_PATH is compared as text only
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read again at the new head: the same 19 classes and the helper read; project.yml, ADR 016, SchemaPins and HarnessIntegrationTableTest are unchanged since e2f091888
 - OBSERVED: no Java source of `plan-marshall-mcp` or `pm-mcp-clients` uses `SchemaPins` — read at `origin/main` of both repositories.
-  - verdict: corroborated | checked_at: e2f091888 | by: pm-mcp-core-architecture/next | rescoped: n/a | evidence: no match in plan-marshall-mcp 379c5a0; the one match in pm-mcp-clients is another method name
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read again at the new head: the same 19 classes and the helper read; project.yml, ADR 016, SchemaPins and HarnessIntegrationTableTest are unchanged since e2f091888
 - HYPOTHESIS: no other test reads one of the four trees — confirm with the run of deliverable 5(e) at the base, before deliverable 1 (verify-at-outline).
 - HYPOTHESIS: the source view of the assertion-message scan (`CodeView`) serves the scan of 5(a): it blanks comments and the content of literals and keeps the delimiters of a string, so a literal is read from the source at the place the view shows it — confirm/refute at `CodeView.java` (verify-at-outline); a refutation means a small reader of its own in the same package.
 - HYPOTHESIS: `paths-code-extra` takes a pattern with `**` in the middle for both workflows — confirm at the reusable workflow of `cuioss-organization` at the pinned version (verify-at-outline); ADR 015 used `**/doc/**` before.
@@ -133,7 +133,8 @@ New files the text implies: the scan and its test in `de.planmarshall.core.testi
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-AR-35
-- Waits outside this epic (R23, checked by hand before the emit): PLAN-CL-117 and PLAN-CL-118 of `pm-mcp-core-closure`, which run and change `ConfigFileKindPinTest` of `pm-core`; PLAN-CL-118 also changes `ChatRoutingTest` and `doc/implementation-watch/store-schemas.adoc`.
+- Waits outside this epic (R23, checked by hand before the emit): PLAN-CL-120 of `pm-mcp-core-closure`, which runs and changes the `ConfigFileKindPinTest` of `pm-core` and of `pm-runtime` and `doc/implementation-watch/job-runtime.adoc`. PLAN-CL-119 runs too and shares one file, the `ConfigFileKindPinTest` of `pm-core`; so do the staged PLAN-CL-121 and PLAN-CL-122.
+- Not beside PLAN-AR-37 of this epic: three test classes of `pm-core` are shared.
 - Overlaps with: PLAN-KIT-16 and PLAN-KIT-18 of `pm-mcp-core-kit`, both staged, whose declared surfaces cover 20 and 25 of the files above, so neither runs beside this plan; PLAN-SE-01 and PLAN-SE-07 of `pm-mcp-core-shared-engine` share `CLAUDE.md` alone.
 - Adjacent to: the package `worktree-build-and-wait-gaps`, whose plans change the build system record and its tests.
 
