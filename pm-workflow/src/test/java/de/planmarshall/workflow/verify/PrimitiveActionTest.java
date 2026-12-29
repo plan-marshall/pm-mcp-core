@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -55,11 +56,11 @@ class PrimitiveActionTest {
     void declaresTheFreeParameters() {
         assertAll(
                 () -> assertEquals(List.of(
-                        new ParameterDeclaration("note", new ParameterType.TextType(new Bounds(1, 80)), false),
-                        new ParameterDeclaration("comment", new ParameterType.TextType(null), false)),
+                                new ParameterDeclaration("note", new ParameterType.TextType(new Bounds(1, 80)), false),
+                                new ParameterDeclaration("comment", new ParameterType.TextType(null), false)),
                         action(TestPrimitives.CHOOSE).parameters(), "the free parameters of test.choose"),
                 () -> assertEquals(List.of(
-                        new ParameterDeclaration("token", new ParameterType.OfDialect("secret", "8..64"), false)),
+                                new ParameterDeclaration("token", new ParameterType.OfDialect("secret", "8..64"), false)),
                         action(ENTER).parameters(), "a secret keeps its bounds as written"),
                 () -> assertEquals(List.of(), action(TestPrimitives.PROCEED).parameters(),
                         "a primitive without free parameters"));

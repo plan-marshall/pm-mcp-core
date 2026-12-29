@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -85,7 +86,7 @@ class PlanDialectTest {
         void holdsThePartsThatRead() {
             assertAll(
                     () -> assertEquals(Set.of("derived_from", "instance", "result", "declare", "decide", "skill",
-                            "facts", "fills", "completes", "depends_on_config", "consult"),
+                                    "facts", "fills", "completes", "depends_on_config", "consult"),
                             Set.copyOf(dialect.clauses().stream().map(clause -> clause.keyword()).toList()),
                             "the clauses of the dialect"),
                     () -> assertEquals(Set.of("job", "job llm", "composite_job", "question"),
@@ -175,7 +176,7 @@ class PlanDialectTest {
 
             assertAll(
                     () -> assertEquals(Map.of("succeeded", OutcomeClass.Core.SUCCESS, "failed",
-                            OutcomeClass.Core.FAILURE, "cancelled", OutcomeClass.Core.INDETERMINATE),
+                                    OutcomeClass.Core.FAILURE, "cancelled", OutcomeClass.Core.INDETERMINATE),
                             kind.outcomes(step), "the outcomes of test.build"),
                     () -> assertEquals(Set.of("job_settled"), kind.awaitedEvents(step), "the event the step awaits"));
         }
@@ -228,7 +229,7 @@ class PlanDialectTest {
                     () -> assertTrue(ids.stream().allMatch(id -> dialect.atom(id).isPresent()),
                             "one predicate atom per primitive"),
                     () -> assertEquals(Map.of("succeeded", OutcomeClass.Core.SUCCESS, "failed",
-                            OutcomeClass.Core.FAILURE, "cancelled", OutcomeClass.Core.INDETERMINATE),
+                                    OutcomeClass.Core.FAILURE, "cancelled", OutcomeClass.Core.INDETERMINATE),
                             dialect.action("test.build").orElseThrow().outcomes(), "the outcomes of an action"),
                     () -> assertTrue(dialect.action("test.capped").orElseThrow().boundsCycle(),
                             "a primitive with an attempt cap bounds a cycle"),

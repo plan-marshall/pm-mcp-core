@@ -13,9 +13,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.cuioss.workflow.dsl.ParseRules;
 import de.planmarshall.workflow.dsl.RefusalRule;
-import lombok.experimental.UtilityClass;
 
 /**
  * The rule ids of the plan dialect's own findings and the table that turns a rule id of the shared core into the

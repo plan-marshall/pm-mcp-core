@@ -12,13 +12,14 @@ package de.planmarshall.workflow.dialect;
 import java.util.Collection;
 import java.util.List;
 
+
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.cuioss.workflow.spi.Built;
 import de.cuioss.workflow.spi.ClauseSpec;
 import de.cuioss.workflow.spi.Dialect;
 import de.planmarshall.workflow.unit.VerificationContext;
-import lombok.experimental.UtilityClass;
 
 /**
  * The plan dialect: the one value that tells the shared workflow core what the workflow language of the product adds

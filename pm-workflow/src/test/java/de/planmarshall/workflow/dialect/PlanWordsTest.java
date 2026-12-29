@@ -15,9 +15,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -39,9 +41,9 @@ class PlanWordsTest {
     @EnumSource(WorkflowScope.class)
     @DisplayName("every scope of the product is a scope word, and only a sub-workflow is called")
     void everyScopeIsAWord(WorkflowScope scope) {
-        var word = scope.name().toLowerCase(java.util.Locale.ROOT);
+        var word = scope.name().toLowerCase(Locale.ROOT);
 
-        assertEquals(Optional.of(new Scope(word, Scope.Terminal.OPTIONAL, word.equals("subworkflow"))),
+        assertEquals(Optional.of(new Scope(word, Scope.Terminal.OPTIONAL, "subworkflow".equals(word))),
                 PlanWords.words().scope(word), "the scope with its two traits");
     }
 
@@ -77,7 +79,7 @@ class PlanWordsTest {
                 () -> assertFalse(reserved.contains("state"), "a keyword of the core is not repeated"),
                 () -> assertTrue(ReservedKeywords.ALL.containsAll(reserved), "nothing else is reserved"),
                 () -> assertTrue(ReservedKeywords.ALL.stream().allMatch(word -> reserved.contains(word)
-                        || Keywords.ALL.contains(word) || PlanWords.RESERVED_OUTSIDE_LINK_IDS.contains(word)),
+                                || Keywords.ALL.contains(word) || PlanWords.RESERVED_OUTSIDE_LINK_IDS.contains(word)),
                         "every keyword is reserved by one of the two"));
     }
 

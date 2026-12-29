@@ -13,12 +13,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,7 +33,7 @@ class CoreTypesStayInTheDialectTest {
 
     @Test
     @DisplayName("no main class outside the package dialect names a type of the shared core")
-    void noClassOutsideTheDialectNamesTheCore() throws IOException {
+    void noClassOutsideTheDialectNamesTheCore() throws Exception {
         var naming = new ArrayList<String>();
         var scanned = 0;
         try (var files = Files.walk(SOURCES)) {
@@ -51,7 +51,7 @@ class CoreTypesStayInTheDialectTest {
 
     @Test
     @DisplayName("the package dialect itself names the shared core, so the scan finds what it looks for")
-    void theDialectNamesTheCore() throws IOException {
+    void theDialectNamesTheCore() throws Exception {
         var text = Files.readString(DIALECT.resolve("PlanDialect.java"), StandardCharsets.UTF_8);
 
         assertTrue(text.contains("import " + CORE_PACKAGE + "."), "the dialect imports the core");

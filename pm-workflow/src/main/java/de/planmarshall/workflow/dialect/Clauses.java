@@ -14,6 +14,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.cuioss.workflow.model.Clause;
 import de.cuioss.workflow.model.Location;
 import de.cuioss.workflow.model.Token;
@@ -27,7 +30,6 @@ import de.planmarshall.workflow.ast.StepCompletionStatus;
 import de.planmarshall.workflow.ast.ValueDeclaration;
 import de.planmarshall.workflow.dsl.InstanceHeaderReader;
 import de.planmarshall.workflow.dsl.RefusalRule;
-import lombok.experimental.UtilityClass;
 
 /**
  * The decoders of the clauses of the plan dialect: each reads the tokens the shared core keeps of one clause into the
@@ -79,10 +81,10 @@ class Clauses {
 
     private static DecisionDeclaration decision(TokenCursor line, SourceLocation location) {
         var mode = line.next("'ask' or 'quorum'");
-        if (mode.text().equals("ask")) {
+        if ("ask".equals(mode.text())) {
             return new DecisionDeclaration.Ask(location);
         }
-        if (!mode.text().equals("quorum")) {
+        if (!"quorum".equals(mode.text())) {
             throw TokenCursor.refuse(RefusalRule.STRUCTURE, mode, TokenCursor.EXPECTED_BUT_FOUND, "'ask' or 'quorum'",
                     mode.text());
         }
@@ -137,7 +139,7 @@ class Clauses {
         do {
             line.expect("/");
             path.append('/').append(line.identifier("a segment of the skill path").text());
-        } while (line.hasNext() && line.peek().text().equals("/"));
+        } while (line.hasNext() && "/".equals(line.peek().text()));
         line.expectEnd();
         return path.toString();
     }
@@ -187,7 +189,7 @@ class Clauses {
     private static ConfigCondition configCondition(TokenCursor line, Set<String> seen) {
         var first = line.next("a configuration key");
         var key = line.configKey(first);
-        if (!line.hasNext() || !line.peek().text().equals("=")) {
+        if (!line.hasNext() || !"=".equals(line.peek().text())) {
             throw TokenCursor.refuse(RefusalRule.STRUCTURE, first,
                     "the configuration key '%s' names no value; an entry of depends_on_config is key=value", key);
         }

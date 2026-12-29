@@ -13,14 +13,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
 import de.cuioss.workflow.dsl.Parsed;
 import de.cuioss.workflow.dsl.UnitParser;
 import de.cuioss.workflow.model.Unit;
 import de.cuioss.workflow.spi.Finding;
 import de.cuioss.workflow.verify.Verifier;
 import de.planmarshall.workflow.unit.VerificationContext;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * Holds workflow units against the generic rules of the shared core, with the plan dialect (PM-IMPL-5): the graph

@@ -12,12 +12,12 @@ package de.planmarshall.workflow.dialect;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.regex.Pattern;
+
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,7 +34,7 @@ class GrammarProductionsHaveAPlaceTest {
 
     @Test
     @DisplayName("the guide names every production of the grammar in the order of the grammar, with its part")
-    void everyProductionHasARow() throws IOException {
+    void everyProductionHasARow() throws Exception {
         var productions = PRODUCTION.matcher(Files.readString(GRAMMAR, StandardCharsets.UTF_8)).results()
                 .map(match -> match.group(1)).toList();
         var rows = ROW.matcher(Files.readString(GUIDE, StandardCharsets.UTF_8)).results()

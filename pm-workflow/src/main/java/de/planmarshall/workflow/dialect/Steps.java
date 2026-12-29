@@ -15,14 +15,15 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.cuioss.workflow.model.StateBody;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.dsl.RefusalRule;
-import lombok.Builder;
-import lombok.experimental.UtilityClass;
 
 /**
  * The decoders of the step kinds of the plan dialect: each reads the tokens and the clauses the shared core keeps of
@@ -38,7 +39,7 @@ class Steps {
     /** What the line and the clauses of a {@code job llm} step say. */
     @Builder
     record ModelJobHead(String entityKind, @Nullable String roleName, @Nullable String fanOutPrimitiveId,
-            @Nullable String rolesPrimitiveId, StateBehavior.AskForm askForm, List<String> consultRoles) {
+    @Nullable String rolesPrimitiveId, StateBehavior.AskForm askForm, List<String> consultRoles) {
     }
 
     /** Reads the primitive of a {@code job} or {@code composite_job} step, which carries no clause. */

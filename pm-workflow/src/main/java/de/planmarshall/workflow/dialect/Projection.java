@@ -16,6 +16,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+
 import org.jspecify.annotations.Nullable;
 
 import de.cuioss.workflow.model.Act;
@@ -384,7 +385,7 @@ final class Projection {
     private ParamType paramType(ParameterDeclaration parameter, Location at) {
         return switch (parameter.type()) {
             case ParameterType.ListType(var element) -> {
-                if (element instanceof ParameterType.OfDialect(var word, var _) && word.equals("secret")) {
+                if (element instanceof ParameterType.OfDialect(var word, var _) && "secret".equals(word)) {
                     throw refuse(RefusalRule.STRUCTURE, at,
                             "a secret is never the element of a list: 'list<secret>' is no type");
                 }
@@ -399,7 +400,7 @@ final class Projection {
             case ParameterType.TextType(var bounds) -> new ParamType.Text(low(bounds, at), high(bounds));
             case ParameterType.IntType(var bounds) -> new ParamType.Int(low(bounds, at), high(bounds));
             case ParameterType.EnumType(var values) -> new ParamType.EnumOf(values);
-            case ParameterType.OfDialect(var word, var argument) when word.equals("schema") -> {
+            case ParameterType.OfDialect(var word, var argument) when "schema".equals(word) -> {
                 if (argument == null || !SEGMENT.matcher(argument.strip()).matches()) {
                     throw refuse(RefusalRule.STRUCTURE, at, EXPECTED_BUT_FOUND.formatted("a schema name",
                             argument == null ? "" : argument));
@@ -470,7 +471,7 @@ final class Projection {
         if (atom.args().isEmpty()) {
             noParenthesis(atom.location(), atom.id());
         }
-        if (!atom.args().isEmpty() || atom.id().equals(PlanAtom.RESULT)) {
+        if (!atom.args().isEmpty() || PlanAtom.RESULT.equals(atom.id())) {
             throw refuse(RefusalRule.STRUCTURE, atom.location(), EXPECTED_BUT_FOUND.formatted(A_GUARD, atom.id()));
         }
         return switch (atom.id()) {
@@ -498,7 +499,7 @@ final class Projection {
     private ResultGuard resultGuard(Guard guard) {
         var negated = guard.expression() instanceof Guard.Not;
         var term = guard.expression() instanceof Guard.Not(var inner) ? inner : guard.expression();
-        if (!(term instanceof Guard.Atom atom) || !atom.id().equals(PlanAtom.RESULT)) {
+        if (!(term instanceof Guard.Atom atom) || !PlanAtom.RESULT.equals(atom.id())) {
             throw refuse(RefusalRule.STRUCTURE, firstAtom(term).location(),
                     EXPECTED_BUT_FOUND.formatted("'result'", firstAtom(term).id()));
         }

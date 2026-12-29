@@ -215,7 +215,7 @@ final class TokenCursor {
     }
 
     CallValue callValue() {
-        if (hasNext() && peek().text().equals("slot") && peekIs(1, DOT)) {
+        if (hasNext() && "slot".equals(peek().text()) && peekIs(1, DOT)) {
             next("the keyword 'slot'");
             expect(DOT);
             return new CallValue.SlotRef(paramName().text());

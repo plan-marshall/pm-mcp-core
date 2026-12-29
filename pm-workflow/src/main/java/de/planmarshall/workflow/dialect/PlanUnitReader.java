@@ -13,6 +13,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.cuioss.workflow.dsl.ParseRules;
 import de.cuioss.workflow.dsl.Parsed;
 import de.cuioss.workflow.dsl.UnitParser;
@@ -24,7 +27,6 @@ import de.planmarshall.workflow.dsl.Diagnostic;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.RefusalRule;
 import de.planmarshall.workflow.dsl.UnitFrontmatterReader;
-import lombok.experimental.UtilityClass;
 
 /**
  * Reads a workflow unit with the shared core and the plan dialect and hands back what the parser of the product
@@ -114,7 +116,7 @@ public class PlanUnitReader {
     private static Diagnostic diagnostic(String resourceName, String source, List<Finding> findings) {
         var first = findings.stream().min(IN_TEXT_ORDER).orElseThrow();
         var rule = PlanRules.refusalRule(first.rule()).orElse(RefusalRule.STRUCTURE);
-        if (first.rule().equals(ParseRules.CLAUSE_PLACE) && first.line() > headerLine(source)
+        if (ParseRules.CLAUSE_PLACE.equals(first.rule()) && first.line() > headerLine(source)
                 && first.line() < scopeLine(source)) {
             rule = RefusalRule.MISSING_SCOPE;
         }

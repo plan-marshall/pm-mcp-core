@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import java.util.LinkedHashMap;
 import java.util.List;
 
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -39,8 +40,8 @@ class PlanUnitVerifierTest {
                 .toList();
 
         assertEquals(List.of("verify.graph finalize.pmwf 10:1", "verify.graph finalize.pmwf 11:1",
-                "verify.graph finalize.pmwf 12:1", "verify.outcomes remediation-merge-conflict.pmwf 43:5",
-                "verify.outcomes remediation-merge-conflict.pmwf 43:5"), findings,
+                        "verify.graph finalize.pmwf 12:1", "verify.outcomes remediation-merge-conflict.pmwf 43:5",
+                        "verify.outcomes remediation-merge-conflict.pmwf 43:5"), findings,
                 "the findings of the generic rules");
     }
 

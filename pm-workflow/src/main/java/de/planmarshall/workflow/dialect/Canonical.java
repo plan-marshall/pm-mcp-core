@@ -13,6 +13,9 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+
+import lombok.experimental.UtilityClass;
+
 import de.cuioss.workflow.model.Act;
 import de.cuioss.workflow.model.Clause;
 import de.cuioss.workflow.model.Field;
@@ -21,7 +24,6 @@ import de.cuioss.workflow.model.Route;
 import de.cuioss.workflow.model.State;
 import de.cuioss.workflow.model.StateBody;
 import de.cuioss.workflow.model.Unit;
-import lombok.experimental.UtilityClass;
 
 /**
  * Brings a unit of the shared core into the canonical order of the workflow language of the product, so that the
