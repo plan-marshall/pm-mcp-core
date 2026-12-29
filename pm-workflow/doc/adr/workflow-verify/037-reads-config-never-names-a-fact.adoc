@@ -16,7 +16,7 @@ configuration form `derived.<kind>`. Two spellings for one value would let a uni
 the two namespaces - configuration and facts - blur, which is what the plan's three-namespace split prevents.
 
 The grammar of `depends_on_config` keeps admitting `derived.<kind>` unchanged (the guard reads the effective configuration,
-`01-grammar.adoc` line 243); that clause is out of this plan's scope.
+the production `config_condition` of `01-grammar.adoc`); that clause is out of this plan's scope.
 
 == Decision
 

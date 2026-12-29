@@ -32,7 +32,8 @@ options and recommended the second).
   read and fails when they differ from the two lists.
 * *`lifecycle_closed` holds a row like every other reason* (amended 2026-12-28, PLAN-CL-117). The first version wrote
   nothing for it, because a release can still be refused and the hold would outlive it. That does not happen: every run
-  asks again, and the run after the refused release lifts the hold. Without the hold, a row of a project enrolled again
+  asks again, and the run after the refused release lifts the hold where nothing else refuses the start, and restates
+  it with the reason that still does, `project_not_ready` for example. Without the hold, a row of a project enrolled again
   without `--pilot` was started and refused on every run, with no recorded reason.
 * *The schema says so.* The description of `held` in `queue-row.schema.json` names the refusals that hold a row, in place
   under `format_version: 1` (R13; amended 2026-12-29, PLAN-CL-117). Its digest is
