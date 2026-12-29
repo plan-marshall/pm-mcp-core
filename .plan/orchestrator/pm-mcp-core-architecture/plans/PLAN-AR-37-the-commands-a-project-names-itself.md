@@ -1,0 +1,140 @@
+# PLAN-AR-37: The commands a project names itself
+
+epic: pm-mcp-core-architecture
+workstream: WS-06-recorded-red-leftovers
+lane: runbook
+runner: land-spec
+package: `worktree-build-and-wait-gaps`, task 1 without its standalone packages; the row of `doc/plans/README.adoc` stays `open`
+
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-AR-37-the-commands-a-project-names-itself.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-architecture/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file states (s6), and repeat the revision and the rule ids in your landing message. **A deliverable you did not build is reported as not built in the landing message and the pull request, never as met. Self-review runs before each pull request, not once at the end of the run. Re-trigger the required reviewer after the last code commit and read the review gate again after the last push (`runbook_lane review-gate`) before you merge.**
+
+Rules that apply to this plan: R01, R02, R05, R06, R07, R08, R10, R11, R13, R14, R18, R19, R20, R23, R24.
+
+Plan parameters:
+
+- R06 developer documentation: `core-buildsystem.adoc`, `core-discovery.adoc`, `core-build.adoc`, `runtime-job.adoc`. ADRs: a new one in `core-buildsystem` (the names of the commands), which also names the new digest of the schema; `core-discovery/002` amended (the TOML reader).
+- **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
+- **Verify first.** Every claim below was read at `main` `42d35319c` (2026-12-29). PLAN-CL-120 changes the catalogue, `ArgumentCheck` and the pipeline and has to be on `main`; re-read them there.
+
+## Objective
+
+No Python project can be built with the shipped commands: every template of the `pyproject` record starts with `-m`, and the wrapper `pw`, which runs them, refuses that option. The npm record calls `lint`, `typecheck` and `test:integration` whether or not the project has such a script. npm runs the scripts of `package.json` and `pw` the aliases of `pyproject.toml`, so only the project knows the names. This plan gives the build-system record the names to look for, the lookup that proposes the template a project really has, and a clear refusal for a package manager that is not npm. It also closes the last way in which a Jest suite that never ran counts as examined.
+
+## Provenance
+
+- Message `t3-code-ingestion-2026-12-28-001.md` of this epic's inbox (operator's decisions of 2026-12-28, #1328); corroborated by a read-only sub-agent on 2026-12-29, the points this plan rests on re-read by the orchestrator.
+- `landings/PLAN-AR-35.md`: L3-1 (deliverable 4), L1-3 and L3-3 (its documents).
+- PLAN-CL-120 of `pm-mcp-core-closure` leaves task 1 of the package to this epic.
+
+## Deliverables
+
+Four deliverables, one commit per concern, in this order. The single statement of the rules is Domain Extensions 07, _Commands a Project Names Itself_ (`07-catalogues.adoc#project-command-names`).
+
+1. **The record holds names, not guesses (tests first, R10; `PM-WATCH-EXT-51`).** (a) Verify first: re-read the section, `BuildSystemRecord`, its validator and codec, the schema, and who reads `canonical_templates`. (b) The record gets `command_names`: per canonical verb the names in their order. The member is required and is empty for Maven and Gradle; a verb outside the closed set, an empty list, a repeated name and a name npm or `pw` could read as an option are refused. (c) The lists of npm and pyproject are those of the section. (d) No template of the two records calls a name of the project any more. What stays for npm is `install` and the `prepare` of PLAN-CL-120; the pyproject record keeps none. (e) `prepare` gets no name: `pw` has no such step, and a project's own alias of that name is never run as one.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+2. **The lookup proposes what the project has (tests first, R10).** (a) A pure function of `core.buildsystem` takes the record and the names a descriptor defines and answers the proposed template per verb: the first name the project has, `run <name>` with the group `--workspace {module}` for npm, `<name>` with the group `{module}` for `pw`; a verb without a name is not in the answer. (b) The names come from the parsers of the descriptors: the `scripts` of `package.json` and the keys of `[tool.pyprojectx.aliases]`, of which only the name is read, never the command. An alias that `pw` reads as something else than a command of that name (its documentation names the forms, a system or a context in the key) is taken as `pw` takes it. (c) A project without an enrolled `pw` gets no proposal for Python. (d) `TomlSubsetReader` reads arrays of tables and multi-line strings, which real descriptors hold beside the aliases (`[[tool.mypy.overrides]]`); today one of them makes the whole file unread. Every construct it still does not know makes the file unread as before, never guessed. No library is added. (e) `ruff check` prints its full form unless the alias says otherwise. `PyprojectOutputParser` reads that form too, from logs recorded with the ruff versions the run names, so that a red has a located finding.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+3. **Another package manager is refused by name (tests first, R10).** (a) A package with `pnpm-lock.yaml`, `yarn.lock`, `bun.lock` or `bun.lockb`, or whose `packageManager` names another tool than npm, is told by one check that both the lookup and the job ask. (b) The lookup proposes nothing for it and answers which manager it found, for the onboarding to say. (c) A job of npm in it is refused `verb_not_supported` with the name of the manager before anything is started, for every verb and every source of the template, an enrolled one, `install` and the server's own `prepare` included. The working tree is read at the start of the job, because a plan can change it. (d) A `packageManager` that names npm, and a descriptor without the member, change nothing.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. **A suite that never ran is not examined, and the documents of the gate rules (tests first, R10).** (a) `PendingFailState` takes a block of output (`● Console` and the warnings, as `JestFailureEvidence` knows them) for no executed test; a suite whose only other block is `Test suite failed to run` is not in the examined population. A failing test that is itself named `Console` stays one. (b) The guide `core-build.adoc` and ADR `core-build/017` name the `post…` scripts of npm beside the `pre…` scripts among what the chain rule does not see. (c) Item 4 of _Gate Honesty Verification_ says that a chain is evidence only where nothing beside its `&&` leaves open what ran, and links the guide for the forms. (d) The guide and the ADR say that every Python command is an alias now, that `pw` prints no command line of it, and that an alias that chains commands is one of the known limits. (e) `PM-WATCH-EXT-51` and the first task of the package say what is built and what is not (the standalone packages); ADR `runtime-job/045` names the right owner of the templates of standalone packages, which is this epic and not PLAN-CL-121. (f) `owed-outside.adoc` gets the rows for `plan-marshall-mcp`: the onboarding calls the lookup, proposes its templates and shows the package manager.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:** (1) a test over the shipped catalogue finds no template of `npm` or `pyproject` that calls a name, and fails at the merge base; an npm `compile` and a Python `verify` without an enrolled template are refused `verb_not_supported`; the schema's pin names its ADR; (2) a `package.json` with only `test` and `check` gives `quality-gate` as `run check` and `verify` as `run test` and no `compile`; a `pyproject.toml` with an array of tables beside its aliases gives them; each template proposed for `pw` is accepted by the argument parser of the real wrapper file, and the old `-m pytest` is refused by it; a ruff red in its full form gives a finding with file and line; (3) each of the four lockfiles and a `packageManager` of pnpm refuses every verb, `install` and `prepare` too, with the manager's name, and no process was started and no `package-lock.json` appears; the same package without them runs; (4) the log of `FAIL`, `● Console` and `● Test suite failed to run` names no examined module and gives no `baseline_red` row, a pin with a real failing test beside the console output keeps its module.
+
+## Standing Constraints
+
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. "The progress note" in this spec means its progress file. One pull request. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **Settled (Orchestrator, 2026-12-29):** `command_names` is required, because an absent list reads like a forgotten one (~75 %). The TOML reader is extended instead of reading one table by itself, so that there is one reader (~75 %; the operator's decision 11B, no library, holds). The parser of ruff learns the full form, because an alias takes no option from us (~75 %). The package manager is read at the job's start (~80 %).
+- **The wrapper as a test input:** `pw` of pyprojectx is under the MIT licence. Whether its file may be a test resource here is the operator's question; the answer stands in this spec before the emit. The test asks the argument parser of that file alone, without the network.
+- **No Done-when asks for `succeeded`:** a clean ESLint, `tsc`, ruff or mypy run may stay `indeterminate` by ADR `runtime-job/016`. That is not changed here.
+- Out of scope: the standalone packages (`build.package_templates`, their `prepare`, and the gate that consists of several jobs), which wait for the operator's answer (`epic.md`, Open Defects); `e2e` as a gate that claims tests (PLAN-CL-122); the onboarding itself (R24).
+- A schema that changes under its version: its pin becomes the changed form with the ADR and the new digest in `ConfigFileKindPinTest`; the format version stays 1 (R13).
+- ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
+- No dependency or plugin is added; no new hand-written test double. No test reads a file below `doc/` (PLAN-AR-36). Quality must not fall; no assertion is weakened.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed; **run it again after the last review commit**), `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` and `verify -Pintegration-tests -pl pm-runtime -am` green, run as `land-spec` says, the full `verify` at the head included. Where this line and `land-spec` differ on how a build is started, waited for or combined, `land-spec` holds. Every assertion carries a message of 20 to 60 characters.
+- Known on `main`, not this plan's: on macOS `UnitPlacementTest` (three tests), `EpicWorktreeTest.deletedWorktreeRecreated` and `CreateScopeMovedDocumentsTest` (`completes`, `stoppedAndReconciled`) fail and pass on Linux; `land-spec` says how a full build is judged there.
+- Review: `land-spec` says when a reviewer is triggered; this plan keeps the stricter form of its First Instruction. Every thread is replied to and resolved before the merge.
+- Sonar: the open-finding read at the head is `0` and the quality gate is green before the merge; `unknown` for a failed read, never `0`. Issues are fixed in a pushed commit; the run dismisses none without the operator's word.
+
+## Claim Labels
+
+- OBSERVED: each of the seven templates of the `pyproject` record starts with `-m` — read at `build-systems.json`.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: lines 88 to 94, all seven
+- OBSERVED: a job of the wrapper `pw` runs as the interpreter, the wrapper's path and the template — read at `ExecutableCheck.wrapper`.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: prepend of the interpreter python3 to the wrapper path
+- OBSERVED: the argument parser of `pw` declares no option `-m` and takes the command as the rest — read at the `pw` of `plan-marshall`.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: arg_parser read up to its option --clean; the rest of its options by the sub-agent
+- OBSERVED: the npm record names `build`, `typecheck`, `test:integration` and `lint` — read at `build-systems.json`.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: lines 65 to 73
+- OBSERVED: neither the record nor its schema has a member `command_names` — read at `BuildSystemRecord.java`.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: the components of the record; no hit in the sources
+- OBSERVED: a verb without an enrolled and without a default template is refused `verb_not_supported` — read at `ArgumentCheck.build`.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: the refusal where the default template is empty
+- OBSERVED: `TomlSubsetReader` reads nothing from a file with an array of tables or a multi-line string, and the `pyproject.toml` of `plan-marshall` holds two such tables beside its aliases — read at both files.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: class Javadoc; pyproject.toml lines 74, 477 and 489
+- OBSERVED: `PyprojectOutputParser` knows ruff's concise lines alone — read at its patterns.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: RUFF_DETECT and RUFF
+- OBSERVED: a block `● Console` below a `FAIL` header sets `sawExecutedTest`, and `0 total` counts as measured — read at `JestOutputParser.PendingFailState` and `TestCounts.from`.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-architecture/analyze | rescoped: n/a | evidence: observeBodyLine and TestCounts.from
+- HYPOTHESIS: the schema and the validator admit a record without any canonical template — confirm at `BuildSystemRecordValidator.java` before deliverable 1 (verify-at-outline).
+- HYPOTHESIS: Jest prints the console output of a suite in front of `Test suite failed to run` — confirm by a recorded run before deliverable 4 (verify-at-outline); a refutation leaves the case as a unit test of the parser.
+
+## Expected Surface
+
+- OBSERVED: `pm-core/src/main/resources/catalogues/build-systems.json`
+- OBSERVED: `pm-core/src/main/resources/de/planmarshall/core/buildsystem/build-system-v1.schema.json`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecord.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidator.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/discovery/PackageJsonParser.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/discovery/PyprojectParser.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/discovery/TomlSubsetReader.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/build/PyprojectOutputParser.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/build/JestOutputParser.java`
+- OBSERVED: `pm-core/src/main/java/de/planmarshall/core/build/JestFailureEvidence.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/ArgumentCheck.java`
+- OBSERVED: `pm-runtime/src/main/java/de/planmarshall/runtime/job/VerifyNotResolvePipeline.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordsParityTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidatorTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/discovery/ModuleDiscoveryCatalogueTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/discovery/PackageJsonParserTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/discovery/PyprojectParserTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/build/PyprojectOutputParserTest.java`
+- OBSERVED: `pm-core/src/test/java/de/planmarshall/core/build/JestOutputParserTest.java`
+- OBSERVED: `pm-core/src/test/resources/buildsystem/build-system.json`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/job/ArgumentCheckTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/job/RecordDefaultTemplatesTest.java`
+- OBSERVED: `pm-runtime/src/test/java/de/planmarshall/runtime/job/ChangeLedgerRowStepTest.java`
+- OBSERVED: `doc/specification/job-runtime/03-parsers-and-gates.adoc`
+- OBSERVED: `doc/implementation-watch/domain-extensions.adoc`
+- OBSERVED: `doc/plans/worktree-build-and-wait-gaps.adoc`
+
+New files the text implies: the lookup and its test in `core.buildsystem`, the check of the package manager, the recorded logs, the wrapper file as a test resource, one ADR. Guides, ADR directories, `doc/Traceability.adoc` and `owed-outside.adoc` are shared bookkeeping (R08, R19) and no surface.
+
+## Dependencies and Sequencing
+
+- Waits outside this epic (R23, checked by hand before the emit): PLAN-CL-120 of `pm-mcp-core-closure`, which runs and changes the catalogue, `ArgumentCheck`, the pipeline and the tests of both.
+- Overlaps with: PLAN-AR-36 (three test classes of `pm-core`), so the two run one after the other; PLAN-CL-121 and PLAN-CL-122 (`ConfigFileKindPinTest`); PLAN-KIT-16 and PLAN-KIT-18. The pairing is checked at the emit.
+
+## Hand-Off Command
+
+```text
+/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-37-the-commands-a-project-names-itself.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.
