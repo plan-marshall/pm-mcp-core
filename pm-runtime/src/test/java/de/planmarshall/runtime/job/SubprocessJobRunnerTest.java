@@ -68,6 +68,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -797,12 +798,18 @@ class SubprocessJobRunnerTest {
                     () -> assertEquals(4, settled.outcomeRow(), "row 4 decided the kill"));
         }
 
+        /** The fake instant after a pause; a real millisecond leaves the kernel time to reap the killed real group. */
+        private static Instant later(Instant instant, Duration pause) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+            return instant.plus(pause);
+        }
+
         @Test
         @DisplayName("a group that outlives the grace period is sent SIGKILL and logged; the cause decides the fate")
         void escalated() throws Exception {
             var now = new AtomicReference<>(Instant.now());
             InstantSource clock = now::get;
-            TerminationProtocol.Pause pause = duration -> now.updateAndGet(instant -> instant.plus(duration));
+            TerminationProtocol.Pause pause = duration -> now.updateAndGet(instant -> later(instant, duration));
             runner = runner(new TerminationProtocol(ProcessGroupSignals.system(), clock, pause),
                     request -> Optional.empty());
             var jobId = started(runner.start(git(60, "stubborn")));
@@ -1853,7 +1860,8 @@ class SubprocessJobRunnerTest {
                 runner = runner(new TerminationProtocol(signals), request -> Optional.empty());
                 var reused = new PmExecLauncher.Launched(second, first.pid());
 
-                var cancelBeforeGroup = runner.terminateByHandle(JobId.random(JobId.Kind.GIT), reused);
+                var cancelBeforeGroup = runner.terminateByHandle(JobId.random(JobId.Kind.GIT), reused)
+                        .cancelBeforeGroup();
 
                 assertAll(
                         () -> assertTrue(SubprocessJobRunner.pidReused(reused),
@@ -2460,6 +2468,23 @@ class SubprocessJobRunnerTest {
         }
 
         @Test
+        @DisplayName("the bounded wait goes on after an interrupt and answers no exit for a process that does not end")
+        void boundedWaitWithoutAnEnd() throws Exception {
+            Process process = createMock(Process.class);
+            expect(process.waitFor(anyLong(), anyObject(TimeUnit.class))).andThrow(new InterruptedException()).once()
+                    .andReturn(false).once();
+            replay(process);
+
+            var exit = SubprocessJobRunner.waitFor(process, Duration.ZERO);
+
+            assertAll(
+                    () -> assertNull(exit.value(), "no exit is claimed for a living process"),
+                    () -> assertTrue(exit.interrupted(), "the interrupt of the wait is reported"),
+                    () -> assertEquals(Duration.ZERO, exit.left(), "nothing is left of the bound"),
+                    () -> assertDoesNotThrow(() -> verify(process), "the wait went on after the interrupt"));
+        }
+
+        @Test
         @DisplayName("the wait for the end of the process reports the interrupt; the exit still ends it")
         void awaitEndOrCauseReportsInterrupt() {
             var exit = new CompletableFuture<Process>();
@@ -2748,6 +2773,7 @@ class SubprocessJobRunnerTest {
                 }
                 return 7;
             }).anyTimes();
+            expect(mock.waitFor(anyLong(), anyObject(TimeUnit.class))).andReturn(true).anyTimes();
         } catch (InterruptedException e) {
             throw new AssertionError(e);
         }

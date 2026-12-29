@@ -38,6 +38,12 @@ public enum WorkerStartRefusal {
      */
     TASK_CLOSING("task_closing", "the task of the worker is being ended after a refused start"),
 
+    /**
+     * A process group that outlived its {@code SIGKILL} still lives in the worker's working tree. The task stays queued
+     * and the start-failure guard does not count it.
+     */
+    TREE_OCCUPIED("tree_occupied", "a process that could not be ended still lives in the worker's working tree"),
+
     /** The runtime refused the launch before its spawn. */
     LAUNCH_REFUSED("launch_refused", "the runtime refused the launch before its spawn");
 

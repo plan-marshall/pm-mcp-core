@@ -1131,7 +1131,8 @@ public final class RuntimeLogMessages {
 
         /**
          * Logged when the security audit record of a descendant that outlived the sweep of a probe's process tree
-         * ({@code job_descendant_survived}) cannot be written; names the job and the failure. The sweep has sent its
+         * ({@code job_descendant_survived}) or of a group that outlived its {@code SIGKILL} ({@code process_survived})
+         * cannot be written; names the job and the failure. The sweep has sent its
          * signals and the job is settled regardless.
          * <p>
          * The component is {@code SubprocessJobRunner}.
@@ -1139,7 +1140,7 @@ public final class RuntimeLogMessages {
         public static final LogRecord JOB_DESCENDANT_AUDIT_FAILED = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(137)
-                .template("The surviving descendant of job '%s' could not be audited: %s")
+                .template("A surviving process of job '%s' could not be audited: %s")
                 .build();
 
         /**
@@ -1772,6 +1773,22 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(188)
                 .template("The end of upstream server '%s' failed during '%s'")
+                .build();
+
+        /**
+         * Logged when a process group still exists after its {@code SIGKILL} and the kill settle bound, or after a
+         * signal the kernel refused: names the job, the process-group id and the working tree, {@code none} for a job
+         * outside a tree. The job is settled all the same; its tree stays occupied until the group is gone, and a job
+         * that would work in it or remove it is refused with {@code tree_occupied}. The security audit record is
+         * {@code process_survived}. A process that ends by no signal waits for the kernel: look for a network mount
+         * that hangs or a disk that fails.
+         * <p>
+         * The component is {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord JOB_PROCESS_SURVIVED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(189)
+                .template("Job '%s' was settled while its process group %s still lives; occupied working tree: %s")
                 .build();
     }
 

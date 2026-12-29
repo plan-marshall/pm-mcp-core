@@ -36,6 +36,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -493,6 +494,28 @@ class WorkerSupervisorStartTest {
                 () -> assertTrue(fixture.refusals.getFirst().workerBlock().contains("generation_id"),
                         "the refused record carries the worker block"),
                 () -> assertEquals(1, fixture.released.size(), "the refused start returns its slot"));
+    }
+
+    @Test
+    @DisplayName("an occupied tree puts a start off as often as it is asked, and the guard counts none of them")
+    void occupiedTreePutsTheStartOff() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
+        fixture.refuseStart = true;
+        fixture.refusalReason = "tree_occupied";
+
+        var reasons = Stream.generate(() -> supervisor.start(List.of(fixture.freshRequest(role)))).limit(5)
+                .map(outcomes -> (StartOutcome.Declined) outcomes.getFirst()).toList();
+        fixture.refuseStart = false;
+        var afterwards = supervisor.start(List.of(fixture.freshRequest(role)));
+
+        assertAll(
+                () -> assertTrue(reasons.stream().allMatch(declined ->
+                        declined.reason() == WorkerStartRefusal.TREE_OCCUPIED && declined.report() == null),
+                        "every start is put off without a report"),
+                () -> assertEquals(5, fixture.released.size(), "every start that is put off returns its slot"),
+                () -> assertInstanceOf(StartOutcome.Started.class, afterwards.getFirst(),
+                        "the role still starts once the tree is free"));
     }
 
     @Test

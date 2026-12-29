@@ -263,9 +263,35 @@ The `Report` names how the protocol ended:
 |`SIGNAL_REFUSED` |a `kill` call failed with an `errno` other than `ESRCH`; the report carries the `errno`, and the runner ends the launcher process forcibly
 |===
 
+The runner waits for the end of a terminated process at most `KILL_SETTLE` (<<_a_process_that_outlives_sigkill>>). `LONGEST_TERMINATION` adds up everything a cancel can take; whoever waits for the settlement of a cancelled job waits longer than that.
+
 An interrupt of the waiting thread cuts the wait short and goes straight to `SIGKILL`, so no group is left running; the interrupt status is kept.
 
 A cancellation terminates the group of the process the runner started: `TerminationProtocol.terminate` is called with the PID of the process handle, never with the PID a launch report names. The group is signalled while it can be shown to be the job's: a PID that now belongs to a live process that started at another instant was reused, so neither its group nor the PID is signalled — on Linux and macOS the started process's own handle then reads no start instant at all, the normal signature of a reuse, and an unreadable instant is read as reused (link:../adr/runtime-job/017-sweep-through-the-process-handle.adoc[ADR 017]); a PID that no process owns any more was not reused, and a group still living under it is the job's surviving group, which steps 1 to 3 end.
+
+[#_a_process_that_outlives_sigkill]
+=== A Process That Outlives SIGKILL
+
+A process in an uninterruptible system call does not end by a signal (link:../adr/runtime-job/042-a-process-that-outlives-sigkill-occupies-its-tree.adoc[ADR 042]). The runner waits 10 seconds (`TerminationProtocol.KILL_SETTLE`) for the leader's exit and, after a `SIGKILL`, within the same bound for the last member of the group. When something is left:
+
+. the job's working tree is occupied (`OccupiedTrees`);
+. `PM_RUNTIME-189` (`JOB_PROCESS_SURVIVED`) and the security audit record `process_survived` name the group: `job_id`, `pid` and, where it is known, `process_started_at`;
+. the job is settled by its termination, and its slot and the drain are free. Without an observed exit (`JobEvidence.NotObserved`) the record holds no exit code, no signal and no child wall time.
+
+While the tree is occupied, these are refused with `tree_occupied`:
+
+[cols="2,3"]
+|===
+|What asks |What it gets
+
+|a job that works in the tree, also through `git -C` |a refused job record
+|a `git worktree` `remove`, `move` or `add` of the tree from another directory; one whose target the parser cannot place, while any tree of the project is occupied |a refused job record
+|a probe of an occupied checkout |the refusal without a record
+|a worker |the refusal without a record; the supervisor declines the start with `TREE_OCCUPIED`, the task stays queued, and the start-failure guard counts nothing
+|a removal in the same process |`SubprocessJobRunner.occupied(Path)` answers `true`; the caller must not remove the tree
+|===
+
+Each question probes the whole group again, so the tree is free as soon as its last member is gone. The trees are held in memory: a restart forgets them (ADR 042, _Consequences_).
 
 [#_descendants]
 === Descendants Outside the Group
@@ -703,6 +729,8 @@ link:{test}/PmExecLauncherTest.java[`PmExecLauncherTest`], link:{test}/LaunchRep
 link:{test}/WorkerEgressProxyTest.java[`WorkerEgressProxyTest`], link:{test}/WorkerEgressProxyAddressTest.java[`WorkerEgressProxyAddressTest`]:: The tunnel to an admitted endpoint, the trailing dot and the two spellings of an IPv6 literal, an IP literal that names no endpoint, every non-public address class with its matched public control (loopback, link-local, private, CGNAT, unspecified, multicast, IPv4-mapped, NAT64, 6to4, Teredo), the one resolution whose tunnel opens to the checked address, a refused name that is never resolved, and the closed audit reason.
 link:{test}/SelfCheckResultTest.java[`SelfCheckResultTest`], link:{test}/ConfinementSelfCheckTest.java[`ConfinementSelfCheckTest`]:: The self-check line's one shape, every outcome's effect on the recorded level, the refusal of an unmet need and of a failed positive control, and the runner over the fixture launcher, which removes its self-check directory again.
 link:{test}/TerminationProtocolTest.java[`TerminationProtocolTest`]:: Steps 1 to 4 against a recording primitive, and against real process groups a job that ignores `SIGTERM` killed with its descendant after the grace period, with its matched control.
+link:{test}/KillSettleTest.java[`KillSettleTest`]:: A real process no signal ends: the job settled within the bound, the audit record, the refusals until the group is gone, a descendant alone, a failing audit sink, and the control that ends in time.
+link:{test}/OccupiedTreesTest.java[`OccupiedTreesTest`]:: Which tree a directory lies in, and when a group frees it: gone, reused, one of two.
 link:{test}/ProcessTreeTrackerTest.java[`ProcessTreeTrackerTest`]:: The recorded tree: a member that left the tree after a refresh is ended through its handle, a member that does not end on `SIGTERM` is escalated to `SIGKILL` after the grace period, a reused PID and a dead member are not signalled, and no numeric signal is sent; `ProbeJobTest` ends a real detached descendant of a probe.
 link:{test}/SubprocessJobRunnerPidReuseTest.java[`SubprocessJobRunnerPidReuseTest`]:: The PID-reuse decision: an unreadable start instant of the launched process or of the PID's current process answers `true`, equal instants `false` and differing instants `true`; and a launched process whose instant is unreadable signals nothing by PID and is destroyed through its handle once (link:../adr/runtime-job/017-sweep-through-the-process-handle.adoc[ADR 017]).
 link:{test}/JobConfinementComposerTest.java[`JobConfinementComposerTest`], link:{test}/JobConfinementTest.java[`JobConfinementTest`], link:{test}/BuildDaemonStoreTest.java[`BuildDaemonStoreTest`]:: The write set of every job kind (project root, caches, `/tmp`, `/dev`, daemon store), the role-scoped write set of a worker (a writer's plan worktree and `.marshall/local/temp/`, nothing of the project for a `read_only` or `zero_tool` worker, the refusals), the base directory writable only as the daemon store or a worker's data directory, the job-private and runtime-socket read paths of a worker, the container sockets denied without the opt-in, the session bus socket denied, the stable 16-hex daemon digest and the launcher argument vector.

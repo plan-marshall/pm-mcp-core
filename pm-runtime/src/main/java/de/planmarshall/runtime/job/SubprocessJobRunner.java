@@ -204,6 +204,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /** The security audit record of a descendant that outlived the sweep of a job's process tree. */
     public static final String JOB_DESCENDANT_SURVIVED = "job_descendant_survived";
 
+    /** The security audit record of a process group that outlived its {@code SIGKILL} and the kill settle bound. */
+    public static final String PROCESS_SURVIVED = "process_survived";
+
+    /** The detail of that record that names the start instant of the group's leader; left out when it is unknown. */
+    public static final String DETAIL_PROCESS_STARTED_AT = "process_started_at";
+
     /** The refusal of a {@code git} job of a project whose git metadata differs from its baseline. */
     public static final String GIT_METADATA_CHANGED = "git_metadata_changed";
 
@@ -253,6 +259,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** The git operation whose advance is the worktree parts, and the {@code git worktree} subcommand prefix. */
     private static final String WORKTREE = "worktree";
+
+    /** The {@code git worktree} subcommands that remove a tree or write one. */
+    private static final Set<String> TREE_CHANGING = Set.of("add", "move", "remove");
 
     /** The mode of a job-private directory, {@code 0700} like everything the runtime creates below its base. */
     private static final FileAttribute<Set<PosixFilePermission>> OWNER_ONLY_DIRECTORY =
@@ -330,6 +339,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private final VerifyNotResolvePipeline pipeline;
     private final PmExecLauncher launcher;
     private final TerminationProtocol termination;
+    private final OccupiedTrees occupiedTrees;
     private final JobConfinementComposer confinementComposer;
     private final Environment environment;
     private final ProbeEnvironment probeEnvironment;
@@ -422,6 +432,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         this.pipeline = Objects.requireNonNull(pipeline, "pipeline");
         this.launcher = Objects.requireNonNull(launcher, "launcher");
         this.termination = Objects.requireNonNull(termination, "termination");
+        this.occupiedTrees = new OccupiedTrees(termination::groupAlive,
+                pid -> ProcessHandle.of(pid).flatMap(handle -> handle.info().startInstant()));
         this.confinementComposer = confinementComposer != null ? confinementComposer
                 : JobConfinementComposer.standard(this.base);
         var defaultEnvironment = new JobEnvironmentComposer(this.confinementComposer.base(),
@@ -654,6 +666,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                     yield settleRefused(request, budget, store, GIT_METADATA_CHANGED, projectRoot, parts,
                             job.enrolment());
                 }
+                if (meetsOccupiedTree(request, job)) {
+                    yield settleRefused(request, budget, store, JobRefusal.Reason.TREE_OCCUPIED.code(), null, null,
+                            job.enrolment());
+                }
                 yield launch(request, budget, store, job, snapshot);
             }
         };
@@ -669,10 +685,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * {@value JobConfinementComposer#PROJECT_TEMP} and a {@code read_only}, chat or {@code zero_tool} worker writes no
      * path of the project.
      * <p>
-     * A worker whose id is already taken, or is no worker id, is refused before anything is written.
+     * A worker whose id is already taken, or is no worker id, is refused before anything is written. So is one that
+     * would work in an occupied tree: it is refused {@code tree_occupied} without a record, because its task stays
+     * queued and the supervisor asks again.
      *
      * @param request the composed launch and its budget
-     * @return the started job, or the queued id while the runtime drains
+     * @return the started job, the queued id while the runtime drains, or the refusal {@code tree_occupied}
      * @throws IllegalArgumentException if the generation id is not a free worker id, or, when the confinement is
      *                                  composed after admission, a writer's plan worktree is the project root or lies
      *                                  outside it
@@ -688,6 +706,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var store = workerStore(request.scope(), request.enrolment());
         store.lockKey(request.scope());
         var jobId = workerId(launch.generationId());
+        var tree = workingTree(request);
+        if (tree.filter(occupiedTrees::occupied).isPresent()) {
+            return new JobRunner.StartResult.Refused(JobRefusal.Reason.TREE_OCCUPIED.code());
+        }
         JobRecord first;
         Optional<RunningJob> job;
         admission.lock();
@@ -706,6 +728,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (job.isEmpty()) {
             return new JobRunner.StartResult.Started(first.jobId());
         }
+        job.get().workIn(tree.orElse(null));
         if (jobTokens != null && !launch.jobTokenSha256().isEmpty()) {
             jobTokens.register(jobId.value(), launch.jobTokenSha256());
         }
@@ -789,6 +812,64 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         remember(settled);
         LOGGER.info(INFO.JOB_SETTLED, settled.jobId(), settled.fate().wireName(), settled.outcomeRow());
         return jobId;
+    }
+
+    /** @return the working tree a worker works in; empty for one that works in its private directory */
+    private static Optional<Path> workingTree(WorkerStart request) {
+        var planWorktree = request.planWorktree();
+        return OccupiedTrees.treeOf(projectRoot(request.enrolment()),
+                planWorktree == null ? Set.of() : Set.of(planWorktree), request.launch().workingDirectory());
+    }
+
+    /**
+     * Whether the job would work in an occupied tree, or its {@code git worktree} operation removes, moves or creates
+     * one. A removal the parser cannot place counts as one of an occupied tree while the project has any.
+     */
+    private boolean meetsOccupiedTree(JobRunner.StartRequest<JobRequest> request, VerifiedJob job) {
+        var root = projectRoot(job.enrolment());
+        var worktrees = request.request().liveWorktrees();
+        if (worksInOccupiedTree(root, worktrees, job.workingDirectory())) {
+            return true;
+        }
+        var argv = gitArguments(request).orElse(List.of());
+        var directory = gitDirectory(job.workingDirectory(), argv);
+        if (directory.isEmpty()) {
+            return occupiedTrees.anyOccupied(root, worktrees);
+        }
+        if (worksInOccupiedTree(root, worktrees, directory.get())) {
+            return true;
+        }
+        var subcommand = worktreeSubcommand(request).filter(TREE_CHANGING::contains);
+        if (subcommand.isEmpty()) {
+            return false;
+        }
+        return worktreeTargets(subcommand.get(), argv)
+                .map(targets -> targets.stream().anyMatch(target -> occupiedTrees.occupiedByName(directory.get(), target)))
+                .orElseGet(() -> occupiedTrees.anyOccupied(root, worktrees));
+    }
+
+    private boolean worksInOccupiedTree(Path root, Set<Path> worktrees, Path directory) {
+        return OccupiedTrees.treeOf(root, worktrees, directory).filter(occupiedTrees::occupied).isPresent();
+    }
+
+    /**
+     * @param directory the working directory of a git job
+     * @param argv      its argument vector
+     * @return the directory git works in, moved by every {@code -C} in turn; empty for one that is no path
+     */
+    private static Optional<Path> gitDirectory(Path directory, List<String> argv) {
+        var effective = directory;
+        var operation = operationIndex(argv);
+        try {
+            for (var index = 1; index < operation; index++) {
+                if ("-C".equals(argv.get(index - 1))) {
+                    effective = effective.resolve(argv.get(index));
+                }
+            }
+        } catch (InvalidPathException _) {
+            return Optional.empty();
+        }
+        return Optional.of(effective);
     }
 
     /** Adds the path when it is absolute; a path that is not is left out rather than resolved against the CWD. */
@@ -1046,8 +1127,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      *
      * @param request the candidate and whether the operator consented to its kind
      * @return the id of the started probe job, also of one whose launcher failed and which is settled already; the
-     *         refusal {@value #CONSENT_REQUIRED} without a record for a probe without consent; or the refusal of its
-     *         verification, recorded as the probe's fate {@code refused}
+     *         refusal {@value #CONSENT_REQUIRED} without a record for a probe without consent, or
+     *         {@code tree_occupied} without one for a probe of an occupied checkout; or the refusal of its verification, recorded as the probe's fate {@code refused}
      * @throws UncheckedIOException     if a record or the job-private directory cannot be written, or the base
      *                                  directory cannot be resolved to its real path; a probe whose post-spawn record
      *                                  is not written is terminated and settled first
@@ -1067,6 +1148,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return new JobRunner.StartResult.Refused(CONSENT_REQUIRED);
         }
         var candidate = request.candidate();
+        var checkoutRoot = candidate.workingDirectory() instanceof ProbeCandidate.CheckoutRoot(Path root) ? root : null;
+        if (checkoutRoot != null && occupiedTrees.occupied(checkoutRoot)) {
+            return new JobRunner.StartResult.Refused(JobRefusal.Reason.TREE_OCCUPIED.code());
+        }
         var budget = ProbeBudget.of(candidate.kind());
         var scope = candidate.scope();
         var store = scope.type() == JobRecord.Scope.Type.MACHINE ? JobRecordStore.ofMachine(base)
@@ -1112,9 +1197,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return new JobRunner.StartResult.Started(first.jobId());
         }
         var verified = (ProbeVerification.Verified) verification;
-        var checkoutRoot = candidate.workingDirectory() instanceof ProbeCandidate.CheckoutRoot(Path root)
-                ? root
-                : null;
+        job.get().workIn(checkoutRoot);
         return run(job.get(), log -> Launch.builder()
                 .workingDirectory(verified.workingDirectory())
                 .argv(verified.argv())
@@ -1519,6 +1602,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
     }
 
+    /**
+     * Answers a removal of a working tree that runs in this process, not as a job.
+     *
+     * @param tree the canonical root of a working tree
+     * @return whether a process group that outlived its termination still lives in the tree, which must then not be
+     *         removed
+     */
+    public boolean occupied(Path tree) {
+        return occupiedTrees.occupied(Objects.requireNonNull(tree, "tree"));
+    }
+
     /** Settles a refused job in the one write of its record. */
     private JobRunner.StartResult refuse(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
             JobRecordStore store, String reason) {
@@ -1586,6 +1680,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return new JobRunner.StartResult.Started(first.jobId());
         }
         var runningJob = job.get();
+        runningJob.workIn(OccupiedTrees.treeOf(root, request.request().liveWorktrees(), verified.workingDirectory())
+                .orElse(null));
         var hooks = request.request().runRepositoryHooks();
         return run(runningJob, log -> launchWithEgress(verified, request, runningJob, log, hooks, budget));
     }
@@ -1793,16 +1889,16 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
-     * Ends the process of a job whose end the runner has not observed, waits for it and settles the job from what it
-     * observed then. No termination is recorded except the cause the cancel door of the job returns when it is closed
+     * Ends the process of a job whose end the runner has not observed, waits for it for at most the kill settle bound
+     * and settles the job from what it observed then. No termination is recorded except the cause the cancel door of the job returns when it is closed
      * after the end of the process was observed, that of a cancel answered {@code true} before it closed or of the
      * budget, which decides the fate as it would have on the waiting thread; otherwise the evidence decides.
      *
      * @return whether the wait for the process was interrupted
      */
     boolean terminateAndSettle(RunningJob job, Launched launched, Instant spawnedAt, long observedLength) {
-        var cancelBeforeGroup = terminateByHandle(job.latest.jobId(), launched);
-        var exit = waitFor(launched.process());
+        var terminated = terminateByHandle(job.latest.jobId(), launched);
+        var exit = waitFor(launched.process(), termination.killSettle());
         var endedAt = clock.instant();
         // the end of the process is observed: the cancel door closes here and the cause it returns is the one read;
         // the settlement runs in close(), so an error of the audit stays primary and a settlement fault is suppressed
@@ -1811,8 +1907,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                      .endedAt(endedAt)
                      .exitValue(exit.value())
                      .termination(job.closeCancelDoor().orElse(null))
-                     .cancelBeforeGroup(cancelBeforeGroup)
+                     .cancelBeforeGroup(terminated.cancelBeforeGroup())
                      .build(), observedLength)) {
+            noteSurvivingGroup(job, launched, terminated, exit);
             auditSurvivors(job, job.sweepTree());
         }
         return exit.interrupted();
@@ -1820,28 +1917,26 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /**
      * Terminates the process group of a job by the PID of its process handle, never by the one its log reports: this
-     * path must end the process the runner started, and a report that differs would leave it running while the wait
-     * that follows has no bound. A PID whose live process started elsewhere was reused and is not signalled; a group
+     * path must end the process the runner started, and a report that differs would leave it running. A PID whose live process started elsewhere was reused and is not signalled; a group
      * that outlived its leader is still the job's and is terminated with steps 1 to 3, and step 4 (the bare PID) is
      * skipped because the leader has ended. When the termination protocol does not reach the job (its signal is
      * refused, or it fails with an exception or an error), the process is destroyed through its handle, so it is never
      * left running; the failure of the protocol is logged with {@code PM_RUNTIME-132} and not passed on, so it does not
      * replace a failure this path follows.
      *
-     * @return whether the termination reached the job before its group existed
+     * @return how the termination went; no ending when no signal was sent or the protocol failed
      */
     // java:S1181 does not apply: an Error of the signalling primitive is caught only so the process is destroyed
     // through its handle and the job can still be settled, not to swallow it; the failure is logged.
     @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Process Termination & Cancellation Protocol is context only
-    boolean terminateByHandle(JobId jobId, Launched launched) {
+    Terminated terminateByHandle(JobId jobId, Launched launched) {
         var reached = false;
-        var cancelBeforeGroup = false;
+        var terminated = Terminated.NOT_SIGNALLED;
         try {
             // A PID reused by another process is not signalled; a group that outlived its leader is still the job's.
             if (!pidReused(launched)) {
-                var report = termination.terminate(launched.pid(), launched.process().isAlive());
-                reached = report.ending() != Ending.SIGNAL_REFUSED;
-                cancelBeforeGroup = report.cancelBeforeGroup();
+                terminated = terminate(launched);
+                reached = terminated.ending() != Ending.SIGNAL_REFUSED;
             }
             // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException | Error e) {
@@ -1854,7 +1949,78 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 launched.process().destroyForcibly();
             }
         }
-        return cancelBeforeGroup;
+        return terminated;
+    }
+
+    /**
+     * How the termination of a job went.
+     *
+     * @param ending            how the group ended; {@code null} when no signal was sent or the protocol failed
+     * @param cancelBeforeGroup whether the termination reached the job before its group existed
+     * @param leaderStartedAt   the start instant of the leader, read before the first signal; {@code null} when it had
+     *                          ended by then or the platform reports none
+     */
+    record Terminated(@Nullable Ending ending, boolean cancelBeforeGroup, @Nullable Instant leaderStartedAt) {
+
+        private static final Terminated NOT_SIGNALLED = new Terminated(null, false, null);
+    }
+
+    private Terminated terminate(Launched launched) {
+        var leaderStartedAt = ProcessHandle.of(launched.pid()).flatMap(handle -> handle.info().startInstant())
+                .orElse(null);
+        var report = termination.terminate(launched.pid(), launched.process().isAlive());
+        return new Terminated(report.ending(), report.cancelBeforeGroup(), leaderStartedAt);
+    }
+
+    /**
+     * Terminates a job for a cancel or its budget. A PID reused by another process is not signalled; a group that
+     * outlived its leader is still the job's. Where the signals do not reach the process, it is destroyed through its
+     * handle.
+     */
+    private Terminated terminateFor(Termination cause, JobId jobId, Launched launched) {
+        if (pidReused(launched)) {
+            launched.process().destroyForcibly();
+            return Terminated.NOT_SIGNALLED;
+        }
+        var terminated = terminate(launched);
+        if (terminated.ending() == Ending.GROUP_KILLED) {
+            LOGGER.warn(WARN.JOB_TERMINATION_ESCALATED, jobId, launched.pid(), cause.name());
+        } else if (terminated.ending() == Ending.SIGNAL_REFUSED) {
+            launched.process().destroyForcibly();
+        }
+        return terminated;
+    }
+
+    /**
+     * Notes a process group that outlived the termination of its job: a leader without an exit, or a member the group
+     * still has after its {@code SIGKILL} or after a signal the kernel refused. The job's tree is occupied from here
+     * on, before the settlement that follows frees its slot, and the group is audited as {@value #PROCESS_SURVIVED}.
+     */
+    private void noteSurvivingGroup(RunningJob job, Launched launched, Terminated terminated, Exit exit) {
+        var group = launched.pid();
+        var survived = exit.value() == null || switch (terminated.ending()) {
+            case GROUP_KILLED -> !termination.awaitGroupGone(group, exit.left());
+            case SIGNAL_REFUSED -> termination.groupAlive(group);
+            case null, default -> false;
+        };
+        if (!survived) {
+            return;
+        }
+        var current = job.latest;
+        if (job.workingTree != null) {
+            occupiedTrees.occupy(job.workingTree, group, terminated.leaderStartedAt());
+        }
+        LOGGER.warn(WARN.JOB_PROCESS_SURVIVED, current.jobId(), group,
+                job.workingTree == null ? "none" : job.workingTree);
+        var details = new HashMap<String, Object>();
+        details.put(DETAIL_JOB_ID, current.jobId().value());
+        details.put(DETAIL_PID, group);
+        var startedAt = terminated.leaderStartedAt() != null ? terminated.leaderStartedAt()
+                : current.processStartedAt();
+        if (startedAt != null) {
+            details.put(DETAIL_PROCESS_STARTED_AT, startedAt.toString());
+        }
+        auditSurvivor(current.jobId(), PROCESS_SURVIVED, details);
     }
 
     /**
@@ -1894,15 +2060,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /**
      * Writes the security audit record {@value #JOB_DESCENDANT_SURVIVED} of every descendant that outlived the sweep of
-     * a job's process tree, with its PID and executable. A runtime fault of the sink is logged with {@code
-     * PM_RUNTIME-137} and does not stop the settlement or the survivors after it; the error of a sink is not contained
-     * and propagates to the settlement that follows (ADR 035 class (c), NECESSARY by contract text: the production
-     * {@link de.planmarshall.core.store.AuditLogSink} opens a {@link LockManager} transaction whose contract allows any
-     * runtime exception).
+     * a job's process tree, with its PID and executable.
      */
-    // java:S112 does not apply: the audit sink is the caller's and a runtime fault of it must not stop the survivors or
-    // the settlement (ADR 035 class (c)); LockManager.openTransaction states "any runtime exception".
-    @SuppressWarnings("java:S112") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Process Termination & Cancellation Protocol is context only
     void auditSurvivors(RunningJob job, List<ProcessTreeTracker.Survivor> survivors) {
         for (var survivor : survivors) {
             var details = new HashMap<String, Object>();
@@ -1911,14 +2070,27 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             if (survivor.command() != null) {
                 details.put(DETAIL_EXECUTABLE, survivor.command());
             }
-            try {
-                audit.append(AuditEvent.builder().event(JOB_DESCENDANT_SURVIVED)
-                        .category(AuditEvent.CATEGORY_SECURITY).outcome(AuditEvent.OUTCOME_FAILED).details(details)
-                        .build());
-                // cui-rewrite:disable InvalidExceptionUsageRecipe
-            } catch (RuntimeException e) {
-                LOGGER.warn(e, WARN.JOB_DESCENDANT_AUDIT_FAILED, job.latest.jobId(), e.getMessage());
-            }
+            auditSurvivor(job.latest.jobId(), JOB_DESCENDANT_SURVIVED, details);
+        }
+    }
+
+    /**
+     * Writes the security audit record of one surviving process. A runtime fault of the sink is logged with {@code
+     * PM_RUNTIME-137} and does not stop the settlement or the survivors after it; the error of a sink is not contained
+     * and propagates to the settlement that follows (ADR 035 class (c), NECESSARY by contract text: the production
+     * {@link de.planmarshall.core.store.AuditLogSink} opens a {@link LockManager} transaction whose contract allows any
+     * runtime exception).
+     */
+    // java:S112 does not apply: the audit sink is the caller's and a runtime fault of it must not stop the survivors or
+    // the settlement (ADR 035 class (c)); LockManager.openTransaction states "any runtime exception".
+    @SuppressWarnings("java:S112") // last-resort handler recorded in ADR 035 class (c); Job Runtime § Process Termination & Cancellation Protocol is context only
+    private void auditSurvivor(JobId jobId, String event, Map<String, Object> details) {
+        try {
+            audit.append(AuditEvent.builder().event(event).category(AuditEvent.CATEGORY_SECURITY)
+                    .outcome(AuditEvent.OUTCOME_FAILED).details(details).build());
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException e) {
+            LOGGER.warn(e, WARN.JOB_DESCENDANT_AUDIT_FAILED, jobId, e.getMessage());
         }
     }
 
@@ -2002,7 +2174,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * The job leaves the running jobs only once its settlement has run, also when this thread fails. A failure after
      * the end of the process was observed (the {@link OutputParser}, the settled record) is followed by the settlement
      * without the parser's finding ({@code settleEnded}); a failure before it (the wait, the termination protocol) by
-     * the termination of the process through its handle, the wait for its end and the settlement from what was
+     * the termination of the process through its handle, the bounded wait for its end and the settlement from what was
      * observed then ({@code terminateAndSettle}). An {@link Error}, such as a {@link StackOverflowError} of a regular
      * expression in the parser, takes the same path, because only {@code finally} blocks carry it. The failure is
      * passed on to the thread's handler, which logs it with {@code PM_RUNTIME-208}; a failure of the fallback
@@ -2016,42 +2188,31 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var ended = false;
         try {
             var process = launched.process();
-            @Nullable Termination cause = null;
-            TerminationProtocol.@Nullable Report report = null;
             var awaited = awaitEndOrCause(job, process, spawnedAt.plus(job.budget.duration()), spawnedAt);
             interrupted = awaited.interrupted();
-            if (awaited.cause() != null) {
-                cause = awaited.cause();
-                // the handle's PID, never the one a launch report names: this path ends the process the runner started
-                var pid = launched.pid();
-                // a PID reused by another process is not signalled; a group that outlived its leader is still the job's
-                if (pidReused(launched)) {
-                    // the PID is never signalled, but the started process must not outlive the cause: the wait has no bound
-                    process.destroyForcibly();
-                } else {
-                    report = termination.terminate(pid, process.isAlive());
-                    if (report.ending() == Ending.GROUP_KILLED) {
-                        LOGGER.warn(WARN.JOB_TERMINATION_ESCALATED, job.latest.jobId(), pid, cause.name());
-                    } else if (report.ending() == Ending.SIGNAL_REFUSED) {
-                        process.destroyForcibly();
-                    }
-                }
+            @Nullable Termination cause = awaited.cause();
+            Terminated terminated;
+            Exit exit;
+            if (cause == null) {
+                terminated = Terminated.NOT_SIGNALLED;
+                exit = waitFor(process);
+            } else {
+                terminated = terminateFor(cause, job.latest.jobId(), launched);
                 job.sweepTree();
+                exit = waitFor(process, termination.killSettle());
             }
-            var exit = waitFor(process);
             interrupted |= exit.interrupted();
             var endedAt = clock.instant();
             ended = true;
-            @Nullable Termination endedCause = cause;
-            TerminationProtocol.@Nullable Report endedReport = report;
             // the settlement runs in close(), so an error of the audit stays primary and a settlement fault is suppressed
             try (var _ = (CloseAction) () -> settleEnded(job, Ended.builder()
                          .spawnedAt(spawnedAt)
                          .endedAt(endedAt)
                          .exitValue(exit.value())
-                         .termination(endedCause)
-                         .cancelBeforeGroup(endedReport != null && endedReport.cancelBeforeGroup())
+                         .termination(cause)
+                         .cancelBeforeGroup(terminated.cancelBeforeGroup())
                          .build(), observedLength)) {
+                noteSurvivingGroup(job, launched, terminated, exit);
                 auditSurvivors(job, job.sweepTree());
             }
         } finally {
@@ -2142,8 +2303,14 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
     }
 
-    /** The exit value of an ended process. */
-    record Exit(int value, boolean interrupted) {
+    /**
+     * What a wait for a process observed.
+     *
+     * @param value       the exit value; {@code null} when the process did not end within the bound
+     * @param interrupted whether the wait was interrupted
+     * @param left        what is left of the bound; zero for a wait without one
+     */
+    record Exit(@Nullable Integer value, boolean interrupted, Duration left) {
     }
 
     // java:S2142 does not apply: the interrupt is deferred, not swallowed. Re-interrupting inside the loop would make the
@@ -2154,7 +2321,27 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var interrupted = false;
         while (true) {
             try {
-                return new Exit(process.waitFor(), interrupted);
+                return new Exit(process.waitFor(), interrupted, Duration.ZERO);
+            } catch (InterruptedException _) {
+                interrupted = true;
+            }
+        }
+    }
+
+    /**
+     * Waits for the end of a terminated process, at most for the bound: a process in an uninterruptible system call
+     * does not end by {@code SIGKILL}.
+     */
+    // java:S2142 does not apply: the interrupt is deferred as in the wait above.
+    @SuppressWarnings("java:S2142")
+    static Exit waitFor(Process process, Duration bound) {
+        var interrupted = false;
+        var deadline = System.nanoTime() + bound.toNanos();
+        while (true) {
+            try {
+                var ended = process.waitFor(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                var left = Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
+                return new Exit(ended ? process.exitValue() : null, interrupted, left);
             } catch (InterruptedException _) {
                 interrupted = true;
             }
@@ -2165,13 +2352,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * What the runner observed of an ended process.
      *
      * @param spawnedAt         the instant the job was spawned
-     * @param endedAt           the instant the runner observed the exit
-     * @param exitValue         the exit value of the process as Java reports it
+     * @param endedAt           the instant the runner observed the exit or gave up waiting for it
+     * @param exitValue         the exit value of the process as Java reports it; {@code null} when none was observed
      * @param termination       why the runner terminated the job; {@code null} when it did not
      * @param cancelBeforeGroup whether the termination reached the job before its group existed
      */
     @Builder
-    private record Ended(Instant spawnedAt, Instant endedAt, int exitValue, @Nullable Termination termination,
+    private record Ended(Instant spawnedAt, Instant endedAt, @Nullable Integer exitValue, @Nullable Termination termination,
     boolean cancelBeforeGroup) {
     }
 
@@ -2232,19 +2419,22 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * Derives the fate of an ended process job and settles it.
      *
-     * @param withParser whether the output parser reads the job's output; without it, nothing is found in it
+     * @param withParser whether the output parser reads the job's output; without it, and for a job whose process still
+     *                   lives, nothing is found in it
      */
     private void settle(RunningJob job, Ended ended, long observedLength, boolean withParser) {
         var current = job.latest;
-        var waitStatus = waitStatus(ended.exitValue(), SIGNALS);
+        var exitValue = ended.exitValue();
+        var waitStatus = exitValue == null ? new JobEvidence.NotObserved() : waitStatus(exitValue, SIGNALS);
         LogState logState;
         ParseResult parse;
         var launcherFailure = false;
         switch (new JobLog(job.store.logPath(current.jobId())).readWhole(observedLength)) {
             case JobLog.Complete complete -> {
                 logState = LogState.READABLE;
-                launcherFailure = LaunchReport.isLauncherFailure(complete.reading(), ended.exitValue());
-                parse = !withParser || current.kind() == JobId.Kind.PROBE || launcherFailure ? ParseResult.NOTHING
+                launcherFailure = exitValue != null
+                        && LaunchReport.isLauncherFailure(complete.reading(), exitValue);
+                parse = !withParser || exitValue == null || current.kind() == JobId.Kind.PROBE || launcherFailure ? ParseResult.NOTHING
                         : parser.parse(current, complete.reading().jobOutput(), complete.cut());
             }
             case JobLog.Unavailable unavailable -> {
@@ -2268,7 +2458,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 .spawnedAt(ended.spawnedAt()).endedAt(ended.endedAt())
                 .exitCode(waitStatus instanceof Exited(var code) ? Long.valueOf(code) : null)
                 .signal(waitStatus instanceof Signalled(var signal) ? signal : null)
-                .childWallMs(childWallMs(current.processStartedAt(), ended.spawnedAt(), ended.endedAt()).orElse(null))
+                .childWallMs(exitValue == null ? null
+                        : childWallMs(current.processStartedAt(), ended.spawnedAt(), ended.endedAt()).orElse(null))
                 .cancelBeforeGroup(ended.cancelBeforeGroup())
                 .selfReportContradiction(outcome.row() == 6 ? parse.selfReportContradiction() : null)
                 .build();
@@ -2689,6 +2880,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         /** The project's baseline store and the advance this job allows; {@code null} for a job that records none. */
         private final @Nullable GitBaseline gitBaseline;
 
+        /** The working tree the job works in; {@code null} for a job outside every tree. */
+        private @Nullable Path workingTree;
+
         /** The egress proxy of a build or project script job, closed when the job leaves the runner. */
         private @Nullable BuildEgress buildEgress;
         private final CompletableFuture<Termination> cause = new CompletableFuture<>();
@@ -2724,6 +2918,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
         /** The budget time excluded by holds that already ended. */
         private long budgetPausedMillis;
+
+        /** Names the working tree of the job, before its process is started. */
+        void workIn(@Nullable Path tree) {
+            workingTree = tree;
+        }
 
         /**
          * Excludes the budget from this instant until {@link #resumeBudget(Instant)}; a repeated call keeps the first

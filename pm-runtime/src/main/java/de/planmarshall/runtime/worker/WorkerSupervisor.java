@@ -43,6 +43,7 @@ import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkerState;
+import de.planmarshall.runtime.job.JobRefusal;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
 import de.planmarshall.runtime.job.WithheldFilesUnlistedException;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
@@ -646,13 +647,11 @@ public final class WorkerSupervisor implements GradingWorkers {
                     return new StartOutcome.Declined(WorkerStartRefusal.TASK_CLOSING, null);
                 }
                 var result = startWorker(role, block, launch, lease, request, proxy);
-                if (result instanceof Launched.Refused(String detail)) {
+                if (!(result instanceof Launched.Started(JobId job))) {
                     environment.slots().release(lease);
-                    var report = startFailed(request, detail);
-                    return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
+                    return declined(request, result);
                 }
                 spawned = true;
-                var job = ((Launched.Started) result).jobId();
                 var generation = register(role, request, launch, job, lease);
                 if (proxy != null) {
                     egressProxies.put(generationId, proxy);
@@ -710,6 +709,20 @@ public final class WorkerSupervisor implements GradingWorkers {
         }
         var report = countsAsStartFailure(refused.reason()) ? startFailed(request, refused.detail()) : null;
         return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
+    }
+
+    /**
+     * @param result what the runner made of a launch it did not start
+     * @return the declined outcome: a start that is put off is asked for again and counts for nothing, a refused one
+     *         counts into the start-failure guard
+     */
+    private StartOutcome declined(WorkerStartRequest request, Launched result) {
+        return switch (result) {
+            case Launched.PutOff(WorkerStartRefusal refusal) -> new StartOutcome.Declined(refusal, null);
+            case Launched.Refused(String detail) -> new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED,
+                    startFailed(request, detail));
+            case Launched.Started(JobId job) -> throw new IllegalStateException("The worker runs as job " + job);
+        };
     }
 
     /**
@@ -779,6 +792,9 @@ public final class WorkerSupervisor implements GradingWorkers {
             returned = true;
             return switch (result) {
                 case JobRunner.StartResult.Started(JobId jobId) -> new Launched.Started(jobId);
+                case JobRunner.StartResult.Refused(String reason)
+                    when JobRefusal.Reason.TREE_OCCUPIED.code().equals(reason) ->
+                    new Launched.PutOff(WorkerStartRefusal.TREE_OCCUPIED);
                 case JobRunner.StartResult.Refused(String reason) -> new Launched.Refused(reason);
             };
         } catch (WithheldFilesUnlistedException failure) {
@@ -798,6 +814,9 @@ public final class WorkerSupervisor implements GradingWorkers {
         }
 
         record Refused(String detail) implements Launched {
+        }
+
+        record PutOff(WorkerStartRefusal refusal) implements Launched {
         }
     }
 

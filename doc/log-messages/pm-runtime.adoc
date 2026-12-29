@@ -90,7 +90,7 @@
 |PM_RUNTIME-134 |Credential store '%s' cannot be read while a store is recorded, taken as holding no integrity key: %s
 |PM_RUNTIME-135 |Service unit '%s' could not be restored: %s
 |PM_RUNTIME-136 |The kept state of service unit '%s' could not be removed after a successful load: %s
-|PM_RUNTIME-137 |The surviving descendant of job '%s' could not be audited: %s
+|PM_RUNTIME-137 |A surviving process of job '%s' could not be audited: %s
 |PM_RUNTIME-138 |The descendant sweep of job '%s' failed, the job is settled without it: %s
 |PM_RUNTIME-139 |Launch of a worker of harness '%s' refused '%s': %s; resolve it by: %s
 |PM_RUNTIME-140 |Start of a worker of role '%s' on harness '%s' failed (consecutive failure %s): %s
@@ -141,6 +141,7 @@
 |PM_RUNTIME-186 |Task '%s' of a refused start of role '%s' on harness '%s' is not closed yet, the next start tries again: %s
 |PM_RUNTIME-187 |Upstream server '%s' of template '%s' exited, its process group lives on: the signal was refused
 |PM_RUNTIME-188 |The end of upstream server '%s' failed during '%s'
+|PM_RUNTIME-189 |Job '%s' was settled while its process group %s still lives; occupied working tree: %s
 |===
 
 === ERROR Level (200-299)

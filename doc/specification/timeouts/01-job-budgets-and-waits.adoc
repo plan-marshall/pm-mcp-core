@@ -147,7 +147,7 @@ Learned values live in the project's `<PM_MCP_BASE>/projects/<project_id>/build-
 |—
 |every wait for the end of a job group that was sent `SIGKILL`
 |The job is settled, its slot released, the surviving group audited and its working tree occupied until the group is gone.
-|link:../job-runtime/01-pipeline-and-subprocesses.adoc#kill-settle[Job Runtime, A Process That Outlives SIGKILL]; _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-55[PM-WATCH-JOB-55]_
+|link:../job-runtime/01-pipeline-and-subprocesses.adoc#kill-settle[Job Runtime, A Process That Outlives SIGKILL]
 
 |[[launch-report-wait]]Launch report wait
 |`10` from the spawn, and never beyond the job's budget: how long the start of a process job waits for the launch report of `pm-exec`. A cancel of the job ends the wait at once.

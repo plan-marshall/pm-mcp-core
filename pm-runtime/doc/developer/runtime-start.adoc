@@ -725,8 +725,8 @@ from now on a job whose start is asked for is recorded `queued` and never spawne
 `awaitQuiet(deadline)`:: Waits for every running job until the drain timeout's deadline and answers whether none runs
 any more.
 `terminateRemaining()`:: Cancels every job still running with the cause `DRAIN`, which the runner carries out with the
-termination protocol and settles `killed` (row 4), and waits for each settlement at most the grace period and 10 seconds
-(`TERMINATION_WAIT`). It answers the jobs it terminated.
+termination protocol and settles `killed` (row 4), and waits for each settlement at most 10 seconds beyond the longest
+termination (`TERMINATION_WAIT`), so a process that outlives its `SIGKILL` holds the drain no longer than its bound. It answers the jobs it terminated.
 `readmit()`:: Readmits jobs after a withdrawn operator drain: the runner clears admission under its admission lock
 and settles the jobs recorded `queued` during the drain as `killed` by row 4 without a signal.
 `close()`:: Settles every job still `queued` as `killed` by row 4, without a signal; a queued job holds no slot.
