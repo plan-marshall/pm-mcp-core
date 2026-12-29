@@ -10,12 +10,16 @@
 package de.planmarshall.workflow.selfreview.java;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.selfreview.ReviewSurface;
 import de.planmarshall.workflow.selfreview.java.GuardConstructs.Guard;
@@ -136,24 +140,53 @@ final class GuardMatching {
     /**
      * Whether the head has the guard at another place of the change that still protects the same way: in a member the
      * old one calls or in every member that calls the old one; when the old member is gone, also in the member it
-     * became, under its name in another file or under a new name with its parameters.
+     * became.
      */
     private boolean moved(Placed placed) {
         var guard = placed.guard();
         var stays = placed.source().atHead(guard.member());
         if (stays.isEmpty()) {
-            return take(added.stream().filter(other -> becameMember(guard, other)).toList())
+            return take(added.stream().filter(other -> becameMember(placed, other)).toList())
                     || inCallers(placed, false);
         }
         return stays.stream().anyMatch(member -> inCalled(placed, member)) || inCallers(placed, true);
     }
 
-    private static boolean becameMember(Guard guard, Placed other) {
+    /**
+     * Whether a member is the old one at another place: a new one of its name in another type, or a new one of another
+     * name that has the old body or is called where the old one was. Equal guards alone say nothing.
+     */
+    private boolean becameMember(Placed placed, Placed other) {
+        var guard = placed.guard();
         var member = other.guard().member();
-        if (guard.kind() == GuardKind.TEST_METHOD || member.name().equals(guard.member().name())) {
+        if (!other.source().isNew(member)) {
+            return false;
+        }
+        if (member.name().equals(guard.member().name())) {
             return same(guard, other.guard());
         }
-        return other.source().isNew(member) && sameAfterRename(guard, other.guard());
+        return (guard.kind() == GuardKind.TEST_METHOD || sameAfterRename(guard, other.guard()))
+                && (hasBodyOf(placed, other) || isCalledInstead(guard.member(), member));
+    }
+
+    private static boolean hasBodyOf(Placed placed, Placed other) {
+        var base = placed.source().base();
+        var head = other.source().head();
+        var member = other.guard().member();
+        return base != null && head != null && GuardConstructs.text(head.body(member)).equals(
+                renamed(GuardConstructs.text(base.body(placed.guard().member())), names(placed.guard().member()),
+                        names(member)));
+    }
+
+    /** Whether a member that called the old one at the base calls the new one at the head. */
+    private boolean isCalledInstead(Member old, Member member) {
+        return helpers.stream().anyMatch(source -> source.baseMembers().stream()
+                .filter(caller -> calls(old, source.base(), caller)).flatMap(caller -> source.atHead(caller).stream())
+                .anyMatch(caller -> calls(member, source.head(), caller)));
+    }
+
+    private static boolean calls(Member called, @Nullable JavaSource side, Member caller) {
+        return side != null && !callsOf(called, side.body(caller)).isEmpty();
     }
 
     private boolean take(List<Placed> places) {
@@ -164,7 +197,7 @@ final class GuardMatching {
         return true;
     }
 
-    /** A helper the member calls at the head holds the guard over the argument it is handed. */
+    /** A member the old one calls at the head holds the guard over the argument it is handed. */
     private boolean inCalled(Placed placed, Member member) {
         var head = placed.source().head();
         if (head == null) {
@@ -174,11 +207,10 @@ final class GuardMatching {
         var words = body.stream().map(Token::text).collect(Collectors.toSet());
         for (var helper : helpers) {
             for (var called : helper.headMembers()) {
-                if (words.contains(called.name()) && called.isExecutable() && !called.key().equals(member.key())
-                        && callsOf(called, body).stream().anyMatch(call -> guardsAtHead(helper).stream()
-                                .anyMatch(other -> other.member().equals(called) && other.sameConstruct(placed.guard())
-                                        && renamed(other.subject(), names(called), call.arguments())
-                                                .equals(placed.guard().subject())))) {
+                if (words.contains(called.name()) && called.isExecutable()
+                        && (helper != placed.source() || !called.equals(member))
+                        && callsOf(called, body).stream().filter(call -> reaches(head, call, called, helper.head()))
+                                .anyMatch(call -> guards(helper, called, call, placed.guard()))) {
                     return true;
                 }
             }
@@ -186,45 +218,94 @@ final class GuardMatching {
         return false;
     }
 
+    private boolean guards(SourcePair helper, Member called, Call call, Guard guard) {
+        return guardsAtHead(helper).stream().anyMatch(other -> other.member().equals(called)
+                && other.sameConstruct(guard)
+                && renamed(other.subject(), names(called), call.arguments()).equals(guard.subject()));
+    }
+
     /**
      * Whether every known caller of the member guards what it hands over: the callers at the head while the member is
      * still there, those of the base when the change wrote the member into them.
      */
     private boolean inCallers(Placed placed, boolean stays) {
-        var found = false;
-        for (var source : helpers) {
-            var side = stays ? source.head() : source.base();
-            if (side == null || !names(side, placed)) {
-                continue;
-            }
-            for (var caller : side.members()) {
-                var calls = caller.key().equals(placed.guard().member().key()) ? List.<Call>of()
-                        : callsOf(placed.guard().member(), side.body(caller)).stream()
-                                .filter(call -> source != placed.source() || isOwn(call, placed)).toList();
-                var callers = stays ? List.of(caller) : source.atHead(caller);
-                if (calls.isEmpty() || callers.isEmpty()) {
-                    continue;
+        var answers = helpers.stream().flatMap(source -> guardedCallers(placed, source, stays)).toList();
+        return !answers.isEmpty() && answers.stream().allMatch(Boolean::booleanValue);
+    }
+
+    /** Whether each caller of the member in a file guards every call of it. */
+    private Stream<Boolean> guardedCallers(Placed placed, SourcePair source, boolean stays) {
+        var side = stays ? source.head() : source.base();
+        return side == null ? Stream.empty() : side.members().stream().map(caller -> {
+            var calls = calls(placed, source, side, caller);
+            var callers = stays ? List.of(caller) : source.atHead(caller);
+            return calls.isEmpty() || callers.isEmpty() ? Optional.<Boolean>empty()
+                    : Optional.of(guardsEvery(source, callers, calls, placed.guard()));
+        }).flatMap(Optional::stream);
+    }
+
+    /** The calls of a guarded member in another one; a member that calls itself is no caller. */
+    private static List<Call> calls(Placed placed, SourcePair source, JavaSource side, Member caller) {
+        var called = placed.guard().member();
+        if (source == placed.source() && caller.signature().equals(called.signature())) {
+            return List.of();
+        }
+        return callsOf(called, side.body(caller)).stream()
+                .filter(call -> reaches(side, call, called, placed.source().base())).toList();
+    }
+
+    /**
+     * Whether a call can be one of a member: on the type itself, on something declared with the type or with one it
+     * extends, or on something whose type the file does not say while it names the type somewhere.
+     */
+    private static boolean reaches(JavaSource side, Call call, Member called, @Nullable JavaSource declaring) {
+        var type = called.type().substring(called.type().lastIndexOf('.') + 1);
+        if (call.receiver().equals(type)) {
+            return true;
+        }
+        var declared = declaredTypes(side, call.receiver());
+        if (declared.isEmpty()) {
+            return side.types().stream().anyMatch(own -> own.name().equals(called.type()))
+                    || side.code().stream().anyMatch(token -> token.is(type));
+        }
+        var supertypes = declaring == null ? List.<String>of() : declaring.types().stream()
+                .filter(each -> each.name().equals(called.type()))
+                .flatMap(each -> Stream.of(each.head().split(" "))).toList();
+        return declared.contains(type) || declared.stream().anyMatch(supertypes::contains);
+    }
+
+    /** The types a name is declared with in a file; empty when it says none, as for {@code var} or a call. */
+    private static Set<String> declaredTypes(JavaSource side, String name) {
+        var types = new HashSet<String>();
+        var code = side.code();
+        for (var index = 1; index < code.size(); index++) {
+            if (code.get(index).kind() == Kind.IDENTIFIER && code.get(index).is(name)) {
+                var type = index - 1;
+                if (code.get(type).is(">")) {
+                    type = beforeTypeArguments(code, type);
                 }
-                if (!guardsEvery(source, callers, calls, placed.guard())) {
-                    return false;
+                var word = code.get(type).text();
+                if (code.get(type).kind() == Kind.IDENTIFIER && Character.isUpperCase(word.charAt(0))) {
+                    types.add(word);
                 }
-                found = true;
             }
         }
-        return found;
+        return types;
     }
 
-    /** Whether a file can call the member: its own file, or one that names its type. */
-    private static boolean names(JavaSource side, Placed placed) {
-        var type = placed.guard().member().type();
-        var simple = type.substring(type.lastIndexOf('.') + 1);
-        return side.types().stream().anyMatch(own -> own.name().equals(type))
-                || side.code().stream().anyMatch(token -> token.is(simple));
-    }
-
-    private static boolean isOwn(Call call, Placed placed) {
-        return Set.of("", "this").contains(call.receiver())
-                || ("." + placed.guard().member().type()).endsWith("." + call.receiver());
+    private static int beforeTypeArguments(List<Token> code, int close) {
+        var depth = 0;
+        for (var index = close; index > 0; index--) {
+            if (code.get(index).is(">")) {
+                depth++;
+            } else if (code.get(index).is("<")) {
+                depth--;
+            }
+            if (depth == 0) {
+                return index - 1;
+            }
+        }
+        return 0;
     }
 
     private boolean guardsEvery(SourcePair source, List<Member> callers, List<Call> calls, Guard guard) {

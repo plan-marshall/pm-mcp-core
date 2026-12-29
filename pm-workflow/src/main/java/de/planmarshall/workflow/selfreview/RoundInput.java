@@ -40,7 +40,7 @@ List<FileVersion> versions) {
     /**
      * The text of a file after one step or task changed it.
      *
-     * @param path   the path of the file
+     * @param path   the path the file had then, also when a later change moved it
      * @param writer the id of the step or task
      * @param text   the content the change left; {@code null} when it deleted the file
      * @since 0.1

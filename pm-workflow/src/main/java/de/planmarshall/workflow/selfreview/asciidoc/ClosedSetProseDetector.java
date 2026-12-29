@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import de.planmarshall.workflow.sanity.SurfacerSelection;
 import de.planmarshall.workflow.selfreview.Detector;
@@ -39,12 +40,20 @@ public final class ClosedSetProseDetector implements Detector {
     public static final String DETECTOR = "closed_set_prose";
 
     private static final String CLOSED = "closed";
+    private static final String EXACTLY = "exactly";
 
     private static final Set<String> SET_NOUNS = Set.of("set", "list", "vocabulary", "enumeration", "enum", "table",
             "catalogue");
 
     /** The words that join a count with the set it is said to be. */
     private static final Set<String> LINKING = Set.of("is", "are", "form", "make", "up", "a", "the", "one");
+
+    /** The words that lead from a closed set to the number of its members. */
+    private static final Set<String> LEADING = Set.of("of", "has", "have", "holds", "contains", "with", "the", "these",
+            "its", "is", "are", "only", EXACTLY);
+
+    /** The words after which "exactly four" states the size of what the text is about. */
+    private static final Set<String> STATING = Set.of("is", "are", "be", "these", "the", "of");
 
     /** Creates the detector. */
     public ClosedSetProseDetector() {
@@ -77,11 +86,36 @@ public final class ClosedSetProseDetector implements Detector {
     }
 
     /**
+     * The count of the members of a closed set: "the four closed values", "a closed set of four", "exactly four kinds"
+     * where the sentence says no more than that there are so many, or "the list of the four kinds is closed". A count
+     * of something else in the same sentence is none.
+     *
      * @param sentence a sentence
-     * @return whether it says that a set has no further member
+     * @return the count; empty when the sentence calls nothing closed or gives no number of it
      */
-    static boolean callsClosed(Sentence sentence) {
-        return closedAt(sentence).isPresent();
+    static Optional<Statement> count(Sentence sentence) {
+        var closedAt = closedAt(sentence);
+        if (closedAt.isEmpty()) {
+            return Optional.empty();
+        }
+        var at = closedAt.getAsInt();
+        return Statement.of(sentence).stream().filter(statement -> statement.kind() == Statement.Kind.COUNT)
+                .filter(count -> count.start() <= at && at < count.end()
+                        || at < count.start() && isOfTheSet(between(sentence, at, count.start()))
+                        || count.end() <= at && LINKING.containsAll(between(sentence, count.end(), at)))
+                .findFirst();
+    }
+
+    /** Whether the words from "closed" or "exactly" to a count lead from the set to the number of its members. */
+    private static boolean isOfTheSet(List<String> words) {
+        var noun = IntStream.range(0, words.size()).filter(index -> SET_NOUNS.contains(words.get(index))).findFirst();
+        return EXACTLY.equals(words.getFirst()) ? words.size() == 1
+                : noun.isPresent() && LEADING.containsAll(words.subList(noun.getAsInt() + 1, words.size()));
+    }
+
+    private static List<String> between(Sentence sentence, int from, int to) {
+        return sentence.words().stream().filter(word -> word.start() >= from && word.end() <= to)
+                .map(word -> word.text().toLowerCase(Locale.ROOT)).toList();
     }
 
     /** Where a sentence calls a set closed: "closed set", "exactly four", or "the set is closed". */
@@ -92,7 +126,8 @@ public final class ClosedSetProseDetector implements Detector {
             var closed = CLOSED.equals(words.get(position))
                     && (SET_NOUNS.contains(next) || position + 2 < words.size()
                     && SET_NOUNS.contains(words.get(position + 2)));
-            var exact = "exactly".equals(words.get(position)) && Numerals.cardinal(next).orElse(0) > 1;
+            var exact = EXACTLY.equals(words.get(position)) && Numerals.cardinal(next).orElse(0) > 1
+                    && isAboutTheSet(words.subList(0, position));
             if (closed || exact) {
                 return OptionalInt.of(sentence.words().get(position).start());
             }
@@ -101,22 +136,16 @@ public final class ClosedSetProseDetector implements Detector {
                 ? OptionalInt.of(sentence.words().getLast().start()) : OptionalInt.empty();
     }
 
-    /** The count that belongs to the closed set: the first one behind the word, else one that is said to be the set. */
-    private static Optional<Statement> count(Sentence sentence, int closedAt) {
-        var counts = Statement.of(sentence).stream()
-                .filter(statement -> statement.kind() == Statement.Kind.COUNT).toList();
-        return counts.stream().filter(count -> count.start() >= closedAt).findFirst()
-                .or(() -> counts.stream().filter(count -> LINKING.containsAll(List.of(sentence.wording()
-                        .substring(count.end(), closedAt).strip().toLowerCase(Locale.ROOT).split("\\s+"))))
-                        .findFirst());
+    /** Whether "exactly" follows words that only say that something is there, and no other thing that has so many. */
+    private static boolean isAboutTheSet(List<String> before) {
+        return before.isEmpty() || STATING.contains(before.getLast()) || before.stream().anyMatch(SET_NOUNS::contains);
     }
 
     private static List<Mismatch> read(Sentence sentence, Text text, Subject subject) {
-        var closedAt = closedAt(sentence);
-        if (closedAt.isEmpty()) {
+        if (closedAt(sentence).isEmpty()) {
             return List.of();
         }
-        var stated = count(sentence, closedAt.getAsInt());
+        var stated = count(sentence);
         if (stated.isPresent()) {
             return contradicted(sentence, stated.get(), subject);
         }

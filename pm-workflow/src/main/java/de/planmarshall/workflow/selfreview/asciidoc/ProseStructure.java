@@ -43,7 +43,7 @@ final class ProseStructure {
     private static final Pattern COLUMN_REPEAT = Pattern.compile("(\\d{1,3})\\*.*");
     private static final Pattern NOT_IN_ID = Pattern.compile("[^\\p{L}\\p{N}_ .-]+");
     private static final Pattern ID_SEPARATOR = Pattern.compile("[_ .-]+");
-    private static final Pattern DIRECTIVE = Pattern.compile("(?:include|ifdef|ifndef|ifeval)::.*");
+    private static final Pattern DIRECTIVE = Pattern.compile("(?:include|ifdef|ifndef|ifeval|endif)::.*");
     private static final String INCLUDE = "include::";
     private static final String FENCE = "```";
     private static final String OPEN_BLOCK = "--";
@@ -232,7 +232,11 @@ final class ProseStructure {
 
         /** What another file or a condition adds is not known here, so a list it stands in has no known size. */
         private void readDirective(String line) {
-            if (list != null) {
+            if (line.startsWith("endif::") && list != null) {
+                // the items so far lie in the condition, and only another one behind it makes them a part of the list
+                list.conditionEnded = true;
+                list.last = index + 1;
+            } else if (list != null) {
                 list.partial = true;
                 list.last = index + 1;
             } else if (line.startsWith(INCLUDE)) {
@@ -307,6 +311,7 @@ final class ProseStructure {
             if (list == null) {
                 list = new ListDraft(marker, index + 1);
             }
+            list.partial |= list.conditionEnded;
             list.last = index + 1;
             list.total++;
             var text = marker.endsWith("::") || marker.endsWith(";;") ? line : line.substring(marker.length()).strip();
@@ -549,6 +554,7 @@ final class ProseStructure {
         private int size;
         private int total;
         private boolean partial;
+        private boolean conditionEnded;
 
         private ListDraft(String marker, int first) {
             this.marker = marker;

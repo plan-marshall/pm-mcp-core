@@ -33,10 +33,15 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
  */
 record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
-    private static final Set<String> MODIFIERS = Set.of("public", "protected", "private", "static", "final",
+    private static final String PUBLIC = "public";
+    private static final String STATIC = "static";
+    private static final String FINAL = "final";
+    private static final String INTERFACE = "interface";
+
+    private static final Set<String> MODIFIERS = Set.of(PUBLIC, "protected", "private", STATIC, FINAL,
             "abstract", "synchronized", "native", "strictfp", "transient", "volatile", "default", "sealed", "non");
 
-    private static final Set<String> TYPE_KEYWORDS = Set.of("class", "interface", "enum", "record");
+    private static final Set<String> TYPE_KEYWORDS = Set.of("class", INTERFACE, "enum", "record");
 
     /** What a member is. */
     enum MemberKind {
@@ -249,6 +254,30 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         return true;
     }
 
+    /**
+     * @param tokens some tokens
+     * @param call   the position of the name of a call
+     * @return where what the call is made on starts, with the calls in front of it; the position itself without one
+     */
+    static int receiverStart(List<Token> tokens, int call) {
+        var start = call;
+        while (start > 1 && tokens.get(start - 1).is(".")) {
+            start -= 2;
+            while (start > 0 && isClosing(tokens.get(start))) {
+                var open = opening(tokens, start);
+                if (open == 0 || tokens.get(open - 1).kind() == Kind.SYMBOL && !isClosing(tokens.get(open - 1))) {
+                    return open;
+                }
+                start = open - 1;
+            }
+        }
+        return start;
+    }
+
+    private static boolean isClosing(Token token) {
+        return token.is(")") || token.is("]");
+    }
+
     /** One pass over the tokens. */
     private static final class Reader {
 
@@ -279,7 +308,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var keyword = typeKeyword();
             if (keyword.isPresent()) {
                 if (owner != null && owner.isInterface()) {
-                    header.modifiers.addAll(Set.of("public", "static"));
+                    header.modifiers.addAll(Set.of(PUBLIC, STATIC));
                 }
                 readType(outer, end, header, keyword.get());
             } else if (owner == null) {
@@ -294,7 +323,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var header = new Header(index, commentBefore(index).orElse(null));
             while (index < code.size()) {
                 var token = code.get(index);
-                if (token.is("@") && index + 1 < code.size() && !code.get(index + 1).is("interface")) {
+                if (token.is("@") && index + 1 < code.size() && !code.get(index + 1).is(INTERFACE)) {
                     header.annotations.add(readAnnotation());
                 } else if (MODIFIERS.contains(token.text()) && !isName(index)) {
                     header.modifiers.add(token.text());
@@ -341,7 +370,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 return Optional.empty();
             }
             var token = code.get(index);
-            if (token.is("@") && code.get(index + 1).is("interface")) {
+            if (token.is("@") && code.get(index + 1).is(INTERFACE)) {
                 if (index + 2 >= code.size()) {
                     return Optional.empty();
                 }
@@ -424,7 +453,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
         private void readMember(String type, int end, Header header, Header owner) {
             if (owner.isInterface() && !header.modifiers.contains("private")) {
-                header.modifiers.add("public");
+                header.modifiers.add(PUBLIC);
             }
             var parenthesis = -1;
             var position = index;
@@ -486,7 +515,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
         private void addField(String type, Header header, Header owner, String name, Extent value) {
             if (owner.isInterface()) {
-                header.modifiers.addAll(Set.of("static", "final"));
+                header.modifiers.addAll(Set.of(STATIC, FINAL));
             }
             add(header, type, name, MemberKind.FIELD, value);
         }
@@ -539,7 +568,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                     if (position + 1 < tokens.size() && tokens.get(position + 1).is("(")) {
                         position = closing(tokens, position + 1);
                     }
-                } else if (!token.is("final")) {
+                } else if (!token.is(FINAL)) {
                     type.append(token.text());
                 }
                 position++;
@@ -583,7 +612,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         }
 
         private boolean isInterface() {
-            return Set.of("interface", "@interface").contains(keyword);
+            return Set.of(INTERFACE, "@" + INTERFACE).contains(keyword);
         }
     }
 }

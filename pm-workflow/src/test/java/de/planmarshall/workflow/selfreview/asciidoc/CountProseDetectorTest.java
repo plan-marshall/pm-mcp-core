@@ -145,7 +145,8 @@ class CountProseDetectorTest {
                     .isEmpty(), "the bracket names the commands");
             assertTrue(added("== A\n\nTwo modes and three kinds: `a`, `b`, `c`.\n").isEmpty(),
                     "the list names the kinds");
-            assertEquals(1, added("== A\n\nThe four kinds (`a`, `b`, `c`) differ.\n").size(), "three members are not four");
+            assertEquals(1, added("== A\n\nThe four kinds (`a`, `b`, `c`) differ.\n").size(),
+                    "three members are not four");
         }
 
         @Test
@@ -198,6 +199,54 @@ class CountProseDetectorTest {
         @DisplayName("a number of three words is read whole, and the number of a rule is no count")
         void numberForms(String sentence) {
             assertTrue(added("== A\n\n" + sentence + "\n" + items(21)).isEmpty(), "nothing contradicts the list");
+        }
+
+        @Test
+        @DisplayName("a number of three words that does not fit is a candidate")
+        void longNumber() {
+            assertEquals(1, added("== A\n\nIt is a twenty-one-state vocabulary.\n" + items(20)).size(),
+                    "the list has twenty items");
+        }
+
+        @Test
+        @DisplayName("an open block attached to an item holds no item of the list")
+        void openBlock() {
+            assertTrue(added("""
+                    == A
+
+                    The two flags:
+
+                    * a
+                    +
+                    --
+                    text
+
+                    * inner
+                    --
+                    * b
+                    """).isEmpty(), "the list has two items");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"ifdef::x[]\n* a\nendif::[]\n* b\n* c\n", "* a\nifdef::x[]\n* b\nendif::[]\n* c\n"})
+        @DisplayName("a list of which a condition holds a part has no known size")
+        void conditionalItem(String list) {
+            assertTrue(added("== A\n\nThe two flags:\n\n" + list).isEmpty(), "nobody knows how many there are");
+        }
+
+        @Test
+        @DisplayName("a list that lies in a condition as a whole is counted")
+        void conditionalList() {
+            assertEquals(1, added("== A\n\nThe two flags:\n\nifdef::x[]\n* a\n* b\n* c\nendif::[]\n").size(),
+                    "the list has three items");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"link:pom.xml[the build]", "link:LICENSE[the licence]", "link:../src/Foo.java[the code]"})
+        @DisplayName("a link to a file that is no document leaves the count with its section")
+        void linkToAnotherFile(String link) {
+            assertEquals(1, added("== A\n\nThe eight flags of " + link + " exist.\n" + items(9)).size(),
+                    "the section has nine items");
         }
 
         @Test

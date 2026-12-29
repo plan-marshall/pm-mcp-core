@@ -114,9 +114,9 @@ with the total and the number left out. `tested` is `direct`, `via_caller` with 
 * *A class no detector knows is said.* When the outline names one, the round stores it as `unknown_target_class`;
   otherwise its empty result would read as "none left". A class whose surfacer has no file in the change stands in the
   facts as `unapplicable_target_class`.
-* *Hand every version of every file.* A guard can move into a helper before it is deleted there, so the writer is found
-  by rebuilding the footprint as each change left it. Without the versions, a removed guard names its writer as
-  `not_derived`.
+* *Hand every version of every file, under the path it had then.* A guard can move into a helper before it is deleted
+  there, so the writer is found by rebuilding the footprint as each change left it. Without the versions, a removed
+  guard names its writer as `not_derived`.
 * *Hand the documents a changed file is counted in.* A stale count in a file that is neither in the footprint nor in the
   context is not seen.
 

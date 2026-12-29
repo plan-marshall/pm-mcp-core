@@ -244,18 +244,7 @@ class GuardConstructs {
 
         /** What a call is made on, with the calls in front of it; empty for a call without a receiver. */
         private String receiver(int index) {
-            var start = index;
-            while (start > 1 && body.get(start - 1).is(".")) {
-                start -= 2;
-                while (start > 0 && (body.get(start).is(")") || body.get(start).is("]"))) {
-                    var open = JavaSource.opening(body, start);
-                    if (open == 0 || body.get(open - 1).kind() == Kind.SYMBOL && !body.get(open - 1).is(")")
-                            && !body.get(open - 1).is("]")) {
-                        return text(body.subList(open, index - 1));
-                    }
-                    start = open - 1;
-                }
-            }
+            var start = JavaSource.receiverStart(body, index);
             return start == index ? "" : text(body.subList(start, index - 1));
         }
 

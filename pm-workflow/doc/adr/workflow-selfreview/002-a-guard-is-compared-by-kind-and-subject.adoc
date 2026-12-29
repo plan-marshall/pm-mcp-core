@@ -26,16 +26,22 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 * These are none: a guard under the new name of its parameter; one that an equal or a stronger one of the closed list of
   pairs (`GuardStrength`) replaced; one that moved within the footprint into a member its old place calls, into every
   member that calls its old place, or with its member to another file or to another name.
+* A member of another name is the old one only when it is new and has the old body, or when a caller of the old one now
+  calls it. A call counts for a member only when what it is made on is declared with the member's type or with one that
+  type extends; where the file does not say the type, it counts when the file names the member's type at all.
 * Which call of a pair is the stronger one depends on the condition. A guard that throws when a text matches refuses
   more with the wider call (`contains` before `startsWith`); one that throws unless it matches refuses more with the
-  narrower one. The pair counts only for the same variables, literals and comparisons beside the call.
+  narrower one. The pair counts only for the same variables, literals, negations and comparisons beside the call, in
+  their order; the parts of an `&&` and the two sides of an equality can change places.
 * An equal guard in an unrelated member hides nothing: a move counts only where a call connects the two places.
 * A guard that a weaker one of a listed pair replaced is a candidate, and its reason names the weaker one. The guards of
   a member the change deleted are one candidate.
 * The comparison is always base against head, in every round.
 * The writer of a removal is the one whose change was the last after which the guard went missing for good. The
   footprint is rebuilt as each handed version left it, because a guard can move to another file before it is deleted
-  there. Without such versions it is `not_derived`; no writer is guessed.
+  there; the versions of a file that is gone again and those under the old path of a renamed one belong to it. A
+  candidate of several lines names the one whose change completed it. Without such versions it is `not_derived`; no
+  writer is guessed.
 
 == Alternatives Considered
 
@@ -51,7 +57,8 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 
 == Source
 
-* `RemovedGuardDetector`, `GuardMatching` and `GuardConstructs` of `de.planmarshall.workflow.selfreview.java`
+* `RemovedGuardDetector`, `GuardMatching`, `GuardStrength` and `GuardConstructs` of
+  `de.planmarshall.workflow.selfreview.java`
 * link:../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain
   Extensions § Pre-Submission Self-Review Surfacer Extension Point], Removed Guards
 * link:../workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR workflow-finalize/008]

@@ -20,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -108,10 +109,11 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var detected = new ArrayList<SurfaceCandidate>();
         var kept = new ArrayList<RoundCandidate>();
         var closure = closure(surfacers, input);
+        var writers = new HashMap<SurfaceCandidate, String>();
         var narrowed = narrowed(input, closure);
         for (var detector : detectors(surfacers)) {
             var found = detector.detect(input.surface());
-            var writers = writers(detector, found, input);
+            writers.putAll(writers(detector, found, input));
             detected.addAll(found);
             found.stream().filter(candidate -> narrowed.isEmpty() || !footprint.contains(candidate.path())
                     || narrowed.get().contains(candidate.path()))
@@ -124,7 +126,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
                 .anyMatch(detector -> detector.name().equals(target));
         var known = kept.stream().map(RoundCandidate::candidate).collect(Collectors.toCollection(HashSet::new));
         seeding.stream().flatMap(detector -> detector.seed(input.surface()).stream()).filter(known::add)
-                .forEach(candidate -> kept.add(new RoundCandidate(candidate, Origin.SEEDED, null)));
+                .forEach(candidate -> kept.add(new RoundCandidate(candidate, Origin.SEEDED, writers.get(candidate))));
         passages(surfacers, input).forEach(each -> kept.add(new RoundCandidate(each, Origin.PASSAGE, null)));
         closure.forEach(each -> kept.add(new RoundCandidate(each, Origin.REFERENCE, null)));
         RunDiagnostics.of(input.diagnostics(), input.worktree(), input.surface().footprint())
@@ -200,17 +202,18 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
     }
 
     /**
-     * The step or task after whose change each removed guard was missing for good. The footprint is rebuilt as each
-     * change left it, from the last one back, because a guard can move into another file before it is deleted there.
+     * The step or task after whose change each candidate was missing for good. The files are rebuilt as each change
+     * left them, from the last one back, because a guard can move into another file before it is deleted there.
      */
     private static Map<SurfaceCandidate, String> writers(Detector detector, List<SurfaceCandidate> found,
             RoundInput input) {
         var writers = new HashMap<SurfaceCandidate, String>();
         var pending = found.stream().filter(candidate -> !candidate.removed().isEmpty())
                 .collect(Collectors.toCollection(ArrayList::new));
-        var versions = input.versions();
-        for (var written = versions.size(); written >= 0 && !pending.isEmpty(); written--) {
-            var missing = detector.detect(after(input, versions.subList(0, written)));
+        var versions = input.versions().stream().filter(version -> detector.contentClasses()
+                .contains(SurfacerSelection.contentClassOf(version.path()))).toList();
+        for (var written : ends(versions)) {
+            var missing = detector.detect(after(input.surface(), versions, written));
             pending.removeIf(candidate -> missing.stream().noneMatch(each -> each.path().equals(candidate.path())
                     && each.removed().equals(candidate.removed())));
             for (var candidate : pending) {
@@ -225,22 +228,55 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         return writers;
     }
 
-    /** The surface as the first changes left it; a file without a text of its own stands as it is at the head. */
-    private static ReviewSurface after(RoundInput input, List<RoundInput.FileVersion> written) {
-        var handed = input.versions().stream().map(RoundInput.FileVersion::path).collect(Collectors.toSet());
+    /** The number of versions after each change, from the last one back to none; one change can write several files. */
+    private static List<Integer> ends(List<RoundInput.FileVersion> versions) {
+        return IntStream.rangeClosed(0, versions.size()).map(back -> versions.size() - back)
+                .filter(count -> count == 0 || count == versions.size()
+                        || !versions.get(count).writer().equals(versions.get(count - 1).writer()))
+                .boxed().toList();
+    }
+
+    /**
+     * The surface as the first changes left it. A file without a text of its own stands as it is at the head, a renamed
+     * one has the texts of its old path until the new one has its own, and a file that a change wrote and a later one
+     * took back is part of the change in between.
+     */
+    private static ReviewSurface after(ReviewSurface surface, List<RoundInput.FileVersion> versions, int written) {
+        var handed = versions.stream().map(RoundInput.FileVersion::path).collect(Collectors.toSet());
         var texts = new HashMap<String, @Nullable String>();
-        written.forEach(version -> texts.put(version.path(), version.text()));
+        versions.subList(0, written).forEach(version -> texts.put(version.path(), version.text()));
+        var own = new HashSet<>(surface.footprintPaths());
         var files = new ArrayList<ChangedContent>();
-        for (var file : input.surface().footprint()) {
-            var text = handed.contains(file.path()) ? file.base() : file.head();
+        for (var file : surface.footprint()) {
+            var before = file.basePath();
+            var isRenamed = before != null && !own.contains(before) && handed.contains(before);
             if (texts.containsKey(file.path())) {
-                text = texts.get(file.path());
-            }
-            if (text != null || file.base() != null) {
-                files.add(new ChangedContent(file.path(), file.basePath(), file.base(), text));
+                add(files, file, texts.get(file.path()));
+            } else if (isRenamed && texts.containsKey(before)) {
+                add(files, file, texts.get(before));
+            } else {
+                add(files, file, isRenamed || handed.contains(file.path()) ? file.base() : file.head());
             }
         }
-        return new ReviewSurface(files, input.surface().context());
+        surface.footprint().stream().map(ChangedContent::basePath).filter(Objects::nonNull).forEach(own::add);
+        var context = new ArrayList<ChangedContent>();
+        for (var file : surface.context()) {
+            if (texts.containsKey(file.path())) {
+                own.add(file.path());
+                add(files, file, texts.get(file.path()));
+            } else {
+                context.add(file);
+            }
+        }
+        texts.entrySet().stream().filter(entry -> entry.getValue() != null && !own.contains(entry.getKey()))
+                .map(entry -> new ChangedContent(entry.getKey(), null, null, entry.getValue())).forEach(files::add);
+        return new ReviewSurface(files, context);
+    }
+
+    private static void add(List<ChangedContent> files, ChangedContent file, @Nullable String text) {
+        if (text != null || file.base() != null) {
+            files.add(new ChangedContent(file.path(), file.basePath(), file.base(), text));
+        }
     }
 
     /** @return whether the detectors covered the change; {@code REVIEWED} says only that a review can count */
@@ -304,7 +340,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         facts.put("earlier_rounds", earlier.stream().map(round -> Map.of("round", round.round(), "cohort_size",
                 round.cohortSize(), "findings_total", round.findingsTotal(), "findings_self_seeded",
                 round.findingsSelfSeeded(), "repeat_sites", round.repeatSites())).toList());
-        facts.put("earlier_rounds_unreadable", history.refused().size());
+        facts.put("earlier_rounds_unreadable", history.refused().size() + (history.tornTailOffset() == null ? 0 : 1));
         return facts;
     }
 

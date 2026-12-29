@@ -71,10 +71,9 @@ public final class CountProseDetector implements Detector {
 
     private static List<Mismatch> read(Sentence sentence, Text text, Subject subject) {
         var found = new ArrayList<Mismatch>();
-        if (ClosedSetProseDetector.callsClosed(sentence)) {
-            return found;
-        }
-        for (var statement : Statement.of(sentence)) {
+        // the count of a closed set is the matter of the other detector
+        var ofClosedSet = ClosedSetProseDetector.count(sentence).orElse(null);
+        for (var statement : Statement.of(sentence).stream().filter(each -> !each.equals(ofClosedSet)).toList()) {
             var inline = Documents.inlineMembers(sentence.wording().substring(statement.end()));
             if (inline.size() > 1) {
                 if (statement.kind() == Statement.Kind.COUNT && statement.value() != inline.size()) {

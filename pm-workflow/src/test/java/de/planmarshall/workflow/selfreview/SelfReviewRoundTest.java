@@ -360,9 +360,64 @@ class SelfReviewRoundTest {
             assertEquals("TASK-2", open(input).candidates().getFirst().removedBy(), "the move lost nothing");
         }
 
+        @Test
+        @DisplayName("a guard moved into a helper that is deleted again names the one who deleted it")
+        void writerInADeletedFile() {
+            var moved = GUARDED.replace("Objects.requireNonNull(name)", "B.demand(name)");
+            var helper = """
+                    class B {
+                        static void demand(String value) {
+                            Objects.requireNonNull(value);
+                        }
+                    }
+                    """;
+
+            assertEquals("TASK-2", removedBy(new FileVersion("B.java", "TASK-1", helper),
+                    new FileVersion("A.java", "TASK-1", moved), new FileVersion("B.java", "TASK-2", null),
+                    new FileVersion("A.java", "TASK-2", UNGUARDED)), "the helper is not in the footprint");
+        }
+
+        @Test
+        @DisplayName("a file that was renamed later names the one who removed the guard before")
+        void writerBeforeARename() {
+            var renamed = new ChangedContent("new/A.java", "old/A.java", GUARDED, UNGUARDED);
+            var before = new FileVersion("old/A.java", "TASK-1", UNGUARDED);
+
+            assertEquals("TASK-1", removedBy(renamed, before, new FileVersion("old/A.java", "TASK-2", null),
+                    new FileVersion("new/A.java", "TASK-2", UNGUARDED)), "the move removed nothing");
+            assertEquals("TASK-1", removedBy(renamed, before), "the text under the old path shows the removal");
+        }
+
+        @Test
+        @DisplayName("a file whose texts were not handed names nobody, whatever another file has")
+        void writerOfAnotherFile() {
+            assertNull(removedBy(new FileVersion("B.java", "TASK-1", UNGUARDED.replace("class A", "class B"))),
+                    "the other file says nothing about this one");
+        }
+
+        @Test
+        @DisplayName("a candidate that the seeding brings names its writer too")
+        void writerOfASeededCandidate() {
+            var input = RoundInput.builder().scope(delta("b.adoc", new Hunk(1, 1, 1, 1)))
+                    .surface(ReviewSurface.of(List.of(changed("A.java", GUARDED, UNGUARDED),
+                            changed("b.adoc", "= A\n", "= B\n"))))
+                    .detectedDomains(Set.of("java", "documentation")).targetClass(RemovedGuardDetector.DETECTOR)
+                    .diagnostics(List.of()).worktree("/work").sinceAnchor(List.of(changed("b.adoc", "= A\n", "= B\n")))
+                    .versions(List.of(new FileVersion("A.java", "TASK-1", UNGUARDED))).build();
+
+            var seeded = open(input).candidates().stream().filter(each -> each.origin() == Origin.SEEDED).toList();
+
+            assertEquals(List.of("TASK-1"), seeded.stream().map(RoundCandidate::removedBy).toList(),
+                    "the handed text shows the removal");
+        }
+
         private @Nullable String removedBy(FileVersion... versions) {
+            return removedBy(changed("A.java", GUARDED, UNGUARDED), versions);
+        }
+
+        private @Nullable String removedBy(ChangedContent file, FileVersion... versions) {
             var input = RoundInput.builder().scope(FULL)
-                    .surface(ReviewSurface.of(List.of(changed("A.java", GUARDED, UNGUARDED))))
+                    .surface(ReviewSurface.of(List.of(file)))
                     .detectedDomains(Set.of("java")).diagnostics(List.of()).worktree("/work").sinceAnchor(List.of())
                     .versions(List.of(versions)).build();
             return open(input).candidates().getFirst().removedBy();
@@ -570,6 +625,8 @@ class SelfReviewRoundTest {
             assertEquals(3, full.close(closing(RoundOutcome.CLEAN), log).round(), "no number is given twice");
             assertEquals(1, full.facts(log).get("earlier_rounds_unreadable"), "the reviewer knows what is missing");
             assertEquals(0, full.facts(lines(first)).get("earlier_rounds_unreadable"), "nothing is missing here");
+            assertEquals(1, full.facts(new Lines(LOG, List.of(new Accepted<>(1, first)), 7L))
+                    .get("earlier_rounds_unreadable"), "a torn last line is missing too");
         }
 
         @Test

@@ -165,6 +165,10 @@ class RemovedGuardDetectorTest {
             if (!mac.equals(own.bytes())) throw x; ~ if (!MessageDigest.isEqual(mac, own.bytes())) throw x;
             Validate.notNull(name); ~ Validate.notBlank(name);
             root.resolve(name).toRealPath(); ~ root.resolve(name).normalize().toRealPath();
+            if (!name.contains(root)) throw x; ~ if (!name.startsWith(root)) throw x;
+            if (!own.equals(mac)) throw x; ~ if (!MessageDigest.isEqual(mac, own)) throw x;
+            if (!constantTimeEquals(mac, own)) throw x; ~ if (!MessageDigest.isEqual(mac, own)) throw x;
+            if (strict && name.isEmpty()) throw x; ~ if (name.isBlank() && strict) throw x;
             """)
     @DisplayName("a guard an equal or stronger one replaced is none")
     void strengthened(String base, String head) {
@@ -186,6 +190,13 @@ class RemovedGuardDetectorTest {
             if (name.isEmpty()) throw x; ~ if (!name.isBlank()) throw x;
             if (a > 9 && name.isEmpty()) throw x; ~ if (a > 99 && name.isBlank()) throw x;
             Validate.notBlank(name); ~ Validate.notNull(name);
+            if (!strict && name.isEmpty()) throw x; ~ if (strict && name.isBlank()) throw x;
+            if (!name.contains(root)) throw x; ~ if (!root.startsWith(name)) throw x;
+            if (a > b && name.isEmpty()) throw x; ~ if (b > a && name.isBlank()) throw x;
+            if (false == name.startsWith("/a")) throw x; ~ if (false == name.contains("/a")) throw x;
+            if ((name.startsWith("/a")) == false) throw x; ~ if ((name.contains("/a")) == false) throw x;
+            if (name.startsWith("/a") != true) throw x; ~ if (name.contains("/a") != true) throw x;
+            if (name.matches(BAD)) throw x; ~ if (name.contains(BAD)) throw x;
             out = escapeHtml(name); ~ out = redact(name);
             Objects.checkIndex(i, name.length()); ~ Objects.checkIndex(i, MAX);
             root.resolve(name).toRealPath(); ~ Path.of(tmp).toRealPath();
@@ -276,12 +287,117 @@ class RemovedGuardDetectorTest {
     }
 
     @Test
+    @DisplayName("a guard moved into another overload that the method calls is none")
+    void movedIntoAnOverload() {
+        var base = type("void put(String name) {\nObjects.requireNonNull(name);\nwrite(name);\n}");
+        var head = type("""
+                void put(String name) {
+                put(name, 0);
+                }
+                void put(String name, int size) {
+                Objects.requireNonNull(name);
+                write(name);
+                }""");
+
+        assertTrue(changed(base, head).isEmpty(), "the overload it calls has the guard");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"void write(String key, int size) {\nwrite(key);\n}",
+            "void add(Store other, String key) {\nother.write(key);\n}",
+            "void add(String key) {\nstore().write(key);\n}"})
+    @DisplayName("a guard hoisted into one caller is a candidate when an overload or another receiver is not guarded")
+    void unguardedCaller(String caller) {
+        var guarded = "void put(String name) {\nObjects.requireNonNull(name);\nwrite(name);\n}\n";
+        var base = type(guarded.replace("Objects.requireNonNull(name);\n", "") + caller
+                + "\nvoid write(String key) {\nObjects.requireNonNull(key);\n}");
+
+        assertEquals(1, changed(base, type(guarded + caller + "\nvoid write(String key) {\n}")).size(),
+                "one way to the method is not guarded");
+    }
+
+    @Test
+    @DisplayName("a call on an object of another type is no caller")
+    void callOnAnotherType() {
+        var base = type("""
+                private List<String> names;
+                void put(String name) {
+                add(name);
+                }
+                void other(String name) {
+                names.add(name);
+                }
+                void add(String key) {
+                Objects.requireNonNull(key);
+                }""");
+        var head = base.replace("Objects.requireNonNull(key);\n", "").replace("void put(String name) {\n",
+                "void put(String name) {\nObjects.requireNonNull(name);\n");
+
+        assertTrue(changed(base, head).isEmpty(), "the only caller guards the argument");
+    }
+
+    @Test
+    @DisplayName("a guard in a method of the same name on another type hides nothing")
+    void sameNameOnAnotherType() {
+        var base = type("private List<String> names;\nvoid put(String name) {\nObjects.requireNonNull(name);\n"
+                + "names.add(name);\n}");
+        var registry = "class Registry {\nvoid add(String id) {\nObjects.requireNonNull(id);\n}\n}\n";
+
+        assertEquals(1, detector.detect(new ReviewSurface(
+                List.of(new ChangedContent(PATH, null, base, base.replace("Objects.requireNonNull(name);\n", ""))),
+                List.of(ChangedContent.unchanged(OTHER, registry)))).size(), "a list checks nothing");
+    }
+
+    @Test
+    @DisplayName("a guard moved into a method of a collaborator is none")
+    void movedIntoACollaborator() {
+        var base = type("private Checks checks;\nvoid put(String name) {\nObjects.requireNonNull(name);\n"
+                + "checks.demand(name);\n}");
+        var helper = "class Checks {\nvoid demand(String id) {\n}\n}\n";
+
+        assertTrue(detector.detect(ReviewSurface.of(List.of(
+                new ChangedContent(PATH, null, base, base.replace("Objects.requireNonNull(name);\n", "")),
+                new ChangedContent(OTHER, null, helper, helper.replace("{\n}", "{\nObjects.requireNonNull(id);\n}")))))
+                .isEmpty(), "the field is of the type that checks");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"void log(String message) {\nObjects.requireNonNull(message);\nsend(message);\n}",
+            "void put(String name) {\nObjects.requireNonNull(name);\n}"})
+    @DisplayName("an equal guard in an unrelated new method, or in one that was there before, hides nothing")
+    void unrelatedMember(String other) {
+        var base = type("void put(String name) {\nObjects.requireNonNull(name);\nwrite(name);\n}");
+        var known = "class Checks {\nvoid put(String name) {\n}\n}\n";
+        var surface = ReviewSurface.of(List.of(new ChangedContent(PATH, null, base, type("")),
+                new ChangedContent(OTHER, null, known, "class Checks {\n" + other + "\n}\n")));
+
+        assertEquals(1, detector.detect(surface).size(), "nothing connects the two methods");
+    }
+
+    @Test
+    @DisplayName("a renamed method whose body changed is known by its callers")
+    void renamedForItsCallers() {
+        var base = type("""
+                void add(String name) {
+                put(name);
+                }
+                void put(String name) {
+                Objects.requireNonNull(name);
+                write(name);
+                }""");
+        var head = base.replace("put(", "store(").replace("write(name)", "save(name)");
+
+        assertTrue(changed(base, head).isEmpty(), "the caller calls the method by its new name");
+    }
+
+    @Test
     @DisplayName("a method that got another name and kept its guards is none")
     void renamedMethod() {
         var base = method("Objects.requireNonNull(name);");
 
         assertTrue(changed(base, base.replace("void put", "void store")).isEmpty(), "the guard is still there");
-        assertEquals(1, changed(base, method("").replace("void put", "void store")).size(), "the renamed method lost it");
+        assertEquals(1, changed(base, method("").replace("void put", "void store")).size(),
+                "the renamed method lost it");
     }
 
     @Test

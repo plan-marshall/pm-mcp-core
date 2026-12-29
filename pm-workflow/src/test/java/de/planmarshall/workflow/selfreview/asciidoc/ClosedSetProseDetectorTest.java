@@ -40,6 +40,7 @@ class ClosedSetProseDetectorTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"The kinds are a closed set of four values.", "There are exactly four kinds.",
             "The closed vocabulary has these four kinds:", "The closed set `build`, `job` decides.",
+            "The four closed enum values decide.", "The list of the four kinds is closed.",
             "The closed set: `build` and `job`.", "Exactly four kinds: `build`, `job`, `commit`."})
     @DisplayName("another number of members is a candidate")
     void anotherNumber(String sentence) {
@@ -51,7 +52,9 @@ class ClosedSetProseDetectorTest {
             "The closed set `build`, `job`, `commit` decides.", "The closed set `red`, `green` is another one.",
             "The closed issue names two kinds.", "The set is closed.",
             "In two cases the lease is closed.", "Two callers read the closed set of three values.",
-            "Two callers read a closed set.",
+            "Two callers read a closed set.", "The three closed enum values decide.",
+            "The three kinds take exactly two values.", "Every kind takes exactly two values.",
+            "The closed set of modes applies to two lists.",
             "Exactly three kinds: `build`, `job`, `commit`."})
     @DisplayName("the right number, another set and a sentence without a set are none")
     void noContradiction(String sentence) {
@@ -66,6 +69,16 @@ class ClosedSetProseDetectorTest {
         assertEquals(List.of(ClosedSetProseDetector.DETECTOR), new DocumentationSurfacer().detectors().stream()
                 .flatMap(each -> each.detect(closed).stream()).map(SurfaceCandidate::detector).toList(),
                 "the count detector leaves the closed set alone");
+    }
+
+    @Test
+    @DisplayName("a count beside a closed set it does not belong to stays with the count detector")
+    void otherCountInTheSentence() {
+        var text = surface("The eight kinds below are read from a closed set of modes.");
+
+        assertEquals(List.of(CountProseDetector.DETECTOR), new DocumentationSurfacer().detectors().stream()
+                .flatMap(each -> each.detect(text).stream()).map(SurfaceCandidate::detector).toList(),
+                "the count is about the list");
     }
 
     @Test

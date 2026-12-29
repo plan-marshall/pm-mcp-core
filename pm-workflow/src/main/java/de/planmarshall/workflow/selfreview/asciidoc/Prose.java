@@ -134,7 +134,10 @@ record Prose(List<Sentence> sentences) {
                     var bracket = text.indexOf('[', position);
                     var blank = text.indexOf(' ', position);
                     if (bracket > 0 && (blank < 0 || bracket < blank)) {
-                        links.add(target(text.substring(position + macro.length(), bracket)));
+                        var target = text.substring(position + macro.length(), bracket);
+                        // only a cross reference can name an anchor without a hash
+                        links.add("link:".equals(macro) && target.indexOf('#') < 0 ? new Link(target, null)
+                                : target(target));
                         return bracket + 1;
                     }
                 }

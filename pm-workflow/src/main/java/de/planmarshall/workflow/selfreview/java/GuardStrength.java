@@ -9,12 +9,17 @@
  */
 package de.planmarshall.workflow.selfreview.java;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
@@ -27,7 +32,8 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
  *
  * @param form     the call that decides; empty when none does
  * @param negated  whether the guard refuses what the call does not match
- * @param operands the variables, literals and comparisons beside that call, sorted
+ * @param operands the variables, literals and comparisons beside that call in their order, one text per part of an
+ *                 {@code &&}, sorted, because the parts can change their places
  * @since 0.1
  */
 record GuardStrength(String form, boolean negated, List<String> operands) {
@@ -39,6 +45,7 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
     private static final String IS_EMPTY = "isEmpty";
     private static final String EQUALS = "equals";
     private static final String CONTENT_EQUALS = "contentEquals";
+    private static final String CONTAINS = "contains";
     private static final String MATCHES = "matches";
     private static final String NOT_NULL = "notNull";
 
@@ -54,17 +61,25 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
     /** The forms that match less than each form. */
     private static final Map<String, Set<String>> NARROWER = Map.of(
             IS_BLANK, Set.of(IS_EMPTY),
-            "contains", Set.of("startsWith", MATCHES),
+            CONTAINS, Set.of("startsWith"),
             "find", Set.of(MATCHES, "lookingAt"),
             "lookingAt", Set.of(MATCHES),
-            "equalsIgnoreCase", Set.of(EQUALS, CONTENT_EQUALS, "isEqual", "constantTimeEquals"));
+            "equalsIgnoreCase", Set.of(EQUALS, CONTENT_EQUALS, "isEqual", "constantTimeEquals",
+                    "constantTimeAreEqual"));
 
-    private static final Set<String> LISTED = listed();
+    private static final Set<String> LISTED_FORMS = listed();
+
+    /** The compares in constant time, of which none is weaker than another. */
+    private static final Set<String> CONSTANT_TIME = Set.of("isEqual", "constantTimeEquals", "constantTimeAreEqual");
+
+    /** The compares whose two sides can change their places. */
+    private static final Set<String> SYMMETRIC = Set.of(EQUALS, CONTENT_EQUALS, "equalsIgnoreCase", "isEqual",
+            "constantTimeEquals", "constantTimeAreEqual");
 
     private static final Set<String> TRIMS = Set.of("strip", "trim");
 
     /** What turns a text into the bytes a constant-time compare needs, and the symbols that only group. */
-    private static final Set<String> NO_OPERAND = Set.of("getBytes", "UTF_8", "(", ")", ".", ",", "!");
+    private static final Set<String> NO_OPERAND = Set.of("getBytes", "UTF_8", "(", ")", ".", ",");
 
     /** @throws NullPointerException if a component is {@code null} */
     GuardStrength {
@@ -86,7 +101,7 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
      * @return its strength
      */
     static GuardStrength ofCall(String name, List<Token> arguments) {
-        return new GuardStrength(name, false, operands(arguments, -1));
+        return new GuardStrength(name, false, List.of(text(arguments, Set.of())));
     }
 
     /**
@@ -100,38 +115,62 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
         for (var index = 0; index + 1 < condition.size(); index++) {
             if (condition.get(index).kind() == Kind.IDENTIFIER && condition.get(index + 1).is("(")) {
                 last = index;
-                known = LISTED.contains(condition.get(index).text()) ? index : known;
+                known = LISTED_FORMS.contains(condition.get(index).text()) ? index : known;
                 trimmed |= TRIMS.contains(condition.get(index).text());
             }
         }
         var deciding = known < 0 ? last : known;
         if (deciding < 0) {
-            return new GuardStrength("", false, operands(condition, deciding));
+            return new GuardStrength("", false, parts(condition, Set.of(), null));
         }
         var form = condition.get(deciding).text();
         // an emptiness after a trim is a blankness
-        return new GuardStrength(trimmed && IS_EMPTY.equals(form) ? IS_BLANK : form, isNegated(condition, deciding),
-                operands(condition, deciding));
+        Set<Token> leftOut = Collections.newSetFromMap(new IdentityHashMap<>());
+        var negated = readNegations(condition, deciding, leftOut);
+        return new GuardStrength(trimmed && IS_EMPTY.equals(form) ? IS_BLANK : form, negated,
+                parts(condition, leftOut, condition.get(deciding)));
     }
 
-    private static boolean isNegated(List<Token> condition, int call) {
-        var negated = isComparedWithFalse(condition, JavaSource.closing(condition, call + 1) + 1);
+    /**
+     * Whether the answer of a call is turned around: by each {@code !} in front of it and by a comparison with
+     * {@code false} on either side. The tokens that do it are collected, because they are no operand.
+     */
+    private static boolean readNegations(List<Token> condition, int call, Set<Token> found) {
+        var negated = false;
         for (var index = 0; index < call; index++) {
             if (condition.get(index).is("!") && !condition.get(index + 1).is("=")
                     && call < endOfOperand(condition, index + 1)) {
+                found.add(condition.get(index));
                 negated = !negated;
             }
+        }
+        var after = JavaSource.closing(condition, call + 1) + 1;
+        while (after < condition.size() && condition.get(after).is(")")) {
+            after++;
+        }
+        if (isFalse(condition, after, after + 2)) {
+            found.addAll(condition.subList(after, after + 3));
+            negated = !negated;
+        }
+        var before = JavaSource.receiverStart(condition, call) - 1;
+        while (before >= 0 && condition.get(before).is("(")) {
+            before--;
+        }
+        if (isFalse(condition, before - 1, before - 2)) {
+            found.addAll(condition.subList(before - 2, before + 1));
+            negated = !negated;
         }
         return negated;
     }
 
-    private static boolean isComparedWithFalse(List<Token> condition, int position) {
-        if (position + 2 >= condition.size() || !condition.get(position + 1).is("=")) {
+    /** Whether a comparison at a position asks for {@code false}, or for something else than {@code true}. */
+    private static boolean isFalse(List<Token> condition, int operator, int value) {
+        if (Math.min(operator, value) < 0 || Math.max(operator + 1, value) >= condition.size()
+                || !condition.get(operator + 1).is("=")) {
             return false;
         }
-        var operator = condition.get(position);
-        var value = condition.get(position + 2);
-        return operator.is("=") && value.is("false") || operator.is("!") && value.is("true");
+        return condition.get(operator).is("=") && condition.get(value).is("false")
+                || condition.get(operator).is("!") && condition.get(value).is("true");
     }
 
     /** Where the operand a negation stands in front of ends: at the next connective outside its brackets. */
@@ -143,11 +182,32 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
         return index;
     }
 
-    private static List<String> operands(List<Token> tokens, int deciding) {
-        return IntStream.range(0, tokens.size()).filter(index -> index != deciding)
+    /** The parts of a condition, the one with the call that decides marked. */
+    private static List<String> parts(List<Token> condition, Set<Token> negations, @Nullable Token deciding) {
+        return JavaSource.split(condition, "&&").stream().map(part -> {
+            var call = IntStream.range(0, part.size()).filter(index -> part.get(index) == deciding).findFirst();
+            return call.isEmpty() ? text(part, negations) : "? " + decidingPart(part, call.getAsInt(), negations);
+        }).sorted().toList();
+    }
+
+    /** The operands of the call that decides; the two sides of a symmetric compare in one order. */
+    private static String decidingPart(List<Token> part, int call, Set<Token> negations) {
+        var receiver = JavaSource.receiverStart(part, call);
+        var close = JavaSource.closing(part, call + 1);
+        var arguments = JavaSource.inner(part, call + 1);
+        // a static call has both sides among its arguments, and what it is made on is a type and gives no text
+        var sides = Stream.concat(Stream.of(part.subList(receiver, call)), JavaSource.split(arguments, ",").stream())
+                .map(side -> text(side, negations)).filter(side -> !side.isEmpty());
+        var ordered = SYMMETRIC.contains(part.get(call).text()) ? sides.sorted() : sides;
+        return text(part.subList(0, receiver), negations) + " " + ordered.collect(Collectors.joining(" ")) + " "
+                + text(part.subList(Math.min(close + 1, part.size()), part.size()), negations);
+    }
+
+    private static String text(List<Token> tokens, Set<Token> leftOut) {
+        return IntStream.range(0, tokens.size()).filter(index -> !leftOut.contains(tokens.get(index)))
                 .filter(index -> !NO_OPERAND.contains(tokens.get(index).text())
                         && !TRIMS.contains(tokens.get(index).text()) && !isType(tokens, index))
-                .mapToObj(index -> tokens.get(index).text()).sorted().toList();
+                .mapToObj(index -> tokens.get(index).text()).collect(Collectors.joining(" "));
     }
 
     /** Whether a token names the type a static call or a constant is taken from. */
@@ -171,13 +231,21 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
      * @return whether this one refuses at least what the other refuses, about the same operands
      */
     boolean replaces(GuardStrength other) {
-        return isStrongerForm(other) && operands.equals(other.operands);
+        if (!operands.equals(other.operands) || negated != other.negated
+                || MATCHES.equals(form) && CONTAINS.equals(other.form)) {
+            // an expression and a text are not the same operand, so the one never takes the place of the other
+            return false;
+        }
+        return isStrongerForm(other) || CONSTANT_TIME.contains(form) && CONSTANT_TIME.contains(other.form);
     }
 
     /** @return the forms the list names as weaker in the place of this one */
     Set<String> weakerForms() {
         var weaker = new HashSet<>(WEAKER.getOrDefault(form, Set.of()));
         if (negated) {
+            if (MATCHES.equals(form)) {
+                weaker.add(CONTAINS);
+            }
             NARROWER.forEach((wider, narrower) -> {
                 if (narrower.contains(form)) {
                     weaker.add(wider);
