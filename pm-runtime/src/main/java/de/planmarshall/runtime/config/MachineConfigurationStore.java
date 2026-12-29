@@ -176,7 +176,8 @@ public final class MachineConfigurationStore {
      * @return the defaults and settings at their recorded value, or at the schema default where the document records
      *         none; the revision is {@value #NO_DOCUMENT} if the document does not exist
      * @throws StoreRefusal         if the document is unreadable or in another format version
-     * @throws UncheckedIOException if the document exists and cannot be read
+     * @throws UncheckedIOException if the document exists and cannot be read,
+     *                              or a stopped write of the provider catalogue cannot be settled
      */
     public Snapshot read() {
         return StoreSnapshot.read(storeFile.store()).content()
@@ -201,7 +202,8 @@ public final class MachineConfigurationStore {
      * @return the snapshot whose revision is {@code revision}
      * @throws SettingsConflict     if the document holds another revision than {@code revision}
      * @throws StoreRefusal         if the document is unreadable or in another format version
-     * @throws UncheckedIOException if the document cannot be read
+     * @throws UncheckedIOException if the document cannot be read,
+     *                              or a stopped write of the provider catalogue cannot be settled
      */
     public Snapshot requireRevision(long revision) {
         var current = read();
@@ -218,7 +220,8 @@ public final class MachineConfigurationStore {
      * @param revision  the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writeProviders(ProviderDefaults providers, long revision) {
@@ -239,7 +242,8 @@ public final class MachineConfigurationStore {
      * @param revision the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writeDocumentsMode(DocumentsMode mode, long revision) {
@@ -261,7 +265,8 @@ public final class MachineConfigurationStore {
      * @param revision  the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writeCleanupDurations(CleanupDurations durations, long revision) {
@@ -283,7 +288,8 @@ public final class MachineConfigurationStore {
      * @param revision the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writePlanDefaults(PlanDefaults defaults, long revision) {
@@ -305,7 +311,8 @@ public final class MachineConfigurationStore {
      * @param revision   the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writeTranscribe(TranscribeConfiguration transcribe, long revision) {
@@ -328,7 +335,8 @@ public final class MachineConfigurationStore {
      * @return the ecosystems, or {@code general} alone with the defect of the member; the revision is
      *         {@value #NO_DOCUMENT} if the document does not exist
      * @throws StoreRefusal         if the document is in another format version or unreadable in another member
-     * @throws UncheckedIOException if the document exists and cannot be read
+     * @throws UncheckedIOException if the document exists and cannot be read,
+     *                              or a stopped write of the provider catalogue cannot be settled
      */
     public MachineEcosystems readEcosystems() {
         return StoreSnapshot.read(storeFile.store()).content()
@@ -345,7 +353,8 @@ public final class MachineConfigurationStore {
      * @throws SettingsConflict         if the document holds another revision than {@code revision}, with the current
      *                                  {@link MachineEcosystems}
      * @throws StoreRefusal             if the document is in another format version or unreadable in another member
-     * @throws UncheckedIOException     if the document cannot be read or written
+     * @throws UncheckedIOException     if the document cannot be read or written,
+     *                                  or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException   if the lock of the document must not be acquired by the transaction
      */
     public void writeEcosystems(Set<String> ecosystems, long revision) {
