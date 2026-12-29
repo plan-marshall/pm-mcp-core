@@ -141,7 +141,8 @@ public final class StallWaitRows {
      */
     private static Instant endOf(EndedStall ended, WorkflowStatus status, List<PlanHistoryLine> lines,
             List<WaitRow> rows) {
-        return Stream.of(lines.stream().map(PlanHistoryLine::at), rows.stream().map(WaitRow::startedAt),
+        return Stream.of(lines.stream().map(PlanHistoryLine::at), rows.stream()
+                                .filter(row -> row.waitReason() != WaitReason.ASLEEP).map(WaitRow::startedAt),
                         status.pauseRecord().map(PlanPauseRecord::requestedAt).stream(),
                         status.condition().map(WorkflowStatus.PendingCondition::raisedAt).stream())
                 .flatMap(Function.identity())

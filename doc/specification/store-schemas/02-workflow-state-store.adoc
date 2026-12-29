@@ -148,7 +148,8 @@ rows sliced by `PauseSlices` over the sleep spans the `SleepSpans` port reads (a
 are appended by whatever ends the hold: `integrity_hold` by the hold act surface (`HoldActs`) when it releases the last
 integrity cause and `condition_hold` by the clear of the condition, the fallback of its spent budget or the breach that
 replaces it, each in the transaction that ends the hold, and `stalled` by the runtime in a transaction of its own when
-it sees that the scope moved on, from the last progress before the stall to the first step the plan recorded after it.
-The end of a plan closes the row of each hold that is still open. Metrics that cannot be read, or that differ from their
-recorded digest, take no row of an ended condition hold or stall, and none at the end of a plan: an append would record
-the digest of an edited file anew.
+it sees that the scope moved on, from the last progress before the stall to the first step the plan recorded after it. A
+stall the runtime did not read while it was open, or whose plan ended before the next read, has no row. The end of a
+plan closes the row of each hold that is still open. Metrics that cannot be read, or that differ from their recorded
+digest, take no row of an ended condition hold or stall, and none at the end of a plan: an append would record the
+digest of an edited file anew.

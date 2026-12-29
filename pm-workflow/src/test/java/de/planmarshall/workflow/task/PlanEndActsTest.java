@@ -439,7 +439,7 @@ class PlanEndActsTest {
 
         var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the plan has to be ended");
 
-        assertEquals(List.of(), waitRows(done), "the detector writes the row of a stall that ended");
+        assertEquals(List.of(), waitRows(done), "a stall that is over is not the end's to record");
     }
 
     private void endsStalledSince(Instant progress) {
@@ -1357,6 +1357,22 @@ class PlanEndActsTest {
 
         assertEquals(ScopeEnd.Result.ended(), result, "the running plan ends cancelled");
         verify(reports);
+    }
+
+    @Test
+    @DisplayName("a cancel from the stall itself records the stall without a port that names it")
+    void cancelFromTheStallRecordsIt() throws Exception {
+        endsStalledSince(AT);
+        acts = new PlanEndActs(base, PROJECT, locks, events::add,
+                Clock.fixed(AT.plusSeconds(900), ZoneOffset.UTC), protocol, idlePort(), reports);
+
+        acts.cancelPlan(cancelRequest("stalled:plan:" + PLAN + ":" + AT.toEpochMilli(), "stalled"));
+
+        try (var files = Files.walk(base)) {
+            var metrics = files.filter(file -> file.endsWith(MetricsStore.FILE_NAME)).findFirst().orElseThrow();
+            assertEquals(List.of(900_000L), MetricsCodec.read(metrics, readBytes(metrics)).waitRows().stream()
+                    .map(WaitRow::durationMs).toList(), "the cancelled stall has its one row");
+        }
     }
 
     @Test

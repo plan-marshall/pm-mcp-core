@@ -306,9 +306,11 @@ public final class StalledScopeDetector {
      * read.
      *
      * @param view what the caller knows about the scope
-     * @param now  the wall instant of the read, used only at the scope's first sighting, and again when the anchor is
-     *             re-derived because {@code updatedAt} changed, to derive the fallback anchor; a further read of the
-     *             same episode counts awake time from the anchor, not from {@code now}, and the stamp path never uses it
+     * @param now  the wall instant at which the status was read. The idle span uses it only at the scope's first
+     *             sighting, and again when the anchor is re-derived because {@code updatedAt} changed, to derive the
+     *             fallback anchor; a further read of the same episode counts awake time from the anchor, and the stamp
+     *             path measures without it. It is also the instant an episode was found at, and the end of one that
+     *             ended without progress
      * @return the hold, when the scope is stalled, with the idle span of this read
      */
     public synchronized Activity detect(View view, Instant now) {

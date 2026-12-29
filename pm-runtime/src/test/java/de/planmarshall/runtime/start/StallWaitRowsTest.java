@@ -197,6 +197,20 @@ class StallWaitRowsTest {
     }
 
     @Test
+    @DisplayName("a wait that opened under the stall ends its row, and a sleep does not")
+    void endsWithTheNextWait() throws Exception {
+        var slept = row(WaitReason.ASLEEP, foundAt.plusSeconds(30), foundAt.plusSeconds(40));
+        var opened = row(WaitReason.CI, foundAt.plusSeconds(60), foundAt.plusSeconds(90));
+        storePlan(PHASE, null);
+        commit(write -> metrics.append(write, List.of(slept, opened)));
+
+        rows(List.of()).write(ended());
+
+        assertEquals(row(WaitReason.STALLED, since, opened.startedAt()), metrics.snapshot().waitRows().getLast(),
+                "the stall ends where the next wait begins");
+    }
+
+    @Test
     @DisplayName("a finer instant than the metrics keep is recognised when the release is announced again")
     void recognisesAFinerInstant() throws Exception {
         since = since.plusNanos(1_000L * Generators.integers(1, 999).next());
