@@ -52,7 +52,7 @@ reason `asleep` (ADR link:173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own
   PLAN-CL-17 is written directly by its owner `HoldActs`. Amended 2026-12-29: the row of a
   `condition_hold` is written by whatever ends the hold, the row of a `stalled` one by `StallWaitRows` once a later read
   of the detector sees that the plan moved on, and the end of a plan writes the row of a hold or a stall that is still
-  open. A stall no such read sees has no row
+  open. A stall that neither of them sees has no row
   (link:178-a-hold-of-the-operator-is-a-wait-reason-of-its-own.adoc[ADR 178]). `MetricsRecorder` reads the stored rows at the start and owns
   only the figures.
 * The codec's document gains a `waitRows` component; a caller that only writes task, idle and foreign rows keeps its

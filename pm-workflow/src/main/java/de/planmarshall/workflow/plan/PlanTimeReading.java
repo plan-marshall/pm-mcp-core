@@ -434,14 +434,10 @@ final class PlanTimeReading {
             } else {
                 var rows = inputs.waitRows().stream().filter(row -> row.waitReason() == reason)
                         .map(PlanTimeReading::intervalOf).toList();
+                var open = standing.stream().filter(wait -> wait.reason() == reason).toList();
                 intervals.addAll(rows);
-                count = waitsOf(rows);
-                for (var wait : standing) {
-                    if (wait.reason() == reason) {
-                        intervals.addAll(awake(wait));
-                        count += continuesARow(wait) ? 0 : 1;
-                    }
-                }
+                open.forEach(wait -> intervals.addAll(awake(wait)));
+                count = waitsOf(rows) + (int) open.stream().filter(wait -> !continuesARow(wait)).count();
             }
             if (count > 0) {
                 times.add(new ReasonTime(reason, Duration.ofMillis(

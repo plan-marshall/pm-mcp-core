@@ -701,10 +701,31 @@ class PlanTimeTest {
 
             assertEquals(at(70), PlanTime.nowOf(inputs).orElseThrow().waits().getFirst().since(),
                     "the recorded part is not open any more");
-            var stalled = PlanTime.of(inputs).reasons().stream()
-                    .filter(time -> time.reason() == WaitReason.STALLED).findFirst().orElseThrow();
+            var stalled = stalled(inputs);
             assertEquals(seconds(60), stalled.time(), "no part of the stall is counted twice");
             assertEquals(1, stalled.count(), "both parts are one stall");
+        }
+
+        @Test
+        @DisplayName("the recorded sleep of a continued stall stays asleep, whether the runtime still knows it or not")
+        void continuedStallKeepsItsSleep() {
+            var status = running(CI_STATE).toBuilder().updatedAt(at(40)).build();
+            var stall = HoldInterval.builder().id("hold-2").kind("hold").openedAt(at(40)).reason("stalled").build();
+            var forgotten = inputs(status, List.of(entered(1, FINALIZE, CI_STATE, 10)),
+                    List.of(row(WaitReason.STALLED, 40, 60), row(WaitReason.ASLEEP, 60, 70)), 100).toBuilder()
+                    .holds(List.of(stall)).build();
+            var known = forgotten.toBuilder().sleepSpans(List.of(new SleepSpan(at(60), seconds(10), at(70)))).build();
+
+            assertAll("the stall around its sleep",
+                    () -> assertEquals(seconds(50), stalled(forgotten).time(), "the row alone keeps the sleep out"),
+                    () -> assertEquals(seconds(50), stalled(known).time(), "the span does not count the sleep twice"),
+                    () -> assertEquals(1, stalled(forgotten).count(), "the parts are one stall by the rows"),
+                    () -> assertEquals(1, stalled(known).count(), "the parts are one stall with the span"));
+        }
+
+        private static PlanTime.ReasonTime stalled(PlanTime.Inputs inputs) {
+            return PlanTime.of(inputs).reasons().stream().filter(time -> time.reason() == WaitReason.STALLED)
+                    .findFirst().orElseThrow();
         }
 
         @Test
@@ -715,9 +736,7 @@ class PlanTimeTest {
             var inputs = inputs(status, List.of(entered(1, FINALIZE, CI_STATE, 10)),
                     List.of(row(WaitReason.STALLED, 20, 40)), 100).toBuilder().holds(List.of(stall)).build();
 
-            assertEquals(2, PlanTime.of(inputs).reasons().stream()
-                    .filter(time -> time.reason() == WaitReason.STALLED).findFirst().orElseThrow().count(),
-                    "the progress between them makes them two");
+            assertEquals(2, stalled(inputs).count(), "the progress between them makes them two");
         }
 
         @Test
