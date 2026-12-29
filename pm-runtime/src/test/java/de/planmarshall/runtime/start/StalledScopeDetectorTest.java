@@ -700,7 +700,8 @@ class StalledScopeDetectorTest {
 
         assertAll(
                 () -> assertEquals(1, released.size(), "the epic's hold must be released once"),
-                () -> assertEquals(epicId, released.getFirst().hold().scopeId(), "the released hold must name the epic"),
+                () -> assertEquals(epicId, released.getFirst().hold().scopeId(),
+                        "the released hold must name the epic"),
                 () -> assertEquals(List.of("plan.hold_released"), reports, "the release must announce the report"));
     }
 

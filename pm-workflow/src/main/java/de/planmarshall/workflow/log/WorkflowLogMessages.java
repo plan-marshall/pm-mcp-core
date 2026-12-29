@@ -274,9 +274,10 @@ public final class WorkflowLogMessages {
                 .build();
 
         /**
-         * Logged when the metrics of a plan cannot be read, or differ from their recorded digest, while its end closes
-         * the rows of a pause, a hold or a stall; names the cause, with the refusal where there is one. The plan ends all the same, the file stays as it is,
-         * and the time of these waits is not recorded. The component is {@code PlanEndActs}.
+         * Logged when the metrics of a plan cannot be read, or differ from their recorded digest, while its end
+         * closes the rows of a pause, a hold or a stall; names the cause, with the refusal where there is one. The
+         * plan ends all the same, the file stays as it is, and the time of these waits is not recorded. The component
+         * is {@code PlanEndActs}.
          */
         public static final LogRecord END_WAITS_UNRECORDED = LogRecordModel.builder()
                 .prefix(PREFIX)

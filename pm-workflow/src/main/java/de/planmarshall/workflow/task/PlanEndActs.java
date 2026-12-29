@@ -543,8 +543,8 @@ public final class PlanEndActs implements ScopeEnd {
     }
 
     /**
-     * Reads the holds of the plan, before its lock is taken: the port belongs to another module, which may take locks of
-     * its own. Holds that cannot be read cost the row of a stall and never the end.
+     * Reads the holds of the plan, before its lock is taken: the port belongs to another module, which may take locks
+     * of its own. Holds that cannot be read cost the row of a stall and never the end.
      */
     private List<HoldIntervals.HoldInterval> intervalsOf(String planId) {
         try {

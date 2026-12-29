@@ -110,7 +110,8 @@ class StallWaitRowsTest {
         Files.createDirectories(scope.journalFile().getParent());
         var status = WorkflowStatus.builder().scopeType(JournalScopeType.PLAN).scopeId(PLAN).phase(phase)
                 .state("execute.review").callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
-                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of()).outcome(outcome).pause(pause)
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of()).outcome(outcome)
+                .pause(pause)
                 .createdAt(since).phaseEnteredAt(since).updatedAt(endedAt).retained(Map.of()).build();
         commit(write -> new WorkflowStatusStore(scope).write(write, status));
     }

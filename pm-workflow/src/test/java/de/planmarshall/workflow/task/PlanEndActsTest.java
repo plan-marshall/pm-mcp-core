@@ -367,7 +367,7 @@ class PlanEndActsTest {
                 .facts("{}").raisedAt(raisedAt).build();
     }
 
-    /** Ends the plan with acts that read the given stall of the plan, which a real runtime answers from its detector. */
+    /** Ends the plan with acts that read the given stall, which a real runtime answers from its detector. */
     private Ended endStalled(Instant openedAt) {
         var stall = HoldIntervals.HoldInterval.builder().id("hold-1").kind("hold").openedAt(openedAt)
                 .reason("stalled").build();
@@ -408,7 +408,7 @@ class PlanEndActsTest {
         replay(reports);
         acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports);
 
-        var done = assertInstanceOf(Ended.Done.class, end(), "the plan is ended");
+        var done = assertInstanceOf(Ended.Done.class, end(), "the plan has to be ended");
 
         assertEquals(List.of(), waitRows(done), "the condition waits for no operator");
     }
@@ -437,7 +437,7 @@ class PlanEndActsTest {
         reports = createNiceMock(ReportSink.class);
         replay(reports);
 
-        var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the plan is ended");
+        var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the plan has to be ended");
 
         assertEquals(List.of(), waitRows(done), "the detector writes the row of a stall that ended");
     }

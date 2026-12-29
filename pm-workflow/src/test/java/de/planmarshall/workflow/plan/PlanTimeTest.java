@@ -632,7 +632,7 @@ class PlanTimeTest {
         }
 
         @Test
-        @DisplayName("a condition the server remedies stands under the open waits, and the runtime's time stays its own")
+        @DisplayName("a condition the server remedies stands under the open waits and leaves the runtime its time")
         void openConditionIsListed() {
             var status = running(STEP).toBuilder().pendingCondition(condition("job_incomplete", 50)).build();
             var same = HoldInterval.builder().id("c-1").kind("condition").openedAt(at(50)).reason("job_incomplete")
@@ -687,7 +687,8 @@ class PlanTimeTest {
                     () -> assertEquals(new Subject("hold", "hold-1"), waits.getFirst().subject(),
                             "the subject names the hold"),
                     () -> assertEquals(seconds(60), split.time(TimeGroup.OPERATOR), "the stall is the operator's"),
-                    () -> assertEquals(seconds(30), split.time(TimeGroup.EXTERNAL), "the time before it is the wait's"));
+                    () -> assertEquals(seconds(30), split.time(TimeGroup.EXTERNAL),
+                            "the time before it is the wait's"));
         }
 
         @Test
