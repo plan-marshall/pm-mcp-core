@@ -57,7 +57,7 @@ A project's checkout can hold skills for a harness (`.claude/skills/`, `.opencod
 
 * *Discovery*: the project's onboarding (link:../../../../plan-marshall-documentation/doc/use-cases/04-projects.adoc#UC-PRJ-1[UC-PRJ-1]) and its setup run later list the skills of these directories in the enrolled checkout at its current commit, with the harness each belongs to and, where a `skills-lock.json` names it, the third-party source it was installed from. A link is followed inside the checkout only, and a skill that several directories reach is listed once. A lock that cannot be read is reported and does not stop the listing.
 * *Choice*: the operator chooses which to adopt; each chosen skill runs the intake and becomes an item of origin `project:<project_id>` with the source `checkout:<path>@<commit>`. The same choice is offered at an epic's start (link:../../../../plan-marshall-documentation/doc/use-cases/05-starting-work.adoc#UC-STA-2[UC-STA-2]).
-* *Change*: a later commit of the default branch that changes an adopted skill shows it as `update_available`; the item changes only by `kit update` with a new intake. A worker never reads the checkout's copy: it gets the registry's.
+* *Change*: a later commit of the default branch that changes an adopted skill shows it as `update_available` with that commit as the new pin; the item changes only by an update with a new intake, the operator's `kit update` or, while the consent `update_project_skill` is remembered for the project, an unattended one (xref:01-items-and-registry.adoc#kit-unattended-update[Unattended Update]). A worker never reads the checkout's copy: it gets the registry's.
 * *Confined to its project*: a project item never becomes available to another project.
 
 [#kit-task]
