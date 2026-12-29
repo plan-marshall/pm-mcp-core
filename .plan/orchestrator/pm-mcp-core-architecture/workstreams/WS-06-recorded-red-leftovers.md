@@ -13,6 +13,8 @@ This workstream owns what the re-read of the open layer-3 minors on 2026-12-23 f
 
 Since 2026-12-26 it also owns PLAN-AR-34, the last leftovers of the epic: a domain rule on a file, which never holds today, and the tests its landings recorded as too weak.
 
+Since 2026-12-29 it also owns PLAN-AR-36: the tests stop reading the specification, because a specification changed ahead of the code turned `main` red.
+
 ## Surface
 
 `core.build` (`BaselineRedRow`, `FailureFingerprint`, `BaselineVerdictEngine`, the output parsers), `runtime.job` (`ChangeLedgerRowStep`, `SubprocessJobRunner`), one Javadoc of `runtime.log`, `core.discovery` (`MavenDiscoveryOutputParser`, `GradleDiscoveryOutputParser`, `DiscoveryJobKey`) and `core.domain` (`DiscoveryJobOutput`), the shipped catalogue `build-systems.json`, their tests, developer guides and ADRs, and the job-runtime specification of the gate honesty.
@@ -26,3 +28,4 @@ Since 2026-12-26 it also owns PLAN-AR-34, the last leftovers of the epic: a doma
 - PLAN-AR-33-failure-evidence-of-the-shipped-npm-and-python-gates
 - PLAN-AR-34-domain-file-rules-and-tests-that-pin-their-rule
 - PLAN-AR-35-a-gate-is-judged-by-the-command-that-ran
+- PLAN-AR-36-no-test-reads-the-specification

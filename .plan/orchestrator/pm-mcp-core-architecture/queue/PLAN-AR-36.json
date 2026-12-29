@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-36",
+  "slug": "no-test-reads-the-specification",
+  "workstream": "WS-06-recorded-red-leftovers",
+  "status": "staged",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "",
+  "pr": "",
+  "landing": "",
+  "seq": 36
+}
