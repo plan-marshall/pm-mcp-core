@@ -219,10 +219,26 @@ public final class SupervisionPass {
     public void run() {
         var told = new ArrayList<WorkerGeneration>();
         try {
-            advanceAll();
-            endUnconnected(told);
+            advanceAndEnd(told);
         } finally {
+            yieldAndClose(told);
+        }
+    }
+
+    /** Advances the registry and ends the claimed workers, also when a neighbour's step ends in a fault passed on. */
+    private void advanceAndEnd(List<WorkerGeneration> told) {
+        try {
+            advanceAll();
+        } finally {
+            endUnconnected(told);
+        }
+    }
+
+    /** Yields an idle slot and closes the tasks of the holds, also when the yield ends in a fault that is passed on. */
+    private void yieldAndClose(List<WorkerGeneration> told) {
+        try {
             yieldIdleSlot();
+        } finally {
             closeHeld(told);
         }
     }
@@ -316,13 +332,14 @@ public final class SupervisionPass {
 
     /**
      * Advances one generation and reports a failure of its step as that generation's: a store that refuses the record,
-     * a resource whose read or write fails and the settled-record refusal a fallback write meets stop this generation's
-     * step alone.
+     * a resource whose read or write fails, a fault of the engine and the settled-record refusal a fallback write meets
+     * stop this generation's step alone.
      */
     private void advanceReported(WorkerGeneration generation, Instant now, JobRecordStore jobs) {
         try {
             advance(generation, now, jobs);
-        } catch (StoreRefusal | UncheckedIOException | IllegalStateException | IllegalArgumentException failure) {
+        } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException
+                | IllegalArgumentException failure) {
             LOGGER.warn(failure, WARN.WORKER_ADVANCE_FAILED, generation.generationId(), failure.getMessage());
         }
     }
@@ -334,7 +351,7 @@ public final class SupervisionPass {
     private synchronized void yieldIdleSlot() {
         try {
             recycling.yieldIdleSlot();
-        } catch (StoreRefusal | UncheckedIOException | IllegalStateException failure) {
+        } catch (StoreRefusal | UncheckedIOException | InternalFaultException | IllegalStateException failure) {
             LOGGER.warn(failure, WARN.WORKER_IDLE_YIELD_FAILED, failure.getMessage());
         }
     }

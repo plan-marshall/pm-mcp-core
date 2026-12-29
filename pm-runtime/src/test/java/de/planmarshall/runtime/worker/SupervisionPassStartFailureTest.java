@@ -389,6 +389,59 @@ class SupervisionPassStartFailureTest {
                 () -> assertEquals(List.of(name()), closed, "the same pass lets the guard close the tasks"));
     }
 
+    @Test
+    @DisplayName("a dead worker is counted beside one whose end fails with a fault of the engine at every pass")
+    void aFailingNeighbourKeepsNoWorkerUncounted() {
+        var dead = deadBesideOneWhoseEndThrows(new InternalFaultException(
+                InternalFaultException.Reason.STORE_LOCK_NOT_HELD, RuntimeGenerators.words().next(), Map.of()));
+
+        pass.run();
+
+        assertAll(
+                () -> assertEquals(1, countedFailures(), "the dead worker is counted once"),
+                () -> assertEquals(WorkerLifecycle.START_FAILED, lifecycleOf(dead), "the dead worker is ended"));
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WARN.WORKER_ADVANCE_FAILED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("a dead worker is counted also when the end of another one ends the pass with a fault")
+    void aNeighbourThatEndsThePassKeepsNoWorkerUncounted() {
+        var failure = new UnsupportedOperationException(RuntimeGenerators.words().next());
+        var dead = deadBesideOneWhoseEndThrows(failure);
+
+        var thrown = assertThrows(UnsupportedOperationException.class, pass::run, "the fault is passed on");
+
+        assertAll(
+                () -> assertSame(failure, thrown, "the fault of the end is the one passed on"),
+                () -> assertEquals(1, countedFailures(), "the dead worker is counted once"),
+                () -> assertEquals(WorkerLifecycle.START_FAILED, lifecycleOf(dead), "the dead worker is ended"));
+    }
+
+    /** A worker that died before its first call, and one started after it that connected and whose fence throws. */
+    private WorkerGeneration deadBesideOneWhoseEndThrows(RuntimeException failure) {
+        var neighbour = new AtomicReference<String>();
+        WorkerProtocol failing = createNiceMock(WorkerProtocol.class);
+        failing.fence(anyString());
+        expectLastCall().andAnswer(() -> {
+            if (getCurrentArguments()[0].equals(neighbour.get())) {
+                throw failure;
+            }
+            return null;
+        }).anyTimes();
+        replay(failing);
+        fixture.protocol = failing;
+        compose(guard, RoleClass.WRITER);
+        role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 2);
+        var dead = started();
+        var connected = started();
+        neighbour.set(connected.generationId());
+        calls.callHeartbeat(connected.generationId(), fixture.clock.instant());
+        settle(dead, null);
+        settle(connected, null);
+        return dead;
+    }
+
     /** A guard whose count throws, and that notes each role it is asked to close the tasks of. */
     private static SupervisorEnvironment.StartGuard failingGuard(RuntimeException failure, List<String> closed) {
         SupervisorEnvironment.StartGuard failing = createMock(SupervisorEnvironment.StartGuard.class);
