@@ -36,9 +36,13 @@ import de.cuioss.workflow.model.ParameterDeclaration;
 import de.cuioss.workflow.model.ParameterType;
 import de.cuioss.workflow.model.StateBody;
 import de.cuioss.workflow.model.UnitRef;
+import de.cuioss.workflow.spi.Action;
 import de.cuioss.workflow.spi.Arguments;
+import de.cuioss.workflow.spi.ClauseSpec;
 import de.cuioss.workflow.spi.Dialect;
 import de.cuioss.workflow.spi.Finding;
+import de.cuioss.workflow.spi.GuardAtom;
+import de.cuioss.workflow.spi.StepKind;
 import de.planmarshall.workflow.unit.VerificationContext;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 import de.planmarshall.workflow.verify.QuestionClassRegistry;
@@ -87,13 +91,13 @@ class PlanDialectTest {
             assertAll(
                     () -> assertEquals(Set.of("derived_from", "instance", "result", "declare", "decide", "skill",
                                     "facts", "fills", "completes", "depends_on_config", "consult"),
-                            Set.copyOf(dialect.clauses().stream().map(clause -> clause.keyword()).toList()),
+                            Set.copyOf(dialect.clauses().stream().map(ClauseSpec::keyword).toList()),
                             "the clauses of the dialect"),
                     () -> assertEquals(Set.of("job", "job llm", "composite_job", "question"),
-                            Set.copyOf(dialect.stepKinds().stream().map(kind -> kind.keyword()).toList()),
+                            Set.copyOf(dialect.stepKinds().stream().map(StepKind::keyword).toList()),
                             "the step kinds of the dialect"),
                     () -> assertEquals(Set.of("in_worktree", "has_open_findings", "all_tasks_completed", "result"),
-                            Set.copyOf(dialect.atoms().stream().map(atom -> atom.id()).toList()),
+                            Set.copyOf(dialect.atoms().stream().map(GuardAtom::id).toList()),
                             "the keyword atoms of the dialect"),
                     () -> assertTrue(dialect.actions().isEmpty(), "a reading dialect declares no action"),
                     () -> assertEquals(PlanWords.options(), dialect.options(), "the options of the dialect"));
@@ -189,23 +193,23 @@ class PlanDialectTest {
 
             assertAll(
                     () -> assertEquals(Map.of("approved", OutcomeClass.Core.SUCCESS, "lost",
-                            OutcomeClass.Core.FAILURE), kind.outcomes(step), "the outcomes of a change"),
-                    () -> assertEquals(Set.of("job_settled"), kind.awaitedEvents(step), "the event the step awaits"));
+                            OutcomeClass.Core.INDETERMINATE), kind.outcomes(step), "the outcomes of a change"),
+                    () -> assertEquals(Set.of("task_settled"), kind.awaitedEvents(step), "the event the step awaits"));
         }
 
         @Test
-        @DisplayName("a composite job awaits the settling of its task")
+        @DisplayName("a composite job awaits what its primitive awaits: test.gather awaits nothing")
         void compositeJobAwaitsItsTask() {
             var kind = dialect.stepKind("composite_job").orElseThrow();
             var step = step(dialect, GATHER, "remediation-ci.gather");
 
             assertAll(
                     () -> assertFalse(kind.outcomes(step).isEmpty(), "the outcomes of test.gather are declared"),
-                    () -> assertEquals(Set.of("task_settled"), kind.awaitedEvents(step), "the event the step awaits"));
+                    () -> assertEquals(Set.of(), kind.awaitedEvents(step), "the event the step awaits"));
         }
 
         @Test
-        @DisplayName("a question declares the outcomes of its class and awaits the operator or the time")
+        @DisplayName("a question declares the outcomes of its class and awaits its answer")
         void questionDeclaresTheOutcomesOfItsClass() {
             var kind = dialect.stepKind("question").orElseThrow();
             var step = step(dialect, "unit-fixtures/defaults/init.pmwf", "init.options");
@@ -213,8 +217,8 @@ class PlanDialectTest {
             assertAll(
                     () -> assertEquals(Map.of("answered", OutcomeClass.Core.SUCCESS), kind.outcomes(step),
                             "the outcomes of a clarification"),
-                    () -> assertEquals(Set.of("operator_act", "time"), kind.awaitedEvents(step),
-                            "the events the step awaits"));
+                    () -> assertEquals(Set.of("question_answer"), kind.awaitedEvents(step),
+                            "the event the step awaits"));
         }
 
         @Test
@@ -224,7 +228,7 @@ class PlanDialectTest {
 
             assertAll(
                     () -> assertEquals(Set.copyOf(ids),
-                            Set.copyOf(dialect.actions().stream().map(action -> action.id()).toList()),
+                            Set.copyOf(dialect.actions().stream().map(Action::id).toList()),
                             "one action per registered primitive"),
                     () -> assertTrue(ids.stream().allMatch(id -> dialect.atom(id).isPresent()),
                             "one predicate atom per primitive"),
@@ -247,7 +251,7 @@ class PlanDialectTest {
                     () -> assertEquals(List.of(new ParameterDeclaration("field", new ParameterType.TextType(null),
                             false)), result.arguments(), "the declared argument"),
                     () -> assertEquals(Optional.of("in_worktree"),
-                            dialect.atomByAlias("in_worktree").flatMap(atom -> atom.alias()),
+                            dialect.atomByAlias("in_worktree").flatMap(GuardAtom::alias),
                             "a keyword atom is its own alias"),
                     () -> assertEquals(Optional.empty(), dialect.atom("test.build").orElseThrow().alias(),
                             "a predicate has no alias"),

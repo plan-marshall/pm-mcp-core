@@ -79,9 +79,9 @@ public class PlanDialect {
             context.registry().ids().forEach(id -> builder.atom(PlanAtom.predicate(id)));
         }
         return switch (builder.build()) {
-            case Built.Ready<Object, Object> ready -> ready.dialect();
-            case Built.Refused<Object, Object> refused ->
-                throw new IllegalStateException("the plan dialect is refused: " + refused.findings());
+            case Built.Ready<Object, Object>(var dialect) -> dialect;
+            case Built.Refused<Object, Object>(var findings) ->
+                throw new IllegalStateException("the plan dialect is refused: " + findings);
         };
     }
 }

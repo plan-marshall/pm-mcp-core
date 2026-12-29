@@ -61,9 +61,11 @@ module what it may stand on. The core has no release yet.
 * What the core lacks is asked for in `cuioss/cui-workflow` and not built around in `pm-workflow`.
 * *How the dependency is taken back.* Until the last plan of the epic deletes the engine of `pm-workflow`, the old
   parser, printer, verifier and interpreter stay in force and no caller of the product reaches the core. Taking it
-  back is then one change: delete the package `dialect` with its tests, the two dependencies of `pm-workflow/pom.xml`,
-  the two managed entries and the property of the root POM, the execution `shared-engine` with its switch and its
-  three fixtures, and the lines of `AGENTS.md`; this ADR is then marked superseded. After the old engine is deleted,
+  back is then one change: delete the package `dialect` with its tests, the two tests of it that stand in other
+  packages (`verify/PrimitiveActionTest`, `plan/ComposedUnitsGenericRulesTest`), the two dependencies of
+  `pm-workflow/pom.xml`, the two managed entries and the property of the root POM, the execution `shared-engine` with
+  its switch, its three fixtures and their rows and message in `BuildGuardsIT`, and the lines of `AGENTS.md`; this ADR
+  is then marked superseded. After the old engine is deleted,
   taking the core back means writing an engine again, which is a decision of its own.
 
 == Source

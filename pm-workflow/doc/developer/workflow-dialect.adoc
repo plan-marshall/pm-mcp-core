@@ -12,7 +12,8 @@ _Requirements: link:{docs}/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL
 Package `de.planmarshall.workflow.dialect` states the workflow language of the product as a dialect of the shared
 workflow core `de.cuioss:workflow-core` (link:../../../doc/adr/038-pm-workflow-stands-on-the-shared-workflow-core.adoc[ADR 038]).
 The core reads, prints and verifies a unit text for any dialect; the dialect names the words, clauses, step kinds,
-guard atoms and actions of one language. With the plan dialect the core reads every unit of the product.
+guard atoms and actions of one language. With the plan dialect the core reads every unit of the test resources;
+the productions it has no place for are listed under xref:#gaps[Productions without a Place].
 
 The package reads only. No caller of the product uses it: the parser, printer and verifier of the product
 (link:workflow-dsl.adoc[Workflow DSL], link:workflow-verify.adoc[Workflow Verify]) stay in force beside it. It is the
@@ -49,11 +50,13 @@ finding of the dialect at the token the parser of the product names.
 |`PlanStepKind`
 |`job`, `job llm`, `composite_job` and `question`, decoded by `Steps`. With the registries a step declares its
 outcomes: those of its primitive, those of the return evaluation of its entity kind with `lost`, or those of its
-question class.
+question class. It declares the event the engine of the product awaits there: `job_settled` for a job,
+`task_settled` for a model job, what its primitive awaits for a composite job, and `question_answer` for a question.
 
 |Guard atoms
 |`PlanAtom`
-|`in_worktree`, `has_open_findings` and `all_tasks_completed`, each its own alias; `result` with the dotted argument
+|The keyword guards of `GuardKind` (`in_worktree`, `has_open_findings` and `all_tasks_completed`), each its own
+alias; `result` with the dotted argument
 `field`; and, with the registries, one atom per registered primitive for `predicate:<primitive>`.
 
 |Actions

@@ -124,7 +124,7 @@ final class Projection {
     }
 
     private WorkflowDefinition definition(UnitFrontmatter frontmatter) {
-        var id = unit.ref().id();
+        var id = name(unit.ref().id(), unit.location());
         var derivedFrom = derivedFrom(id);
         var instance = instance();
         var scope = WorkflowScope.valueOf(unit.scope().toUpperCase(Locale.ROOT));

@@ -129,10 +129,28 @@ public final class PlanStepKind implements StepKind<Object, Object> {
     @Override
     public Set<String> awaitedEvents(StateBody.Step step) {
         return switch (kind) {
-            case JOB, MODEL_JOB -> Set.of(eventName(AwaitedEvent.JOB_SETTLED));
-            case COMPOSITE_JOB -> Set.of(eventName(AwaitedEvent.TASK_SETTLED));
-            case QUESTION -> Set.of(eventName(AwaitedEvent.OPERATOR_ACT), eventName(AwaitedEvent.TIME));
+            case JOB -> Set.of(eventName(AwaitedEvent.JOB_SETTLED));
+            case MODEL_JOB -> Set.of(eventName(AwaitedEvent.TASK_SETTLED));
+            case COMPOSITE_JOB -> compositeJobEvents(step);
+            case QUESTION -> Set.of(eventName(AwaitedEvent.QUESTION_ANSWER));
         };
+    }
+
+    /**
+     * A composite job awaits what its primitive awaits, as the engine of the product reads it; without the
+     * registries, and for a primitive that awaits nothing or is not registered, no event is declared.
+     */
+    private Set<String> compositeJobEvents(StateBody.Step step) {
+        if (context == null) {
+            return Set.of();
+        }
+        try {
+            return context.registry().find(Steps.job(step)).map(Primitive::awaitedEvent)
+                    .filter(event -> event != AwaitedEvent.NONE).map(event -> Set.of(eventName(event)))
+                    .orElse(Set.of());
+        } catch (Refusal _) {
+            return Set.of();
+        }
     }
 
     @Override
@@ -166,8 +184,7 @@ public final class PlanStepKind implements StepKind<Object, Object> {
     static Map<String, OutcomeClass> outcomesOf(@Nullable Primitive<?, ?> primitive) {
         var outcomes = new LinkedHashMap<String, OutcomeClass>();
         if (primitive != null) {
-            for (var constant : primitive.outcomeType().getEnumConstants()) {
-                var outcome = (PrimitiveOutcome) constant;
+            for (PrimitiveOutcome outcome : primitive.outcomeType().getEnumConstants()) {
                 outcomes.put(outcome.wireName(), outcomeClass(outcome.outcomeClass()));
             }
         }
@@ -190,7 +207,7 @@ public final class PlanStepKind implements StepKind<Object, Object> {
         context.entityKinds().find(entityKind)
                 .map(found -> outcomesOf(context.registry().find(found.returnEvaluationPrimitiveId()).orElse(null)))
                 .ifPresent(outcomes::putAll);
-        outcomes.put(LOST, OutcomeClass.Core.FAILURE);
+        outcomes.put(LOST, OutcomeClass.Core.INDETERMINATE);
         return outcomes;
     }
 

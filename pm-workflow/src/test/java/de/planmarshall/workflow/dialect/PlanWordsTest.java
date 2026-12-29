@@ -14,6 +14,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -26,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import de.cuioss.workflow.dsl.ParseRules;
 import de.cuioss.workflow.model.Form;
 import de.cuioss.workflow.spi.Keywords;
 import de.cuioss.workflow.spi.Options;
@@ -89,6 +92,22 @@ class PlanWordsTest {
         // The literals are the contract: the limits the specification of the workflow language names.
         assertEquals(new Options(5, 1_000, new Options.SizeBounds(1_048_576, 200, 80), true), PlanWords.options(),
                 "the options of the plan dialect");
+    }
+
+    @Test
+    @DisplayName("gives every rule id of the parser of the core a refusal rule of the product")
+    void everyRuleOfTheCoreParserIsMapped() throws IllegalAccessException {
+        var rules = new ArrayList<String>();
+        for (var field : ParseRules.class.getFields()) {
+            if (field.getType() == String.class && Modifier.isStatic(field.getModifiers())) {
+                rules.add((String) field.get(null));
+            }
+        }
+
+        // The literal is the contract: a rule id of the core, which shows that the constants are read.
+        assertTrue(rules.contains("dsl.structure"), "the rule ids of the core are read");
+        assertEquals(List.of(), rules.stream().filter(rule -> PlanRules.refusalRule(rule).isEmpty()).toList(),
+                "every rule id of the core is mapped");
     }
 
     @Test

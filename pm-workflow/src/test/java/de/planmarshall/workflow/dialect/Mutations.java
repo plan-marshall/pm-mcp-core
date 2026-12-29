@@ -315,6 +315,8 @@ final class Mutations {
                 new Mutation(INSTANCE, "scope plan", "  instance {x\nscope plan"),
                 new Mutation(INSTANCE, "scope plan", "instance\t{x\nscope plan"),
                 new Mutation(SESSION, PARAMS, "(note: secret[01..8])"),
-                new Mutation(SESSION, PARAMS, "(note: secret[1..08])"));
+                new Mutation(SESSION, PARAMS, "(note: secret[1..08])"),
+                new Mutation(PLAN, HEADER, "workflow consult version 3 format 1"),
+                new Mutation(PLAN, HEADER, "workflow plan.consult version 3 format 1"));
     }
 }

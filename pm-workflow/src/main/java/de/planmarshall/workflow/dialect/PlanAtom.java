@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.dialect;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -22,6 +23,7 @@ import de.cuioss.workflow.model.ParameterType;
 import de.cuioss.workflow.spi.Arguments;
 import de.cuioss.workflow.spi.Grant;
 import de.cuioss.workflow.spi.GuardAtom;
+import de.planmarshall.workflow.dsl.GuardKind;
 
 /**
  * A guard atom of the plan dialect (PM-IMPL-5).
@@ -66,13 +68,17 @@ public final class PlanAtom implements GuardAtom<Object> {
     /**
      * Lists the atoms a unit text writes by a keyword.
      *
-     * @return the three keyword atoms and the result atom
+     * @return one atom per keyword guard of {@link GuardKind}, and the result atom
      */
     public static List<PlanAtom> keywords() {
-        return List.of(new PlanAtom(IN_WORKTREE, IN_WORKTREE, null),
-                new PlanAtom(HAS_OPEN_FINDINGS, HAS_OPEN_FINDINGS, null),
-                new PlanAtom(ALL_TASKS_COMPLETED, ALL_TASKS_COMPLETED, null),
-                new PlanAtom(RESULT, RESULT, RESULT_FIELD));
+        var atoms = new ArrayList<PlanAtom>();
+        for (var guard : GuardKind.values()) {
+            if (guard != GuardKind.PREDICATE) {
+                atoms.add(new PlanAtom(guard.keyword(), guard.keyword(), null));
+            }
+        }
+        atoms.add(new PlanAtom(RESULT, RESULT, RESULT_FIELD));
+        return List.copyOf(atoms);
     }
 
     /**
