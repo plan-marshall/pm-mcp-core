@@ -20,13 +20,15 @@ content and no commit, so it has no ancestors. The step's row in the Normative S
 
 * `RoundScope.next` decides the scope from the stored rounds, the base, the head and the reader of commits
   (`FixDiffReader`). The anchor of a delta is the `head_at_completion` of the last round that was `reviewed`.
-* The next round is full for one of five reasons: `first_round`, `clean_delta`, `anchor_not_ancestor` (a rebase),
-  `nothing_changed` and `history_unreadable` (a refused or torn line).
+* The next round is a delta only when a reviewed round is there to start from and something changed since. In every
+  other case it is full, and `RoundScope.Reason` names why, as after a clean delta round, a rebase or a stored line that
+  cannot be read.
 * A base or an anchor that cannot be resolved is `Unresolvable` with `base_unresolvable` or `anchor_unresolvable`. The
   caller fails the step with it; no round is widened or skipped in its place.
 * A delta narrows only which files bring candidates of a detector: those changed since the anchor and those of the
   footprint that name a changed path or symbol. The comparison stays base against head, the reach is that of the whole
-  footprint, and each hunk brings its whole passage: the section, list, table or block, or the member in Java.
+  footprint, and each hunk brings its whole passage: the section, list, table or block, or the member in Java. A file
+  the fix deleted brings its whole text as it was at the anchor (`lines_at: anchor`).
 * `SelfReviewRound.close` sets `may_close` for a full round whose combined verdict is `clean` or `clean_unverified`, and
   for no other.
 * A review task without a verdict leaves the round `not_run` with the reason the task closed with, or `not_submitted`. A

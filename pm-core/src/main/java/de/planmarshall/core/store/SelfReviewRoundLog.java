@@ -75,7 +75,7 @@ public final class SelfReviewRoundLog {
             if (entries.isEmpty() || tornTailOffset != null) {
                 return Outcome.NOT_RUN;
             }
-            return entries.getLast() instanceof Accepted<SelfReviewRoundRecord>(var _, var round) ? round.outcome()
+            return entries.getLast() instanceof Accepted<SelfReviewRoundRecord>(_, var round) ? round.outcome()
                     : Outcome.NOT_RUN;
         }
     }

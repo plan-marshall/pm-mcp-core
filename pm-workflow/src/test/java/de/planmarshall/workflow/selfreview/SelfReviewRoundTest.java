@@ -261,6 +261,20 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("a file the fix deleted brings its text at the last reviewed round")
+        void deletedFile() {
+            var round = open(input(delta("b.adoc", new Hunk(1, 12, 0, 0)), List.of(changed("b.adoc", TABLE, null),
+                    changed("c.adoc", null, "= C\n")), changed("b.adoc", TABLE, null)));
+
+            var candidate = (Map<?, ?>) ((List<?>) round.facts(lines()).get("candidates")).getFirst();
+            assertAll(() -> assertEquals("passage", candidate.get("origin"), "the deletion is a change to look at"),
+                    () -> assertEquals("anchor", candidate.get("lines_at"), "the lines are those of the old text"),
+                    () -> assertEquals(1, candidate.get("first_line"), "the text began at its first line"),
+                    () -> assertEquals(12, candidate.get("last_line"), "the whole text is gone"),
+                    () -> assertFalse(candidate.containsKey("removed_by"), "a passage names no writer"));
+        }
+
+        @Test
         @DisplayName("a changed file whose two texts are missing is refused")
         void missingTexts() {
             var scope = delta("A.java", new Hunk(1, 1, 1, 1));
@@ -304,6 +318,7 @@ class SelfReviewRoundTest {
             assertTrue(of(round, Origin.DETECTED).isEmpty(), "the change did not bring the place");
             assertEquals(1, of(round, Origin.SEEDED).size(), "the plan has not removed it");
             assertNull(round.unknownTarget(), "a detector knows the class");
+            assertTrue(round.reach().examinedZero().isEmpty(), "the file has a candidate");
             assertEquals(1, round.close(closing(RoundOutcome.CLEAN), lines()).cohortSize(),
                     "a seeded candidate counts like any other");
         }
@@ -436,6 +451,20 @@ class SelfReviewRoundTest {
                     "a later edit did not remove it");
             assertNull(removedBy(new FileVersion("A.java", "TASK-1", GUARDED)), "no handed text shows the removal");
             assertNull(removedBy(), "without a text nobody is named");
+        }
+
+        @Test
+        @DisplayName("a guard removed from a renamed file with the path its lines had at the base")
+        void basePath() {
+            var renamed = new ChangedContent("new/A.java", "old/A.java", GUARDED, UNGUARDED);
+
+            var fact = (Map<?, ?>) ((List<?>) open(input(renamed)).facts(lines()).get("candidates")).getFirst();
+            var same = (Map<?, ?>) ((List<?>) open(input(changed("A.java", GUARDED, UNGUARDED))).facts(lines())
+                    .get("candidates")).getFirst();
+
+            assertEquals("new/A.java", fact.get("path"), "the file at the head");
+            assertEquals("old/A.java", fact.get("base_path"), "the file that has the lines");
+            assertFalse(same.containsKey("base_path"), "a file that kept its path has one");
         }
 
         @Test

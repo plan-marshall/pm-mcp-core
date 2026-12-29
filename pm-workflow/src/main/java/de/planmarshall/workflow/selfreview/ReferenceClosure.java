@@ -103,7 +103,8 @@ class ReferenceClosure {
         var token = PATH.matcher(line);
         while (token.find()) {
             for (var target : changed) {
-                if (!target.equals(path) && names(withoutFullStop(token.group()), target)) {
+                if (!target.equals(path) && names(withoutFullStop(token.group()), target)
+                        && (isPath(token.group()) || isWrittenAsPath(line, token.start(), token.end()))) {
                     named.computeIfAbsent(target, _ -> new TreeSet<>()).add(number);
                 }
             }
@@ -124,7 +125,18 @@ class ReferenceClosure {
         while (name.startsWith("./") || name.startsWith("../")) {
             name = name.substring(name.indexOf('/') + 1);
         }
-        return name.contains(".") && (target.equals(name) || target.endsWith("/" + name));
+        return target.equals(name) || target.endsWith("/" + name);
+    }
+
+    private static boolean isPath(String written) {
+        return written.contains("/") || withoutFullStop(written).contains(".");
+    }
+
+    /** Whether a single word is written as the name of a file: as the target of a link or between quotation marks. */
+    private static boolean isWrittenAsPath(String line, int start, int end) {
+        return line.startsWith("[", end) && line.substring(0, start).endsWith(":")
+                || start > 0 && end < line.length() && "`\"'".indexOf(line.charAt(start - 1)) >= 0
+                && line.charAt(start - 1) == line.charAt(end);
     }
 
     private static SurfaceCandidate candidate(String path, Map<String, TreeSet<Integer>> named) {

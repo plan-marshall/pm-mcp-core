@@ -71,7 +71,7 @@ List<FileVersion> versions) {
         diagnostics = List.copyOf(Objects.requireNonNull(diagnostics, "diagnostics"));
         sinceAnchor = List.copyOf(Objects.requireNonNull(sinceAnchor, "sinceAnchor"));
         versions = List.copyOf(Objects.requireNonNull(versions, "versions"));
-        if (scope instanceof RoundScope.Delta(var _, var changed)) {
+        if (scope instanceof RoundScope.Delta(_, var changed)) {
             var handed = sinceAnchor.stream().map(ChangedContent::path).toList();
             var footprint = surface.footprintPaths();
             for (var file : changed) {

@@ -90,4 +90,21 @@ class ReferenceClosureTest {
                         .endsWith("doc/spec/states.adoc in line 7; storeAll in line 1, 2, 3, 4, 5 and later"),
                 "the lines of each name are listed");
     }
+
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            link:../scripts/deploy[Deploy]   | true
+            run scripts/deploy first         | true
+            run `deploy` first               | true
+            link:deploy[Deploy]              | true
+            we deploy first                  | false
+            scripts/deployed                 | false
+            """)
+    @DisplayName("a path without an extension names the file where it is written as a path or as code")
+    void withoutExtension(String line, boolean named) {
+        var found = ReferenceClosure.of(List.of(ChangedContent.unchanged("doc/x.adoc", line)),
+                List.of("scripts/deploy"), List.of());
+
+        assertEquals(named, !found.isEmpty(), "a word of the prose is no path");
+    }
 }

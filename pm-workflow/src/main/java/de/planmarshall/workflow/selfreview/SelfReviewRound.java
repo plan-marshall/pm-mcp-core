@@ -35,6 +35,7 @@ import de.planmarshall.core.store.SelfReviewRoundRecord.Outcome;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Scope;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Site;
 import de.planmarshall.workflow.finalize.LineRange;
+import de.planmarshall.workflow.finalize.SecurityGuardRemoved;
 import de.planmarshall.workflow.sanity.SurfacerSelection;
 import de.planmarshall.workflow.sanity.SurfacerSelection.Selection;
 import de.planmarshall.workflow.selfreview.RoundCandidate.Origin;
@@ -127,7 +128,9 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var isRegistered = registered.stream().flatMap(surfacer -> surfacer.detectors().stream())
                 .anyMatch(detector -> detector.name().equals(target));
         var known = kept.stream().map(RoundCandidate::candidate).collect(Collectors.toCollection(HashSet::new));
-        seeding.stream().flatMap(detector -> detector.seed(input.surface()).stream()).filter(known::add)
+        var seeded = seeding.stream().flatMap(detector -> detector.seed(input.surface()).stream()).toList();
+        detected.addAll(seeded);
+        seeded.stream().filter(known::add)
                 .forEach(candidate -> kept.add(new RoundCandidate(candidate, Origin.SEEDED, writers.get(candidate))));
         passages(surfacers, input).forEach(each -> kept.add(new RoundCandidate(each, Origin.PASSAGE, null)));
         closure.forEach(each -> kept.add(new RoundCandidate(each, Origin.REFERENCE, null)));
@@ -156,7 +159,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
 
     /** The files of the footprint that name what changed since the last reviewed round. */
     private static List<SurfaceCandidate> closure(List<Surfacer> surfacers, RoundInput input) {
-        return input.scope() instanceof RoundScope.Delta(var _, var changed)
+        return input.scope() instanceof RoundScope.Delta(_, var changed)
                 ? ReferenceClosure.of(input.surface().footprint(), changed.stream().map(ChangedFile::path).toList(),
                 changedSymbols(surfacers, input.sinceAnchor()))
                 : List.of();
@@ -164,7 +167,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
 
     /** The files that bring candidates to a delta round; empty for a full round, which narrows nothing. */
     private static Optional<Set<String>> narrowed(RoundInput input, List<SurfaceCandidate> closure) {
-        if (!(input.scope() instanceof RoundScope.Delta(var _, var changed))) {
+        if (!(input.scope() instanceof RoundScope.Delta(_, var changed))) {
             return Optional.empty();
         }
         var paths = new HashSet<String>();
@@ -175,19 +178,38 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
 
     /** Every hunk since the last reviewed round, widened to its passage; two hunks of one passage are one place. */
     private static List<SurfaceCandidate> passages(List<Surfacer> surfacers, RoundInput input) {
-        if (!(input.scope() instanceof RoundScope.Delta(var _, var changed))) {
+        if (!(input.scope() instanceof RoundScope.Delta(_, var changed))) {
             return List.of();
         }
         var passages = new ArrayList<SurfaceCandidate>();
         for (var file : changed) {
-            input.surface().footprint().stream().filter(each -> each.path().equals(file.path())).findFirst()
-                    .flatMap(ChangedContent::atHead).ifPresent(text -> file.hunks().stream()
-                    .map(hunk -> passage(surfacers, file.path(), text, hunk)).distinct()
-                    .map(lines -> SurfaceCandidate.atHead(FIX_PASSAGE, file.path(), lines, "changed lines",
-                            "changed since the last reviewed round"))
-                    .forEach(passages::add));
+            var head = input.surface().footprint().stream().filter(each -> each.path().equals(file.path())).findFirst()
+                    .flatMap(ChangedContent::atHead);
+            if (head.isPresent()) {
+                file.hunks().stream().map(hunk -> passage(surfacers, file.path(), head.get(), hunk)).distinct()
+                        .map(lines -> SurfaceCandidate.atHead(FIX_PASSAGE, file.path(), lines, "changed lines",
+                                "changed since the last reviewed round"))
+                        .forEach(passages::add);
+            } else {
+                deleted(input, file.path()).ifPresent(passages::add);
+            }
         }
         return passages;
+    }
+
+    /** A file the fix deleted, as it was at the last reviewed round. */
+    private static Optional<SurfaceCandidate> deleted(RoundInput input, String path) {
+        return input.sinceAnchor().stream().filter(each -> each.path().equals(path) && each.head() == null).findFirst()
+                .flatMap(ChangedContent::atBase).map(text -> {
+                    var lines = text.lines().toList();
+                    return SurfaceCandidate.builder().detector(FIX_PASSAGE).path(path)
+                            .lines(new LineRange(1, Math.max(1, lines.size()))).cause("deleted file")
+                            .reason("deleted since the last reviewed round")
+                            .removed(IntStream.rangeClosed(1, lines.size())
+                                    .mapToObj(line -> new SecurityGuardRemoved.RemovedLine(line, lines.get(line - 1)))
+                                    .toList())
+                            .build();
+                });
     }
 
     private static LineRange passage(List<Surfacer> surfacers, String path, String text, Hunk hunk) {
@@ -312,7 +334,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
                 facts.put(FACT_SCOPE, Scope.FULL.wireName());
                 facts.put("scope_reason", reason.wireName());
             }
-            case RoundScope.Delta(var anchor, var _) -> {
+            case RoundScope.Delta(var anchor, _) -> {
                 facts.put(FACT_SCOPE, Scope.DELTA.wireName());
                 facts.put("anchor", anchor);
             }
@@ -364,7 +386,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
                         earlier.stream().mapToInt(SelfReviewRoundRecord::round).max().orElse(0)) + 1)
                 .at(closing.at()).base(closing.base()).headAtCompletion(closing.head())
                 .scope(scope instanceof RoundScope.Delta ? Scope.DELTA : Scope.FULL)
-                .anchor(scope instanceof RoundScope.Delta(var anchor, var _) ? anchor : null)
+                .anchor(scope instanceof RoundScope.Delta(var anchor, _) ? anchor : null)
                 .outcome(outcome).reason(outcome == Outcome.REVIEWED ? null : reason(closing))
                 .verdict(verdict).mayClose(scope instanceof RoundScope.Full && verdict != null && verdict.clean())
                 .domains(domains).detectors(detectorNames()).unapplicable(reach.unapplicable())

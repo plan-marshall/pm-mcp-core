@@ -24,11 +24,12 @@ import de.planmarshall.workflow.finalize.SecurityGuardRemoved;
  *
  * @param detector the name of the detector
  * @param path     the path of the file at the head, or at the base for a file the change deleted
- * @param lines    the lines the candidate stands on, at the head, or at the base when {@code removed} holds lines
+ * @param lines    the lines the candidate stands on, at the head, or those of {@code removed} when it holds lines
  * @param cause    the text of the file that caused the candidate
  * @param reason   what does not fit, in one sentence
  * @param basePath the path at the base of a removed guard whose file the change renamed; {@code null} otherwise
- * @param removed  the lines at the base a removed guard stood on; empty for every other candidate
+ * @param removed  the lines the head no longer has: those at the base a removed guard stood on, or those of a file the
+ *                 fix deleted, as it was at the last reviewed round; empty for every other candidate
  * @since 0.1
  */
 @Builder

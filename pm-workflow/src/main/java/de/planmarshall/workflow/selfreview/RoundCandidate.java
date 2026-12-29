@@ -27,6 +27,8 @@ import org.jspecify.annotations.Nullable;
  */
 public record RoundCandidate(SurfaceCandidate candidate, Origin origin, @Nullable String removedBy) {
 
+    private static final String LINES_AT = "lines_at";
+
     /** What brought a candidate into a round. */
     public enum Origin {
         /** A detector compared the head with the base of the plan. */
@@ -70,8 +72,13 @@ public record RoundCandidate(SurfaceCandidate candidate, Origin origin, @Nullabl
         fact.put("last_line", candidate.lines().last());
         fact.put("cause", candidate.cause());
         fact.put("reason", candidate.reason());
-        if (!candidate.removed().isEmpty()) {
-            fact.put("lines_at", "base");
+        if (origin == Origin.PASSAGE && !candidate.removed().isEmpty()) {
+            fact.put(LINES_AT, "anchor");
+        } else if (!candidate.removed().isEmpty()) {
+            fact.put(LINES_AT, "base");
+            if (candidate.basePath() != null) {
+                fact.put("base_path", candidate.basePath());
+            }
             fact.put("removed_by", removedBy == null ? "not_derived" : removedBy);
         }
         return fact;

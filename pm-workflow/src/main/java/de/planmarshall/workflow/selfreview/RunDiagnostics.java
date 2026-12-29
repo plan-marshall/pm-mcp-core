@@ -62,7 +62,7 @@ class RunDiagnostics {
             var number = line == null || line < 1 ? 1 : line;
             return Optional.of(new LineRange(number, number));
         }
-        var named = Pattern.compile("(?<![\\w./-])(?:\\./)?" + Pattern.quote(file.path()) + "(?![\\w/-])");
+        var named = Pattern.compile("(?<![\\w./-])(?:\\./)?" + Pattern.quote(file.path()) + "(?![\\w/-]|\\.\\w)");
         return named.matcher(diagnostic.message().replace(root(worktree), "")).find()
                 ? Optional.of(new LineRange(1, 1)) : Optional.empty();
     }

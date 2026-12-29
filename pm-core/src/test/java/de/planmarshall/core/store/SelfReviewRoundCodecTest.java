@@ -210,11 +210,17 @@ class SelfReviewRoundCodecTest {
 
     @ParameterizedTest
     @EnumSource(Outcome.class)
-    @DisplayName("every outcome and scope is found by its name, and another name is none")
+    @DisplayName("every outcome is found by its name, and another name is none")
     void wireNames(Outcome outcome) {
         assertEquals(outcome, Outcome.fromWireName(outcome.wireName()).orElseThrow(), "the outcome by its name");
         assertTrue(Outcome.fromWireName("clean").isEmpty(), "clean is no outcome of a round");
-        assertEquals(Set.of(Scope.FULL, Scope.DELTA), Set.of(Scope.fromWireName("full").orElseThrow(),
-                Scope.fromWireName("delta").orElseThrow()), "the scopes by their names");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Scope.class)
+    @DisplayName("every scope is found by its name, and another name is none")
+    void scopeNames(Scope scope) {
+        assertEquals(scope, Scope.fromWireName(scope.wireName()).orElseThrow(), "the scope by its name");
+        assertTrue(Scope.fromWireName("partial").isEmpty(), "a round has no other scope");
     }
 }

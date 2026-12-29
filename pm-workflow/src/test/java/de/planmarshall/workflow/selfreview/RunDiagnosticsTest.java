@@ -63,6 +63,7 @@ class RunDiagnosticsTest {
             -,                    'ba/pom.xml is broken'
             -,                    'b/a/pom.xml is broken'
             -,                    'a/pom.xml/x is broken'
+            -,                    'see a/pom.xml.bak'
             """)
     @DisplayName("one about another file is none")
     void aboutAnotherFile(@Nullable String file, String message) {
