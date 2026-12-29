@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -31,10 +32,13 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
@@ -93,6 +97,7 @@ class PreparedBuildTest {
                   exit 1
                 fi
                 mkdir -p node_modules
+                if [ -e rewrites ]; then echo " " >> package.json; fi
                 echo "added 1 package, and audited 2 packages in 83ms"
                 exit 0 ;;
             esac
@@ -421,6 +426,56 @@ class PreparedBuildTest {
                 () -> assertEquals(Status.QUEUED, whileDraining, "the build is still held back"),
                 () -> assertEquals(Fate.SUCCEEDED, settled(build).fate(), "the build ran after the second run"),
                 () -> assertEquals(2, runs().size(), "the tree was prepared anew"));
+    }
+
+    @Test
+    @DisplayName("a preparation the drain meets before it has a process says nothing about the tree either")
+    void drainBeforeThePreparation() throws Exception {
+        var queued = new CountDownLatch(1);
+        prepareStart.set(task -> {
+            prepareStart.set(Runnable::run);
+            runner.stopAdmitting();
+            task.run();
+            queued.countDown();
+        });
+        var build = npm();
+        assertTrue(queued.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the preparation met the drain");
+
+        runner.readmit();
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, settled(build).fate(), "the build ran after a second run"),
+                () -> assertEquals(1, runs().size(), "the first run installed nothing"));
+    }
+
+    @Test
+    @DisplayName("a build whose record cannot be written leaves no run behind that nobody carries out")
+    void unrecordedBuild() throws IOException {
+        settled(maven());
+        var records = store().directoryPath();
+        var permissions = Files.getPosixFilePermissions(records);
+        Files.setPosixFilePermissions(records, PosixFilePermissions.fromString("r-x------"));
+
+        assertThrows(UncheckedIOException.class, this::npm, "the start reports the store that fails");
+        Files.setPosixFilePermissions(records, permissions);
+
+        assertEquals(Fate.SUCCEEDED, settled(npm()).fate(), "the next build prepares the tree and runs");
+    }
+
+    @Test
+    @DisplayName("a package that changes its descriptor at every installation is prepared once for each build")
+    void rewrittenDescriptor() throws IOException {
+        hold("rewrites");
+
+        var first = settled(npm());
+        var afterFirst = runs().size();
+        var second = settled(npm());
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, first.fate(), "the build started after its one run"),
+                () -> assertEquals(1, afterFirst, "the run was not repeated for the same build"),
+                () -> assertEquals(Fate.SUCCEEDED, second.fate(), "the next build ran as well"),
+                () -> assertEquals(2, runs().size(), "the changed descriptor was installed for it"));
     }
 
     @Test

@@ -22,13 +22,16 @@ of queued job until now, the one asked for while the runtime drains, which is ne
   runs.
 * *Admission by the runner.* `SubprocessJobRunner.admitHeld()` walks the held jobs in the order they were held and admits
   each one that no reason holds any more. The periodic sweep calls it, and a start that needs space calls it first, so
-  that a new job does not pass one that waited.
+  that a new job does not pass one that waited, unless another thread is making the pass at that moment.
 * *Examined again.* The enrolment, the program and the tree of a held job may have changed while it waited. The admission
   runs the same examination as a start. A job that fails it gets the record of a refusal in the place of the queued one.
 * *A cancel and an admission can meet.* Each claims the job first. A cancel that comes during the admission is kept and
   applied to the running job before its process starts, so a cancel that was answered `true` always decides the fate.
 * *One job cannot stop the others.* An admission that fails (a store that cannot be read) is logged as `PM_RUNTIME-190`,
   the job waits on, and the jobs behind it are admitted. Each process is started on a thread of its own.
+* *Nobody waits for a pass.* One thread at a time walks the held jobs, and a call that comes meanwhile asks it for one
+  more pass and goes on. A pass reads disks; one that does not answer holds up the other held jobs until it does, and no
+  new start.
 * *The drain.* A draining runtime admits nothing and settles the held jobs `killed` at its exit, like the jobs asked for
   during the drain. A withdrawn drain settles only the latter; a held job waits on.
 

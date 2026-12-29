@@ -225,7 +225,7 @@ npm keeps its dependencies inside the tree, and a new worktree has none. The run
 |The preparation |What the build does
 
 |runs |Every build of the tree is held; a build that needs the same preparation starts no second one. While a build of the tree runs, no preparation starts.
-|`succeeded` |starts
+|`succeeded` |starts, also when the installation changed the descriptor; the next build of the tree is asked again
 |ended otherwise |ends `failed` by row 9 without a process (`spawned_at` is `null`), with a copy of the log; `PM_RUNTIME-191` (`TREE_NOT_PREPARED`) names both jobs. The next build prepares again.
 |refused |is refused with the same reason
 |ended by a drain |stays held; after a withdrawn drain the preparation starts anew
@@ -330,6 +330,7 @@ While the tree is occupied, these are refused with `tree_occupied`:
 
 |a job that works in the tree, also through `git -C` |a refused job record
 |a `git worktree` `remove`, `move` or `add` of the tree from another directory; one whose target the parser cannot place, while any tree of the project is occupied |a refused job record
+|a `git` job that names the working tree or the repository by an option (`--work-tree`, `--git-dir`), while any tree of the project is occupied |a refused job record
 |a probe of an occupied checkout |the refusal without a record
 |a worker |the refusal without a record; the supervisor declines the start with `TREE_OCCUPIED`, the task stays queued, and the start-failure guard counts nothing
 |a removal in the same process |`SubprocessJobRunner.occupied(Path)` answers `true`; the caller must not remove the tree

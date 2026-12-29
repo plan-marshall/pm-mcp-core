@@ -16,11 +16,14 @@ import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -39,7 +42,8 @@ import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
  * was removed and created again at the same path is another tree.
  * <p>
  * The runner calls every method that decides or ends a run while it holds its admission lock, so a job is never queued
- * behind a run that has ended already.
+ * behind a run that has ended already. None of them reads a file; {@link #forgetGoneTrees()} does and is called without
+ * that lock.
  *
  * @since 0.1
  */
@@ -97,8 +101,8 @@ final class TreePreparation {
     static final class Run {
 
         private final Need need;
-        private volatile @Nullable JobRecord failure;
-        private volatile @Nullable String refusal;
+        private final AtomicReference<@Nullable JobRecord> ended = new AtomicReference<>();
+        private final AtomicReference<@Nullable String> refusal = new AtomicReference<>();
 
         private Run(Need need) {
             this.need = need;
@@ -110,12 +114,18 @@ final class TreePreparation {
 
         /** @return the settled record of a run that did not succeed */
         Optional<JobRecord> failure() {
-            return Optional.ofNullable(failure);
+            return Optional.ofNullable(ended.get()).filter(job -> job.fate() != Fate.SUCCEEDED);
+        }
+
+        /** @return whether the run succeeded in the tree the need names and for its build system */
+        boolean prepared(Need asked) {
+            return Optional.ofNullable(ended.get()).filter(job -> job.fate() == Fate.SUCCEEDED).isPresent()
+                    && need.key().equals(asked.key()) && need.contents().tree().equals(asked.contents().tree());
         }
 
         /** @return why the run was refused before it had a process */
         Optional<String> refusal() {
-            return Optional.ofNullable(refusal);
+            return Optional.ofNullable(refusal.get());
         }
     }
 
@@ -150,12 +160,29 @@ final class TreePreparation {
     static Optional<String> identityOf(Path tree) {
         try {
             var attributes = Files.readAttributes(tree, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            return Optional.of(attributes.fileKey() + "@" + attributes.creationTime());
+            var link = tree.resolve(GitMetadataPaths.GIT);
+            return Optional.of(Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS)
+                    ? attributes.fileKey() + "@"
+                            + createdAt(attributes.creationTime(), Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS))
+                    : String.valueOf(attributes.fileKey()));
         } catch (NoSuchFileException _) {
             return Optional.empty();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
+    }
+
+    /**
+     * When a linked worktree was created. A file system that records no creation time reports the last change of the
+     * directory in its place, which moves with every file added at its root; git writes the link file once, when it adds
+     * the worktree. The earlier of the two therefore never moves.
+     *
+     * @param directory the creation time of the directory as the file system reports it
+     * @param link      the last change of the {@code .git} file
+     * @return the instant the worktree was created
+     */
+    static Instant createdAt(FileTime directory, FileTime link) {
+        return directory.compareTo(link) < 0 ? directory.toInstant() : link.toInstant();
     }
 
     /**
@@ -190,7 +217,6 @@ final class TreePreparation {
                 return Optional.of(new Wait(run, true, false));
             }
             if (!need.contents().equals(prepared.get(need.key()))) {
-                prepared.keySet().removeIf(known -> !Files.isDirectory(known.tree(), LinkOption.NOFOLLOW_LINKS));
                 var fresh = new Run(need);
                 active.put(need.key(), fresh);
                 return Optional.of(new Wait(fresh, true, true));
@@ -198,6 +224,18 @@ final class TreePreparation {
         }
         return active.values().stream().filter(run -> run.need().tree().equals(tree)).findFirst()
                 .map(run -> new Wait(run, false, false));
+    }
+
+    /** Forgets the trees that are gone. It reads the disks, so it holds no lock while it does. */
+    void forgetGoneTrees() {
+        List<Package> known;
+        synchronized (this) {
+            known = List.copyOf(prepared.keySet());
+        }
+        var gone = known.stream().filter(entry -> !Files.isDirectory(entry.tree(), LinkOption.NOFOLLOW_LINKS)).toList();
+        synchronized (this) {
+            gone.forEach(prepared::remove);
+        }
     }
 
     /** Names the job that carries out a run. */
@@ -215,7 +253,7 @@ final class TreePreparation {
      *
      * @param job       the settled record
      * @param abandoned whether the run ended for a reason that says nothing about the tree, as a drain does; the jobs
-     *                  that wait for it then get a new run
+     *                  that wait for it then get a new run, and so they do when the drain ended it before it had a process
      */
     synchronized void settled(JobRecord job, boolean abandoned) {
         var run = byJob.remove(job.jobId());
@@ -224,15 +262,16 @@ final class TreePreparation {
         }
         if (job.fate() == Fate.SUCCEEDED) {
             prepared.put(run.need().key(), run.need().contents());
-        } else if (!abandoned) {
-            run.failure = job;
+            run.ended.set(job);
+        } else if (!abandoned && !(job.fate() == Fate.KILLED && job.spawnedAt() == null)) {
+            run.ended.set(job);
         }
     }
 
     /** Ends a run whose job was refused. */
     synchronized void refused(Run run, String reason) {
         if (active.remove(run.need().key(), run)) {
-            run.refusal = reason;
+            run.refusal.set(reason);
         }
     }
 

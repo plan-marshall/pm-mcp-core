@@ -49,6 +49,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
@@ -385,8 +386,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private final TreePreparation preparation = new TreePreparation();
     private final PreparationBudget preparationBudget;
 
-    /** Lets one pass over the held jobs run at a time, so they are admitted in their order; taken before {@link #admission}. */
-    private final ReentrantLock admissionPass = new ReentrantLock();
+    /**
+     * How many passes over the held jobs were asked for and not made yet. One thread makes them, so the jobs are admitted
+     * in their order, and nobody waits for it: a pass reads disks, and one that does not answer must stop no other start.
+     */
+    private final AtomicInteger admissionPasses = new AtomicInteger();
 
     /** Guards every admission decision against {@link #stopAdmitting()}. */
     private final ReentrantLock admission = new ReentrantLock();
@@ -946,11 +950,16 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * @param directory the working directory of a git job
      * @param argv      its argument vector
-     * @return the directory git works in, moved by every {@code -C} in turn; empty for one that is no path
+     * @return the directory git works in, moved by every {@code -C} in turn; empty for one that is no path, and for a
+     *         vector that names the working tree or the repository by an option of its own
      */
     private static Optional<Path> gitDirectory(Path directory, List<String> argv) {
         var effective = directory;
         var operation = operationIndex(argv);
+        var global = operation < 0 ? argv : argv.subList(0, operation + 1);
+        if (global.stream().anyMatch(argument -> argument.startsWith("--work-tree") || argument.startsWith("--git-dir"))) {
+            return Optional.empty();
+        }
         try {
             for (var index = 1; index < operation; index++) {
                 if ("-C".equals(argv.get(index - 1))) {
@@ -1549,22 +1558,23 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * Admits the held jobs that need not wait any longer, in the order they were held. Each is examined again and is
      * refused when it would be refused as a new start. The records are written here; each process is started on a thread
      * of its own, so a slow launch delays no other. The periodic sweep calls this after it read the disks, and a start
-     * that needs space calls it first.
+     * that needs space calls it first. While another thread makes such a pass, this call only asks it for one more.
      *
-     * @return the jobs that are running from now on
+     * @return the jobs this call admitted
      */
     public List<JobId> admitHeld() {
-        if (queued.isEmpty()) {
+        if (queued.isEmpty() || admissionPasses.getAndIncrement() > 0) {
             return List.of();
         }
-        admissionPass.lock();
-        try {
-            return queued.values().stream().filter(waiting -> waiting.start().isPresent())
+        var admitted = new ArrayList<JobId>();
+        var asked = 1;
+        while (asked > 0) {
+            queued.values().stream().filter(waiting -> waiting.start().isPresent())
                     .sorted(Comparator.comparingLong(QueuedJob::order)).filter(this::admittedInPass)
-                    .map(waiting -> waiting.job().jobId()).toList();
-        } finally {
-            admissionPass.unlock();
+                    .map(waiting -> waiting.job().jobId()).forEach(admitted::add);
+            asked = admissionPasses.addAndGet(-asked);
         }
+        return List.copyOf(admitted);
     }
 
     /** One held job that cannot be examined or recorded is logged and waits on; the jobs behind it are admitted. */
@@ -1676,17 +1686,17 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (run == null) {
             return;
         }
-        var waiting = entered.record().jobId();
+        var waiting = entered.first().jobId();
         var handedOn = false;
         try {
             supervision.start("prepare-" + waiting, failure -> {
-                preparation.abandon(run);
+                underAdmission(() -> preparation.abandon(run));
                 LOGGER.warn(failure, WARN.HELD_JOB_NOT_ADMITTED, waiting, failure.getMessage());
             }, () -> prepare(start, passed.job().enrolment(), run));
             handedOn = true;
         } finally {
             if (!handedOn) {
-                preparation.abandon(run);
+                underAdmission(() -> preparation.abandon(run));
             }
         }
     }
@@ -1710,6 +1720,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             underAdmission(() -> preparation.refused(run, declined.reason()));
             admitHeld();
         }
+        preparation.forgetGoneTrees();
     }
 
     /** Changes what an admission decides by under its lock, so no job is queued for what has just ended. */
@@ -1992,7 +2003,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var entered = enter(start, passed, null);
         startPreparation(start, passed, entered);
         var job = entered.job();
-        return job == null ? new JobRunner.StartResult.Started(entered.record().jobId())
+        return job == null ? new JobRunner.StartResult.Started(entered.first().jobId())
                 : run(job, launchOf(start, passed, job));
     }
 
@@ -2004,11 +2015,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * A job whose first record is written.
      *
-     * @param record      the record, {@code running} or {@code queued}
+     * @param first       the record, {@code running} or {@code queued}
      * @param job         the running job; {@code null} for a queued one
      * @param preparation the new run the job waits for and the caller starts; {@code null} for none
      */
-    private record Entered(JobRecord record, @Nullable RunningJob job, TreePreparation.@Nullable Run preparation) {
+    private record Entered(JobRecord first, @Nullable RunningJob job, TreePreparation.@Nullable Run preparation) {
     }
 
     /**
@@ -2036,17 +2047,22 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var spaceShort = waiting == null && heldBySpace(request, root);
         var tree = OccupiedTrees.treeOf(root, request.request().liveWorktrees(), verified.workingDirectory())
                 .orElse(null);
-        var need = tree == null || spaceShort ? null : needOf(start, verified.enrolment(), tree).orElse(null);
-        @Nullable Hold hold;
+        var need = tree == null || spaceShort ? null : needOf(start, verified.enrolment(), tree)
+                .filter(due -> waiting == null || !waiting.isPreparedFor(due)).orElse(null);
+        @Nullable Hold hold = null;
         JobRecord first;
         Optional<RunningJob> job;
+        var recorded = false;
         admission.lock();
         try {
             if (waiting != null && draining) {
                 return new Entered(waiting.job(), null, null);
             }
-            hold = draining ? null : spaceShort ? new Hold(DISK_SHORT, null) : holdInTree(start, tree, need).orElse(null);
+            if (!draining) {
+                hold = spaceShort ? new Hold(DISK_SHORT, null) : holdInTree(start, tree, need).orElse(null);
+            }
             if (waiting != null && hold != null) {
+                recorded = true;
                 return waitOn(waiting, hold);
             }
             try (var transaction = lockManager.openTransaction()) {
@@ -2066,13 +2082,24 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                             passed.snapshot(), worktreeSubcommand(request).orElse(null),
                             verified.enrolment().projectId()));
             job.ifPresent(admitted -> admitted.workIn(tree));
+            recorded = true;
             if (hold != null) {
                 return waitOn(Objects.requireNonNull(queued.get(first.jobId())), hold);
             }
         } finally {
+            if (!recorded) {
+                giveUp(hold);
+            }
             admission.unlock();
         }
         return new Entered(first, job.orElse(null), null);
+    }
+
+    /** Gives up the run a job was the first to need when the job itself could not be recorded: nobody starts it. */
+    private void giveUp(@Nullable Hold hold) {
+        if (hold != null && hold.awaited() != null && hold.awaited().fresh()) {
+            preparation.abandon(hold.awaited().run());
+        }
     }
 
     /** @return what the tree of a canonical build must hold before it starts; empty for a job that prepares it */

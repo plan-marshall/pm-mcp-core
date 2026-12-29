@@ -191,7 +191,7 @@ public final class DiskSpace {
         var readAt = clock.instant();
         var projectId = MACHINE_STORE.equals(key) ? null : key;
         sink.read(projectId, reading.map(Reading::freeBytes).orElse(null), readAt);
-        return record(key, projectId, reading.orElse(null), readAt);
+        return note(key, projectId, reading.orElse(null), readAt);
     }
 
     private Optional<Reading> reading(Path directory) {
@@ -202,8 +202,7 @@ public final class DiskSpace {
         }
     }
 
-    private synchronized boolean record(String key, @Nullable String projectId, @Nullable Reading reading,
-            Instant readAt) {
+    private synchronized boolean note(String key, @Nullable String projectId, @Nullable Reading reading, Instant readAt) {
         if (reading == null) {
             last.remove(key);
             return false;

@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -142,14 +143,46 @@ class TreePreparationTest {
     @DisplayName("a run that did not succeed is its waiters' failure, and the tree is still due")
     void failedRun(Fate fate) {
         var run = begun();
-        var record = ended(fate == Fate.REFUSED ? Fate.FAILED : fate);
+        var failed = ended(fate == Fate.REFUSED ? Fate.FAILED : fate).toBuilder().spawnedAt(Instant.now()).build();
 
-        preparation.settled(record, false);
+        preparation.settled(failed, false);
 
         assertAll(
-                () -> assertEquals(Optional.of(record), run.failure(), "the waiters read the failed job"),
+                () -> assertEquals(Optional.of(failed), run.failure(), "the waiters read the failed job"),
                 () -> assertFalse(preparation.prepares(job), "the job prepares nothing any more"),
                 () -> assertTrue(preparation.before(tree, need()).orElseThrow().fresh(), "the next build tries again"));
+    }
+
+    @Test
+    @DisplayName("a worktree keeps its creation, also where the file system reports the last change in its place")
+    void creationOfWorktree() {
+        var added = FileTime.from(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()));
+        var earlier = FileTime.from(added.toInstant().minusMillis(Generators.integers(1, 500).next()));
+        var installed = FileTime.from(added.toInstant().plusSeconds(Generators.integers(1, 600).next()));
+
+        assertAll(
+                () -> assertEquals(earlier.toInstant(), TreePreparation.createdAt(earlier, added),
+                        "a recorded creation is taken"),
+                () -> assertEquals(added.toInstant(), TreePreparation.createdAt(installed, added),
+                        "a later change of the directory is not"));
+    }
+
+    @Test
+    @DisplayName("the remembered trees that are gone are forgotten, the others are not")
+    void forgetsGoneTrees() throws IOException {
+        begun();
+        preparation.settled(ended(Fate.SUCCEEDED), false);
+        preparation.forgetGoneTrees();
+        var kept = preparation.before(tree, need());
+        var asked = need();
+        Files.delete(tree.resolve("package.json"));
+        Files.delete(tree);
+
+        preparation.forgetGoneTrees();
+
+        assertAll(
+                () -> assertTrue(kept.isEmpty(), "the tree that is there is remembered"),
+                () -> assertTrue(preparation.before(tree, asked).orElseThrow().fresh(), "the tree that is gone is not"));
     }
 
     @Test

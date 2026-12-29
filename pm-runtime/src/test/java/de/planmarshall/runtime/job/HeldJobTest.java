@@ -12,6 +12,7 @@ package de.planmarshall.runtime.job;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.makeThreadSafe;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,10 +28,14 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.InstantSource;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,10 +54,14 @@ import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
+import de.planmarshall.core.store.ProjectStore;
+import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.runtime.job.JobEvidence.ParseResult;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
+import de.planmarshall.runtime.start.RecoveryStep;
+import de.planmarshall.runtime.start.ShortDiskStep;
 
 /**
  * A job a short disk holds at its start (PM-EXEC-4). The free space comes from a reader the tests set; everything else is
@@ -86,6 +95,9 @@ class HeldJobTest {
             """;
 
     private final AtomicReference<Long> free = new AtomicReference<>(SHORT);
+    private final AtomicReference<Runnable> onRead = new AtomicReference<>(() -> {
+    });
+    private DiskSpace space;
     private JobEnrolmentFixture fixture;
     private SubprocessJobRunner runner;
 
@@ -96,12 +108,16 @@ class HeldJobTest {
         fixture.enrol();
         DiskSpace.Reader reader = createMock(DiskSpace.Reader.class);
         expect(reader.read(anyObject(Path.class))).andAnswer(() -> {
+            onRead.get().run();
             if (free.get() < 0) {
                 throw new IOException("the space cannot be read");
             }
             return new DiskSpace.Reading("disk", free.get(), SIZE);
         }).anyTimes();
+        // a silent disk must not stop the answer for another one inside the mock
+        makeThreadSafe(reader, false);
         replay(reader);
+        space = new DiskSpace(fixture.base, InstantSource.system(), reader, FreeDiskSpaceSink.NONE);
         runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
                 .pipeline(fixture.pipeline())
                 .launcher(new PmExecLauncher(FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT)))
@@ -109,7 +125,7 @@ class HeldJobTest {
                 .environment((job, jobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
                 .parser((job, output, cut) -> new ParseResult(output.contains("done"), 0, false, null, null))
                 .primitives(request -> Optional.empty())
-                .diskSpace(new DiskSpace(fixture.base, InstantSource.system(), reader, FreeDiskSpaceSink.NONE))
+                .diskSpace(space)
                 .build();
     }
 
@@ -191,6 +207,67 @@ class HeldJobTest {
                 () -> assertTrue(records.stream().allMatch(entry -> !entry.spawnedAt().isBefore(entry.createdAt())),
                         "the wait lies before the spawn"),
                 () -> assertTrue(runner.heldJobs().isEmpty(), "nothing is held any more"));
+    }
+
+    @Test
+    @DisplayName("the periodic sweep admits the held job once the space is back")
+    void admittedBySweep() {
+        var held = build();
+        try (var transaction = fixture.locks.openTransaction()) {
+            new ProjectStore(fixture.base, fixture.project).create(transaction, ProjectStoreIdentity.builder()
+                    .projectId(fixture.project).projectRoot(fixture.root.toString()).displayName(fixture.project)
+                    .createdAt(Instant.now()).build());
+        }
+        var step = new ShortDiskStep(fixture.base, () -> List.of(fixture.project), space, runner::admitHeld);
+
+        var whileShort = step.run(fixture.project, Instant.now());
+        var waiting = status(held);
+        free.set(ENOUGH);
+        step.run(fixture.project, Instant.now());
+
+        assertAll(
+                () -> assertTrue(space.last().stream()
+                        .anyMatch(entry -> fixture.project.equals(entry.projectId())), "the pass read the project's disk"),
+                () -> assertEquals(new RecoveryStep.Outcome.Done("short disks: 1, admitted jobs: 0"), whileShort,
+                        "the pass found the short disk"),
+                () -> assertEquals(Status.QUEUED, waiting, "the pass admits nothing without space"),
+                () -> assertEquals(Fate.SUCCEEDED, settled(held).fate(), "the next pass admitted the job"));
+    }
+
+    @Test
+    @DisplayName("a disk that does not answer while the held jobs are asked for stops no other start")
+    void silentDisk() throws Exception {
+        var held = build();
+        var asked = new CountDownLatch(1);
+        var answer = new CountDownLatch(1);
+        onRead.set(() -> {
+            onRead.set(() -> {
+            });
+            asked.countDown();
+            awaitQuietly(answer);
+        });
+        var pass = Thread.ofVirtual().start(runner::admitHeld);
+        assertTrue(asked.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS), "the pass reads the silent disk");
+        free.set(ENOUGH);
+
+        var other = CompletableFuture.supplyAsync(this::build).get(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+
+        var ran = settled(other);
+        var waiting = status(held);
+        answer.countDown();
+        pass.join();
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, ran.fate(), "the other job runs meanwhile"),
+                () -> assertEquals(Status.QUEUED, waiting, "the held job still waits for its disk"),
+                () -> assertEquals(Fate.SUCCEEDED, settled(held).fate(), "the held job is admitted afterwards"));
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     @Test
@@ -276,13 +353,13 @@ class HeldJobTest {
     void failingAdmission() throws IOException {
         var broken = build();
         var next = build();
-        var record = JobRecordStore.ofProject(fixture.base, fixture.project).recordPath(broken);
-        var content = Files.readString(record);
-        Files.writeString(record, "{");
+        var file = JobRecordStore.ofProject(fixture.base, fixture.project).recordPath(broken);
+        var content = Files.readString(file);
+        Files.writeString(file, "{");
         free.set(ENOUGH);
 
         var admitted = runner.admitHeld();
-        Files.writeString(record, content);
+        Files.writeString(file, content);
         var later = runner.admitHeld();
 
         assertAll(

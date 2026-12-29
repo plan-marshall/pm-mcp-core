@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -242,6 +243,8 @@ class KillSettleTest {
         var second = refused(git(fixture.worktree, 60, "ok"));
         var removal = refused(git(fixture.root, 60, "worktree", "remove", fixture.worktree.toString()));
         var fromInside = refused(git(fixture.root, 60, "-C", fixture.worktree.toString(), "ok"));
+        var byOption = refused(git(fixture.root, 60, "--work-tree=" + fixture.worktree, "ok"));
+        var byRepository = refused(git(fixture.root, 60, "--git-dir", fixture.root.resolve(".git").toString(), "ok"));
         var move = refused(git(fixture.root, 60, "worktree", "move", fixture.worktree.toString(), "elsewhere"));
         var unplaced = refused(git(fixture.root, 60, "worktree", "remove", "--unknown", "option"));
         var occupied = runner.occupied(fixture.worktree);
@@ -257,9 +260,11 @@ class KillSettleTest {
                 () -> assertEquals(TREE_OCCUPIED, second, "a second job in the tree is refused"),
                 () -> assertEquals(TREE_OCCUPIED, removal, "a removal from the checkout is refused"),
                 () -> assertEquals(TREE_OCCUPIED, fromInside, "a job sent into the tree by -C is refused"),
+                () -> assertEquals(TREE_OCCUPIED, byOption, "a job sent there by an option is refused"),
+                () -> assertEquals(TREE_OCCUPIED, byRepository, "a named repository hides the tree"),
                 () -> assertEquals(TREE_OCCUPIED, move, "a move of the tree is refused"),
                 () -> assertEquals(TREE_OCCUPIED, unplaced, "a removal nobody can place is refused"),
-                () -> assertEquals(5, refusals.size(), "every refused job has its record"),
+                () -> assertEquals(7, refusals.size(), "every refused job has its record"),
                 () -> assertTrue(refusals.stream().allMatch(entry -> TREE_OCCUPIED.equals(entry.refusalReason())),
                         "every record names the occupied tree"),
                 () -> assertTrue(occupied, "the runner answers a removal in the same process"),
@@ -267,6 +272,27 @@ class KillSettleTest {
                 () -> assertFalse(freed, "the tree is free once the group is gone"),
                 () -> assertEquals(Fate.SUCCEEDED, again.fate(), "a job in the freed tree runs again"),
                 () -> assertEquals(Fate.SUCCEEDED, removed.fate(), "the freed tree can be removed"));
+    }
+
+    @Test
+    @DisplayName("a probe of the occupied checkout is refused without a record")
+    void probeOfOccupiedTree() {
+        runner = runner(survivingGroup(() -> {
+        }));
+        cancelledIn(fixture.worktree);
+        var program = fixture.tools.get(HostToolName.GIT);
+        var entry = new Scope(Scope.Type.ENTRY, "entry-" + Generators.longs(100, 100_000).next());
+
+        var refused = refused(runner.startProbe(new JobRunner.ProbeRequest<>(
+                new ProbeCandidate(ProbeCandidate.Kind.SCRIPT,
+                        new ProbeCandidate.DigestedFile(program, JobEnrolmentFixture.sha256(program)), null,
+                        List.of("ok"), Set.of(0), entry, new ProbeCandidate.CheckoutRoot(fixture.worktree)),
+                true)));
+
+        assertAll(
+                () -> assertEquals(TREE_OCCUPIED, refused, "the probe is refused for the occupied tree"),
+                () -> assertTrue(JobRecordStore.ofEntry(fixture.base, entry.id()).records().isEmpty(),
+                        "the refused probe leaves no record"));
     }
 
     @Test

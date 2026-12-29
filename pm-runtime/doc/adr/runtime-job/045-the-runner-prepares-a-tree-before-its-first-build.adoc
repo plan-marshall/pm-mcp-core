@@ -20,8 +20,13 @@ every worktree failed, and its log read like a compile error.
   every kind of tree and every restart gets it, and no phase has a step for it. A build system needs it when its record
   or the enrolment has a template for `prepare`; of the shipped records npm's alone has one.
 * *What makes it due.* `TreePreparation` keeps in memory, per tree and build system, the digests of the descriptor and
-  the lockfiles at the root, taken before the run starts, and the identity of the directory (its file key and creation
-  time). A changed file or a tree created anew under the same path makes it due again. A restart repeats it once.
+  the lockfiles at the root, taken before the run starts, and the identity of the directory: its file key, and for a
+  linked worktree its creation, the earlier of the time of the directory and that of its `.git` file. (A file system
+  without a creation time reports the last change instead, which the installation itself moves.) A changed file or a tree
+  created anew under the same path makes it due again. A restart repeats it once.
+* *One run for each build.* A held build takes the one run that succeeded for it, whatever the descriptor says
+  afterwards. A package whose script rewrites its descriptor at every installation is prepared once for each build, not
+  without end.
 * *A job of its own.* It is a `build` job with the budget key `<build_system>:prepare`, its own record, log and slot. Its
   budget is the operator's, the learned one or the floor (`PreparationBudget`), as the engine takes that of a build.
 * *The builds wait in the one queue* (link:043-a-held-job-keeps-its-request-in-the-runner.adoc[ADR 043]). No build of a
@@ -30,7 +35,8 @@ every worktree failed, and its log read like a compile error.
 * *A failure is the build's failure.* The build ends `failed` by row 9 without a process, and its log is a copy of the
   log of the preparation, so every reader of its envelope sees what the preparation said. The next build tries again.
 * *What is no failure.* A preparation refused before its start refuses the build with the same reason. One ended by a
-  drain is forgotten and begun anew when the drain is withdrawn.
+  drain, also before it had a process, is forgotten and begun anew when the drain is withdrawn. When the first record of
+  the build that begins a run cannot be written, the run is given up with it.
 * *Nobody else runs the verb.* A caller that asks for it is refused `verb_not_supported`, and a project cannot list it
   for its deliverables (ADR `core-config/020`).
 * *npm without a lockfile.* `npm ci` refuses such a package, so the shipped template becomes
