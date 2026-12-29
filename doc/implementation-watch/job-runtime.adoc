@@ -408,16 +408,22 @@ Anchor:: link:../specification/job-runtime/02-confinement-and-environment.adoc#c
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-5]
 Hazard:: `confined`, `seatbelt`, and `egress: enforced` say what the launcher applied. A distribution kernel, a
 security module, a sysctl, or a macOS update can leave the mechanism applied and not refusing, and every record goes
-on claiming it. A check that runs only its refusals passes on a confinement that refuses everything, the harness
+on claiming it. The read-only git metadata and the withheld files rest on a mount namespace, which a container host
+around the runtime can refuse or leave without effect, and a check of the write set and the read set alone says nothing
+about them. A check that runs only its refusals passes on a confinement that refuses everything, the harness
 included.
 Guard:: The check mode of `pm-exec` (`exec-hardening` of `pm-mcp-clients`) runs the checks, and the runtime wires its
 result into the runtime status and the audit log: with a fixture launcher that reports a mechanism applied but lets
 the write outside the write set through, the runtime status shows the failed check and a `confinement_check_failed`
 record names it; a fixture whose direct `connect(2)` succeeds sets `egress: unenforced` and holds workers for the
-operator's acceptance. Positive control: on a confining platform every check passes and the records state `confined`
-or `seatbelt` and `egress: enforced`.
+operator's acceptance; a fixture that lets the write into the fixture git directory, or the read of the fixture's
+withheld file, through sets `git_metadata: unenforced` for every job, with its `confinement_check_failed` record, while
+`confinement` stays as the filesystem check left it. Positive control: on a confining platform every check passes and the records state `confined`
+or `seatbelt` and `egress: enforced`, and the work file of the fixture worktree and the file beside the withheld one
+stay reachable.
 Source:: doc/articles/openshell-rogue-agents-openshell.adoc (plan-marshall-documentation); OpenShell confirms its
-boundary with active probes before the agent starts.
+boundary with active probes before the agent starts. doc/articles/agent-sandboxes.adoc (plan-marshall-documentation):
+a runtime inside a container is where a mount can be refused.
 
 [#PM-WATCH-JOB-39]
 === PM-WATCH-JOB-39: A local green names the ignored files it may rest on

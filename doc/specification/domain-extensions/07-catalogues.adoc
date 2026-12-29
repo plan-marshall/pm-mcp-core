@@ -384,6 +384,7 @@ ships `maven`, `gradle`, `npm` and `pyproject`.
 |`discovery` |The implementation id of the descriptor parser and of the reading of the discovery job's output.
 |`log_parser` |The implementation id of the build-log parser, or `project-script`.
 |`coverage_parser` |The implementation id of the coverage report parser, or `null`.
+|`mutation_parser` |The implementation id of the mutation report parser (link:../job-runtime/03-parsers-and-gates.adoc#mutation-report-parsers[Job Runtime Specification, Native Mutation Report Parsers]), or `null`; a record with a `mutation` template names one.
 |`enabled` |The reserved switch.
 |===
 
@@ -397,13 +398,13 @@ ships `maven`, `gradle`, `npm` and `pyproject`.
 ** *pyproject with `pw`*: each verb's own name, `verify` also as `test`, `module-tests` also as `test`; called as `<name>` with the group `{module}`. The wrapper takes a command name first and refuses an interpreter's option such as `-m`. A Python project without `pw` has no enrolled launcher for its commands, so none is proposed for it.
 * *Operator-only and sealed*: every member decides what a build job runs or which code parses its output; the machine
   file carries the HMAC sidecar.
-* *A record the operator adds* names a compiled implementation for `discovery` and `coverage_parser`, and a compiled
+* *A record the operator adds* names a compiled implementation for `discovery`, `coverage_parser` and `mutation_parser`, and a compiled
   parser or `project-script` for `log_parser`; `project-script` is bound per project by an enrolled script of
   `worker_kind: log_parser` whose `target` is the build system
   (xref:05-recipes-and-extension-points.adoc#log-parser-output[`log_parser` Output]). A new build tool that reads its
   modules like a compiled one (a Maven-compatible launcher) is therefore a record, never code.
 * *Compiled checks*: the argument checks of a template — `{module}` the only placeholder, at most one module-argument
-  group, the forbidden free flags — are compiled and apply to every level's template alike.
+  group, the change group of a `mutation` template, the forbidden free flags — are compiled and apply to every level's template alike.
 
 [#catalogue-language-servers]
 === Language Servers
@@ -449,7 +450,8 @@ after its idle timeout (link:../timeouts/02-runtime-leases-operator-web.adoc#run
 |`version` |The version of the server the record starts.
 |`package` |The pin of what is started: a package with its version and SHA-256 digest, or an executable with its SHA-256 digest (<<server-template-pin>>).
 |`argv` |The launch arguments, telemetry switched off.
-|`env` |The allowlist of environment variable names passed to the server.
+|`env` |The allowlist of the names of the runtime's own variables passed to the server (<<server-template-environment>>).
+|`env_values` |The variables the record fixes for the server, each a name with its value; may be empty (<<server-template-environment>>).
 |`egress_hosts` |The `host:port` destinations the server is intended to reach.
 |`state` |`per_worker` or `shared`.
 |`tools_by_role_class` |The tools allowed per role class.
@@ -465,6 +467,25 @@ When the effective record of that `template_id` carries another `version` or ano
 (link:../kits/01-items-and-registry.adoc#kit-unattended-update[Kits Specification, Unattended Update]), has run the intake on the effective record, whose screening of
 the server's tool descriptions applies to a shipped and to a machine record alike
 (link:../kits/01-items-and-registry.adoc#kit-shipped[Kits Specification, Shipped Items]).
+
+[[server-template-environment]]*The environment of the server* (_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-34[PM-WATCH-TOOL-34]_):
+the server's environment is built from scratch out of two members with two meanings. `env` names which of the variables
+the runtime composes itself reach the server (the search path, the home directory, the user, the locale, the temporary
+directory and the proxy variables,
+link:../job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime Specification, Local Upstream MCP Servers]);
+it passes a name and never a value. `env_values` fixes a value for a variable of the server's own, because a server that
+is configured only through its environment (a state directory, an offline switch, the switch that turns its update check
+off) can otherwise not be set up, and an update check that cannot be switched off is a refused connection at every
+start. A fixed value is part of the record, so it is operator-only, lies under the machine file's HMAC sidecar, and
+enters the digest of the effective record a kit item pins: a changed value makes the item `update_available` like
+another pin. A record is refused with `catalogue_record_invalid` at the pointer of the entry when a name of `env_values`
+is a variable the runtime composes itself or sets for the launch, whether or not `env` names it, so that the runtime's
+value always wins; when a name is repeated, appears in `env` as well, or is a credential variable of the job environment
+(link:../job-runtime/02-confinement-and-environment.adoc#_job_environment_pm_sec_5[Job Runtime Specification, Job Environment]);
+and when a value holds a token of the compiled credential pattern table or an exact value of the redaction registry
+(link:../phase-workflows/09-sanity-check.adoc#sanity-credential-shaped[Phase Workflows Specification, Credential-Shaped Values]).
+A fixed value holds no secret: a server's credential is its registry entry's, never its template's. A value that names a
+path grants nothing; the server reads and writes only what its confinement lists.
 
 [[server-template-pin]]*What the pin covers*: the `sha256` of an `executable` is the digest of the file the first element
 of `argv` names, symbolic links resolved. The `sha256` of a `package` is the digest of its installation, the directory
@@ -483,8 +504,9 @@ the digest as the server's own code does. The launcher verifies the pin before e
 |Member |Content
 
 |`provider_id` |The key; the id the operator values and `ci_provider` name.
-|`implementation` |An id of the closed compiled set of provider implementations (`git`, `github`, `gitlab`, `forgejo`, `sonar`, and the others the release registers).
-|`cli_variant` |The host tool of the provider's CLI variant (`git`, `gh`, `glab`), or `null` for a provider without one.
+|`implementation` |An id of the closed compiled set of provider implementations (`git`, `github`, `gitlab`, `forgejo`, `sonar`, `local-analysis`, and the others the release registers).
+|`cli_variant` |The host tool of the provider's CLI variant (`git`, `gh`, `glab`, `semgrep`), or `null` for a provider without one.
+|`local_analysis` |For a local code analysis provider the object of <<catalogue-local-analysis>>; `null` for every other provider.
 |`origins` |The origins of the provider's remote host; a remote of one of these origins derives this provider.
 |`display_name` |The name shown in both clients.
 |`enabled` |The reserved switch.
@@ -501,8 +523,48 @@ which variant an integration runs and which credential key it uses stay operator
 (link:../store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas Specification, Provider Defaults]), and a
 token is sent only to the origin of its credential entry's `url`
 (xref:06-configuration.adoc#config-split[Configuration Split], item 3). The team keeps the coordinates of a provider
-(`integrations.sonar.organization`, `project_key`) and selects the CI provider of a self-hosted remote with
+(`integrations.sonar.organization`, `project_key`; `integrations.semgrep.rules`) and selects the CI provider of a self-hosted remote with
 `ci_provider`.
+
+[#catalogue-local-analysis]
+==== Local Analysis Providers
+
+A local code analysis provider is a provider record of the implementation `local-analysis`: one compiled implementation runs every such tool and reads its SARIF log, so a further tool is a record and never code (link:../job-runtime/03-parsers-and-gates.adoc#local-analysis-provider[Job Runtime Specification, Local Code Analysis Providers]). Such a record has a `cli_variant`, no `origins`, no native variant and no credential, and its `local_analysis` object holds:
+
+[cols="2,4",options="header"]
+|===
+|Member |Content
+
+|`argv` |The argument template after the host tool: literal elements and the three placeholders `{rules}` (the absolute path of the project's rule directory), `{output}` (the output file below the job directory) and `{targets}` (the files to scan, one element each).
+|`output` |The format of the output file; the closed set holds `sarif-2.1.0`.
+|`ran_exit_codes` |The exit codes at which the tool ran to its end, whatever it found.
+|`environment` |Names and values added to the job environment, each value a literal or the placeholder `{job_dir}` with a literal suffix.
+|===
+
+The record the release ships:
+
+[source,json]
+----
+{
+  "provider_id": "semgrep",
+  "implementation": "local-analysis",
+  "cli_variant": "semgrep",
+  "origins": [],
+  "display_name": "Semgrep",
+  "enabled": true,
+  "local_analysis": {
+    "argv": ["scan", "--config", "{rules}", "--metrics=off", "--disable-version-check", "--oss-only", "--sarif-output={output}", "{targets}"],
+    "output": "sarif-2.1.0",
+    "ran_exit_codes": [0],
+    "environment": {"SEMGREP_SETTINGS_FILE": "{job_dir}/settings.yml"}
+  }
+}
+----
+
+* *Operator-only and sealed*: `local_analysis` decides what a job runs, so it is operator-only like `implementation` and `cli_variant`, and the file that sets it carries the HMAC sidecar. The team sets one coordinate, the rule directory `integrations.<provider_id>.rules` of `project.json`, and no part of the argument vector.
+* *Compiled checks*, for a template of every level: each of the three placeholders occurs exactly once, `{rules}` and `{targets}` as a whole element and `{output}` as a whole element or the end of one; `{targets}` is the last element; no other placeholder exists; and `ran_exit_codes` is not empty. A record that fails one is refused when the catalogue is loaded.
+* *What the shipped record settles*: the tool reads the rules of the directory alone, runs its community engine, sends no metrics, asks for no newer version, and its exit code tells whether it ran, never what it found. The job's empty egress holds whatever a record of another level says.
+* *Enrolment*: the host tool is enrolled like every provider's CLI tool, for the machine or the project, under the pin of an installed package (link:../store-schemas/12-machine-stores.adoc#host-tool-pin[Store Schemas Specification, What a Host Tool's Pin Covers]). A project that configures the provider while the tool is not enrolled has an unconfigured provider: its onboarding says which tool is missing, and the step is pruned with `provider_unconfigured`, never passed.
 
 [#catalogue-compiled]
 === What Stays Compiled
