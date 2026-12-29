@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
@@ -63,7 +64,7 @@ final class MemberCalls {
     private static final String WITHOUT_TYPE = "var";
 
     /** The name of a type parameter by convention; what it stands for is not read. */
-    private static final Pattern TYPE_PARAMETER = Pattern.compile("[A-Z]\\d?");
+    private static final Pattern TYPE_PARAMETER = Pattern.compile("[A-Z]\\d?\\b");
 
     private final Map<String, Set<String>> supertypes = new HashMap<>();
     private final List<SourcePair> files;
@@ -168,25 +169,45 @@ final class MemberCalls {
     }
 
     private boolean isMeant(Site site, Member called, int arguments) {
+        var isAtBase = files.stream().anyMatch(file -> file.base() == site.side());
         return reaches(site, called, arguments) && files.stream()
-                .flatMap(file -> (file.base() == site.side() ? file.baseMembers() : file.headMembers()).stream())
+                .flatMap(file -> (isAtBase ? file.baseMembers() : file.headMembers()).stream())
                 .noneMatch(other -> hides(site, other, called));
     }
 
-    /** Whether another member stands between the type a call is made on and the called one. */
+    /**
+     * Whether another member stands between the type a call is made on and the called one. Of the constructors only the
+     * one {@code super(...)} calls is looked for up the hierarchy; every other call names its type.
+     */
     private boolean hides(Site site, Member other, Member called) {
         var type = simple(other.type());
         return other.isExecutable() && other.hasBody() && other.kind() == called.kind()
                 && extendsType(type, simple(called.type()), new HashSet<>())
                 && (called.kind() == MemberKind.CONSTRUCTOR
-                ? other.parameters().size() == called.parameters().size()
-                : other.name().equals(called.name()) && types(other).equals(types(called)))
+                ? site.body().get(site.index()).is(SUPER) && other.parameters().size() == called.parameters().size()
+                : overrides(other, called))
                 && madeOn(site).stream().anyMatch(made -> made.equals(type) || extendsType(made, type,
                 new HashSet<>()));
     }
 
-    private static List<String> types(Member member) {
-        return member.parameters().stream().map(JavaSource.Parameter::type).toList();
+    /** Whether a method has the name and the parameters of an inherited one, whose types can be type parameters. */
+    private static boolean overrides(Member method, Member inherited) {
+        var own = method.parameters();
+        var others = inherited.parameters();
+        return method.name().equals(inherited.name()) && own.size() == others.size() && IntStream.range(0, own.size())
+                .allMatch(index -> isBoundTo(own.get(index).type(), others.get(index).type()));
+    }
+
+    private static boolean isBoundTo(String own, String inherited) {
+        var type = withoutArguments(own);
+        var other = withoutArguments(inherited);
+        var parameter = TYPE_PARAMETER.matcher(other);
+        return type.equals(other) || parameter.lookingAt() && type.endsWith(other.substring(parameter.end()));
+    }
+
+    private static String withoutArguments(String type) {
+        var open = type.indexOf('<');
+        return open < 0 ? type : type.substring(0, open).strip() + type.substring(type.lastIndexOf('>') + 1);
     }
 
     /** The types a call is made on, as far as the file says them. */

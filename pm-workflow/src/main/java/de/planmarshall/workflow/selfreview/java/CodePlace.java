@@ -40,7 +40,8 @@ record CodePlace(int position, List<Integer> branches) {
     private static final String DEFAULT = "default";
 
     private static final Set<String> WITH_BRANCH = Set.of(IF, "for", "while", CATCH);
-    private static final Set<String> WITH_SCOPE = Set.of("for", TRY, CATCH);
+    private static final Set<String> WITH_SCOPE = Set.of("if", "while", "for", TRY, CATCH);
+    private static final Set<String> BEFORE_ARM = Set.of(";", ":", "}");
     private static final Set<String> TYPES = Set.of("class", "interface", "enum", "record");
     private static final Set<String> WITH_HEAD = Set.of(IF, "for", "while", "switch", "synchronized");
 
@@ -102,8 +103,9 @@ record CodePlace(int position, List<Integer> branches) {
     }
 
     /**
-     * How far a name that is declared in brackets reaches: to the end of the loop, the {@code try}, the {@code catch},
-     * the lambda or the method the brackets belong to.
+     * How far a name that is declared in brackets reaches: to the end of the {@code if}, the loop, the {@code try}, the
+     * {@code catch}, the lambda or the method the brackets belong to. The variable of a negated pattern stands in
+     * brackets of its own and reaches further.
      *
      * @param tokens some tokens
      * @param name   the position of the name
@@ -151,8 +153,7 @@ record CodePlace(int position, List<Integer> branches) {
     private static boolean isArrowOfArm(List<Token> body, int arrow) {
         var index = arrow - 1;
         while (index >= 0 && !body.get(index).is(CASE) && !body.get(index).is(DEFAULT)) {
-            if (body.get(index).is(";") || isOpening(body.get(index)) || body.get(index).is("}")
-                    || isArrow(body, index)) {
+            if (BEFORE_ARM.contains(body.get(index).text()) || isOpening(body.get(index)) || isArrow(body, index)) {
                 return false;
             }
             index = body.get(index).is(")") ? JavaSource.opening(body, index) - 1 : index - 1;

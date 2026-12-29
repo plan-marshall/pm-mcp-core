@@ -34,7 +34,8 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
   call and the guard lie together in no more branches than the old guard did. In a caller, the guard stands in front of
   the call and in no branch the call is not in; a `catch` has the call in its `try`. A branch is what need not run: the
   statement behind an `if`, an `else` or the head of a loop, an arm of a `switch`, a `catch`, a lambda and the body of
-  an anonymous class. Returns in front of a call are not read.
+  an anonymous class. Returns in front of a call are not read, and a `catch` counts for a lambda made in its `try` even
+  where the lambda runs later.
 * Where a call can mean several members of the footprint, each of them needs the guard; a member without a body does not
   count. Of a member and the one it overrides, the call means the nearest to the type it is made on, and `super(...)`
   means the constructor of the nearest type.
