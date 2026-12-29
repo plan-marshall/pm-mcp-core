@@ -265,7 +265,7 @@ public class ChainTailCommit {
      *               commit, also an earlier one, and when the ledger holds them already
      * @since 0.1
      */
-    @Builder
+    @Builder(toBuilder = true)
     public record Decision(Exit exit, @Nullable String commit, boolean pushed, boolean clean, boolean landed,
     @Nullable String cause, @Nullable String reason, @Nullable String recovered, @Nullable FixRound fix,
     List<ChangeLedgerRecord> rows) {

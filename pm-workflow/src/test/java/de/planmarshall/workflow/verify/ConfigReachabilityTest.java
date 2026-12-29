@@ -221,13 +221,71 @@ class ConfigReachabilityTest {
     @DisplayName("Should count the absence of a key without a compiled default as one more combination")
     void shouldEnumerateAnAbsentKey() {
         var result = verify("state verify.entry\n" + link("next", "on", OPTIONAL + "=true", "verify.mid")
-                + link("alt", "off", OPTIONAL + "=false", "verify.mid")
+                + link("alt", "off", OPTIONAL + "=false", "verify.mid") + link("alt", "plain", "", "verify.done")
                 + "\nstate verify.mid\n" + link("next", "finish", "", "verify.done") + DONE);
 
         assertAll(() -> assertEquals(List.of(), result.violations(), "a state some combination reaches passes"),
                 () -> assertTrue(messages(result.advisories()).stream().anyMatch(message -> message.startsWith(
                         "the state 'verify.mid' is not reached under 1 of 3 combinations") && message.endsWith(
                         OPTIONAL + "=" + ConfigReachability.UNSET)), "the absent key is the combination that misses"));
+    }
+
+    /** The refusals of a state that keeps no way on, by their message. */
+    private static List<String> withoutAWayOn(VerificationResult result) {
+        return messages(result.violations()).stream().filter(message -> message.contains("no way on")).toList();
+    }
+
+    @Test
+    @DisplayName("Should refuse a state a combination that reaches it leaves without a way on, and name it")
+    void shouldRefuseAStateWithoutAWayOn() {
+        var result = verify("state verify.entry\n" + link("next", "strict_way", MODE + "=strict", "verify.done")
+                + DONE);
+
+        assertAll(() -> assertEquals(List.of("the state 'verify.entry' keeps no way on under 1 of the 2 combinations"
+                                + " of the depends_on_config values that reach it: " + MODE + "=lenient"),
+                        messages(result.violations()), "the state is refused with the combination"),
+                () -> assertEquals(VerificationRule.REACHABILITY, result.violations().getFirst().rule(),
+                        "it is refused under reachability"),
+                () -> assertEquals("verify.entry", result.violations().getFirst().stateId(),
+                        "the refusal stands at the state"));
+    }
+
+    @Test
+    @DisplayName("Should count the absence of a key without a compiled default among the values that leave no way on")
+    void shouldRefuseWhereTheAbsentKeyLeavesNoWayOn() {
+        var result = verify("state verify.entry\n" + link("next", "on", OPTIONAL + "=true", "verify.done")
+                + link("alt", "off", OPTIONAL + "=false", "verify.done") + DONE);
+
+        var refused = withoutAWayOn(result);
+
+        assertAll(() -> assertEquals(1, refused.size(), "the state is refused once"),
+                () -> assertTrue(refused.getFirst().endsWith(OPTIONAL + "=" + ConfigReachability.UNSET),
+                        "the absent key is the combination named"));
+    }
+
+    @Test
+    @DisplayName("Should judge a state under the combinations that reach it alone")
+    void shouldJudgeOnlyTheCombinationsThatReachTheState() {
+        var result = verify(chain(MODE + "=strict", "")).violations();
+        var behind = verify("state verify.entry\n" + link("next", "first", MODE + "=strict", "verify.middle")
+                + link("alt", "plain", "", "verify.done")
+                + "\nstate verify.middle\n" + link("next", "second", MODE + "=strict", "verify.done") + DONE);
+
+        assertAll(() -> assertEquals(List.of(), result, "a state with a plain link keeps its way on"),
+                () -> assertEquals(List.of(), behind.violations(), "lenient never reaches the state behind strict"));
+    }
+
+    @Test
+    @DisplayName("Should pass a state whose links cover every value, and one an operator can step out of")
+    void shouldPassAStateThatKeepsAWayOn() {
+        var covered = verify("state verify.entry\n" + link("next", "strict_way", MODE + "=strict", "verify.done")
+                + link("alt", "lenient_way", MODE + "=lenient", "verify.done") + DONE);
+        var steppedOut = VALIDATOR.verify(VerifyFixtures.parseSource("inline.pmwf", VerifyFixtures.inlineUnit(
+                "verify.inline", "subworkflow", "state verify.entry\n"
+                + link("next", "strict_way", MODE + "=strict", "verify.done") + DONE)));
+
+        assertAll(() -> assertEquals(List.of(), covered.violations(), "one of the two links is always active"),
+                () -> assertEquals(List.of(), withoutAWayOn(steppedOut), "the implicit step_out is a way on"));
     }
 
     @Test

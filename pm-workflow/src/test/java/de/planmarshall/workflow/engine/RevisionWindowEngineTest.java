@@ -21,7 +21,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -33,6 +36,8 @@ import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.QueuedRevision;
 import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.workflow.ast.WorkflowDefinition;
 
 /**
  * The queued revision of a plan in an advance (State Catalogue § A Proposal's States): a transition with which the plan
@@ -243,6 +248,136 @@ class RevisionWindowEngineTest {
                 () -> assertEquals("phases.finalize", status.state(), "the control rests at the call state"),
                 () -> assertEquals(queued, status.queued().orElse(null), "the queued revision is kept"),
                 () -> assertFalse(status.postRunOnly(), "the control has not left its run"));
+    }
+
+    /** The states and the two exits of a unit that runs one envelope task and ends {@code hand_back} where it is lost. */
+    private static final String ENVELOPE_STATES = """
+
+            state %1$s.envelope-ready
+                job llm change role reviewer
+                    approved -> %1$s.exit
+                    lost -> %1$s.handed-back
+
+            state %1$s.exit terminal done success
+
+            state %1$s.handed-back terminal hand_back failure
+            """;
+
+    /** The frontmatter of a unit with the exits {@code done} and {@code hand_back}. */
+    private static String handingBack(String unit) {
+        return PHASE_FRONTMATTER.formatted(unit, "start").replace("exit: done", "exit: done\nexit: hand_back") + """
+                workflow %s version 1 format 1
+                scope subworkflow
+                """.formatted(unit);
+    }
+
+    /** The execute phase whose envelope task the phase itself waits for. */
+    private static final String EXECUTE_ENVELOPE = handingBack("phase-5-execute")
+            + "entry start -> execute.envelope-ready\n" + ENVELOPE_STATES.formatted("execute");
+
+    /** The execute phase of the land lane: the call state {@code execute.land}, whose exits are the phase's. */
+    private static final String EXECUTE_LAND = handingBack("phase-5-execute") + """
+            entry start -> execute.land
+
+            state execute.land
+                call land entry start
+                    done -> execute.exit
+                    hand_back -> execute.handed-back
+                    stepped_out -> execute.handed-back
+
+            state execute.exit terminal done success
+
+            state execute.handed-back terminal hand_back failure
+            """;
+
+    private static final String LAND = handingBack("land") + "entry start -> land.envelope-ready\n"
+            + ENVELOPE_STATES.formatted("land");
+
+    /** @return an engine over a plan unit whose execute phase leads to finalize, or to its hand-back */
+    private WorkflowEngine envelopeEngine(String handBackEntry, String... units) {
+        var callees = Stream.concat(Stream.of(units), Stream.of(PHASE_FINALIZE))
+                .map(source -> parse("unit.pmwf", source)).toArray(WorkflowDefinition[]::new);
+        return fixtures.engine(callingPlan("phases.execute", """
+                state phases.execute
+                    call phase-5-execute entry start
+                        done -> phases.finalize
+                        hand_back -> phases.hand-back
+                        stepped_out -> plan.return
+
+                state phases.finalize
+                    call phase-6-finalize entry start
+                        done -> completed
+                        stepped_out -> plan.return
+
+                state phases.hand-back
+                    call phase-6-finalize entry %s
+                        done -> handed_back
+                        stepped_out -> plan.return
+                """.formatted(handBackEntry)), callees);
+    }
+
+    /** @return the status of a plan paused {@code after_task} with a queued revision, whose envelope ended so */
+    private WorkflowStatus pausedAfterTask(WorkflowEngine engine, String outcome) {
+        var atTask = engine.start(JournalScopeType.PLAN, PLAN_ID).status();
+        var paused = atTask.toBuilder().queuedRevision(queued).pause(PlanPauseRecord.builder()
+                .point(PlanPauseRecord.AFTER_TASK).requestedAt(T0).channel(PlanPauseRecord.CLI).build()).build();
+        return engine.advance(paused, new EngineEvent.TasksSettled(Map.of(EngineFixtures.CHANGE_KIND, "lost"),
+                outcome)).status();
+    }
+
+    // The exits hand_back and lost are the contract of State Catalogue § execute.envelope-ready and § Land Lane.
+    @Test
+    @DisplayName("is cleared where a pause after the lost task holds the plan at the exit hand_back of its phase")
+    void clearedAtTheExitOfThePhase() {
+        var status = pausedAfterTask(envelopeEngine("hand_back", EXECUTE_ENVELOPE), "lost");
+        var restarted = WorkflowStatusCodec.read(Path.of("status.json"), WorkflowStatusCodec.write(status));
+
+        assertAll(
+                () -> assertEquals("execute.handed-back", status.state(), "the plan rests at the exit of its phase"),
+                () -> assertEquals(EXECUTE, status.phase(), "the plan is still in the phase execute"),
+                () -> assertTrue(status.queued().isEmpty(), "the exit clears the queued revision"),
+                () -> assertTrue(status.postRunOnly(), "the status says that the plan left its run"),
+                () -> assertFalse(RevisionWindow.contains(status), "the resting plan takes no revision"),
+                () -> assertFalse(RevisionWindow.contains(restarted), "it takes none behind a restart either"));
+    }
+
+    @Test
+    @DisplayName("is cleared where the lane land ends with hand_back inside the phase, two exits before the call")
+    void clearedAtTheExitOfTheLandLane() {
+        var status = pausedAfterTask(envelopeEngine("hand_back", EXECUTE_LAND, LAND), "lost");
+
+        assertAll(
+                () -> assertEquals("land.handed-back", status.state(), "the plan rests at the exit of the lane"),
+                () -> assertEquals(2, status.callStack().size(), "the plan rests two calls deep"),
+                () -> assertTrue(status.queued().isEmpty(), "the exit clears the queued revision"),
+                () -> assertFalse(RevisionWindow.contains(status), "the resting plan takes no revision"));
+    }
+
+    @Test
+    @DisplayName("matched control: a pause at the exit of a phase that leads to finalize's run keeps it")
+    void keptAtTheExitThatGoesOn() {
+        var done = pausedAfterTask(envelopeEngine("hand_back", EXECUTE_ENVELOPE), "approved");
+        var otherEntry = pausedAfterTask(envelopeEngine("start", EXECUTE_ENVELOPE), "lost");
+
+        assertAll(
+                () -> assertEquals("execute.exit", done.state(), "the control rests at the exit done"),
+                () -> assertEquals(queued, done.queued().orElse(null), "the exit done keeps the revision"),
+                () -> assertFalse(done.postRunOnly(), "the control has not left its run"),
+                () -> assertEquals("execute.handed-back", otherEntry.state(), "the second rests at hand_back"),
+                () -> assertTrue(RevisionWindow.contains(otherEntry), "the route decides, not the name of the exit"));
+    }
+
+    @Test
+    @DisplayName("stays cleared when the held plan goes on from the exit of its phase to the hand-back")
+    void theHeldPlanGoesOnToTheHandBack() {
+        var engine = envelopeEngine("hand_back", EXECUTE_ENVELOPE);
+        var held = pausedAfterTask(engine, "lost");
+
+        var status = engine.advance(held.toBuilder().pause(null).build()).status();
+
+        assertAll(
+                () -> assertEquals("finalize.wait", status.state(), "the plan passed the hand-back"),
+                () -> assertTrue(status.postRunOnly(), "the status still says that it left its run"));
     }
 
     // The step default:land-files and its exit `written` are the contract of State Catalogue § finalize.land-files.

@@ -98,7 +98,7 @@ stateDiagram-v2
 Per phase group, in first-declaration order, come a state table, a link table and an outcome table, each titled with the phase value; a unit that carries no phase renders no phase title and shows `-` in the `Phase value` column; a link or outcome table is omitted for a group without links or transitions.
 The state table has exactly the columns of the State Catalogue; *Defined in* is emitted empty because it is maintained by hand in the catalogue (see link:../adr/workflow-diagram/005-catalogue-columns-defined-in-empty.adoc[ADR 005]).
 Its *Entered from* cell names `start` for the start state and `entry <name>` for each entry that binds the state, then the source of every incoming transition once.
-The link table lists the declared links and the implicit ones a state offers without declaring them: the `step_out` of a link state of a sub-workflow (rel `abort`) and one `consult:<role>` per `consult role` clause (rel `consult`).
+The guard of a link is shown with its configuration clause (`in_worktree depends_on_config [project.review.mode=strict]`), so two links that differ in the clause alone can be told apart. The link table lists the declared links and the implicit ones a state offers without declaring them: the `step_out` of a link state of a sub-workflow (rel `abort`) and one `consult:<role>` per `consult role` clause (rel `consult`).
 A cell without content holds `-`; a `|` inside a cell is escaped.
 
 [source,asciidoc]

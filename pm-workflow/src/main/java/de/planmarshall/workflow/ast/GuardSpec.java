@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.ast;
 
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * A {@code guard <expr>} clause with the configuration its link needs ({@code depends_on_config [key=value, …]})
@@ -32,5 +33,14 @@ public record GuardSpec(GuardExpr expr, List<ConfigCondition> dependsOnConfig) {
      */
     public GuardSpec {
         dependsOnConfig = List.copyOf(dependsOnConfig);
+    }
+
+    /**
+     * @return the clause as the workflow language writes it, {@code depends_on_config [key=value, …]}; empty for a
+     *         guard without one
+     */
+    public String clauseText() {
+        return dependsOnConfig.isEmpty() ? "" : dependsOnConfig.stream().map(ConfigCondition::sourceText)
+                .collect(Collectors.joining(", ", "depends_on_config [", "]"));
     }
 }

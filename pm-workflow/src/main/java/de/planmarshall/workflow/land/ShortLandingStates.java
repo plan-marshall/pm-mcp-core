@@ -71,10 +71,13 @@ public final class ShortLandingStates implements InFlightLandingStatePort {
     }
 
     /**
-     * Records the end of a landing: with each of the five exits it leaves the in-flight state.
+     * Records the end of a landing: with each of the five exits it leaves the in-flight state. The call is what takes
+     * the landing out; the exit names the end at the call site and is neither kept nor read here.
      *
      * @param landingId the identity of the landing
-     * @param exit      how the landing ended
+     * @param exit      how the landing ended, as {@link ShortLandingWait#exitOf(ShortLandingWait.Result)} or
+     *                  {@link ShortLandingWait#exitOf(ShortLanding.Refused)} names it; for a {@link ShortLanding.Left}
+     *                  or a {@link ShortLanding.Landed} the caller names {@code LEFT} or {@code LANDED} itself
      */
     public void ended(String landingId, ShortLandingWait.Exit exit) {
         Objects.requireNonNull(exit, "exit");

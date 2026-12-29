@@ -104,6 +104,52 @@ class WorkflowDiagramGeneratorTest {
         }
     }
 
+    @Test
+    @DisplayName("Should tell two links apart in the link table that differ in their configuration clause alone")
+    void shouldShowTheConfigurationClause() {
+        // the clause as the workflow language writes it is the contract
+        var unit = DiagramFixtures.parse("clause.pmwf", """
+                ---
+                name: verify.clause
+                description: A unit written for the diagram tests.
+                type: system
+                icon: workflow.default
+                modification_date: 2026-01-15
+                version: 0.1.0
+                author: plan-marshall
+                ---
+                workflow verify.clause version 1 format 1
+                scope entity
+                start verify.entry
+
+                state verify.entry
+                    link next strict_way ()
+                        guard in_worktree
+                        depends_on_config [project.review.mode=strict, project.issues.write_back=true]
+                        do test.proceed
+                            done -> verify.done
+                    link next lenient_way ()
+                        guard in_worktree
+                        depends_on_config [project.review.mode=lenient]
+                        do test.proceed
+                            done -> verify.done
+                    link alt plain ()
+                        guard in_worktree
+                        do test.proceed
+                            done -> verify.done
+
+                state verify.done terminal done success
+                """);
+
+        var guards = WorkflowDiagramGenerator.renderAsciiDocTables(unit).lines()
+                .filter(line -> line.startsWith("|`in_worktree")).toList();
+
+        assertEquals(List.of("|`in_worktree depends_on_config [project.review.mode=strict, "
+                        + "project.issues.write_back=true]`",
+                        "|`in_worktree depends_on_config [project.review.mode=lenient]`", "|`in_worktree`"), guards,
+                "the guard cell of each link shows its clause");
+    }
+
     @Nested
     @DisplayName("Active state")
     class ActiveState {

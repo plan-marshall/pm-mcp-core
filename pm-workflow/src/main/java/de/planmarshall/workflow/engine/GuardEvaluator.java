@@ -17,8 +17,10 @@ import java.util.Optional;
 
 import de.planmarshall.core.spi.WorkflowClock;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.workflow.ast.ConfigCondition;
 import de.planmarshall.workflow.ast.GuardExpr;
 import de.planmarshall.workflow.ast.GuardResult;
+import de.planmarshall.workflow.ast.GuardSpec;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.ResultGuard;
 
@@ -29,7 +31,9 @@ import de.planmarshall.workflow.ast.ResultGuard;
  * A guard expression has three values: {@link GuardResult.Held}, {@link GuardResult.NotHeld} and
  * {@link GuardResult.CouldNotEvaluate}. {@code and}, {@code or} and {@code not} propagate the third value unless the
  * other operand decides the result: {@code NOT_HELD and anything} is {@code NOT_HELD}, {@code HELD or anything} is
- * {@code HELD}. A guard that could not be evaluated is never folded into held or not held: it raises the condition
+ * {@code HELD}. The clause {@code depends_on_config} of a guard decides with its expression
+ * ({@link #evaluate(GuardSpec, GuardFacts)}). A guard that could not be evaluated is never folded into held or not
+ * held: it raises the condition
  * {@value EngineStep#GUARD_INDETERMINATE} on the current state, naming the guard, the link and the reason
  * ({@link #raiseUndecided(WorkflowStatus, List, GuardFacts)}).
  * <p>
@@ -39,6 +43,9 @@ import de.planmarshall.workflow.ast.ResultGuard;
  * @since 0.1
  */
 public final class GuardEvaluator {
+
+    /** The guard, as the fact of the condition and as the argument name of a refused call. */
+    private static final String GUARD = "guard";
 
     private final WorkflowClock clock;
 
@@ -72,6 +79,31 @@ public final class GuardEvaluator {
          * @return what the primitive decided
          */
         GuardResult predicate(String primitiveId);
+
+        /**
+         * @param condition one entry of a {@code depends_on_config} clause: a key and the value the guard needs
+         * @return held when the key has that value in the effective configuration of the scope, not held when it has
+         *         another one or none, and could not evaluate when the configuration cannot be read
+         */
+        GuardResult configured(ConfigCondition condition);
+    }
+
+    /**
+     * Evaluates the guard of a link: its expression, and its clause {@code depends_on_config}, whose every entry is one
+     * more operand of an {@code and}. An operand that does not hold decides the guard, so a value the configuration
+     * has not hides the link also where the expression could not be evaluated.
+     *
+     * @param guard the guard
+     * @param facts the values it reads
+     * @return held, not held, or could not evaluate
+     * @throws NullPointerException if an argument or a value read is {@code null}
+     */
+    public static GuardResult evaluate(GuardSpec guard, GuardFacts facts) {
+        var decided = evaluate(Objects.requireNonNull(guard, GUARD).expr(), facts);
+        for (var condition : guard.dependsOnConfig()) {
+            decided = and(decided, Objects.requireNonNull(facts.configured(condition), condition.key()));
+        }
+        return decided;
     }
 
     /**
@@ -107,7 +139,7 @@ public final class GuardEvaluator {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static boolean holds(ResultGuard guard, Map<String, Object> result) {
-        Objects.requireNonNull(guard, "guard");
+        Objects.requireNonNull(guard, GUARD);
         var value = Objects.requireNonNull(result, "result").get(guard.field());
         var held = value instanceof Boolean flag ? flag : value != null;
         return held != guard.negated();
@@ -131,17 +163,28 @@ public final class GuardEvaluator {
         Objects.requireNonNull(facts, "facts");
         for (var link : links) {
             var guard = link.guard();
-            if (guard != null
-                    && evaluate(guard.expr(), facts) instanceof GuardResult.CouldNotEvaluate(var reason)) {
-                var conditionFacts = new LinkedHashMap<String, String>();
-                conditionFacts.put("guard", render(guard.expr()));
-                conditionFacts.put("link", link.idPattern());
-                conditionFacts.put("reason", reason);
-                return Optional.of(EngineStep.ConditionRaised.raise(status, EngineStep.GUARD_INDETERMINATE,
-                        conditionFacts, clock.now()));
+            if (guard != null && evaluate(guard, facts) instanceof GuardResult.CouldNotEvaluate(var reason)) {
+                return Optional.of(raise(status, link.idPattern(), guard, reason));
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Raises {@value EngineStep#GUARD_INDETERMINATE} for one guard that could not be evaluated.
+     *
+     * @param status the status of the scope, without a condition
+     * @param linkId the link of the guard
+     * @param guard  the guard
+     * @param reason why it could not be evaluated
+     * @return the raised condition
+     */
+    EngineStep.ConditionRaised raise(WorkflowStatus status, String linkId, GuardSpec guard, String reason) {
+        var conditionFacts = new LinkedHashMap<String, String>();
+        conditionFacts.put(GUARD, (render(guard.expr()) + " " + guard.clauseText()).strip());
+        conditionFacts.put("link", linkId);
+        conditionFacts.put("reason", reason);
+        return EngineStep.ConditionRaised.raise(status, EngineStep.GUARD_INDETERMINATE, conditionFacts, clock.now());
     }
 
     private static GuardResult and(GuardResult left, GuardResult right) {

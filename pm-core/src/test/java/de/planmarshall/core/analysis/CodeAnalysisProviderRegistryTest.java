@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -23,10 +24,12 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingScope;
+import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
@@ -123,6 +126,33 @@ class CodeAnalysisProviderRegistryTest {
 
         assertThrows(IllegalArgumentException.class, () -> new CodeAnalysisProviderRegistry(providers),
                 "an id outside the pattern is refused");
+    }
+
+    @ParameterizedTest
+    @EnumSource(FindingSourceKind.class)
+    @DisplayName("an id that is the wire name of a finding source is refused by that name")
+    void nameOfAFindingSource(FindingSourceKind kind) {
+        var providers = List.of(new NamedProvider(PROVIDER), new NamedProvider(kind.wireName()));
+
+        var refused = assertThrows(IllegalArgumentException.class, () -> new CodeAnalysisProviderRegistry(providers),
+                "the name of a finding source is refused");
+
+        assertAll(
+                () -> assertTrue(refused.getMessage().contains("'" + kind.wireName() + "'"),
+                        "the refusal names the refused id"),
+                () -> assertTrue(refused.getMessage().contains("the name of a finding source"),
+                        "the refusal says what the id is taken by"));
+    }
+
+    @Test
+    @DisplayName("the ids of the shipped providers, and one that only begins with a source's name, are registered")
+    void idsBesideTheFindingSources() {
+        // the ids of pm-provider-sonar and pm-provider-github are the contract of their catalogue entries
+        var ids = List.of("sonar", "github-code-scanning", FindingSourceKind.REVIEW.wireName() + "-" + PROVIDER);
+
+        var registry = new CodeAnalysisProviderRegistry(ids.stream().map(NamedProvider::new).toList());
+
+        assertEquals(ids, new ArrayList<>(registry.ids()), "each of these ids is registered as it is");
     }
 
     @Test

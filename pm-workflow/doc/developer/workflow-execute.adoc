@@ -139,7 +139,8 @@ The `Decision` carries the result `{commit?, pushed, clean, landed}`, the exit a
   call's message. When the ledger has no row of it, the decision owes both rows and names the commit in `recovered`;
   when it has them, none is written again. This holds also when the repeated call makes a commit of its own: then the
   rows of both are owed, the earlier ones first. It holds for a repeated call that steps out as well: the commit is
-  there, so its rows are written with the hand-back. The message of an interactive commit is written by a model, so the
+  there, so its rows are written with the hand-back, also when the repeated state finds a tree of kept leftovers alone
+  and makes no call (_Committing the Fix_). The message of an interactive commit is written by a model, so the
   caller stores it before the commit; a message composed again would not recognise the first commit. The
   recovered rows carry the hash of the tree the repeated call found. Without them the build of the deliverable would
   end `succeeded` over an empty scope.
@@ -389,9 +390,13 @@ message handed in and without the paths the artifact review named as build lefto
 input `files`, whose absence means the whole staging set. A tree of leftovers alone gives no call and nothing is
 committed: these are the leftovers the artifact review kept (`keep_tracked`), since one it deleted leaves the tree
 clean, and the caller then ends the state with `settle` and the clean end of a call. For kept leftovers the caller ends
-the state with `RemediationCommit.settleLeftovers`, which takes the changed paths and the kept ones, refuses a tree
-that holds a change beside them, writes no row and answers the phase's exit `hand_back` with the cause
-`leftovers_kept` and the kept paths. The state does not continue to the router for such
+the state with `RemediationCommit.settleLeftovers`, which takes the changed paths and the kept ones (`KeptLeftovers`),
+refuses a tree that holds a change beside them and answers the phase's exit `hand_back` with the cause
+`leftovers_kept` and the kept paths. Which of the two ends a resumed attempt takes depends on the tree it finds: a
+kept leftover alone ends with `settleLeftovers`, every other tree with `settle`. Both take the commit of the attempt
+that stopped (`earlier`) and the round of its fix, so the commit is recorded either way: when the ledger lacks its rows,
+both are written with the hand-back, with the unplanned changes and the commit in the record of the round; when it has
+them, and without such a commit, no row is written. The state does not continue to the router for such
 a tree: the sweep after it would find the same tree at `execute.exit-barrier`, which would enter the state again,
 without an end. Nothing in the phase removes a kept leftover; the operator does, after the hand-back.
 `RemediationCommit.settle` refuses an entry without a cause of its row. It takes the

@@ -18,6 +18,7 @@ de.planmarshall.workflow.execute.LocaliseSweep$Build=request has no placeholder 
 de.planmarshall.workflow.execute.ChainTailCommit$Decision=fix has no placeholder and null is accepted
 de.planmarshall.workflow.execute.ChainTailCommit$Input=fix has no placeholder and null is accepted
 de.planmarshall.workflow.execute.RemediationCommit$Input=fix has no placeholder and null is accepted
+de.planmarshall.workflow.execute.RemediationCommit$KeptLeftovers=fix has no placeholder and null is accepted
 de.planmarshall.workflow.epic.EpicReconciliation$HandedBack=lessonId has no placeholder and null is accepted
 de.planmarshall.workflow.engine.RemediationOffer$DecisionRecord=fixBalance has no placeholder and null is accepted
 de.planmarshall.workflow.engine.RemediationChoice$AttemptContext=lastRetry has no placeholder and null is accepted

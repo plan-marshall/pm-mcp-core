@@ -33,6 +33,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -578,6 +580,42 @@ class EpicNextWorkTest {
                     () -> assertEquals(List.of(new EpicAdmission.Waiting(second.planId(),
                                     EpicLaunchability.WaitReason.OVERLAP, first.planId(), "overlap_over_limit")),
                             decision.waiting(), "the second waits overlap naming the first"));
+            verify(sink);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"seen held by a run", "lifted by the pass of the run"})
+        @DisplayName("automatic off reports a row launchable again whose hold was lifted")
+        void aLiftedHoldIsReportedLaunchableAgain(String way) {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            expect(sink.report(eq(ReportKind.EPIC_LAUNCHABLE), anyObject(), anyObject(), anyObject(), anyObject()))
+                    .andReturn(null).times(3);
+            replay(sink);
+            var header = header(epicId, Lifecycle.ACTIVE, null);
+            var settings = new EpicSettings(2, false, 0);
+            var row = staged(id("a-plan-"), 1);
+            var other = staged(id("b-plan-"), 2);
+            var hold = new EpicQueueRow.Held("config_invalid", AT);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+            var first = next.run(runRequest(header, settings, List.of(row, other)));
+
+            var lifting = runRequest(header, settings, List.of(row, other)).toBuilder();
+            if ("seen held by a run".equals(way)) {
+                next.run(runRequest(header, settings, List.of(row.withHeld(hold, AT), other)));
+            } else {
+                lifting.reconciliation(
+                        EpicReconciliation.Result.builder().holdsLifted(List.of(row.planId())).build());
+            }
+            var again = next.run(lifting.build());
+            var afterwards = next.run(runRequest(header, settings, List.of(row, other)));
+
+            assertAll("the report of a row whose hold was lifted",
+                    () -> assertEquals(List.of(row.planId(), other.planId()), first.launchableReported(),
+                            "both rows are reported at first"),
+                    () -> assertEquals(List.of(row.planId()), again.launchableReported(),
+                            "only the row that was held is told again"),
+                    () -> assertEquals(List.of(), afterwards.launchableReported(), "it is told once more only"));
             verify(sink);
         }
 

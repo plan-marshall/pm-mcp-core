@@ -260,6 +260,8 @@ public final class EpicReconciliation {
      * @param landingsWritten the plans whose landing record the pass appended
      * @param holdsLifted     the rows whose hold the pass lifted: {@code prerequisite_ended} first, then the holds
      *                        of a refused start ({@link RefusedStartHolds})
+     * @param holdsRestated   the rows still held for a refused start whose hold the pass wrote again, because the start
+     *                        is refused for another reason by now
      * @param endsTold        the ended plans whose missing inbox record the pass appended
      * @param mergesAnnotated the plans whose landing message the pass annotated with the facts of the later merge
      * @param mergeFactsOwed  the merged plans whose landing says {@code handed_back} and has no landing message with
@@ -273,7 +275,8 @@ public final class EpicReconciliation {
      */
     @Builder
     public record Result(List<String> unlandedShipped, List<String> rowsWritten, List<String> edgesCompleted,
-    List<String> landingsWritten, List<String> holdsLifted, List<String> endsTold, List<String> mergesAnnotated,
+    List<String> landingsWritten, List<String> holdsLifted, List<String> holdsRestated, List<String> endsTold,
+    List<String> mergesAnnotated,
     List<String> mergeFactsOwed, List<LessonLeft> lessonsLeft, List<Failure> failures) {
 
         /** Copies the lists; one that is not given is empty. */
@@ -283,6 +286,7 @@ public final class EpicReconciliation {
             edgesCompleted = copied(edgesCompleted);
             landingsWritten = copied(landingsWritten);
             holdsLifted = copied(holdsLifted);
+            holdsRestated = copied(holdsRestated);
             endsTold = copied(endsTold);
             mergesAnnotated = copied(mergesAnnotated);
             mergeFactsOwed = copied(mergeFactsOwed);
@@ -299,7 +303,8 @@ public final class EpicReconciliation {
          *         the outcome {@code reconciled} of {@code epic.next-work}
          */
         public boolean reconciled() {
-            return Stream.of(rowsWritten, edgesCompleted, landingsWritten, holdsLifted, endsTold, mergesAnnotated)
+            return Stream.of(rowsWritten, edgesCompleted, landingsWritten, holdsLifted, holdsRestated, endsTold,
+                    mergesAnnotated)
                     .anyMatch(written -> !written.isEmpty());
         }
 
@@ -392,8 +397,11 @@ public final class EpicReconciliation {
             settleHandedBack(pass, written);
             completeFollowUpEdges(pass.at(), written);
             var lifted = new ArrayList<>(PrerequisiteHolds.lift(queue, pass.at()));
+            var restated = new ArrayList<String>();
             if (pass.startCheck() != null) {
-                lifted.addAll(RefusedStartHolds.lift(queue, pass.startCheck(), pass.at()));
+                var rechecked = RefusedStartHolds.recheck(queue, pass.startCheck(), pass.at());
+                lifted.addAll(rechecked.lifted());
+                restated.addAll(rechecked.restated());
             }
             var listing = landings.list();
             var unlanded = unlandedShipped(queue.list().rows(), listing);
@@ -404,7 +412,8 @@ public final class EpicReconciliation {
             }
             annotateMerges(pass, written);
             return Result.builder().unlandedShipped(unlanded).rowsWritten(written.rows)
-                    .edgesCompleted(written.edgesCompleted).landingsWritten(written.landings).holdsLifted(lifted).endsTold(written.endsTold)
+                    .edgesCompleted(written.edgesCompleted).landingsWritten(written.landings)
+                    .holdsLifted(lifted).holdsRestated(restated).endsTold(written.endsTold)
                     .mergesAnnotated(written.mergesAnnotated).mergeFactsOwed(written.mergeFactsOwed)
                     .lessonsLeft(written.lessonsLeft).failures(written.failures).build();
         }

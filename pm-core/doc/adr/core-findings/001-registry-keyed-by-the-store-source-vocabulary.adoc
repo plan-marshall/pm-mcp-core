@@ -17,7 +17,7 @@ key than the one it is stored under.
 
 == Decision
 
-* The findings registry (`FindingRegistry` in `de.planmarshall.core.findings`) is keyed by `FindingSourceKey(kind, provider)`, the store's own `source` vocabulary, with `provider` set exactly when the kind is `analysis`, mirroring the store invariant.
+* The findings registry (`FindingRegistry` in `de.planmarshall.core.findings`) is keyed by `FindingSourceKey(kind, provider)`, the store's own `source` vocabulary, with `provider` set exactly when the kind is `analysis` or `review`, mirroring the store invariant. (`review` since link:014-a-review-comment-has-the-one-source-review.adoc[ADR 014]; this record first named `analysis` alone.)
 * `FindingSource` and `FindingResponder` lose their type parameters; they are keyed by `FindingSourceKey` and are no longer functional interfaces.
 
 The key is the store's vocabulary, so a finding is fetched under the key it is stored under. The decision settles

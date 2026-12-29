@@ -22,6 +22,7 @@ import java.util.Objects;
 
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -38,7 +39,8 @@ import de.planmarshall.core.store.SourceManifest;
  * or refuses {@code row_unknown}, {@code row_not_launchable} (deliverable 2's launchability) or
  * {@code spec_unreadable} (the row's claim section not {@code parsed}).
  * <p>
- * A refusal creates nothing and names the reason the row is held with. On {@code bound} it stores the row's staged
+ * A refusal creates nothing and names the reason the row is held with ({@link Refused#holdReason()}). On
+ * {@code bound} it stores the row's staged
  * section as the source {@code epic-row.md} of kind {@code epic_row} with its manifest entry through
  * {@link PendingEntryStore#replaceSources} in the caller's transaction. The parse state is taken as a value; the
  * caller hands in the parsed claim sections and this class builds no parser.
@@ -88,10 +90,27 @@ public class EpicRowSourceRead {
     /**
      * The row read refused and created nothing.
      *
-     * @param reason     the refusal state
-     * @param holdReason the reason the row is held with
+     * @param reason the refusal state: {@value #ROW_UNKNOWN}, {@value #ROW_NOT_LAUNCHABLE} or {@value #SPEC_UNREADABLE}
+     * @param detail what the row waits for or is held with already; {@code null} where the reason is enough
      */
-    public record Refused(String reason, String holdReason) implements Result {
+    public record Refused(String reason, @Nullable String detail) implements Result {
+
+        /** @throws NullPointerException if the reason is {@code null} */
+        public Refused {
+            Objects.requireNonNull(reason, "reason");
+        }
+
+        /**
+         * The reason the refusal is reported with ({@link EpicNextWork#startRefused}): one of
+         * {@link RefusedStartHolds#REASONS}, which the row is held with unless it has a hold already, or one of
+         * {@link RefusedStartHolds#HOLDS_NOTHING}. It is never what the row waits for, which {@link #detail()} names
+         * and which holds nothing either.
+         *
+         * @return the reason
+         */
+        public String holdReason() {
+            return reason;
+        }
     }
 
     /**
@@ -123,7 +142,7 @@ public class EpicRowSourceRead {
         Objects.requireNonNull(entryId, "entryId");
         var found = store.read(planId);
         if (found.isEmpty()) {
-            return new Refused(ROW_UNKNOWN, ROW_UNKNOWN);
+            return new Refused(ROW_UNKNOWN, null);
         }
         var row = found.get();
         var rowsById = new LinkedHashMap<String, EpicQueueRow>();
@@ -136,13 +155,12 @@ public class EpicRowSourceRead {
             var unreadableExemption = row.held() == null
                     && EpicLaunchability.CLAIM_SECTION_UNREADABLE.equals(waiting.detail());
             if (!unreadableExemption) {
-                return new Refused(ROW_NOT_LAUNCHABLE, holdReason(row, waiting));
+                return new Refused(ROW_NOT_LAUNCHABLE, detailOf(waiting));
             }
         }
         var parseState = facts.claimSections().getOrDefault(planId, EpicSpec.ClaimSectionState.ABSENT);
         if (parseState != EpicSpec.ClaimSectionState.PARSED) {
-            var reason = row.held() == null ? SPEC_UNREADABLE : row.held().reason();
-            return new Refused(SPEC_UNREADABLE, reason);
+            return new Refused(SPEC_UNREADABLE, null);
         }
         var content = sectionContent.getBytes(StandardCharsets.UTF_8);
         var source = SourceManifest.Source.builder()
@@ -169,10 +187,7 @@ public class EpicRowSourceRead {
         return new Bound(planId, sectionContent, row.specSection(), manifest);
     }
 
-    private static String holdReason(EpicQueueRow row, EpicLaunchability.Waiting waiting) {
-        if (row.held() != null) {
-            return row.held().reason();
-        }
+    private static String detailOf(EpicLaunchability.Waiting waiting) {
         var detail = waiting.detail();
         return detail == null ? waiting.reason().wireName() : detail;
     }

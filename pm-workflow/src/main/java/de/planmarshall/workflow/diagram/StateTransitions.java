@@ -22,6 +22,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.ast.GuardExpr;
+import de.planmarshall.workflow.ast.GuardSpec;
 import de.planmarshall.workflow.ast.LinkRelation;
 import de.planmarshall.workflow.ast.LinkSpec;
 import de.planmarshall.workflow.ast.OutcomeTransition;
@@ -237,6 +238,16 @@ final class StateTransitions {
      */
     static String guard(GuardExpr expr) {
         return guard(expr, PRECEDENCE_OR);
+    }
+
+    /**
+     * Prints the guard of a link with its configuration clause, on one line.
+     *
+     * @param guard the guard
+     * @return its source form, {@code <expr>} or {@code <expr> depends_on_config [key=value, …]}
+     */
+    static String guard(GuardSpec guard) {
+        return (guard(guard.expr()) + " " + guard.clauseText()).strip();
     }
 
     /**
