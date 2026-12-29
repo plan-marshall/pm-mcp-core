@@ -4204,7 +4204,7 @@ link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-29[PM-WF-29]
 
 Implementation (the round of the self-review from values: the choice between a full and a delta round, the candidates of
 the surfacers with the removed guards by construct against the plan's base, the consumers outside the footprint, the
-combined verdict and the rule that only a clean full round closes the step; and the stored rounds with their accounting,
+combined verdict and the rule that only a full round with the verdict `clean` or `clean_unverified` closes the step; and the stored rounds with their accounting,
 from which the landing fact `self_review` is taken. The submission of the task `review-requirement`, its facts and the
 clone candidates of `simplify` are recorded under <<PM-WF-13>> and <<PM-WF-16>>. The unit of the step, its routes and the
 adapters behind the ports are owed to `plan-marshall-mcp`):

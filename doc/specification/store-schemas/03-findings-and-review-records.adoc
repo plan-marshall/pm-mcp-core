@@ -167,7 +167,7 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/self-rev
 ----
 
 * *Consistency*, checked on write and on read: `verdict` is set if and only if `outcome` is `reviewed`, and `reason` if and only if it is not; `may_close: true` requires a full round with the verdict `clean` or `clean_unverified`; a delta round names its `anchor`, and a full one has none; `findings_total` and `findings_self_seeded` are the counts of `findings`. A finding that blocks nothing leaves the verdict to the tasks, so a round that is `clean_unverified` can hold findings.
-* *Unreadable Is Not Reviewed*: No line, a refused line, and a torn last line each give the landing fact `not_run`, and the next round is a full one. A refused line keeps its number: the next round is numbered behind it.
+* *Unreadable Is Not Reviewed*: The landing fact is the outcome of the last line; no line at all, a last line that is refused, and a torn one each give `not_run`. The next round is a full one when any line is refused or torn. A refused line keeps its number: the next round is numbered behind it.
 * *What a Clean Verdict Covers*: `detectors` names the detectors that examined a file, `unapplicable` those without a matching file, and `not_scanned` the paths no detector examined.
 
 [#review-bot-registry]

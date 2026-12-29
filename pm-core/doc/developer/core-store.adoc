@@ -1713,7 +1713,8 @@ link:{spec}/store-schemas/03-findings-and-review-records.adoc#self-review-round[
 Record]).
 `SelfReviewRoundLog`:: `plans/<plan_id>/self-review-rounds.jsonl`; only a plan has one. `append(transaction, round)` adds
 one line as an append target to the plan's transaction. `Lines.selfReview()` is the member `self_review` of the landing
-facts: the outcome of the last round, and `not_run` when there is none, a line was refused or the last one is torn.
+facts: the outcome of the last round, and `not_run` when there is none or the last line is refused or torn. An earlier
+refused line does not change it; it makes the next round a full one.
 
 The rounds are a file of their own because a step record holds one firing and no facts
 (link:../adr/core-store/179-the-self-review-rounds-are-a-log-of-their-own.adoc[ADR 179]). What a round is made of is in

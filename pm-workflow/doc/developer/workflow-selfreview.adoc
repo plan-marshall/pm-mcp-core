@@ -25,8 +25,9 @@ see and what a delta round of it covers.
 every place at the head.
 `ReviewSurface`, `ChangedContent`:: The files of the footprint with their content at the base and at the head, and
 further documents as context: a file the plan did not edit is handed there.
-`SurfaceCandidate`:: A place to look at: detector, path, lines, whether the lines are those at the base, the text that
-caused it and the reason. It is no verdict and refuses nothing.
+`SurfaceCandidate`:: A place to look at: detector, path, lines, the text that caused it and the reason. Lines that the
+head no longer has come with their text; the facts say with `lines_at` whether they are those at the base, with
+`base_path` for a renamed file, or at the last reviewed round. It is no verdict and refuses nothing.
 `SurfacerReach`:: What the detectors reached, derived from them.
 
 |===
@@ -36,7 +37,7 @@ caused it and the reason. It is no verdict and refuses nothing.
 |A count or an ordinal in a text, a heading or a caption that does not fit the list or table it describes: the one it
 links to, the one it introduces, or those of its section. A file the plan did not edit counts too.
 |A count that fits one of the lists it can mean, or whose list has a part in another file; a count with a link to a
-document nobody handed; a mismatch the base had with the same words and sizes.
+document nobody handed; a mismatch the base had with the same words and sizes, each one for one at the head.
 
 |`closed_set_prose` (`documentation`)
 |A text that calls a set closed and gives it another number of members, or names other members, than the list it stands
@@ -45,8 +46,9 @@ at.
 
 |`removed_guard` (`java`)
 |A guard of the base the head no longer has, or has only in a weaker form of the closed list of pairs.
-|A guard that moved within the footprint to a place connected by a call, into every caller, or with its method to
-another name or file, and one that an equal or stronger one replaced.
+|A guard that moved within the footprint to a place connected by a call that is made on every way the old guard was, in
+front of the call in every caller, or with its method to another name or file, and one that an equal or stronger one
+replaced.
 
 |`asymmetric_pair` (`java`)
 |The weaker of two guards that one edit wrote, by the closed list of pairs. A condition that throws unless a call
@@ -55,7 +57,7 @@ matches takes the narrower call as the stronger one, and a condition that throws
 
 |`restated_set` (`java`)
 |A list of string literals that repeats an enum or a constant set of the footprint, also with one member more or less.
-|A reference to the constant.
+|A reference to the constant, and a list the base had.
 
 |`unvalidated_boundary_input` (`java`)
 |A new parameter of a public method that no check in the body reads.
@@ -63,11 +65,11 @@ matches takes the narrower call as the stronger one, and a condition that throws
 
 |`description_vs_body` (`java`)
 |A method whose body changed under an unchanged Javadoc.
-|A method whose Javadoc changed with it, and one that only inherits it.
+|A method whose Javadoc changed with it, one that only inherits it, and one whose parameters alone changed.
 |===
 
 `JavaTokens` reads Java text as tokens and comments, `JavaSource` finds the types and members in them, `GuardStrength`
-holds the list of pairs of which one guard is the weaker, and
+holds the list of pairs of which one guard is the weaker, `CodePlace` says which branches a guard or a call lies in, and
 `ProseStructure` finds the sections, lists, tables and links of an AsciiDoc text. `CloneDetector` of `workflow.finalize`
 uses the same tokens.
 
@@ -105,8 +107,9 @@ with the total and the number left out. `tested` is `direct`, `via_caller` with 
 
 * *A clean delta round is not the end.* It covers what changed since the last round. The next round is a full one, and
   only that one closes the step.
-* *Only a blocking finding makes a round `findings`.* A criterion nobody could check is a finding that blocks nothing:
-  the round stays `clean_unverified` and closes the step.
+* *A finding that blocks nothing leaves the verdict to the tasks.* A criterion nobody could check is such a finding: the
+  round is `clean_unverified` when no task said `findings`, and a full round then closes the step. A task that submits
+  `findings` keeps the round open, also when none of them blocks.
 * *A round is `reviewed` only with a verdict.* `coverage()` says that the detectors reached something; a review task
   that delivered nothing leaves the round `not_run`, with the reason the task closed with where the caller hands it.
 * *An empty list of consumers is a statement.* An adapter of `ConsumerLookup` whose index is incomplete, or that timed

@@ -25,8 +25,8 @@ no room for these facts, and a later firing of the step must not lose those of a
   `may_close` on a delta or beside the verdict `findings`, an anchor on a full round.
 * `may_close` is stored, and the constructor holds it to the scope and the verdict, so a reader does not derive it
   again.
-* `Lines.selfReview()` answers the member `self_review` of the landing facts from the last round. No round, a refused
-  line and a torn tail each answer `not_run`, never `reviewed`.
+* `Lines.selfReview()` answers the member `self_review` of the landing facts from the last line. No round, a
+  last line that is refused and a torn tail each answer `not_run`, never `reviewed`.
 * A round lists the detectors that examined a file and the paths none examined, so a clean verdict says what it covers.
 
 == Alternatives Considered
