@@ -100,6 +100,12 @@ The decision points are closed; a state that takes a decision of the table write
 |Its confidence; the counts of its questions per sort (`answered`, `minor`, `operator`); no threshold
 |`ask`, `continue`, `not_run`
 
+|`refine.hypothesis-refuted` (link:../phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[Open Hypotheses of Epic Plans])
+|`role` `refine`
+|`scope`
+|Its confidence; the refuted claims and the artifacts that refute them
+|`continue_narrowed`, `return`
+
 |`outline.domain-narrowing` (the single narrowing pass)
 |`server_rule` narrowing pass
 |`placement`
@@ -127,13 +133,13 @@ The decision points are closed; a state that takes a decision of the table write
 |`replan.trigger` (every checkpoint evaluation that measured, link:../phase-workflows/08-dynamic-re-planning.adoc#replan-triggers[Triggers & Detection])
 |`server_rule` the checkpoint
 |`scope`
-|Conflicted files of the trial merge against `conflict_min_files` (shipped `10`) (`unit`, `replan.pmwf`)
+|Conflicted files of the trial merge against `conflict_min_files` (`unit`, `replan.pmwf`, link:../phase-workflows/08-dynamic-re-planning.adoc#replan-constants[Dynamic Re-Planning, Declared Thresholds])
 |`raise`, `hold`
 
 |`replan.budget` (`replan.gather`)
 |`server_rule`
 |`scope`
-|Re-plannings used against `replan_budget` (shipped `3`, `unit`)
+|Re-plannings used against `replan_budget` (`unit`, link:../timeouts/04-supervision-and-remediation.adoc#replan-budget[Timeouts & Budgets Specification, Re-Planning Budget])
 |`task`, `fallback`
 
 |`replan.review` (link:../phase-workflows/08-dynamic-re-planning.adoc#replan-task[The Re-Planning Task]); `replan.conservative`
@@ -145,7 +151,7 @@ The decision points are closed; a state that takes a decision of the table write
 |`replan.prerequisite` (`replan.await-prerequisite`)
 |`server_rule`
 |`external_fact`
-|The seconds waited against `prerequisite_wait_seconds` (shipped `604800`, `unit`)
+|The seconds waited against `prerequisite_wait_seconds` (`unit`, link:../timeouts/04-supervision-and-remediation.adoc#replan-budget[Timeouts & Budgets Specification, Prerequisite Wait])
 |`landed`, `closed`, `expired`
 
 |`remediation.decide` (`remediation-<class>.decide`, link:../workflow-dsl/08-remediation-units.adoc#unit-template[Unit Template]); `remediation.conservative`
@@ -202,7 +208,7 @@ Every other state takes no decision of its own: an implementation, review, or au
 [#decision-confidence]
 === Decision Confidence of a Task
 
-Every closing link of a task whose state is a decision point of a role (`refine.builder-check`, `<phase>.qgate`, `replan.review`, `remediation-<class>.choose`, `decision.interpret`) carries the parameter `confidence:int[0..100]` besides its own parameters (link:../hypermedia-format/02-link-grammar.adoc#decision-confidence-parameter[Hypermedia Format Specification, Decision Confidence Parameter]): the worker's confidence that its choice is right. A submit without it is refused `missing_param` (link:../workflow-dsl/05-primitives.adoc#independent-transition-validation[Workflow DSL Specification, Independent Server-Side Transition & Parameter Validation]). The confidence is recorded and shown; it never gates the decision, so every role decision has a calibrated value before any threshold is set on it. A triage submit carries one `confidence` per finding group in its `triage-groups` items (link:07-untrusted-text-screening.adoc#batched-triage[Batched Triage]), and each group's decision-log record takes its own group's confidence.
+Every closing link of a task whose state is a decision point of a role (`refine.builder-check`, `refine.hypothesis-refuted`, `<phase>.qgate`, `replan.review`, `remediation-<class>.choose`, `decision.interpret`) carries the parameter `confidence:int[0..100]` besides its own parameters (link:../hypermedia-format/02-link-grammar.adoc#decision-confidence-parameter[Hypermedia Format Specification, Decision Confidence Parameter]): the worker's confidence that its choice is right. A submit without it is refused `missing_param` (link:../workflow-dsl/05-primitives.adoc#independent-transition-validation[Workflow DSL Specification, Independent Server-Side Transition & Parameter Validation]). The confidence is recorded and shown; it never gates the decision, so every role decision has a calibrated value before any threshold is set on it. A triage submit carries one `confidence` per finding group in its `triage-groups` items (link:07-untrusted-text-screening.adoc#batched-triage[Batched Triage]), and each group's decision-log record takes its own group's confidence.
 
 [#question-decisions]
 === Question Decisions & Quorum
