@@ -164,6 +164,8 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 
 - **Operator, 2026-12-29 (handle-open, question 1):** option 1, a plan that combines the results of several runs into one gate and supports separate npm packages. Staged as PLAN-AR-38, after PLAN-AR-37 and before the adapter of `plan-marshall-mcp`. Settled with it by the orchestrator: a standalone package is one with no `package.json` above it (75).
 
+- **Operator, 2026-12-29 (handle-open, question 2):** option 1, a copy of the wrapper `pw` (pyprojectx, MIT) with its licence notice is a test resource of `pm-core`, for PLAN-AR-37.
+
 ## Open Defects
 
 - **Owed to `plan-marshall-mcp` (R24), nothing left to do here:** each fact has its row in `doc/plans/owed-outside.adoc`, named in brackets.
