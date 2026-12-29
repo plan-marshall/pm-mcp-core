@@ -28,10 +28,10 @@ Plan parameters:
 
 One pull request unless a deliverable or the file limit says otherwise, one commit per deliverable. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
-1. **Each finding is pinned before anything moves (first commit).** For each of the 118 refused and 9 passing fixtures (at `0a4367daf`) of the verifier, the units of `product-registries`, `reasons` and `fuzz`, the 18 default units and the composed versions of the tests (with what their prune records settle), a golden file holds every violation and every advisory (`VerificationResult.advisories`, since #1316) with its rule, place and message, recorded at the merge base.
+1. **Each finding is pinned before anything moves (first commit).** For each of the 119 refused and 9 passing fixtures (at `42d35319c`) of the verifier, the units of `product-registries`, `reasons` and `fuzz`, the 18 default units and the composed versions of the tests (with what their prune records settle), a golden file holds every violation and every advisory (`VerificationResult.advisories`, since #1316) with its rule, place and message, recorded at the merge base.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: module-tester
-2. **One class for each rule, and the general part apart from the plan part.** Rules 1, 2, 3, 6, 9, 11 and 12 become two checks each, one that reads the graph alone and one that knows jobs, roles, questions, phases or configuration; the table in cui-workflow's `design.adoc` § _Verification_ says which is which. The part of Rule 3 on configuration is a class already (`ConfigReachability`, #1316) and joins the list as it is, with its second list of findings. Rules 4, 8, 10, 13 and 14 stay whole and Rule 5 is general as a whole. `WorkflowValidator` runs the list in the order of today. A check writes findings and reads those of no other.
+2. **One class for each rule, and the general part apart from the plan part.** Rules 1, 2, 3, 6, 9, 11 and 12 become two checks each, one that reads the graph alone and one that knows jobs, roles, questions, phases or configuration; the table in cui-workflow's `design.adoc` § _Verification_ says which is which. The part of Rule 3 on configuration is a class already (`ConfigReachability`, #1316) and joins the list as it is, with its second list of findings and with the refusal of a state that a combination leaves without a way on (#1332). Rules 4, 8, 10, 13 and 14 stay whole and Rule 5 is general as a whole. `WorkflowValidator` runs the list in the order of today. A check writes findings and reads those of no other.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 3. **The verifier no longer reaches into its callers.** The imports of `verify` from `engine`, `plan`, `finalize` and `setup` (`RemediationInvariants`, `ExecuteInvariants`, `FinalizeInvariants`, `CompiledInvariants`, `WorkflowValidator`) are turned around or their types moved, so that `verify` stands below all four. A test reads the import lines, as in PLAN-SE-02.
@@ -58,10 +58,11 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: The checks of the validator write into one list and read no finding of each other; the abort check alone gathers a set over the states.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowValidator.java:258-299
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-shared-engine/next | rescoped: n/a | evidence: WorkflowValidator.java verify(definition, settledByPrune): one list of violations, targetedAbortTerminals alone gathered over the states
 - OBSERVED: `verify` imports types of `engine`, `plan`, `finalize` and `setup` in five classes.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: import lines of verify at 8e6ef3ce8: 8 lines
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-shared-engine/next | rescoped: n/a | evidence: import lines of verify at 42d35319c: 8 lines in 5 classes
 - HYPOTHESIS: the two types of the engine that `RemediationInvariants` reads can move below both packages; confirm at `RemediationAction` and `RemediationOutcome`.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-shared-engine/next | rescoped: n/a | evidence: RemediationAction and RemediationOutcome import only java.util and core.spi.OutcomeClass
 
 ## Expected Surface
 
@@ -85,8 +86,8 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Waits outside this epic: PLAN-CL-117 of `pm-mcp-core-closure` (deliverable 2 adds a refusal to `ConfigReachability`, and the golden files here pin every finding). PLAN-CL-110 (#1316) landed on 2026-12-28.
-- Overlaps: `RemediationAction` and `RemediationOutcome` are read by PLAN-SE-02's package; the two plans share no declared file.
+- Waits outside this epic: none any more. PLAN-CL-110 (#1316) and PLAN-CL-117 (#1332) landed; this spec was read again at `42d35319c`.
+- Overlaps: `RemediationAction` and `RemediationOutcome` are read by PLAN-SE-02's package; the two plans share only the two append-only documents. PLAN-CL-122 of `pm-mcp-core-closure` changes one verdict of `WorkflowValidator` (`cancel_landed`) and is staged; it comes after this plan. If it lands first all the same, the golden files are recorded behind it.
 
 ## Hand-Off Command
 
