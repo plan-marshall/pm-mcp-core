@@ -20,7 +20,7 @@ product supplies its own words, clauses, step kinds, guard atoms and actions as 
 `cui-workflow`]). The operator decided on 2026-12-28 that the engine of the product moves onto that core, one plan
 after the other (epic `pm-mcp-core-shared-engine`), and approved the dependency for `pm-workflow`.
 
-`CLAUDE.md` forbids a dependency without the operator's word, and the dependency rules of the root POM say for every
+`AGENTS.md` forbids a dependency without the operator's word, and the dependency rules of the root POM say for every
 module what it may stand on. The core has no release yet.
 
 == Decision
@@ -63,7 +63,7 @@ module what it may stand on. The core has no release yet.
   parser, printer, verifier and interpreter stay in force and no caller of the product reaches the core. Taking it
   back is then one change: delete the package `dialect` with its tests, the two dependencies of `pm-workflow/pom.xml`,
   the two managed entries and the property of the root POM, the execution `shared-engine` with its switch and its
-  three fixtures, and the lines of `CLAUDE.md`; this ADR is then marked superseded. After the old engine is deleted,
+  three fixtures, and the lines of `AGENTS.md`; this ADR is then marked superseded. After the old engine is deleted,
   taking the core back means writing an engine again, which is a decision of its own.
 
 == Source
