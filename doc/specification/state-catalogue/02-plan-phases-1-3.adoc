@@ -61,7 +61,7 @@ Deep-lane plans only (including a plan ratcheted from `light`).
 |`job`
 |The phase's entry `start` (the phase `init` ended with its exit `deep`: `init.ready` (`deep`); or the phase `outline` ended with its exit `escalate_to_deep`: `outline.light`, `outline.light-gate` (escalation), with the phase set back to `phase-2-refine` and `phase_2_mode = full`); `refine.awaiting_answers` (the single second task); `refine.remediate-qgate` (`fix_requested`: a remediation pass with `facts.qgate_findings`).
 |`job llm refine role refine`: the task's entity submits `submit:refine` (`intent`, the intent record, `pr_title`, six dimension scores, `compatibility`, `simplicity`, per-claim hypothesis verdicts of a plan of an epic, open questions in the optional `decision:schema[decision-envelope]?`).
-|Return evaluation: `builder_check` (where `qgate` or `ready` would follow and no builder check ran for the plan) -> `refine.builder-check`; `qgate` (no round asked, a lesson-derived plan) -> `refine.qgate`; `ready` (no round asked, any other plan) -> `refine.ready`; `ask` (questions in the submission's `decision` on the first pass, whatever the score, or a refuted hypothesis) -> `refine.awaiting_answers`; `refuted_again` (a claim refuted in the second pass, whether or not the first pass refuted it) -> `refine.hypothesis-refuted`; a score below the threshold with no round asked, on the second pass, or in a remediation pass, and questions after the round was used or in a remediation pass: `qgate` or `ready` with `low_confidence_manual_review: true`. The server derives the evidence class on read beside the score (`operator_answered` when this plan's clarification round has an answer the operator gave in channel `web` or `cli`, else `self_assessment`; a quorum answer never counts) and appends the `refine.confidence` decision-log record; `infeasible`, `lost` -> `plan.return`.
+|Return evaluation: `builder_check` (where `qgate` or `ready` would follow and no builder check ran for the plan) -> `refine.builder-check`; `qgate` (no round asked, a lesson-derived plan) -> `refine.qgate`; `ready` (no round asked, any other plan) -> `refine.ready`; `ask` (questions in the submission's `decision` on the first pass, whatever the score, or a refuted hypothesis) -> `refine.awaiting_answers`; `refuted_again` (a claim refuted in the second pass, whether or not the first pass refuted it) -> `refine.hypothesis-refuted`; a score below the threshold with no round asked, on the second pass, or in a remediation pass, and questions after the round was used or in a remediation pass: `qgate` or `ready` with `low_confidence_manual_review: true`. The server derives the evidence class on read beside the score (`operator_answered` when this plan's clarification round has an answer the operator gave in channel `web` or `cli`, else `self_assessment`; a quorum answer never counts) and appends the `refine.confidence` decision-log record; `infeasible`, `lost` -> the phase's exit `returned`, which the plan unit routes to `plan.return`.
 |link:../phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[Phase Workflows Specification, Six Quality Dimensions]; link:../phase-workflows/01-planning-phases-1-2.adoc#_single_batch_clarification_relaunch_ceiling[Single-Batch Clarification & Relaunch Ceiling]
 
 |[[state-refine.awaiting_answers]]`refine.awaiting_answers`
@@ -84,8 +84,8 @@ Deep-lane plans only (including a plan ratcheted from `light`).
 |`phase-2-refine`
 |`job`
 |`refine.analyze` (a hypothesis claim of a plan of an epic refuted in the second pass).
-|`job llm hypothesis role refine`: `facts` carry the refuted claims and the artifacts that refute them; the entity submits one decision: `continue_narrowed` (`narrowed_scope:text[1..2000]`) or `return` (`reason:text[1..2000]`). On entry the server appends `hypothesis_refuted` to the epic inbox.
-|`continue_narrowed` -> `refine.apply-narrowing`; `return`, `infeasible`, `lost` -> `plan.return`.
+|`job llm hypothesis role refine`: `facts` carry the refuted claims and the artifacts that refute them; the entity submits one decision: `continue_narrowed` (`narrowed_scope:text[1..2000],confidence:int[0..100]`) or `return` (`reason:text[1..2000],confidence:int[0..100]`). On entry the server appends `hypothesis_refuted` to the epic inbox.
+|`continue_narrowed` -> `refine.apply-narrowing`; `return`, `infeasible`, `lost` -> the phase's exit `returned`, which the plan unit routes to `plan.return`.
 |link:../phase-workflows/01-planning-phases-1-2.adoc#quality-dimensions[Phase Workflows Specification, Open Hypotheses of Epic Plans]
 
 |[[state-refine.apply-narrowing]]`refine.apply-narrowing`
@@ -101,7 +101,7 @@ Deep-lane plans only (including a plan ratcheted from `light`).
 |`job`
 |`refine.analyze` (`qgate`: lesson-derived deep-lane plans only); `refine.builder-check` (`continue`, for such a plan).
 |`job llm qgate role qgate` (entity `submit:qgate` of findings), whose return-evaluation primitive runs the compiled mechanical checks (narrative vs code) and decides from the persisted findings alone: `stale` findings are non-blocking, `invalid` ones blocking.
-|`clean` -> `refine.ready`; `blocking` -> `refine.remediate-qgate`; `infeasible`, `lost` (no verdict) -> `plan.return`.
+|`clean` -> `refine.ready`; `blocking` -> `refine.remediate-qgate`; `infeasible`, `lost` (no verdict) -> the phase's exit `returned`, which the plan unit routes to `plan.return`.
 |link:../phase-workflows/03-q-gate-and-execute.adoc#_q_gate_validation_loop[Phase Workflows Specification, Q-Gate Validation Loop]
 
 |[[state-refine.remediate-qgate]]`refine.remediate-qgate`
@@ -133,7 +133,7 @@ Deep-lane plans only (including a plan ratcheted from `light`).
 |`job`
 |The phase's entry `start` (the phase `refine` ended with its exit `ready`: `refine.ready`); `outline.awaiting_answers` (the single second task); the phase's entry `rework` (the deep lane's rework call `phases.outline-rework`, xref:18-plan-unit-axes-short-landings.adoc#state-catalogue-plan-unit[Plan Unit]), among them the `loop_back_outline` of `plan.derive-tasks` (`derivation_failed`), whose failure is a blocking `3-outline` finding the reworked outline answers.
 |`job llm outline role outline` (after a loop-back from Phase 5 the task's worker runs in the kept plan worktree): the entity submits `submit:outline` (`outline:schema[outline-record]`, open questions in the optional `decision:schema[decision-envelope]?`); full discovery, ADR scan, consumer sweeps. The submit primitive validates the outline before accepting it (`OutlineValidator`: intent markers, six-bucket classifier, the read-only refusal of `analysis` and `verification` deliverables, the task-derivation dry-run; then the single domain narrowing pass and the derivation of the plan's `change_type` from the deliverables, link:../phase-workflows/03-q-gate-and-execute.adoc#change-type-derivation[Phase Workflows Specification, Server-Derived `change_type`]); a refusal, including a non-derivable outline, is `invalid_link_args`, a `rejected` representation of this state. An unchanged outline in a remediation pass is refused `fix_unchanged`.
-|Return evaluation: `accepted` -> `outline.qgate` (also with open questions on the second pass, listed in the outline gate's `facts`); `bypass` (accepted, the surgical bypass holds) -> `outline.gate`; `ask` (open questions on the first pass) -> `outline.awaiting_answers`; `infeasible`, `lost` -> `plan.return`.
+|Return evaluation: `accepted` -> `outline.qgate` (also with open questions on the second pass, listed in the outline gate's `facts`); `bypass` (accepted, the surgical bypass holds) -> `outline.gate`; `ask` (open questions on the first pass) -> `outline.awaiting_answers`; `infeasible`, `lost` -> the phase's exit `returned`, which the plan unit routes to `plan.return`.
 |link:../phase-workflows/02-planning-lanes-phases-3-4.adoc#planning-lanes[Phase Workflows Specification, Planning Lanes]; link:../phase-workflows/02-planning-lanes-phases-3-4.adoc#outline-validation-gate[Phase 3 Validation Rules]
 
 |[[state-outline.light]]`outline.light`
@@ -141,7 +141,7 @@ Deep-lane plans only (including a plan ratcheted from `light`).
 |`job`
 |The phase's entry `light` (the phase `init` ended with its exit `light`: `init.ready` (`light`)); the phase's entry `rework_light` (the light lane's rework call `phases.outline-rework-light`, xref:18-plan-unit-axes-short-landings.adoc#state-catalogue-plan-unit[Plan Unit]): a fix the outline Q-Gate remediation or the outline review requested, `loop_back_outline` of the light lane's `plan`, `execute`, or `finalize` (`plan.revise-tasks`, `plan.derive-tasks` (`derivation_failed`)), and the `reauthor` of `execute.replan` and `finalize.replan`, the worktree kept.
 |`job llm outline role outline`, one collapsed light task: the entity submits `submit:outline` carrying `intent`, `pr_title`, and `outline` (no `decision` parameter); or `outcome = escalate_to_deep` with `escalation_trigger` (`premise`, `cross_module_ripple`, `public_symbol_deletion`). No Q-Gate. The submit primitive runs the widen-only domain merge and then validates as in `outline.deep`, the derivation dry-run included; a refusal is `invalid_link_args` to the worker.
-|`accepted` -> `outline.light-gate` (records `phase-2-refine` done); `escalate_to_deep` -> the phase's exit `escalate_to_deep`, on which the plan unit calls the phase `refine` at its entry `start` (`refine.analyze`); `infeasible`, `lost` -> `plan.return`.
+|`accepted` -> `outline.light-gate` (records `phase-2-refine` done); `escalate_to_deep` -> the phase's exit `escalate_to_deep`, on which the plan unit calls the phase `refine` at its entry `start` (`refine.analyze`); `infeasible`, `lost` -> the phase's exit `returned`, which the plan unit routes to `plan.return`.
 |link:../phase-workflows/02-planning-lanes-phases-3-4.adoc#light-envelope[Phase Workflows Specification, Collapsed Light Envelope]; link:../phase-workflows/02-planning-lanes-phases-3-4.adoc#outline-validation-gate[Phase 3 Validation Rules]
 
 |[[state-outline.light-gate]]`outline.light-gate`
@@ -166,7 +166,7 @@ Deep-lane plans only (including a plan ratcheted from `light`).
 |`job`
 |`outline.deep` (`accepted`).
 |`job llm qgate role qgate` (entity `submit:qgate` of findings), whose return-evaluation primitive runs the compiled mechanical checks and decides from the persisted findings alone.
-|`clean` -> `outline.gate`; `blocking` -> `outline.remediate-qgate`; `infeasible`, `lost` (no verdict) -> `plan.return`.
+|`clean` -> `outline.gate`; `blocking` -> `outline.remediate-qgate`; `infeasible`, `lost` (no verdict) -> the phase's exit `returned`, which the plan unit routes to `plan.return`.
 |link:../phase-workflows/03-q-gate-and-execute.adoc#_q_gate_validation_loop[Phase Workflows Specification, Q-Gate Validation Loop]
 
 |[[state-outline.remediate-qgate]]`outline.remediate-qgate`

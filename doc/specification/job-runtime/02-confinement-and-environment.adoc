@@ -341,7 +341,7 @@ The credential row and the session-bus row apply unchanged (a login kept only in
 == Canonical Build Verb Set
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51[PM-WATCH-EXT-51]_
 
-This is the one closed set of canonical build verbs of PM-MCP. `pm_build.command` (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_pm_build_enrolled_build_execution[MCP Tools Specification]), `PM-TOOL-2`, the canonical argument templates of link:../domain-extensions.adoc[Domain Extensions Specification] (Tier 2), the budget keys of link:../timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets Specification], and the link:../identifiers/02-registry-stores-to-web.adoc#id-build-verb[Identifier Registry] use this set; `pm_build.command` omits the server-only verb `mutation`.
+This is the one closed set of canonical build verbs of PM-MCP. `pm_build.command` (link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_pm_build_enrolled_build_execution[MCP Tools Specification]), `PM-TOOL-2`, the canonical argument templates of link:../domain-extensions.adoc[Domain Extensions Specification] (Tier 2), the budget keys of link:../timeouts/01-job-budgets-and-waits.adoc#job-budgets[Timeouts & Budgets Specification], and the link:../identifiers/02-registry-stores-to-web.adoc#id-build-verb[Identifier Registry] use this set; `pm_build.command` omits the server-only verbs `prepare` and `mutation`.
 
 [cols="1,4"]
 |===

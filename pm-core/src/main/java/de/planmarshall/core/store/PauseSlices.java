@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -91,6 +92,36 @@ public class PauseSlices {
             slices.add(new WaitSlice(waitReason, deliberate, end - cursor, Instant.ofEpochMilli(cursor)));
         }
         return List.copyOf(slices);
+    }
+
+    /**
+     * The wait rows of one ended wait, one per slice of {@link #derive}.
+     *
+     * @param reason    the wait's reason
+     * @param phase     the phase of the plan the wait belongs to
+     * @param startedAt the instant the wait began
+     * @param endedAt   the instant it ended; one before the beginning gives no row
+     * @param spans     the observed sleep spans
+     * @return the rows in time order; empty when the wait is shorter than one millisecond
+     */
+    public static List<WaitRow> rows(WaitReason reason, MetricsRow.Phase phase, Instant startedAt, Instant endedAt,
+            List<SleepSpan> spans) {
+        Objects.requireNonNull(reason, "reason");
+        Objects.requireNonNull(phase, "phase");
+        Objects.requireNonNull(startedAt, "startedAt");
+        Objects.requireNonNull(endedAt, "endedAt");
+        if (Duration.between(startedAt, endedAt).toMillis() <= 0L) {
+            return List.of();
+        }
+        return derive(startedAt, endedAt, reason, reason.deliberate(), spans).stream()
+                .map(slice -> WaitRow.builder()
+                        .phase(phase)
+                        .waitReason(slice.waitReason())
+                        .deliberate(slice.deliberate())
+                        .durationMs(slice.durationMs())
+                        .startedAt(slice.startedAt())
+                        .build())
+                .toList();
     }
 
     /** @return the spans clipped to the interval and merged where they overlap, in time order */

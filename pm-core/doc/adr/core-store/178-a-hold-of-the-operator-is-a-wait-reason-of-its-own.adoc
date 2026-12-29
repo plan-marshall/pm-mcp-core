@@ -1,0 +1,93 @@
+= ADR core-store/178: A Hold of the Operator Is a Wait Reason of Its Own
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29.
+
+== Context
+
+Three holds stop a plan until the operator acts: the integrity hold, the hold `condition` and the hold `stalled`. Only
+the first had a wait reason. The time under the other two counted as the runtime's, or as that of the wait they lay
+over, although nobody but the operator could end it. The specification names the reasons `condition_hold` and `stalled`
+(decision D2 of the documentation review of 2026-12-29); the engine had neither.
+
+The two holds are kept in different places. A condition is part of the stored status, so whoever clears it knows when it
+was raised. A stall is derived on read by the detector and is stored nowhere.
+
+== Decision
+
+`WaitReason` has two more values, `CONDITION_HOLD` (`condition_hold`) and `STALLED` (`stalled`), and
+`metrics.schema.json` lists them behind `integrity_hold`. Both are `deliberate: false`. The format version of
+`metrics.json` stays 1 and no stored row is rewritten. The digest of the changed schema is
+`3417cfc12f774ecd84bbc2792fa6cd3fed04d827cd4b2b166c05cd8314402e4c`.
+
+*Which condition is a hold.* `PendingCondition.awaitsOperator` answers it for the reading and for every writer:
+`precondition_unmet`, and a `footprint_violation` whose fact `kind` is `protected_path` or `baseline_dirty`. The server
+remedies every other condition by itself, so those are no wait for the operator.
+
+*Who writes the row.* Whatever ends the hold. The first three do it in the transaction that ends it, the detector in one
+of its own, because nothing it does ends a stall:
+
+* `WorkflowEngine.unwindToFallback`, when the fallback clears the condition;
+* `IntegrityBreachRaise.raise`, when a breach replaces the condition: one hold ends and another begins;
+* `PlanEndActs`, when the plan ends under the condition or the stall;
+* `StallWaitRows` of `pm-runtime`, when the detector sees that the scope moved on. The row runs from the last progress
+  before the stall to the first thing the plan recorded after the read that found it: a line of the history, the start
+  of a wait, a requested pause or a raised condition. The status names only the last progress, and between two reads a
+  plan can work, pause and stall again. The row carries the phase the plan was stalled in.
+
+*A stall is recorded once.* A stall counts from the last progress. One that is released without progress, as by a retry
+that was rolled back, opens again at the same instant, and a release whose report failed is announced again. So every
+writer and the reading begin where the last `stalled` row since that progress ends (`HoldWaitRows.stalledSince`), behind
+the sleep that row ended with, and the reading counts the recorded and the open part as one stall.
+
+*A row never stops the act, and never hides an edit.* `HoldWaitRows.append` adds the row of the fallback, the raise and
+the detector; the end of a plan, which adds the rows of all its waits in one step, makes the same check. An append
+writes the whole file and records its digest anew; over an edited file that would make the edit look genuine. So metrics
+that cannot be read, or that differ from their digest, get no row: the file stays as it is and the loss is logged
+(`PM_CORE-109`, at the end of a plan `PM_WORKFLOW-114`). An end that cannot read the open holds goes on without the row
+of a stall and logs `PM_CORE-109` too.
+
+== Alternatives Considered
+
+* *Store the stall in the status.* Refused: the stall is a reading of the last progress, and storing it is a write that
+  itself looks like progress. The detector writes no store for that reason.
+* *Write the row of a stall with every read while it is open.* Refused: a wait has one row, written when it ends.
+* *Derive the time of a stall afterwards from the gaps between rows.* Refused: a gap also comes from a wait nobody
+  recorded, and the two must stay apart (`unmeasured`).
+
+== Consequences
+
+* The figure `work.waits` has two label values more, `kind=condition_hold` and `kind=stalled`.
+* A stall has no row when no read found it, when it ended while the runtime was down or before the first read after a
+  restart, and when the plan went on and ended before the next read. Its time counts for the wait or the state it lay
+  over, as before this change.
+* The end of a stall is read from what the plan kept. A pause that was taken back or ended, and a condition the server
+  remedied, between two reads leave no instant of their own, so up to the next line of the history their time stays with
+  the stall.
+* A stall that was recorded in several parts counts as several in the number of waits, though not in their time: a row
+  does not name the progress its stall counts from. Only the open part is counted with the recorded one before it.
+* The stored rows of an ended plan with edited metrics no longer include the rows of a pause or an integrity hold the end
+  closes. Before, the end recorded the digest of the edited file anew.
+* The rows of a condition hold a breach replaced are not cut by the sleep of the machine, like the row of a released
+  integrity hold: the raise has no port for the observed spans. The reading of a plan's time lays the spans over them.
+* The caller that clears a condition through a retry that passes is the assembly. It writes the `condition_hold` row
+  with the clear (`doc/plans/owed-outside.adoc`).
+* No code here raises a `footprint_violation` of the kind `baseline_dirty` yet; the predicate knows the kind because the
+  State Catalogue names it.
+
+== Source
+
+Decision D2 of the documentation review of 2026-12-29 (#1335) and the operator's word of the same day to add both
+reasons to the code;
+link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#_bounded_long_poll_progress_reset_waiting_primitives_pm_wf_8_pm_impl_4[Job
+Runtime § Wait Attribution];
+link:../../../../doc/specification/store-schemas/05-metrics-and-quality-report.adoc#time-groups[Store Schemas § Where
+the Time Went];
+link:../../../../doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#holds[State Catalogue § Holds
+and Their Acts]; ADR link:173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own.adoc[173].
