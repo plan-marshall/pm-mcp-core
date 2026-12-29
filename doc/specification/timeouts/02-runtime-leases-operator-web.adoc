@@ -191,6 +191,14 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |The request is cancelled (`$/cancelRequest`); `pm_lsp` reports a timeout, never an empty result, and an Axis C resolver reports `NOT_RUN` with `TIMEOUT`.
 |link:../domain-extensions.adoc[Domain Extensions] (Explicit Non-Run Reporting)
 
+|[[lsp-pool-cap]]Warm LSP pool instance cap
+|`3` concurrent warm instances across the pool.
+|`max_lsp_instances` in `machine-config.json`
+|`1` to `8`
+|warm LSP pool (`pm_lsp` and Axis C)
+|Evicts the least recently used idle instance; refuses with `lsp_unavailable` when all slots are actively busy.
+|link:../job-runtime/01-pipeline-and-subprocesses.adoc#_warm_language_server_pool_orthogonal_service_access_pm_svc_2_pm_svc_4_pm_tool_2[Job Runtime, Warm Language Server Pool]
+
 |[[lock-wait-threshold]]Transaction lock acquisition
 |No timeout: transaction locks are held for one transaction only (link:../store-schemas/13-leases-integrity-testing.adoc#lock-free-snapshot-reads[Store Schemas, Transaction Locks]); long-lived claims are leases (<<leases>>). A reporting threshold of `30` watches every wait without aborting it.
 |fixed (the threshold feeds a `PM-MIG-5` trigger, which must not vary per machine)

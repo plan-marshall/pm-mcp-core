@@ -125,7 +125,7 @@ _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.a
 _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-37[PM-WATCH-EXT-37], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-50[PM-WATCH-EXT-50]_
 
 The `documentation` domain declares three compiled AsciiDoc verbs (`asciidoc.validate`, `asciidoc.verify-links` and
-`asciidoc.format`) and one model review (`Tone and content`). Each verb is a primitive with a closed outcome and
+`asciidoc.format`) and one model review (`Tone and content`) run via `docs` × `review` kit skills on the existing review roles (`review-code` / `review-requirement`; link:../kits/03-labels-and-match.adoc#kit-labels[Kits Specification, Labels]). Each verb is a primitive with a closed outcome and
 findings carrying `file`, `line`, `severity`, `rule` and `message`; a skill never carries a script for any of them
 (`PM-SKILL-1`, `PM-EXEC-3`).
 
@@ -166,7 +166,7 @@ the tag name), as recorded in `section-ids.tsv`:
 attribute references in a heading title, and inline footnote macros whose number is a document-order counter are
 outside the checker's scope (ADR core-domain/006, PM-WATCH-EXT-50). External `http`,
 `https`, `mailto`, `ftp` and `data` targets are never fetched. The checked document and every anchor target are
-confined through `PathConfinement` and bounded to 1 MiB through `BoundedDocumentRead`; every finding message is
+confined through `PathConfinement` and bounded through `BoundedDocumentRead` (link:../timeouts/03-retention-harness-config.adoc#document-read-bounds[Timeouts & Budgets Specification, Document & Import Size Bounds]); every finding message is
 single-line and bounded by `DiagnosticText`.
 
 `asciidoc.format` applies the closed house-rule list, each rule with its key: no trailing whitespace outside literal,
@@ -208,9 +208,7 @@ whose body has no `: ` separator becomes a finding with rule `asciidoc.unparsed`
 sanitised through `DiagnosticText`. A non-zero exit without a parsable line is `failed_unparsed`; an exit code other
 than 0 and 1 is `failed_unparsed` even beside parsed lines, naming the exit code; a missing enrolment is
 `capability_missing` with a detail naming `pm-operator project add` while the two compiled verbs still run. A verb
-behind an unavailable host tool reports that and never a synthetic pass. The tone and content review is a task of a
-documentation review role whose findings arrive through the task's `submit` link; the compiled verbs never judge tone or
-content. The implementation, the finding shape and the test coverage are stated once in the
+behind an unavailable host tool reports that and never a synthetic pass. The tone and content review is performed by the existing review roles (`review-code` and `review-requirement`) carrying `docs` × `review` kit skills (`ecosystem: docs`, `activity: review`, link:../kits/03-labels-and-match.adoc#kit-labels[Kits Specification, Labels]), rather than a separate role; its findings arrive through the task's `submit` link, and the compiled verbs never judge tone or content. The implementation, the finding shape and the test coverage are stated once in the
 link:../../../pm-core/doc/developer/core-domain.adoc#_documentation_domain_verbs[Core Domain Developer Guide §
 Documentation Domain Verbs] and
 link:../../../pm-core/doc/adr/core-domain/006-the-documentation-verbs-and-their-finding-shape.adoc[ADR core-domain/006].
