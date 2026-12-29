@@ -17,7 +17,8 @@ The rules themselves are defined by the specification, link:../../../doc/specifi
 == Architecture and Core Types
 
 [horizontal]
-`WorkflowValidator`:: The entry point. Runs every check over one unit and returns a `VerificationResult`; no check stops at the first violation.
+`WorkflowValidator`:: The entry point. Holds the list of the checks (<<_the_checks>>), runs it over one unit and returns a `VerificationResult`; no check stops at the first violation.
+`RuleCheck` (`verify.check`):: One rule of the specification, or the general or the plan part of one, as a class: its rule number, its `CheckPart`, the `VerificationRule` constants it reports under, and `check(CheckContext, Findings)`.
 `VerificationRule`:: The closed set of checks, 35 constants; each names the number of the specification rule it implements a part of.
 `Violation`:: One finding: its `VerificationRule`, the state it concerns, its `SourceLocation` (resource and line) and a message.
 `VerificationResult`:: The record of the `violations` and the `advisories`, both immutable and ordered. `passed()` is `true` when there is no violation; an advisory reports and does not refuse. The only advisories are those of configuration reachability (<<_rule_3_the_state_graph>>, link:../adr/workflow-verify/056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056]).
@@ -46,6 +47,47 @@ WorkflowValidator  ◄─── PrimitiveRegistry, registries, WorkflowCatalog
        ▼
 VerificationResult ───► violations (refuse the unit)
 ----
+
+== The Checks
+
+Each rule is a class of the package `de.planmarshall.workflow.verify.check`, and a rule that mixes what holds for every workflow with what holds for a plan is two classes (link:../adr/workflow-verify/057-one-check-class-for-each-rule-the-general-part-apart-from-the-plan-part.adoc[ADR 057]). `WorkflowValidator` builds the list once and runs it in this order:
+
+[cols="1,2,1,4"]
+|===
+|Rule |Class |Part |Reports under
+
+|1 |`BindingCheck` |general |`PRIMITIVE_BINDING`, `PARAMETER_EQUIVALENCE`, `SCHEMA_BINDING`
+|1 |`PlanBindingCheck` |plan |`ENTITY_KIND_BINDING`, `ROLE_NAME_GRAMMAR`, `QUESTION_CLASS_BINDING`, `CONFIG_KEY_BINDING`, `FACT_KIND_BINDING`, `INPUT_DECLARATION`, `JOB_STARTING_OUTCOME`
+|3 |`StructureCheck` |general |`STATE_EXISTS`, `LINK_ID_UNIQUE`, `INTERFACE_START_OR_ENTRIES`, `INTERFACE_STOP_POINTS_OR_EXITS`, `INTERFACE_EXIT_REACHED`, `REACHABILITY`, `EXIT_PATH`
+|3 |`PlanStructureCheck` |plan |`STATE_ID_UNIQUE`, `ABORT_TERMINAL_TARGETING`, `TARGET_NOT_RESERVED`, `INTERFACE_STOP_POINTS_OR_EXITS`, `EXIT_PATH`
+|4 |`LeafTaskCheck` |plan |`LEAF_TASK_CONSTRAINT`
+|2 |`OutcomeCoverageCheck` |general |`OUTCOME_COVERAGE`
+|2 |`PlanOutcomeCoverageCheck` |plan |`MODEL_JOB_OUTCOMES`, `QUESTION_OUTCOMES`
+|12 |`LinkFormCheck` |general |`LINK_COMPATIBILITY`
+|12 |`PlanLinkCheck` |plan |`LINK_COMPATIBILITY`
+|6 |`CallContractCheck` |general |`INTERFACE_CALLED_UNIT`, `INTERFACE_CALL_ENTRY`, `SUBWORKFLOW_CALL_CONTRACT`
+|6 |`PlanCallContractCheck` |plan |`TYPE_FITS`, `SUBWORKFLOW_CALL_CONTRACT`
+|7 |`CallGraphCheck` |general |`CALL_GRAPH_DAG`
+|8 |`GateProducerCheck` |plan |`GATE_PRODUCER_COVERAGE`
+|9 |`OutcomeClassCheck` |general |`STEP_COMPLETION`
+|9 |`PlanStepCompletionCheck` |plan |`STEP_COMPLETION`
+|10 |`OperatorLinksCheck` |plan |`OPERATOR_LINKS_APART`
+|11 |`CycleBoundCheck` |general |`CYCLE_AWAITED_EVENT`
+|11 |`PlanCycleCheck` |plan |`CYCLE_AWAITED_EVENT`
+|3 |`ConfigReachabilityCheck` (in `verify`, runs `ConfigReachability`) |plan |`REACHABILITY`, `CONFIG_KEY_BINDING`
+|5 |`ReleasedStateCheck` |general |`RELEASED_STATE`
+|===
+
+The order is the one in which the validator first reached each rule when the rules were its methods, the general check of a rule before its plan check. It decides only the order of two findings of one state under one constant: the result is sorted by the declaration order of the state and then by the constant, and the sort is stable.
+
+`CheckContext`:: What every check of one verification reads: the unit, its `UnitGraph`, the outcomes a prune record settles, and the simple cycles of the unit, searched once.
+`Findings`:: Where a check writes: `add` for a violation, `advise` for an advisory. It has no read side, so a check reads the findings of no other; the verifier alone reads them.
+`Exemptions`:: The cases a client of the language takes out of a general rule. A general check asks it and names no state, phase or unit of a plan: a target the engine owns, a state the engine enters, the default route of `lost`, a unit whose stop points or exit paths the client judges itself, and a unit with entries that returns through no exit. `PlanExemptions` answers for the plan.
+`PlanVocabulary`:: The states, units and names of a plan the plan checks hold a unit against: the abort terminals, the states of the firing model of Rule 9, the remediation and landing units, the phase fallbacks, the machine resting state, the task protocol unit, the reserved targets.
+
+=== Adding a Rule
+
+A new rule is a new `VerificationRule` constant, a class that implements `RuleCheck`, and its place in the list of `WorkflowValidator`. `RuleChecksTest` fails for a constant no check of its rule number reports, for a class that is in the list twice, and for a check that reports under a rule it does not declare. A check that holds for every workflow asks `Exemptions` where the plan takes a case out; it does not read `PlanVocabulary`.
 
 == What Each Rule Checks
 
@@ -511,6 +553,10 @@ The rework of the per-lane *call* states is proved over `src/test/resources/plan
 `TransitionFuzzerTest` runs over a fixture pair below `src/test/resources/verify/fuzz/`. `planted-dead-state.pmwf` is an entity unit with a link state whose only link is guarded by `in_worktree`; the fuzzer finds it with a fixed seed and names it with its location and an assignment with `in_worktree=false`. `control.pmwf` is the same unit without that guard, and the same seed reports nothing. Both pass the verifier and differ only in the planted guard line, which the test asserts. Beside them: equal seeds give equal reports, other seeds find the planted state within the configured runs, only the atoms the guards name are drawn and in the order of their first occurrence, the witness run is counted from 1, the same unit as a sub-workflow steps out of the planted state, a unit with entries is walked from each entry-bound state under the same assignment, a run stops at the greatest number of steps, and a configuration with a count that is not positive is refused.
 
 `VerifyFixtures` reads, lists and parses the fixtures below `src/test/resources/verify/`.
+
+The golden files below `src/test/resources/verify/golden/` pin every finding of the verifier: each violation and each advisory with its rule, its rule number, its state, its place and its message, one section for each unit. `VerifierGoldenTest` holds the refused, passing, reason and fuzzer units and a unit with and without what a prune record settles, `UnitGoldenTest` the default units and the units of the product registries, `ComposedVersionsGoldenTest` the composed versions of the plan fixtures over lane and posture, each verified with what its prune records settle. A change that leaves the files byte-identical has changed no verdict, no wording and no order. `GoldenFindings` renders a section and compares it; the system property `planmarshall.verify-golden.regenerate=true` writes the files anew, which is the way to record an intended change of a verdict.
+
+`RuleChecksTest` holds the list of the checks against `VerificationRule`: every constant is reported by a check of its rule number, every check is a class of its own, Rules 1, 2, 3, 6, 9, 11 and 12 have a general and a plan check and the other rules one, and each check, run alone over the refused and passing units, reports only under the rules it declares.
 
 `WorkflowValidatorStructureTest` pins the validate-answer structure over a unit with a loop, a call and an exit: state declaration lines, display outcomes, transition targets into states and into exits (including the implicit `stepped_out`), call target and entry binding line.
 

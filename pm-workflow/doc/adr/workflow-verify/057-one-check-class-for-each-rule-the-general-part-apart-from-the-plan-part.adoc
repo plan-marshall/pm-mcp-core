@@ -1,0 +1,90 @@
+= ADR 057: One Check Class for Each Rule, the General Part Apart from the Plan Part
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+`WorkflowValidator` was one class of about 3,310 lines with every rule of the Static AST Verification Rules as private methods. Seven of its rules mixed what holds for every workflow with what holds for a plan: the binding of a primitive beside the binding of an entity kind, the reachability of a state beside the abort terminals no transition reaches. The shared engine (`cuioss/cui-workflow`, `workflow-core/doc/design.adoc` § _Verification_) brings the general rules itself and takes the rules of a client as further checks in the same pass, so the two parts have to be separate classes before the general one can come from there (PLAN-SE-04, deliverable 2; PLAN-SE-05 builds on it).
+
+The findings of the verifier are pinned: the golden files below `pm-workflow/src/test/resources/verify/golden/` hold every violation and every advisory of the fixtures with its rule, its place and its message, and the tests of the rules pin the order of the findings of one state. The split changes none of them.
+
+== Decision
+
+1. **A check is a class.** `RuleCheck` in the new package `de.planmarshall.workflow.verify.check` names the number of the rule of the specification (`specificationRule`), the part it is (`CheckPart.GENERAL` or `CheckPart.PLAN`) and the `VerificationRule` constants it reports under. `WorkflowValidator` holds the list and nothing of a rule.
+2. **A check writes and does not read.** It receives a `CheckContext` (the unit, its graph, what a prune record settles, the simple cycles) and a `Findings`, which has `add` for a violation and `advise` for an advisory and no read side. The verifier alone reads what was written. The set of abort terminals already targeted, the one value gathered over the states, is a local variable of `PlanStructureCheck`.
+3. **Rules 1, 2, 3, 6, 9, 11 and 12 are two checks each**, after the table of the shared engine's design:
++
+[cols="1,3,3"]
+|===
+|Rule |General check |Plan check
+
+|1
+|`BindingCheck`: primitives of states, links and guards are registered; the free parameters of a link equal those of the parameter record; named schemas are registered
+|`PlanBindingCheck`: entity kinds, role names, question classes, configuration keys, fact kinds, input fallbacks, job-starting outcomes
+
+|2
+|`OutcomeCoverageCheck`: the outcomes of the primitive of an auto, job or link state
+|`PlanOutcomeCoverageCheck`: the outcomes of a model job and of a question, the default route of `lost`
+
+|3
+|`StructureCheck`: start, entries and targets exist, link identifiers, entries bound and exits reported, reachability, exits reached, a path to a terminal
+|`PlanStructureCheck`: the engine-made question state, the abort terminals, the reserved targets, the stop points of a landing variant and of the machine unit, the way back of the workspace and machine units; `ConfigReachability` for the configuration
+
+|6
+|`CallContractCheck`: callee, entry, exit contract with `stepped_out`, inputs, result guards, slots, a unit with entries returns
+|`PlanCallContractCheck`: the Unit Types table, no call of a recipe, where `stepped_out` may lead (phase fallbacks, resting states, the budget re-check of a remediation unit)
+
+|9
+|`OutcomeClassCheck`: the class of the outcome a completion is declared on can be established
+|`PlanStepCompletionCheck`: the class admits the completion, once per firing, the cycle measures
+
+|11
+|`CycleBoundCheck`: the simple cycles are bounded (`UnitGraph.CYCLE_CAP`)
+|`PlanCycleCheck`: an engine-chained cycle has a cycle measure, every other cycle awaits an event
+
+|12
+|`LinkFormCheck`: a relation the engine owns is not declared, the relation admits the form, `submit` has parameters and `noop` none
+|`PlanLinkCheck`: the link of the relation `escalate`, the `secret` parameter
+|===
++
+Rules 4, 8 and 10 are the plan's as a whole (`LeafTaskCheck`, `GateProducerCheck`, `OperatorLinksCheck`), Rules 5 and 7 general as a whole (`ReleasedStateCheck`, `CallGraphCheck`). Rules 13 and 14 are no checks of the verifier: they are rules of the composition (`CompositionResult.Refusal`) and have no constant in `VerificationRule`.
+4. **`ConfigReachability` joins the list as it is**, through the adapter `ConfigReachabilityCheck` in `verify`. It keeps its advisories and the refusal of a state a combination leaves without a way on (ADR 056), and writes into `Findings` instead of two lists. It reports a clause it cannot enumerate under `CONFIG_KEY_BINDING`, a rule of the binding: the one check that reports under a rule of another number than its own.
+5. **A general check names nothing of a plan.** Where the plan takes a case out of a general rule, the general check asks `Exemptions`: a target the engine owns (the reserved targets and the abort terminals, for `STATE_EXISTS`), a state the engine enters by the operator's abort (`REACHABILITY`), the default route of `lost` (`EXIT_PATH`), a unit whose stop points or exit paths the plan judges itself (a landing variant, the resident workspace and machine units), and a unit with entries that is composed into its caller and returns through no exit (`INTERFACE_CALLED_UNIT`). `PlanExemptions` answers from `PlanVocabulary`, which holds the state, unit and phase names the plan checks use. An exemption only leaves a case to the plan check that judges it; it adds no finding.
+6. **The list runs in one fixed order**: the order in which the validator first reached each rule when the rules were its methods (1, 3, 4, 2, 12, 6, 7, 8, 9, 10, 11, the configuration, 5), the general check of a rule before its plan check. The result is ordered as before, by the declaration order of the state and then by the `VerificationRule` constant, with a stable sort.
+7. **Where the order of the findings would change, the general check keeps the finding.** The order of two findings of one state under one constant is the order they were written in. Four findings of the plan were written between general ones:
+* The relation the engine owns (`consult`, `abort`) is reported first of its link, before the form of the same and of later links. A test pins that order (`AdditionalRulesTest.linkCompatibilityDefects`), so the finding stays in `LinkFormCheck`, although the table gives it to the plan.
+* The link of the relation `escalate` (Rule 12), the call of a recipe and the target of `stepped_out` (Rule 6) are plan checks as the table says. Each is now written after the general findings of its state under the same constant, where it was written among them. No golden file and no test holds a unit with both, so no pinned order changed; a unit with both lists them in the new order.
+* A completion on an outcome without a class (Rule 9, general) is now written before the plan's findings on the completions of the same state, where it was written among them; the same holds.
+8. **`UnitGraph` is public**, with the members the checks read; `WorkflowCatalog.calledOnlyFromPlanUnits` and `CompiledInvariants.GIT_UNIT` as well. The package `verify.check` uses `Violation`, `VerificationRule`, the registries and the graph of `verify`, and `verify` builds the list: the two packages depend on each other, as a package and its implementation part.
+
+== Alternatives Considered
+
+1. **The checks as package-private classes of `verify`.** *Rejected*: it would keep `UnitGraph` package-private, but the package already holds 38 types, and PLAN-SE-05 and PLAN-SE-06 take the plan checks from a package of their own.
+2. **One class for each `VerificationRule` constant.** *Rejected*: the specification numbers twelve rules, the table of the shared engine splits by that number, and several constants share one walk (the binding of a model job reports the entity kind and the role names).
+3. **A check that reads the findings so far, to skip what another reported.** *Rejected*: the checks never did; each already leaves to the other what is not its own, and a read side would make the order of the list a part of every verdict.
+4. **Running the list literally in the old call order.** *Rejected*: it does not exist as a list of rules. The old `verify` ran nine methods of five rules inside one loop over the states; a list of classes can only run one after the other.
+5. **Moving the engine-owned relation to the plan check and changing the pinned order.** *Rejected*: the order and the wording of the findings are the measure of this change, and a changed order would hide a changed verdict.
+6. **Plan vocabulary read directly by the general checks.** *Rejected*: the general checks are the part the shared engine replaces, and the cases it must then leave to the plan are exactly the six questions of `Exemptions`.
+
+== Consequences
+
+* `RuleChecksTest` derives the rules from `VerificationRule` and finds each one implemented by a check of its own number, holds the split of the seven rules and the single checks of the other five, and runs every check alone over the refused and passing fixtures to see that it reports only under the rules it declares.
+* The golden files are byte-identical before and after the split.
+* A new rule is a new class in the list of `WorkflowValidator`, and a new constant without a check fails `RuleChecksTest`.
+* The simple cycles of a unit are searched once for each verification, in `CheckContext`, where the validator searched them once in Rule 11.
+* The message of `TYPE_FITS` lists the scopes of a type in the order of `WorkflowScope`; it listed them in the order of a hash set, which differed from one run to the next.
+* The general checks stay in pm until the shared engine supplies them (PLAN-SE-06). Until then the order of point 7 is the order of pm alone.
+
+== Source
+
+* PLAN-SE-04, deliverables 1 and 2
+* `cuioss/cui-workflow`, `workflow-core/doc/design.adoc` § _Verification_ (the table of the general and the plan part of each rule)
+* Workflow DSL specification, link:../../../../doc/specification/workflow-dsl/04-ast-node-model.adoc#static-verification-rules[§ Static AST Verification Rules]
+* link:013-violations-are-values-never-exceptions.adoc[ADR 013], link:056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056]

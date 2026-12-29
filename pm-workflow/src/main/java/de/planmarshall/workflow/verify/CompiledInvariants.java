@@ -73,7 +73,7 @@ public final class CompiledInvariants {
     static final String REMEDIATION_PREFIX = "remediation.";
 
     /** The identifier of the commit sub-workflow. */
-    static final String GIT_UNIT = "git.commit_and_push";
+    public static final String GIT_UNIT = "git.commit_and_push";
 
     /** The reserved outcome of a task state that the engine routes to the phase's fallback when undeclared. */
     static final String LOST = UnitGraph.LOST_OUTCOME;

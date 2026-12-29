@@ -17,7 +17,9 @@
  * exits, called units return, every exit reached from an entry, a call names its entry), which compare the unit with
  * the entries and exits its frontmatter declares, and the type check, which compares its scope and interface with the
  * row of its type. The call contract reads the exits the callee declares, not its terminals. The checks are the
- * constants of {@link de.planmarshall.workflow.verify.VerificationRule}, the only source of the rule vocabulary.</li>
+ * constants of {@link de.planmarshall.workflow.verify.VerificationRule}, the only source of the rule vocabulary. Each
+ * rule is a class of {@code de.planmarshall.workflow.verify.check}, the general part of a rule apart from its plan
+ * part; the verifier holds the list.</li>
  * <li><b>Result</b>: {@link de.planmarshall.workflow.verify.VerificationResult} lists every
  * {@link de.planmarshall.workflow.verify.Violation}, each naming its rule, its state and the source location of the
  * offending node. A violation is a value, never an exception, and no check stops at the first one.</li>
@@ -50,9 +52,9 @@
  * and the bounds of the decision declarations; a declaration outside them is the finding {@code declaration_invalid}
  * with the file, the line and the bound. It lives here rather than beside the unit loader, because the invariants use
  * it and the loader calls it, and the other placement would make the two packages depend on each other.</li>
- * <li><b>Graph</b>: a package-private graph holds the successor and predecessor edges of every state, built from the
- * transitions of every behaviour and of every declared link; the verifier, the fuzzer and the invariant checks share
- * it.</li>
+ * <li><b>Graph</b>: {@link de.planmarshall.workflow.verify.UnitGraph} holds the successor and predecessor edges of
+ * every state, built from the transitions of every behaviour and of every declared link; the verifier with its checks,
+ * the fuzzer and the invariant checks share it.</li>
  * </ul>
  */
 @NullMarked
