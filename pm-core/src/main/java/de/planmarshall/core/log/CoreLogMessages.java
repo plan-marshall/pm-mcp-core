@@ -207,6 +207,19 @@ public final class CoreLogMessages {
                 .identifier(108)
                 .template("The lessons of the plan '%s' stay claimed: its record does not say whether its files were written")
                 .build();
+
+        /**
+         * Logged when the wait of a hold that ended is not recorded, because a store of the plan cannot be read or the
+         * metrics differ from their recorded digest; names the wait reason, the plan and the cause. The hold ends all
+         * the same and the file stays as it is. Logged with the failure where there is one.
+         * <p>
+         * The components are {@code HoldWaitRows}, {@code StallWaitRows} and {@code PlanEndActs}.
+         */
+        public static final LogRecord HOLD_WAIT_UNRECORDED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(109)
+                .template("The wait '%s' of the plan '%s' is not recorded: %s")
+                .build();
     }
 
     /** ERROR level messages. */

@@ -1,0 +1,186 @@
+# PLAN-CL-121: Waits that know their limit
+
+epic: pm-mcp-core-closure
+workstream: WS-11-worker-and-job-runtime
+lane: runbook
+runner: land-spec
+
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to eight deliverables (R22 item 3).
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file names, and repeat the revision and the rule ids in your landing message.
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R18, R19, R20, R24. (R03 and R04 as well, for deliverable 2; R10: every claim is proved by a test that fails first.)
+
+Plan parameters:
+
+- R06 developer documentation: `workflow-finalize.adoc`, `workflow-task.adoc`, `workflow-report.adoc`, `workflow-engine.adoc` and `workflow-diagram.adoc` of `pm-workflow/doc/developer/`, `provider-http.adoc`, `core-store.adoc`, `core-queue.adoc` and `core-profile.adoc`, `runtime-worker.adoc` and `runtime-launch.adoc`. ADRs: new ones in `workflow-finalize`, `runtime-worker` and `core-store`; amend `workflow-engine/042`.
+- R12 log message holder: `RuntimeLogMessages`, next free identifiers.
+- **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
+
+## Objective
+
+Four waits decide too early or never. A CI run that has not started yet is taken for a failed one and starts a repair of a defect that does not exist. A forge's second limit, told by its text alone, reads as a missing permission. An account at its usage limit counts as a broken worker until the role is shut. And a report once read can never be marked unread. The plan is also the shared place for later leftovers on waits and reports; its last deliverable takes what the landing of PLAN-CL-117 left.
+
+## Provenance
+
+- Message `t3-code-ingestion-2026-12-28-001` (points 3, 4, 7 and 8); the operator decided every point on 2026-12-28 (#1328). Package `doc/plans/worktree-build-and-wait-gaps.adoc`, tasks 5, 6, 9 and 10. The sections it links are the only statement of each rule.
+- `landings/PLAN-CL-117.md`: false statement 1, minors 1 and 3, the unstable test (deliverable 5).
+- Read for this cut at `8d15d4173` by a read-only sub-agent; the claims below were re-read by the orchestrator.
+
+## Deliverables
+
+5 deliverables, one commit per concern, in this order.
+
+1. **A CI run that starts late is no CI failure (tests first, R10; `PM-WATCH-PHASE-137`).** (a) Verify first: re-read Timeouts 01 (_CI start window_), Hypermedia Format 03 (row `not_triggered`), `CompositeWaitEvaluator.evaluate` and its `Input`, the status member `branch_pushed_at`. (b) `Input` carries the instant of the push of the head that was read, and the instant of the read. Within 900 s of the push a read without any run keeps waiting, `no_checks` as well as `not_triggered`; at the end of the window it is the failure it is today. (c) The push counts only where its commit is the head that was read; without a recorded push the window is closed. (d) `branch_pushed_at` gets a typed read, and the register says who fills the input.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+2. **A rate limit told by its text alone (tests first, R10).** (a) Verify first: re-read Timeouts 03 (_Provider rate-limit reset instant_), `HttpClient.isRateLimited` and `resetAt`, `GitHubClient`'s use of the outcome. (b) A `403` whose error message names a rate limit or the abuse detection mechanism, compared without case over a bounded part of the message, is `RATE_LIMITED` with the time of the answer plus 60 s. The text is used for nothing else. Every other `403` stays a missing permission. (c) Timeouts 03 says for such an answer that carries a reset header beside a rest of requests which of the two instants holds.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-http, pm-dev-java-cui:cui-http-testing, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+3. **A role at the usage limit of its harness waits for the reset (tests first, R10; `PM-WATCH-DISP-91`).** (a) Verify first: re-read Model Work 03 (_Usage-Limit Hold_), Harness Profiles 01 (_A Usage Limit_), Timeouts 04 (_Usage-limit hold_), the start-failure guard as PLAN-CL-118 left it, `SupervisionPass`, `WorkerEnding`, `QueueTaskRecord.AttemptEnd`, `TaskProtocol`. (b) The profile member `headless.usage_limit`, optional, so that the shipped profiles stay valid. (c) At the end of a worker without a result the last such line of its output is read; a refusal with a reset time that lies ahead and within the bound holds the role on that harness. (d) The hold: no worker of the role starts there, the end counts nothing in the guard, the attempt ends in a value that spends no re-offer, no task is closed for it, a vote still ends at its deadline. From the reset on one worker is the probe; its first call ends the hold, a later reset renews it, every other end ends it and is handled as it is. A changed configuration of the role and a new enrolment end it at once. It is held in memory. (e) The audit log records it, and the assembly can read the hold with its reset time and the harness's own text. (f) The guide and the Javadoc of the guard no longer name the gap PLAN-CL-118 left open.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-logging, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. **A report can be marked unread again (tests first, R10).** (a) Verify first: re-read Store Schemas 12 (_Report Journal_), `ReportJournal` (the fold, `markRead`, the rewrite of the cleanup), `ReportEvent`, `ReportMarking`, ADR `core-store/110`. (b) The event `unread` with the ids, the channel and the device; the state of a report is that of its last event, and one taken back counts for the cleanup as never read. An id that is unknown or deleted is passed over, one that is unread already writes nothing. (c) The schema changes under its version. (d) The service offers it beside the marking; the route is the assembly's.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+5. **What PLAN-CL-117 left (tests first where code changes, R10).** (a) Workflow DSL 03 (_Fallback end_) says that the engine records every begun, unsettled step `failed`; it says whose it is, as ADR `workflow-engine/042` and the register do. (b) A composition refused at the entry of a state that waits for the operator is asked for again like every other: such a state only rests today. Where the verifier can show that no server event enters such a state, that is said in ADR 042 and in the Javadoc of `InstanceComposition` instead, with the check. (c) The Mermaid diagram and the text table show the configuration clause of a guard, as the table in AsciiDoc does. (d) `JGitOperationsLeftoverTest.unstageReadsTheFileOfAnAssumedEntry` no longer rests on the length and the timestamp of a generated text; the cause is shown first, by a text of the same length written in the same instant.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:** (1) with a fixed clock an empty read one second before the end of the window settles nothing and the same read at its end is `ci_failed` with its class; a run inside the window ends it, a second push starts a new one, and the window counts from the push after a restart; (2) a `403` with each of the two texts is a rate limit with an instant 60 s ahead, in any case of the letters; a `403` that names a missing permission stays one, also when the words stand beyond the bound; (3) a refusal two hours ahead and an exit without a result holds the role, closes no task and spends no re-offer, for a worker before its first call, one that holds its task and a `zero_tool` worker; the probe starts at the reset and not before; the same line of a worker that submits, the same reset reported again, a reset that is missing, past or beyond the bound, and a text that only mentions a limit hold nothing; (4) read, unread and read again fold to read, a report taken back is kept by the cleanup, and a journal written before is read as before; (5) the sentence of Workflow DSL 03 agrees with the ADR; a refused composition at a waiting state is composed after its condition clears, or a check shows that there is none; two links that differ in the clause alone differ in all three forms; the test fails for a text that really is not read.
+
+## Standing Constraints
+
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
+- **Settled (Orchestrator, 2026-12-29):** the window is judged in the evaluator, from two instants handed in, so that a restart changes nothing (~80 %). Without a recorded push the read is judged as today, because an open window without a beginning would never end (~80 %). The message of the forge is read from the member `message` of its answer (~75 %), and for a limit told by its text the 60 seconds hold even beside a reset header, which then speaks of another limit (~65 %; the run may show otherwise from GitHub's documentation). The usage line is read once, from the output at the end of the worker, and not while it runs, because the line alone ends no worker (~80 %). An end at the limit is no start failure (~90 %). A report that is unknown is passed over and not refused, as the interface of the documentation has it (~90 %).
+- **The fixture of the usage limit:** no recorded output of a limited account exists. The tests use a line built from the specification's description and say so; the profile's declaration for `claude` stays provisional and is pm-mcp-clients'. Nobody provokes a limit for it.
+- **Operator decisions owed (R07):** none.
+- Out of scope: what fills the input of the composite wait, the route `reports/unread`, the display of the hold (`owed-outside.adoc`); the errors GitHub's GraphQL answers with status 200; the audit record `worker_starts_stopped`, which Store Schemas 12 names and nobody writes, unless PLAN-CL-118 has settled it; the other tasks of the package (PLAN-CL-120). The package's row stays `open` until its last task has landed; whichever plan lands last closes it.
+- **A schema that changes under its version:** its pin becomes `Pin.changed(adr, digest)` in the `ConfigFileKindPinTest` of its module, and that ADR names the new digest; no line of `schema-first-digests.txt` changes (`CLAUDE.md`, Code Standards). A new schema adds its line.
+- ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number, and look at the open pull requests for one that takes it.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin. No `catch` of `Exception` or `RuntimeException` in production code beyond the sites ADR 035 records; a cited line that moves is derived again. No test writes below the real home of the machine it runs on, and no test reads a file below `doc/` (PLAN-AR-36 of `pm-mcp-core-architecture` removes the ones that do).
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Claim Labels
+
+- OBSERVED: `CompositeWaitEvaluator.evaluate` turns `NOT_TRIGGERED` into a CI failure at once, and its `Input` carries no instant.
+  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: CompositeWaitEvaluator.java:437,503
+- OBSERVED: `HttpClient.isRateLimited` reads the status and two headers and never the body.
+  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: HttpClient.java:283-289
+- OBSERVED: `usage_limit` occurs in no main source and no schema, and `AttemptEnd` has thirteen values, none of them for it.
+  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no usage_limit in pm-*/src/main; QueueTaskRecord.java:347
+- OBSERVED: `report-event.schema.json` admits `report`, `read` and `deleted`, and `ReportJournal.markRead` refuses an unknown id.
+  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: report-event.schema.json:14; ReportJournal.java:466
+- OBSERVED: `WorkflowEngine.advance` lets a state with links or a question rest and enters no composition there.
+  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkflowEngine.java:575-576
+- OBSERVED: `StateTransitions.Edge.guard` gives the expression without the clause, and the text table and the Mermaid diagram print it.
+  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: StateTransitions.java:317; AsciiTableRenderer; MermaidRenderer
+- OBSERVED: Workflow DSL 03 says that the engine records the begun steps `failed` at the entry of the hand-back.
+  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: workflow-dsl/03:310
+- HYPOTHESIS: the output of a worker is still readable at its end for the last usage line, after its bound; confirm at the job log and `WorkerEnding`.
+  - verdict: unverifiable | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: needs the worker output path as PLAN-CL-118 leaves it; read at outline
+- HYPOTHESIS: no server event of the composition enters a state that waits for the operator; confirm over Workflow DSL 09 and the state catalogue.
+  - verdict: unverifiable | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: needs a pass over the state catalogue; deliverable 5 (b) makes it
+
+## Expected Surface
+
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/CompositeWaitEvaluator.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/CompositeWaitEvaluatorTest.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatus.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/WorkflowStatusCodec.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/ReportEvent.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/ReportEventCodec.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/ReportJournal.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/WorkerState.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/WorkerStateCodec.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusCodecTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/ReportEventCodecTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/ReportEventSchemaParityTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/ReportJournalTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/ReportJournalRewriteTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/testing/generators/ReportEventGenerator.java`
+- `pm-core/src/main/resources/de/planmarshall/core/store/report-event.schema.json`
+- `pm-core/src/main/resources/de/planmarshall/core/store/job-record.schema.json`
+- `pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java`
+- `pm-providers/pm-provider-http/src/main/java/de/planmarshall/provider/http/HttpClient.java`
+- `pm-providers/pm-provider-http/src/test/java/de/planmarshall/provider/http/HttpClientTest.java`
+- `pm-providers/pm-provider-http/doc/developer/provider-http.adoc`
+- `pm-core/src/main/resources/de/planmarshall/core/profile/harness-profile-v1.schema.json`
+- `pm-core/src/main/resources/de/planmarshall/core/queue/queue-task.schema.json`
+- `pm-core/src/main/java/de/planmarshall/core/queue/QueueTaskRecord.java`
+- `pm-core/src/test/java/de/planmarshall/core/queue/QueueTaskRecordCodecTest.java`
+- `pm-core/src/main/java/de/planmarshall/core/service/AuditEvent.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/launch/HeadlessBlock.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/launch/HeadlessBlockTest.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/worker/UsageLimitLine.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/worker/UsageLimitHold.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/worker/SupervisorEnvironment.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerSupervisor.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/worker/SupervisionPass.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/worker/WorkerEnding.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/worker/EndCause.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/worker/UsageLimitLineTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/worker/UsageLimitHoldTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerEndingTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerSupervisorStartFailureTest.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/task/TaskProtocol.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/task/TaskProtocolReOfferTest.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportMarking.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/report/ReportService.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/report/ReportServiceTest.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/engine/InstanceVersionEngineTest.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/plan/InstanceComposition.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/StateTransitions.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/AsciiTableRenderer.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/MermaidRenderer.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/diagram/WorkflowDiagramGeneratorTest.java`
+- `pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsLeftoverTest.java`
+- `pm-workflow/doc/developer/workflow-finalize.adoc`
+- `pm-workflow/doc/developer/workflow-task.adoc`
+- `pm-workflow/doc/developer/workflow-report.adoc`
+- `pm-workflow/doc/developer/workflow-engine.adoc`
+- `pm-workflow/doc/developer/workflow-diagram.adoc`
+- `pm-core/doc/developer/core-store.adoc`
+- `pm-core/doc/developer/core-queue.adoc`
+- `pm-core/doc/developer/core-profile.adoc`
+- `pm-runtime/doc/developer/runtime-worker.adoc`
+- `pm-runtime/doc/developer/runtime-launch.adoc`
+- `pm-workflow/doc/adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc`
+- `doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc`
+- `doc/specification/workflow-dsl/03-reference-excerpt.adoc`
+- `doc/specification/timeouts/03-retention-harness-config.adoc`
+- `doc/specification/store-schemas/12-machine-stores.adoc`
+- `doc/implementation-watch/phase-workflows.adoc`
+- `doc/implementation-watch/model-work.adoc`
+- `doc/plans/worktree-build-and-wait-gaps.adoc`
+- `doc/plans/owed-outside.adoc`
+- `doc/Traceability.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-CL-118
+- Waits outside this epic: none.
+- Overlaps: `WorkerSupervisor`, `AuditEvent`, the job record's schema and the pins of `pm-core` with PLAN-CL-120; `WorkflowEngine` and `StateTransitions` with PLAN-SE-02 and the later plans of `pm-mcp-core-shared-engine`, whose first plan on the engine then merges this one.
+
+## Hand-Off Command
+
+```text
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-121-waits-that-know-their-limit.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

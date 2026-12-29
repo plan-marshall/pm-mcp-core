@@ -38,8 +38,14 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.JobStarter;
 import de.planmarshall.core.spi.SleepSpans;
@@ -67,6 +73,7 @@ import de.planmarshall.workflow.testing.LockDoubles;
  * commits.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Wait slices")
 class WaitSlicesTest {
 
@@ -370,6 +377,55 @@ class WaitSlicesTest {
                 () -> assertEquals(T0, rows.getFirst().startedAt(), "the row carries the entry instant"),
                 () -> assertEquals(60_000L, rows.getFirst().durationMs(), "the row carries the backoff span"),
                 () -> assertFalse(rows.getFirst().deliberate(), "a server retry is not deliberate"));
+    }
+
+    @ParameterizedTest(name = "{0}: {1} row(s)")
+    @DisplayName("the fallback of a spent budget closes a condition hold, and no other condition")
+    @CsvSource({"precondition_unmet, 1", "job_incomplete, 0"})
+    void fallbackClosesAConditionHold(String kind, int expected) {
+        fallBackFrom(kind);
+
+        var rows = store.snapshot().waitRows();
+        assertEquals(expected, rows.size(), "only a hold of the operator leaves a row");
+        assertTrue(rows.stream().allMatch(row -> row.waitReason() == WaitReason.CONDITION_HOLD
+                && row.startedAt().equals(T0) && row.durationMs() == 90_000L), "the row spans the hold");
+    }
+
+    @Test
+    @DisplayName("the fallback is taken beside metrics that are no document, which stay as they are")
+    void fallbackBesideBrokenMetrics() throws Exception {
+        Files.createDirectories(store.store().getParent());
+        Files.writeString(store.store(), "{");
+
+        fallBackFrom("precondition_unmet");
+
+        assertEquals("execute.fallback", statuses.read().orElseThrow().state(), "the plan leaves the hold");
+        assertEquals("{", Files.readString(store.store()), "the broken file stays as it is");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                CoreLogMessages.WARN.HOLD_WAIT_UNRECORDED.resolveIdentifierString());
+    }
+
+    /** Raises the condition, lets 90 seconds pass and takes the fallback. */
+    private void fallBackFrom(String kind) {
+        var fixtures = new EngineFixtures();
+        var engine = engine(fixtures, plan("execute.wait", """
+                state execute.wait
+                    link next proceed ()
+                        do test.proceed
+                            done -> completed
+                            failed -> execute.fallback
+                state execute.fallback
+                    link next proceed ()
+                        do test.proceed
+                            done -> completed
+                            failed -> handed_back
+                """), waits(SleepSpans.NONE));
+        startCommitted(engine);
+        commit(transaction -> statuses.write(transaction,
+                engine.raise(statuses.read().orElseThrow(), kind, Map.of()).status()));
+        fixtures.clock.tick(Duration.ofSeconds(90));
+        commit(transaction -> engine.unwindToFallback(statuses.read().orElseThrow(), "execute.fallback", statuses,
+                transaction, history()));
     }
 
     @Test

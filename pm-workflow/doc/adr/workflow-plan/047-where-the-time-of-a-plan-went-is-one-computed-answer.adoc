@@ -29,8 +29,12 @@ twice. Not every reason has a writer yet, so a plan can rest in a state whose wa
   state id. What follows a row the engine wrote, up to the next line of the history, is the runtime's work,
   because the engine stamps these lines at the end of the advance. What the row of another writer does not cover is
   unmeasured: a state can wait for CI and the review bots together, and the row of one of them ends first.
-* `git` and `server_retry` belong to `runtime`, `integrity_hold` to `operator`. An overdue wait and an open condition do
-  not change the group of the time under them.
+* `git` and `server_retry` belong to `runtime`; `integrity_hold`, `condition_hold` and `stalled` to `operator`. An overdue
+  wait and an open condition the server remedies do not change the group of the time under them. Amended 2026-12-29: a
+  condition only the operator clears, and a stall, count as the operator's time from the raise and from the last progress
+  (ADR link:../../../../pm-core/doc/adr/core-store/178-a-hold-of-the-operator-is-a-wait-reason-of-its-own.adoc[`core-store/178`]);
+  before, every condition but a breach left the group as it was. A stall is read from the open holds handed in and counts
+  only while the plan has made no progress since it opened.
 * A plan ends when it enters its terminal phase (`phase_entered_at`), not at the last write of its status: an integrity
   finding can still write the status of an ended plan.
 * An epic adds none of its plans' times. Its figure is the union of the intervals in which a plan waited for the operator,

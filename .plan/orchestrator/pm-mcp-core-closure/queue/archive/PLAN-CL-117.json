@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-117",
+  "slug": "what-the-engine-forgets-on-the-way",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-117-what-the-engine-forgets-on-the-way",
+  "pr": "#1332",
+  "landing": "landings/PLAN-CL-117.md",
+  "seq": 117
+}

@@ -206,6 +206,14 @@ The supervisor ends, recycles, and replaces workers by these values (link:../mod
 |No further `ask` or `ask:TASK-NNN` link is offered; the worker decides on its own judgment or reports the task infeasible.
 |link:../model-work/06-envelopes-questions-deadlines.adoc#question-bound[Model Work, Question Bound]
 
+|[[clarify-max]]Own-words clarification limit (`clarify_max`)
+|Shipped `2` clarifications (`decision.clarify`) per answer in own words.
+|declaration of the compiled-only decision unit (`clarify_max`)
+|`0` to `3` (compiled)
+|`decision.interpret` -> `decision.clarify` on `unclear`
+|Returns to `decision.answer` (choice of an option).
+|link:../model-work/06-envelopes-questions-deadlines.adoc#own-words[Model Work, Answers in the Operator's Own Words]
+
 |[[harness-start-spacing]]Start spacing of one harness
 |The next worker start of a harness waits until the previous worker of that harness made its first call or ended, at most `30`.
 |fixed

@@ -84,7 +84,7 @@ public final class StalledScopeDetector {
     private final SleepSpanObserver observer;
     private final ProgressAwakeClock progress;
     private final Map<String, Episode> stalled = new ConcurrentHashMap<>();
-    private final Map<String, Queue<StalledHold>> pendingReleases = new ConcurrentHashMap<>();
+    private final Map<String, Queue<EndedStall>> pendingReleases = new ConcurrentHashMap<>();
     private final Map<String, AwakeAnchor> anchors = new ConcurrentHashMap<>();
 
     /**
@@ -262,6 +262,25 @@ public final class StalledScopeDetector {
     }
 
     /**
+     * A stall that ended.
+     *
+     * @param hold    the hold that ended, as the one hold record
+     * @param foundAt the instant of the read that found the hold; the scope made no progress up to it
+     * @param endedAt the latest instant the hold can have ended at: the last progress the read that ended it saw, or
+     *                that read where the scope made none and is held or waits otherwise
+     * @since 0.1
+     */
+    public record EndedStall(Hold hold, Instant foundAt, Instant endedAt) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public EndedStall {
+            Objects.requireNonNull(hold, "hold");
+            Objects.requireNonNull(foundAt, "foundAt");
+            Objects.requireNonNull(endedAt, "endedAt");
+        }
+    }
+
+    /**
      * The port that shows the hold to the operator and announces it: the event streams of the scope and, when the hold
      * ends by itself, the report {@link #HOLD_RELEASED} (the assembly wires the local API). The port speaks the one
      * hold record (PLAN-CL-17 D4): a stalled hold of this detector crosses it as a {@link Hold} of kind
@@ -275,11 +294,10 @@ public final class StalledScopeDetector {
         void holdOpened(Hold hold);
 
         /**
-         * @param hold   the hold that ended by itself because the scope transitioned or made task progress, as the
-         *               one hold record
+         * @param ended  the stall that ended by itself because the scope transitioned or made task progress
          * @param report the report the release writes: {@link #HOLD_RELEASED}
          */
-        void holdReleased(Hold hold, String report);
+        void holdReleased(EndedStall ended, String report);
     }
 
     /**
@@ -288,9 +306,11 @@ public final class StalledScopeDetector {
      * read.
      *
      * @param view what the caller knows about the scope
-     * @param now  the wall instant of the read, used only at the scope's first sighting, and again when the anchor is
-     *             re-derived because {@code updatedAt} changed, to derive the fallback anchor; a further read of the
-     *             same episode counts awake time from the anchor, not from {@code now}, and the stamp path never uses it
+     * @param now  the wall instant at which the status was read. The idle span uses it only at the scope's first
+     *             sighting, and again when the anchor is re-derived because {@code updatedAt} changed, to derive the
+     *             fallback anchor; a further read of the same episode counts awake time from the anchor, and the stamp
+     *             path measures without it. It is also the instant an episode was found at, and the end of one that
+     *             ended without progress
      * @return the hold, when the scope is stalled, with the idle span of this read
      */
     public synchronized Activity detect(View view, Instant now) {
@@ -304,7 +324,7 @@ public final class StalledScopeDetector {
         if (!stallable(status) || view.paused() || view.operatorWait() || view.otherHold()
                 || view.awaitsExternalEvent() || !awaitsNoEvent(status)) {
             anchors.remove(key);
-            release(key);
+            release(key, status, now);
             return new Activity(null);
         }
         var stamped = stampedIdleSeconds(view.projectId(), status);
@@ -317,7 +337,7 @@ public final class StalledScopeDetector {
         var idleSeconds = stamped.isPresent() ? stamped.getAsLong()
                 : idleSeconds(key, status, now, spans);
         if (idleSeconds < THRESHOLD.toSeconds()) {
-            release(key);
+            release(key, status, now);
             return new Activity(null);
         }
         var hold = StalledHold.builder()
@@ -337,19 +357,20 @@ public final class StalledScopeDetector {
             auditSink.append(stallRecord(hold));
             if (previous != null) {
                 pendingReleases.computeIfAbsent(key, ignoredKey -> new ConcurrentLinkedQueue<>())
-                        .add(previous.hold());
+                        .add(previous.ended(status, now));
             }
-            return new Episode(hold, false);
+            return new Episode(hold, now, false);
         });
         announcePending(key);
         return new Activity(hold);
     }
 
     /** Ends the episode of the scope, if one is open, and announces that the hold cleared by itself. */
-    private synchronized void release(String key) {
+    private synchronized void release(String key, WorkflowStatus status, Instant now) {
         var episode = stalled.remove(key);
         if (episode != null) {
-            pendingReleases.computeIfAbsent(key, ignored -> new ConcurrentLinkedQueue<>()).add(episode.hold());
+            pendingReleases.computeIfAbsent(key, ignored -> new ConcurrentLinkedQueue<>())
+                    .add(episode.ended(status, now));
         }
         announcePending(key);
     }
@@ -436,7 +457,7 @@ public final class StalledScopeDetector {
             return;
         }
         while (!releases.isEmpty()) {
-            operator.holdReleased(releases.peek().toHold(), HOLD_RELEASED);
+            operator.holdReleased(releases.peek(), HOLD_RELEASED);
             releases.poll();
         }
         pendingReleases.remove(key, releases);
@@ -449,7 +470,7 @@ public final class StalledScopeDetector {
         }
         operator.holdOpened(episode.hold().toHold());
         stalled.computeIfPresent(key, (ignored, current) -> current == episode
-                ? new Episode(current.hold(), true)
+                ? new Episode(current.hold(), current.foundAt(), true)
                 : current);
     }
 
@@ -470,13 +491,26 @@ public final class StalledScopeDetector {
      * An open episode: its hold and whether its opening announcement has returned.
      *
      * @param hold      the hold of the episode
+     * @param foundAt   the instant of the read that found the hold
      * @param announced whether the operator port accepted the opening announcement
      */
-    private record Episode(StalledHold hold, boolean announced) {
+    private record Episode(StalledHold hold, Instant foundAt, boolean announced) {
 
         /** @throws NullPointerException if the hold is {@code null} */
         private Episode {
             Objects.requireNonNull(hold, "hold");
+            Objects.requireNonNull(foundAt, "foundAt");
+        }
+
+        /**
+         * @param status the status the scope has now
+         * @param now    the instant of the read
+         * @return the ended stall: it ended with the last progress at the latest, or, where the scope made none and
+         *         is held or waits otherwise, with the read that found that
+         */
+        private EndedStall ended(WorkflowStatus status, Instant now) {
+            var progress = status.updatedAt();
+            return new EndedStall(hold.toHold(), foundAt, progress.isAfter(hold.idleSince()) ? progress : now);
         }
     }
 

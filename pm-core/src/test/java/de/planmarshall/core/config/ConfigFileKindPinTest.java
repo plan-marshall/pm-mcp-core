@@ -73,7 +73,9 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * <li>{@code de/planmarshall/core/store/metrics.schema.json}: adds the wait reason {@code asleep} in place under
  * {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own.adoc} and PLAN-CL-111
- * deliverable 1.</li>
+ * deliverable 1; adds {@code condition_hold} and {@code stalled} in the same way — decided by ADR
+ * {@code pm-core/doc/adr/core-store/178-a-hold-of-the-operator-is-a-wait-reason-of-its-own.adoc}; the pin
+ * names the ADR of the last change.</li>
  * <li>{@code de/planmarshall/core/store/policy-counter.schema.json}: adds the required {@code reproduced_tests} to a
  * round record in place per standing rule R13 — decided by ADR
  * {@code pm-workflow/doc/adr/workflow-verify/054-a-round-names-the-test-of-each-finding-and-takes-its-commit-once.adoc}
@@ -358,8 +360,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/message-event.schema.json",
                 Pin.of("1cab12da3841f139009bdef848d200558a20b4ac497ef849407842b184389f89"));
         pins.put("de/planmarshall/core/store/metrics.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own.adoc",
-                        "87cd5df0e1fbcff01c8bb0aba89d1f9ec6289e0f12d5147df7527fca337f7ace"));
+                Pin.changed("pm-core/doc/adr/core-store/178-a-hold-of-the-operator-is-a-wait-reason-of-its-own.adoc",
+                        "3417cfc12f774ecd84bbc2792fa6cd3fed04d827cd4b2b166c05cd8314402e4c"));
         pins.put("de/planmarshall/core/store/outline-record-v1.schema.json",
                 Pin.unversioned("an outline record is a type plus codec, not a versioned file kind",
                         "eaa3fff02fcbd5ffe9f165fefe0f9ccecab95c3aff07b4fd1d560b3514f038e1"));

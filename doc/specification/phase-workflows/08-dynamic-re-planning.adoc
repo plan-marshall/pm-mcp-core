@@ -82,7 +82,7 @@ The thresholds and the budget of re-planning are declarations of the project-own
 |`prerequisite_wait_seconds` 2+|link:../timeouts/04-supervision-and-remediation.adoc#replan-budget[Timeouts & Budgets Specification, Re-Planning Budget & Prerequisite Wait] |The bound of a wait for a prerequisite, counted from the persisted start of the wait.
 |===
 
-The shipped values are defaults to be calibrated from the decision-log records, not measured values: every evaluation records its measured value against the threshold in force with its source (`unit` and the unit's digest), and the corrections show where a judged trigger was departed from (link:../model-work/11-decision-records.adoc#threshold-calibration[Model Work Specification, Thresholds Are Calibrated Defaults]). No operator key sets them. The outline loop-back keeps its own budget (`1` per plan, link:../timeouts/04-supervision-and-remediation.adoc#loop-back-outline-budget[Timeouts & Budgets Specification, Outline Loop-Back Budget]).
+The shipped values are defaults to be calibrated from the decision-log records, not measured values: every evaluation records its measured value against the threshold in force with its source (`unit` and the unit's digest), and the corrections show where a judged trigger was departed from (link:../model-work/11-decision-records.adoc#threshold-calibration[Model Work Specification, Thresholds Are Calibrated Defaults]). No operator key sets them. The outline loop-back keeps its own budget (link:../timeouts/04-supervision-and-remediation.adoc#loop-back-outline-budget[Timeouts & Budgets Specification, Outline Loop-Back Budget]).
 
 [#replan-task]
 === The Re-Planning Task

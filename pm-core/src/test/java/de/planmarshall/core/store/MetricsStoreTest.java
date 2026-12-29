@@ -478,7 +478,7 @@ class MetricsStoreTest {
         }
 
         @Test
-        @DisplayName("refuses a reason outside the fourteen with the member named (wire document)")
+        @DisplayName("refuses a reason outside the sixteen with the member named (wire document)")
         void refusesAnUndeclaredReason() throws Exception {
             var undeclared = "{\"kind\":\"wait\",\"phase\":\"phase-5-execute\",\"wait_reason\":\"catch_all\","
                     + "\"deliberate\":false,\"duration_ms\":1200,\"started_at\":\"2026-10-22T09:00:00Z\"}";
