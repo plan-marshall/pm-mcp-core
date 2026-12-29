@@ -72,7 +72,8 @@ The split follows what an interpreter does and what the plan keeps, not the size
   `StatePassage` (`WorkflowEngineRecordsTest`).
 * The types of the walk import nothing of the packages that call the engine. `StatePassage` and `UnitsInForce` name
   the composition types of `workflow.plan`, and `CallBinding` and `SlotFills` the validator of `workflow.input`, as
-  `WorkflowEngine` did.
+  `WorkflowEngine` did. `EngineImportsTest` holds both: the imports that reach back are recorded as they stand and may
+  only fall, and a type of the walk has none. The second part of the plan turns the recorded ones around.
 
 == Source
 

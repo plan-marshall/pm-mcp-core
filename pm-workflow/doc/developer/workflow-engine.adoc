@@ -1687,6 +1687,9 @@ are not allowed as any segment of a state, unit or primitive id.
 
 |`DefaultUnitsAdvanceGoldenTest` |The order of an advance of each of the 18 default units: the step, the settlements,
 the bytes of `status.json` and the history lines of every advance, compared with a golden file per unit
+|`EngineImportsTest` |The import lines of the package: of the packages of the module the engine may use `workflow.ast`
+and its own; the imports that reach back into a caller are the lines of `engine-caller-imports.txt`, which may only
+lose lines, and no type of the walk has one
 |`WorkflowEngineTest` |Every kind of end, auto-chaining in one advance, refusal of an unverified unit, internal faults,
 retry counts dropped on a frame pop and kept within the frame, exactly one transition per outcome of every fixture unit
 |`SubWorkflowExecutionTest` |Frame push with bound arguments and `pushed_at`, a call through a named entry entering the
