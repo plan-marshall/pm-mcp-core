@@ -15,9 +15,9 @@ import java.util.Objects;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.queue.QueueTaskId;
 import de.planmarshall.core.role.EffectiveRole;
 import de.planmarshall.core.role.RoleForm;
-import de.planmarshall.core.queue.QueueTaskId;
 import de.planmarshall.runtime.launch.ChatLaunch;
 import de.planmarshall.runtime.launch.ContractEnvelope;
 import de.planmarshall.runtime.launch.LaunchRequest;

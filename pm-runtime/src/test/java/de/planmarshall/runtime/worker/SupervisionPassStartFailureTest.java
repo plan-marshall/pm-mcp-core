@@ -256,7 +256,7 @@ class SupervisionPassStartFailureTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = EndCause.class, names = {"PLAN_ENDED", "DRAIN", "CANCELLED", "RELEASED"})
+    @EnumSource(value = EndCause.class, names = {"PLAN_ENDED", "DRAIN", "CANCELLED", "RELEASED", "PAUSE_AT_ONCE"})
     @DisplayName("a worker the runtime ends before its first call counts nothing, and a probe ended so is over")
     void anInstructedEndCountsNothing(EndCause cause) {
         hold();

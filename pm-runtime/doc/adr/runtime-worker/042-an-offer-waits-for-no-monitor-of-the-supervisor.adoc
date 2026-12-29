@@ -61,10 +61,15 @@ transaction takes it.
   `stillOwed` inside its transaction. A later start for the same task takes the note back before it spawns the worker and
   not after: the task stays queued until the caller of the start takes it out, so a close that got the queue lock between
   the spawn and the registration would end the task of a running worker. A start that brings no worker puts the note
-  back, and a close that was answered no drops no note.
+  back, and a close that was answered no drops no note. The question and the taking back each change the state of the
+  note in one step, so one of the two gets the task: once a close was answered yes, a start for the task is declined
+  `task_closing` until that close has failed. The start does not wait for the close, because it holds the supervisor's
+  monitor and the close waits for the queue lock.
 * A worker that ended before its first call is counted by the supervision pass in three parts. The pass claims the end
   under its monitor, tells the guard with no monitor held, and completes the end under its monitor again; the tasks of a
-  hold are closed last, with no monitor held. The count comes before the end path starts a successor, so the third
+  hold are closed last, with no monitor held, so that a task the end path offered again is closed with them. When the end
+  path asks for a successor, the hold refuses it, and that start closes the tasks itself, under the pass's monitor: this
+  is the case the rule above allows, because no holder of the queue lock waits for that monitor. The count comes before the end path starts a successor, so the third
   failure admits no fourth worker, and before the generation is registered as `START_FAILED`, so a guard built from the
   registry never counts it twice. A claimed end that waits for the guard is left alone by every other run of the pass. A
   guard that throws is logged (`PM_RUNTIME-149`), is not told again, and the end completes: a slot that is never released
@@ -97,8 +102,8 @@ transaction takes it.
 * *Close the tasks on a thread of its own.* Not taken: the caller could no longer rely on the tasks being closed when the
   start answers.
 
-* *Count from the end path (`WorkerEnding.exited`).* Not taken: it runs under the pass's monitor, and the queue lock a
-  hold's close waits for must not be waited for there.
+* *Count from the end path (`WorkerEnding.exited`).* Not taken: it runs under the pass's monitor, and the count reads
+  the worker's log and appends an audit record, and every other run of the pass would wait for both.
 * *Tell the guard after the end completed.* Not taken: the successor would start before the count, and a guard built from
   the registry in between would count the failure a second time.
 

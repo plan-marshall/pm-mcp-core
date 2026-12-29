@@ -210,8 +210,10 @@ public final class SupervisionPass {
      * <p>
      * A worker that ended before its first call is handed to the start-failure guard between two parts of the step,
      * with no monitor of the pass, the calls or the supervisor held: the guard counts it before the end path starts a
-     * successor, so a role the count holds gets none, and the tasks of a hold are closed last, because closing them
-     * waits for the queue lock (ADR {@code runtime-worker/042}).
+     * successor, so a role the count holds gets none. The tasks of a hold are closed last, so that a task the end path
+     * offered again is closed with them, and with no monitor held, because closing them waits for the queue lock. The
+     * end path can ask for a successor that the hold refuses; that start closes the tasks itself, under the monitor of
+     * the pass, which no holder of the queue lock waits for (ADR {@code runtime-worker/042}).
      */
     public void run() {
         var told = new ArrayList<WorkerGeneration>();
@@ -296,7 +298,7 @@ public final class SupervisionPass {
                 .forEach(held -> guard.closeHeld(held.getFirst(), held.getLast()));
     }
 
-    /** @return what the worker wrote before it ended, for the operator's report; {@code ""} when its log is unreadable */
+    /** @return what the worker wrote before it ended, for the operator's report; {@code ""} for an unreadable log */
     private String outputOf(WorkerGeneration generation) {
         return logOf(generation).readWhole(0) instanceof JobLog.Complete(var reading, _) ? reading.jobOutput() : "";
     }
@@ -635,7 +637,7 @@ public final class SupervisionPass {
     private record Claim(@Nullable EndCause cause, @Nullable LossSignal loss, @Nullable EndReason recorded,
     boolean unconnected) {
 
-        /** @return whether the worker died or was lost before its first call, and no reason of the runtime's ended it */
+        /** @return whether the worker died or was lost before its first call, for no reason of the runtime's */
         private boolean startFailed() {
             return unconnected && (cause == null || cause == EndCause.START_FAILURE || cause == EndCause.LOST);
         }

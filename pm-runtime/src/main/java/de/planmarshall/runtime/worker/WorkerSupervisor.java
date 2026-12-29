@@ -27,6 +27,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
@@ -114,9 +115,11 @@ public final class WorkerSupervisor implements GradingWorkers {
     /**
      * The tasks of refused {@code zero_tool} starts that are still to be ended, each once: noted by the start that
      * was refused, ended by {@link #closeRefused()} with no monitor held, and taken back before a later start for the
-     * same task spawns its worker. A close asks this set inside its queue transaction, so it is read without a monitor.
+     * same task spawns its worker. A close asks this map inside its queue transaction, so it is read without a monitor.
+     * The question and the start that takes a note back change its state in one step each, so exactly one of the two
+     * gets the task.
      */
-    private final Set<RefusedTask> refusedTasks = ConcurrentHashMap.newKeySet();
+    private final ConcurrentMap<RefusedTask, CloseState> refusedTasks = new ConcurrentHashMap<>();
 
     /** The noted tasks a start is closing at this moment, so two starts never close one task at the same time. */
     private final Set<RefusedTask> closingRefused = ConcurrentHashMap.newKeySet();
@@ -256,18 +259,21 @@ public final class WorkerSupervisor implements GradingWorkers {
      * next start makes it good and the start that asked keeps its result, as for the tasks of a hold; a fault the
      * contract of {@link WorkerProtocol#closeRefused} does not name is passed on and leaves the task owed too. A task
      * stays noted until its close succeeded, and the close asks for the note inside its queue transaction. A start for
-     * the task takes the note away before it spawns its worker, so from then on a close that still waits closes nothing,
-     * and one that fails restores nothing; a start that brings no worker puts the note back. A task another start is
-     * closing at this moment is left to it.
+     * the task takes the note away before it spawns its worker, so a close that asks from then on closes nothing, and
+     * one that fails restores nothing; a start that brings no worker puts the note back. Once a close was answered
+     * that the task is owed, a start for the task is declined ({@link WorkerStartRefusal#TASK_CLOSING}) until the close
+     * has failed. A task another start is closing at this moment is left to it.
      */
     private void closeRefused() {
-        for (var refused : List.copyOf(refusedTasks)) {
+        for (var refused : List.copyOf(refusedTasks.keySet())) {
             if (closingRefused.add(refused)) {
                 try {
-                    if (refusedTasks.contains(refused) && closed(refused)) {
+                    if (refusedTasks.containsKey(refused) && closed(refused)) {
                         refusedTasks.remove(refused);
                     }
                 } finally {
+                    // a close that did not succeed leaves the task owed, and a start may take it back again
+                    refusedTasks.replace(refused, CloseState.CLOSING, CloseState.OWED);
                     closingRefused.remove(refused);
                 }
             }
@@ -275,14 +281,15 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
-     * @return whether the task was closed; a close the store or its lock refused is logged and answers no, as does one a
-     *         start of the task put off, so a note that start put back is not dropped with it
+     * @return whether the task was closed; a close the store or its lock refused is logged and answers no, as does
+     *         one a start of the task put off, so a note that start put back is not dropped with it
      */
     private boolean closed(RefusedTask refused) {
         var putOff = new AtomicBoolean();
         try {
             environment.protocol().closeRefused(refused.queueTaskId(), refused.role(), refused.harness(), () -> {
-                var owed = refusedTasks.contains(refused);
+                var owed = refusedTasks.replace(refused, CloseState.OWED, CloseState.CLOSING)
+                        || refusedTasks.get(refused) == CloseState.CLOSING;
                 putOff.set(!owed);
                 return owed;
             });
@@ -296,6 +303,33 @@ public final class WorkerSupervisor implements GradingWorkers {
 
     /** The task of a refused {@code zero_tool} start that is still to be ended. */
     private record RefusedTask(String queueTaskId, String role, String harness) {
+    }
+
+    /** How far the close of a refused start's task is. */
+    private enum CloseState {
+        /** Still to be made; a start for the task takes the note back. */
+        OWED,
+
+        /** The close was answered that the task is owed and ends it in its queue transaction. */
+        CLOSING
+    }
+
+    /**
+     * Takes the owed closes of a task back before a worker is started for it.
+     *
+     * @param takenBack receives the notes taken back, for a start that brings no worker to restore
+     * @return whether the task is free for a worker; {@code false} when a close is ending it or just did
+     */
+    private boolean takeBack(@Nullable String queueTaskId, List<RefusedTask> takenBack) {
+        for (var refused : List.copyOf(refusedTasks.keySet())) {
+            if (refused.queueTaskId().equals(queueTaskId)) {
+                if (!refusedTasks.remove(refused, CloseState.OWED)) {
+                    return false;
+                }
+                takenBack.add(refused);
+            }
+        }
+        return true;
     }
 
     /** Starts the requests under the start lock and settles the probe the guard admitted to them. */
@@ -588,7 +622,7 @@ public final class WorkerSupervisor implements GradingWorkers {
         synchronized (this) {
             var started = false;
             var spawned = false;
-            var takenBack = List.<RefusedTask>of();
+            var takenBack = new ArrayList<RefusedTask>();
             @Nullable WorkerEgressProxy proxy = null;
             try {
                 if (!admitting) {
@@ -606,9 +640,10 @@ public final class WorkerSupervisor implements GradingWorkers {
                     chatGenerations.add(generationId);
                 }
                 // a close still owed from an earlier refusal would end the task under the worker started for it now
-                takenBack = refusedTasks.stream()
-                        .filter(refused -> refused.queueTaskId().equals(request.queueTaskId())).toList();
-                takenBack.forEach(refusedTasks::remove);
+                if (!takeBack(request.queueTaskId(), takenBack)) {
+                    environment.slots().release(lease);
+                    return new StartOutcome.Declined(WorkerStartRefusal.TASK_CLOSING, null);
+                }
                 var result = startWorker(role, block, launch, lease, request, proxy);
                 if (result instanceof Launched.Refused(String detail)) {
                     environment.slots().release(lease);
@@ -630,7 +665,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                     proxy.close();
                 }
                 if (!started && !spawned) {
-                    refusedTasks.addAll(takenBack);
+                    takenBack.forEach(refused -> refusedTasks.putIfAbsent(refused, CloseState.OWED));
                     chatGenerations.remove(generationId);
                     environment.spacing().ended(harness, generationId);
                 }
@@ -677,7 +712,7 @@ public final class WorkerSupervisor implements GradingWorkers {
             return environment.startGuard().startFailed(name, role.harness(), detail);
         }
         if (request.queueTaskId() != null) {
-            refusedTasks.add(new RefusedTask(request.queueTaskId(), name, role.harness()));
+            refusedTasks.putIfAbsent(new RefusedTask(request.queueTaskId(), name, role.harness()), CloseState.OWED);
         }
         return StartFailureReport.of(name, role.harness(), detail);
     }

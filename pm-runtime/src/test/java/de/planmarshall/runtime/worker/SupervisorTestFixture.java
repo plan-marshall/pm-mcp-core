@@ -208,6 +208,10 @@ final class SupervisorTestFixture {
     /** Counted down when a close of a refused start's task has asked its question; {@code null} signals nothing. */
     final AtomicReference<CountDownLatch> closeRefusedAsked = new AtomicReference<>();
 
+    /** Runs once, in a close of a refused start's task that was answered yes and before it closes the task. */
+    final AtomicReference<Runnable> closeRefusedAnswered = new AtomicReference<>(() -> {
+    });
+
     /** The failure the next close of a refused start's task ends with, once; {@code null} lets it pass. */
     final AtomicReference<RuntimeException> closeRefusedFailure = new AtomicReference<>();
 
@@ -598,6 +602,8 @@ final class SupervisorTestFixture {
                 return null;
             }
             var arguments = getCurrentArguments();
+            closeRefusedAnswered.getAndSet(() -> {
+            }).run();
             closedRefused.add(arguments[0] + "/" + arguments[1] + "/" + arguments[2]);
             return null;
         }).anyTimes();

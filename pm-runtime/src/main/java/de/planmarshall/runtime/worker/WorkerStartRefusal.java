@@ -30,6 +30,12 @@ public enum WorkerStartRefusal {
     /** No model slot is free for the worker, or its plan's writer worker holds the slot. */
     NO_MODEL_SLOT("no_model_slot", "no model slot is free for the worker"),
 
+    /**
+     * The task the worker was to be started for is being ended at this moment, after an earlier start for it was
+     * refused ({@link WorkerProtocol#closeRefused}).
+     */
+    TASK_CLOSING("task_closing", "the task of the worker is being ended after a refused start"),
+
     /** The runtime refused the launch before its spawn. */
     LAUNCH_REFUSED("launch_refused", "the runtime refused the launch before its spawn");
 

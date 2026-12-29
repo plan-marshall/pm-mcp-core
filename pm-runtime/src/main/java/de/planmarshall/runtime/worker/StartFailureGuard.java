@@ -57,9 +57,9 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  *   <li><em>Count</em>: {@link #startFailed} counts one failure per role and harness and reports it, bounded and
  *       redacted, through the audit log and as its returned value;</li>
  *   <li><em>Hold</em>: at {@value #HOLD_THRESHOLD} consecutive failures the guard holds, and {@link #closeHeld}, which
- *       the supervisor and the pass call once they hold no monitor, closes the role's queued and new tasks {@code lost} with
- *       the reason {@code role_unavailable} through {@link WorkerProtocol#closeUnavailable}, once per hold; a close
- *       that fails is made good by the next call, but not while a probe of the role is under way, whose own task it
+ *       the supervisor and the pass call once they hold no monitor of their own, closes the role's queued and new
+ *       tasks {@code lost} with the reason {@code role_unavailable} through
+ *       {@link WorkerProtocol#closeUnavailable}, once per hold; a close that fails is made good by the next call, but not while a probe of the role is under way, whose own task it
  *       would close: a probe that fails makes it good, and one that connects forgets it;</li>
  *   <li><em>Probe</em>: after the backoff the next start of the role on that harness is one probe instead of a hold,
  *       and a probe that fails or is declined before it starts restarts the backoff;</li>

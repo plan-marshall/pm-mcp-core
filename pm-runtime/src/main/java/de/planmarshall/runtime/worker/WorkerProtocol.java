@@ -176,7 +176,8 @@ public interface WorkerProtocol {
      * start answered that the worker runs, so the task is still queued while that worker is started. A later start can
      * therefore bring a worker for the task while this close waits: the implementation asks {@code stillOwed} inside
      * its queue transaction, before it closes the task, and closes nothing when the answer is {@code false}. The
-     * question takes no monitor, so it is safe under the queue lock.
+     * question takes no monitor, so it is safe under the queue lock. A {@code true} binds: until this call ends, no
+     * start brings a worker for the task.
      * <p>
      * The implementation takes the queue lock and may wait for it. The caller holds neither the supervisor's monitor
      * nor the guard's and is in no queue transaction; it can hold the monitors {@link #closeUnavailable} names for

@@ -74,7 +74,7 @@ link:{src}/WorkerStartRequest.java[`WorkerStartRequest`]:: What one start needs 
 effective role, the working-directory kind and path, the plan of a plan-worktree start, the contract envelope of a fresh
 worker's task, the prompt facts and the optional session to resume.
 link:{src}/WorkerStartRefusal.java[`WorkerStartRefusal`]:: The closed set of reasons the supervisor declines a start
-itself: `ROLE_GUARD_HELD`, `HARNESS_INELIGIBLE`, `NO_MODEL_SLOT` and `LAUNCH_REFUSED`. The set is disjoint from the
+itself: `ROLE_GUARD_HELD`, `HARNESS_INELIGIBLE`, `STOPPED_ADMITTING`, `NO_MODEL_SLOT`, `TASK_CLOSING` and `LAUNCH_REFUSED`. The set is disjoint from the
 launch's own refusals, which the runtime records on the refused job.
 
 == The Start Path and the Generations
@@ -447,8 +447,8 @@ that is no queue task id is refused by the `WorkerStartRequest` itself, so an ow
   after it counted, so a sink that refuses the record costs neither the count nor the end of a probe. A
   batch of starts stops at the first request after which the guard holds, so one failure is counted once.
 * *Hold* — at `StartFailureGuard.HOLD_THRESHOLD` (three) consecutive failures the guard holds. It logs
-  `WORKER_START_GUARD_HELD`. The supervisor calls `closeHeld` once its start holds no lock, the pass at the end of its
-  step, and the guard closes the
+  `WORKER_START_GUARD_HELD`. The supervisor calls `closeHeld` once its start holds no lock of its own, the pass at the end of
+  its step, and the guard closes the
   role's queued and new tasks through `WorkerProtocol.closeUnavailable`, once per hold, as `lost` with the reason
   `role_unavailable`, with their conservative fallback (PM-WORK-6;
   link:../adr/runtime-worker/042-an-offer-waits-for-no-monitor-of-the-supervisor.adoc[ADR 042]). A close the task store

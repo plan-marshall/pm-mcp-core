@@ -402,6 +402,51 @@ class WorkerSupervisorStartFailureTest {
     }
 
     @Test
+    @DisplayName("a start for a task that is being closed at that moment is declined task_closing")
+    void aStartForATaskBeingClosedIsDeclined() {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 2);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        fixture.refuseStart = true;
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+        var meanwhile = new AtomicReference<WorkerSupervisor.StartOutcome>();
+        fixture.closeRefusedAnswered.set(() -> {
+            fixture.refuseStart = false;
+            meanwhile.set(supervisor.start(List.of(zeroToolRequest(role, task, failure))).getFirst());
+        });
+
+        supervisor.start(List.of(zeroToolRequest(role, task, failure)));
+
+        var declined = assertInstanceOf(WorkerSupervisor.StartOutcome.Declined.class, meanwhile.get(),
+                "no worker starts for a task that ends");
+        assertAll(
+                () -> assertEquals(WorkerStartRefusal.TASK_CLOSING, declined.reason(), "the reason is task_closing"),
+                () -> assertTrue(supervisor.generations().isEmpty(), "no generation is registered"),
+                () -> assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()),
+                        fixture.closedRefused, "the task is closed once in the end"));
+    }
+
+    @Test
+    @DisplayName("a close that fails behind its question stays owed for the next start")
+    void aCloseThatFailsBehindItsQuestionStaysOwed() {
+        var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 2);
+        var task = RuntimeGenerators.queueTaskIds().next();
+        fixture.refuseStart = true;
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+        fixture.closeRefusedAnswered.set(() -> {
+            throw new UncheckedIOException(new IOException(failure));
+        });
+        supervisor.start(List.of(zeroToolRequest(role, task, failure)));
+        var closedAtFirst = List.copyOf(fixture.closedRefused);
+
+        supervisor.start(List.of(zeroToolRequest(role, null, failure)));
+
+        assertAll(
+                () -> assertTrue(closedAtFirst.isEmpty(), "the failed close ends no task"),
+                () -> assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()),
+                        fixture.closedRefused, "the owed close is made good later"));
+    }
+
+    @Test
     @DisplayName("a start that throws leaves the owed close of its task to the next start")
     void aThrowingStartKeepsTheOwedClose() {
         var role = fixture.role(RoleClass.ZERO_TOOL, RoleForm.FRESH, 1);
