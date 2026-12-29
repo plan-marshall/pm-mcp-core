@@ -50,7 +50,8 @@ import de.planmarshall.core.store.ReportKind;
  * epic's archive flag is set it starts and serves nothing.
  * <p>
  * With {@code auto_start} on the decision starts every admitted row; with it off it starts nothing and reports each
- * newly launchable row once through {@link ReportSink} as {@code epic.launchable}. A row that starts to wait for an
+ * newly launchable row once through {@link ReportSink} as {@code epic.launchable}, and a row whose hold was lifted
+ * once more. A row that starts to wait for an
  * overlap is reported once as {@code epic.waits_overlap}, at reporting time. {@code nextPlan} starts the next
  * launchable row under the same admission in both modes, answers per row when none is launchable, is refused on an
  * ended epic by {@link EpicActGuard}, and at a full scope starts the next row once on confirmation, leaving the scope
@@ -197,7 +198,7 @@ public final class EpicNextWork {
     /**
      * Takes back a start the gate or the row read refused, and holds its row with the refusal's reason
      * ({@link RefusedStartHolds#refused}): the row counts as running no longer, and it is not admitted again while it
-     * is held. A refusal that holds no row, {@value RefusedStartHolds#LIFECYCLE_CLOSED} among them, leaves the row
+     * is held. When the hold ends, the row is reported launchable again. A refusal that holds no row leaves the row
      * offered again, as {@link #startFailed(String)} does.
      *
      * @param planId the row whose start was refused
@@ -212,7 +213,9 @@ public final class EpicNextWork {
             RefusedStartHolds holds) {
         Objects.requireNonNull(holds, "holds");
         try {
-            return holds.refused(planId, reason, at);
+            var held = holds.refused(planId, reason, at);
+            held.ifPresent(_ -> reportedLaunchable.remove(planId));
+            return held;
         } finally {
             startFailed(planId);
         }
@@ -369,6 +372,7 @@ public final class EpicNextWork {
         if (request.reconciliation() != null && request.reconciliation().reconciled()) {
             reconciledOwed = true;
         }
+        forgetHeldRows(request);
         var outcome = selectOutcome();
         var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),
                 request.settings(), request.launchFacts(), request.declaredSurfaces(), request.footprints()));
@@ -377,6 +381,18 @@ public final class EpicNextWork {
         consumeOutcome(outcome);
         return new Decision(outcome, false, starting.started(), decision.waiting(), starting.launchableReported(),
                 overlapReportedNow);
+    }
+
+    /**
+     * A row that is held, or was until the pass of this run, is no longer the one that was reported launchable: once
+     * its hold is gone it became launchable again and is reported again.
+     */
+    private void forgetHeldRows(RunRequest request) {
+        request.rows().stream().filter(row -> row.held() != null).map(EpicQueueRow::planId)
+                .forEach(reportedLaunchable::remove);
+        if (request.reconciliation() != null) {
+            request.reconciliation().holdsLifted().forEach(reportedLaunchable::remove);
+        }
     }
 
     private void consumeOutcome(Outcome outcome) {

@@ -1215,7 +1215,9 @@ public final class TaskProtocol implements EntryTaskEndPort {
      * task suspended with its question ({@code suspended}), whose stored session belongs to the old envelope and is
      * never resumed. The task closes {@code asked} with the fallback reason {@code plan_revised}, its question is
      * kept, its session is dropped, its lease is released and a running attempt ends {@code closed}, which spends
-     * no re-offer; the attempt of a suspended task ended with its suspension and stays as it is. The queue is another
+     * no re-offer; the attempt of a suspended task ended with its suspension and stays as it is. A task a fence or the
+     * restart sweep returned to {@code queued} with its question is neither, so it is not withdrawn and can still wait
+     * for its next offer in the envelope the revision made stale. The queue is another
      * store than the plan's scope, so the caller calls this after the commit of the plan's transaction, never inside
      * it. The answer is that of the recovery, so a caller treats both alike: a task named as left is delivered no
      * answer until a recovery withdrew it.

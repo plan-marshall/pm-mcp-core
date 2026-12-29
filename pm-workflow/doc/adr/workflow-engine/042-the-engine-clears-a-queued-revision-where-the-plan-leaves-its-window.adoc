@@ -53,23 +53,47 @@ member then waited for an apply that never came, and refused every later accept 
    `finalize.next-step` from `finalize.adopt-pr` with `pr_not_open` and for no other entry of that state; the version
    takes force in the same transaction, and `post_run_only` is set with it. An entry names no state left where the
    advance starts the scope, goes on at a state it rested in, enters the entry state of a called unit (a call state
-   is not left), or enters the fallback state of an unwind. A return whose composition is refused is not composed
-   again: the transition raises `precondition_unmet`, the plan stands at `finalize.next-step` without the member,
-   and every later entry of that state names no state left. That plan needs the operator, as every refused
-   composition does.
+   is not left), or enters the fallback state of an unwind. A return whose composition is refused raises
+   `precondition_unmet`, and the plan stands at `finalize.next-step` without the member (what happens then was decided
+   on 2026-12-28, below).
 ** A plan paused `after_phase` rests at the state of the plan unit that calls the hand-back, between the exit
    `hand_back` of execute (or `committed_work` of `plan.return`) and `finalize.hand-back`. The engine sets
    `post_run_only` where it enters that call state too: a call whose callee is entered at `finalize.hand-back`. The
    fact is read from the unit in force, not from the name of an exit, so every exit that leads there is covered,
    and it is read behind the composition of the entry, whose version can be the one that binds the callee.
-** A transition into `finalize.hand-back` completes no step whose firing is open: the entry of that state records
-   the open firing as `failed` (Workflow DSL, Rule 9), and the verifier refuses the clause. A step can be completed on
+** A transition into `finalize.hand-back` completes no step whose firing is open: the specification has the entry of
+   that state record the open firing as `failed` (Workflow DSL, Rule 9), and the verifier refuses the clause. No class
+   of this repository writes that record; it is owed by the caller that runs the transition, in the same transaction
+   (link:../../../../doc/plans/owed-outside.adoc[Owed outside]). A step can be completed on
    the way into the hand-back only where its firing has ended before, which is behind `finalize.merge-gate`, where
    every firing ends (the `local_only` of `merge.gate-entry` completes `default:branch-cleanup` so). State Catalogue 18
    gave the exits `local_only` of `finalize.land-main` and `not_applicable` of `finalize.land-files` such a clause
    inside the open firing; both lost it, so the catalogue and the verifier say the same.
+* Amended 2026-12-28 (`PLAN-CL-117`): two ways out were still open.
+** *The exit is taken at the terminal.* A plan paused `after_task` whose envelope ends `lost` rests on the terminal
+   `hand_back` of `phase-5-execute`, one transition before the state that calls the hand-back; a revision accepted there
+   was applied to a plan that was then handed back. The engine now follows the exit from every terminal it enters: the
+   route of the calling state for the outcome, through as many units as the exit passes (the unit `land` ends inside
+   the phase), and sets `post_run_only` where it leads to the hand-back. It reads the units in force and not the name
+   of the exit; an outcome the caller routes to no single state closes nothing there, and the return reports it.
+** *A refused composition is made again for the same entry.* When the condition is cleared, the next advance enters the
+   same state and tells the port the entry that was refused, as often as the port refuses it. The entry is read from the
+   plan's history: the last `left` line, where nothing but entries of the resumed state and versions the operator
+   composed follow it. So "needs the operator" holds for the cause of the refusal, not for the version, which composes by
+   itself. To tell an entry that composed from one that was refused with a later `config_adopted` or `waiver` behind it,
+   the `instance` line names the composition event in its member `outcome`, which was `null` there before. The schema
+   `history-line.schema.json` says so under the same version; its digest is
+   `0e27f06e1d036cd352666b5561b0eff4160128196ba1f2e0d029a99fdf3a22e9`. An `instance` line without an event, as one
+   written before, is read as the version of the entry.
+** The second composition of one advance, also of the advance that creates the plan, is refused because the first
+   version is not committed. It is composed the same way by the next advance.
 
 == Alternatives Considered
+
+* *A member of the status for the refused entry.* Rejected: the history holds the transition already, and a second
+  record of it could disagree with the first.
+* *Composing again whenever the state is entered again.* Rejected: a condition raised by the state's own work, behind a
+  version that took force, would compose the version a second time.
 
 * *Clearing at the next read.* Rejected: a status that says a revision is queued would be shown to the clients until
   someone reads it with a purpose.

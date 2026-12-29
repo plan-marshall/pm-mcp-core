@@ -405,6 +405,9 @@ class ReviewProposalsTest {
 
         var refused = assertInstanceOf(Refused.class, result, "the hidden character is refused");
         assertAll("the hidden-character refusal",
+                // the code and the detail code of the ledger text check are the contract the role reads
+                () -> assertEquals("invalid_link_args", refused.code(), "the refusal has the code of the check"),
+                () -> assertEquals("hidden_characters", refused.reason(), "the refusal names the hidden character"),
                 () -> assertEquals(item.itemId(), refused.itemId(), "the refusal names its item"),
                 () -> assertEquals(Optional.empty(), drafts.read(), "a refused submit writes no draft"));
     }

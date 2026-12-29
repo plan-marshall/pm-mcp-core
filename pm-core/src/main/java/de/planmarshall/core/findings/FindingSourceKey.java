@@ -32,7 +32,8 @@ public record FindingSourceKey(FindingSourceKind kind, @Nullable String provider
     /**
      * @throws NullPointerException     if the kind is {@code null}
      * @throws IllegalArgumentException if the provider is missing for {@code analysis} or {@code review}, present
-     *                                  for another kind, or does not match the provider id pattern
+     *                                  for another kind, does not match the provider id pattern, or is, for
+     *                                  {@code analysis}, the wire name of a {@link FindingSourceKind}
      */
     public FindingSourceKey {
         Objects.requireNonNull(kind, "kind");
@@ -42,6 +43,10 @@ public record FindingSourceKey(FindingSourceKind kind, @Nullable String provider
             }
             if (!isProviderId(provider)) {
                 throw new IllegalArgumentException("provider must match " + PROVIDER_ID.pattern());
+            }
+            if (kind == FindingSourceKind.ANALYSIS && FindingSourceKind.fromWireName(provider).isPresent()) {
+                throw new IllegalArgumentException(
+                        "an analysis provider never has the name of a finding source: " + provider);
             }
         } else if (provider != null) {
             throw new IllegalArgumentException(
@@ -61,7 +66,8 @@ public record FindingSourceKey(FindingSourceKind kind, @Nullable String provider
     /**
      * @param provider the id of a code analysis provider
      * @return the key of that provider's analysis findings
-     * @throws IllegalArgumentException if the id does not match the provider id pattern
+     * @throws IllegalArgumentException if the id does not match the provider id pattern or is the wire name of a
+     *                                  {@link FindingSourceKind}
      */
     public static FindingSourceKey analysis(String provider) {
         return new FindingSourceKey(FindingSourceKind.ANALYSIS, provider);

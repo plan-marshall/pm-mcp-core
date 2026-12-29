@@ -23,6 +23,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -220,8 +221,10 @@ class EpicRowSourceReadTest {
         assertAll("the row_not_launchable refusals",
                 () -> assertEquals(EpicRowSourceRead.ROW_NOT_LAUNCHABLE, heldResult.reason(),
                         "the held row is not launchable"),
-                () -> assertEquals("operator", heldResult.holdReason(),
-                        "the refusal names the hold reason"),
+                () -> assertEquals("operator", heldResult.detail(),
+                        "the refusal names the hold the row has"),
+                () -> assertEquals("prerequisite_not_shipped", prereqResult.detail(),
+                        "the refusal names what the row waits for"),
                 () -> assertEquals(EpicRowSourceRead.ROW_NOT_LAUNCHABLE, prereqResult.reason(),
                         "the unshipped prerequisite row is not launchable"),
                 () -> assertEquals(EpicRowSourceRead.ROW_NOT_LAUNCHABLE, unrecordedResult.reason(),
@@ -272,6 +275,43 @@ class EpicRowSourceReadTest {
                         "the non-staged row is not launchable"),
                 () -> assertTrue(pending.readSources(entryId).orElseThrow().sources().isEmpty(),
                         "the refusals store no source"));
+    }
+
+    @Test
+    @DisplayName("names for each refusal the reason its row is held with, or one that holds nothing")
+    void holdReasonIsOneOfTheTwoLists() throws Exception {
+        var store = queueStore(epicId);
+        var heldId = planId("held-");
+        createRow(store, heldId, List.of(), new EpicQueueRow.Held(EpicEndedPlanReaction.PREREQUISITE_ENDED, AT));
+        var waitingId = planId("waiting-");
+        createRow(store, waitingId, List.of(planId("prereq-")), null);
+        var unreadableId = planId("unreadable-");
+        createRow(store, unreadableId, List.of(), null);
+
+        var held = refusedRead(store, heldId, parsedFacts(heldId));
+        var waiting = refusedRead(store, waitingId, parsedFacts(waitingId));
+        var locked = refusedRead(store, unreadableId, Facts.builder().lockedPlanIds(Set.of(unreadableId)).build());
+        var existing = refusedRead(store, unreadableId,
+                Facts.builder().existingPlanIds(Set.of(unreadableId)).build());
+        var unreadable = refusedRead(store, unreadableId, Facts.builder()
+                .claimSections(Map.of(unreadableId, ClaimSectionState.UNREADABLE)).build());
+        var unknown = refusedRead(store, planId("none-"), Facts.builder().build());
+
+        assertAll("the reason each refusal is reported with",
+                () -> assertEquals(Collections.nCopies(4, EpicRowSourceRead.ROW_NOT_LAUNCHABLE),
+                        List.of(held.holdReason(), waiting.holdReason(), locked.holdReason(), existing.holdReason()),
+                        "a row that waits is not launchable"),
+                () -> assertEquals(EpicRowSourceRead.SPEC_UNREADABLE, unreadable.holdReason(),
+                        "an unreadable section holds its row"),
+                () -> assertTrue(RefusedStartHolds.REASONS.containsAll(List.of(waiting.holdReason(),
+                        unreadable.holdReason())), "a row is held with either of the two"),
+                () -> assertTrue(RefusedStartHolds.HOLDS_NOTHING.contains(unknown.holdReason()),
+                        "a missing row is named as holding nothing"));
+    }
+
+    private EpicRowSourceRead.Refused refusedRead(EpicQueueStore store, String planId, Facts facts) {
+        return assertInstanceOf(EpicRowSourceRead.Refused.class, read(store, planId, facts),
+                "the read of the row is refused");
     }
 
     @Test

@@ -18,10 +18,19 @@ order asserted on every acquisition and an out-of-order acquisition refused as `
 
 == Decision
 
-* Every acquisition goes through one lock manager (`LockManager` / `LockTransaction` in `pm-core`, `FileLockManager` in `pm-runtime`). The lock keys (`LockLevel`, `LockKey`) form one total order (`LockOrder`), asserted on every acquisition against the locks the transaction already holds; re-entry is allowed.
+* Every acquisition of a lock with a `LockKey` goes through one lock manager (`LockManager` / `LockTransaction` in `pm-core`, `FileLockManager` in `pm-runtime`). The lock keys (`LockLevel`, `LockKey`) form one total order (`LockOrder`), asserted on every acquisition against the locks the transaction already holds; re-entry is allowed.
 * An out-of-order acquisition is refused as `internal_fault` (`InternalFaultException`) with a `lock_order_violation` audit record (`category: store`, `outcome: refused`, `details{held, requested}`), and nothing is written.
 
 The refusal at acquisition time makes a mis-ordered caller fail loudly before anything is written.
+
+== Amendment (2026-12-29): The Locks Without a Key
+
+`PLAN-CL-117`, deliverable 5. This record said that every acquisition goes through the lock manager. Four locks that came
+later have no `LockKey` and are taken by their owners: the lock of a chat record, of a chat transcript and of the git
+metadata baseline by their stores, and the lock of the decoy manifest by `DecoyPlacement`. The order has nothing to assert
+for them: under the first three no other lock is acquired, and the fourth is refused where it is held and never waited
+for. The specification names them (Store Schemas § Lock-Free Snapshot Reads, Transaction Locks & Leases, _Lock Manager_).
+A new lock gets a key; a further exception is a change to that sentence.
 
 == Alternatives Considered
 

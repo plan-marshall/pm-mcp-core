@@ -44,7 +44,9 @@ import org.jspecify.annotations.Nullable;
  * @param callerPath      the id of the calling state of every frame of the call stack, bottom to top, one per entry of
  *                        {@code callPath}; empty outside a call and on a line written before the member existed
  * @param phase           the plan's phase value at the line; {@code null} before the first phase is called
- * @param outcome         the outcome the state settled or the sub-workflow returned; {@code null} otherwise
+ * @param outcome         the outcome the state settled or the sub-workflow returned, or on an instance line the wire
+ *                        name of the composition event its version took force by ({@code null} on an instance line
+ *                        written before the event was named); {@code null} otherwise
  * @param reason          the wire name of the reason of the outcome of a {@code left} line whose result carried one;
  *                        {@code null} otherwise
  * @param instanceVersion the instance version in force at the line

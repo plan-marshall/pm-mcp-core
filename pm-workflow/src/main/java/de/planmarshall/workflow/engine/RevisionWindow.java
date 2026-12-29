@@ -35,17 +35,20 @@ import de.planmarshall.workflow.finalize.PhaseExitCompleteness;
  * <p>
  * Two ways out are judged by a lasting fact of the status and not by the state the plan stands in, because the plan
  * goes on in finalize behind each of them, through the post-run band: the landing by the record of its landing step,
- * {@code done}, and the hand-back and the return by the member {@code post_run_only}, which the engine sets where the
- * plan enters {@code finalize.hand-back} or the state that calls it, or a post-run-only instance version takes force
- * ({@link #left}). So the window is closed in every state a plan passes afterwards, also after a restart, also for a
- * plan a pause holds before the call of the hand-back, and also for a returned plan, which never enters {@code
- * finalize.hand-back}: a plan returned at its adoption composes its post-run-only version at {@code
- * finalize.next-step}, for which the composition port is told the state left and its outcome
- * ({@link de.planmarshall.workflow.plan.InstanceComposition.Entry}).
+ * {@code done}, and the hand-back and the return by the member {@code post_run_only}. The engine sets it where the
+ * exit to the hand-back is taken: at the terminal of a phase, or of a unit the phase called, whose exit leads there, at
+ * the state that calls the hand-back, and at {@code finalize.hand-back} itself; and where a post-run-only instance
+ * version takes force ({@link #left}). So the window is closed in every state a plan passes afterwards, also after a
+ * restart, and also where a pause holds the plan before the hand-back: {@code after_task} at the terminal, {@code
+ * after_phase} at the call. A returned plan never enters {@code finalize.hand-back}: a plan returned at its adoption
+ * composes its post-run-only version at {@code finalize.next-step}, for which the composition port is told the state
+ * left and its outcome ({@link de.planmarshall.workflow.plan.InstanceComposition.Entry}). Where that composition is
+ * refused, the plan stands there with a condition and its window open until the next advance composes the version.
  * <p>
  * A step is completed on the way into the hand-back only where its firing has ended before, which is behind {@code
- * finalize.merge-gate}: inside an open firing the entry of {@code finalize.hand-back} records the step {@code failed},
- * and the verifier refuses a {@code completes} clause there (Workflow DSL, Rule 9).
+ * finalize.merge-gate}: the specification has a step whose firing is open there recorded {@code failed} by the entry
+ * of {@code finalize.hand-back}, and the verifier refuses a {@code completes} clause for it (Workflow DSL, Rule 9). The
+ * engine writes no such record: it is the caller's, in the transaction of the advance.
  * <p>
  * A plan that leaves the window lets its queued revision lapse. The engine clears {@code queued_revision} in the status
  * write of the transition that leaves it, because no task boundary needs to come after it: the merge step is completed,

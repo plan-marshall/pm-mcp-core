@@ -40,7 +40,7 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.ERROR;
 import de.planmarshall.runtime.start.PosixModes;
 
 /**
- * The one lock manager of the runtime (PM-IMPL-7). Every transaction lock of the runtime is acquired through one
+ * The one lock manager of the runtime (PM-IMPL-7). Every lock with a {@link LockKey} is acquired through one
  * instance of it; a second instance in the same process, or a lock taken on a lock file past it, breaks the rules
  * below. An acquisition that meets such a lock fails with {@link IllegalStateException} and closes the channel it has
  * just opened, and on POSIX that close can release the lock of the operating system that the first holder has on the

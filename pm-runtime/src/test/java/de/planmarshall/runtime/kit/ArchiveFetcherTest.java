@@ -380,8 +380,13 @@ class ArchiveFetcherTest {
                 () -> ArchiveFetcher.copyAndHash(body, temporary, 1024, bound),
                 "a timeout in the cause chain is a timeout");
 
-        // the message is the contract text of the refusal timed_out
-        assertEquals("the transfer timed out", thrown.getMessage(), "the timeout carries the transfer's text");
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class,
+                ArchiveFetcher.endedBy(thrown, Duration.ZERO, bound), "the failure ends the fetch refused");
+        assertAll(
+                () -> assertEquals(ArchiveFetchRefusal.TIMED_OUT, refused.refusal(),
+                        "the fetch is refused as timed out"),
+                // the detail is the contract text of the refusal timed_out
+                () -> assertEquals("the transfer timed out", refused.detail(), "the refusal carries the transfer's text"));
     }
 
     @Test
@@ -398,9 +403,23 @@ class ArchiveFetcherTest {
                 () -> ArchiveFetcher.copyAndHash(body, temporary, 1024, bound),
                 "another failure is thrown on");
 
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class,
+                ArchiveFetcher.endedBy(thrown, Duration.ZERO, bound), "the failure ends the fetch refused");
         assertAll(
                 () -> assertSame(failure, thrown, "the failure is the one of the stream"),
-                () -> assertFalse(thrown instanceof HttpTimeoutException, "the failure is not a timeout"));
+                () -> assertEquals(ArchiveFetchRefusal.UNREACHABLE, refused.refusal(),
+                        "the fetch is refused as unreachable"));
+    }
+
+    @Test
+    @DisplayName("a transfer that fails once its bound has passed is refused timed_out, whatever the failure is")
+    void failureBeyondTheBoundIsATimeout() {
+        var bound = Duration.ofSeconds(Generators.integers(1, 60).next());
+
+        var refused = assertInstanceOf(ArchiveFetcher.Result.Refused.class,
+                ArchiveFetcher.endedBy(new IOException(word()), bound, bound), "the failure ends the fetch refused");
+
+        assertEquals(ArchiveFetchRefusal.TIMED_OUT, refused.refusal(), "the fetch is refused as timed out");
     }
 
     @Test

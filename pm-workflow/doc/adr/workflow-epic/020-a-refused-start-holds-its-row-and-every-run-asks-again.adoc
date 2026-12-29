@@ -25,16 +25,28 @@ options and recommended the second).
   slot back as `startFailed` does and holds the row through `RefusedStartHolds.refused`, which writes
   `held {reason, at}` under the epic's lock. A start that failed without a refusal is reported with `startFailed` as
   before and writes nothing.
-* *The reasons are a closed list*, `RefusedStartHolds.REASONS`: the reasons of `StartGate` and the three of the row
-  read. The list is what tells such a hold from every other one, because a hold has the two members `reason` and `at`
-  and no kind. `RefusedStartHoldsTest.reasonsFollowTheStartGate` reads the constants of `StartGate` and fails when the
-  two differ.
-* *`lifecycle_closed` holds no row.* While a release waits for a landing the gate answers `lifecycle_closed`, and the
-  release can still be refused; a hold would outlive it. Nothing is written, and the row is offered again.
+* *The reasons are a closed list*, `RefusedStartHolds.REASONS`: the reasons of `StartGate` and those of the row
+  read. `row_unknown` stands apart in `HOLDS_NOTHING` since 2026-12-28 (PLAN-CL-117): without a row there is nothing to
+  hold. `EpicRowSourceRead.Refused.holdReason()` answers a member of one of the two. The list is what tells such a hold from every other one, because a hold has the two members `reason` and `at`
+  and no kind. `RefusedStartHoldsTest.reasonsFollowTheStartGate` reads the constants of `StartGate` and of the row
+  read and fails when they differ from the two lists.
+* *`lifecycle_closed` holds a row like every other reason* (amended 2026-12-28, PLAN-CL-117). The first version wrote
+  nothing for it, because a release can still be refused and the hold would outlive it. That does not happen: every run
+  asks again, and the run after the refused release lifts the hold where nothing else refuses the start, and restates
+  it with the reason that still does, `project_not_ready` for example. Without the hold, a row of a project enrolled again
+  without `--pilot` was started and refused on every run, with no recorded reason.
+* *The schema says so.* The description of `held` in `queue-row.schema.json` names the refusals that hold a row, in place
+  under `format_version: 1` (R13; amended 2026-12-29, PLAN-CL-117). Its digest is
+  `dc0a2c76c551e2a6d729b5896d76e15588893c7799c82d399618ae9563a9f38b`, which
+  `ConfigFileKindPinTest` pins with this ADR; no line of `schema-first-digests.txt` changes.
 * *Every run asks again.* The reconciliation pass of `epic.next-work` takes `Pass.startCheck`, which answers for one
-  held row the reason its start is refused with now. A hold whose reason is still the answer is not written; any other
-  answer lifts it (`Result.holdsLifted`), and the admission of the same run starts the row like any other. A start that is
-  refused for another reason by then is refused again by the start itself and held with that reason.
+  held row the reason its start is refused with now. A hold whose reason is still the answer is not written; no
+  refusal, or one that holds nothing, lifts it (`Result.holdsLifted`), and the admission of the same run starts the row
+  like any other. An answer with another reason of the list writes the hold with that reason (`Result.holdsRestated`;
+  amended 2026-12-28, PLAN-CL-117, before that it lifted the hold): the gate asks the lifecycle before the project's
+  readiness, so a release that ran and was refused would else have lifted the hold of a project that is not ready.
+* *Only a live row is asked about and written*, as `PrerequisiteHolds` does; a retired row keeps what it carries.
+* *A lifted hold is reported.* With automatic off the row is reported `epic.launchable` again after its hold ended.
 * *The operator's act `retry` lifts the hold* (`RefusedStartHolds.retry`) without a look at its reason. No verb is
   added.
 * *No other hold is touched.* A row held `prerequisite_ended` is neither asked about nor lifted here; `PrerequisiteHolds`
@@ -67,7 +79,7 @@ options and recommended the second).
 
 == Source
 
-PLAN-CL-108 deliverable 4; link:../../../../doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#holds[State
+PLAN-CL-108 deliverable 4; PLAN-CL-117 deliverable 4 (the amendments of 2026-12-28); link:../../../../doc/specification/state-catalogue/01-conventions-generic-conditions.adoc#holds[State
 Catalogue § Holds]; link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-queue-row[Store
 Schemas § Queue Row]; link:../../../../doc/specification/model-work/08-epic-coordination.adoc#server-started-plans[Model
 Work § Server-Started Plans].

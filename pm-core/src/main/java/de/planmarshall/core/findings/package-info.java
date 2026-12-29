@@ -20,7 +20,7 @@
  * <li>the scope {@link de.planmarshall.core.findings.FindingScope}, a commit or a pull request, which is also the
  * target of code analysis, so {@code core.analysis} depends on this package and never the reverse;</li>
  * <li>the registry key {@link de.planmarshall.core.findings.FindingSourceKey}: the kind of producer of the store's
- * {@code source} vocabulary, with the provider id for {@code analysis};</li>
+ * {@code source} vocabulary, with the provider id for {@code analysis} and {@code review};</li>
  * <li>the strict JSON codec of the ledger record ({@link de.planmarshall.core.findings.FindingCodec}), the
  * located-finding grounding check at filing ({@link de.planmarshall.core.findings.FindingGrounding} over the
  * {@link de.planmarshall.core.findings.CommitFileReader} port) and the disposition write seam

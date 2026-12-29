@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -111,6 +112,16 @@ class RemediationCommitTest {
     private Input.InputBuilder repeating() {
         return committing().call(new CommitCall.Done(null, false, true, false)).changedPaths(List.of())
                 .earlier(new EarlierCommit(commit, List.of(path)));
+    }
+
+    /** A tree that holds the kept leftovers alone, as the state finds it after the artifact review. */
+    private RemediationCommit.KeptLeftovers leftovers(List<String> kept) {
+        return RemediationCommit.KeptLeftovers.builder().changes(kept).kept(kept).deliverableId("D1")
+                .message("fix: " + ExecuteTestData.text()).worktreeSha(ExecuteTestData.worktreeSha()).at(AT).build();
+    }
+
+    private Settled settleLeftovers(RemediationCommit.KeptLeftovers tree) {
+        return plan.committed(transaction -> RemediationCommit.settleLeftovers(plan.scope(), transaction, tree));
     }
 
     private Settled settle(Input input) {
@@ -313,8 +324,7 @@ class RemediationCommitTest {
         });
         var call = RemediationCommit.call("chore: " + ExecuteTestData.text(), kept, kept);
 
-        var settled = plan.committed(transaction -> RemediationCommit.settleLeftovers(plan.scope(), transaction,
-                kept, kept));
+        var settled = settleLeftovers(leftovers(kept));
 
         assertAll("The tree of kept leftovers",
                 () -> assertEquals(Optional.empty(), call, "Leftovers alone give no call"),
@@ -336,20 +346,77 @@ class RemediationCommitTest {
         var kept = List.of("target/" + ExecuteTestData.text());
         var scope = plan.scope();
         var uncaused = plan.open(AT);
-        assertThrows(IllegalStateException.class, () -> RemediationCommit.settleLeftovers(scope, uncaused, kept, kept),
+        var tree = leftovers(kept);
+        assertThrows(IllegalStateException.class, () -> RemediationCommit.settleLeftovers(scope, uncaused, tree),
                 "An entry without a cause is refused");
         entered(RemediationCause.EXIT_BARRIER);
         var caused = plan.open(AT);
-        var none = List.<String>of();
-        var withAChange = List.of(kept.getFirst(), "src/" + ExecuteTestData.text());
+        var none = leftovers(List.of());
+        var clean = leftovers(kept).toBuilder().changes(List.of()).build();
+        var withAChange = leftovers(kept).toBuilder().changes(List.of(kept.getFirst(), "src/" + ExecuteTestData.text())).build();
 
-        assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none, none),
+        assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none),
                 "An end without a kept path is refused");
-        assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, none, kept),
+        assertThrows(IllegalArgumentException.class, () -> RemediationCommit.settleLeftovers(scope, caused, clean),
                 "A clean tree is not handed back");
         assertThrows(IllegalArgumentException.class,
-                () -> RemediationCommit.settleLeftovers(scope, caused, withAChange, kept),
+                () -> RemediationCommit.settleLeftovers(scope, caused, withAChange),
                 "A tree with a real change is not handed back");
+    }
+
+    @Test
+    @DisplayName("an attempt that committed and stopped is recorded once when a kept leftover alone remains")
+    void keptLeftoversRecordTheEarlierCommit() {
+        var store = new ReferencesStore(plan.scope());
+        plan.committed(transaction -> store.write(transaction, references("declared/" + path)));
+        entered(RemediationCause.DELIVERABLE);
+        chargedRound();
+        var fix = new FixRound("build-failure", 1);
+        var kept = List.of("target/" + ExecuteTestData.text());
+        var resumed = leftovers(kept).toBuilder().earlier(new EarlierCommit(commit, List.of(path))).fix(fix).build();
+
+        var settled = settleLeftovers(resumed);
+        var written = rows();
+        var changes = store.snapshot().orElseThrow().unplannedChanges();
+        var again = settleLeftovers(resumed);
+
+        assertAll("The resumed attempt that finds a kept leftover alone",
+                () -> assertEquals(RemediateBuildExit.HAND_BACK, settled.target(), "The phase ends at hand_back"),
+                () -> assertEquals("leftovers_kept", settled.decision().cause(), "The cause names the leftovers"),
+                () -> assertEquals(kept, settled.leftovers(), "The kept paths are named"),
+                () -> assertEquals(commit, settled.decision().recovered(), "The earlier commit is recovered"),
+                () -> assertFalse(settled.decision().clean(), "An attempt that committed was not clean"),
+                () -> assertEquals(List.of(Kind.CHANGE, Kind.COMMIT), written.stream()
+                        .map(ChangeLedgerRecord::kind).toList(), "Both rows are written with the hand-back"),
+                () -> assertTrue(written.stream().allMatch(row -> commit.equals(row.commitSha())
+                        && "D1".equals(row.deliverableId())), "The rows name the commit and the deliverable"),
+                () -> assertEquals(List.of(path), changes.stream().map(UnplannedChange::path).toList(),
+                        "The undeclared path of the fix is recorded"),
+                () -> assertEquals(commit, rounds().getFirst().fixCommit(), "The round names the commit of its fix"),
+                () -> assertEquals(List.of(), again.decision().rows(), "A second repeat owes no row"),
+                () -> assertEquals(written, rows(), "The ledger holds the two rows once"),
+                () -> assertEquals(1, store.snapshot().orElseThrow().unplannedChanges().size(),
+                        "The unplanned change is recorded once"));
+    }
+
+    @Test
+    @DisplayName("the resumed commit of a dirty tree is recorded beside a kept leftover without a fix round")
+    void keptLeftoversRecordTheCommitOfADirtyTree() {
+        entered(RemediationCause.EXIT_BARRIER);
+        var kept = List.of("target/" + ExecuteTestData.text());
+        var resumed = leftovers(kept).toBuilder().earlier(new EarlierCommit(commit, List.of(path))).build();
+
+        settleLeftovers(resumed);
+
+        var written = rows();
+        var fixed = resumed.toBuilder().fix(new FixRound("build-failure", 1)).build();
+        assertAll("The commit of a dirty tree beside a kept leftover",
+                () -> assertEquals(List.of(commit, commit), written.stream().map(ChangeLedgerRecord::commitSha)
+                        .toList(), "The ledger holds its two rows"),
+                () -> assertTrue(written.stream().allMatch(row -> row.deliverableId() == null),
+                        "No row names a deliverable"),
+                () -> assertThrows(IllegalArgumentException.class, () -> settleLeftovers(fixed),
+                        "A fix round beside a dirty tree is refused"));
     }
 
     @Test

@@ -43,7 +43,10 @@ then; the code did not follow yet.
 5. *One barrier, one waiver key.* `BarrierPredicates.BARRIER_SOURCES` is `review` and `analysis`, so the review
    findings of every forge fall under Predicate 1 alike. The waiver of the class is `findings:review`. A
    `findings:<provider>` waiver stays the key of an analysis provider: a review finding is not waived by the name of
-   its forge.
+   its forge. The two keys share one grammar, so `CodeAnalysisProviderRegistry` refuses a provider whose id is the wire
+   name of a finding source, by that name, and `FindingSourceKey` an analysis key with such an id, under which a source
+   of its findings would be registered (added 2026-12-29, `PLAN-CL-117` deliverable 5): `findings:review` can never
+   mean a provider.
 6. *The neutrality guard has no exemption.* `ProviderNeutralityArchTest` checks every member of `pm-core`, the
    constants of `FindingSourceKind` included, and a control fixture with a constant named after a provider proves that
    the rule fails on one. This supersedes the third point of the decision of ADR 002.
@@ -71,6 +74,7 @@ then; the code did not follow yet.
 == Source
 
 * The plan `PLAN-CL-113` (`cl-113-the-code-follows-the-corpus-review`), deliverable 2
+* The plan `PLAN-CL-117` (`cl-117-what-the-engine-forgets-on-the-way`), deliverable 5 (the refused provider ids)
 * Pull request #1267, _Code that follows_ (operator, 2026-12-26)
 * link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc[Store Schemas § Findings Ledger Record]
 * link:../../../../doc/specification/phase-workflows/06-finalize-re-entry-and-merge.adoc[Phase Workflows § Two Fail-Closed Barrier Predicates]

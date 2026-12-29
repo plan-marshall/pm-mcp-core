@@ -372,7 +372,7 @@ A source unit (`scope subworkflow`, compiled only) gathers, stores, and checks o
 |— (`entry`)
 |`terminal`
 |`source-epic-row.read` (`row_unknown`, `row_not_launchable`, `spec_unreadable`).
-|Returns the control outcome `stepped_out {by: server, cause, reason}` with the refusal as `cause`; the unit runs without an operator and offers no link.
+|Returns the control outcome `stepped_out {by: server, cause, reason}` with the refusal as `cause`; the unit runs without an operator and offers no link. The row is held with the refusal (xref:01-conventions-generic-conditions.adoc#holds[Holds and Their Acts], `held`), except for `row_unknown`, for which there is no row.
 |The caller's `stepped_out` transition (`start.source-epic-row` -> `start.abandoned`).
 |link:../model-work/08-epic-coordination.adoc#server-started-plans[Model Work Specification, Server-Started Plans]
 

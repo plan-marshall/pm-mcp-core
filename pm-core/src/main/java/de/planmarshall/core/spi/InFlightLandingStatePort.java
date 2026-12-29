@@ -19,9 +19,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * The in-flight landing state of the machine's short landings (PM-WF-16), shared between the short-landing
  * implementation ({@code pm-workflow}) and every reader of running work ({@code RunningWork}, the project release). A
- * landing is in flight from its prepare until it ends as {@code landed}, {@code left}, {@code failed} or
- * {@code given-up}, and not after: a failed landing waits for the operator as the hold {@code landing_failed} and is
- * no running work, so a project release never waits for it.
+ * landing is in flight from its prepare until it ends as {@code landed}, {@code left}, {@code failed},
+ * {@code given-up} or {@code refused}, and not after: a failed landing waits for the operator as the hold
+ * {@code landing_failed} and is no running work, and a refused one waits for nobody, so a project release never waits
+ * for either.
  * <p>
  * The source is owed to the assembly: the short-landing instances hosted by the project's workspace scope, whose
  * current state and open pull request feed this port and survive a restart. This repository holds the port and an

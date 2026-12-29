@@ -437,6 +437,25 @@ class ShortLandingGitPrimitiveRecoveryTest {
         }
 
         @Test
+        @DisplayName("a branch the provider updated from the base is reported with its new head, no second commit")
+        void updatedBranchIsResumed() throws Exception {
+            var branch = branch();
+            var request = unit(PULL_REQUEST, unitPath(), new UnitChange.Write(text()), branch);
+            var first = primitive.prepare(request);
+            fixture.remoteMoves(fixture.defaultBranch, "remote.md", text());
+            var updated = fixture.remoteUpdatesBranch(branch);
+
+            var second = primitive.prepare(request);
+
+            assertAll("the landing started anew after the update of the branch",
+                    () -> assertNotEquals(first.head(), updated, "the update gave the branch another head"),
+                    () -> assertEquals(Outcome.BRANCH_PUSHED, second.outcome(), "the landing goes on with the branch"),
+                    () -> assertEquals(updated, second.head(), "the new head is the one reported"),
+                    () -> assertEquals(Optional.of(updated), fixture.originHead(branch),
+                            "the remote branch keeps the updated head"));
+        }
+
+        @Test
         @DisplayName("a remote branch with another content is never built on and its rejected push is no landing")
         void rejectedPushIsNeverLanded() throws Exception {
             var path = unitPath();

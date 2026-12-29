@@ -32,6 +32,8 @@ post-run band: a revision was accepted there, and its boundary re-entered execut
   engine of `pm-workflow` sets it in the transaction that enters `finalize.hand-back`, and in the one that puts a
   post-run-only instance version in force (the composition events `fallback` and `empty_harvest`). Every later
   status is built from that one, so the member is never taken back.
+* Amended 2026-12-28 (`PLAN-CL-117`): the engine also sets it at the terminal of a phase, or of a unit the phase
+  called, whose exit leads to the hand-back, because a plan paused `after_task` rests there.
 * Amended 2026-12-28 (`PLAN-CL-116`): the engine also sets it where the plan enters the state that calls the
   hand-back (a call whose callee is entered at `finalize.hand-back`), so a plan a pause holds before that call has left
   its run already. A plan returned at its adoption gets the member with the version its return composes at
