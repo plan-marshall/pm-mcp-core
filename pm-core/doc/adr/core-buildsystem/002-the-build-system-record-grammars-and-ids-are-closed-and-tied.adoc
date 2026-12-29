@@ -44,6 +44,25 @@ A record that validates can name a job's budget key; a forbidden flag in a canon
 job runs; the record ids and globs are a closed set with a real tie to the discovery and configuration definitions;
 the operator launcher's modules carry the record id.
 
+== Amendment of 2026-12-28
+
+The verb `prepare` is part of the set. The specification names it in the table of the canonical build verbs since #1328:
+it installs the dependencies of a project into a new worktree, and the runtime alone runs it
+(`doc/specification/job-runtime/02-confinement-and-environment.adoc`, `prepare-verb`). The code did not hold it, so
+`BuildSystemRecordValidatorTest.canonicalVerbsAreTheSpecificationList` failed for every change of the code. The operator
+decided on 2026-12-28 to add the verb to the code and not to leave it out of the comparison.
+
+The set stays one: `EffectiveConfigKeys.buildVerbs()`, the property names of `canonical_templates` in
+`build-system-v1.schema.json` and `build_verb` in `config-workflow.schema.json` hold the same sixteen verbs, the
+server-only `prepare` and `mutation` among them. A build-system record may therefore name a template for `prepare`, and
+`workflow.json` is not refused for the verb. Nothing runs it yet: when it is due, how its log is read and what its
+failure does to the job that needed it is the work package `worktree-build-and-wait-gaps`. No shipped record has a
+template for it, so a request for it is refused with `verb_not_supported`.
+
+`config-workflow.schema.json` changes in place under `format_version: 1`, because it admits one value more and every file
+valid before stays valid. Its digest is
+`e84db3f69f78a05716572995ef0add21f857c1c8fe8b9c458616e88b7a3c33cd`. `build-system-v1.schema.json` has no format version.
+
 == Source
 
 * Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 3.
