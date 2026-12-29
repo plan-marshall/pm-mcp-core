@@ -24,6 +24,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeMap;
@@ -121,8 +122,9 @@ public final class CatalogueLoader {
     /**
      * Settles the stopped writes of the level files the request reads ({@link StagedPair#settle}), so that the read
      * finds each file with the sidecar of the same write. A stopped write to a path that holds something other than a
-     * regular file waits until the path is free and fails no load. {@link #load} does it for a request that carries
-     * the lock manager; a caller that holds the lock itself calls this first.
+     * regular file waits until the path is free and fails no load; a file such a write replaced already is verified
+     * with the sidecar that waits. {@link #load} does it for a request that carries the lock manager; a caller that
+     * holds the lock itself calls this first.
      *
      * @param transaction a transaction that holds {@link LockKey#catalogues(Path)}
      * @param request     the load request
@@ -263,7 +265,7 @@ public final class CatalogueLoader {
                     "the catalogue has no " + level.wireName() + " level"));
             return OptionalLong.empty();
         }
-        if (candidate == null && !Files.isRegularFile(file)) {
+        if (candidate == null && !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
             refused.add(finding(Code.CATALOGUE_RECORD_INVALID, descriptor, level, fileName, null,
                     "the path of the level file holds something other than a regular file"));
             return OptionalLong.empty();
@@ -283,9 +285,10 @@ public final class CatalogueLoader {
             return OptionalLong.empty();
         }
         // a candidate is written with the sidecar its content needs, so it reads as a file whose sidecar verifies
-        var sidecarPresent = candidate != null || Files.isRegularFile(sidecar(file));
+        var sidecar = candidate != null ? Optional.<Path>empty() : sidecarInForce(request.base(), file);
+        var sidecarPresent = candidate != null || sidecar.isPresent();
         var verified = candidate != null
-                || sidecarPresent && validSidecar(file, bytes, request.integrityKey());
+                || sidecar.isPresent() && validSidecar(sidecar.get(), bytes, request.integrityKey());
         if (sidecarPresent && !verified) {
             var tampered = finding(Code.CATALOGUE_TAMPERED, descriptor, level, fileName, null,
                     "the HMAC sidecar does not verify");
@@ -470,9 +473,21 @@ public final class CatalogueLoader {
         return file.resolveSibling(file.getFileName() + HMAC_SUFFIX);
     }
 
-    private static boolean validSidecar(Path file, byte[] document, @Nullable SecretKey key) {
-        var sidecarFile = sidecar(file);
-        if (key == null || !Files.isRegularFile(sidecarFile)) {
+    /**
+     * The sidecar the content of a level file belongs to: the one a stopped write staged, when it replaced the file and
+     * waits for the sidecar's path, and otherwise what that path holds. A check against the older one would report a
+     * tampering that never happened.
+     */
+    private static Optional<Path> sidecarInForce(Path base, Path file) {
+        var waiting = pair(base, file).waitingCompanion();
+        if (waiting.isPresent()) {
+            return waiting.filter(companion -> !companion.noSidecar()).map(StagedPair.Companion::path);
+        }
+        return Optional.of(sidecar(file)).filter(Files::isRegularFile);
+    }
+
+    private static boolean validSidecar(Path sidecarFile, byte[] document, @Nullable SecretKey key) {
+        if (key == null) {
             return false;
         }
         try {

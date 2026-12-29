@@ -168,8 +168,9 @@ stopped writes under the lock before it reads, and so does the next act; a calle
 `CatalogueLoader.settle` first. The pair carries the bound of the level file's reader (`JsonDocument.MAX_BYTES`): a
 staged file, a companion or a file in place above it is never read, and its staging is discarded. A complete pair
 whose target holds something other than a regular file stays staged and fails no read; the first settling after the path
-is free completes it. A read therefore finds the state before the write or the one after it, and never a
-file beside the sidecar of another write, which would read as tampered.
+is free completes it. When its file is in place already and only the sidecar waits, the loader verifies the file with
+the waiting one (`StagedPair.waitingCompanion`). A read therefore finds the state before the write or the one after it,
+and never a file beside the sidecar of another write, which would read as tampered.
 
 *The audit record*: `CatalogueAudit.operator` receives the `Applied` record before the first byte is staged: the
 catalogue, the level, the file, the key, the names of the members set, unset and confirmed, both revisions and whether

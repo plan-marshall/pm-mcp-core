@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HexFormat;
@@ -37,6 +38,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.catalogue.CatalogueDescriptor.MergeMode;
 import de.planmarshall.core.catalogue.CatalogueFinding.Code;
@@ -48,6 +51,8 @@ import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
+import de.planmarshall.core.store.RecordingLockManager;
+import de.planmarshall.core.store.TransactionId;
 
 /**
  * The one catalogue mechanism (Domain Extensions § Catalogues as Data): the level delta, the shallow merge and the
@@ -761,6 +766,99 @@ class CatalogueLoaderTest {
                             "the premise holds: a record is switched off"),
                     () -> assertTrue(catalogue.record("alpha").orElseThrow().overrides("count").isPresent(),
                             "the premise holds: a member is overridden"));
+        }
+    }
+
+    @Nested
+    @DisplayName("A symbolic link at a path of a level")
+    class LinkedPath {
+
+        /** A write that replaced the file and stopped before the sidecar, whose path is a link to the old one since. */
+        private Path stoppedBeforeALinkedSidecar(Path base, SecretKey writer, String key, boolean sealed)
+                throws Exception {
+            writeLevel(base, null, "demo", json("{\"bot_kind\":\"%s\",\"host\":\"old.example\"}".formatted(key)));
+            var file = base.resolve("catalogues/demo.json");
+            var sidecar = file.resolveSibling("demo.json.hmac");
+            var elsewhere = base.resolve("elsewhere.hmac");
+            writeSidecar(file, writer);
+            Files.move(sidecar, elsewhere);
+            writeLevelAt(base, null, "demo", 2, json(sealed
+                    ? "{\"bot_kind\":\"%s\",\"host\":\"new.example\"}".formatted(key)
+                    : "{\"bot_kind\":\"%s\",\"count\":7}".formatted(key)));
+            var companion = file.resolveSibling("demo.json.hmac.tmp."
+                    + TransactionId.generate(Clock.systemUTC()).value());
+            if (sealed) {
+                writeSidecar(file, writer);
+                Files.move(sidecar, companion);
+            } else {
+                // contract: the companion that says the new state has no sidecar
+                Files.writeString(companion, "no-sidecar\n");
+            }
+            Files.createSymbolicLink(sidecar, elsewhere);
+            return companion;
+        }
+
+        private Catalogue loadSealed(Path base, SecretKey integrityKey, String key, List<CatalogueFinding> security) {
+            return CatalogueLoader.load(CatalogueRequest.builder().base(base)
+                    .descriptor(descriptor(MergeMode.PATCH, Set.of("host")))
+                    .releaseRecords(List.of(releaseRecord(key, "release-name", 1))).retired(Set.of())
+                    .integrityKey(integrityKey).audit(security::add).locks(new RecordingLockManager()).build());
+        }
+
+        @Test
+        @DisplayName("in the place of the level file is refused whole, also when a valid level file is behind it")
+        void inThePlaceOfTheLevelFile(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            writeLevel(base, null, "demo", json("{\"bot_kind\":\"%s\",\"count\":4}".formatted(key)));
+            var file = base.resolve("catalogues/demo.json");
+            var target = Files.move(file, base.resolve("elsewhere.json"));
+            Files.createSymbolicLink(file, target);
+
+            var loaded = CatalogueLoader.load(request(base, null, patch(), List.of(releaseRecord(key, "name", 1)),
+                    Set.of()));
+
+            assertAll(
+                    () -> assertEquals(CatalogueLevelFile.State.REFUSED,
+                            loaded.levelFile(CatalogueLevel.MACHINE).orElseThrow().state(),
+                            "the file is refused whole"),
+                    () -> assertEquals(1, loaded.record(key).orElseThrow().members().get("count").integerValue()
+                            .orElseThrow(), "the release value stays in force"));
+        }
+
+        @ParameterizedTest(name = "the file has a sealed member: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("in the place of the sidecar of a stopped write: the file is read with the sidecar that waits")
+        void inThePlaceOfTheSidecarOfAStoppedWrite(boolean sealed, @TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            var secret = KeyGenerator.getInstance("HmacSHA256").generateKey();
+            var companion = stoppedBeforeALinkedSidecar(base, secret, key, sealed);
+            var security = new ArrayList<CatalogueFinding>();
+
+            var loaded = loadSealed(base, secret, key, security);
+
+            assertAll(
+                    () -> assertTrue(loaded.refused().isEmpty(), "the level is not taken for tampered"),
+                    () -> assertTrue(security.isEmpty(), "no security record is written"),
+                    () -> assertEquals(CatalogueLevelFile.read(CatalogueLevel.MACHINE, 2),
+                            loaded.levelFile(CatalogueLevel.MACHINE).orElseThrow(), "the new content is read"),
+                    () -> assertTrue(Files.exists(companion), "the sidecar still waits for its path"));
+        }
+
+        @Test
+        @DisplayName("control: a sidecar that waits but was made with another key leaves the file tampered")
+        void aWaitingSidecarOfAnotherKeyDoesNotVerify(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            var generator = KeyGenerator.getInstance("HmacSHA256");
+            stoppedBeforeALinkedSidecar(base, generator.generateKey(), key, true);
+            var security = new ArrayList<CatalogueFinding>();
+
+            var loaded = loadSealed(base, generator.generateKey(), key, security);
+
+            assertAll(
+                    () -> assertEquals(List.of(Code.CATALOGUE_TAMPERED),
+                            loaded.refused().stream().map(CatalogueFinding::code).toList(),
+                            "the file is refused as tampered"),
+                    () -> assertEquals(loaded.refused(), security, "one security record is written"));
         }
     }
 

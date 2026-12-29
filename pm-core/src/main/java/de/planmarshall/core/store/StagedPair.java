@@ -104,6 +104,21 @@ public final class StagedPair {
         }
     }
 
+    /**
+     * The staged sidecar of a write that has replaced the file already.
+     *
+     * @param path      the staged file
+     * @param noSidecar whether it says that the new state has no sidecar
+     * @since 0.1
+     */
+    public record Companion(Path path, boolean noSidecar) {
+
+        /** @throws NullPointerException if the path is {@code null} */
+        public Companion {
+            Objects.requireNonNull(path, "path");
+        }
+    }
+
     /** What the settling of one stopped write came to. */
     private enum Outcome {
         COMPLETED,
@@ -208,6 +223,36 @@ public final class StagedPair {
     public Optional<Path> occupied() {
         return Stream.of(file, sidecar).filter(path -> Files.exists(path, LinkOption.NOFOLLOW_LINKS)
                 && !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)).findFirst();
+    }
+
+    /**
+     * The sidecar of a write that has replaced the file and waits for an {@linkplain #occupied() occupied} path. Until
+     * it is applied, the file in place belongs to it and not to what the sidecar's path holds. A reader that has
+     * settled the pair verifies the file with this one.
+     *
+     * @return the waiting companion, or empty where no path is occupied or no write waits behind the replaced file
+     * @throws UncheckedIOException if the directory cannot be listed or a staged file cannot be read
+     */
+    public Optional<Companion> waitingCompanion() {
+        if (occupied().isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            Optional<Companion> waiting = Optional.empty();
+            for (var transactionId : stagedTransactions()) {
+                var companion = staged(sidecar, transactionId);
+                var content = bounded(companion);
+                var inPlace = Files.exists(staged(file, transactionId), LinkOption.NOFOLLOW_LINKS)
+                        ? Optional.<byte[]>empty() : bounded(file);
+                if (content.isPresent() && inPlace.isPresent()
+                        && fits(companion, content.get(), inPlace.get())) {
+                    waiting = Optional.of(new Companion(companion, noSidecar(content.get())));
+                }
+            }
+            return waiting;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Stopped write cannot be read: " + file, e);
+        }
     }
 
     /**

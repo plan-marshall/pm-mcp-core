@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -394,6 +395,30 @@ class StagedPairTest {
                     () -> assertArrayEquals(content, Files.readAllBytes(file), "the file has the new content"),
                     () -> assertArrayEquals(sidecarOf(content), Files.readAllBytes(sidecar),
                             "the sidecar is the one of the write"));
+        }
+
+        @Test
+        @DisplayName("names the companion that waits only for a file in place and an occupied path")
+        void namesTheWaitingCompanion() throws Exception {
+            Files.write(file, content);
+            var id = id();
+            var companion = Files.write(staged(sidecar, id), sidecarOf(content));
+            var free = pair.waitingCompanion();
+            Files.delete(sidecar);
+            Files.createDirectories(sidecar);
+            var waiting = pair.waitingCompanion();
+            Files.write(staged(file, id), content);
+            var notReplaced = pair.waitingCompanion();
+            Files.delete(staged(file, id));
+            Files.write(file, sidecarOf(content));
+            var ofAnotherContent = pair.waitingCompanion();
+
+            assertAll(
+                    () -> assertTrue(free.isEmpty(), "a free path waits for nothing"),
+                    () -> assertEquals(Optional.of(new StagedPair.Companion(companion, false)), waiting,
+                            "the companion of the file in place waits"),
+                    () -> assertTrue(notReplaced.isEmpty(), "a file still staged has replaced nothing"),
+                    () -> assertTrue(ofAnotherContent.isEmpty(), "a companion of another content is none"));
         }
 
         @ParameterizedTest(name = "the companion says no sidecar: {0}")
