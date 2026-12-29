@@ -179,11 +179,10 @@ the realized change at the step (taken as a value), never of the plan's recorded
 (`no_domain_surfacer`); neither of the last two is ever clean or passed; `*.adoc` is its own content class `asciidoc`;
 matched control: a plan whose recorded domain has a surfacer but whose realized change touches only domains without a
 registered surfacer records `not_run`; a re-round at an unchanged `HEAD` records the same outcome and reason
-(`SurfacerSelectionTest`). What remains is the detectors: the restated-set and closed-set-literal
-detectors, the stale-count/ordinal-prose detector over `asciidoc`, their corpora and round accounting, target-class
-seeding, the removed-guard detector and the consumers outside the footprint, together with the self-review step and the
-report engine that run them. No surfacer detector exists in this repository, and the step's unit text and routes are owed to
-`plan-marshall-mcp`.
+(`SurfacerSelectionTest`). The detectors are built (`RestatedSetDetector`, `CountProseDetector` and
+`ClosedSetProseDetector` in `workflow.selfreview`, with their tests), and so are the round and its accounting
+(`SelfReviewRound`). What remains is the retrospective aspect that runs only for a detected domain, with the report engine
+that runs it. The step's unit text and routes are owed to `plan-marshall-mcp`.
 Fixture:: 17 findings from 2 detectors reduce to one shape (self-review `cae00c` … `037198`; CodeRabbit PR #1539
 `f97bff`, `3bcf06`, `15ddea`); `7fa03a` four stale counts; `037198` "closed population of 3" when there were 4.
 Escapes `a1ebb0`, `986369`, `bc1344`, `df7702`: 4 of 5 escapes closed-set literals, 0 of 21 detectors covering the
@@ -194,128 +193,21 @@ naming 1 of 8 `ROUTING_REASONS`.
 Source:: plan-marshall lessons 2026-09-22-07-001 and 2026-09-24-09-004; truthful-signals PLAN-TRUTH-173 D0 and D1,
 (quality-aspect) PLAN-216 D3; review-apparatus PLAN-PR-074 D5 amendment.
 
-[#PM-WATCH-EXT-14]
-=== PM-WATCH-EXT-14: The count-prose detector covers its reach axes
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point]
-Hazard:: The count-prose detector missed adjective-separated counts; list captions stated counts that did not match
-their lists.
-Guard:: The stale-count and ordinal-prose detector covers the content class `asciidoc`: a count or ordinal stated in
-prose that no longer matches the enumeration, table, or list it describes is a candidate, also in a file the plan
-did not edit (fixtures below, adjective-separated counts and list captions included).
-Fixture:: "the eight list flags" (must match), "nine flags"; leads 517 files / 189 lines / +113 matches; "Thirteen"
-listing 15, "Seven" listing 8.
-Source:: plan-marshall review-apparatus PLAN-PR-030 D5, PLAN-PR-031 D2.
-
 [#PM-WATCH-EXT-15]
 === PM-WATCH-EXT-15: Every detector publishes its reach
 
 Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point] (Not Run Is Not Clean)
 Hazard:: No detector reached AsciiDoc; module and `async def` docstrings were not scanned; a class without any
 detector looked clean.
-Guard:: A reach-map test over detectors by family and content class; paired fixtures: a class with a detector and no
-candidates reports a clean zero, a class without a detector and with files reports a gap; Python surfacer fixtures
-cover module, class, `def` and `async def` docstrings.
+Guard:: The reach is derived from the detectors, and its paired fixtures are built (`SurfacerReachTest`: a class with a
+detector and no candidates reports `examined_zero`, a class with files and no detector reports `gap`). What remains is a
+Python surfacer, whose fixtures cover module, class, `def` and `async def` docstrings; until then a Python file is
+`not_scanned`.
 Fixture:: 22 detectors tagged by family (`structural`, `prose_contract`); 6 content classes (`python`, `skill_doc`,
 `standards_doc`, `markdown_other`, `structured_config`, `other`); `.adoc` falls into `other`, reached by 0
 detectors. A resolvable but inapplicable surfacer: API-Sheriff 19/20 `other`; Token-Sheriff #744 4/4 `other`, zero
 detectors.
 Source:: plan-marshall post-run-quality PLAN-PRQ-10 D0 and D5; truthful-signals (quality-aspect) PLAN-216 D1, PLAN-TRUTH-167 D1.
-
-[#PM-WATCH-EXT-16]
-=== PM-WATCH-EXT-16: Partial de-duplication leaves no residue
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point]
-Hazard:: A de-duplication left half the copies; a multi-cell fix missed one column for five rounds; fixes reviewed
-hunk by hunk seeded new findings in the surrounding passage.
-Guard:: A delta round reviews every fix hunk together with its full enclosing passage (section, list, table, or
-code block), never the bare hunk, and its candidate set includes the reference closure of the changed paths and
-symbols (fixture: a table fix that misses one column is a candidate of the next delta round).
-Fixture:: `Reopens?` column (CodeRabbit `ebea56`), missed for 5 rounds; 6 loop-backs, 4 of them self-seeded, finalize
-4,964,821 of 8,481,783 tokens (59%).
-Source:: plan-marshall truthful-signals PLAN-TRUTH-173 D3; review-apparatus PLAN-PR-049 D3; truthful-signals
-(quality-aspect) PLAN-219 D9.
-
-[#PM-WATCH-EXT-17]
-=== PM-WATCH-EXT-17: Paired sites are compared for strength
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point]
-Hazard:: Two guards written in one edit differed in strength (`.strip()` guard vs bare truthiness).
-Guard:: The surfacer surfaces asymmetric function pairs as candidates (fixture: two guards written in one edit with
-different strength).
-Source:: plan-marshall truthful-signals (quality-aspect) PLAN-207 D5.
-
-[#PM-WATCH-EXT-18]
-=== PM-WATCH-EXT-18: A cohort is sized by a class-closure sweep
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point]
-Hazard:: One instance was reported where four existed; self-review passed while 12 of 19 findings belonged to one
-archetype.
-Guard:: When the plan's outline names the archetype as its target defect class, every round seeds candidates of it
-over the plan footprint and counts them in `cohort_size` (its per-round and cumulative publication and `repeat_site`:
-<<PM-WATCH-EXT-26>>).
-Fixture:: #1356 (12 of 19).
-Source:: plan-marshall defect review-apparatus PLAN-PR-030 (PR #1356).
-
-[#PM-WATCH-EXT-19]
-=== PM-WATCH-EXT-19: An empty derivation index yields indeterminate, never violations
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point] (Not Run Is Not Clean),
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-4[PM-EXEC-4]
-Hazard:: A drift rule whose derivation index resolved zero items emitted 26 errors against content byte-identical to
-`main`.
-Guard:: A detector class with zero matching files in the diff is recorded `unapplicable` and never counted toward
-measured clean coverage, and a content class with files and no detector is `gap`; tests with an empty-match fixture
-and with content byte-identical to the base.
-Fixture:: 26 × `ARGUMENT_NAMING_CANONICAL_FORMS_DRIFT` on byte-identical content, "zero shorthand resolutions".
-Source:: plan-marshall process-compliance inbox truth-179-opencode-target-detection-landed-005.
-
-[#PM-WATCH-EXT-24]
-=== PM-WATCH-EXT-24: Delta self-review rounds see staleness caused elsewhere
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point] (Delta Round Narrowing Invariant, AsciiDoc Content Class)
-Hazard:: Delta rounds narrowed to the files modified since the last round, so a document line made stale by an edit
-in another file survived eight rounds; a diagnostic emitted by the plan's own run about its own subject area
-survived ten rounds.
-Guard:: Scenario test: round 1 renames a symbol in file A; file B (in the footprint, unmodified) still names it; the
-next delta round lists B through the reference closure; an AsciiDoc file with a stale prose count is a candidate of
-the `asciidoc` class; a run-emitted diagnostic overlapping the footprint is surfaced.
-Fixture:: #1368 (8 rounds for a stale doc line); `refusal_pattern_drift` `86d508` (survived 10 rounds); a stale floor
-enumeration in user-facing `doc/user/configuration.adoc`, found only because an operator opened the file, twice.
-Source:: plan-marshall defect review-apparatus PLAN-PR-030 (two self-review blind spots); post-run-quality PLAN-PRQ-10 D4.
-
-[#PM-WATCH-EXT-39]
-=== PM-WATCH-EXT-39: Consumers outside the footprint are derived, bounded and never invented as none
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-consumers[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point] (Consumers Outside the Footprint)
-Hazard:: A consumer list derived from an index still being built, or from a language with no language server, is
-empty and reads as "nobody else calls this", so a behaviour change reaches untouched callers unreviewed; a test
-found only by a name pattern or through a caller is taken as proof that the change is tested; a list cut at its
-bound reads as complete.
-Guard:: Scenario test over a fixture with a changed `public` method and two callers outside the footprint, one in a
-test source set: the round's facts carry both consumers with `test` set by source set, the method `tested: direct`;
-with the test removed, `tested: via_caller` names the caller and its test; with the language server still indexing,
-the method is `consumers: not_derived` with the reason and no `external_consumers[]` entry; with 25 callers, 20 are
-listed, `consumers_total` is 25 and `consumers_omitted` 5. Matched control: a changed `private` method yields no
-entry.
-Fixture:: code-review-graph's own fidelity notes: tests found only through name patterns and calls miss tests that
-load code through a fixture or subprocess, and about 6% of symbols reached through a caller are never executed
-(`changes.py`, `graph.py` of tirth8205/code-review-graph at `d72e8fb`).
-Source:: ingestion of code-review-graph (2026-10-25).
-
-[#PM-WATCH-EXT-26]
-=== PM-WATCH-EXT-26: Round accounting regression fixtures
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point] (Out-of-Surface Findings, Round Accounting)
-Hazard:: A round reported clean while holding identified contradictions; a finding class kept firing round after
-round while each round's published figure stayed small; repeat sites were not recognised.
-Guard:: The regression fixture spans more than one round: suppressed out-of-surface findings reach the summary
-count, `cohort_size` is published per round and cumulatively, a finding at a prior round's file and line is
-`repeat_site` with its count, and a clause-deletion remedy re-checks the remaining clauses.
-Fixture:: round 6 reported clean while holding 2 identified contradictions; `contract_drift` fired in 4 consecutive
-rounds, 7 findings cumulatively, while the maximum published figure was 2; 9 findings, 6 in one file, 5 at two lines;
-one line flagged in 3 rounds, another in 2.
-Source:: plan-marshall code-intelligence-substrate PLAN-CIS-052 fold-N3, fold-N4 and fold-N5.
 
 == Project Setup: Integration Variants & Provider Probes
 
@@ -468,24 +360,6 @@ shipped step appears as one offered hunk and changes nothing until adopted; a de
 Fixture:: TokenSheriff#745 (`default:verify:coverage` removed, restored by sync); curated
 `{quality-gate, module-tests}` with `coverage` back-filled (2026-09-22 reproduction).
 Source:: plan-marshall truthful-signals PLAN-TRUTH-168 D1, D3.
-
-[#PM-WATCH-EXT-38]
-=== PM-WATCH-EXT-38: A removed guard is found by construct, not by count
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer] (Removed Guards)
-Hazard:: A guard count per file hides a removed guard behind an added one, and reports a guard moved to a shared
-helper as removed. Loose signatures (any `raise`, any `escape(`) miss a guard the domain writes differently and flag
-code that is no guard. A detector that compares against the previous round instead of the base commit misses a guard
-removed in an earlier round.
-Guard:: Fixture diffs per covered domain: a boundary check deleted while an unrelated check is added (one
-candidate); a check moved into the shared helper all callers use (no candidate); a constant-time compare replaced by
-`equals` (one candidate); a regression test deleted (one candidate); a guard removed in round 1 and the file edited
-again in round 2 (still a candidate in round 2, against the base commit).
-Fixture:: plan-marshall `2026-09-20-test-fidelity-rules-follow-up` ("3 surplus guards removed" by `simplify`, the
-deliverable-mandated pins reverted at push); API-Sheriff `2026-09-17-refresh-failure-dispositions` (five
-`requireNonNull` checks removed by `simplify`, approved, never re-reviewed); plan-marshall's commitment reconcile
-that returned `clear` over zero commitments (findings `b2153c`, `728523`, `418f3d`).
-Source:: Article analysis `fixing-over-engineering` of plan-marshall-documentation.
 
 [#PM-WATCH-EXT-40]
 === PM-WATCH-EXT-40: Mined review rules neither leak the held-out set nor launder a comment

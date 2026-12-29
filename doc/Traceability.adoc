@@ -4161,8 +4161,8 @@ finding and has a fix commit; the filing caller
 that applies the calibration to a finding, the security-audit task's text and facts rendering, the shipped
 `security_severity_caps` declaration of `phase-6-finalize.pmwf`, the git read adapter for the threat model, the blame
 adapter over `git.blame`, the round-record adapter where it lies outside `pm-core`, the assembly filing route's
-acceptance of a server-filed removed-guard finding when the head deleted the whole file, and the removed-guard detector
-of the self-review surfacer are owed to `plan-marshall-mcp`):
+acceptance of a server-filed removed-guard finding when the head deleted the whole file are owed to
+`plan-marshall-mcp`; the removed-guard detector is implemented under <<PM-WF-29>>):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/SecurityCalibration.java[SecurityCalibration],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/ThreatModelFacts.java[ThreatModelFacts],
@@ -4190,6 +4190,46 @@ link:../pm-workflow/doc/adr/workflow-verify/048-the-security-caps-are-a-declarat
 link:../pm-workflow/doc/adr/workflow-verify/053-the-reproduced-test-is-bound-to-the-finding-through-the-per-round-record.adoc[ADR workflow-verify/053],
 link:../pm-workflow/doc/adr/workflow-finalize/007-the-security-facts-take-values-through-ports.adoc[ADR workflow-finalize/007],
 link:../pm-workflow/doc/adr/workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR workflow-finalize/008]
+
+[#PM-WF-29]
+=== PM-WF-29: Pre-Submission Self-Review
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-29[PM-WF-29]
+
+Implementation (the round of the self-review from values: the choice between a full and a delta round, the candidates of
+the surfacers with the removed guards by construct against the plan's base, the consumers outside the footprint, the
+combined verdict and the rule that only a clean full round closes the step; and the stored rounds with their accounting,
+from which the landing fact `self_review` is taken. The submission of the task `review-requirement`, its facts and the
+clone candidates of `simplify` are recorded under <<PM-WF-13>> and <<PM-WF-16>>. The unit of the step, its routes and the
+adapters behind the ports are owed to `plan-marshall-mcp`):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/SelfReviewRound.java[SelfReviewRound],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/RoundScope.java[RoundScope],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/RoundInput.java[RoundInput],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/RoundCandidate.java[RoundCandidate],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/RoundClosing.java[RoundClosing],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/ReferenceClosure.java[ReferenceClosure],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/RunDiagnostics.java[RunDiagnostics],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/ExternalConsumers.java[ExternalConsumers],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/ConsumerLookup.java[ConsumerLookup],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/RemovedGuardDetector.java[RemovedGuardDetector],
+link:../pm-core/src/main/java/de/planmarshall/core/store/SelfReviewRoundRecord.java[SelfReviewRoundRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/SelfReviewRoundCodec.java[SelfReviewRoundCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/SelfReviewRoundLog.java[SelfReviewRoundLog]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/SelfReviewRoundTest.java[SelfReviewRoundTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/RoundScopeTest.java[RoundScopeTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/ReferenceClosureTest.java[ReferenceClosureTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/RunDiagnosticsTest.java[RunDiagnosticsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/ExternalConsumersTest.java[ExternalConsumersTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/RemovedGuardDetectorTest.java[RemovedGuardDetectorTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/SelfReviewRoundCodecTest.java[SelfReviewRoundCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/SelfReviewRoundLogTest.java[SelfReviewRoundLogTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-selfreview.adoc[Pre-Submission Self-Review Developer Guide],
+link:../pm-core/doc/developer/core-store.adoc#_the_self_review_rounds[Scope Stores Developer Guide § The Self-Review Rounds],
+link:../pm-workflow/doc/adr/workflow-selfreview/002-a-guard-is-compared-by-kind-and-subject.adoc[ADR workflow-selfreview/002],
+link:../pm-workflow/doc/adr/workflow-selfreview/003-a-delta-round-starts-at-the-reviewed-head-and-never-closes.adoc[ADR workflow-selfreview/003],
+link:../pm-core/doc/adr/core-store/179-the-self-review-rounds-are-a-log-of-their-own.adoc[ADR core-store/179]
 
 [#PM-WF-30]
 === PM-WF-30: PR Body & Landing Record
@@ -8820,6 +8860,44 @@ link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_recipe_start[Work
 link:../pm-core/doc/adr/core-recipe/001-the-recipe-descriptor-is-a-closed-record-over-its-schema.adoc[ADR core-recipe/001],
 link:../pm-core/doc/adr/core-recipe/002-the-recipe-registry-reads-three-fail-closed-sources.adoc[ADR core-recipe/002],
 link:../pm-workflow/doc/adr/workflow-plan/035-the-composition-accepts-a-recipe-unit-as-its-root.adoc[ADR workflow-plan/035]
+
+[#PM-EXT-5]
+=== PM-EXT-5: Out-of-Process Project Script Jobs & Domain Workers
+
+link:../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-5[PM-EXT-5]
+
+Implementation (the extension point of the self-review surfacer: its contract, the reach derived from the detectors, and
+the surfacers of the domains `documentation` and `java`; a content class without a detector, Python and JavaScript among
+them, reads `not_scanned`. The surfacers are selected by `SurfacerSelection`, recorded under <<PM-WF-13>>):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/Surfacer.java[Surfacer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/Detector.java[Detector],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/SurfacerReach.java[SurfacerReach],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/ReviewSurface.java[ReviewSurface],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/asciidoc/DocumentationSurfacer.java[DocumentationSurfacer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/asciidoc/CountProseDetector.java[CountProseDetector],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/asciidoc/ClosedSetProseDetector.java[ClosedSetProseDetector],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/JavaSurfacer.java[JavaSurfacer],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/PairStrengthDetector.java[PairStrengthDetector],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/RestatedSetDetector.java[RestatedSetDetector],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/BoundaryInputDetector.java[BoundaryInputDetector],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/StaleDescriptionDetector.java[StaleDescriptionDetector],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/JavaTokens.java[JavaTokens],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/JavaSource.java[JavaSource]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/SurfacerReachTest.java[SurfacerReachTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/asciidoc/DocumentationSurfacerTest.java[DocumentationSurfacerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/asciidoc/CountProseDetectorTest.java[CountProseDetectorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/asciidoc/ClosedSetProseDetectorTest.java[ClosedSetProseDetectorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/JavaSurfacerTest.java[JavaSurfacerTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/PairStrengthDetectorTest.java[PairStrengthDetectorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/RestatedSetDetectorTest.java[RestatedSetDetectorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/BoundaryInputDetectorTest.java[BoundaryInputDetectorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/StaleDescriptionDetectorTest.java[StaleDescriptionDetectorTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/JavaTokensTest.java[JavaTokensTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/JavaSourceTest.java[JavaSourceTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-selfreview.adoc[Pre-Submission Self-Review Developer Guide],
+link:../pm-workflow/doc/adr/workflow-selfreview/001-a-surfacer-reads-values-and-its-detectors-decide-its-reach.adoc[ADR workflow-selfreview/001]
 
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)

@@ -47,6 +47,7 @@ The per-project machine store `<PM_MCP_BASE>/projects/<project_id>/` is the one 
 │       ├── findings.jsonl
 │       ├── analysis.jsonl               # Observations of the code analysis providers (gate result, issue counts)
 │       ├── review-participation.jsonl   # Per-round review-bot participation records
+│       ├── self-review-rounds.jsonl     # One line per round of the pre-submission self-review
 │       ├── metrics.json                 # Task usage rows and phase measurements (record-metrics)
 │       ├── quality-report.json          # Post-run quality report (plan-retrospective)
 │       ├── change-ledger.jsonl          # Append-only worktree_sha-stamped build/change/job ledger

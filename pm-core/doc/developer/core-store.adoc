@@ -1699,6 +1699,26 @@ instant, the state id, the `HEAD` and the covered items) over the current waiver
 (wired in the assembly, owed to `plan-marshall-mcp`) appends it through `WaiverConsumptionLog.append` inside the plan's
 transaction (link:../adr/core-store/140-the-waiver-lookup-computes-the-consumption-line.adoc[ADR 140]).
 
+[#_the_self_review_rounds]
+=== The Self-Review Rounds
+_Requirements: link:{docs}/Requirements.adoc#PM-WF-29[PM-WF-29], link:{docs}/Requirements.adoc#PM-IMPL-2[PM-IMPL-2]_
+
+[horizontal]
+`SelfReviewRoundRecord`:: One closed round of the pre-submission self-review of a plan: its scope with the base, the
+reviewed head and the anchor of a delta, its outcome with the reason or the verdict, whether it closes the step, the
+detectors that examined a file and the paths none examined, the cohort of the round and in total, and each finding with
+its site. The record refuses a round whose parts contradict each other.
+`SelfReviewRoundCodec`:: Reads and writes one line strictly (`self-review-round.schema.json`,
+link:{spec}/store-schemas/03-findings-and-review-records.adoc#self-review-round[Store Schemas § Self-Review Round
+Record]).
+`SelfReviewRoundLog`:: `plans/<plan_id>/self-review-rounds.jsonl`; only a plan has one. `append(transaction, round)` adds
+one line as an append target to the plan's transaction. `Lines.selfReview()` is the member `self_review` of the landing
+facts: the outcome of the last round, and `not_run` when there is none, a line was refused or the last one is torn.
+
+The rounds are a file of their own because a step record holds one firing and no facts
+(link:../adr/core-store/179-the-self-review-rounds-are-a-log-of-their-own.adoc[ADR 179]). What a round is made of is in
+link:../../../pm-workflow/doc/developer/workflow-selfreview.adoc[Pre-Submission Self-Review (`workflow.selfreview`)].
+
 [#_waiver_requests]
 === The Waiver Requests of a Plan
 _Requirements: link:{docs}/Requirements.adoc#PM-SEC-3[PM-SEC-3], link:{docs}/Requirements.adoc#PM-ARCH-6[PM-ARCH-6]_

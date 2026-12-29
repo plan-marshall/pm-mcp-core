@@ -1,0 +1,51 @@
+= ADR 179: The Self-Review Rounds Are a Log of Their Own
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+The pre-submission self-review (PM-WF-29) publishes its accounting per round and in total: the cohort, the findings and
+the self-seeded ones, the repeat sites and what was seen outside the surface. The next round starts at the head the last
+reviewed one was completed at, and the landing facts carry the outcome. A `StepRecord` holds one firing of a step and has
+no room for these facts, and a later firing of the step must not lose those of an earlier one.
+
+== Decision
+
+* A plan has the append-only log `plans/<plan_id>/self-review-rounds.jsonl` (`SelfReviewRoundLog`), one line per closed
+  round (`SelfReviewRoundRecord`, `self-review-round.schema.json`, version 1). An append is a target of the caller's
+  transaction of the plan, so the digest sidecar covers it.
+* The record refuses a round that contradicts itself: a verdict without `reviewed`, a `reviewed` round with a reason,
+  `may_close` on a delta or beside a finding, an anchor on a full round.
+* `may_close` is stored, and the constructor holds it to the scope and the verdict, so a reader does not derive it
+  again.
+* `Lines.selfReview()` answers the member `self_review` of the landing facts from the last round. No round, a refused
+  line and a torn tail each answer `not_run`, never `reviewed`.
+* A round lists the detectors that examined a file and the paths none examined, so a clean verdict says what it covers.
+
+== Alternatives Considered
+
+* Members of the step record: not taken, because the record is one of every step and holds one firing.
+* A member of `mcp/status.json`: not taken, because the status is rewritten at every transition and the rounds only
+  grow.
+* The counts alone, without the sites: not taken, because a repeat site is found by the path and line of an earlier
+  finding.
+
+== Consequences
+
+* The quality report and the landing read the rounds of a live and of an archived plan the same way.
+* A line of a round is never corrected; a round that has to be repeated is a further line.
+
+== Source
+
+* `pm-core/src/main/java/de/planmarshall/core/store/SelfReviewRoundRecord.java`, `SelfReviewRoundCodec.java`,
+  `SelfReviewRoundLog.java`
+* link:../../../../doc/specification/store-schemas/03-findings-and-review-records.adoc#self-review-round[Store Schemas §
+  Self-Review Round Record]
+* link:034-waiver-logs-appended-through-the-scope-transaction.adoc[ADR 034]

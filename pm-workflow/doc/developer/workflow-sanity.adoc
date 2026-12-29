@@ -132,7 +132,8 @@ registered for a detected domain and none applies; reason `zero_detectors` or `n
 uncovered classes) or `not_run` (no surfacer registered for any detected domain; reason `no_domain_surfacer`).
 `cleanOrPassed()` is true only for `reviewed`. These are selection outcomes: the caller must run the selected surfacers
 and receive the model's verdict before recording a completed review, and `cleanOrPassed()` on the selection does not
-prove that execution occurred. `contentClassOf` maps `*.adoc` to its own class `asciidoc`, never `other`, and
+prove that execution occurred. Running them, and what a round makes of it, is
+link:workflow-selfreview.adoc[`workflow.selfreview`]. `contentClassOf` maps `*.adoc` to its own class `asciidoc`, never `other`, and
 `contentClassesOf` derives the classes of a footprint. The results are a pure function of the inputs, so a re-round at
 an unchanged `HEAD` is the same.
 

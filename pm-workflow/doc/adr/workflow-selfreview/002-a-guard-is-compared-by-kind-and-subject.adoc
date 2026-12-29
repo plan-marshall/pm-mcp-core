@@ -1,0 +1,52 @@
+= ADR 002: A Guard Is Compared by Its Kind and Its Subject
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+A guard that the plan's base has and the head no longer has is a candidate of the review, whichever writer removed it
+(PM-WF-29). A count of guards per file hides a removed one behind an added one and reports one that moved into a shared
+helper. `SecurityGuardRemoved` blames the removed lines at the base, so the detector has to answer them.
+
+== Decision
+
+* What counts as a guard is a closed table of constructs over tokens (`GuardConstructs`): a null check, an argument
+  check, a condition whose branch throws, a containment or signature check, an escape call, a constant-time compare, a
+  `catch` that handles a failure, and a test method. A comment and a string hold none.
+* A guard of the base is found again when a guard of the head has the same kind and the same subject in the same member.
+  Each guard of the head answers for one of the base.
+* These are none: a guard under the new name of its parameter; one that an equal or a stronger one of the closed list of
+  pairs replaced; one that moved within the footprint into a member its old place calls, into a member that calls its
+  old place, or with its member to another file.
+* An equal guard in an unrelated member hides nothing: a move counts only where a call connects the two places.
+* A guard that a weaker one of a listed pair replaced is a candidate, and its reason names the weaker one. The guards of
+  a member the change deleted are one candidate.
+* The comparison is always base against head, in every round.
+* The writer of a removal is the first writer of the last run of the handed versions of the file that lack the guard.
+  Without such versions it is `not_derived`; no writer is guessed.
+
+== Alternatives Considered
+
+* A comparison of counts per file: not taken, it is the hazard itself.
+* An equal guard anywhere in the footprint counts as moved: not taken, because two members that both check a parameter
+  `name` would hide the removal of one of the two checks.
+
+== Consequences
+
+* `RemovedGuardDetector.forBlame` hands a candidate to `SecurityGuardRemoved` with its lines at the base.
+* A guard the domain writes in a form outside the table is not seen; a new form is a row of the table with its test.
+* A guard whose subject was rewritten to an equivalent expression is a candidate the reviewer confirms with its reason.
+
+== Source
+
+* `RemovedGuardDetector`, `GuardMatching` and `GuardConstructs` of `de.planmarshall.workflow.selfreview.java`
+* link:../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain
+  Extensions § Pre-Submission Self-Review Surfacer Extension Point], Removed Guards
+* link:../workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR workflow-finalize/008]
