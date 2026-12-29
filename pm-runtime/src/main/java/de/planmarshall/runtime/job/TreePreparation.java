@@ -165,7 +165,7 @@ final class TreePreparation {
             var link = tree.resolve(GitMetadataPaths.GIT);
             var created = Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS)
                     ? Optional.of(createdAt(attributes.creationTime(),
-                            Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS)))
+                    Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS)))
                     : recordedCreation(attributes.creationTime(), attributes.lastModifiedTime());
             return Optional.of(attributes.fileKey() + "@" + created.map(Instant::toString).orElse("unknown"));
         } catch (NoSuchFileException _) {

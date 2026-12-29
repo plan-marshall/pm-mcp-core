@@ -117,7 +117,7 @@ class ShortDiskStepTest {
 
     @Test
     @DisplayName("a project whose store cannot be read keeps neither the disks from their reading nor the held jobs")
-    void unreadableStore() throws IOException {
+    void unreadableStore() throws Exception {
         space.isShort(project, base.resolve("checkout"));
         Files.createDirectories(LockKey.projectStore(base, project).resolve(ProjectStore.IDENTITY_FILE));
         free.set(500 * GIB);

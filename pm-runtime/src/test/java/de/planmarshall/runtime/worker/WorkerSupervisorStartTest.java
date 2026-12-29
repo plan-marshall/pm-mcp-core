@@ -501,7 +501,7 @@ class WorkerSupervisorStartTest {
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = WorkerStartRefusal.class, names = {"TREE_OCCUPIED", "DISK_SHORT"})
     @DisplayName("an occupied tree or a short disk puts a start off each time, and the guard counts none of them")
-    void startIsPutOff(WorkerStartRefusal refusal) throws IOException {
+    void startIsPutOff(WorkerStartRefusal refusal) throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
         var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
         fixture.refuseStart = true;
