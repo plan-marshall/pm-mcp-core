@@ -41,6 +41,9 @@ class NpmCommandChainTest {
             "tsc -b && CI=1 jest",
             "tsc -b && cross-env NODE_OPTIONS=\"--trace-warnings --no-deprecation\" jest",
             "tsc -b && node --experimental-vm-modules node_modules/jest/bin/jest.js",
+            "tsc -b && node --max-old-space-size=4096 --no-warnings node_modules/jest/bin/jest.js",
+            "tsc -b && npx --yes cross-env CI=1 TZ='Europe/Berlin' jest",
+            "tsc -b && jest --ci 2>&1",
             "tsc -b && node_modules/.bin/jest",
             "tsc -b && node_modules\\.bin\\jest.cmd --ci"})
     @DisplayName("leaves nothing out where the tool is alone or runs last")
@@ -64,6 +67,14 @@ class NpmCommandChainTest {
             "tsc -b &&",
             "npm run gen && tsc --noEmit; npm run build && jest",
             "npm run gen || tsc --noEmit && jest",
+            "tsc -b && jest || node scripts/check.js",
+            "tsc -b && jest ; node scripts/check.js",
+            "tsc -b && jest | node scripts/report.js",
+            "tsc -b && jest & node scripts/check.js",
+            "tsc -b && node --version jest",
+            "tsc -b && node --check node_modules/jest/bin/jest.js",
+            "tsc -b && npx --help jest",
+            "tsc -b && npx -p jest echo",
             "jest --testNamePattern='a && b'",
             "sh -c \"jest && tsc --noEmit\"",
             "MAIL=dev@example.org jest && tsc --noEmit"})

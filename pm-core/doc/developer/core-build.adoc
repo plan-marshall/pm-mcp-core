@@ -1233,10 +1233,13 @@ script npm prints as well, that of a Jest red. `eslint . && tsc --noEmit` gives 
 link names no tool (`npm run lint && npm run format:check`) none at all, and neither does a log with two chains, because
 the red can be the one of either. A chain with a further line beside it gives none as well: npm 12 prints no blank line
 between nested scripts, and the banner of a package without a version is the name of the script alone, so such a line can
-be another script as well as the rest of the command. A `;` or `||` in front of the last `&&` gives none either, because
-the shell goes on behind it although the chain before it stopped. A `&&` in quotes counts as well
-(`jest --testNamePattern='a && b'`), because `sh -c "jest && tsc"` does chain there. The last link may set variables, pass options and start the tool through `npx`,
-`node` or `cross-env`; a link that starts it in another form (`react-scripts test`, `yarn jest`) gives no evidence. Such
+be another script as well as the rest of the command. A line that joins commands in another way as
+well (`;`, `|`, `||`, `&`) gives none either: in front of the last `&&` the shell goes on although the chain stopped, and
+behind it another command can fail unread (`tsc && jest || node check.js`). Such a word in quotes counts as well
+(`jest --testNamePattern='a && b'`), because `sh -c "jest && tsc"` does chain there. The last link may set variables and
+start the tool through `npx`, `node` or `cross-env` with one of the options `NpmCommandChain` lists, and pass the tool
+any option; a link that starts it in another form (`react-scripts test`, `yarn jest`, `node --version jest`) gives no
+evidence. Such
 a red is a failed `build` row. A log without a chain is judged as before.
 
 One kind of `npm error` lines is no finding of a second tool, for the Jest parser alone (`NpmScriptFailure`). The shipped

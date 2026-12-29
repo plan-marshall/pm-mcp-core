@@ -273,13 +273,15 @@ Four points are stricter than a look at one line:
 * Every command line of the log counts, those of nested scripts and of other workspaces included. In a log with two
   chains, or in one where a nested script runs the tool as well, the red can be the one of either.
 * The last link has to run the tool, and a mention is not enough: `npm run unit && rm -rf coverage/jest` ends with a
-  link that names Jest and never starts it. Known in front of the tool are variables, options, `npx`, `node` and
-  `cross-env`. Another form costs a true `baseline_red` row and never records a false one.
+  link that names Jest and never starts it. Known in front of the tool are variables, `npx`, `node`, `cross-env` and a
+  closed list of their options, because another option can keep the tool from running (`node --version jest`). Another
+  form costs a true `baseline_red` row and never records a false one.
 * A chain with a further line beside it gives no evidence. npm 12 prints no blank line between the scripts it nests, and
   the banner of a package without a version is the name of the script alone, so the lines of two scripts and those of one
   command with a line break look alike.
-* A `;` or `||` in front of the last `&&` gives no evidence. In `npm run gen && tsc; npm run build && jest` the first
-  chain can stop and the shell goes on to the second.
+* A line that joins commands in another way as well (`;`, `|`, `||`, `&`) gives no evidence. In
+  `npm run gen && tsc; npm run build && jest` the first chain can stop and the shell goes on to the second, and in
+  `tsc && jest || node check.js` the last command can fail in words no parser knows.
 
 A `&&` in quotes counts as one of the shell, so `jest --testNamePattern='a && b'` gives no evidence. In
 `sh -c "jest && tsc"` the quoted one does chain, and the Windows shell npm uses takes no single quote for a quote, so a

@@ -42,10 +42,10 @@ import lombok.experimental.UtilityClass;
  * <p>
  * A chain with a further line beside it is no evidence. npm 12 prints no blank line between the scripts it nests, and
  * for a package without a name or a version the banner of every npm is the name of the script alone, so such a line can
- * be the banner of another script as well as the rest of the command. A line that joins commands with {@code ;} or
- * {@code ||} in front of its last {@code &&} is none either, because the chain before that point can have stopped and
- * the shell went on. A {@code &&} in quotes counts as one of the shell: {@code sh -c "jest && tsc"} chains there, and
- * the shells npm uses do not agree on what a quote is.
+ * be the banner of another script as well as the rest of the command. A line that joins commands in another way as well
+ * ({@code ;}, {@code |}, {@code ||}, {@code &}) is none either: in front of the last {@code &&} the chain can have
+ * stopped and the shell went on, and behind it a command nobody read can have failed. Such a word in quotes counts as
+ * one of the shell: {@code sh -c "jest && tsc"} chains there, and the shells npm uses do not agree on what a quote is.
  * <p>
  * A log without a chain is not judged here. What npm does not print is not seen: a run with {@code npm --silent}, or of
  * npm 12 with a log level below {@code notice}, has no command line. Neither is a script that stops in another way
@@ -59,19 +59,26 @@ class NpmCommandChain {
 
     private static final String CHAIN = "&&";
 
-    /** The words of the shell behind which a command runs although the one before it failed. */
-    private static final Pattern GOES_ON = Pattern.compile(";|\\|\\|");
+    /** A word that joins two commands and is no {@code &&}; the {@code &} of a redirection ({@code 2>&1}) joins none. */
+    private static final Pattern OTHER_JOIN = Pattern.compile("[;|]|(?<!>)&(?!>)");
 
     /** The lines npm prints for a script whose command holds no line break. */
     private static final int BANNER_AND_COMMAND = 2;
 
-    private static final Pattern BLANKS = Pattern.compile("\\s++");
+    /**
+     * The words that may stand in front of the tool: the commands that run what is named behind them, and those of their
+     * options that do not change this. Another option can keep the tool from running ({@code node --version jest}).
+     */
+    private static final Set<String> WRAPPERS = Set.of("npx", "node", "cross-env", "--yes", "-y", "--no", "--no-install",
+            "--experimental-vm-modules", "--no-warnings", "--no-deprecation", "--trace-warnings",
+            "--trace-deprecation");
 
-    /** The commands that run the tool named behind them and nothing else. */
-    private static final Set<String> WRAPPERS = Set.of("npx", "node", "cross-env");
+    /** The first word of a command with the blanks behind it. */
+    private static final Pattern WORD = Pattern.compile("^(\\S++)\\s*+");
 
-    /** An assignment of a variable in front of a command, {@code CI=1}. */
-    private static final Pattern ASSIGNMENT = Pattern.compile("^\\w++=.*$");
+    /** A variable that is set in front of a command ({@code CI=1}), or the option of {@code node} that takes a size. */
+    private static final Pattern ASSIGNMENT =
+            Pattern.compile("^(?:\\w++|--max-old-space-size)=(?:\"[^\"]*+\"|'[^']*+'|[^\\s\"']*+)\\s++");
 
     /**
      * @param log  the log text without ANSI escape sequences
@@ -93,11 +100,11 @@ class NpmCommandChain {
                 && endsWithTheTool(command, tool);
     }
 
-    /** Whether a command is one chain whose last link runs the tool. */
+    /** Whether a command is one chain, joined by {@code &&} alone, whose last link runs the tool. */
     private static boolean endsWithTheTool(String command, String tool) {
-        int last = command.lastIndexOf(CHAIN);
-        return last >= 0 && !GOES_ON.matcher(command.substring(0, last)).find()
-                && runs(command.substring(last + CHAIN.length()), tool);
+        var links = List.of(command.split(CHAIN, -1));
+        return links.size() > 1 && links.stream().noneMatch(link -> OTHER_JOIN.matcher(link).find())
+                && runs(links.getLast(), tool);
     }
 
     /**
@@ -123,12 +130,24 @@ class NpmCommandChain {
         return blocks;
     }
 
-    /** Whether the first command of a link, behind assignments, wrappers and options, is the tool. */
+    /** Whether the first command of a link is the tool, behind assignments and wrappers. */
     private static boolean runs(String link, String tool) {
         var executable = Pattern.compile("^(?:.*[/\\\\])?" + Pattern.quote(tool) + "(?:\\.(?:js|cmd))?(?:@.+)?$");
-        return BLANKS.splitAsStream(link.strip())
-                .filter(word -> !WRAPPERS.contains(word) && !word.startsWith("-")
-                        && !ASSIGNMENT.matcher(word).matches())
-                .findFirst().filter(word -> executable.matcher(word).matches()).isPresent();
+        var rest = link.strip();
+        for (int skipped = lengthInFront(rest); skipped > 0; skipped = lengthInFront(rest)) {
+            rest = rest.substring(skipped);
+        }
+        var word = WORD.matcher(rest);
+        return word.find() && executable.matcher(word.group(1)).matches();
+    }
+
+    /** The length of the first word with its blanks where it is an assignment or a wrapper, otherwise zero. */
+    private static int lengthInFront(String command) {
+        var assignment = ASSIGNMENT.matcher(command);
+        if (assignment.find()) {
+            return assignment.end();
+        }
+        var word = WORD.matcher(command);
+        return word.find() && WRAPPERS.contains(word.group(1)) ? word.end() : 0;
     }
 }
