@@ -9,9 +9,7 @@
  */
 package de.planmarshall.workflow.engine;
 
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -97,29 +95,7 @@ public final class WaitSlices {
      * @return the rows, in time order; empty when the span is shorter than one millisecond
      */
     public List<WaitRow> rows(WaitReason reason, MetricsRow.Phase phase, Instant startedAt, Instant endedAt) {
-        Objects.requireNonNull(reason, "reason");
-        Objects.requireNonNull(phase, PHASE);
-        Objects.requireNonNull(startedAt, "startedAt");
-        Objects.requireNonNull(endedAt, "endedAt");
-        var end = endedAt.isBefore(startedAt) ? startedAt : endedAt;
-        if (Duration.between(startedAt, end).toMillis() == 0L) {
-            return List.of();
-        }
-        var slices = PauseSlices.derive(startedAt, end, reason, reason.deliberate(), sleepSpans.spans());
-        if (slices.isEmpty()) {
-            return List.of();
-        }
-        var rows = new ArrayList<WaitRow>(slices.size());
-        for (var slice : slices) {
-            rows.add(WaitRow.builder()
-                    .phase(phase)
-                    .waitReason(slice.waitReason())
-                    .deliberate(slice.deliberate())
-                    .durationMs(slice.durationMs())
-                    .startedAt(slice.startedAt())
-                    .build());
-        }
-        return List.copyOf(rows);
+        return PauseSlices.rows(reason, phase, startedAt, endedAt, sleepSpans.spans());
     }
 
     /**

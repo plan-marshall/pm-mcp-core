@@ -35,6 +35,7 @@ import de.planmarshall.core.store.ReplanRecord;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
 import de.planmarshall.workflow.plan.PlanTime.Now;
 import de.planmarshall.workflow.plan.PlanTime.OpenWait;
 import de.planmarshall.workflow.plan.PlanTime.PhaseTime;
@@ -202,7 +203,28 @@ final class PlanTimeReading {
                 .filter(condition -> !ended || condition.raisedAt().isBefore(end))
                 .ifPresent(condition -> waits.add(new Standing(WaitReason.INTEGRITY_HOLD, condition.raisedAt(),
                         new Subject(CONDITION, condition.kind()))));
+        status.condition().filter(PendingCondition::awaitsOperator)
+                .filter(condition -> !ended || condition.raisedAt().isBefore(end))
+                .ifPresent(condition -> waits.add(new Standing(WaitReason.CONDITION_HOLD, condition.raisedAt(),
+                        new Subject(CONDITION, condition.kind()))));
+        openStall().ifPresent(stall -> waits.add(new Standing(WaitReason.STALLED, stall.openedAt(),
+                new Subject(HOLD, stall.id()))));
         return List.copyOf(waits);
+    }
+
+    /**
+     * @return the stall the running plan is held by; empty when it made progress since the stall was read, and for an
+     *         ended plan, whose end wrote the row
+     */
+    private Optional<HoldInterval> openStall() {
+        return inputs.holds().stream()
+                .filter(interval -> !ended && interval.closedAt() == null && isStall(interval))
+                .filter(interval -> interval.openedAt().toEpochMilli() == status.updatedAt().toEpochMilli())
+                .findFirst();
+    }
+
+    private static boolean isStall(HoldInterval interval) {
+        return WaitReason.STALLED.wireName().equals(interval.reason());
     }
 
     private Optional<Rest> openRest() {
@@ -299,7 +321,10 @@ final class PlanTimeReading {
         return history.isEmpty() || openRest().isPresent() ? Optional.empty() : Optional.of(TimeGroup.RUNTIME);
     }
 
-    /** @return the open conditions and holds; the integrity hold is a wait of its own and is not repeated */
+    /**
+     * @return the open conditions and holds that are no wait of their own; a hold of the operator is one of
+     *         {@link #standing} and is not repeated
+     */
     private List<OpenWait> holds(@Nullable TimeGroup group) {
         var open = new ArrayList<OpenWait>();
         var named = new HashSet<String>();
@@ -307,12 +332,14 @@ final class PlanTimeReading {
             named.add(condition.kind());
             if (INTEGRITY_BREACH.equals(condition.kind())) {
                 named.add(WaitReason.INTEGRITY_HOLD.wireName());
+            } else if (condition.awaitsOperator()) {
+                named.add(WaitReason.CONDITION_HOLD.wireName());
             } else {
                 open.add(hold(group, condition.kind(), condition.raisedAt(), new Subject(CONDITION, condition.kind())));
             }
         });
         inputs.holds().stream()
-                .filter(interval -> interval.closedAt() == null)
+                .filter(interval -> interval.closedAt() == null && !isStall(interval))
                 .filter(interval -> !named.contains(reasonOf(interval)))
                 .sorted(Comparator.comparing(HoldInterval::openedAt))
                 .forEach(interval -> open.add(hold(group, reasonOf(interval), interval.openedAt(),

@@ -37,6 +37,8 @@ import java.util.function.Function;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -370,6 +372,37 @@ class WaitSlicesTest {
                 () -> assertEquals(T0, rows.getFirst().startedAt(), "the row carries the entry instant"),
                 () -> assertEquals(60_000L, rows.getFirst().durationMs(), "the row carries the backoff span"),
                 () -> assertFalse(rows.getFirst().deliberate(), "a server retry is not deliberate"));
+    }
+
+    @ParameterizedTest(name = "{0}: {1} row(s)")
+    @DisplayName("the fallback of a spent budget closes a condition hold, and no other condition")
+    @CsvSource({"precondition_unmet, 1", "job_incomplete, 0"})
+    void fallbackClosesAConditionHold(String kind, int expected) {
+        var fixtures = new EngineFixtures();
+        var engine = engine(fixtures, plan("execute.wait", """
+                state execute.wait
+                    link next proceed ()
+                        do test.proceed
+                            done -> completed
+                            failed -> execute.fallback
+                state execute.fallback
+                    link next proceed ()
+                        do test.proceed
+                            done -> completed
+                            failed -> handed_back
+                """), waits(SleepSpans.NONE));
+        startCommitted(engine);
+        commit(transaction -> statuses.write(transaction,
+                engine.raise(statuses.read().orElseThrow(), kind, Map.of()).status()));
+        fixtures.clock.tick(Duration.ofSeconds(90));
+
+        commit(transaction -> engine.unwindToFallback(statuses.read().orElseThrow(), "execute.fallback", statuses,
+                transaction, history()));
+
+        var rows = store.snapshot().waitRows();
+        assertEquals(expected, rows.size(), "only a hold of the operator leaves a row");
+        assertTrue(rows.stream().allMatch(row -> row.waitReason() == WaitReason.CONDITION_HOLD
+                && row.startedAt().equals(T0) && row.durationMs() == 90_000L), "the row spans the hold");
     }
 
     @Test

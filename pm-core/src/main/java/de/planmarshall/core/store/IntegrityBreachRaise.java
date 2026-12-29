@@ -38,6 +38,9 @@ import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
  * <p>
  * A cause already present (same kind and store) is not added twice, and raising no cause changes nothing, so the
  * matched control of the raisers — the evidence matches — writes nothing either.
+ * <p>
+ * A condition only the operator clears is a hold, and a breach that replaces it ends it: the raise writes its
+ * {@code condition_hold} row in the same transaction (ADR {@code core-store/178}).
  *
  * @since 0.1
  */
@@ -147,10 +150,23 @@ public class IntegrityBreachRaise {
         if (raised.equals(found.get())) {
             return false;
         }
+        // read before the transaction holds anything: metrics that cannot take the row must not stop the raise
+        var rows = replacedHold(scope, found.get(), at);
         var write = ScopeTransaction.open(transaction, scope, auditSink, clock);
         store.write(write, raised);
+        if (!rows.isEmpty()) {
+            new MetricsStore(scope).append(write, rows);
+        }
         write.commit();
         return true;
+    }
+
+    /** @return the rows of the condition hold the breach replaces, which ends with the raise; empty for none */
+    private static List<WaitRow> replacedHold(JournalScope scope, WorkflowStatus status, Instant at) {
+        return status.condition().filter(PendingCondition::awaitsOperator)
+                .map(replaced -> HoldWaitRows.of(scope, WaitReason.CONDITION_HOLD, status.phase(), replaced.raisedAt(),
+                        at, List.of()))
+                .orElse(List.of());
     }
 
     /**

@@ -632,10 +632,10 @@ class PlanTimeTest {
         }
 
         @Test
-        @DisplayName("another open condition stands under the open waits, and the runtime's time stays its own")
+        @DisplayName("a condition the server remedies stands under the open waits, and the runtime's time stays its own")
         void openConditionIsListed() {
-            var status = running(STEP).toBuilder().pendingCondition(condition("precondition_unmet", 50)).build();
-            var same = HoldInterval.builder().id("c-1").kind("condition").openedAt(at(50)).reason("precondition_unmet")
+            var status = running(STEP).toBuilder().pendingCondition(condition("job_incomplete", 50)).build();
+            var same = HoldInterval.builder().id("c-1").kind("condition").openedAt(at(50)).reason("job_incomplete")
                     .build();
             var inputs = inputs(status, List.of(entered(1, EXECUTE, STEP, 0)), List.of(), 80).toBuilder()
                     .holds(List.of(same)).build();
@@ -643,9 +643,69 @@ class PlanTimeTest {
             var wait = only(inputs);
 
             assertAll("the open condition",
-                    () -> assertEquals("precondition_unmet", wait.reason(), "the condition is named once"),
+                    () -> assertEquals("job_incomplete", wait.reason(), "the condition is named once"),
                     () -> assertEquals(TimeGroup.RUNTIME, wait.group(), "a condition is no group of its own"),
                     () -> assertEquals(at(50), wait.since(), "it says since when it is open"));
+        }
+
+        @Test
+        @DisplayName("a condition only the operator clears counts as the operator's time and is listed once")
+        void conditionHoldIsTheOperators() {
+            var status = running(STEP).toBuilder().pendingCondition(condition("precondition_unmet", 50)).build();
+            var same = HoldInterval.builder().id("c-1").kind("condition").openedAt(at(50)).reason("precondition_unmet")
+                    .build();
+            var kept = HoldInterval.builder().id("c-2").kind("hold").openedAt(at(50)).reason("condition_hold").build();
+            var inputs = inputs(status, List.of(entered(1, EXECUTE, STEP, 0)), List.of(), 80).toBuilder()
+                    .holds(List.of(same, kept)).build();
+
+            var wait = only(inputs);
+
+            assertAll("the condition hold",
+                    () -> assertEquals("condition_hold", wait.reason(), "the wait names the hold's reason"),
+                    () -> assertEquals(TimeGroup.OPERATOR, wait.group(), "the hold waits for the operator"),
+                    () -> assertEquals(at(50), wait.since(), "it counts from the raise"),
+                    () -> assertEquals(new Subject("condition", "precondition_unmet"), wait.subject(),
+                            "the subject names the condition"),
+                    () -> assertEquals(seconds(30), PlanTime.of(inputs).split().time(TimeGroup.OPERATOR),
+                            "the held time is the operator's"));
+        }
+
+        @Test
+        @DisplayName("a stalled hold counts as the operator's time, before the wait of the state under it")
+        void stalledHoldIsTheOperators() {
+            var status = running(CI_STATE).toBuilder().updatedAt(at(40)).build();
+            var stall = HoldInterval.builder().id("hold-1").kind("hold").openedAt(at(40)).reason("stalled").build();
+            var inputs = inputs(status, List.of(entered(1, FINALIZE, CI_STATE, 10)), List.of(), 100).toBuilder()
+                    .holds(List.of(stall)).build();
+
+            var waits = PlanTime.nowOf(inputs).orElseThrow().waits();
+            var split = PlanTime.of(inputs).split();
+
+            assertAll("the stalled hold",
+                    () -> assertEquals(List.of("stalled", "ci"), waits.stream().map(OpenWait::reason).toList(),
+                            "the hold stands first and once"),
+                    () -> assertEquals(new Subject("hold", "hold-1"), waits.getFirst().subject(),
+                            "the subject names the hold"),
+                    () -> assertEquals(seconds(60), split.time(TimeGroup.OPERATOR), "the stall is the operator's"),
+                    () -> assertEquals(seconds(30), split.time(TimeGroup.EXTERNAL), "the time before it is the wait's"));
+        }
+
+        @Test
+        @DisplayName("a stall the plan has moved on from, and one of an ended plan, are no open wait")
+        void outlivedStallIsNoWait() {
+            var stall = HoldInterval.builder().id("hold-1").kind("hold").openedAt(at(40)).reason("stalled").build();
+            var moved = inputs(running(STEP).toBuilder().updatedAt(at(60)).build(),
+                    List.of(entered(1, EXECUTE, STEP, 0)), List.of(), 100).toBuilder().holds(List.of(stall)).build();
+            var over = inputs(ended(100).toBuilder().updatedAt(at(40)).build(),
+                    List.of(entered(1, EXECUTE, STEP, 0)), List.of(), 200).toBuilder().holds(List.of(stall)).build();
+
+            assertAll("the stall that is over",
+                    () -> assertEquals(List.of(), PlanTime.nowOf(moved).orElseThrow().waits(),
+                            "progress ended the stall"),
+                    () -> assertEquals(Duration.ZERO, PlanTime.of(moved).split().time(TimeGroup.OPERATOR),
+                            "no time of a plan that moves is the operator's"),
+                    () -> assertEquals(Duration.ZERO, PlanTime.of(over).split().time(TimeGroup.OPERATOR),
+                            "the end closes the stall by its row"));
         }
 
         @Test

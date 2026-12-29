@@ -44,6 +44,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
+import de.planmarshall.core.spi.SleepSpans;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalReportSink;
 import de.planmarshall.core.store.ReportEvent;
@@ -55,6 +56,7 @@ import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.ReportText;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.start.StalledScopeDetector.Cause;
+import de.planmarshall.runtime.start.StalledScopeDetector.EndedStall;
 import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
 import de.planmarshall.runtime.start.StalledScopeDetector.StalledHold;
 
@@ -96,7 +98,17 @@ class HoldReleasedReportTest {
         journal = new ReportJournal(base, Clock.fixed(clockInstant, ZoneOffset.UTC));
         opening = createNiceMock(OperatorPort.class);
         replay(opening);
-        adapter = new HoldReleasedReport(project, new JournalReportSink(journal, locks, auditSink), opening);
+        adapter = new HoldReleasedReport(project, new JournalReportSink(journal, locks, auditSink), opening,
+                rows(locks, auditSink));
+    }
+
+    private StallWaitRows rows(LockManager locks, AuditSink auditSink) {
+        return new StallWaitRows(base, project, locks, auditSink, Clock.fixed(clockInstant, ZoneOffset.UTC),
+                SleepSpans.NONE);
+    }
+
+    private static EndedStall ended(Hold hold) {
+        return new EndedStall(hold, "phase-5-execute", hold.since().plusSeconds(3_600));
     }
 
     private Hold hold(AuditRecord.Scope scopeType) {
@@ -119,7 +131,7 @@ class HoldReleasedReportTest {
     void releasedPlanHoldWritesOneReport() {
         var hold = hold(AuditRecord.Scope.PLAN);
 
-        adapter.holdReleased(hold, StalledScopeDetector.HOLD_RELEASED);
+        adapter.holdReleased(ended(hold), StalledScopeDetector.HOLD_RELEASED);
 
         var fold = journal.fold();
         var report = fold.reports().getFirst();
@@ -147,7 +159,7 @@ class HoldReleasedReportTest {
     void releasedEpicHoldWritesTheEpicsOrigin() {
         var hold = hold(AuditRecord.Scope.EPIC);
 
-        adapter.holdReleased(hold, StalledScopeDetector.HOLD_RELEASED);
+        adapter.holdReleased(ended(hold), StalledScopeDetector.HOLD_RELEASED);
 
         assertEquals(ReportFrom.epic(project, hold.scopeId()), journal.fold().reports().getFirst().from(),
                 "the report comes from the project and the epic");
@@ -164,7 +176,7 @@ class HoldReleasedReportTest {
         replay(port);
         var withOpening = new HoldReleasedReport(project, (kind, from, subject, body, detail) -> {
             throw new IllegalStateException("a hold that opens owes no report");
-        }, port);
+        }, port, rows(createNiceMock(LockManager.class), createNiceMock(AuditSink.class)));
 
         withOpening.holdOpened(hold);
 
@@ -180,7 +192,7 @@ class HoldReleasedReportTest {
         var hold = hold(AuditRecord.Scope.PLAN);
         HoldReleaseDedupe.markActReleased(project, hold);
 
-        adapter.holdReleased(hold, StalledScopeDetector.HOLD_RELEASED);
+        adapter.holdReleased(ended(hold), StalledScopeDetector.HOLD_RELEASED);
 
         assertTrue(journal.fold().reports().isEmpty(),
                 "the hold the act surface reported gets no second report");
@@ -193,7 +205,7 @@ class HoldReleasedReportTest {
         HoldReleaseDedupe.reserveActReleased(project, hold);
         HoldReleaseDedupe.abandonActReleased(project, hold);
 
-        adapter.holdReleased(hold, StalledScopeDetector.HOLD_RELEASED);
+        adapter.holdReleased(ended(hold), StalledScopeDetector.HOLD_RELEASED);
 
         assertEquals(1, journal.fold().reports().size(),
                 "the detector writes its report after a failed act hand-off");
@@ -202,7 +214,7 @@ class HoldReleasedReportTest {
     @Test
     @DisplayName("a release that announces another report writes none")
     void anotherReportWritesNone() {
-        adapter.holdReleased(hold(AuditRecord.Scope.PLAN), "plan.started");
+        adapter.holdReleased(ended(hold(AuditRecord.Scope.PLAN)), "plan.started");
 
         assertTrue(journal.fold().reports().isEmpty(), "another report writes no hold report");
     }
@@ -214,7 +226,7 @@ class HoldReleasedReportTest {
         var intent = journal.file().resolveSibling(journal.file().getFileName() + ".report-intent");
         writeIntent(intent, owed);
 
-        adapter.holdReleased(hold(AuditRecord.Scope.PLAN), StalledScopeDetector.HOLD_RELEASED);
+        adapter.holdReleased(ended(hold(AuditRecord.Scope.PLAN)), StalledScopeDetector.HOLD_RELEASED);
 
         var fold = journal.fold();
         var recovered = fold.reports().getFirst();

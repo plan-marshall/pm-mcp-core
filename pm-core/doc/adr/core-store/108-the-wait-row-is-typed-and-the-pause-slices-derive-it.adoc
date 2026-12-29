@@ -49,7 +49,9 @@ reason `asleep` (ADR link:173-a-sleep-of-the-machine-is-a-wait-reason-of-its-own
 
 * The wait rows of the `pm-workflow` waits are written by the workflow engine's `WaitSlices` seam (PLAN-CL-23),
   which slices each span by `PauseSlices` and appends the rows through `MetricsStore`; the `integrity_hold` row of
-  PLAN-CL-17 is written directly by its owner `HoldActs`. `MetricsRecorder` reads the stored rows at the start and owns
+  PLAN-CL-17 is written directly by its owner `HoldActs`. Amended 2026-12-29: the rows of the holds `condition_hold` and
+  `stalled` are written by whatever ends the hold
+  (link:178-a-hold-of-the-operator-is-a-wait-reason-of-its-own.adoc[ADR 178]). `MetricsRecorder` reads the stored rows at the start and owns
   only the figures.
 * The codec's document gains a `waitRows` component; a caller that only writes task, idle and foreign rows keeps its
   three-argument constructor.

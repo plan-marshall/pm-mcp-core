@@ -653,13 +653,14 @@ however short it is. That includes a wait of less than a millisecond, for which 
   jobs covers that job alone, and the rest of the state stays unmeasured. While it is open it counts from the start of
   the job that runs in it, the time before is unmeasured, and with no job running nothing of it is measured;
 * a wait that is open, and one the end of the plan cut off, has no row yet. It is taken from the last state of the history
-  and counts to `asOf` or to the end, without the sleep spans inside it. A pause and an integrity hold are taken from the
-  status the same way while the plan lives; the end of a plan closes their rows (`PlanEndActs`), and a breach raised
-  after the end is no wait;
+  and counts to `asOf` or to the end, without the sleep spans inside it. A pause, an integrity hold and a
+  condition only the operator clears (`awaitsOperator`) are taken from the status the same way while the plan lives, and
+  a stall from the open holds handed in, as long as the plan has made no progress since it opened; the end of a plan
+  closes their rows (`PlanEndActs`), and a breach raised after the end is no wait;
 * a waiting state the plan left without a row is a wait nobody recorded. Its reason is named, or its node where the state
   does not tell the reason;
-* open conditions and holds stand behind the waits of `now` and are no group: they name the group the time counts in
-  under them.
+* every other open condition and hold, a condition the server remedies and an `overdue` hold, stands behind the waits of
+  `now` and is no group: it names the group the time counts in under it.
 
 `StateWaits` tells what a state waits for. `StateWaits.over(units, awaited)` reads the composed unit the history line names
 and decides by the behaviour of the state, as the engine does when it leaves it: links and questions wait for the

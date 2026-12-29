@@ -32,7 +32,7 @@ import de.planmarshall.core.SchemaResource;
 class WaitReasonSchemaParityTest {
 
     private static final String SCHEMA = "de/planmarshall/core/store/metrics.schema.json";
-    private static final int REASONS = 14;
+    private static final int REASONS = 16;
 
     private static List<String> schemaReasons() {
         var defs = (Map<?, ?>) SchemaResource.load(SCHEMA).get("$defs");
@@ -48,13 +48,13 @@ class WaitReasonSchemaParityTest {
     }
 
     @Test
-    @DisplayName("derives the fourteen reasons of the schema and equals the enum")
+    @DisplayName("derives the sixteen reasons of the schema and equals the enum")
     void parityWithTheSchema() {
         var schema = schemaReasons();
 
         assertAll(
-                () -> assertEquals(REASONS, schema.size(), "the schema should declare fourteen wait reasons"),
-                () -> assertEquals(REASONS, WaitReason.values().length, "the enum should hold fourteen reasons"),
+                () -> assertEquals(REASONS, schema.size(), "the schema should declare sixteen wait reasons"),
+                () -> assertEquals(REASONS, WaitReason.values().length, "the enum should hold sixteen reasons"),
                 () -> assertEquals(schema, enumReasons(), "the enum should hold the schema's reasons in its order"));
     }
 

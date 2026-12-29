@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.store;
 
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
@@ -23,6 +24,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonToken;
 import lombok.Builder;
 import lombok.With;
 import org.jspecify.annotations.Nullable;
@@ -257,8 +260,13 @@ boolean postRunOnly) {
             "role_unqualified", "role_unavailable", "deadline_expired", "withdrawn");
     /** The condition kind of an integrity breach, the one hold whose end is the abort; shared with {@link PlanOutcome}. */
     static final String INTEGRITY_BREACH = "integrity_breach";
-    private static final Set<String> CONDITION_KINDS = Set.of(INTEGRITY_BREACH, "footprint_violation",
-            "job_incomplete", "config_drift", "guard_indeterminate", "precondition_unmet");
+    private static final String FOOTPRINT_VIOLATION = "footprint_violation";
+    private static final String PRECONDITION_UNMET = "precondition_unmet";
+    /** The kinds of a footprint violation only the operator ends. */
+    private static final Set<String> OPERATOR_FOOTPRINTS = Set.of("protected_path", "baseline_dirty");
+    private static final JsonFactory FACTS = new JsonFactory();
+    private static final Set<String> CONDITION_KINDS = Set.of(INTEGRITY_BREACH, FOOTPRINT_VIOLATION,
+            "job_incomplete", "config_drift", "guard_indeterminate", PRECONDITION_UNMET);
     private static final Set<String> RETRY_REASONS = Set.of("flaky", "infra", "timeout");
 
     /**
@@ -848,6 +856,40 @@ boolean postRunOnly) {
                 throw new IllegalArgumentException("'pending_condition.facts' must be a JSON object: " + facts);
             }
             Objects.requireNonNull(raisedAt, "raisedAt");
+        }
+
+        /**
+         * Says whether the condition is a hold of the kind {@code condition} (State Catalogue § Holds and Their Acts):
+         * {@code precondition_unmet}, and a {@code footprint_violation} whose fact {@code kind} is
+         * {@code protected_path} or {@code baseline_dirty}. Every other condition is remedied by the server, and a
+         * breach is a hold of its own kind.
+         *
+         * @return whether only an act of the operator clears the condition
+         */
+        public boolean awaitsOperator() {
+            return switch (kind) {
+                case PRECONDITION_UNMET -> true;
+                case FOOTPRINT_VIOLATION -> OPERATOR_FOOTPRINTS.contains(factKind());
+                default -> false;
+            };
+        }
+
+        /** @return the text member {@code kind} of the facts; empty when they have none or are no JSON */
+        private String factKind() {
+            try (var parser = FACTS.createParser(facts)) {
+                parser.nextToken();
+                while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                    var name = parser.currentName();
+                    var value = parser.nextToken();
+                    if ("kind".equals(name)) {
+                        return value == JsonToken.VALUE_STRING ? parser.getText() : "";
+                    }
+                    parser.skipChildren();
+                }
+                return "";
+            } catch (IOException _) {
+                return "";
+            }
         }
     }
 

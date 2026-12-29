@@ -16,6 +16,7 @@ import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.runtime.start.StalledScopeDetector.EndedStall;
 import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
 
 /**
@@ -28,6 +29,9 @@ import de.planmarshall.runtime.start.StalledScopeDetector.OperatorPort;
  * is the stall that clears because the scope transitioned or made task progress. The opening announcement is passed to
  * the port the assembly wires, so the adapter adds the report without taking the event stream away.
  * <p>
+ * The release is also the one moment the end of a stall is known, so the adapter hands every ended stall to
+ * {@link StallWaitRows}, whoever wrote its report.
+ * <p>
  * One adapter belongs to one project: the port names the hold and its report, never the project, and the detector that
  * announces the hold knows the project it read. The assembly constructs the detector of a project with that project's
  * adapter. The report's {@code created_at} is the sink-call instant of the report journal's clock.
@@ -39,16 +43,19 @@ public final class HoldReleasedReport implements OperatorPort {
     private final String projectId;
     private final ReportSink reports;
     private final OperatorPort opening;
+    private final StallWaitRows rows;
 
     /**
      * @param projectId the project the holds belong to
      * @param reports   where the report of a released hold is handed over
      * @param opening   the port that announces the opening of a hold
+     * @param rows      the writer of the wait row of an ended stall
      */
-    public HoldReleasedReport(String projectId, ReportSink reports, OperatorPort opening) {
+    public HoldReleasedReport(String projectId, ReportSink reports, OperatorPort opening, StallWaitRows rows) {
         this.projectId = Objects.requireNonNull(projectId, "projectId");
         this.reports = Objects.requireNonNull(reports, "reports");
         this.opening = Objects.requireNonNull(opening, "opening");
+        this.rows = Objects.requireNonNull(rows, "rows");
     }
 
     @Override
@@ -57,11 +64,14 @@ public final class HoldReleasedReport implements OperatorPort {
     }
 
     @Override
-    public void holdReleased(Hold hold, String report) {
-        Objects.requireNonNull(hold, "hold");
+    public void holdReleased(EndedStall ended, String report) {
+        Objects.requireNonNull(ended, "ended");
         if (!StalledScopeDetector.HOLD_RELEASED.equals(report)) {
             return;
         }
+        // before the report, and also for a hold an act released: the act wrote its report and no row
+        rows.record(ended);
+        var hold = ended.hold();
         if (HoldReleaseDedupe.consumeActReleased(projectId, hold)) {
             // the act surface already wrote the one plan.hold_released for this hold (PLAN-CL-17 D4)
             return;
