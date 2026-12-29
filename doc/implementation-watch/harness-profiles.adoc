@@ -289,6 +289,28 @@ control: a real settings directory is cleaned as before.
 
 Source:: The landing analysis of PLAN-V2-276 (findings L3-3 and L3-4).
 
+[#PM-WATCH-CLIENT-26]
+=== PM-WATCH-CLIENT-26: A worker replaces a program a later run of the harness starts
+
+Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#headless-helpers[Harness Profiles § Helper
+Executables], link:../specification/harness-profiles/04-profile-verification.adoc#profile-verification[§ Profile
+Verification] (row `paths`), link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-5]
+
+Hazard:: A harness keeps a program it starts itself, such as its search binary, in a cache directory and runs an
+existing copy without checking it again. With that directory in `headless.writable_paths`, a confined worker writes the
+file, and the next worker and the operator's own harness, outside every confinement, run it. The digest of the harness
+executable does not change, so nothing notices.
+Guard:: Profile validation refuses a helper path inside a writable path, and the worker's start refuses a composed
+write set that holds the harness executable or a declared helper. Test: a fixture harness that runs `<cache>/bin/tool`
+is started as a `writer` worker whose task overwrites that file; the write fails or lands in the job-private cache
+home, and a second worker runs the enrolled host tool, whose digest is unchanged. The stage `paths` fails a draft with
+`helper_writable` when an executable file lies below the write set after the run, and with `helper_undeclared` when one
+in a per-worker home is not declared. Matched control: with the helper declared and the cache home per worker, the fixture harness's search,
+file listing and skill tools answer.
+
+Source:: doc/articles/ripgrep.adoc (plan-marshall-documentation): a harness's source that reuses an extracted search
+binary from its cache without a second check.
+
 == On-the-Fly Placeholder Rendering Rules
 
 [#PM-WATCH-CLIENT-1]
