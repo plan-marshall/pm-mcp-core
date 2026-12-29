@@ -13,6 +13,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -701,15 +702,15 @@ public final class WorkflowValidator {
         var hasEntries = !declaredEntries(definition).isEmpty();
         var hasExits = !declaredExits(definition).isEmpty();
         var row = switch (type) {
-            case WORKFLOW -> new TypeRow(Set.of(WorkflowScope.PLAN, WorkflowScope.EPIC), false, false);
-            case RECIPE, INSTANCE -> new TypeRow(Set.of(WorkflowScope.PLAN), false, false);
-            case SUBWORKFLOW -> new TypeRow(Set.of(WorkflowScope.SUBWORKFLOW),
+            case WORKFLOW -> new TypeRow(EnumSet.of(WorkflowScope.PLAN, WorkflowScope.EPIC), false, false);
+            case RECIPE, INSTANCE -> new TypeRow(EnumSet.of(WorkflowScope.PLAN), false, false);
+            case SUBWORKFLOW -> new TypeRow(EnumSet.of(WorkflowScope.SUBWORKFLOW),
                     !ADJUDICATION_UNIT.equals(definition.id()), !isLandingVariant(definition));
             case SYSTEM -> scope == WorkflowScope.SUBWORKFLOW
-                    ? new TypeRow(Set.of(WorkflowScope.SUBWORKFLOW), true, true)
-                    : new TypeRow(Set.of(WorkflowScope.WORKSPACE, WorkflowScope.MACHINE, WorkflowScope.ENTITY), false,
-                    false);
-            case TASK -> new TypeRow(Set.of(WorkflowScope.SUBWORKFLOW, WorkflowScope.ENTITY), false, true);
+                    ? new TypeRow(EnumSet.of(WorkflowScope.SUBWORKFLOW), true, true)
+                    : new TypeRow(EnumSet.of(WorkflowScope.WORKSPACE, WorkflowScope.MACHINE, WorkflowScope.ENTITY),
+                    false, false);
+            case TASK -> new TypeRow(EnumSet.of(WorkflowScope.SUBWORKFLOW, WorkflowScope.ENTITY), false, true);
         };
         var location = definition.frontmatter().location();
         var unitStateId = unitStateId(definition);
@@ -747,7 +748,7 @@ public final class WorkflowValidator {
     /**
      * One row of the Unit Types table as the verifier reads it.
      *
-     * @param scopes  the scopes the type admits
+     * @param scopes  the scopes the type admits, in the order of {@link WorkflowScope}, which a message lists them in
      * @param entries whether the unit declares entries
      * @param exits   whether the unit declares exits
      */

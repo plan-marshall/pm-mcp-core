@@ -1,0 +1,54 @@
+## unit-fixtures/defaults/adjudicate-decisions.pmwf
+(none)
+
+## unit-fixtures/defaults/ask-every-phase.pmwf
+(none)
+
+## unit-fixtures/defaults/execute.pmwf
+(none)
+
+## unit-fixtures/defaults/finalize.pmwf
+(none)
+
+## unit-fixtures/defaults/git-commit-and-push.pmwf
+(none)
+
+## unit-fixtures/defaults/init.pmwf
+(none)
+
+## unit-fixtures/defaults/land.pmwf
+(none)
+
+## unit-fixtures/defaults/landing-pull-request.pmwf
+(none)
+
+## unit-fixtures/defaults/method-test-first.pmwf
+(none)
+
+## unit-fixtures/defaults/outline.pmwf
+(none)
+
+## unit-fixtures/defaults/phase-4-plan.pmwf
+(none)
+
+## unit-fixtures/defaults/phase-sanity-check.pmwf
+(none)
+
+## unit-fixtures/defaults/plan.pmwf
+(none)
+
+## unit-fixtures/defaults/refine.pmwf
+(none)
+
+## unit-fixtures/defaults/remediation-ci-failure.pmwf
+(none)
+
+## unit-fixtures/defaults/remediation-merge-conflict.pmwf
+violation MODEL_JOB_OUTCOMES rule=2 state=remediation-merge.choose at=unit-fixtures/defaults/remediation-merge-conflict.pmwf:42:1 message=the state 'remediation-merge.choose' does not route the outcome 'loop_back' of the return-evaluation primitive 'test.evaluate-decision'
+violation MODEL_JOB_OUTCOMES rule=2 state=remediation-merge.choose at=unit-fixtures/defaults/remediation-merge-conflict.pmwf:42:1 message=the state 'remediation-merge.choose' does not route the outcome 'request_waiver' of the return-evaluation primitive 'test.evaluate-decision'
+
+## unit-fixtures/defaults/remediation-qgate-findings.pmwf
+(none)
+
+## unit-fixtures/defaults/replan.pmwf
+(none)
