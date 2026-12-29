@@ -840,4 +840,4 @@ The coverage per module of F4 is the table of <<rebaseline>> rate for rate: no m
 
 The plan `PLAN-V2-140` (`verify-duration-and-test-design`) of the epic `pm-mcp-core-m2-m4-v2`; the operator's
 instruction of 2026-11-12 and the answers of the refine round (target 600 s, cut-off 5 s); the build commands of
-link:../../CLAUDE.md[`CLAUDE.md`].
+link:../../AGENTS.md[`AGENTS.md`].

@@ -63,7 +63,7 @@ class HarnessEnrolmentSchemaParityTest {
     @DisplayName("a written program entry carries exactly the required members")
     void programEntryMembers() {
         // The rejecting case is stated as a gap, not closed: the module carries no JSON-schema validator in its test
-        // scope and no dependency is added (CLAUDE.md), and no staged plan of the epic owns the rejecting case.
+        // scope and no dependency is added (AGENTS.md), and no staged plan of the epic owns the rejecting case.
         var required = SchemaResource.array(programEntry().get("required"));
         var entry = writtenEntry(Map.of(), Map.of());
 

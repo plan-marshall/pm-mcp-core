@@ -63,7 +63,7 @@ of 2026-11-28; it is not part of the 2026-10-30 answer.
 Their versions come from the parent POM `de.planmarshall:pm-mcp-parent`; a module POM carries no version literal. A
 version the parent does not manage is a finding for the parent, never a literal here.
 
-The rules, in the repository's own words, are recorded in `CLAUDE.md` § Code Standards and § Dependencies and
+The rules, in the repository's own words, are recorded in `AGENTS.md` § Code Standards and § Dependencies and
 Versions: generated test data with the literal-is-the-contract exemption and no `Random` or `UUID.randomUUID()` as
 test data, the generator artifact of each module, contract tests through `ShouldHandleObjectContracts`, `LogAsserts`
 for every `LogRecord`, annotation-based HTTP tests, `@NullMarked` on every production package, `Optional` as a return
@@ -78,7 +78,7 @@ coverage per module instead. Until a plan of the family has landed, the existing
 precedent for a new class.
 
 The log message holder rule stays unchanged and binds this family. It is repeated here word for word from
-`CLAUDE.md` § Code Standards:
+`AGENTS.md` § Code Standards:
 
 [quote]
 ____
@@ -114,7 +114,7 @@ cannot name. This ADR records the rule; the plans carried the migration.
 
 == Consequences
 
-Every plan of the family PLAN-V2-83 to PLAN-V2-108 reads `CLAUDE.md` and this ADR, and every later plan that touches
+Every plan of the family PLAN-V2-83 to PLAN-V2-108 reads `AGENTS.md` and this ADR, and every later plan that touches
 Java reads R20. What is *not* an exception, with the plan that closes it:
 
 * `Optional` as a parameter, field or record component is converted to `@Nullable`: PLAN-V2-97, PLAN-V2-98 and

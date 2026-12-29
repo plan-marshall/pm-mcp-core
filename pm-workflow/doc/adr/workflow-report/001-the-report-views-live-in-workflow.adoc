@@ -64,4 +64,4 @@ to the Operator] and §
 link:../../../../../plan-marshall-documentation/doc/specification/runtime-model/02-local-api-resources.adoc#completion-report[Completion
 Report]; Model Work §
 link:../../../../doc/specification/model-work/09-completion-usage-and-spend.adoc[Model Work § Usage Reporting &
-Spend Classes]; the dependency rules of link:../../../../CLAUDE.md[`CLAUDE.md`].
+Spend Classes]; the dependency rules of link:../../../../AGENTS.md[`AGENTS.md`].
