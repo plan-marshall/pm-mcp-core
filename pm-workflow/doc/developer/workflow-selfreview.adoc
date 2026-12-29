@@ -35,7 +35,8 @@ caused it and the reason. It is no verdict and refuses nothing.
 |`stale_count` (`documentation`)
 |A count or an ordinal in a text, a heading or a caption that does not fit the list or table it describes: the one it
 links to, the one it introduces, or those of its section. A file the plan did not edit counts too.
-|A count that fits one of the lists it can mean; a mismatch the base had with the same words and sizes.
+|A count that fits one of the lists it can mean, or whose list has a part in another file; a count with a link to a
+document nobody handed; a mismatch the base had with the same words and sizes.
 
 |`closed_set_prose` (`documentation`)
 |A text that calls a set closed and gives it another number of members, or names other members, than the list it stands
@@ -44,26 +45,29 @@ at.
 
 |`removed_guard` (`java`)
 |A guard of the base the head no longer has, or has only in a weaker form of the closed list of pairs.
-|A guard that moved within the footprint to a place connected by a call, or that an equal or stronger one replaced.
+|A guard that moved within the footprint to a place connected by a call, into every caller, or with its method to
+another name or file, and one that an equal or stronger one replaced.
 
-|`pair_strength` (`java`)
-|The weaker of two guards that one edit wrote.
+|`asymmetric_pair` (`java`)
+|The weaker of two guards that one edit wrote, by the closed list of pairs. A condition that throws unless a call
+matches takes the narrower call as the stronger one, and a condition that throws when it matches the wider one.
 |A pair of which one stood at the base.
 
 |`restated_set` (`java`)
 |A list of string literals that repeats an enum or a constant set of the footprint, also with one member more or less.
 |A reference to the constant.
 
-|`boundary_input` (`java`)
+|`unvalidated_boundary_input` (`java`)
 |A new parameter of a public method that no check in the body reads.
-|A checked one, a `boolean`, and one the method had at the base.
+|A checked one, a `boolean`, and one the method had at the base, also in a file that moved.
 
-|`stale_description` (`java`)
-|A method whose tokens changed under an unchanged Javadoc.
+|`description_vs_body` (`java`)
+|A method whose body changed under an unchanged Javadoc.
 |A method whose Javadoc changed with it, and one that only inherits it.
 |===
 
-`JavaTokens` reads Java text as tokens and comments, `JavaSource` finds the types, members and statements in them, and
+`JavaTokens` reads Java text as tokens and comments, `JavaSource` finds the types and members in them, `GuardStrength`
+holds the list of pairs of which one guard is the weaker, and
 `ProseStructure` finds the sections, lists, tables and links of an AsciiDoc text. `CloneDetector` of `workflow.finalize`
 uses the same tokens.
 
@@ -87,8 +91,8 @@ uses the same tokens.
 . `SelfReviewRound.open(registered, input, lookup)` selects the surfacers, runs their detectors and collects the
   candidates. Their origin is `detected`, `seeded` (the class the plan removes), `passage` (a hunk of a delta with its
   surroundings), `reference` (a file that names what changed) or `diagnostic`.
-. `facts(earlier)` are the facts of the review tasks.
-. `close(closing, earlier)` combines the verdicts and answers the `SelfReviewRoundRecord` to append to
+. `facts(history)` are the facts of the review tasks. They say how many stored rounds cannot be read.
+. `close(closing, history)` combines the verdicts and answers the `SelfReviewRoundRecord` to append to
   `SelfReviewRoundLog`
   (link:../../../pm-core/doc/developer/core-store.adoc#_the_self_review_rounds[Scope Stores Developer Guide § The
   Self-Review Rounds]). Its `mayClose` says whether the step is done.
@@ -101,13 +105,18 @@ with the total and the number left out. `tested` is `direct`, `via_caller` with 
 
 * *A clean delta round is not the end.* It covers what changed since the last round. The next round is a full one, and
   only that one closes the step.
+* *Only a blocking finding makes a round `findings`.* A criterion nobody could check is a finding that blocks nothing:
+  the round stays `clean_unverified` and closes the step.
 * *A round is `reviewed` only with a verdict.* `coverage()` says that the detectors reached something; a review task
-  that delivered nothing leaves the round `not_run`.
+  that delivered nothing leaves the round `not_run`, with the reason the task closed with where the caller hands it.
 * *An empty list of consumers is a statement.* An adapter of `ConsumerLookup` whose index is incomplete, or that timed
   out, answers `NotDerived` with the reason and never `Found` with an empty list.
 * *A class no detector knows is said.* When the outline names one, the round stores it as `unknown_target_class`;
-  otherwise its empty result would read as "none left".
-* *Hand every version of a file.* Without the versions, a removed guard names its writer as `not_derived`.
+  otherwise its empty result would read as "none left". A class whose surfacer has no file in the change stands in the
+  facts as `unapplicable_target_class`.
+* *Hand every version of every file.* A guard can move into a helper before it is deleted there, so the writer is found
+  by rebuilding the footprint as each change left it. Without the versions, a removed guard names its writer as
+  `not_derived`.
 * *Hand the documents a changed file is counted in.* A stale count in a file that is neither in the footprint nor in the
   context is not seen.
 

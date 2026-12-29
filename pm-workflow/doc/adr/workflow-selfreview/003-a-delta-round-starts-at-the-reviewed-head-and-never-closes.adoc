@@ -30,7 +30,8 @@ content and no commit, so it has no ancestors. The step's row in the Normative S
 * `SelfReviewRound.close` sets `may_close` for a full round whose combined verdict is `clean` or `clean_unverified`, and
   for no other.
 * A review task without a verdict leaves the round `not_run` with the reason the task closed with, or `not_submitted`. A
-  finding of another task wins over it: the round is then `reviewed` with `findings`.
+  blocking finding of another task wins over it: the round is then `reviewed` with `findings`. A finding that blocks
+  nothing leaves the verdict to the tasks, and a task that says `findings` without raising one submitted nothing.
 * The consumers outside the footprint come through the port `ConsumerLookup`, which answers `Found` or `NotDerived` with
   a reason. A symbol without an answer is `not_derived`, never one with an empty list.
 
@@ -46,6 +47,8 @@ content and no commit, so it has no ancestors. The step's row in the Normative S
 * The caller fetches the base branch first and hands the rounds of `SelfReviewRoundLog`
   (link:../../../../pm-core/doc/adr/core-store/179-the-self-review-rounds-are-a-log-of-their-own.adoc[ADR
   core-store/179]).
+* A stored line that cannot be read keeps its number. The next round is full and is numbered behind it, the facts say
+  how many lines are missing, and the total of the cohort holds the lines that can be read.
 * A finding is self-seeded when the commit in its `introduced_by` is one of the fix commits the caller hands.
 * The outline record has no member for the defect class a plan removes, so the caller hands it as a value.
 

@@ -32,8 +32,8 @@ no library that parses Java or AsciiDoc is a dependency of this repository.
 * Java is read as tokens by `JavaTokens` and `JavaSource`, and AsciiDoc as lines by `ProseStructure`, all written here.
   `CloneDetector` reads its tokens from `JavaTokens` too, so the repository has one tokenizer.
 * Two domains have a surfacer: `documentation` over `asciidoc` (`stale_count`, `closed_set_prose`) and `java`
-  (`removed_guard`, `pair_strength`, `restated_set`, `boundary_input`, `stale_description`). A Python or JavaScript file
-  is `not_scanned`.
+  (`removed_guard`, `asymmetric_pair`, `restated_set`, `unvalidated_boundary_input`, `description_vs_body`). A Python
+  or JavaScript file is `not_scanned`.
 
 == Alternatives Considered
 
