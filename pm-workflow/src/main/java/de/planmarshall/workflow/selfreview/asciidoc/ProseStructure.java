@@ -12,6 +12,7 @@ package de.planmarshall.workflow.selfreview.asciidoc;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -420,7 +421,7 @@ final class ProseStructure {
             var range = new LineRange(start + 1, Math.min(index + 1, lines.length));
             var rows = delimiter.startsWith("|") ? table.rows() : UNKNOWN;
             table.cells.forEach(cell -> texts.add(new Draft(Place.ITEM, List.of(cell))));
-            add(new Enumeration(range, rows, rows, List.copyOf(table.members)), start + 1);
+            add(new Enumeration(range, rows, rows, table.members()), start + 1);
             attached = inOpenBlock;
         }
 
@@ -578,7 +579,8 @@ final class ProseStructure {
 
         private final String attributes;
         private final List<Line> cells = new ArrayList<>();
-        private final List<String> members = new ArrayList<>();
+        /** The name each row begins with, by the place of its first cell in the grid. */
+        private final Map<Integer, String> leading = new LinkedHashMap<>();
         private int filled;
         private int firstLineCells;
         private final int columns;
@@ -634,7 +636,8 @@ final class ProseStructure {
                 var text = line.substring(Math.min(position + 1, end), end).strip();
                 var width = width(specifier);
                 if (columns > 0 && filled % columns == 0 || columns == 0 && position < 4) {
-                    leadingCode(text).ifPresent(members::add);
+                    var place = filled;
+                    leadingCode(text).ifPresent(name -> leading.put(place, name));
                 }
                 filled += width;
                 cells.add(new Line(text, number));
@@ -713,14 +716,33 @@ final class ProseStructure {
             return end;
         }
 
+        private int width() {
+            return columns > 0 ? columns : firstLineCells;
+        }
+
+        private int headerRows() {
+            var isImplicit = secondLineBlank && firstLineCells == width() && !hasOption("noheader");
+            return header || isImplicit ? 1 : 0;
+        }
+
         private int rows() {
-            var width = columns > 0 ? columns : firstLineCells;
+            var width = width();
             if (partial || filled == 0 || width == 0 || filled % width != 0) {
                 return UNKNOWN;
             }
-            var implicit = secondLineBlank && firstLineCells == width && !hasOption("noheader");
-            var footer = hasOption("footer") ? 1 : 0;
-            return Math.max(0, filled / width - (header || implicit ? 1 : 0) - footer);
+            return Math.max(0, filled / width - headerRows() - (hasOption("footer") ? 1 : 0));
+        }
+
+        /** The names the rows of data begin with; all names when the rows cannot be told apart. */
+        private List<String> members() {
+            var rows = rows();
+            if (rows == UNKNOWN) {
+                return List.copyOf(leading.values());
+            }
+            var first = headerRows() * width();
+            var end = first + rows * width();
+            return leading.entrySet().stream().filter(entry -> entry.getKey() >= first && entry.getKey() < end)
+                    .map(Map.Entry::getValue).toList();
         }
     }
 }

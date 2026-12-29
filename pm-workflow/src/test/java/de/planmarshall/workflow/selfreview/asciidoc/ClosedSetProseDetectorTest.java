@@ -13,11 +13,15 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.workflow.selfreview.ChangedContent;
@@ -102,6 +106,25 @@ class ClosedSetProseDetectorTest {
         var reason = detector.detect(surface("The closed set: `build`, `job`, `run`.")).getFirst().reason();
 
         assertTrue(reason.contains("commit") && reason.contains("run"), "one is missing and one is new");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '~', textBlock = """
+            [cols="1",options="header"] ~ `Kind` ~ `build` ~ job   ~        ~ 0
+            [cols="1",options="header"] ~ `Kind` ~ `build` ~ `job` ~        ~ 0
+            [cols="1",options="header"] ~ `Kind` ~ `build` ~ `run` ~        ~ 1
+            [%header%footer,cols="1"]   ~ `Kind` ~ `build` ~ `job` ~ `all`  ~ 0
+            [%header%footer,cols="1"]   ~ `Kind` ~ `build` ~ `run` ~ `all`  ~ 1
+            [cols="1"]                  ~        ~ `build` ~ `run` ~        ~ 1
+            """)
+    @DisplayName("the names in the header and the footer of a table are no members")
+    void headerOfATable(String attributes, String header, String first, String second, String footer, int expected) {
+        var rows = Stream.of(header, first, second, footer).filter(Objects::nonNull).map(cell -> "|" + cell + "\n")
+                .collect(Collectors.joining());
+
+        assertEquals(expected, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
+                "== Kinds\n\nThe closed set: `build`, `job`.\n\n" + attributes + "\n|===\n" + rows + "|===\n"))))
+                .size(), "only the rows of data hold members");
     }
 
     @Test

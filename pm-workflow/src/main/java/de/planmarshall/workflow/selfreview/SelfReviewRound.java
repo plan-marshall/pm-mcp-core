@@ -165,7 +165,10 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
                 : List.of();
     }
 
-    /** The files that bring candidates to a delta round; empty for a full round, which narrows nothing. */
+    /**
+     * The files that bring candidates to a delta round; empty for a full round, which narrows nothing. A file the fix
+     * deleted at a path the plan's change does not know had been moved there, so each deleted file can be the one.
+     */
     private static Optional<Set<String>> narrowed(RoundInput input, List<SurfaceCandidate> closure) {
         if (!(input.scope() instanceof RoundScope.Delta(_, var changed))) {
             return Optional.empty();
@@ -173,6 +176,11 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var paths = new HashSet<String>();
         changed.forEach(file -> paths.add(file.path()));
         closure.forEach(candidate -> paths.add(candidate.path()));
+        var known = input.surface().footprintPaths();
+        if (input.sinceAnchor().stream().anyMatch(file -> file.head() == null && !known.contains(file.path()))) {
+            input.surface().footprint().stream().filter(file -> file.head() == null)
+                    .forEach(file -> paths.add(file.path()));
+        }
         return Optional.of(paths);
     }
 
@@ -262,8 +270,8 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
 
     /**
      * The surface as the first changes left it. A file without a text of its own stands as it is at the head, a renamed
-     * one has the texts of its old path until the new one has its own, and a file that a change wrote and a later one
-     * took back is part of the change in between.
+     * one has the text the last change left under its old or its new path, and a file that a change wrote and a later
+     * one took back is part of the change in between.
      */
     private static ReviewSurface after(ReviewSurface surface, List<RoundInput.FileVersion> versions, int written) {
         var handed = versions.stream().map(RoundInput.FileVersion::path).collect(Collectors.toSet());
@@ -274,9 +282,9 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         for (var file : surface.footprint()) {
             var before = file.basePath();
             var paths = before == null || own.contains(before) ? List.of(file.path()) : List.of(file.path(), before);
-            var last = paths.stream().filter(texts::containsKey).findFirst();
+            var last = last(versions.subList(0, written), paths);
             if (last.isPresent()) {
-                add(files, file, texts.get(last.get()));
+                add(files, file, last.get().text());
             } else {
                 add(files, file, paths.stream().anyMatch(handed::contains) ? file.base() : file.head());
             }
@@ -294,6 +302,17 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         texts.entrySet().stream().filter(entry -> entry.getValue() != null && !own.contains(entry.getKey()))
                 .map(entry -> new ChangedContent(entry.getKey(), null, null, entry.getValue())).forEach(files::add);
         return new ReviewSurface(files, context);
+    }
+
+    /** What the last change that wrote one of the paths left; a move writes both, and the text is under one of them. */
+    private static Optional<RoundInput.FileVersion> last(List<RoundInput.FileVersion> written, List<String> paths) {
+        var own = written.stream().filter(version -> paths.contains(version.path())).toList();
+        if (own.isEmpty()) {
+            return Optional.empty();
+        }
+        var last = own.getLast();
+        return own.reversed().stream().takeWhile(version -> version.writer().equals(last.writer()))
+                .filter(version -> version.text() != null).findFirst().or(() -> Optional.of(last));
     }
 
     private static void add(List<ChangedContent> files, ChangedContent file, @Nullable String text) {

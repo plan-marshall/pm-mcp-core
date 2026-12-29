@@ -429,11 +429,17 @@ class RemovedGuardDetectorTest {
             """)
     @DisplayName("a catch that moved into the caller protects only a call in its own try")
     void catchInTheCaller(String statements, int expected) {
-        var base = type("void put(String n) {\nwrite(n);\n}\nvoid write(String k) {\n"
-                + "try { io(k); } catch (IOException e) { restore(); }\n}");
-        var head = type("void put(String n) {\n%s\n}\nvoid write(String k) {\nio(k);\n}".formatted(statements));
+        var body = """
+                void put(String n) {
+                %s
+                }
+                void write(String k) {
+                %s
+                }""";
+        var base = type(body.formatted("write(n);", "try { io(k); } catch (IOException e) { restore(); }"));
 
-        assertEquals(expected, changed(base, head).size(), "the call lies in the try or it does not");
+        assertEquals(expected, changed(base, type(body.formatted(statements, "io(k);"))).size(),
+                "the call lies in the try or it does not");
     }
 
     @Nested
@@ -466,19 +472,52 @@ class RemovedGuardDetectorTest {
         @Test
         @DisplayName("an object of the extended type is made by its own constructor")
         void objectOfTheExtendedType() {
-            var middle = "class Middle {\nMiddle() {\n}\nMiddle(String id) {\n" + CHECK + "}\n}\n";
-            var copy = "Store(String name) {\n}\nMiddle copy(String name) {\nObjects.requireNonNull(name);\n"
-                    + "return new Middle(name);\n}";
+            var middle = """
+                    class Middle {
+                    Middle() {
+                    }
+                    Middle(String id) {
+                    Objects.requireNonNull(id);
+                    }
+                    }
+                    """;
 
-            assertEquals(0, besideTypes(copy, middle), "the constructor that is called still checks");
+            assertEquals(0, besideTypes("""
+                    Store(String name) {
+                    }
+                    Middle copy(String name) {
+                    Objects.requireNonNull(name);
+                    return new Middle(name);
+                    }""", middle), "the constructor that is called still checks");
         }
 
         @Test
         @DisplayName("an unguarded caller that makes an object of the type it extends is seen")
         void unguardedCallerOfTheConstructor() {
-            var root = "class Root {\nRoot() {\n}\nRoot(String id) {\n" + CHECK + "}\n}\n";
-            var callers = "class Use {\nvoid a(String n) {\nObjects.requireNonNull(n);\nnew Root(n);\n}\n}\n"
-                    + "class Sub extends Root {\nSub(String s) {\n}\nRoot copy(String n) {\nreturn new Root(n);\n}\n}";
+            var root = """
+                    class Root {
+                    Root() {
+                    }
+                    Root(String id) {
+                    Objects.requireNonNull(id);
+                    }
+                    }
+                    """;
+            var callers = """
+                    class Use {
+                    void a(String n) {
+                    Objects.requireNonNull(n);
+                    new Root(n);
+                    }
+                    }
+                    class Sub extends Root {
+                    Sub(String s) {
+                    }
+                    Root copy(String n) {
+                    return new Root(n);
+                    }
+                    }
+                    """;
 
             assertEquals(1, detector.detect(new ReviewSurface(
                     List.of(new ChangedContent(PATH, null, root, root.replace(CHECK, ""))),
@@ -489,27 +528,62 @@ class RemovedGuardDetectorTest {
         @CsvSource({"T, String", "List<T>, List<String>", "T[], String[]"})
         @DisplayName("an override of a generic method is the nearest one too")
         void overrideOfAGenericMethod(String generic, String bound) {
-            var types = "class Root<T> {\nvoid put(%s id) {\n}\n}\nclass Middle extends Root<String> {\n"
-                    .formatted(generic) + "void put(%s id) {\n".formatted(bound) + CHECK + "}\n}\n";
+            var types = """
+                    class Root<T> {
+                    void put(%s id) {
+                    }
+                    }
+                    class Middle extends Root<String> {
+                    void put(%s id) {
+                    Objects.requireNonNull(id);
+                    }
+                    }
+                    """;
+            var caller = """
+                    private Middle other;
+                    void run(%s name) {
+                    Objects.requireNonNull(name);
+                    other.put(name);
+                    }""";
 
-            assertEquals(0, besideTypes("private Middle other;\nvoid run(%s name) {\n".formatted(bound)
-                    + "Objects.requireNonNull(name);\nother.put(name);\n}", types), "the override still checks");
+            assertEquals(0, besideTypes(caller.formatted(bound), types.formatted(generic, bound)),
+                    "the override still checks");
         }
 
         @Test
         @DisplayName("a call at the base means the member that was the nearest there")
         void nearestAtTheBase() {
-            var put = "void put(String id) {\n%s}\n";
-            var root = "class Root {\n" + put.formatted(CHECK) + "}\n";
-            var middle = "class Middle extends Root {\n" + put.formatted("") + "}\n";
-            var uses = "class Use {\nRoot root;\nMiddle middle;\nvoid a(String n) {\nroot.put(n);\n}\n"
-                    + "void b(String n) {\nmiddle.put(n);\n}\n}\n";
+            var root = """
+                    class Root {
+                    void put(String id) {
+                    Objects.requireNonNull(id);
+                    }
+                    }
+                    """;
+            var middle = """
+                    class Middle extends Root {
+                    void put(String id) {
+                    }
+                    }
+                    """;
+            var uses = """
+                    class Use {
+                    Root root;
+                    Middle middle;
+                    void a(String n) {
+                    root.put(n);
+                    }
+                    void b(String n) {
+                    middle.put(n);
+                    }
+                    }
+                    """;
+            var moved = uses.replace("root.put(n);", "Objects.requireNonNull(n);").replace("middle.put(n);", "");
 
             assertTrue(detector.detect(ReviewSurface.of(List.of(
-                            new ChangedContent("src/Root.java", null, root, "class Root {\n}\n"),
-                            new ChangedContent("src/Middle.java", null, middle, "class Middle extends Root {\n}\n"),
-                            new ChangedContent("src/Use.java", null, uses, uses.replace("root.put(n);",
-                                    "Objects.requireNonNull(n);").replace("middle.put(n);", ""))))).isEmpty(),
+                    new ChangedContent("src/Root.java", null, root, "class Root { }"),
+                    new ChangedContent("src/Middle.java", null, middle, "class Middle extends Root { }"),
+                    new ChangedContent("src/Use.java", null, uses, moved)))).isEmpty(),
                     "the guard is in the only caller it had");
         }
 
@@ -517,11 +591,25 @@ class RemovedGuardDetectorTest {
         @CsvSource({"Middle, 0", "Root, 1"})
         @DisplayName("a call on the subtype means its own method, one on the supertype can mean both")
         void method(String declared, int expected) {
-            var types = "class Root {\nvoid put(String id) {\n}\n}\nclass Middle extends Root {\n"
-                    + "void put(String id) {\n" + CHECK + "}\n}\n";
+            var types = """
+                    class Root {
+                    void put(String id) {
+                    }
+                    }
+                    class Middle extends Root {
+                    void put(String id) {
+                    Objects.requireNonNull(id);
+                    }
+                    }
+                    """;
+            var caller = """
+                    private %s other;
+                    void run(String name) {
+                    Objects.requireNonNull(name);
+                    other.put(name);
+                    }""";
 
-            assertEquals(expected, besideTypes("private %s other;\nvoid run(String name) {\n".formatted(declared)
-                    + "Objects.requireNonNull(name);\nother.put(name);\n}", types),
+            assertEquals(expected, besideTypes(caller.formatted(declared), types),
                     "each method the call can mean has to check");
         }
     }
@@ -559,14 +647,24 @@ class RemovedGuardDetectorTest {
     @Test
     @DisplayName("a guard in one branch is not moved by a call in two")
     void deeperThanTheArm() {
-        var checks = "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n";
+        var inAnArm = """
+                private Checks checks;
+                void put(String name) {
+                switch (kind) {
+                case A -> Objects.requireNonNull(name);
+                }
+                }""";
+        var inTwoBranches = """
+                private Checks checks;
+                void put(String name) {
+                if (kind == A) {
+                if (strict) {
+                checks.of(name);
+                }
+                }
+                }""";
 
-        assertEquals(1, detector.detect(new ReviewSurface(List.of(new ChangedContent(PATH, null,
-                        type("private Checks checks;\nvoid put(String name) {\nswitch (kind) {\ncase A -> "
-                                + "Objects.requireNonNull(name);\n}\n}"),
-                        type("private Checks checks;\nvoid put(String name) {\nif (kind == A) {\nif (strict) {\n"
-                                + "checks.of(name);\n}\n}\n}"))),
-                List.of(ChangedContent.unchanged(OTHER, checks)))).size(), "the second condition is a new one");
+        assertEquals(1, besideChecks(inAnArm, inTwoBranches), "the second condition is a new one");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -587,23 +685,53 @@ class RemovedGuardDetectorTest {
     @Test
     @DisplayName("the variable of a negated pattern is in reach behind its condition")
     void variableOfANegatedPattern() {
-        assertEquals(1, besideChecked("private Checks checks;\nvoid put(String name) {\n"
-                + "if (!(key instanceof String checks)) { return; }\nObjects.requireNonNull(name);\n"
-                + "checks.of(name);\n}", "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
+        var body = """
+                private Checks checks;
+                void put(String name) {
+                if (!(key instanceof String checks)) { return; }
+                Objects.requireNonNull(name);
+                checks.of(name);
+                }""";
+
+        assertEquals(1, besideChecks(body, body.replace("Objects.requireNonNull(name);\n", "")),
                 "the call is one on the text");
     }
 
-    @Test
-    @DisplayName("a call in a method of an anonymous class is no longer made on every way")
-    void anonymousClass() {
-        var base = type("private Checks checks;\nvoid put(String name) {\nObjects.requireNonNull(name);\n}");
-        var head = type("private Checks checks;\nvoid put(String name) {\n"
-                + "bus.on(new Handler<String>() { public void run() { checks.of(name); } });\n}");
+    /** A file that changes beside the class whose method checks its argument: how many candidates there are. */
+    private int besideChecks(String base, String head) {
+        return detector.detect(new ReviewSurface(List.of(new ChangedContent(PATH, null, type(base), type(head))),
+                List.of(ChangedContent.unchanged(OTHER, """
+                        class Checks {
+                        void of(String id) {
+                        Objects.requireNonNull(id);
+                        }
+                        }
+                        """)))).size();
+    }
 
-        assertEquals(1, detector.detect(new ReviewSurface(List.of(new ChangedContent(PATH, null, base, head)),
-                        List.of(ChangedContent.unchanged(OTHER,
-                                "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n")))).size(),
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Handler", "Handler<String>", "Handler<String[]>", "a.Handler<Map<String, int[][]>>"})
+    @DisplayName("a call in a method of an anonymous class is no longer made on every way")
+    void anonymousClass(String handler) {
+        var body = """
+                private Checks checks;
+                void put(String name) {
+                %s
+                }""";
+
+        assertEquals(1, besideChecks(body.formatted("Objects.requireNonNull(name);"), body.formatted(
+                "bus.on(new " + handler + "() { public void run() { checks.of(name); } });")),
                 "the check runs only when the handler does");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"{ reject: throw new Refused(); }", "reject: throw new Refused();",
+            "{ stop(); outer: inner: throw new Refused(); }", "{ { throw new Refused(); } }",
+            "{ reject: { stop(); throw new Refused(); } }"})
+    @DisplayName("a throw behind a label or in a block of its own belongs to the branch")
+    void throwBehindALabel(String branch) {
+        assertEquals(1, changed(method("if (name == null) " + branch), method("run();")).size(),
+                "the condition refused the value");
     }
 
     @Test

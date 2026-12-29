@@ -71,7 +71,8 @@ final class Documents {
 
         private String reason() {
             return differing.isEmpty()
-                    ? "states %d where the enumeration has %s".formatted(stated, sizes(actual))
+                    ? "states %d where the enumeration has %s".formatted(stated,
+                    String.join(" or ", actual.stream().distinct().map(String::valueOf).toList()))
                     : "names other members than the enumeration: " + String.join(", ", differing);
         }
     }
@@ -167,10 +168,6 @@ final class Documents {
                 .map(located -> SurfaceCandidate.atHead(detector, located.mismatch().path(), located.lines(),
                         located.mismatch().phrase(), located.mismatch().reason()))
                 .toList();
-    }
-
-    private static String sizes(List<Integer> sizes) {
-        return String.join(" or ", sizes.stream().distinct().map(String::valueOf).toList());
     }
 
     private List<Located> mismatches(Reader reader) {

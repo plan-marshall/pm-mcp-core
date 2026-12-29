@@ -138,6 +138,24 @@ class JavaSourceTest {
                 "the declarations name three fields");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"new JSON<String, Integer>(1)", "new a.JSON<String, Integer>(1)",
+            "JSON<String, Integer>::new", "x instanceof JSON<String, Integer>"})
+    @DisplayName("a comma between the arguments of a type written in capitals parts no fields")
+    void typeInCapitalsOfAValue(String value) {
+        var read = JavaSource.of("class A {\nObject a = " + value + ", b;\n}\n");
+
+        assertEquals(List.of("A#a", "A#b"), read.members().stream().map(Member::key).toList(), "there are two fields");
+    }
+
+    @Test
+    @DisplayName("a comparison of constants opens no type arguments")
+    void comparisonOfConstants() {
+        var read = JavaSource.of("class A {\nboolean a = LOW < B, b = C > LOW;\n}\n");
+
+        assertEquals(List.of("A#a", "A#b"), read.members().stream().map(Member::key).toList(), "there are two fields");
+    }
+
     @Test
     @DisplayName("a member carries its parameters, modifiers, annotations and Javadoc")
     void memberDetails() {

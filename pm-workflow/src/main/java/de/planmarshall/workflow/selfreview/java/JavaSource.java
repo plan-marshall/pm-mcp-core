@@ -282,13 +282,30 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
     /**
      * The position behind a token, or behind the type arguments that open with it. A comparison opens none: type
-     * arguments stand behind a dot or the name of a type and hold nothing but names.
+     * arguments hold nothing but names and stand behind a dot or the name of a type. A name in capitals can be a
+     * constant; it is a type behind {@code new} or {@code instanceof} and in front of {@code ::}.
      */
     private static int behindTypeArguments(List<Token> tokens, int index) {
-        if (index == 0 || !tokens.get(index).is("<")
-                || !tokens.get(index - 1).is(".") && !GuardStrength.isTypeName(tokens.get(index - 1).text())) {
+        if (index == 0 || !tokens.get(index).is("<")) {
             return index + 1;
         }
+        var end = endOfTypeArguments(tokens, index);
+        var isReference = end + 1 < tokens.size() && tokens.get(end).is(":") && tokens.get(end + 1).is(":");
+        return isReference || tokens.get(index - 1).is(".") || GuardStrength.isTypeName(tokens.get(index - 1).text())
+                || isMadeOrTested(tokens, index - 1) ? end : index + 1;
+    }
+
+    /** Whether a name, with the names it is qualified by, stands behind {@code new} or {@code instanceof}. */
+    private static boolean isMadeOrTested(List<Token> tokens, int name) {
+        var index = name;
+        while (index > 1 && tokens.get(index - 1).is(".")) {
+            index -= 2;
+        }
+        return index > 0 && (tokens.get(index - 1).is("new") || tokens.get(index - 1).is("instanceof"));
+    }
+
+    /** The position behind the bracket that closes type arguments, or behind the opening one when they are none. */
+    private static int endOfTypeArguments(List<Token> tokens, int index) {
         var depth = 0;
         for (var position = index; position < tokens.size() && isInTypeArguments(tokens.get(position)); position++) {
             if (tokens.get(position).is("<")) {
@@ -303,7 +320,11 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         return index + 1;
     }
 
-    private static boolean isInTypeArguments(Token token) {
+    /**
+     * @param token a token
+     * @return whether it can be a part of a type with its arguments
+     */
+    static boolean isInTypeArguments(Token token) {
         return token.kind() == Kind.IDENTIFIER
                 || token.kind() == Kind.SYMBOL && "<>,.?&[]@".contains(token.text());
     }

@@ -185,15 +185,21 @@ class GuardConstructs {
             }
         }
 
-        /** Whether the branch itself throws: a statement of it, not one of a branch below it. */
+        /**
+         * Whether the branch itself throws: a statement of it, also behind a label or in a block of its own, not one of
+         * a branch below it.
+         */
         private boolean throwsIn(int branch) {
-            if (!body.get(branch).is("{")) {
-                return body.get(branch).is("throw");
-            }
-            var end = JavaSource.closing(body, branch);
-            var index = branch + 1;
+            var end = CodePlace.endOfStatement(body, branch);
+            var index = branch;
             while (index < end && !body.get(index).is("throw")) {
-                index = Math.max(index + 1, CodePlace.endOfStatement(body, index));
+                if (body.get(index).is("{") || body.get(index).is("}")) {
+                    index++;
+                } else if (CodePlace.isLabel(body, index)) {
+                    index += 2;
+                } else {
+                    index = Math.max(index + 1, CodePlace.endOfStatement(body, index));
+                }
             }
             return index < end;
         }

@@ -245,14 +245,17 @@ final class MemberCalls {
         return (isUnknown || declared.contains(WITHOUT_TYPE)) && names(site.side(), type);
     }
 
-    /** A call without a receiver is one of the own type when that has such a member, whatever else is in reach. */
+    /**
+     * A call without a receiver is one of the own type or of one it extends; a member of another type is in reach only
+     * when the own one has none that fits.
+     */
     private boolean reachesWithoutReceiver(Member called, JavaSource side, Member caller, int arguments) {
         var isOwn = ("." + caller.type() + ".").startsWith("." + called.type() + ".");
         var hasOwn = side.members().stream().anyMatch(member -> member.isExecutable()
                 && member.name().equals(called.name()) && takes(member, arguments)
                 && (caller.type() + ".").startsWith(member.type() + "."));
         var type = simple(called.type());
-        return isOwn || !hasOwn && (names(side, type) || extendsType(simple(caller.type()), type, new HashSet<>()));
+        return isOwn || extendsType(simple(caller.type()), type, new HashSet<>()) || !hasOwn && names(side, type);
     }
 
     private boolean isRelated(String declared, String type) {

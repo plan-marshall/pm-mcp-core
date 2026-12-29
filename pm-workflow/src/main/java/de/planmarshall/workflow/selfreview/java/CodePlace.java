@@ -33,16 +33,18 @@ record CodePlace(int position, List<Integer> branches) {
 
     private static final String IF = "if";
     private static final String ELSE = "else";
+    private static final String FOR = "for";
+    private static final String WHILE = "while";
     private static final String TRY = "try";
     private static final String CATCH = "catch";
     private static final String CASE = "case";
     private static final String DEFAULT = "default";
 
-    private static final Set<String> WITH_BRANCH = Set.of(IF, "for", "while", CATCH);
-    private static final Set<String> WITH_SCOPE = Set.of("if", "while", "for", TRY, CATCH);
+    private static final Set<String> WITH_BRANCH = Set.of(IF, FOR, WHILE, CATCH);
+    private static final Set<String> WITH_SCOPE = Set.of(IF, WHILE, FOR, TRY, CATCH);
     private static final Set<String> BEFORE_ARM = Set.of(";", ":", "}");
     private static final Set<String> TYPES = Set.of("class", "interface", "enum", "record");
-    private static final Set<String> WITH_HEAD = Set.of(IF, "for", "while", "switch", "synchronized");
+    private static final Set<String> WITH_HEAD = Set.of(IF, FOR, WHILE, "switch", "synchronized");
 
     /** @throws NullPointerException if the branches are {@code null} */
     CodePlace {
@@ -164,14 +166,10 @@ record CodePlace(int position, List<Integer> branches) {
     private static boolean isAnonymousClass(List<Token> body, int block) {
         var head = body.get(block).is("{") ? headInFront(body, block) : -1;
         var index = head - 1;
-        while (index > 0 && !body.get(index).is("new") && isPartOfType(body.get(index))) {
+        while (index > 0 && !body.get(index).is("new") && JavaSource.isInTypeArguments(body.get(index))) {
             index--;
         }
         return index >= 0 && index < head - 1 && body.get(index).is("new");
-    }
-
-    private static boolean isPartOfType(Token token) {
-        return token.kind() == Kind.IDENTIFIER || Set.of(".", ",", "<", ">", "?").contains(token.text());
     }
 
     private static int branchEnd(List<Token> body, int index, int start) {
@@ -250,9 +248,17 @@ record CodePlace(int position, List<Integer> branches) {
         if (token.is("do")) {
             return endOfSimple(tokens, endOfStatement(tokens, start + 1));
         }
-        var isLabel = token.kind() == Kind.IDENTIFIER && follows(tokens, start, ":")
+        return isLabel(tokens, start) ? endOfStatement(tokens, start + 2) : endOfSimple(tokens, start);
+    }
+
+    /**
+     * @param tokens some tokens
+     * @param start  where a statement starts
+     * @return whether it starts with a label
+     */
+    static boolean isLabel(List<Token> tokens, int start) {
+        return tokens.get(start).kind() == Kind.IDENTIFIER && follows(tokens, start, ":")
                 && !follows(tokens, start + 1, ":");
-        return isLabel ? endOfStatement(tokens, start + 2) : endOfSimple(tokens, start);
     }
 
     /** A keyword of a type in front of the name of one; {@code record} alone can be a variable. */

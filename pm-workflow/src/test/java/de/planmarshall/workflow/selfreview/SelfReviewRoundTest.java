@@ -261,6 +261,22 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("a file that was moved before the last round and deleted since brings its removed guard")
+        void deletedAfterAMove() {
+            var deleted = changed("old/A.java", GUARDED, null);
+
+            var moved = open(input(delta("new/A.java", new Hunk(1, 9, 0, 0)), List.of(deleted),
+                    changed("new/A.java", GUARDED, null)));
+            var elsewhere = open(input(delta("b.adoc", new Hunk(1, 1, 1, 1)), List.of(deleted,
+                    changed("b.adoc", null, "= B\n")), changed("b.adoc", "= C\n", "= B\n")));
+
+            assertEquals(List.of("old/A.java"),
+                    of(moved, Origin.DETECTED).stream().map(SurfaceCandidate::path).toList(),
+                    "the guard is gone with the file");
+            assertTrue(of(elsewhere, Origin.DETECTED).isEmpty(), "an earlier deletion was reviewed before");
+        }
+
+        @Test
         @DisplayName("a file the fix deleted brings its text at the last reviewed round")
         void deletedFile() {
             var round = open(input(delta("b.adoc", new Hunk(1, 12, 0, 0)), List.of(changed("b.adoc", TABLE, null),
@@ -403,6 +419,20 @@ class SelfReviewRoundTest {
             assertEquals("TASK-1", removedBy(renamed, before, new FileVersion("old/A.java", "TASK-2", null),
                     new FileVersion("new/A.java", "TASK-2", UNGUARDED)), "the move removed nothing");
             assertEquals("TASK-1", removedBy(renamed, before), "the text under the old path shows the removal");
+        }
+
+        @Test
+        @DisplayName("a file that moved back and away again names the last one who removed the guard")
+        void writerBetweenTwoMoves() {
+            var renamed = new ChangedContent("new/A.java", "old/A.java", GUARDED, UNGUARDED);
+
+            assertEquals("TASK-3", removedBy(renamed, new FileVersion("old/A.java", "TASK-1", null),
+                    new FileVersion("new/A.java", "TASK-1", UNGUARDED),
+                    new FileVersion("old/A.java", "TASK-2", GUARDED),
+                    new FileVersion("new/A.java", "TASK-2", null), new FileVersion("old/A.java", "TASK-3", null),
+                    new FileVersion("new/A.java", "TASK-3", UNGUARDED)), "the second task had restored it");
+            assertEquals("TASK-2", removedBy(renamed, new FileVersion("old/A.java", "TASK-1", GUARDED),
+                    new FileVersion("new/A.java", "TASK-2", UNGUARDED)), "the text of the old path is older");
         }
 
         @Test

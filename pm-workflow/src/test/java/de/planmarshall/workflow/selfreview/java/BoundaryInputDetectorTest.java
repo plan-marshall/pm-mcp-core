@@ -18,6 +18,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.workflow.selfreview.ChangedContent;
@@ -133,6 +134,25 @@ class BoundaryInputDetectorTest {
         assertEquals(List.of("String path"), detector.detect(ReviewSurface.of(List.of(
                 new ChangedContent("src/main/java/Store.java", null, base, head)))).stream()
                 .map(SurfaceCandidate::cause).toList(), "the path is no renamed name");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            void check(String value) { }                                | 1
+            void check(String value, int limit) { }                     | 0
+            void check(String value) { Objects.requireNonNull(value); } | 0
+            """)
+    @DisplayName("a method with a variable number of arguments does not stand in for an inherited one")
+    void inheritedBesideVariableArguments(String inherited, int expected) {
+        var head = type("""
+                public void put(String name, String size) {
+                check(size);
+                }
+                void check(String first, Object... rest) {
+                Objects.requireNonNull(first);
+                }""").replace("class Store {", "class Store extends Base {") + "class Base {\n" + inherited + "\n}\n";
+
+        assertEquals(expected, changed(head).size(), "the call can mean the inherited method");
     }
 
     @ParameterizedTest(name = "{0}")
