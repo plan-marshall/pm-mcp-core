@@ -174,10 +174,20 @@ final class GuardMatching {
                 && (hasBodyOf(placed, other) || isCalledInstead(guard.member(), member));
     }
 
-    /** Whether a member can take the place of a block: of one that runs with the class only a static one can. */
+    /**
+     * Whether one member can take the place of the other: only a static one that of a block that runs with the class. A
+     * block that runs with each object can become a static method the constructor calls, and the other way round.
+     */
     private static boolean runAlike(Member old, Member other) {
-        var isBlock = old.kind() == MemberKind.INITIALIZER || other.kind() == MemberKind.INITIALIZER;
-        return !isBlock || old.modifiers().contains(JavaSource.STATIC) == other.modifiers().contains(JavaSource.STATIC);
+        return (!isClassBlock(old) || isStatic(other)) && (!isClassBlock(other) || isStatic(old));
+    }
+
+    private static boolean isClassBlock(Member member) {
+        return member.kind() == MemberKind.INITIALIZER && isStatic(member);
+    }
+
+    private static boolean isStatic(Member member) {
+        return member.modifiers().contains(JavaSource.STATIC);
     }
 
     private static boolean hasBodyOf(Placed placed, Placed other) {

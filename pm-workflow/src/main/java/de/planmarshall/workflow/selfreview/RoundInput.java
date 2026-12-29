@@ -31,7 +31,8 @@ import de.planmarshall.core.build.Diagnostic;
  * @param worktree        the absolute path of the worktree the diagnostics name their files in
  * @param sinceAnchor     the files that changed since the last reviewed round, with their content at its head as the
  *                        base; empty for a full round
- * @param versions        the texts the steps and tasks of the plan left behind, in the order they were written
+ * @param versions        the texts the steps and tasks of the plan left behind, in the order they were written; they
+ *                        also tell a file the plan put back to the base from one that came with a merge
  * @since 0.1
  */
 @Builder

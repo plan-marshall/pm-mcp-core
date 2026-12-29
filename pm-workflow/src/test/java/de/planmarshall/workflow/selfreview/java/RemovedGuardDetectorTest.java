@@ -815,6 +815,20 @@ class RemovedGuardDetectorTest {
                 "the two blocks run at different times");
     }
 
+    @ParameterizedTest(name = "{0} to {1}")
+    @CsvSource({"'', static void check(), 0", "static void check(), '', 0", "static, void check(), 1",
+            "void check(), static, 1"})
+    @DisplayName("a check that moved between a block and a method the constructor calls still runs for each object")
+    void initializerAndHelper(String before, String after, int expected) {
+        assertEquals(expected, changed(type(blockOrHelper(before)), type(blockOrHelper(after))).size(),
+                "only a static block runs once for the class");
+    }
+
+    private static String blockOrHelper(String head) {
+        var member = "static String name;\n%s {\nObjects.requireNonNull(name);\n}".formatted(head);
+        return head.endsWith("check()") ? member + "\nStore() {\ncheck();\n}" : member;
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"{ reject: throw new Refused(); }", "reject: throw new Refused();",
             "{ stop(); outer: inner: throw new Refused(); }", "{ { throw new Refused(); } }",

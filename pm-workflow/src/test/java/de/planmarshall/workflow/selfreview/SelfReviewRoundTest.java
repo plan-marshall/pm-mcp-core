@@ -307,12 +307,24 @@ class SelfReviewRoundTest {
         void restoredFile() {
             var before = TABLE.replace("|one |yes", "|one |no");
 
-            var round = open(input(delta("b.adoc", new Hunk(8, 1, 8, 1)), List.of(changed("c.adoc", null, "= C\n")),
-                    changed("b.adoc", before, TABLE)));
+            var input = input(delta("b.adoc", new Hunk(8, 1, 8, 1)), List.of(changed("c.adoc", null, "= C\n")),
+                    changed("b.adoc", before, TABLE));
+            var written = new FileVersion("b.adoc", "TASK-1", before);
+            var other = new FileVersion("c.adoc", "TASK-1", "= C\n");
 
-            assertEquals(List.of(new LineRange(5, 10)),
-                    of(round, Origin.PASSAGE).stream().map(SurfaceCandidate::lines).toList(),
-                    "the file is no longer part of the change");
+            assertAll(() -> assertEquals(List.of(new LineRange(5, 10)), passages(input, List.of()),
+                            "the file is no longer part of the change"),
+                    () -> assertEquals(List.of(new LineRange(5, 10)),
+                            passages(input, List.of(written, other)), "a task had written the file"),
+                    () -> assertEquals(List.of(), passages(input, List.of(other)),
+                            "a file no task wrote came with a merge"));
+        }
+
+        private List<LineRange> passages(RoundInput input, List<FileVersion> versions) {
+            var handed = RoundInput.builder().scope(input.scope()).surface(input.surface())
+                    .detectedDomains(input.detectedDomains()).diagnostics(input.diagnostics())
+                    .worktree(input.worktree()).sinceAnchor(input.sinceAnchor()).versions(versions).build();
+            return of(open(handed), Origin.PASSAGE).stream().map(SurfaceCandidate::lines).toList();
         }
 
         @Test
@@ -476,6 +488,30 @@ class SelfReviewRoundTest {
                     reused), "the guard went with the move");
             assertEquals("TASK-4", removedBy(files, gone, new FileVersion("new/A.java", "TASK-2", GUARDED), reused,
                     new FileVersion("new/A.java", "TASK-4", UNGUARDED)), "the guard went after the move");
+        }
+
+        @Test
+        @DisplayName("a file that moved to the place another one had left names the one who removed its guard")
+        void chainOfMoves() {
+            var other = "class Other { }";
+            var files = List.of(new ChangedContent("B.java", "A.java", GUARDED, UNGUARDED),
+                    new ChangedContent("C.java", "B.java", other, other));
+
+            assertEquals("TASK-2", removedBy(files, new FileVersion("B.java", "TASK-1", null),
+                    new FileVersion("C.java", "TASK-1", other), new FileVersion("A.java", "TASK-2", null),
+                    new FileVersion("B.java", "TASK-2", UNGUARDED)), "the first move left the guard alone");
+        }
+
+        @Test
+        @DisplayName("two files that changed places name the one who removed the guard before")
+        void swappedFiles() {
+            var other = "class Other { }";
+            var files = List.of(new ChangedContent("B.java", "A.java", GUARDED, UNGUARDED),
+                    new ChangedContent("A.java", "B.java", "class Old { }", other));
+
+            assertEquals("TASK-2", removedBy(files, new FileVersion("B.java", "TASK-1", other),
+                    new FileVersion("A.java", "TASK-2", UNGUARDED), new FileVersion("A.java", "TASK-3", other),
+                    new FileVersion("B.java", "TASK-3", UNGUARDED)), "the edit of the other file moved nothing");
         }
 
         @Test

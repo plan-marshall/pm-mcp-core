@@ -191,6 +191,9 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         }
         var passages = new ArrayList<SurfaceCandidate>();
         for (var file : changed) {
+            if (isForeign(input, file.path())) {
+                continue;
+            }
             var head = input.surface().footprint().stream().filter(each -> each.path().equals(file.path())).findFirst()
                     .flatMap(ChangedContent::atHead).or(() -> sinceAnchor(input, file.path())
                             .flatMap(ChangedContent::atHead));
@@ -204,6 +207,12 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
             }
         }
         return passages;
+    }
+
+    /** Whether a changed file came with a merge: it is outside the plan's change, and none of its versions is there. */
+    private static boolean isForeign(RoundInput input, String path) {
+        return !input.versions().isEmpty() && !input.surface().footprintPaths().contains(path)
+                && input.versions().stream().noneMatch(version -> version.path().equals(path));
     }
 
     /** The two texts of a file the fix changed; one it put back to the base is in no footprint. */

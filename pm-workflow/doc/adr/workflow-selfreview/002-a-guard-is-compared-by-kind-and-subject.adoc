@@ -31,8 +31,9 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 * A member of another name is the old one only when it is new and has the old body, or when a caller of the old one now
   calls it.
 * A block runs with the class when it is `static` and with each object otherwise. The two are different members, and a
-  guard that changed from one to the other is a removed one. Several blocks of one kind are one member, because they all
-  run.
+  guard that changed from one to the other is a removed one. Only a static member takes the place of a `static` block;
+  a block that runs with each object can become a method the constructor calls, a static one too. Several blocks of one
+  kind are one member, because they all run.
 * A guard at another place counts only where it is reached as the old one was (`CodePlace`). In a called member, the
   call and the guard lie together in no more branches than the old guard did. In a caller, the guard stands in front of
   the call and in no branch the call is not in; a `catch` has the call in its `try`. A branch is what need not run: the
@@ -64,7 +65,8 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 * The writer of a removal is the one whose change was the last after which the guard went missing for good. The
   footprint is rebuilt as each handed version left it, because a guard can move to another file before it is deleted
   there; the versions of a file that is gone again and those under the old path of a renamed one belong to it. Where a
-  new file took the old path, its versions begin with the change that made the move. A candidate of several lines names
+  new file took the old path, its versions begin with the change that made the move. Where another file stood under the
+  new path before, that is the first change that wrote both paths. A candidate of several lines names
   the one whose change completed it. Without such versions it is `not_derived`; no writer is guessed.
 
 == Alternatives Considered

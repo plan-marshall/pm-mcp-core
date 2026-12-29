@@ -149,6 +149,16 @@ class ClosedSetProseDetectorTest {
     }
 
     @Test
+    @DisplayName("a comment in a table is no row of it")
+    void commentInATable() {
+        var table = "|===\n// kinds\n|`x` |`job`\n|===\n";
+
+        assertEquals(1, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
+                "== Kinds\n\nThe closed set: `build`, `job`.\n\n* `build`\n* `run`\n\n" + table)))).size(),
+                "the second column does not answer for the list");
+    }
+
+    @Test
     @DisplayName("a list whose items do not all begin with a name says nothing about other names")
     void unknownMembers() {
         assertTrue(detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,

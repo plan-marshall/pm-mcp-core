@@ -612,6 +612,9 @@ final class ProseStructure {
                 secondLine = false;
                 return;
             }
+            if (line.startsWith("//") && !line.startsWith("///")) {
+                return;
+            }
             if (DIRECTIVE.matcher(line).matches()) {
                 partial = true;
                 return;
@@ -737,7 +740,7 @@ final class ProseStructure {
             return Math.max(0, filled / width - headerRows() - (hasOption("footer") ? 1 : 0));
         }
 
-        /** The names the rows of data begin with; all names when the rows cannot be told apart. */
+        /** The names the rows of data begin with; those of every row when a header or a footer cannot be told. */
         private List<String> members() {
             var rows = rows();
             var width = Math.max(1, width());

@@ -62,7 +62,24 @@ final class SurfaceReplay {
                 && (file.base() == null || file.basePath() != null));
     }
 
+    /**
+     * The first version of the change that moved a file. Where another file stood under its new path, an edit there
+     * says nothing, and the move is the change that wrote both paths.
+     */
     private OptionalInt moveOf(String path, String before) {
+        var both = IntStream.range(0, versions.size()).filter(index -> index == 0 || !isOneChange(index - 1, index))
+                .filter(start -> writes(start, path) && writes(start, before)).findFirst();
+        var isTaken = surface.footprint().stream().anyMatch(file -> path.equals(file.basePath()));
+        return isTaken && both.isPresent() ? both : firstWrite(path, before);
+    }
+
+    /** Whether the change that begins at a version wrote a path. */
+    private boolean writes(int start, String path) {
+        return IntStream.range(start, versions.size()).filter(index -> isOneChange(start, index))
+                .anyMatch(index -> versions.get(index).path().equals(path));
+    }
+
+    private OptionalInt firstWrite(String path, String before) {
         var first = IntStream.range(0, versions.size()).filter(index -> versions.get(index).path().equals(path)
                 || versions.get(index).path().equals(before) && versions.get(index).text() == null).findFirst();
         return first.isEmpty() ? first : IntStream.rangeClosed(0, first.getAsInt())
@@ -122,16 +139,14 @@ final class SurfaceReplay {
     private boolean isOf(ChangedContent file, int index) {
         var path = versions.get(index).path();
         var move = moves.get(path);
+        var isMovedAway = move != null && versions.get(index).text() == null && isOneChange(move, index);
         if (path.equals(file.path())) {
-            return move == null || index >= move;
+            return move == null || index >= move && !isMovedAway;
         }
         if (!path.equals(file.basePath())) {
             return false;
         }
-        if (move == null) {
-            return !surface.footprintPaths().contains(path);
-        }
-        return index < move || versions.get(index).text() == null && isOneChange(move, index);
+        return move == null ? !surface.footprintPaths().contains(path) : index < move || isMovedAway;
     }
 
     /**

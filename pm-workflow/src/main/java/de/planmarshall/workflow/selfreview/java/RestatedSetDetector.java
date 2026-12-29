@@ -165,7 +165,8 @@ public final class RestatedSetDetector implements Detector {
             }
         }
         for (var member : source.members()) {
-            if (member.kind() == MemberKind.FIELD && member.modifiers().containsAll(Set.of(JavaSource.STATIC, "final"))) {
+            if (member.kind() == MemberKind.FIELD
+                    && member.modifiers().containsAll(Set.of(JavaSource.STATIC, "final"))) {
                 literalsIn(path, source.body(member)).stream().findFirst()
                         .ifPresent(literal -> found.add(new Declared(path, member.key().replace('#', '.'),
                                 literal.members(), literal.lines())));
