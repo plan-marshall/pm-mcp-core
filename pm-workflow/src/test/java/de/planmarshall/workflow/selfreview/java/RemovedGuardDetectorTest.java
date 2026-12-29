@@ -550,6 +550,34 @@ class RemovedGuardDetectorTest {
                     "the override still checks");
         }
 
+        @ParameterizedTest(name = "{0}, {1}")
+        @CsvSource({"Middle extends Root<String>, int, 1", "Middle extends Root<String>, Integer, 1",
+                "Middle extends Root<String>, String, 0", "Middle extends Root<String>, Object, 0",
+                "Middle extends Between, String, 0", "Middle extends Between, long, 1"})
+        @DisplayName("an overload with a type the type parameter does not stand for overrides nothing")
+        void overloadBesideAGenericMethod(String heading, String type, int expected) {
+            var types = """
+                    class Root<T> {
+                    void put(T id) {
+                    }
+                    }
+                    class Between extends Root<String> {
+                    }
+                    class %s {
+                    void put(%s id) {
+                    Objects.requireNonNull(id);
+                    }
+                    }
+                    """.formatted(heading, type);
+
+            assertEquals(expected, besideTypes("""
+                    private Middle other;
+                    void run(String name) {
+                    Objects.requireNonNull(name);
+                    other.put(name);
+                    }""", types), "the call can mean the inherited method");
+        }
+
         @Test
         @DisplayName("a call at the base means the member that was the nearest there")
         void nearestAtTheBase() {

@@ -277,6 +277,18 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("a fix in a file that was moved as a deletion and an addition brings the guard it removed")
+        void editedAfterAMove() {
+            var round = open(input(delta("new/A.java", new Hunk(3, 1, 3, 0)), List.of(
+                    changed("old/A.java", GUARDED, null), changed("new/A.java", null, UNGUARDED)),
+                    changed("new/A.java", GUARDED, UNGUARDED)));
+
+            assertEquals(List.of("old/A.java"),
+                    of(round, Origin.DETECTED).stream().map(SurfaceCandidate::path).toList(),
+                    "the guard stood in the deleted file");
+        }
+
+        @Test
         @DisplayName("a file the fix deleted brings its text at the last reviewed round")
         void deletedFile() {
             var round = open(input(delta("b.adoc", new Hunk(1, 12, 0, 0)), List.of(changed("b.adoc", TABLE, null),
@@ -433,6 +445,18 @@ class SelfReviewRoundTest {
                     new FileVersion("new/A.java", "TASK-3", UNGUARDED)), "the second task had restored it");
             assertEquals("TASK-2", removedBy(renamed, new FileVersion("old/A.java", "TASK-1", GUARDED),
                     new FileVersion("new/A.java", "TASK-2", UNGUARDED)), "the text of the old path is older");
+        }
+
+        @Test
+        @DisplayName("a file its writer edited first and deleted later names that writer")
+        void writerOfADeletion() {
+            var deleted = changed("A.java", GUARDED, null);
+            var edited = new FileVersion("A.java", "simplify", GUARDED);
+            var gone = new FileVersion("A.java", "simplify", null);
+
+            assertEquals("simplify", removedBy(deleted, edited, gone), "the last version is the one that counts");
+            assertEquals("simplify", removedBy(deleted, edited, new FileVersion("B.java", "TASK-9", "class B { }"),
+                    gone), "another writer in between changes nothing");
         }
 
         @Test

@@ -11,6 +11,7 @@ package de.planmarshall.workflow.selfreview;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -166,21 +168,21 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
     }
 
     /**
-     * The files that bring candidates to a delta round; empty for a full round, which narrows nothing. A file the fix
-     * deleted at a path the plan's change does not know had been moved there, so each deleted file can be the one.
+     * The files that bring candidates to a delta round; empty for a full round, which narrows nothing. A changed file
+     * the plan added, or one the fix deleted that the plan's change does not know, can have been moved there, so each
+     * deleted file can be the one it was before.
      */
     private static Optional<Set<String>> narrowed(RoundInput input, List<SurfaceCandidate> closure) {
         if (!(input.scope() instanceof RoundScope.Delta(_, var changed))) {
             return Optional.empty();
         }
         var paths = new HashSet<String>();
-        changed.forEach(file -> paths.add(file.path()));
+        changed.forEach(file -> paths.addAll(input.surface().earlierPaths(file.path())));
         closure.forEach(candidate -> paths.add(candidate.path()));
         var known = input.surface().footprintPaths();
-        if (input.sinceAnchor().stream().anyMatch(file -> file.head() == null && !known.contains(file.path()))) {
-            input.surface().footprint().stream().filter(file -> file.head() == null)
-                    .forEach(file -> paths.add(file.path()));
-        }
+        input.sinceAnchor().stream().filter(file -> file.head() == null && !known.contains(file.path()))
+                .forEach(gone -> input.surface().files(gone.contentClass()).stream()
+                        .filter(file -> file.head() == null).forEach(file -> paths.add(file.path())));
         return Optional.of(paths);
     }
 
@@ -304,15 +306,22 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         return new ReviewSurface(files, context);
     }
 
-    /** What the last change that wrote one of the paths left; a move writes both, and the text is under one of them. */
+    /**
+     * What the last change that wrote one of the paths left. A move writes both of them, and the text is under one; it
+     * counts when no other change came in between.
+     */
     private static Optional<RoundInput.FileVersion> last(List<RoundInput.FileVersion> written, List<String> paths) {
-        var own = written.stream().filter(version -> paths.contains(version.path())).toList();
-        if (own.isEmpty()) {
+        var latest = paths.stream().map(path -> IntStream.range(0, written.size())
+                        .filter(index -> written.get(index).path().equals(path)).max())
+                .flatMapToInt(OptionalInt::stream).boxed().sorted(Comparator.reverseOrder()).toList();
+        if (latest.isEmpty()) {
             return Optional.empty();
         }
-        var last = own.getLast();
-        return own.reversed().stream().takeWhile(version -> version.writer().equals(last.writer()))
-                .filter(version -> version.text() != null).findFirst().or(() -> Optional.of(last));
+        var end = latest.getFirst();
+        var last = written.get(end);
+        return latest.stream().filter(index -> written.subList(index, end).stream()
+                        .allMatch(version -> version.writer().equals(last.writer())))
+                .map(written::get).filter(version -> version.text() != null).findFirst().or(() -> Optional.of(last));
     }
 
     private static void add(List<ChangedContent> files, ChangedContent file, @Nullable String text) {

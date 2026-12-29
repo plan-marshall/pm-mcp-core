@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
 
+import de.planmarshall.workflow.sanity.SurfacerSelection;
+
 /**
  * What the detectors of a round read: the realized footprint, and files the change did not touch that a statement or a
  * call of the footprint can reach.
@@ -71,11 +73,13 @@ public record ReviewSurface(List<ChangedContent> footprint, List<ChangedContent>
     /**
      * @param path the path of a file of the footprint
      * @return the paths a mismatch in it can have stood at before: its own, and for a file the change added those of
-     *         the files the change deleted, because a move is a deletion and an addition
+     *         the files of its content class the change deleted, because a move is a deletion and an addition
      */
     public List<String> earlierPaths(String path) {
         var added = footprint.stream().anyMatch(file -> file.path().equals(path) && file.base() == null);
-        return Stream.concat(Stream.of(path), footprint.stream().filter(file -> added && file.head() == null)
+        var contentClass = SurfacerSelection.contentClassOf(path);
+        return Stream.concat(Stream.of(path), footprint.stream()
+                .filter(file -> added && file.head() == null && file.contentClass().equals(contentClass))
                 .map(ChangedContent::path)).toList();
     }
 }

@@ -63,10 +63,11 @@ final class MemberCalls {
     private static final String SUPER = "super";
     private static final String WITHOUT_TYPE = "var";
 
-    /** The name of a type parameter by convention; what it stands for is not read. */
+    /** The name of a type parameter by convention. */
     private static final Pattern TYPE_PARAMETER = Pattern.compile("[A-Z]\\d?\\b");
 
     private final Map<String, Set<String>> supertypes = new HashMap<>();
+    private final Map<String, Set<String>> headWords = new HashMap<>();
     private final List<SourcePair> files;
 
     /**
@@ -86,6 +87,8 @@ final class MemberCalls {
             }
             sides.forEach(type -> supertypes.computeIfAbsent(type.simpleName(), _ -> new HashSet<>())
                     .addAll(type.supertypes()));
+            sides.forEach(type -> headWords.computeIfAbsent(type.simpleName(), _ -> new HashSet<>())
+                    .addAll(List.of(type.head().split(" "))));
         }
     }
 
@@ -191,18 +194,30 @@ final class MemberCalls {
     }
 
     /** Whether a method has the name and the parameters of an inherited one, whose types can be type parameters. */
-    private static boolean overrides(Member method, Member inherited) {
+    private boolean overrides(Member method, Member inherited) {
         var own = method.parameters();
         var others = inherited.parameters();
         return method.name().equals(inherited.name()) && own.size() == others.size() && IntStream.range(0, own.size())
-                .allMatch(index -> isBoundTo(own.get(index).type(), others.get(index).type()));
+                .allMatch(index -> isBoundTo(own.get(index).type(), others.get(index).type(),
+                        simple(method.type())));
     }
 
-    private static boolean isBoundTo(String own, String inherited) {
+    /** Whether a type is the inherited one, or can stand for its type parameter: a type of the hierarchy names it. */
+    private boolean isBoundTo(String own, String inherited, String declaring) {
         var type = withoutArguments(own);
         var other = withoutArguments(inherited);
         var parameter = TYPE_PARAMETER.matcher(other);
-        return type.equals(other) || parameter.lookingAt() && type.endsWith(other.substring(parameter.end()));
+        if (type.equals(other)) {
+            return true;
+        }
+        if (!parameter.lookingAt() || !type.endsWith(other.substring(parameter.end()))) {
+            return false;
+        }
+        var argument = type.substring(0, type.length() - (other.length() - parameter.end())).strip();
+        var name = argument.substring(argument.lastIndexOf('.') + 1).strip();
+        return "Object".equals(name) || headWords.entrySet().stream()
+                .anyMatch(head -> (head.getKey().equals(declaring)
+                        || extendsType(declaring, head.getKey(), new HashSet<>())) && head.getValue().contains(name));
     }
 
     private static String withoutArguments(String type) {
