@@ -108,7 +108,7 @@ class ClosedSetProseDetectorTest {
     @DisplayName("a list whose items do not all begin with a name says nothing about other names")
     void unknownMembers() {
         assertTrue(detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
-                "== Kinds\n\nThe closed set: `build`, `job`.\n\n* `build`: one\n* another one\n")))).isEmpty(),
+                        "== Kinds\n\nThe closed set: `build`, `job`.\n\n* `build`: one\n* another one\n")))).isEmpty(),
                 "the second member is not known");
     }
 }

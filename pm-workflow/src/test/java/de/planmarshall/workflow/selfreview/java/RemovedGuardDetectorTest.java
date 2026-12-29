@@ -506,10 +506,10 @@ class RemovedGuardDetectorTest {
                     + "void b(String n) {\nmiddle.put(n);\n}\n}\n";
 
             assertTrue(detector.detect(ReviewSurface.of(List.of(
-                    new ChangedContent("src/Root.java", null, root, "class Root {\n}\n"),
-                    new ChangedContent("src/Middle.java", null, middle, "class Middle extends Root {\n}\n"),
-                    new ChangedContent("src/Use.java", null, uses, uses.replace("root.put(n);",
-                            "Objects.requireNonNull(n);").replace("middle.put(n);", ""))))).isEmpty(),
+                            new ChangedContent("src/Root.java", null, root, "class Root {\n}\n"),
+                            new ChangedContent("src/Middle.java", null, middle, "class Middle extends Root {\n}\n"),
+                            new ChangedContent("src/Use.java", null, uses, uses.replace("root.put(n);",
+                                    "Objects.requireNonNull(n);").replace("middle.put(n);", ""))))).isEmpty(),
                     "the guard is in the only caller it had");
         }
 
@@ -550,9 +550,9 @@ class RemovedGuardDetectorTest {
         var base = type(start + "Objects.requireNonNull(name);\nuse(name);\n}\n}");
 
         assertEquals(1, detector.detect(new ReviewSurface(
-                List.of(new ChangedContent(PATH, null, base, type(start + statement + "\n}\n}"))),
-                List.of(ChangedContent.unchanged(OTHER,
-                        "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n")))).size(),
+                        List.of(new ChangedContent(PATH, null, base, type(start + statement + "\n}\n}"))),
+                        List.of(ChangedContent.unchanged(OTHER,
+                                "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n")))).size(),
                 "the check runs only when the lambda does");
     }
 
@@ -562,10 +562,10 @@ class RemovedGuardDetectorTest {
         var checks = "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n";
 
         assertEquals(1, detector.detect(new ReviewSurface(List.of(new ChangedContent(PATH, null,
-                type("private Checks checks;\nvoid put(String name) {\nswitch (kind) {\ncase A -> "
-                        + "Objects.requireNonNull(name);\n}\n}"),
-                type("private Checks checks;\nvoid put(String name) {\nif (kind == A) {\nif (strict) {\n"
-                        + "checks.of(name);\n}\n}\n}"))),
+                        type("private Checks checks;\nvoid put(String name) {\nswitch (kind) {\ncase A -> "
+                                + "Objects.requireNonNull(name);\n}\n}"),
+                        type("private Checks checks;\nvoid put(String name) {\nif (kind == A) {\nif (strict) {\n"
+                                + "checks.of(name);\n}\n}\n}"))),
                 List.of(ChangedContent.unchanged(OTHER, checks)))).size(), "the second condition is a new one");
     }
 
@@ -601,8 +601,8 @@ class RemovedGuardDetectorTest {
                 + "bus.on(new Handler<String>() { public void run() { checks.of(name); } });\n}");
 
         assertEquals(1, detector.detect(new ReviewSurface(List.of(new ChangedContent(PATH, null, base, head)),
-                List.of(ChangedContent.unchanged(OTHER,
-                        "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n")))).size(),
+                        List.of(ChangedContent.unchanged(OTHER,
+                                "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n")))).size(),
                 "the check runs only when the handler does");
     }
 
@@ -913,7 +913,7 @@ class RemovedGuardDetectorTest {
     @DisplayName("a call that is not made on every way hides nothing")
     void conditionalCall(String call) {
         assertEquals(1, besideChecked("private Checks checks;\nvoid put(String name) {\n"
-                        + "Objects.requireNonNull(name);\n" + call + "\nuse(name);\n}",
+                + "Objects.requireNonNull(name);\n" + call + "\nuse(name);\n}",
                 "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
                 "the check can be passed by");
     }
@@ -928,7 +928,7 @@ class RemovedGuardDetectorTest {
     @DisplayName("a call that is made on every way has the guard")
     void unconditionalCall(String call) {
         assertEquals(0, besideChecked("private Checks checks;\nvoid put(String name) {\n"
-                        + "Objects.requireNonNull(name);\n" + call + "\nuse(name);\n}",
+                + "Objects.requireNonNull(name);\n" + call + "\nuse(name);\n}",
                 "class Checks {\nboolean of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
                 "every way leads through the check");
     }
@@ -1036,7 +1036,7 @@ class RemovedGuardDetectorTest {
     @DisplayName("a name means the declaration in reach of the call")
     void declarationInReach(String start, String call, int expected) {
         assertEquals(expected, besideChecked("private Checks checks;\n" + start + "\nObjects.requireNonNull(name);\n"
-                        + call + "\n}", "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
+                + call + "\n}", "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
                 "a local list hides the field of the same name");
     }
 

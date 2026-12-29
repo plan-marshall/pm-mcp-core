@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 

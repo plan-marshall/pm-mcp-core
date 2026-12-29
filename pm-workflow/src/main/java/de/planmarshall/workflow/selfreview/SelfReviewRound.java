@@ -201,15 +201,15 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
     private static Optional<SurfaceCandidate> deleted(RoundInput input, String path) {
         return input.sinceAnchor().stream().filter(each -> each.path().equals(path) && each.head() == null).findFirst()
                 .flatMap(ChangedContent::atBase).map(text -> {
-                    var lines = text.lines().toList();
-                    return SurfaceCandidate.builder().detector(FIX_PASSAGE).path(path)
-                            .lines(new LineRange(1, Math.max(1, lines.size()))).cause("deleted file")
-                            .reason("deleted since the last reviewed round")
-                            .removed(IntStream.rangeClosed(1, lines.size())
-                                    .mapToObj(line -> new SecurityGuardRemoved.RemovedLine(line, lines.get(line - 1)))
-                                    .toList())
-                            .build();
-                });
+            var lines = text.lines().toList();
+            return SurfaceCandidate.builder().detector(FIX_PASSAGE).path(path)
+                    .lines(new LineRange(1, Math.max(1, lines.size()))).cause("deleted file")
+                    .reason("deleted since the last reviewed round")
+                    .removed(IntStream.rangeClosed(1, lines.size())
+                            .mapToObj(line -> new SecurityGuardRemoved.RemovedLine(line, lines.get(line - 1)))
+                            .toList())
+                    .build();
+        });
     }
 
     private static LineRange passage(List<Surfacer> surfacers, String path, String text, Hunk hunk) {

@@ -111,8 +111,8 @@ class BoundaryInputDetectorTest {
         var kept = "public void put(int size) {\n}\n";
 
         assertEquals(List.of("String name", "int size"), detector.detect(ReviewSurface.of(List.of(
-                        new ChangedContent(PATH, null, type(kept), type(kept
-                                + "public void put(String name, int size) {\n}"))))).stream()
+                new ChangedContent(PATH, null, type(kept), type(kept
+                        + "public void put(String name, int size) {\n}"))))).stream()
                 .map(SurfaceCandidate::cause).toList(), "both parameters are new");
     }
 
