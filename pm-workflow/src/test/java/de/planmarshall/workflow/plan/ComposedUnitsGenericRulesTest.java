@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 import java.util.LinkedHashMap;
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -57,7 +58,7 @@ class ComposedUnitsGenericRulesTest {
                         finding.column()))
                 .sorted().toList();
 
-        var expected = new java.util.ArrayList<>(EXIT_NAMED_AS_A_STATE);
+        var expected = new ArrayList<>(EXIT_NAMED_AS_A_STATE);
         if (lane == Lane.LAND) {
             expected.addAll(PRUNED_ACTIONS);
         }

@@ -114,7 +114,8 @@ public class PlanUnitReader {
     private static Diagnostic diagnostic(String resourceName, String source, List<Finding> findings) {
         var first = findings.stream().min(IN_TEXT_ORDER).orElseThrow();
         var rule = PlanRules.refusalRule(first.rule()).orElse(RefusalRule.STRUCTURE);
-        if (first.rule().equals(ParseRules.CLAUSE_PLACE) && first.line() < scopeLine(source)) {
+        if (first.rule().equals(ParseRules.CLAUSE_PLACE) && first.line() > headerLine(source)
+                && first.line() < scopeLine(source)) {
             rule = RefusalRule.MISSING_SCOPE;
         }
         if (first.rule().equals(PlanRules.of(RefusalRule.INSTANCE_HEADER)) && instanceLines(source, first.line()) > 1) {
@@ -126,17 +127,33 @@ public class PlanUnitReader {
 
     /** Counts the instance lines of a text down to a line: the product admits one, and refuses the next unread. */
     private static long instanceLines(String source, int last) {
-        return source.lines().limit(last).filter(line -> line.startsWith("instance ")).count();
+        return source.lines().limit(last).filter(line -> startsWithWord(line, "instance")).count();
     }
 
     /** The line of the scope clause, or a line past every line of a text that has none. */
     private static int scopeLine(String source) {
+        return lineOf(source, "scope");
+    }
+
+    /** The header line of the unit, on which a clause out of place is a line written wrong and no missing scope. */
+    private static int headerLine(String source) {
+        return lineOf(source, "workflow");
+    }
+
+    private static int lineOf(String source, String word) {
         var lines = source.split("\n", -1);
         for (var number = 1; number <= lines.length; number++) {
-            if (lines[number - 1].startsWith("scope ")) {
+            if (startsWithWord(lines[number - 1], word)) {
                 return number;
             }
         }
         return Integer.MAX_VALUE;
+    }
+
+    /** Whether a line starts with a word, after blanks and before a blank or its end, as both lexers read it. */
+    static boolean startsWithWord(String line, String word) {
+        var stripped = line.stripLeading();
+        return stripped.startsWith(word)
+                && (stripped.length() == word.length() || Character.isWhitespace(stripped.charAt(word.length())));
     }
 }

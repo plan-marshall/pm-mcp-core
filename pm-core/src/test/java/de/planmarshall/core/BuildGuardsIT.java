@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +56,13 @@ class BuildGuardsIT {
     /** The name of the log file of a fixture build, arbitrary and generated per run. */
     // static: only the file name under the temp directory; no assertion depends on its value.
     private static final String FIXTURE_LOG = Generators.letterStrings(6, 12).next() + ".log";
+
+    /**
+     * The message a guard fails with, where a fixture is to prove the message and not the failure alone: without it,
+     * a dependency of the fixture that does not resolve would pass for the guard. The text is the contract.
+     */
+    private static final Map<String, String> MESSAGES = Map.of("shared-engine",
+            "Only pm-workflow depends on the shared workflow core de.cuioss:workflow-core.");
 
     @ParameterizedTest(name = "{0} fails in {2}")
     @CsvSource({
@@ -115,6 +123,7 @@ class BuildGuardsIT {
         assertNotEquals(0, process.exitValue(), output);
         assertTrue(output.contains("enforce (" + execution + ")"), output);
         assertTrue(output.contains("BUILD FAILURE"), output);
+        assertTrue(output.contains(MESSAGES.getOrDefault(execution, "")), output);
     }
 
     @ParameterizedTest(name = "{0} passes in {2}")

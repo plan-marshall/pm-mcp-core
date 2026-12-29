@@ -23,14 +23,15 @@ import de.planmarshall.workflow.ast.LinkForm;
 import de.planmarshall.workflow.ast.LinkRelation;
 import de.planmarshall.workflow.ast.ReservedKeywords;
 import de.planmarshall.workflow.ast.UnitType;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.WorkflowScope;
 import de.planmarshall.workflow.dsl.UnitLimits;
 import lombok.experimental.UtilityClass;
 
 /**
  * The closed vocabularies and the options of the plan dialect (PM-IMPL-5): what the shared core is told about the
- * words of the workflow language of the product, read from the enums and the limits of the product so that neither
- * is written down a second time.
+ * words of the workflow language of the product, read from the enums and the limits of the product. The chain limit
+ * alone is written here a second time, because the engine keeps its own to its package.
  *
  * @since 0.1
  */
@@ -41,9 +42,9 @@ public class PlanWords {
     public static final String STEPPED_OUT = Options.STEPPED_OUT;
 
     /** The greatest depth of the call stack. */
-    public static final int CALL_DEPTH = 5;
+    public static final int CALL_DEPTH = WorkflowStatus.MAX_CALL_DEPTH;
 
-    /** The greatest number of states a step passes without resting. */
+    /** The greatest number of states a step passes without resting, the chain limit of the engine of the product. */
     public static final int CHAIN_LIMIT = 1_000;
 
     /**

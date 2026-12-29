@@ -36,7 +36,8 @@ forms, the outcome class `stepped_out`, the frontmatter keys, the input types `c
 
 |Options
 |`PlanWords.options()`
-|Call depth 5, chain limit 1,000, the size bounds of `UnitLimits`, and `step_out` switched on.
+|Call depth 5 (`WorkflowStatus.MAX_CALL_DEPTH`), chain limit 1,000 (the limit of `WorkflowEngine`, written here a
+second time because the engine keeps it to its package), the size bounds of `UnitLimits`, and `step_out` switched on.
 
 |Clauses
 |`PlanClause`
@@ -108,7 +109,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`decision_kind`
 |Clause `decide`
-|The closed list of `DecisionKind`.
+|The kinds of `DecisionDeclaration.DECISION_KINDS`.
 
 |`start_decl`
 |Text format of the core
@@ -472,10 +473,19 @@ ids of the core:
 === Places
 
 For every unit of the test resources the reader names the line and the column the parser names. For a text outside
-them it names the same rule on the same line; the column is the parser's wherever the core or a decoder of the
-dialect refuses, and the start of the construct (the atom, the action, the call) where `Projection` refuses, because
-the unit of the core keeps one place per construct. Three places the core does not keep are read from the text
-again: the name of a link parameter, the keyword of an entry binding and the line of a call.
+them two limits hold while the bridge stands:
+
+* A text with one defect is refused by the same rule on the same line. The column is the parser's wherever the core
+  or a decoder of the dialect refuses, and the start of the construct (the atom, the action, the call) where
+  `Projection` refuses, because the unit of the core keeps one place per construct.
+* A text with two defects can be refused for the later one. The parser stops at the first defect in the text; the
+  reader names the first finding of the core, and `Projection` decides only a text the core read. A name declared
+  twice above a state written wrong is refused for the state.
+
+Where the core keeps no place, or reads two texts alike, `Projection` reads the text again: the name of a link
+parameter, the keyword of an entry binding, the lines of `start` and of a call, a reserved word within a line,
+parentheses around a route guard, and an empty pair of parentheses after an action or an atom, which the core reads
+as no argument and the product refuses.
 
 == Printing a Unit
 

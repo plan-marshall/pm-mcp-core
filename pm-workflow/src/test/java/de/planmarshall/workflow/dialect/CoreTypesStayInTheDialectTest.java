@@ -10,7 +10,8 @@
 package de.planmarshall.workflow.dialect;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -44,7 +45,7 @@ class CoreTypesStayInTheDialectTest {
             }
         }
 
-        assertFalse(scanned == 0, "the scan reads the main sources");
+        assertNotEquals(0, scanned, "the scan reads the main sources");
         assertEquals(List.of(), naming, "only the package dialect names the core");
     }
 
@@ -53,6 +54,6 @@ class CoreTypesStayInTheDialectTest {
     void theDialectNamesTheCore() throws IOException {
         var text = Files.readString(DIALECT.resolve("PlanDialect.java"), StandardCharsets.UTF_8);
 
-        assertEquals(true, text.contains("import " + CORE_PACKAGE + "."), "the dialect imports the core");
+        assertTrue(text.contains("import " + CORE_PACKAGE + "."), "the dialect imports the core");
     }
 }

@@ -13,7 +13,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 import de.cuioss.workflow.model.Bounds;
 import de.cuioss.workflow.model.Instance;
@@ -52,7 +51,7 @@ public final class PrimitiveAction implements Action<Object, Object> {
     private PrimitiveAction(Primitive<?, ?> primitive) {
         id = primitive.id();
         parameters = List.copyOf(parametersOf(primitive));
-        outcomes = Map.copyOf(PlanStepKind.outcomesOf(Optional.of(primitive)));
+        outcomes = Map.copyOf(PlanStepKind.outcomesOf(primitive));
         boundsCycle = primitive.cycleMeasure() != CycleMeasure.NONE;
     }
 

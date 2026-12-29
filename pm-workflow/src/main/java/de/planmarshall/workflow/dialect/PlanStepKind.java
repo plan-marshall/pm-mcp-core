@@ -9,15 +9,16 @@
  */
 package de.planmarshall.workflow.dialect;
 
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
 
+import de.cuioss.workflow.model.Clause;
 import de.cuioss.workflow.model.Event;
 import de.cuioss.workflow.model.Instance;
 import de.cuioss.workflow.model.OutcomeClass;
@@ -100,8 +101,9 @@ public final class PlanStepKind implements StepKind<Object, Object> {
             decode(step);
             return List.of();
         } catch (Refusal refusal) {
-            // A refusal on another line lies in a clause of the step, and the check of that clause reports it.
-            return refusal.line() == step.location().line()
+            // A refusal on another line lies in a clause of the step. Where the check of that clause reports one
+            // itself, this one would name the line twice; where it does not, the clause does not belong to the step.
+            return refusal.line() == step.location().line() || step.clauses().stream().allMatch(PlanStepKind::passes)
                     ? List.of(refusal.finding(step.location().resource()))
                     : List.of();
         }
@@ -114,7 +116,7 @@ public final class PlanStepKind implements StepKind<Object, Object> {
         }
         try {
             return switch (kind) {
-                case JOB, COMPOSITE_JOB -> outcomesOf(context.registry().find(Steps.job(step)));
+                case JOB, COMPOSITE_JOB -> outcomesOf(context.registry().find(Steps.job(step)).orElse(null));
                 case MODEL_JOB -> modelJobOutcomes(context, Steps.modelJob(step).entityKind());
                 case QUESTION -> questionOutcomes(context, Steps.question(step));
             };
@@ -155,14 +157,19 @@ public final class PlanStepKind implements StepKind<Object, Object> {
         }
     }
 
-    static Map<String, OutcomeClass> outcomesOf(Optional<Primitive<?, ?>> primitive) {
+    private static boolean passes(Clause clause) {
+        return Arrays.stream(PlanClause.values()).filter(spec -> spec.keyword().equals(clause.keyword()))
+                .allMatch(spec -> spec.check(clause).isEmpty());
+    }
+
+    static Map<String, OutcomeClass> outcomesOf(@Nullable Primitive<?, ?> primitive) {
         var outcomes = new LinkedHashMap<String, OutcomeClass>();
-        primitive.ifPresent(found -> {
-            for (var constant : found.outcomeType().getEnumConstants()) {
+        if (primitive != null) {
+            for (var constant : primitive.outcomeType().getEnumConstants()) {
                 var outcome = (PrimitiveOutcome) constant;
                 outcomes.put(outcome.wireName(), outcomeClass(outcome.outcomeClass()));
             }
-        });
+        }
         return outcomes;
     }
 
@@ -180,7 +187,7 @@ public final class PlanStepKind implements StepKind<Object, Object> {
     private static Map<String, OutcomeClass> modelJobOutcomes(VerificationContext context, String entityKind) {
         var outcomes = new LinkedHashMap<String, OutcomeClass>();
         context.entityKinds().find(entityKind)
-                .map(found -> outcomesOf(context.registry().find(found.returnEvaluationPrimitiveId())))
+                .map(found -> outcomesOf(context.registry().find(found.returnEvaluationPrimitiveId()).orElse(null)))
                 .ifPresent(outcomes::putAll);
         outcomes.put(LOST, OutcomeClass.Core.FAILURE);
         return outcomes;

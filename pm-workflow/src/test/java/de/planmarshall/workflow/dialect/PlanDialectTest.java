@@ -126,6 +126,7 @@ class PlanDialectTest {
                 dsl/valid/subworkflow-unit.pmwf; '    consult role reviewer';              '    consult reviewer';      plan.structure 32:13
                 dsl/valid/session-unit.pmwf;    '        depends_on_config [project.review.currency=exact_sha, derived.push_remote=origin]'; '        depends_on_config []'; plan.structure 27:28
                 dsl/valid/instance-unit.pmwf;   'instance {';                              'instance [';                 plan.instance-header 14:1
+                dsl/valid/plan-unit.pmwf;       '    job build.compile';                   '    job build.compile\n    consult role reviewer'; plan.structure 37:5
                 """)
         @DisplayName("a step or a clause written wrong is a finding of the dialect at its place")
         void wrongLineIsAFindingOfTheDialect(String resource, String line, String written, String finding) {
@@ -138,12 +139,13 @@ class PlanDialectTest {
             var kind = dialect.stepKind("job llm").orElseThrow();
             var step = step(dialect, EXECUTE, "execute.envelope");
             var event = new Event.OfStepKind("job llm", "job_settled", Map.of());
+            var state = new Object();
 
             assertAll(
                     () -> assertThrows(UnsupportedOperationException.class,
-                            () -> kind.enter(step, new Object(), INSTANCE), "entering a step is not offered"),
+                            () -> kind.enter(step, state, INSTANCE), "entering a step is not offered"),
                     () -> assertThrows(UnsupportedOperationException.class,
-                            () -> kind.on(step, event, new Object(), INSTANCE), "an event is not handled"),
+                            () -> kind.on(step, event, state, INSTANCE), "an event is not handled"),
                     () -> assertEquals("job llm", kind.shape(step).label(), "the shape names the keyword"));
         }
 
@@ -152,8 +154,9 @@ class PlanDialectTest {
         void atomIsNotEvaluated() {
             var atom = dialect.atom("in_worktree").orElseThrow();
             var none = Arguments.none();
+            var state = new Object();
 
-            assertThrows(UnsupportedOperationException.class, () -> atom.evaluate(new Object(), none, INSTANCE),
+            assertThrows(UnsupportedOperationException.class, () -> atom.evaluate(state, none, INSTANCE),
                     "evaluating an atom is not offered");
         }
     }

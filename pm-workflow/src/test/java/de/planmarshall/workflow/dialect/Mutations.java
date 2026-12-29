@@ -299,6 +299,22 @@ final class Mutations {
                 new Mutation(INSTANCE, "scope plan", "declare floor = 0\nscope plan"),
                 new Mutation(INSTANCE, "instance {", "instance   {"),
                 new Mutation(INSTANCE, "instance {", "instance {\"zzz\":1,"),
-                new Mutation(INSTANCE, "instance {", "instance # {"));
+                new Mutation(INSTANCE, "instance {", "instance # {"),
+                new Mutation(PLAN, "    auto plan.prepare", "    auto plan.prepare()"),
+                new Mutation(SESSION, DO, "        do setup.proceed()"),
+                new Mutation(SESSION, LINK_GUARD, "        guard in_worktree()"),
+                new Mutation(SESSION, LINK_GUARD, "        guard predicate:setup.check()"),
+                new Mutation(PLAN, ROUTE_GUARD, "            guard result.pushed()\n"),
+                new Mutation(PLAN, ROUTE_GUARD, "            guard result.pushed(a = b)\n"),
+                new Mutation(PLAN, HEADER, "workflow plan version 3 format 1 declare x = 1"),
+                new Mutation(PLAN, "start init.begin", "start consult"),
+                new Mutation(CALLED, "entry stage -> git.stage", "entry stage -> consult.x"),
+                new Mutation(PLAN, CALL, "    call\tconsult.x()"),
+                new Mutation(PLAN, "scope plan", "  scope plan\ncompletes a:b as done"),
+                new Mutation(PLAN, "scope plan", "\tscope plan\nskill pm/plan"),
+                new Mutation(INSTANCE, "scope plan", "  instance {x\nscope plan"),
+                new Mutation(INSTANCE, "scope plan", "instance\t{x\nscope plan"),
+                new Mutation(SESSION, PARAMS, "(note: secret[01..8])"),
+                new Mutation(SESSION, PARAMS, "(note: secret[1..08])"));
     }
 }

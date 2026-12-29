@@ -73,13 +73,14 @@ class PrimitiveActionTest {
         var arguments = Arguments.none();
         var parameters = new Parameters(Map.of());
         var now = Instant.EPOCH;
+        var state = new Object();
 
         assertAll(
                 () -> assertEquals(List.of(ENTER, TestPrimitives.CHOOSE, TestPrimitives.PROCEED),
                         actions().stream().map(PrimitiveAction::id).toList(), "one action per primitive"),
                 () -> assertEquals(List.of(), action.arguments(), "an action takes no written argument"),
                 () -> assertThrows(UnsupportedOperationException.class,
-                        () -> action.run(new Object(), arguments, parameters, instance, now),
+                        () -> action.run(state, arguments, parameters, instance, now),
                         "running an action is not offered"));
     }
 }

@@ -37,7 +37,7 @@ has no place for.
   test resources. The projection is a bridge and is removed when the last caller takes the unit of the core.
 * One decoder per clause and step (`Clauses`, `Steps`) is used twice: by the check the core calls while it parses,
   where its refusal becomes a finding, and by the projection, where its value becomes a node of the tree. The decoders
-  follow the parser of the product token by token, so a refusal names the same token.
+  follow the parser of the product token by token, so the refusal of one clause or step names the same token.
 * What no single clause can decide lies in the projection: the order and number of the clauses, the form of a guard
   on a route and on a link, the form of an action id and of a reference, and a reserved word in a position the core
   does not check.
@@ -72,8 +72,11 @@ has no place for.
 * A text is read twice while the bridge stands, once by `UnitFrontmatterReader` and once by the core. No caller of
   the product pays for it, because none uses the reader yet.
 * Where `Projection` refuses a text outside the test resources, the column of the refusal is the start of the
-  construct, because the model of the core keeps one place per construct. The rule and the line are the parser's.
-  Three places the core does not keep are read from the text again.
+  construct, because the model of the core keeps one place per construct. The rule and the line are the parser's for
+  a text with one defect. What the core does not keep is read from the text again.
+* The parser stops at the first defect of a text. The reader names the first finding of the core and lets the
+  projection decide only a text the core read, so a text with two defects can be refused for the later one. The
+  comparison of the test resources does not depend on it, and the order ends with the bridge.
 * The generic rules of the core find more in the default units than the verifier of the product
   (link:../../developer/workflow-dialect.adoc[Plan Dialect Developer Guide], _The Generic Rules over the Units of the
   Product_). They are findings for the plan that moves the verifier, not refusals today.

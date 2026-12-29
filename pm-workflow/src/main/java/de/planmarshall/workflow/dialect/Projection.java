@@ -77,8 +77,9 @@ import de.planmarshall.workflow.dsl.RefusalRule;
  * <li><b>Names</b>: an action is {@code <domain>.<name>} without arguments; a reference is {@code slot.<name>}; a
  * word the dialect reserves and the core admits is refused wherever the product refuses it.</li>
  * </ul>
- * Two places are read from the text, because the core keeps none for them: the name of a link parameter and the
- * keyword of an entry binding.
+ * Where the core keeps no place, or reads two texts alike, the text is read again: the name of a link parameter, the
+ * keyword of an entry binding, the lines of {@code start} and of a call, a reserved word within a line, parentheses
+ * around a route guard and an empty pair of parentheses after a name that takes no argument.
  */
 final class Projection {
 
@@ -90,8 +91,10 @@ final class Projection {
     private static final String SLOT_PREFIX = "slot.";
     private static final Pattern PARAM_NAME = Pattern.compile("[a-z][a-z0-9_]*");
     private static final Pattern SEGMENT = Pattern.compile("[a-z][a-z0-9-]*");
+    private static final String UNEXPECTED_PARENTHESIS = "unexpected '(' at the end of the line";
+    private static final String AN_ENUM_VALUE = "an enum value";
     private static final Pattern ROUTE_GUARD = Pattern.compile("^\\s*guard\\s+(?:not\\s+)?(\\S)");
-    private static final Pattern RANGE = Pattern.compile("\\s*(\\d+)\\s*\\.\\.\\s*(\\d+)\\s*");
+    private static final Pattern RANGE = Pattern.compile("\\s*(0|[1-9]\\d*)\\s*\\.\\.\\s*(0|[1-9]\\d*)\\s*");
     private static final List<String> STATE_CLAUSE_ORDER = List.of(PlanClause.SKILL.keyword(),
             PlanClause.FACTS.keyword(), PlanClause.FILLS.keyword());
 
@@ -136,7 +139,7 @@ final class Projection {
             declaration(clause, declarations, decisions);
         }
         var entries = entryBindings();
-        @Nullable String start = unit.entries().isEmpty() ? name(unit.start(), unit.location()) : null;
+        @Nullable String start = unit.entries().isEmpty() ? name(unit.start(), startLine()) : null;
         var migrations = new ArrayList<StateMigration>();
         for (var migration : unit.migrations()) {
             migrations.add(new StateMigration(name(migration.from(), migration.location()),
@@ -199,6 +202,36 @@ final class Projection {
         }
     }
 
+    /** Finds the line of the start state, which the core keeps no place for. */
+    private Location startLine() {
+        var last = unit.states().isEmpty() ? lines.length : unit.states().getFirst().location().line() - 1;
+        for (var number = unit.location().line() + 1; number <= last; number++) {
+            if (PlanUnitReader.startsWithWord(lines[number - 1], "start")) {
+                return new Location(unit.location().resource(), number, 1);
+            }
+        }
+        return unit.location();
+    }
+
+    /**
+     * Refuses parentheses after a name that takes no argument: the core reads an empty pair as no argument, and the
+     * product admits none.
+     */
+    private void noParenthesis(Location at, String written) {
+        var line = lines[at.line() - 1];
+        var start = line.indexOf(written, Math.max(0, at.column() - 1));
+        if (start < 0) {
+            return;
+        }
+        var next = start + written.length();
+        while (next < line.length() && Character.isWhitespace(line.charAt(next))) {
+            next++;
+        }
+        if (next < line.length() && line.charAt(next) == '(') {
+            throw new Refusal(RefusalRule.STRUCTURE, at.line(), next + 1, UNEXPECTED_PARENTHESIS);
+        }
+    }
+
     private Map<String, WorkflowDefinition.EntryBinding> entryBindings() {
         var bindings = new LinkedHashMap<String, WorkflowDefinition.EntryBinding>();
         if (unit.entries().isEmpty()) {
@@ -218,8 +251,8 @@ final class Projection {
         var index = 0;
         for (var entry : unit.entries().entrySet()) {
             var place = index < places.size() ? places.get(index) : Clauses.location(unit.location());
-            bindings.put(entry.getKey(), new WorkflowDefinition.EntryBinding(
-                    name(entry.getValue(), unit.location()), place));
+            bindings.put(entry.getKey(), new WorkflowDefinition.EntryBinding(name(entry.getValue(),
+                    new Location(unit.location().resource(), place.line(), place.column())), place));
             index++;
         }
         return bindings;
@@ -293,7 +326,7 @@ final class Projection {
         for (var number = state.location().line(); number <= Math.min(state.lastLine(), lines.length); number++) {
             var line = lines[number - 1];
             var stripped = line.stripLeading();
-            if (stripped.startsWith("call ")) {
+            if (PlanUnitReader.startsWithWord(line, "call")) {
                 return new Location(state.location().resource(), number, line.length() - stripped.length() + 1);
             }
         }
@@ -315,11 +348,11 @@ final class Projection {
                     && PARAM_NAME.matcher(reference.substring(SLOT_PREFIX.length())).matches() ->
                 new CallValue.SlotRef(name(reference.substring(SLOT_PREFIX.length()), at));
             case ArgValue.Reference(var reference) -> throw refuse(RefusalRule.STRUCTURE, at,
-                    EXPECTED_BUT_FOUND.formatted("an enum value", reference));
+                    EXPECTED_BUT_FOUND.formatted(AN_ENUM_VALUE, reference));
             case ArgValue.TextValue(var text) -> throw refuse(RefusalRule.STRUCTURE, at,
-                    EXPECTED_BUT_FOUND.formatted("an enum value", text));
+                    EXPECTED_BUT_FOUND.formatted(AN_ENUM_VALUE, text));
             case ArgValue.TextList _ -> throw refuse(RefusalRule.STRUCTURE, at,
-                    EXPECTED_BUT_FOUND.formatted("an enum value", "a text"));
+                    EXPECTED_BUT_FOUND.formatted(AN_ENUM_VALUE, "a text"));
         };
     }
 
@@ -334,11 +367,6 @@ final class Projection {
             var at = new Location(act.location().resource(), act.location().line(), place + 1);
             params.add(new ParamSpec(name(parameter.name(), at), paramType(parameter, at), parameter.optional(),
                     Clauses.location(at)));
-        }
-        if (!act.clauses().isEmpty()) {
-            var clause = act.clauses().getFirst();
-            throw refuse(RefusalRule.STRUCTURE, clause.location(), EXPECTED_BUT_FOUND
-                    .formatted("the 'do <primitive>' action of the link", clause.keyword()));
         }
         return new LinkSpec(relation, act.id(), act.form() == Form.SUBMIT ? LinkForm.SUBMIT : LinkForm.NOOP, params,
                 act.guard() == null ? null : linkGuard(act.guard()),
@@ -439,6 +467,9 @@ final class Projection {
     }
 
     private GuardExpr atom(Guard.Atom atom) {
+        if (atom.args().isEmpty()) {
+            noParenthesis(atom.location(), atom.id());
+        }
         if (!atom.args().isEmpty() || atom.id().equals(PlanAtom.RESULT)) {
             throw refuse(RefusalRule.STRUCTURE, atom.location(), EXPECTED_BUT_FOUND.formatted(A_GUARD, atom.id()));
         }
@@ -486,6 +517,7 @@ final class Projection {
             throw refuse(RefusalRule.STRUCTURE, atom.location(),
                     EXPECTED_BUT_FOUND.formatted("a parameter name", field == null ? "" : field));
         }
+        noParenthesis(atom.location(), "." + field);
         return new ResultGuard(name(field, atom.location()), negated);
     }
 
@@ -511,9 +543,9 @@ final class Projection {
 
     private String primitiveId(ActionCall action) {
         if (!action.args().isEmpty()) {
-            throw refuse(RefusalRule.STRUCTURE, action.location(),
-                    "unexpected '(' at the end of the line");
+            throw refuse(RefusalRule.STRUCTURE, action.location(), UNEXPECTED_PARENTHESIS);
         }
+        noParenthesis(action.location(), action.id());
         return primitiveId(action.id(), action.location());
     }
 

@@ -84,6 +84,7 @@ class PlanWordsTest {
     @Test
     @DisplayName("bounds calls, chains and sizes as the product does, and switches step_out on")
     void optionsOfTheProduct() {
+        // The literals are the contract: the limits the specification of the workflow language names.
         assertEquals(new Options(5, 1_000, new Options.SizeBounds(1_048_576, 200, 80), true), PlanWords.options(),
                 "the options of the plan dialect");
     }

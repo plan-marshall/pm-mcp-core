@@ -12,7 +12,6 @@ package de.planmarshall.workflow.dialect;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -33,7 +32,7 @@ import lombok.experimental.UtilityClass;
 class Steps {
 
     private static final Set<String> QUESTION_CLASSES = Arrays.stream(QuestionRecord.QuestionClass.values())
-            .map(value -> value.name().toLowerCase(Locale.ROOT)).collect(Collectors.toUnmodifiableSet());
+            .map(QuestionRecord.QuestionClass::wireName).collect(Collectors.toUnmodifiableSet());
     private static final String EACH = "each";
 
     /** What the line and the clauses of a {@code job llm} step say. */
