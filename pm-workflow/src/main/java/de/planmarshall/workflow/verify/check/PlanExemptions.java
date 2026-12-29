@@ -52,6 +52,11 @@ public final class PlanExemptions implements Exemptions {
     }
 
     @Override
+    public boolean restsWithoutStopPoint(WorkflowDefinition definition) {
+        return definition.scope() == WorkflowScope.WORKSPACE;
+    }
+
+    @Override
     public boolean exitPathsApart(WorkflowDefinition definition) {
         return definition.scope() == WorkflowScope.WORKSPACE || definition.scope() == WorkflowScope.MACHINE;
     }

@@ -188,7 +188,7 @@ public final class StructureCheck implements RuleCheck {
             return;
         }
         if (exits.isEmpty()) {
-            if (terminals.isEmpty() && definition.scope() != WorkflowScope.WORKSPACE) {
+            if (terminals.isEmpty() && !exemptions.restsWithoutStopPoint(definition)) {
                 findings.add(Violation.builder()
                         .rule(VerificationRule.INTERFACE_STOP_POINTS_OR_EXITS)
                         .stateId(Units.unitStateId(definition))

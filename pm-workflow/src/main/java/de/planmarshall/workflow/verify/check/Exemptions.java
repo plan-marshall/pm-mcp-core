@@ -56,4 +56,11 @@ public interface Exemptions {
      * @return whether the unit is composed into its caller and so returns through no exit
      */
     boolean returnsWithoutExit(WorkflowDefinition definition);
+
+    /**
+     * @param definition a unit that declares neither an exit nor a terminal state
+     * @return whether the unit rests without a stop point, so that the general rule asks for none; the plan answers
+     *         for the resident workspace unit, which never ends
+     */
+    boolean restsWithoutStopPoint(WorkflowDefinition definition);
 }

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -41,6 +42,10 @@ class RuleChecksTest {
             List.of("verify.entry"), TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(),
             SchemaRegistry.defaults(), TestPrimitives.catalog(), WorkflowValidatorTest.CONFIG,
             FactKindRegistry.empty());
+
+    /** The rules no fixture file violates: the tests of these rules write their units in the test. */
+    private static final EnumSet<VerificationRule> INLINE_ONLY = EnumSet.of(VerificationRule.QUESTION_CLASS_BINDING,
+            VerificationRule.FACT_KIND_BINDING, VerificationRule.INPUT_DECLARATION);
 
     private List<RuleCheck> checksOf(int specificationRule) {
         return validator.checks().stream().filter(check -> check.specificationRule() == specificationRule).toList();
@@ -121,17 +126,23 @@ class RuleChecksTest {
         var units = Stream.concat(VerifyFixtures.list(VerifyFixtures.REFUSED).stream(),
                 VerifyFixtures.list(VerifyFixtures.PASSING).stream()).map(VerifyFixtures::parse).toList();
         var reported = EnumSet.noneOf(VerificationRule.class);
+        var undeclared = new ArrayList<String>();
 
         for (var check : validator.checks()) {
             for (var unit : units) {
                 var result = WorkflowValidator.run(List.of(check), unit, Map.of());
-                var rules = Stream.concat(result.violations().stream(), result.advisories().stream())
-                        .map(Violation::rule).collect(Collectors.toSet());
-                assertTrue(check.rules().containsAll(rules), "a check keeps to its declared rules");
-                reported.addAll(rules);
+                Stream.concat(result.violations().stream(), result.advisories().stream()).map(Violation::rule)
+                        .forEach(rule -> {
+                            reported.add(rule);
+                            if (!check.rules().contains(rule)) {
+                                undeclared.add("%s reports %s for %s".formatted(check.getClass().getSimpleName(),
+                                        rule, unit.id()));
+                            }
+                        });
             }
         }
 
-        assertFalse(reported.isEmpty(), "the fixtures make the checks report");
+        assertEquals(List.of(), undeclared, "a check keeps to its declared rules");
+        assertEquals(EnumSet.complementOf(INLINE_ONLY), reported, "every other rule is reported by a fixture");
     }
 }
