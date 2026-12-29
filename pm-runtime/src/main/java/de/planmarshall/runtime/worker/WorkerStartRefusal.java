@@ -44,6 +44,12 @@ public enum WorkerStartRefusal {
      */
     TREE_OCCUPIED("tree_occupied", "a process that could not be ended still lives in the worker's working tree"),
 
+    /**
+     * The disk of the project or of the machine store is short of space. The task stays queued, the next pass asks
+     * again, and the start-failure guard does not count it.
+     */
+    DISK_SHORT("disk_short", "the disk of the project or of the machine store is short of space"),
+
     /** The runtime refused the launch before its spawn. */
     LAUNCH_REFUSED("launch_refused", "the runtime refused the launch before its spawn");
 

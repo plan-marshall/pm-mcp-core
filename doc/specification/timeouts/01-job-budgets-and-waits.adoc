@@ -259,7 +259,7 @@ _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH
 |<<model-job-budget>>; xref:02-runtime-leases-operator-web.adoc#model-slot-lease[Model slot lease]
 
 |[[disk-short-bounds]]Short disk bounds
-|Short below the smaller of 5 GiB and 5 % free; no longer short from the smaller of 8 GiB and 8 % free. The gap keeps a disk at the bound from switching back and forth.
+|Short below the smaller of 5 GiB and 5 % free; no longer short from the smaller of 8 GiB and 8 % free (link:../../../pm-runtime/doc/adr/runtime-job/044-a-short-disk-holds-what-writes.adoc[ADR runtime-job/044]).
 |fixed (compiled constants)
 |—
 |the disk of the machine store and the disk of each enrolled project

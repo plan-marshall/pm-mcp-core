@@ -76,6 +76,7 @@ import de.planmarshall.runtime.launch.LaunchRefusal;
 import de.planmarshall.runtime.launch.ResolvedSkill;
 import de.planmarshall.runtime.launch.WorkerLaunch;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
+import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
 import de.planmarshall.runtime.security.JobTokens;
 import de.planmarshall.runtime.security.Secrets;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
@@ -145,7 +146,12 @@ class WorkerJobTest {
     }
 
     private SubprocessJobRunner runner(@Nullable WithheldFilesPort withheldFiles, TerminationProtocol termination) {
-        return SubprocessJobRunner.builder().withheldFiles(withheldFiles).base(fixture.base).lockManager(fixture.locks)
+        return builder(withheldFiles, termination, null);
+    }
+
+    private SubprocessJobRunner builder(@Nullable WithheldFilesPort withheldFiles, TerminationProtocol termination,
+            @Nullable DiskSpace diskSpace) {
+        return SubprocessJobRunner.builder().diskSpace(diskSpace).withheldFiles(withheldFiles).base(fixture.base).lockManager(fixture.locks)
                 .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
                 .termination(termination).environment(new WorkerEnvironment())
                 .probeEnvironment((candidate, jobId) -> ENVIRONMENT).parser((kind, output, cut) -> new JobEvidence.ParseResult(
@@ -388,6 +394,29 @@ class WorkerJobTest {
                         "the worker is refused for the occupied tree"),
                 () -> assertTrue(recorded.isEmpty(), "the start that is asked again leaves no record"),
                 () -> assertEquals(Fate.SUCCEEDED, next.fate(), "the same start succeeds in the freed tree"));
+    }
+
+    @Test
+    @DisplayName("a worker is refused disk_short without a record while the disk is short")
+    void shortDisk() throws IOException {
+        var gib = 1L << 30;
+        DiskSpace.Reader reader = createMock(DiskSpace.Reader.class);
+        expect(reader.read(anyObject(Path.class))).andReturn(new DiskSpace.Reading("disk", gib, 1000 * gib)).times(2);
+        expect(reader.read(anyObject(Path.class))).andReturn(new DiskSpace.Reading("disk", 500 * gib, 1000 * gib))
+                .anyTimes();
+        replay(reader);
+        runner = builder(null, new TerminationProtocol(ProcessGroupSignals.system()),
+                new DiskSpace(fixture.base, Instant::now, reader, FreeDiskSpaceSink.NONE));
+
+        var refused = runner.startWorker(start("ok"));
+        var recorded = runner.recordOf(new JobId(generation));
+        var next = runner.awaitSettled(started(runner.startWorker(start("ok"))), SETTLE_TIMEOUT).orElseThrow();
+
+        assertAll(
+                () -> assertEquals(new JobRunner.StartResult.Refused("disk_short"), refused,
+                        "the worker is refused for the short disk"),
+                () -> assertTrue(recorded.isEmpty(), "the start that is asked again leaves no record"),
+                () -> assertEquals(Fate.SUCCEEDED, next.fate(), "the same start succeeds with space again"));
     }
 
     private static JobId started(JobRunner.StartResult result) {

@@ -38,7 +38,7 @@ import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
- * The {@code needs_operator} composer: the closed 14 kinds in their specification order at each scope, an unreadable
+ * The {@code needs_operator} composer: the closed kinds in their specification order at each scope, an unreadable
  * store as {@code unavailable} and never {@code 0}, and exactly one change event per change.
  */
 @EnableGeneratorController
@@ -94,8 +94,8 @@ class NeedsOperatorTest {
         assertAll(
                 () -> assertTrue(summary.available(), "every source answered, summary is available"),
                 () -> assertEquals(closedOrder(), summary.entries().stream().map(Entry::kind).toList(),
-                        "the summary lists the 14 kinds in closed order"),
-                () -> assertEquals(14L, summary.total(), "the total sums the counts of all kinds"));
+                        "the summary lists every kind in closed order"),
+                () -> assertEquals(15L, summary.total(), "the total sums the counts of all kinds"));
         verify(first, second);
     }
 

@@ -18,7 +18,6 @@ The specification section named is the single statement of what the task builds.
 . *The planning tree*, the base ref with and without a remote (the stamp, `sync-baseline`, the baseline worktree), and the branch at `main_sha`: link:../specification/filesystem-layout/01-repository-workspace.adoc#planning-tree[Filesystem Layout § Planning Tree].
 . *The CI start window*: link:../specification/timeouts/01-job-budgets-and-waits.adoc#ci-start-window[Timeouts § CI Start Window].
 . *A rate limit told by its text alone*: link:../specification/timeouts/03-retention-harness-config.adoc#provider-rate-limit-reset[Timeouts § Provider Rate-Limit Reset Instant].
-. *A short disk*: the read before a start, the queue, the metric, the admission by the sweep: link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#disk-short[Job Runtime § A Short Disk].
 . *A usage limit of the harness*: the profile member with its schema, the hold with its probe, and an attempt end in the task queue that spends no re-offer: link:../specification/model-work/03-supervision-and-recycling.adoc#usage-limit-hold[Model Work § Usage-Limit Hold].
 . *A report unread again*: the event `unread` in the schema, the codec and the fold of the report journal: link:../specification/store-schemas/12-machine-stores.adoc#report-journal[Store Schemas § Report Journal].
 
@@ -34,4 +33,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 
 == Done When
 
-* Tests: the guards of the four watch items; a disk reported short holds a build and a worker, lets a removal run, and the sweep admits both when it has space again; a `403` with a missing permission stays one.
+* Tests: the guards of the four watch items; a `403` with a missing permission stays one.

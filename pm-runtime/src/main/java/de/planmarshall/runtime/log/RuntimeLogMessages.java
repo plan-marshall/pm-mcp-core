@@ -605,6 +605,16 @@ public final class RuntimeLogMessages {
                 .identifier(47)
                 .template("Ignored secret files listed for upstream server '%s', not yet withheld by the launcher: %s")
                 .build();
+
+        /**
+         * Logged when a job is recorded {@code queued} at its start and waits; the parameters are the job id and what it
+         * waits for. The component is {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord JOB_HELD = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(48)
+                .template("Job '%s' is queued at its start: %s")
+                .build();
     }
 
     /** WARN level messages. */
@@ -1789,6 +1799,17 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(189)
                 .template("Job '%s' was settled while its process group %s still lives; occupied working tree: %s")
+                .build();
+
+        /**
+         * Logged when a held job could not be examined, recorded or started at its admission; the parameters are the job
+         * id and the failure. A job whose record is still {@code queued} is asked again at the next pass. The component is
+         * {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord HELD_JOB_NOT_ADMITTED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(190)
+                .template("Held job '%s' could not be admitted: %s")
                 .build();
     }
 

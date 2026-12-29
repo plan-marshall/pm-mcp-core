@@ -243,7 +243,7 @@ public final class PeriodicSweep {
     private boolean sweepMachineSteps(Instant at, boolean refreshHeartbeat) {
         var clean = true;
         for (var step : steps) {
-            if (step.name() != SweepStep.Name.CLEANUP_CHECK) {
+            if (!step.name().ofTheMachine()) {
                 continue;
             }
             if (refreshHeartbeat) {
@@ -281,7 +281,7 @@ public final class PeriodicSweep {
     private boolean sweep(String projectId, Instant at, boolean refreshHeartbeat) {
         var clean = true;
         for (var step : steps) {
-            if (step.name() == SweepStep.Name.CLEANUP_CHECK) {
+            if (step.name().ofTheMachine()) {
                 continue;
             }
             if (refreshHeartbeat) {

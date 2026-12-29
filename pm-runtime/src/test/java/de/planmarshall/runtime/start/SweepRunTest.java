@@ -47,6 +47,8 @@ import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.lock.StaleLeaseSweep.EmptyPopulation;
+import de.planmarshall.runtime.job.DiskSpace;
+import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
 import de.planmarshall.runtime.metrics.MachineStoreSize;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -100,6 +102,8 @@ class SweepRunTest {
             case RETIRED_LESSON_BODIES -> new RetiredLessonBodiesSweep(base, locks, events::add, clock, retention);
             case CLEANUP_CHECK -> new CleanupCheck(base, locks, events::add, clock,
                     (kind, from, subject, body, detail) -> null);
+            case SHORT_DISK -> new ShortDiskStep(base, EnrolledProjects.NONE,
+                    new DiskSpace(base, clock, DiskSpace.Reader.SYSTEM, FreeDiskSpaceSink.NONE), List::of);
         };
     }
 
@@ -124,7 +128,7 @@ class SweepRunTest {
         assertAll(
                 () -> assertEquals(NOW, listing.at(), "the listing carries the instant it would run at"),
                 () -> assertEquals(Arrays.stream(SweepStep.Name.values())
-                                .filter(name -> name != SweepStep.Name.CLEANUP_CHECK)
+                                .filter(name -> !name.ofTheMachine())
                                 .map(Enum::name).toList(),
                         listing.steps().stream().map(step -> step.step().name()).toList(),
                         "the listing names every residue-lister step"),

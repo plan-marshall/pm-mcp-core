@@ -1,0 +1,54 @@
+= ADR runtime-job/043: A held job keeps its request in the runner, and the runner admits it
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+A job can be verified and still have to wait before its process starts: the disk is short, or the tree has no
+dependencies yet. The caller has its answer by then, and nobody asks for the same job again. The runner knew one kind
+of queued job until now, the one asked for while the runtime drains, which is never started.
+
+== Decision
+
+* *One queue.* A job held at its start is recorded `queued`, and the runner keeps the request it was started with
+  (`QueuedJob`). Every reason to wait uses this one queue. The caller gets `Started` with the job id, as for a job that
+  runs.
+* *Admission by the runner.* `SubprocessJobRunner.admitHeld()` walks the held jobs in the order they were held and admits
+  each one that no reason holds any more. The periodic sweep calls it, and a start that needs space calls it first, so
+  that a new job does not pass one that waited.
+* *Examined again.* The enrolment, the program and the tree of a held job may have changed while it waited. The admission
+  runs the same examination as a start. A job that fails it gets the record of a refusal in the place of the queued one.
+* *A cancel and an admission can meet.* Each claims the job first. A cancel that comes during the admission is kept and
+  applied to the running job before its process starts, so a cancel that was answered `true` always decides the fate.
+* *One job cannot stop the others.* An admission that fails (a store that cannot be read) is logged as `PM_RUNTIME-190`,
+  the job waits on, and the jobs behind it are admitted. Each process is started on a thread of its own.
+* *The drain.* A draining runtime admits nothing and settles the held jobs `killed` at its exit, like the jobs asked for
+  during the drain. A withdrawn drain settles only the latter; a held job waits on.
+
+== Alternatives Considered
+
+Refuse the job and let the caller ask again:: Taken for a worker only, whose supervisor asks at each pass anyway
+(link:044-a-short-disk-holds-what-writes.adoc[ADR 044]). An engine job has no caller that repeats it, and a client would
+have to poll.
+
+Write the request to the store:: Not taken. The request names the enrolment and the trees of its moment. After a restart
+the recovery settles a `queued` record, and the workflow asks for a new job, which is what happens to every job a
+restart ends.
+
+== Consequences
+
+A restart ends the held jobs. The time before the spawn is the difference of `created_at` and `spawned_at` and counts
+neither against the budget nor as wall time of the job.
+
+== Source
+
+* PLAN-CL-120 deliverable 2
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#job-status[Job Runtime § Job status]
+* `SubprocessJobRunner.java`, `QueuedJob.java`, `HeldJobTest.java`

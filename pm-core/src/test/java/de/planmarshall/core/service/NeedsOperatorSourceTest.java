@@ -26,7 +26,7 @@ import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 
 /**
- * The needs-operator port declares the closed fourteen kinds in the specification's order and validates an entry's
+ * The needs-operator port declares the closed fifteen kinds in the specification's order and validates an entry's
  * count and address. Every datum of this test — the kind list, the address shape and the counts and nulls of the
  * contract checks — is contract data, not generated.
  */
@@ -37,12 +37,12 @@ import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 class NeedsOperatorSourceTest {
 
     @Test
-    @DisplayName("the kinds are the closed fourteen in the specification's order")
+    @DisplayName("the kinds are the closed fifteen in the specification's order")
     void kindsAreTheClosedOrder() {
         // The closed list is specification contract data (Runtime Model § What Needs the Operator, at a Glance).
         var expected = List.of("decision", "waiver_request", "operator_wait", "integrity_hold", "stalled",
                 "overdue", "condition", "held", "landing_failed", "findings", "setup", "credential",
-                "bundle_drift", "cleanup_due");
+                "bundle_drift", "cleanup_due", "disk_short");
 
         var actual = Arrays.stream(Kind.values()).map(Kind::wireName).toList();
 

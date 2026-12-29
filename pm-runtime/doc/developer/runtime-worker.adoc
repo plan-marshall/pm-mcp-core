@@ -78,7 +78,7 @@ effective role, the working-directory kind and path, the plan of a plan-worktree
 worker's task, the prompt facts and the optional session to resume.
 link:{src}/WorkerStartRefusal.java[`WorkerStartRefusal`]:: The closed set of reasons the supervisor declines a start
 itself: `ROLE_GUARD_HELD`, `HARNESS_INELIGIBLE`, `STOPPED_ADMITTING`, `NO_MODEL_SLOT`, `TASK_CLOSING`,
-`TREE_OCCUPIED` and `LAUNCH_REFUSED`. The set is disjoint from the launch's own refusals, which the runtime records on the refused job.
+`TREE_OCCUPIED`, `DISK_SHORT` and `LAUNCH_REFUSED`. The set is disjoint from the launch's own refusals, which the runtime records on the refused job.
 
 == The Start Path and the Generations
 
@@ -1157,6 +1157,10 @@ supervisor's own declines (ADR `runtime-worker/025`); the task stays queued.
 |Releases the claimed slot and declines with `TREE_OCCUPIED`. No job is recorded and the start-failure guard counts
 nothing; the task stays queued and the next pass asks again
 (link:../adr/runtime-job/042-a-process-that-outlives-sigkill-occupies-its-tree.adoc[ADR runtime-job/042]).
+
+|The disk of the project or of the machine store is short
+|`SubprocessJobRunner.startWorker` answers `disk_short`
+|The same with `DISK_SHORT` (link:../adr/runtime-job/044-a-short-disk-holds-what-writes.adoc[ADR runtime-job/044]).
 
 |The worker exits before its first call
 |`LossDetection.exit` answers empty and sets `startFailure`

@@ -29,6 +29,7 @@ import java.time.InstantSource;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -47,10 +48,12 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.LongFunction;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -148,6 +151,11 @@ import de.planmarshall.runtime.speech.SpeechLogs;
  * verified and recorded {@code queued}, never spawned, and settled {@code killed} without a signal at exit
  * ({@link #settleQueued()}). The admission decision and the stop of the admission are taken under one lock, so a job
  * admitted before the stop is among {@link #runningJobs()} when the drain waits for them.
+ * <p>
+ * A build, a project script and a new worktree are held while the {@link DiskSpace disk} of the project or of the machine
+ * store is short: the job is recorded {@code queued}, keeps its request here and is admitted in its order by
+ * {@link #admitHeld()}. A worker is refused {@value #DISK_SHORT} without a record instead, because its task stays queued.
+ * What frees space or writes a store only is never held.
  * <p>
  * The engine port maps a {@link JobStarter.StartRequest} to a job through the caller's {@link PrimitiveJobs}; a
  * primitive with no job spec is refused {@value #PRIMITIVE_WITHOUT_JOB}. The id it answers keeps the port's grammar
@@ -371,6 +379,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private final int settledRecordsKept;
     private final Map<JobId, RunningJob> running = new ConcurrentHashMap<>();
     private final Map<JobId, QueuedJob> queued = new ConcurrentHashMap<>();
+    private final AtomicLong queueOrder = new AtomicLong();
+    private final @Nullable DiskSpace diskSpace;
+
+    /** Lets one pass over the held jobs run at a time, so they are admitted in their order; taken before {@link #admission}. */
+    private final ReentrantLock admissionPass = new ReentrantLock();
 
     /** Guards every admission decision against {@link #stopAdmitting()}. */
     private final ReentrantLock admission = new ReentrantLock();
@@ -382,8 +395,39 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private static final OutcomeDerivation.Outcome QUEUED_AT_DRAIN =
             OutcomeDerivation.derive(new JobEvidence.NeverStarted(JobEvidence.NeverStarted.Cause.QUEUED_AT_DRAIN));
 
-    /** A job recorded {@code queued} during the drain, never spawned. */
-    private record QueuedJob(JobRecord job, JobRecordStore store) {
+    /** The refusal of a worker whose start a short disk holds; it is in no job record, because the worker gets none. */
+    public static final String DISK_SHORT = "disk_short";
+
+    /**
+     * A job that is held at its start.
+     *
+     * @param jobId     the job
+     * @param projectId its project
+     * @param since     since when it waits
+     * @since 0.1
+     */
+    public record HeldJob(JobId jobId, String projectId, Instant since) {
+
+        /** @throws NullPointerException if a component is {@code null} */
+        public HeldJob {
+            Objects.requireNonNull(jobId, ARG_JOB_ID);
+            Objects.requireNonNull(projectId, "projectId");
+            Objects.requireNonNull(since, "since");
+        }
+    }
+
+    /** What the examination of a start found, at the start itself and again when a held job is admitted. */
+    private sealed interface Examined {
+
+        /** The job may run; the snapshot of the git configuration was taken before the check of the git metadata. */
+        record Passed(VerifiedJob job, GitMetadataDigest.Configuration snapshot) implements Examined {
+        }
+
+        /** The job is refused; the root and the parts name a change of the git metadata that decided it. */
+        @Builder
+        record Declined(String reason, @Nullable Path projectRoot, @Nullable Set<String> parts,
+        @Nullable ProjectEnrolment enrolment) implements Examined {
+        }
     }
 
     /**
@@ -409,9 +453,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @param gitMetadataSink  where a difference of the git metadata is reported; {@code null} for no report
      * @param withheldFiles    lists the ignored secret files a worker may not open; {@code null} for none, which every
      *                         worker start reports
+     * @param diskSpace        the free space of the disks, which holds what writes; {@code null} holds nothing
      * @throws NullPointerException if an argument other than the clock, the supervision, the audit sink, the job-token
      *                              store, the settled-record window, the settlement steps and the listing of the
-     *                              withheld files is {@code null}
+     *                              withheld files and the disk space is {@code null}
      */
     @Builder
     // java:S5443 does not apply: /tmp is the system temporary directory the specification puts in the write set of
@@ -426,7 +471,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             @Nullable AuditSink audit, @Nullable JobTokenStore jobTokens, @Nullable Integer settledRecordsKept,
             @Nullable Map<SettlementStep.Name, SettlementStep> settlementSteps,
             @Nullable GitMetadataGuard gitMetadataGuard, @Nullable GitMetadataChangeSink gitMetadataSink,
-            @Nullable WithheldFilesPort withheldFiles) {
+            @Nullable WithheldFilesPort withheldFiles, @Nullable DiskSpace diskSpace) {
         this.base = Objects.requireNonNull(base, "base").toAbsolutePath().normalize();
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         this.pipeline = Objects.requireNonNull(pipeline, "pipeline");
@@ -451,6 +496,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         this.gitMetadataGuard = gitMetadataGuard == null ? new GitMetadataGuard() : gitMetadataGuard;
         this.gitMetadataSink = gitMetadataSink == null ? GitMetadataChangeSink.NONE : gitMetadataSink;
         this.withheldFiles = withheldFiles;
+        this.diskSpace = diskSpace;
         this.settledRecordsKept = settledRecordsKept == null ? SETTLED_RECORD_CACHE : settledRecordsKept;
         if (this.settledRecordsKept < 1) {
             throw new IllegalArgumentException("The settled-record cache keeps at least one record: "
@@ -646,33 +692,58 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 : JobRecordStore.ofProject(base, request.request().projectId());
         // refuses a scope outside the project before anything is verified or written
         store.lockKey(request.scope());
+        if (needsSpace(request)) {
+            // what waits longer goes first
+            admitHeld();
+        }
+        var start = new QueuedJob.Start(request, budget, store);
+        return switch (examine(request)) {
+            case Examined.Declined declined -> settleRefused(start, declined, null);
+            case Examined.Passed passed -> launch(start, passed);
+        };
+    }
+
+    /**
+     * Verifies a start and checks its working tree and the git metadata. It writes nothing. A held job is examined
+     * again when it is admitted, because its enrolment, its program and its tree may have changed while it waited.
+     */
+    private Examined examine(JobRunner.StartRequest<JobRequest> request) {
         JobVerification verification;
         try (var transaction = lockManager.openTransaction()) {
             verification = pipeline.verify(transaction, request.request());
         }
         return switch (verification) {
-            case JobVerification.Refused(var refusal) -> refuse(request, budget, store, refusal.reason().code());
+            case JobVerification.Refused(var refusal) ->
+                new Examined.Declined(refusal.reason().code(), null, null, null);
             case JobVerification.Verified(var job) -> {
                 var projectRoot = projectRoot(job.enrolment());
-                var baselineStore = baselineStore(job.enrolment());
                 // the snapshot is taken before the pre-check, so a write between the two is a difference either way:
                 // before it, the pre-check refuses the job; after it, the entry is not advanceable
                 var snapshot = advanceOf(request) == GitMetadataGuard.Advance.BRANCH_CONFIG
                         ? GitMetadataDigest.configuration(projectRoot)
                         : GitMetadataDigest.Configuration.NONE;
-                if (isGitTarget(request)
-                        && gitMetadataGuard.verify(projectRoot, baselineStore) instanceof GitMetadataGuard.Changed(
-                        var parts)) {
-                    yield settleRefused(request, budget, store, GIT_METADATA_CHANGED, projectRoot, parts,
-                            job.enrolment());
+                if (isGitTarget(request) && gitMetadataGuard.verify(projectRoot, baselineStore(job.enrolment()))
+                        instanceof GitMetadataGuard.Changed(var parts)) {
+                    yield new Examined.Declined(GIT_METADATA_CHANGED, projectRoot, parts, job.enrolment());
                 }
                 if (meetsOccupiedTree(request, job)) {
-                    yield settleRefused(request, budget, store, JobRefusal.Reason.TREE_OCCUPIED.code(), null, null,
-                            job.enrolment());
+                    yield new Examined.Declined(JobRefusal.Reason.TREE_OCCUPIED.code(), null, null, job.enrolment());
                 }
-                yield launch(request, budget, store, job, snapshot);
+                yield new Examined.Passed(job, snapshot);
             }
         };
+    }
+
+    /** @return whether the job writes enough that a short disk holds it: a build, a script or a new worktree */
+    private static boolean needsSpace(JobRunner.StartRequest<JobRequest> request) {
+        return request.kind() == JobId.Kind.BUILD || request.kind() == JobId.Kind.PROJECT_SCRIPT
+                || worktreeSubcommand(request).filter("add"::equals).isPresent();
+    }
+
+    /** @return whether a short disk holds the job now */
+    private boolean heldBySpace(JobRunner.StartRequest<JobRequest> request, Path projectRoot) {
+        return diskSpace != null && needsSpace(request)
+                && diskSpace.isShort(request.request().projectId(), projectRoot);
     }
 
     /**
@@ -687,10 +758,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * <p>
      * A worker whose id is already taken, or is no worker id, is refused before anything is written. So is one that
      * would work in an occupied tree: it is refused {@code tree_occupied} without a record, because its task stays
-     * queued and the supervisor asks again.
+     * queued and the supervisor asks again. A short disk refuses it {@value #DISK_SHORT} in the same way.
      *
      * @param request the composed launch and its budget
-     * @return the started job, the queued id while the runtime drains, or the refusal {@code tree_occupied}
+     * @return the started job, the queued id while the runtime drains, or the refusal {@code tree_occupied} or
+     *         {@value #DISK_SHORT}
      * @throws IllegalArgumentException if the generation id is not a free worker id, or, when the confinement is
      *                                  composed after admission, a writer's plan worktree is the project root or lies
      *                                  outside it
@@ -709,6 +781,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var tree = workingTree(request);
         if (tree.filter(occupiedTrees::occupied).isPresent()) {
             return new JobRunner.StartResult.Refused(JobRefusal.Reason.TREE_OCCUPIED.code());
+        }
+        if (diskSpace != null
+                && diskSpace.isShort(request.enrolment().projectId(), projectRoot(request.enrolment()))) {
+            return new JobRunner.StartResult.Refused(DISK_SHORT);
         }
         JobRecord first;
         Optional<RunningJob> job;
@@ -1351,7 +1427,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (draining) {
             first = draft.status(Status.QUEUED).build();
             store.writeQueued(transaction, first);
-            queued.put(first.jobId(), new QueuedJob(first, store));
+            queued.put(first.jobId(), QueuedJob.ofDrain(queueOrder.incrementAndGet(), first, store));
         } else {
             first = draft.status(Status.RUNNING).build();
             store.writeAhead(transaction, first);
@@ -1414,15 +1490,145 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return job.cancel(termination(cause));
         }
         var waiting = queued.get(jobId);
-        if (waiting == null) {
+        return waiting != null && cancelQueued(waiting, cause)
+                // it was admitted between the two looks
+                || Optional.ofNullable(running.get(jobId)).filter(admitted -> admitted.cancel(termination(cause)))
+                        .isPresent();
+    }
+
+    /** Settles a queued job by its cause, or leaves the cancel to the admission that is under way. */
+    private boolean cancelQueued(QueuedJob waiting, CancelCause cause) {
+        if (!waiting.claimSettlement()) {
+            return waiting.defer(cause);
+        }
+        return settleClaimed(waiting, outcomeOf(cause));
+    }
+
+    private static OutcomeDerivation.Outcome outcomeOf(CancelCause cause) {
+        return cause == CancelCause.DRAIN ? QUEUED_AT_DRAIN
+                : new OutcomeDerivation.Outcome(cause.fate(), cause.outcomeRow());
+    }
+
+    /** Settles a queued job the caller has claimed; one whose fate cannot be recorded waits on. */
+    private boolean settleClaimed(QueuedJob waiting, OutcomeDerivation.Outcome outcome) {
+        var recorded = false;
+        try {
+            recorded = settleQueued(waiting, outcome);
+        } finally {
+            if (recorded) {
+                queued.remove(waiting.job().jobId(), waiting);
+                waiting.leave();
+            } else {
+                waiting.giveBack();
+            }
+        }
+        return recorded;
+    }
+
+    /**
+     * Admits the held jobs that need not wait any longer, in the order they were held. Each is examined again and is
+     * refused when it would be refused as a new start. The records are written here; each process is started on a thread
+     * of its own, so a slow launch delays no other. The periodic sweep calls this after it read the disks, and a start
+     * that needs space calls it first.
+     *
+     * @return the jobs that are running from now on
+     */
+    public List<JobId> admitHeld() {
+        if (queued.isEmpty()) {
+            return List.of();
+        }
+        admissionPass.lock();
+        try {
+            return queued.values().stream().filter(waiting -> waiting.start().isPresent())
+                    .sorted(Comparator.comparingLong(QueuedJob::order)).filter(this::admittedInPass)
+                    .map(waiting -> waiting.job().jobId()).toList();
+        } finally {
+            admissionPass.unlock();
+        }
+    }
+
+    /** One held job that cannot be examined or recorded is logged and waits on; the jobs behind it are admitted. */
+    private boolean admittedInPass(QueuedJob waiting) {
+        return CompletableFuture.supplyAsync(() -> admit(waiting), Runnable::run).exceptionally(failure -> {
+            LOGGER.warn(failure, WARN.HELD_JOB_NOT_ADMITTED, waiting.job().jobId(), failure.getMessage());
+            return false;
+        }).join();
+    }
+
+    private boolean admit(QueuedJob waiting) {
+        var start = waiting.start().orElseThrow();
+        if (heldBySpace(start.request(), waiting.projectRoot()) || !waiting.claimAdmission()) {
             return false;
         }
-        if (!settleQueued(waiting, cause == CancelCause.DRAIN ? QUEUED_AT_DRAIN
-                : new OutcomeDerivation.Outcome(cause.fate(), cause.outcomeRow()))) {
-            return false;
+        var left = false;
+        @Nullable RunningJob admitted = null;
+        try {
+            var examined = examine(start.request());
+            if (examined instanceof Examined.Passed passed) {
+                admitted = enter(start, passed, waiting).job();
+                if (admitted != null) {
+                    left = true;
+                    queued.remove(waiting.job().jobId(), waiting);
+                    // a cancel that came in the meantime ends the job before its process is started
+                    waiting.closeAdmission().ifPresent(termination(admitted));
+                    launchAdmitted(start, passed, admitted);
+                }
+            } else if (examined instanceof Examined.Declined declined) {
+                left = settleDeclined(start, declined, waiting);
+            }
+        } finally {
+            if (left) {
+                waiting.leave();
+            } else {
+                var cancelled = waiting.closeAdmission();
+                waiting.giveBack();
+                cancelled.ifPresent(cause -> cancelQueued(waiting, cause));
+            }
         }
-        queued.remove(jobId, waiting);
+        return admitted != null;
+    }
+
+    private static Consumer<CancelCause> termination(RunningJob job) {
+        return cause -> job.cancel(termination(cause));
+    }
+
+    /** A cancel that was answered {@code true} before the refusal is recorded decides the fate. */
+    private boolean settleDeclined(QueuedJob.Start start, Examined.Declined declined, QueuedJob waiting) {
+        var cancelled = waiting.closeAdmission();
+        if (cancelled.isPresent()) {
+            if (!settleQueued(waiting, outcomeOf(cancelled.get()))) {
+                return false;
+            }
+        } else {
+            settleRefused(start, declined, waiting.job());
+        }
+        queued.remove(waiting.job().jobId(), waiting);
         return true;
+    }
+
+    /** Starts the process of an admitted job on a thread of its own; one that cannot be started settles the job. */
+    private void launchAdmitted(QueuedJob.Start start, Examined.Passed passed, RunningJob job) {
+        var jobId = job.latest.jobId();
+        var handedOn = false;
+        try {
+            supervision.start("admit-" + jobId,
+                    failure -> LOGGER.warn(failure, WARN.HELD_JOB_NOT_ADMITTED, jobId, failure.getMessage()),
+                    () -> run(job, launchOf(start, passed, job)));
+            handedOn = true;
+        } finally {
+            if (!handedOn) {
+                settleUnlaunched(job, new JobLog(job.store.logPath(jobId)));
+            }
+        }
+    }
+
+    /** @return the jobs held at their start, in the order they will be admitted */
+    public List<HeldJob> heldJobs() {
+        return queued.values().stream().filter(waiting -> waiting.start().isPresent())
+                .sorted(Comparator.comparingLong(QueuedJob::order))
+                .map(waiting -> new HeldJob(waiting.job().jobId(),
+                        waiting.start().orElseThrow().request().request().projectId(), waiting.job().createdAt()))
+                .toList();
     }
 
     /**
@@ -1470,6 +1676,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * Readmits jobs after a withdrawn drain: the runner admits new jobs again, and the jobs recorded {@code queued}
      * during the drain are settled {@code killed} without a signal, so none stays queued without a drain to close it.
+     * A job that was held at its start waits on and is admitted like before the drain.
      * The decision is taken under the admission lock, so a start admitted after this call is never queued.
      */
     public void readmit() {
@@ -1479,7 +1686,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         } finally {
             admission.unlock();
         }
-        settleQueued();
+        settleQueued(waiting -> waiting.start().isEmpty());
+        admitHeld();
     }
 
     /** @return the jobs recorded {@code queued} and not settled yet */
@@ -1494,15 +1702,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @return the jobs settled by this call
      */
     public List<JobId> settleQueued() {
-        var settled = new ArrayList<JobId>();
-        for (var jobId : queuedJobs()) {
-            var waiting = queued.get(jobId);
-            if (waiting != null && settleQueued(waiting, QUEUED_AT_DRAIN)) {
-                queued.remove(jobId, waiting);
-                settled.add(jobId);
-            }
-        }
-        return settled;
+        return settleQueued(_ -> true);
+    }
+
+    private List<JobId> settleQueued(Predicate<QueuedJob> which) {
+        return queued.values().stream().filter(which).filter(waiting -> cancelQueued(waiting, CancelCause.DRAIN))
+                .map(waiting -> waiting.job().jobId()).toList();
     }
 
     private boolean settleQueued(QueuedJob waiting, OutcomeDerivation.Outcome outcome) {
@@ -1577,7 +1782,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
-     * Waits until a job is settled.
+     * Waits until a job is settled, a job held at its start included.
      *
      * @param jobId   the job
      * @param timeout how long to wait at most
@@ -1587,12 +1792,24 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     public Optional<JobRecord> awaitSettled(JobId jobId, Duration timeout) {
         Objects.requireNonNull(jobId, ARG_JOB_ID);
         Objects.requireNonNull(timeout, "timeout");
+        var deadline = System.nanoTime() + timeout.toNanos();
+        try {
+            var waiting = queued.get(jobId);
+            if (waiting != null && waiting.start().isPresent()) {
+                waiting.left().get(Math.max(0, timeout.toMillis()), TimeUnit.MILLISECONDS);
+            }
+        } catch (TimeoutException | ExecutionException _) {
+            return Optional.empty();
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+            return Optional.empty();
+        }
         var job = running.get(jobId);
         if (job == null) {
             return recordOf(jobId).filter(found -> found.status().isSettled());
         }
         try {
-            return Optional.of(job.settled.get(Math.max(0, timeout.toMillis()), TimeUnit.MILLISECONDS))
+            return Optional.of(job.settled.get(Math.max(0, deadline - System.nanoTime()), TimeUnit.NANOSECONDS))
                     .filter(found -> found.status().isSettled());
         } catch (TimeoutException | ExecutionException _) {
             return Optional.empty();
@@ -1613,77 +1830,113 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         return occupiedTrees.occupied(Objects.requireNonNull(tree, "tree"));
     }
 
-    /** Settles a refused job in the one write of its record. */
-    private JobRunner.StartResult refuse(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
-            JobRecordStore store, String reason) {
-        return settleRefused(request, budget, store, reason, null, null, null);
-    }
-
     /**
      * Settles a refused job in the one write of its record and, when a git metadata change decided the refusal, reports
      * it after the record is durable: the security audit record, the WARN and the sink.
+     *
+     * @param queuedRecord the record of a job that was held before it was refused; {@code null} for a new job
      */
-    private JobRunner.StartResult settleRefused(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
-            JobRecordStore store, String reason, @Nullable Path projectRoot, @Nullable Set<String> parts,
-            @Nullable ProjectEnrolment enrolment) {
+    private JobRunner.StartResult settleRefused(QueuedJob.Start start, Examined.Declined declined,
+            @Nullable JobRecord queuedRecord) {
+        var request = start.request();
+        var reason = declined.reason();
+        var enrolment = declined.enrolment();
         var outcome = OutcomeDerivation.derive(new RefusedBeforeSpawn(reason));
         var now = clock.instant();
         JobRecord settled;
         try (var transaction = lockManager.openTransaction()) {
-            var jobId = store.allocate(transaction, request.kind(), request.scope());
-            var draft = newRecord(jobId, request.scope(), budget, null, now);
+            var draft = queuedRecord != null ? queuedRecord.toBuilder().argvDigest(null)
+                    : newRecord(start.store().allocate(transaction, request.kind(), request.scope()), request.scope(),
+                            start.budget(), null, now);
             if (enrolment != null) {
                 withBuildEgress(draft, request.kind(), enrolment);
             }
             settled = draft.status(Status.REFUSED)
                     .fate(outcome.fate()).outcomeRow(outcome.row()).refusalReason(reason).endedAt(now).build();
-            store.writeFate(transaction, settled);
+            start.store().writeFate(transaction, settled);
         }
+        stores.remove(settled.jobId());
         remember(settled);
         LOGGER.info(INFO.JOB_SETTLED, settled.jobId(), settled.fate().wireName(), settled.outcomeRow());
-        if (projectRoot != null && parts != null) {
-            reportChange(request.request().projectId(), projectRoot, GitMetadataChangeSink.Point.GIT_JOB,
-                    settled.jobId(), parts);
+        if (declined.projectRoot() != null && declined.parts() != null) {
+            reportChange(request.request().projectId(), declined.projectRoot(), GitMetadataChangeSink.Point.GIT_JOB,
+                    settled.jobId(), declined.parts());
         }
         return new JobRunner.StartResult.Refused(reason);
     }
 
     /**
      * Writes the write-ahead record, launches the job and, when its launch report arrives in time, writes its
-     * post-spawn record.
+     * post-spawn record. A job a short disk holds is recorded {@code queued} instead and keeps its request.
      */
-    private JobRunner.StartResult launch(JobRunner.StartRequest<JobRequest> request, JobBudget budget,
-            JobRecordStore store, VerifiedJob verified, GitMetadataDigest.Configuration configurationSnapshot) {
-        JobRecord first;
-        Optional<RunningJob> job;
+    private JobRunner.StartResult launch(QueuedJob.Start start, Examined.Passed passed) {
+        var entered = enter(start, passed, null);
+        var job = entered.job();
+        return job == null ? new JobRunner.StartResult.Started(entered.record().jobId())
+                : run(job, launchOf(start, passed, job));
+    }
+
+    private Function<Path, Launch> launchOf(QueuedJob.Start start, Examined.Passed passed, RunningJob job) {
+        var hooks = start.request().request().runRepositoryHooks();
+        return log -> launchWithEgress(passed.job(), start.request(), job, log, hooks, start.budget());
+    }
+
+    /**
+     * A job whose first record is written.
+     *
+     * @param record the record, {@code running} or {@code queued}
+     * @param job    the running job; {@code null} for a queued one
+     */
+    private record Entered(JobRecord record, @Nullable RunningJob job) {
+    }
+
+    /**
+     * Writes the first record of a job, or replaces the queued record of a held one, and registers a running job.
+     *
+     * @param waiting the held job to admit; {@code null} for a new one, which a short disk may hold here
+     */
+    private Entered enter(QueuedJob.Start start, Examined.Passed passed, @Nullable QueuedJob waiting) {
+        var request = start.request();
+        var verified = passed.job();
         var root = projectRoot(verified.enrolment());
         // the parts are read before the admission lock: a worker's link file is untrusted input, and one that never
-        // answers must not stall the admission of every job of the runtime
+        // answers must not stall the admission of every job of the runtime; the same holds for a disk
         var parts = worktreeParts(root, request);
+        var hold = waiting == null && heldBySpace(request, root);
+        JobRecord first;
+        Optional<RunningJob> job;
         admission.lock();
         try {
-            try (var transaction = lockManager.openTransaction()) {
-                var jobId = store.allocate(transaction, request.kind(), request.scope());
-                var draft = newRecord(jobId, request.scope(), budget, argvDigest(verified.argv()), clock.instant())
-                        .templateSource(verified.templateSource());
-                withBuildEgress(draft, request.kind(), verified.enrolment());
-                first = admit(transaction, store, draft);
+            if (waiting != null && draining) {
+                return new Entered(waiting.job(), null);
             }
-            job = register(first, store, budget, Set.of(), root,
+            try (var transaction = lockManager.openTransaction()) {
+                var draft = waiting != null ? waiting.job().toBuilder()
+                        : newRecord(start.store().allocate(transaction, request.kind(), request.scope()),
+                                request.scope(), start.budget(), null, clock.instant());
+                draft.argvDigest(argvDigest(verified.argv())).templateSource(verified.templateSource());
+                withBuildEgress(draft, request.kind(), verified.enrolment());
+                first = hold && !draining ? hold(transaction, start, draft.status(Status.QUEUED).build(), root)
+                        : admit(transaction, start.store(), draft);
+            }
+            job = register(first, start.store(), start.budget(), Set.of(), root,
                     new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
-                            configurationSnapshot, worktreeSubcommand(request).orElse(null),
+                            passed.snapshot(), worktreeSubcommand(request).orElse(null),
                             verified.enrolment().projectId()));
         } finally {
             admission.unlock();
         }
-        if (job.isEmpty()) {
-            return new JobRunner.StartResult.Started(first.jobId());
-        }
-        var runningJob = job.get();
-        runningJob.workIn(OccupiedTrees.treeOf(root, request.request().liveWorktrees(), verified.workingDirectory())
-                .orElse(null));
-        var hooks = request.request().runRepositoryHooks();
-        return run(runningJob, log -> launchWithEgress(verified, request, runningJob, log, hooks, budget));
+        job.ifPresent(running -> running.workIn(OccupiedTrees.treeOf(root, request.request().liveWorktrees(),
+                verified.workingDirectory()).orElse(null)));
+        return new Entered(first, job.orElse(null));
+    }
+
+    private JobRecord hold(LockTransaction transaction, QueuedJob.Start start, JobRecord first, Path root) {
+        start.store().writeQueued(transaction, first);
+        stores.put(first.jobId(), start.store());
+        queued.put(first.jobId(), QueuedJob.held(queueOrder.incrementAndGet(), first, start, root));
+        LOGGER.info(INFO.JOB_HELD, first.jobId(), DISK_SHORT);
+        return first;
     }
 
     private static void withBuildEgress(JobRecord.JobRecordBuilder builder, JobId.Kind kind,

@@ -795,6 +795,9 @@ public final class WorkerSupervisor implements GradingWorkers {
                 case JobRunner.StartResult.Refused(String reason)
                     when JobRefusal.Reason.TREE_OCCUPIED.code().equals(reason) ->
                     new Launched.PutOff(WorkerStartRefusal.TREE_OCCUPIED);
+                case JobRunner.StartResult.Refused(String reason)
+                    when SubprocessJobRunner.DISK_SHORT.equals(reason) ->
+                    new Launched.PutOff(WorkerStartRefusal.DISK_SHORT);
                 case JobRunner.StartResult.Refused(String reason) -> new Launched.Refused(reason);
             };
         } catch (WithheldFilesUnlistedException failure) {
