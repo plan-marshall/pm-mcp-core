@@ -447,7 +447,7 @@ after its idle timeout (link:../timeouts/02-runtime-leases-operator-web.adoc#run
 
 |`template_id` |The key.
 |`version` |The version of the server the record starts.
-|`package` |The pin of what is started: a package with its version and SHA-256 digest, or an executable with its SHA-256 digest.
+|`package` |The pin of what is started: a package with its version and SHA-256 digest, or an executable with its SHA-256 digest (<<server-template-pin>>).
 |`argv` |The launch arguments, telemetry switched off.
 |`env` |The allowlist of environment variable names passed to the server.
 |`egress_hosts` |The `host:port` destinations the server is intended to reach.
@@ -461,9 +461,19 @@ sidecar. A duplicate `template_id` inside one level's `records[]` is refused wit
 pointer of the key member, and only the first entry of that key is considered; the record of the level below stays in
 force when that entry fails validation. A kit item names `template_id@version` (link:../kits/01-items-and-registry.adoc#kit-registry[Kits Specification, The Machine Registry]).
 When the effective record of that `template_id` carries another `version` or another pin, the item is
-`update_available` and is not started until `kit update` has run the intake on the effective record, whose screening of
+`update_available` and is not started until an update, the operator's `kit update` or an unattended one
+(link:../kits/01-items-and-registry.adoc#kit-unattended-update[Kits Specification, Unattended Update]), has run the intake on the effective record, whose screening of
 the server's tool descriptions applies to a shipped and to a machine record alike
 (link:../kits/01-items-and-registry.adoc#kit-shipped[Kits Specification, Shipped Items]).
+
+[[server-template-pin]]*What the pin covers*: the `sha256` of an `executable` is the digest of the file the first element
+of `argv` names, symbolic links resolved. The `sha256` of a `package` is the digest of its installation, the directory
+that holds that file's directory (the installation prefix of the server's read set): for every regular file and every
+symbolic link below it, in the byte order of the relative paths, the path, a zero byte, the SHA-256 of the file's content
+or of the link's target text in hexadecimal, and a line feed. A link is never followed. The dependencies a package was
+installed with lie below its prefix and are therefore part of the pin, so a dependency that was replaced or added changes
+the digest as the server's own code does. The launcher verifies the pin before every start
+(link:../job-runtime/01-pipeline-and-subprocesses.adoc#upstream-program-pin[Job Runtime Specification, Local Upstream MCP Servers]).
 
 [#catalogue-providers]
 === Providers

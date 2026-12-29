@@ -118,20 +118,21 @@ scenario tests are unit text and content of `plan-marshall-mcp`, owed outside wi
 Source:: ingestion of the skill-poisoning report (`plan-marshall-documentation`, `doc/articles/skill-poisoning-cverc.adoc`).
 
 [#PM-WATCH-TOOL-30]
-=== PM-WATCH-TOOL-30: The kit fetches only on the operator's act and sends nothing beyond the request
+=== PM-WATCH-TOOL-30: The kit fetches only on the operator's act or under a consent to updates and sends nothing beyond the request
 
 Anchor:: link:../specification/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's Fetches],
 link:../specification/kits/02-intake.adoc#kit-intake[Kits § Intake] (_Fetch and pin_),
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-ARCH-2[PM-ARCH-2], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-TEST-5[PM-TEST-5]
 Hazard:: The kit's fetch or its lookup of a newer release runs by itself — at the runtime's start, in a plan run, on
-a schedule — or sends something about the machine beyond the request; its destination classes are admitted by
+a schedule without the consent `check_kit_updates`, for an update without the consent of the item's type — or sends something about the machine beyond the request; its destination classes are admitted by
 widening the outbound-call guard instead of joining its allow-list; an archive is used without its SHA-256 checked,
 or a fetch that fails or exceeds its bound leaves a partial item behind; a credential is sent to a host other than its
 entry's origin.
 Guard:: The outbound-call guard's allow-list names the kit's destination classes and nothing else new. An integration
 test against a recording fixture git host and archive server: `kit add` of a repository and of an archive each make
 the fetch of the source at its pin to the source's host and nothing else; `kit check` makes only the lookup; a runtime
-start, a plan run, and a project onboarding without a kit act make no request; an archive whose SHA-256 differs, and a
+start, a plan run, and a project onboarding without a kit act make no request, and neither does a day without the
+consent `check_kit_updates`; with it remembered exactly one lookup per item with a release source is made per day; an archive whose SHA-256 differs, and a
 fetch beyond its bound, end the intake `refused` with nothing written. Matched control: a local directory and a
 checkout path are read in place without a request. A fixture private source whose host has a credential entry is
 fetched with that credential; the same source on a host without an entry is fetched without one, and no request carries
@@ -161,6 +162,29 @@ with `none` or from git. `ReleaseLookup` calls a release newer only if it was pu
 refuses a read time bound above one day. The `kit add`, `kit update` and `kit check` acts, the adapters of the driver's
 ports and their screens are owed to `plan-marshall-mcp` and `pm-mcp-clients`; both are recorded in
 `doc/plans/owed-outside.adoc`.
+Source:: design review.
+
+[#PM-WATCH-TOOL-33]
+=== PM-WATCH-TOOL-33: A remembered consent to updates skips the question and no check
+
+Anchor:: link:../specification/kits/01-items-and-registry.adoc#kit-unattended-update[Kits § Unattended Update],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6]
+Hazard:: An update is the route by which a registered item turns hostile after its intake. An unattended update
+that is applied although its screening was not `clean`, that treats a lost screening as clean, that replaces a
+`refused` or an untrusted item, that drops a tool a project uses or leaves a role unqualified without anybody having
+been asked, or that is applied under the consent of another type or another project, removes the one check an update
+has; an update that raised something and is tried again on every rest spends the screener's tokens without end; an
+applied update that writes no report changes the kit without the operator ever learning it.
+Guard:: With the consent of the item's type remembered, a fixture update that raises nothing replaces the item and
+writes exactly one report `kit.updated` and one audit record. Each of these fixtures leaves the registry, the item's
+files and the reports unchanged and the item `update_available` with what was raised: a `suspicious` verdict, a lost
+screening, a span of the server's flag, an item marked untrusted, a changed licence, a changed declared purpose, a
+dropped tool a project has switched on, an item a role assignment names, a `refused` item, a status without a pin.
+A second rest on the same pin starts no intake. The consent `update_kit_skill` updates no server and no project
+skill, `update_project_skill` of one project updates no skill of another, and a withdrawn consent makes the next
+update wait. Matched control: without a remembered consent the same clean update waits in `kit-intake.confirm`.
+Remaining:: Open: the unattended update, its consents, the lookup under `check_kit_updates`, the member `pin` of
+the release document and the report are not built.
 Source:: design review.
 
 == Selection per Task

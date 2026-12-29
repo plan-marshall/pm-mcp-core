@@ -1360,3 +1360,10 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 - **Closed and digested:** every other watch, each with its own range (`history.md:1040-1043`).
   > ↪ Archived to history.md § "Watches" — settled: all plan ids terminal; condense of 2026-12-24 (generation 5)
 <!-- end-condense-generation: 7 -->
+
+## PLAN-AR-33 landing findings, closed by PLAN-AR-35
+
+Relocated from epic.md § Open Defects on 2026-12-29 (cleanup); closed by #1333.
+
+- **PLAN-AR-33 landing, three majors and the false sentences of two landings (2026-12-28)** (`landings/PLAN-AR-33.md`, `landings/PLAN-AR-34.md`): a green gate of another build system is recorded as fresh for npm modules, a chain of commands that stopped passes as the base's red, and a passing Jest run with console output is read as a failure. Placed in PLAN-AR-35 deliverables 1 to 4. Close when that plan lands.
+  [keep: open_item — PLAN-AR-35 is staged and has not landed]

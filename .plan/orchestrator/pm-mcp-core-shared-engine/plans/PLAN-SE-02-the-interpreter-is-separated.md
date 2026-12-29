@@ -22,26 +22,26 @@ Plan parameters:
 
 ## Objective
 
-`WorkflowEngine` is one class of about 2,480 lines in which the walk through the states is mixed with history, phases, pauses, slots, revisions and the composition of versions. This plan separates the two without changing what the engine does, so that PLAN-SE-03 can put the core's interpreter in the place of pm's own. It needs no new dependency and is worth having even if the move ends.
+`WorkflowEngine` is one class of about 2,650 lines (at `42d35319c`) in which the walk through the states is mixed with history, phases, pauses, slots, revisions and the composition of versions. This plan separates the two without changing what the engine does, so that PLAN-SE-03 can put the core's interpreter in the place of pm's own. It needs no new dependency and is worth having even if the move ends.
 
 ## Deliverables
 
 One pull request unless a deliverable or the file limit says otherwise, one commit per deliverable. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
-1. **The engine no longer reaches back into its callers (tests unchanged).** The imports of `engine` from `plan`, `finalize`, `input`, `verify` and `dsl` (18 lines at `8e6ef3ce8`) are turned around or their types moved to where both sides may read them, so that the cycles `engine` with `plan` and `engine` with `verify` are gone. A test reads the import lines of the package and names the packages the engine may use, as the scans of this repository do; no new test dependency. `RemediationInvariants` of `verify` names two types of the engine: PLAN-SE-04 turns that side.
+1. **The engine no longer reaches back into its callers (tests unchanged).** The imports of `engine` from `plan`, `finalize`, `input`, `verify` and `dsl` (18 lines at `42d35319c`) are turned around or their types moved to where both sides may read them, so that the cycles `engine` with `plan` and `engine` with `verify` are gone. A test reads the import lines of the package and names the packages the engine may use, as the scans of this repository do; no new test dependency. `RemediationInvariants` of `verify` names two types of the engine: PLAN-SE-04 turns that side.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. **What happens between two states has one place.** Entering and leaving a state: the phase and its instant, the cleared bindings, the window of a revision, the history lines, the wait that is closed, the version composed at an entry and the switch of the units in force. Since #1317 this place also hands the state left and its outcome to the composition (`InstanceComposition.Entry`) and closes the window of a revision at the state that calls the hand-back, asked behind the composition of the entry (`callsTheHandBack`). All of it moves from `WorkflowEngine.Run` behind one package-private type with two calls, the state entered and the state left with its outcome and reason. The order within one transition stays as it is, and the Javadoc states it.
+2. **What happens between two states has one place.** Entering and leaving a state: the phase and its instant, the cleared bindings, the window of a revision, the history lines, the wait that is closed, the version composed at an entry and the switch of the units in force. Since #1317 this place also hands the state left and its outcome to the composition (`InstanceComposition.Entry`) and closes the window of a revision at the state that calls the hand-back, asked behind the composition of the entry. Since #1332 it closes that window at every state where the exit to the hand-back is taken (`leadsToTheHandBack`: the call, and the terminal of a phase or of a unit it called), an advance that resumes at a state reads the transition that led there from the history (`resumeEntry`), and the history line of a version names its composition event; since #1337 the fallback closes the row of a condition hold (`closeConditionHold`). All of it moves from `WorkflowEngine.Run` behind one package-private type with two calls, the state entered and the state left with its outcome and reason. The order within one transition stays as it is, and the Javadoc states it.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-3. **The walk is a type of its own.** The loop over the states that do not rest, the route by an outcome with the result guard, the call, the return through a frame, `step_out` and the fallback stand behind one package-private interface that knows the call stack and the units, and asks the type of deliverable 2 and the parts below. The binding of the inputs of a call with its refusals, the slots, and the pause become one class each. `WorkflowEngine` keeps every public method and its signature.
+3. **The walk is a type of its own.** The loop over the states that do not rest, the route by an outcome with the result guard, the call, the return through a frame, `step_out` and the fallback stand behind one package-private interface that knows the call stack and the units, and asks the type of deliverable 2 and the parts below. The binding of the inputs of a call with its refusals, the slots, and the pause become one class each. The guard asked again when the operator acts (`undecidedGuard`, `Ports.guardFacts`, since #1332) is asked before anything is written and stays so. `WorkflowEngine` keeps every public method and its signature.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 4. **The order of an advance is pinned by a test before anything moves (first commit).** For the 18 default units a run with a fixed clock and fixed ids writes the status and the history of each advance, and a golden file holds both. It is recorded at the merge base and is byte-identical after every commit of this plan. PLAN-SE-03 compares the core against the same file.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: module-tester
 
-**Done when:** (1) the import test is green and fails when one of the removed imports is put back; (2) and (3) every test of `engine`, `plan` and `scenario` is green with no changed assertion; `WorkflowEngine` and each class the split makes have at most about 800 lines, or the landing says why; (4) the golden files hold at `8e6ef3ce8` or at the merge base and at every commit.
+**Done when:** (1) the import test is green and fails when one of the removed imports is put back; (2) and (3) every test of `engine`, `plan` and `scenario` is green with no changed assertion; `WorkflowEngine` and each class the split makes have at most about 800 lines, or the landing says why; (4) the golden files hold at the merge base and at every commit.
 
 ## Standing Constraints
 
@@ -61,12 +61,13 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: `Run.chain` enters a state, composes a version there, asks the pause and then does what the state says, in this order.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.java Run.chain, enter, composeAtEntry
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-shared-engine/next | rescoped: n/a | evidence: WorkflowEngine.java:1695 chain: enter, composeAtEntry, pauseHolds, switch over the behaviour
 - OBSERVED: A version composed at an entry replaces the units in force for the rest of the same advance.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.takeForce: justComposed, unitsInForce.clear()
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-shared-engine/next | rescoped: n/a | evidence: WorkflowEngine.java:2065 takeForce: justComposed, unitsInForce.clear()
 - OBSERVED: No main class constructs a `WorkflowEngine`; eleven test classes do.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep "new WorkflowEngine(" at 8e6ef3ce8
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-shared-engine/next | rescoped: n/a | evidence: git grep new WorkflowEngine( at 42d35319c: no main class, 11 test classes
 - HYPOTHESIS: the types of `plan` that the engine imports (`CompositionEvent`, `CompositionResult`, `InstanceComposition`, `InstancePosition`, `InstanceUnits`) can stand behind a port of the engine; confirm at their own imports.
+  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-shared-engine/next | rescoped: n/a | evidence: import lines at 42d35319c: four of the five types import nothing of workflow, InstanceUnits only ast.WorkflowDefinition
 
 ## Expected Surface
 
@@ -96,8 +97,8 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Waits outside this epic: PLAN-CL-117 of `pm-mcp-core-closure` (it changes what `WorkflowEngine`, `RevisionWindow`, `InstanceComposition` and `GuardEvaluator` do; this plan moves them unchanged, so it comes after). PLAN-CL-116 (#1317) landed on 2026-12-28.
-- Overlaps: `plan/` with PLAN-KIT-16, which declares the package by directory; the gate decides at the emit.
+- Waits outside this epic: none any more. PLAN-CL-116 (#1317) and PLAN-CL-117 (#1332) landed, and #1337 with the wait reasons `condition_hold` and `stalled`; this spec was read again at `42d35319c`.
+- Overlaps: `plan/` with PLAN-KIT-16, which declares the package by directory; the gate decides at the emit. PLAN-CL-121 (`WorkflowEngine`, `InstanceComposition`) and PLAN-CL-122 (`EngineFixtures`) of `pm-mcp-core-closure` are staged and come after this plan. PLAN-SE-01 and PLAN-SE-04 run beside it and share only the two append-only documents.
 
 ## Hand-Off Command
 

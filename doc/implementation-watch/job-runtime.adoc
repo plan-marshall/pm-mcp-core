@@ -195,7 +195,9 @@ link:../specification/timeouts/02-runtime-leases-operator-web.adoc#upstream-serv
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-3[PM-SVC-3], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-4[PM-SEC-4]
 Hazard:: A local upstream server started from anything but a record of the catalogue of local server templates, or
 outside `pm-exec` without its confinement, runs a command no operator chose with the
-operator's rights; a server that can read a credential location of the home directory or a build credential file can
+operator's rights; a server whose program or one of its installed dependencies was replaced after the operator pinned
+it runs other code behind tool descriptions that still read as the intake recorded them, so the comparison of the tool
+list never fires; a server that can read a credential location of the home directory or a build credential file can
 hand it to the hosts it talks to; a server that reaches a host beyond the `egress_hosts` of its template, or listens on a TCP port,
 opens a route out or in that no job has; a server that outlives its owner (the worker, the worktree, the idle timeout,
 the drain) keeps running after the work it served, and after a runtime crash runs on unowned; a server given a job
@@ -207,7 +209,11 @@ root stays readable; a connection to a host of `egress_hosts` succeeds and one t
 no listening TCP socket; no job record is written and no slot taken. A `per_worker` instance ends with its worker; a
 `shared` instance ends when its worktree is removed and after the idle timeout with a fixture clock; every instance
 ends on drain and on stop; after a simulated runtime crash the server exits when its `stdin` closes and the instance
-ends when the server exits. Matched control: a template the catalogue does not hold is refused before spawn, and a
+ends when the server exits. A fixture `executable` whose file was changed after the pin, a fixture `package` with one
+file of a dependency below its prefix changed, one with a file added, one with a symbolic link retargeted, and a
+template whose first `argv` element is a bare name are each refused before spawn with `program_unverified`, and the
+item reads `refused` in the registry. Matched control: a template the catalogue does not hold is refused before spawn,
+an unchanged `executable` and an unchanged `package` start, and a
 remote upstream server is called without a pool process.
 Remaining:: The engine side is built: the server-template record family, its validator, its
 shipped catalogue and the kit item verdict (`TemplateRef`, `TemplateVerdict`) are in `pm-core` (ADR
@@ -224,7 +230,7 @@ with the ignored secret files listed (ADR `runtime-job/041`, `UpstreamServerConf
 `egress_hosts` and without `HTTPS_PROXY` in its allowlist is refused, the proxy being advisory until `pm-exec` enforces the
 route (ADRs `runtime-upstream/004` and `007`). A call in flight holds the idle clock and the idle end runs off the timer
 thread (ADR `runtime-upstream/005`), the spawn runs outside the registry monitor (ADR `runtime-upstream/006`), and a pass
-over several instances goes on after a failed end (ADR `runtime-upstream/008`). Open: the assembly's wiring of the pool into the daemon (`pm-mcp-server`), the
+over several instances goes on after a failed end (ADR `runtime-upstream/008`). Open here: the verification of the template's pin before every start (`program_unverified`), which the launcher does not make yet. Open: the assembly's wiring of the pool into the daemon (`pm-mcp-server`), the
 registration of the two registry listener methods with the worker end path and the removal seam and the report of the
 removals of the other modules, the wiring of the `WithheldFilesPort`, the shipped server-template record content and
 the native-image build of `pm-mcpd`, all in `plan-marshall-mcp` and recorded in `doc/plans/owed-outside.adoc`. The
@@ -234,7 +240,7 @@ filesystem/exec confinement and that its network route is limited to `egress_hos
 proxy — remains outstanding in `plan-marshall-mcp` after the `pm-exec` network-namespace and egress-tunnel enforcement
 lands in `pm-mcp-clients`; stopping a server that ignores `stdin` EOF after a runtime crash and cleaning its orphan
 process group are owed to `pm-exec` in `pm-mcp-clients`. Both are recorded in `doc/plans/owed-outside.adoc`.
-Source:: design review.
+Source:: design review; doc/articles/agent-supply-chain.adoc (plan-marshall-documentation).
 
 == Linux Filesystem Confinement (Landlock)
 
