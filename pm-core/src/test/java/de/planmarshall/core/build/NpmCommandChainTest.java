@@ -44,6 +44,9 @@ class NpmCommandChainTest {
             "tsc -b && node --max-old-space-size=4096 --no-warnings node_modules/jest/bin/jest.js",
             "tsc -b && npx --yes cross-env CI=1 TZ='Europe/Berlin' jest",
             "tsc -b && jest --ci 2>&1",
+            "tsc -b 2>&1 && jest > jest.log",
+            "tsc -b && node --max_old_space_size=8192 --expose-gc node_modules/.bin/jest",
+            "tsc -b && npx --no -- jest",
             "tsc -b && node_modules/.bin/jest",
             "tsc -b && node_modules\\.bin\\jest.cmd --ci"})
     @DisplayName("leaves nothing out where the tool is alone or runs last")
@@ -71,6 +74,8 @@ class NpmCommandChainTest {
             "tsc -b && jest ; node scripts/check.js",
             "tsc -b && jest | node scripts/report.js",
             "tsc -b && jest & node scripts/check.js",
+            "eslint . &> eslint.log && jest",
+            "npm run unit > unit.log && jest -c e2e.config.js",
             "tsc -b && node --version jest",
             "tsc -b && node --check node_modules/jest/bin/jest.js",
             "tsc -b && npx --help jest",
@@ -133,6 +138,16 @@ class NpmCommandChainTest {
     @DisplayName("gives no evidence where the lines of a chain cannot be told from those of another script")
     void chainAmongFurtherLinesIsNoEvidence(String log) {
         assertFalse(NpmCommandChain.leavesNothingOut(log, "jest"), "a further line can be another script");
+    }
+
+    // Contract: the shell of the outer script goes on behind the nested one, whose own chain ended as it should.
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"npm run unit ; node check.js", "npm run unit || node check.js", "npm run unit > unit.log"})
+    @DisplayName("gives no evidence where the script around the chain goes on or hides what it printed")
+    void scriptAroundTheChainLeavesItOpen(String outer) {
+        var log = BANNER + "> " + outer + "\n\n\n> web@1.0.0 unit\n> tsc && jest\n\n";
+
+        assertFalse(NpmCommandChain.leavesNothingOut(log, "jest"), "a command of the outer script ran unread");
     }
 
     // Contract: the first word of a command can hold an @ as the banner of a package does, in an address or in a path.

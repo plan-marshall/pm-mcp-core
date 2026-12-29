@@ -279,9 +279,10 @@ Four points are stricter than a look at one line:
 * A chain with a further line beside it gives no evidence. npm 12 prints no blank line between the scripts it nests, and
   the banner of a package without a version is the name of the script alone, so the lines of two scripts and those of one
   command with a line break look alike.
-* A line that joins commands in another way as well (`;`, `|`, `||`, `&`) gives no evidence. In
+* A chain gives no evidence where any command line of the log joins commands in another way (`;`, `|`, `||`, `&`). In
   `npm run gen && tsc; npm run build && jest` the first chain can stop and the shell goes on to the second, and in
-  `tsc && jest || node check.js` the last command can fail in words no parser knows.
+  `tsc && jest || node check.js` the last command can fail in words no parser knows. The same holds where a command in
+  front of the last link writes into a file: the command lines of a script it runs are missing in the log then.
 
 A `&&` in quotes counts as one of the shell, so `jest --testNamePattern='a && b'` gives no evidence. In
 `sh -c "jest && tsc"` the quoted one does chain, and the Windows shell npm uses takes no single quote for a quote, so a
@@ -291,7 +292,8 @@ Not taken: to read the exit code or the time of each link, which npm does not pr
 the tree, because the parser is a reader of the log and the file can have changed since the run. What npm does not print
 stays unseen: `npm --silent`, npm 12 with a log level below `notice`, a chain in the command of a Python project, and a
 script that stops without a chain (`pretest`, `run-s`, `jest || exit 1; tsc`). An earlier link that runs the tool under
-another name (`react-scripts test && jest -c e2e.js`) stays unseen as well.
+another name (`react-scripts test && jest -c e2e.js`), or through a runner that prints its command lines in another form
+(`yarn`, `concurrently`), stays unseen as well.
 
 == Source
 

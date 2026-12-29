@@ -1233,10 +1233,12 @@ script npm prints as well, that of a Jest red. `eslint . && tsc --noEmit` gives 
 link names no tool (`npm run lint && npm run format:check`) none at all, and neither does a log with two chains, because
 the red can be the one of either. A chain with a further line beside it gives none as well: npm 12 prints no blank line
 between nested scripts, and the banner of a package without a version is the name of the script alone, so such a line can
-be another script as well as the rest of the command. A line that joins commands in another way as
-well (`;`, `|`, `||`, `&`) gives none either: in front of the last `&&` the shell goes on although the chain stopped, and
-behind it another command can fail unread (`tsc && jest || node check.js`). Such a word in quotes counts as well
-(`jest --testNamePattern='a && b'`), because `sh -c "jest && tsc"` does chain there. The last link may set variables and
+be another script as well as the rest of the command. A chain gives none
+either where any command line of the log joins commands in another way (`;`, `|`, `||`, `&`): in front of the last `&&` the
+shell goes on although the chain stopped, and behind it another command can fail unread
+(`tsc && jest || node check.js`). Such a word in quotes counts as well (`jest --testNamePattern='a && b'`), because
+`sh -c "jest && tsc"` does chain there. Nor is there evidence where a command in front of the last link writes into a file
+(`npm run unit > unit.log && jest`), because the command lines of a script it runs are missing in the log then. The last link may set variables and
 start the tool through `npx`, `node` or `cross-env` with one of the options `NpmCommandChain` lists, and pass the tool
 any option; a link that starts it in another form (`react-scripts test`, `yarn jest`, `node --version jest`) gives no
 evidence. Such
@@ -1286,7 +1288,9 @@ failure the base explains is taken for the base's.
   (`jest || exit 1; tsc --noEmit`, `set -e; jest; tsc --noEmit`). npm 12 prints the same command line once only, so where
   two workspaces have the same chain the second one is not seen.
 * *A link that runs the tool under another name.* In `react-scripts test && jest -c e2e.js` the last link names Jest and
-  no other link does, but the red can be the one of the first, and the last did not run then.
+  no other link does, but the red can be the one of the first, and the last did not run then. The same holds for
+  a link that starts it through a runner whose command lines have another form (`yarn unit && jest -c e2e.js`,
+  `concurrently "npm:types" && tsc -p e2e`).
 * *A finding a Maven plugin prints at `[INFO]` only.* The Maven parser files the `[ERROR]` and `[WARNING]` lines, and it
   does not know that such a finding was printed.
 * *A Maven compile error without a file.* `warnings found and -Werror specified` reads alike in every module, so the
