@@ -74,6 +74,36 @@ import de.planmarshall.workflow.verify.check.StructureCheck;
  */
 public final class WorkflowValidator {
 
+    /**
+     * What a unit may read, the registries the static reads of Rule 1 and the configuration reachability of Rule 3
+     * are held against.
+     *
+     * @param configKeys the keys of the closed configuration a unit may read
+     * @param factKinds  the closed fact kinds a unit may read
+     * @since 0.1
+     */
+    public record Reads(ConfigKeyRegistry configKeys, FactKindRegistry factKinds) {
+
+        /**
+         * Refuses a missing registry.
+         *
+         * @param configKeys the keys of the closed configuration a unit may read
+         * @param factKinds  the closed fact kinds a unit may read
+         * @throws NullPointerException if a registry is {@code null}
+         */
+        public Reads {
+            Objects.requireNonNull(configKeys, "configKeys");
+            Objects.requireNonNull(factKinds, "factKinds");
+        }
+
+        /**
+         * @return the reads of a verifier without a configuration and without fact kinds: both registries empty
+         */
+        public static Reads none() {
+            return new Reads(ConfigKeyRegistry.empty(), FactKindRegistry.empty());
+        }
+    }
+
     private final List<RuleCheck> checks;
 
     /**
@@ -111,8 +141,7 @@ public final class WorkflowValidator {
     public WorkflowValidator(PrimitiveRegistry registry, Collection<String> releasedStates,
             EntityKindRegistry entityKinds, QuestionClassRegistry questionClasses, SchemaRegistry schemas,
             WorkflowCatalog catalog) {
-        this(registry, releasedStates, entityKinds, questionClasses, schemas, catalog, ConfigKeyRegistry.empty(),
-                FactKindRegistry.empty());
+        this(registry, releasedStates, entityKinds, questionClasses, schemas, catalog, Reads.none());
     }
 
     /**
@@ -122,21 +151,21 @@ public final class WorkflowValidator {
      * @param questionClasses the registered question classes
      * @param schemas         the registered named parameter schemas
      * @param catalog         the registered sub-workflow catalog
-     * @param configKeys      the keys of the closed configuration a unit may read
-     * @param factKinds       the closed fact kinds a unit may read
+     * @param reads           what a unit may read: the keys of the closed configuration and the closed fact kinds
      * @throws NullPointerException if an argument or a released state name is {@code null}
      */
     public WorkflowValidator(PrimitiveRegistry registry, Collection<String> releasedStates,
             EntityKindRegistry entityKinds, QuestionClassRegistry questionClasses, SchemaRegistry schemas,
-            WorkflowCatalog catalog, ConfigKeyRegistry configKeys, FactKindRegistry factKinds) {
+            WorkflowCatalog catalog, Reads reads) {
         Objects.requireNonNull(registry, "registry");
         var released = List.copyOf(new LinkedHashSet<>(List.copyOf(releasedStates)));
         Objects.requireNonNull(entityKinds, "entityKinds");
         Objects.requireNonNull(questionClasses, "questionClasses");
         Objects.requireNonNull(schemas, "schemas");
         Objects.requireNonNull(catalog, "catalog");
-        Objects.requireNonNull(configKeys, "configKeys");
-        Objects.requireNonNull(factKinds, "factKinds");
+        Objects.requireNonNull(reads, "reads");
+        var configKeys = reads.configKeys();
+        var factKinds = reads.factKinds();
         var exemptions = new PlanExemptions(catalog);
         this.checks = List.of(
                 new BindingCheck(registry, schemas),

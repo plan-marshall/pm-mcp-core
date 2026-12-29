@@ -38,7 +38,7 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class BindingCheck implements RuleCheck {
+public final class BindingCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.PRIMITIVE_BINDING,
             VerificationRule.PARAMETER_EQUIVALENCE, VerificationRule.SCHEMA_BINDING);
@@ -52,23 +52,9 @@ public final class BindingCheck implements RuleCheck {
      * @param schemas  the registered named parameter schemas
      */
     public BindingCheck(PrimitiveRegistry registry, SchemaRegistry schemas) {
+        super(1, CheckPart.GENERAL, RULES);
         this.registry = registry;
         this.schemas = schemas;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 1;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.GENERAL;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

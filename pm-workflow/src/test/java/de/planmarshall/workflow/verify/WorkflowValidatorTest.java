@@ -392,7 +392,8 @@ class WorkflowValidatorTest {
 
     private final WorkflowValidator validator = new WorkflowValidator(TestPrimitives.registry(), RELEASED,
             TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(), SchemaRegistry.defaults(),
-            TestPrimitives.catalog(), CONFIG, FactKindRegistry.empty());
+            TestPrimitives.catalog(),
+            new WorkflowValidator.Reads(CONFIG, FactKindRegistry.empty()));
 
     static List<String> refusedFixtures() {
         return VerifyFixtures.list(VerifyFixtures.REFUSED);

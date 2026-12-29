@@ -98,7 +98,7 @@ Among the packages of the workflow engine, the main sources of `verify` and `ver
 
 === Adding a Rule
 
-A new rule is a new `VerificationRule` constant, a class that implements `RuleCheck`, and its place in the list of `WorkflowValidator`. `RuleChecksTest` fails for a constant no check of its rule number reports, for a class that is in the list twice, and for a check that reports under a rule it does not declare. A check that holds for every workflow asks `Exemptions` where the plan takes a case out; it does not read `PlanVocabulary`.
+A new rule is a new `VerificationRule` constant, a class that extends `RuleCheck`, and its place in the list of `WorkflowValidator`. `RuleChecksTest` fails for a constant no check of its rule number reports, for a class that is in the list twice, and for a check that reports under a rule it does not declare. A check that holds for every workflow asks `Exemptions` where the plan takes a case out; it does not read `PlanVocabulary`.
 
 == What Each Rule Checks
 

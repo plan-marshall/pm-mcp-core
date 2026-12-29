@@ -21,7 +21,7 @@ import de.planmarshall.workflow.verify.check.RuleCheck;
  * is. That class refuses a clause it cannot enumerate under {@link VerificationRule#CONFIG_KEY_BINDING}, a rule of the
  * binding, so this is the one check that reports under a rule of another number than its own.
  */
-final class ConfigReachabilityCheck implements RuleCheck {
+final class ConfigReachabilityCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.REACHABILITY,
             VerificationRule.CONFIG_KEY_BINDING);
@@ -35,23 +35,9 @@ final class ConfigReachabilityCheck implements RuleCheck {
      * @param exemptStates the states that count as reachable from every state
      */
     ConfigReachabilityCheck(ConfigKeyRegistry configKeys, Set<String> exemptStates) {
+        super(3, CheckPart.PLAN, RULES);
         this.configKeys = configKeys;
         this.exemptStates = exemptStates;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 3;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

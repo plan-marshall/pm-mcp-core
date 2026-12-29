@@ -54,7 +54,7 @@ import de.planmarshall.workflow.verify.WorkflowCatalog;
  *
  * @since 0.1
  */
-public final class PlanStepCompletionCheck implements RuleCheck {
+public final class PlanStepCompletionCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.STEP_COMPLETION);
 
@@ -68,23 +68,9 @@ public final class PlanStepCompletionCheck implements RuleCheck {
      * @param catalog     the registered sub-workflow catalog
      */
     public PlanStepCompletionCheck(PrimitiveRegistry registry, EntityKindRegistry entityKinds, WorkflowCatalog catalog) {
+        super(9, CheckPart.PLAN, RULES);
         this.registry = registry;
         this.classes = new OutcomeClasses(registry, entityKinds, catalog);
-    }
-
-    @Override
-    public int specificationRule() {
-        return 9;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override
@@ -100,7 +86,7 @@ public final class PlanStepCompletionCheck implements RuleCheck {
         var outcomeClasses = new HashMap<OutcomeTransition, Optional<OutcomeClass>>();
         for (var state : definition.states().values()) {
             for (var transition : UnitGraph.allTransitions(state.behavior())) {
-                var outcomeClass = classes.outcomeClassOf(definition, state, transition);
+                var outcomeClass = classes.outcomeClassOf(state, transition);
                 outcomeClasses.put(transition, outcomeClass);
                 var seenStepsOnTransition = new HashSet<String>();
                 for (var completion : transition.completions()) {

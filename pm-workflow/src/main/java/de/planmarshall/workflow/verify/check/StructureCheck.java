@@ -27,7 +27,7 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class StructureCheck implements RuleCheck {
+public final class StructureCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.STATE_EXISTS,
             VerificationRule.LINK_ID_UNIQUE, VerificationRule.INTERFACE_START_OR_ENTRIES,
@@ -40,22 +40,8 @@ public final class StructureCheck implements RuleCheck {
      * @param exemptions the cases the client of the language takes out of the general rule
      */
     public StructureCheck(Exemptions exemptions) {
+        super(3, CheckPart.GENERAL, RULES);
         this.exemptions = exemptions;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 3;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.GENERAL;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

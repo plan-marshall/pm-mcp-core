@@ -25,7 +25,7 @@ import de.planmarshall.workflow.verify.WorkflowCatalog;
  *
  * @since 0.1
  */
-public final class CallGraphCheck implements RuleCheck {
+public final class CallGraphCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.CALL_GRAPH_DAG);
 
@@ -35,22 +35,8 @@ public final class CallGraphCheck implements RuleCheck {
      * @param catalog the registered sub-workflow catalog
      */
     public CallGraphCheck(WorkflowCatalog catalog) {
+        super(7, CheckPart.GENERAL, RULES);
         this.catalog = catalog;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 7;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.GENERAL;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

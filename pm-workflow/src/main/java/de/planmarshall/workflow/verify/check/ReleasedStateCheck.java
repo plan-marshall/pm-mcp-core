@@ -22,7 +22,7 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class ReleasedStateCheck implements RuleCheck {
+public final class ReleasedStateCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.RELEASED_STATE);
 
@@ -32,22 +32,8 @@ public final class ReleasedStateCheck implements RuleCheck {
      * @param releasedStates the state names of earlier releases, in the order they are reported
      */
     public ReleasedStateCheck(List<String> releasedStates) {
+        super(5, CheckPart.GENERAL, RULES);
         this.releasedStates = releasedStates;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 5;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.GENERAL;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override
@@ -57,12 +43,10 @@ public final class ReleasedStateCheck implements RuleCheck {
 
     private void checkReleasedStates(WorkflowDefinition definition, Findings findings) {
         for (var released : releasedStates) {
-            if (definition.states().containsKey(released)) {
-                continue;
-            }
             var migrations = definition.migrations().stream()
                     .filter(migration -> migration.oldStateId().equals(released)).toList();
-            if (migrations.stream().anyMatch(migration -> definition.states().containsKey(migration.newStateId()))) {
+            if (definition.states().containsKey(released) || migrations.stream()
+                    .anyMatch(migration -> definition.states().containsKey(migration.newStateId()))) {
                 continue;
             }
             var location = migrations.stream().findFirst().map(StateMigration::location)

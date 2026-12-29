@@ -37,7 +37,7 @@ import de.planmarshall.workflow.verify.WorkflowCatalog;
  *
  * @since 0.1
  */
-public final class PlanBindingCheck implements RuleCheck {
+public final class PlanBindingCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.ENTITY_KIND_BINDING,
             VerificationRule.ROLE_NAME_GRAMMAR, VerificationRule.QUESTION_CLASS_BINDING,
@@ -67,27 +67,13 @@ public final class PlanBindingCheck implements RuleCheck {
     public PlanBindingCheck(PrimitiveRegistry registry, EntityKindRegistry entityKinds,
             QuestionClassRegistry questionClasses, WorkflowCatalog catalog, ConfigKeyRegistry configKeys,
             FactKindRegistry factKinds) {
+        super(1, CheckPart.PLAN, RULES);
         this.registry = registry;
         this.entityKinds = entityKinds;
         this.questionClasses = questionClasses;
         this.catalog = catalog;
         this.configKeys = configKeys;
         this.factKinds = factKinds;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 1;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

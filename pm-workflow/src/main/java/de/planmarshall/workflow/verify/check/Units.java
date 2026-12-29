@@ -58,7 +58,7 @@ class Units {
      */
     static String primitiveOf(LinkSpec link) {
         return switch (link.action()) {
-            case LinkAction.ExecutePrimitive execute -> execute.primitiveId();
+            case LinkAction.ExecutePrimitive(var primitiveId) -> primitiveId;
         };
     }
 
@@ -86,8 +86,8 @@ class Units {
      */
     static Set<String> wireNamesOf(Primitive<?, ?> primitive) {
         var wireNames = new LinkedHashSet<String>();
-        for (var constant : primitive.outcomeType().getEnumConstants()) {
-            wireNames.add(((PrimitiveOutcome) constant).wireName());
+        for (PrimitiveOutcome outcome : primitive.outcomeType().getEnumConstants()) {
+            wireNames.add(outcome.wireName());
         }
         return wireNames;
     }

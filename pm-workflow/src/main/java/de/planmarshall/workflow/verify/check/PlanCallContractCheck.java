@@ -34,7 +34,7 @@ import de.planmarshall.workflow.verify.WorkflowCatalog;
  *
  * @since 0.1
  */
-public final class PlanCallContractCheck implements RuleCheck {
+public final class PlanCallContractCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.TYPE_FITS,
             VerificationRule.SUBWORKFLOW_CALL_CONTRACT);
@@ -45,22 +45,8 @@ public final class PlanCallContractCheck implements RuleCheck {
      * @param catalog the registered sub-workflow catalog
      */
     public PlanCallContractCheck(WorkflowCatalog catalog) {
+        super(6, CheckPart.PLAN, RULES);
         this.catalog = catalog;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 6;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

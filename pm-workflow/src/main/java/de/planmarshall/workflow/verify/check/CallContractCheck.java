@@ -38,7 +38,7 @@ import de.planmarshall.workflow.verify.WorkflowCatalog;
  *
  * @since 0.1
  */
-public final class CallContractCheck implements RuleCheck {
+public final class CallContractCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.INTERFACE_CALLED_UNIT,
             VerificationRule.INTERFACE_CALL_ENTRY, VerificationRule.SUBWORKFLOW_CALL_CONTRACT);
@@ -52,23 +52,9 @@ public final class CallContractCheck implements RuleCheck {
      * @param exemptions the cases the client of the language takes out of the general rule
      */
     public CallContractCheck(WorkflowCatalog catalog, Exemptions exemptions) {
+        super(6, CheckPart.GENERAL, RULES);
         this.catalog = catalog;
         this.exemptions = exemptions;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 6;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.GENERAL;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

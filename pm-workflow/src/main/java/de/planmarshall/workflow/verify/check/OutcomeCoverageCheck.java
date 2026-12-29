@@ -32,7 +32,7 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class OutcomeCoverageCheck implements RuleCheck {
+public final class OutcomeCoverageCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.OUTCOME_COVERAGE);
 
@@ -42,22 +42,8 @@ public final class OutcomeCoverageCheck implements RuleCheck {
      * @param registry the primitives a unit may name
      */
     public OutcomeCoverageCheck(PrimitiveRegistry registry) {
+        super(2, CheckPart.GENERAL, RULES);
         this.registry = registry;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 2;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.GENERAL;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

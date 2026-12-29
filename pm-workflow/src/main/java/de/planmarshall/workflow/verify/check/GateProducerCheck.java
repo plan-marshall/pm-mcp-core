@@ -29,7 +29,7 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class GateProducerCheck implements RuleCheck {
+public final class GateProducerCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.GATE_PRODUCER_COVERAGE);
 
@@ -39,22 +39,8 @@ public final class GateProducerCheck implements RuleCheck {
      * @param registry the primitives a unit may name
      */
     public GateProducerCheck(PrimitiveRegistry registry) {
+        super(8, CheckPart.PLAN, RULES);
         this.registry = registry;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 8;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override
@@ -107,6 +93,7 @@ public final class GateProducerCheck implements RuleCheck {
             case StateBehavior.JobStep job ->
                 registry.find(job.primitiveId()).ifPresent(p -> produced.addAll(p.producedArtifacts()));
             default -> {
+                // every other behaviour runs no primitive of its own
             }
         }
         var factsId = state.factsPrimitiveId();
@@ -124,6 +111,7 @@ public final class GateProducerCheck implements RuleCheck {
             case StateBehavior.JobStep job ->
                 registry.find(job.primitiveId()).ifPresent(p -> required.addAll(p.requiredArtifacts()));
             default -> {
+                // every other behaviour runs no primitive of its own
             }
         }
         var factsId = state.factsPrimitiveId();

@@ -41,8 +41,8 @@ class RuleChecksTest {
 
     private final WorkflowValidator validator = new WorkflowValidator(TestPrimitives.registry(),
             List.of("verify.entry"), TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(),
-            SchemaRegistry.defaults(), TestPrimitives.catalog(), WorkflowValidatorTest.CONFIG,
-            FactKindRegistry.empty());
+            SchemaRegistry.defaults(), TestPrimitives.catalog(),
+            new WorkflowValidator.Reads(WorkflowValidatorTest.CONFIG, FactKindRegistry.empty()));
 
     /** The rules no fixture file violates: the tests of these rules write their units in the test. */
     private static final EnumSet<VerificationRule> INLINE_ONLY = EnumSet.of(VerificationRule.QUESTION_CLASS_BINDING,

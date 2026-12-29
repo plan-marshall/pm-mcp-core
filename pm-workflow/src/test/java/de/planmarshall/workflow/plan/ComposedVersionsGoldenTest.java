@@ -74,7 +74,8 @@ class ComposedVersionsGoldenTest {
         var catalog = new ArrayList<>(context.compiledUnits());
         request.subUnits().forEach(subUnit -> catalog.add(subUnit.definition()));
         return new WorkflowValidator(context.registry(), List.of(), context.entityKinds(), context.questionClasses(),
-                context.schemas(), new WorkflowCatalog(catalog), context.configKeys(), context.factKinds());
+                context.schemas(), new WorkflowCatalog(catalog),
+                new WorkflowValidator.Reads(context.configKeys(), context.factKinds()));
     }
 
     /**

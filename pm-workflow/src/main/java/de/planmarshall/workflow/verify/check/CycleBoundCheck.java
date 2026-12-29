@@ -21,23 +21,13 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class CycleBoundCheck implements RuleCheck {
+public final class CycleBoundCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.CYCLE_AWAITED_EVENT);
 
-    @Override
-    public int specificationRule() {
-        return 11;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.GENERAL;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
+    /** Creates the check. */
+    public CycleBoundCheck() {
+        super(11, CheckPart.GENERAL, RULES);
     }
 
     @Override

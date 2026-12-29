@@ -27,7 +27,7 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class PlanLinkCheck implements RuleCheck {
+public final class PlanLinkCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.LINK_COMPATIBILITY);
 
@@ -37,22 +37,8 @@ public final class PlanLinkCheck implements RuleCheck {
      * @param entityKinds the registered entity kinds
      */
     public PlanLinkCheck(EntityKindRegistry entityKinds) {
+        super(12, CheckPart.PLAN, RULES);
         this.entityKinds = entityKinds;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 12;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

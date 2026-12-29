@@ -30,7 +30,7 @@ import de.planmarshall.workflow.verify.WorkflowCatalog;
  *
  * @since 0.1
  */
-public final class PlanOutcomeCoverageCheck implements RuleCheck {
+public final class PlanOutcomeCoverageCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.MODEL_JOB_OUTCOMES,
             VerificationRule.QUESTION_OUTCOMES);
@@ -51,25 +51,11 @@ public final class PlanOutcomeCoverageCheck implements RuleCheck {
      */
     public PlanOutcomeCoverageCheck(PrimitiveRegistry registry, EntityKindRegistry entityKinds,
             QuestionClassRegistry questionClasses, WorkflowCatalog catalog) {
+        super(2, CheckPart.PLAN, RULES);
         this.registry = registry;
         this.entityKinds = entityKinds;
         this.questionClasses = questionClasses;
         this.catalog = catalog;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 2;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override

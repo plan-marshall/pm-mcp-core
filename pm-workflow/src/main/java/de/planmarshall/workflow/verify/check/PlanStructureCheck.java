@@ -29,25 +29,15 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class PlanStructureCheck implements RuleCheck {
+public final class PlanStructureCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.STATE_ID_UNIQUE,
             VerificationRule.ABORT_TERMINAL_TARGETING, VerificationRule.TARGET_NOT_RESERVED,
             VerificationRule.INTERFACE_STOP_POINTS_OR_EXITS, VerificationRule.EXIT_PATH);
 
-    @Override
-    public int specificationRule() {
-        return 3;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
+    /** Creates the check. */
+    public PlanStructureCheck() {
+        super(3, CheckPart.PLAN, RULES);
     }
 
     @Override

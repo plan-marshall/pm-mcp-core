@@ -13,6 +13,7 @@ import java.util.Set;
 
 import de.planmarshall.workflow.ast.LinkRelation;
 import de.planmarshall.workflow.ast.StateBehavior;
+import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.ast.WorkflowScope;
 import de.planmarshall.workflow.verify.UnitGraph;
@@ -25,23 +26,13 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class LeafTaskCheck implements RuleCheck {
+public final class LeafTaskCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.LEAF_TASK_CONSTRAINT);
 
-    @Override
-    public int specificationRule() {
-        return 4;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
+    /** Creates the check. */
+    public LeafTaskCheck() {
+        super(4, CheckPart.PLAN, RULES);
     }
 
     @Override
@@ -51,54 +42,59 @@ public final class LeafTaskCheck implements RuleCheck {
     }
 
     private static void checkLeafTaskConstraint(WorkflowDefinition definition, Findings findings) {
-        boolean isWorkerUnit = definition.scope() == WorkflowScope.ENTITY || PlanVocabulary.WORKER_TASK.equals(definition.id());
+        boolean isWorkerUnit = definition.scope() == WorkflowScope.ENTITY
+                || PlanVocabulary.WORKER_TASK.equals(definition.id());
+        boolean isConsultation = definition.id().contains("consult") || "consultation".equals(definition.id());
         if (isWorkerUnit) {
-            for (var state : definition.states().values()) {
-                if (state.behavior() instanceof StateBehavior.ModelJob) {
+            definition.states().values().forEach(state -> checkWorkerState(definition, state, findings));
+        }
+        if (isConsultation) {
+            definition.states().values().forEach(state -> checkConsultationState(state, findings));
+        }
+    }
+
+    private static void checkWorkerState(WorkflowDefinition definition, StateNode state, Findings findings) {
+        if (state.behavior() instanceof StateBehavior.ModelJob) {
+            findings.add(Violation.builder()
+                    .rule(VerificationRule.LEAF_TASK_CONSTRAINT)
+                    .stateId(state.id())
+                    .location(state.location())
+                    .message("a worker unit must not contain a model job state")
+                    .build());
+        }
+        for (var link : UnitGraph.declaredLinks(state.behavior())) {
+            for (var transition : link.transitions()) {
+                var target = definition.states().get(transition.targetStateId());
+                if (target != null && target.behavior() instanceof StateBehavior.ModelJob) {
                     findings.add(Violation.builder()
                             .rule(VerificationRule.LEAF_TASK_CONSTRAINT)
                             .stateId(state.id())
-                            .location(state.location())
-                            .message("a worker unit must not contain a model job state")
+                            .location(transition.location())
+                            .message("a worker unit link transition must not enter a model job state")
                             .build());
-                }
-                for (var link : UnitGraph.declaredLinks(state.behavior())) {
-                    for (var transition : link.transitions()) {
-                        var target = definition.states().get(transition.targetStateId());
-                        if (target != null && target.behavior() instanceof StateBehavior.ModelJob) {
-                            findings.add(Violation.builder()
-                                    .rule(VerificationRule.LEAF_TASK_CONSTRAINT)
-                                    .stateId(state.id())
-                                    .location(transition.location())
-                                    .message("a worker unit link transition must not enter a model job state")
-                                    .build());
-                        }
-                    }
                 }
             }
         }
-        boolean isConsultation = definition.id().contains("consult") || "consultation".equals(definition.id());
-        if (isConsultation) {
-            for (var state : definition.states().values()) {
-                for (var link : UnitGraph.declaredLinks(state.behavior())) {
-                    if (link.rel() == LinkRelation.CONSULT || link.idPattern().startsWith("consult:")) {
-                        findings.add(Violation.builder()
-                                .rule(VerificationRule.LEAF_TASK_CONSTRAINT)
-                                .stateId(state.id())
-                                .location(link.location())
-                                .message("a consultation task must not offer a consult link")
-                                .build());
-                    }
-                }
-                if (state.behavior() instanceof StateBehavior.ModelJob modelJob && !modelJob.consultRoles().isEmpty()) {
-                    findings.add(Violation.builder()
-                            .rule(VerificationRule.LEAF_TASK_CONSTRAINT)
-                            .stateId(state.id())
-                            .location(state.location())
-                            .message("a consultation task must not consult further roles")
-                            .build());
-                }
+    }
+
+    private static void checkConsultationState(StateNode state, Findings findings) {
+        for (var link : UnitGraph.declaredLinks(state.behavior())) {
+            if (link.rel() == LinkRelation.CONSULT || link.idPattern().startsWith("consult:")) {
+                findings.add(Violation.builder()
+                        .rule(VerificationRule.LEAF_TASK_CONSTRAINT)
+                        .stateId(state.id())
+                        .location(link.location())
+                        .message("a consultation task must not offer a consult link")
+                        .build());
             }
+        }
+        if (state.behavior() instanceof StateBehavior.ModelJob modelJob && !modelJob.consultRoles().isEmpty()) {
+            findings.add(Violation.builder()
+                    .rule(VerificationRule.LEAF_TASK_CONSTRAINT)
+                    .stateId(state.id())
+                    .location(state.location())
+                    .message("a consultation task must not consult further roles")
+                    .build());
         }
     }
 }

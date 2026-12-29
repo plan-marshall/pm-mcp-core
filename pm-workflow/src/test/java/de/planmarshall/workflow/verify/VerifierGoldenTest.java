@@ -39,8 +39,8 @@ class VerifierGoldenTest {
     /** The validator of {@link WorkflowValidatorTest}, over the refused and the passing units. */
     private final WorkflowValidator validator = new WorkflowValidator(TestPrimitives.registry(),
             List.of("verify.entry"), TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(),
-            SchemaRegistry.defaults(), TestPrimitives.catalog(), WorkflowValidatorTest.CONFIG,
-            FactKindRegistry.empty());
+            SchemaRegistry.defaults(), TestPrimitives.catalog(),
+            new WorkflowValidator.Reads(WorkflowValidatorTest.CONFIG, FactKindRegistry.empty()));
 
     /** The validator of the reason tests of {@link WorkflowValidatorTest}. */
     private final WorkflowValidator reasonValidator =

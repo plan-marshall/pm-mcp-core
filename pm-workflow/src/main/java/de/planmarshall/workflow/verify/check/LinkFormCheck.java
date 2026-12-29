@@ -24,23 +24,13 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class LinkFormCheck implements RuleCheck {
+public final class LinkFormCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.LINK_COMPATIBILITY);
 
-    @Override
-    public int specificationRule() {
-        return 12;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.GENERAL;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
+    /** Creates the check. */
+    public LinkFormCheck() {
+        super(12, CheckPart.GENERAL, RULES);
     }
 
     @Override

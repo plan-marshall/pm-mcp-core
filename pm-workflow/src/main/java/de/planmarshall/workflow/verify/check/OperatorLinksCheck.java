@@ -13,6 +13,7 @@ import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.Set;
 
 import de.planmarshall.workflow.ast.StateBehavior;
@@ -27,7 +28,7 @@ import de.planmarshall.workflow.verify.WorkflowCatalog;
  *
  * @since 0.1
  */
-public final class OperatorLinksCheck implements RuleCheck {
+public final class OperatorLinksCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.OPERATOR_LINKS_APART);
 
@@ -40,23 +41,9 @@ public final class OperatorLinksCheck implements RuleCheck {
      * @param catalog     the registered sub-workflow catalog
      */
     public OperatorLinksCheck(EntityKindRegistry entityKinds, WorkflowCatalog catalog) {
+        super(10, CheckPart.PLAN, RULES);
         this.entityKinds = entityKinds;
         this.catalog = catalog;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 10;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override
@@ -111,26 +98,32 @@ public final class OperatorLinksCheck implements RuleCheck {
         var queue = new ArrayDeque<>(List.of(calleeId));
         while (!queue.isEmpty()) {
             var id = queue.poll();
-            if (!visited.add(id)) {
-                continue;
-            }
-            var calleeOpt = catalog.find(id);
-            if (calleeOpt.isEmpty()) {
-                continue;
-            }
-            for (var calleeState : calleeOpt.get().states().values()) {
-                switch (calleeState.behavior()) {
-                    case StateBehavior.InteractiveLinks _ -> {
-                        return Optional.of(id);
-                    }
-                    case StateBehavior.SubWorkflowCall nested -> queue.add(nested.subWorkflowId());
-                    default -> {
-                        // no declared link and no further call
-                    }
-                }
+            var callee = visited.add(id) ? catalog.find(id) : Optional.<WorkflowDefinition>empty();
+            if (callee.isPresent() && restsInLinks(callee.get(), queue)) {
+                return Optional.of(id);
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * @param callee a reached unit
+     * @param queue  the units still to visit, which receives every unit the callee calls before its first link state
+     * @return whether the callee declares a resting link state
+     */
+    private static boolean restsInLinks(WorkflowDefinition callee, Queue<String> queue) {
+        for (var calleeState : callee.states().values()) {
+            switch (calleeState.behavior()) {
+                case StateBehavior.InteractiveLinks _ -> {
+                    return true;
+                }
+                case StateBehavior.SubWorkflowCall nested -> queue.add(nested.subWorkflowId());
+                default -> {
+                    // no declared link and no further call
+                }
+            }
+        }
+        return false;
     }
 
     private boolean isWorkerUnit(WorkflowDefinition definition) {

@@ -31,7 +31,7 @@ import de.planmarshall.workflow.verify.Violation;
  *
  * @since 0.1
  */
-public final class PlanCycleCheck implements RuleCheck {
+public final class PlanCycleCheck extends RuleCheck {
 
     private static final Set<VerificationRule> RULES = Set.of(VerificationRule.CYCLE_AWAITED_EVENT);
 
@@ -44,23 +44,9 @@ public final class PlanCycleCheck implements RuleCheck {
      * @param entityKinds the registered entity kinds
      */
     public PlanCycleCheck(PrimitiveRegistry registry, EntityKindRegistry entityKinds) {
+        super(11, CheckPart.PLAN, RULES);
         this.registry = registry;
         this.entityKinds = entityKinds;
-    }
-
-    @Override
-    public int specificationRule() {
-        return 11;
-    }
-
-    @Override
-    public CheckPart part() {
-        return CheckPart.PLAN;
-    }
-
-    @Override
-    public Set<VerificationRule> rules() {
-        return RULES;
     }
 
     @Override
