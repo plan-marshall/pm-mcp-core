@@ -702,7 +702,7 @@ class PlanTimeTest {
             assertEquals(at(70), PlanTime.nowOf(inputs).orElseThrow().waits().getFirst().since(),
                     "the recorded part is not open any more");
             assertEquals(seconds(60), PlanTime.of(inputs).reasons().stream()
-                    .filter(time -> time.reason() == WaitReason.STALLED).findFirst().orElseThrow().time(),
+                            .filter(time -> time.reason() == WaitReason.STALLED).findFirst().orElseThrow().time(),
                     "no part of the stall is counted twice");
         }
 

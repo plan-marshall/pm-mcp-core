@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.start;
 
+import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -21,7 +22,6 @@ import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Stream;
 
-import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.log.CoreLogMessages.WARN;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
@@ -141,10 +141,10 @@ public final class StallWaitRows {
      */
     private static Instant endOf(EndedStall ended, WorkflowStatus status, List<PlanHistoryLine> lines,
             List<WaitRow> rows) {
-        return Stream.of(lines.stream().map(PlanHistoryLine::at), rows.stream()
-                                .filter(row -> row.waitReason() != WaitReason.ASLEEP).map(WaitRow::startedAt),
-                        status.pauseRecord().map(PlanPauseRecord::requestedAt).stream(),
-                        status.condition().map(WorkflowStatus.PendingCondition::raisedAt).stream())
+        return Stream.of(lines.stream().map(PlanHistoryLine::at),
+                rows.stream().filter(row -> row.waitReason() != WaitReason.ASLEEP).map(WaitRow::startedAt),
+                status.pauseRecord().map(PlanPauseRecord::requestedAt).stream(),
+                status.condition().map(WorkflowStatus.PendingCondition::raisedAt).stream())
                 .flatMap(Function.identity())
                 .filter(recorded -> recorded.isAfter(ended.foundAt()) && recorded.isBefore(ended.endedAt()))
                 .min(Comparator.naturalOrder())

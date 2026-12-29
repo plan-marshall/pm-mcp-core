@@ -27,8 +27,8 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.cuioss.tools.logging.CuiLogger;
-import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.log.CoreLogMessages;
+import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;

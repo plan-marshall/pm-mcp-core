@@ -26,8 +26,8 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.spi.HoldIntervals.HoldInterval;
-import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.CiWaitRecord;
+import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PauseSlices;
 import de.planmarshall.core.store.PlanHistoryLine;

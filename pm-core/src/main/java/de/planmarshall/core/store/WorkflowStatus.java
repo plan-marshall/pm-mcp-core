@@ -9,6 +9,8 @@
  */
 package de.planmarshall.core.store;
 
+import com.fasterxml.jackson.core.JsonFactory;
+import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.Collections;
@@ -24,8 +26,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
-import com.fasterxml.jackson.core.JsonFactory;
-import com.fasterxml.jackson.core.JsonToken;
 import lombok.Builder;
 import lombok.With;
 import org.jspecify.annotations.Nullable;
