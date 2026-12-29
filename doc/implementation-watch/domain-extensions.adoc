@@ -694,3 +694,34 @@ references (letters-only names dropped, digit-bearing names such as `&abc123;` l
 repeated empty title's `_2` suffix are covered by the recorded ids of `section-ids.tsv`; only the
 attribute-dependent scope and the footnote macro counter remain.
 Source:: PLAN-AR-17 deliverable 2(b); PLAN-AR-20 deliverable 2; PLAN-AR-21 deliverable 3.
+
+[#PM-WATCH-EXT-52]
+=== PM-WATCH-EXT-52: A local analysis scan that ended without a readable log is never a clean scan
+
+Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#sarif-reader[Job Runtime § Native SARIF Reader]
+Hazard:: An analysis tool exits `0` both when it found nothing and when it wrote no log at all (an output path it could
+not write, a run cut by its confinement, a log left by an earlier job). An implementation that takes the exit code for
+the verdict, or reads a missing or empty log as an empty result list, passes the step for a scan nobody read. The same
+holds for a log cut in the middle of its `results` array, whose readable part parses, and for a target list split over
+several jobs of which one failed.
+Guard:: Open. Fixtures to build with the reader: exit `0` without an output file; an empty file; a log older than the
+job's start; a log cut inside `results`; a log of `version` other than `2.1.0`; a run with
+`executionSuccessful: false`; two jobs of one step of which one ends `provider_unavailable`. Each must end the step
+`undecidable` with a failure envelope of kind `unparsed`, never `passed`.
+Source:: ingestion of the public documentation of Semgrep (exit codes and SARIF output of its command line).
+
+[#PM-WATCH-EXT-53]
+=== PM-WATCH-EXT-53: The rule coordinate of a local analysis provider names a directory of the repository and nothing else
+
+Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#local-analysis-provider[Job Runtime § Local Code Analysis Providers]
+Hazard:: The tool's rule argument takes a directory, but also the name of a rule set it fetches from its vendor's
+registry (`p/<name>`, `auto`), and a URL. A team value passed through as written lets a project file make the tool
+fetch rules under another licence and send the project's URL, and a relative value such as `p/ci` is both a valid
+directory path and a registry name. A value with a `..` segment, an absolute path, or a directory that is a symbolic
+link out of the worktree lets a branch point the scan at rules outside the repository, or at none.
+Guard:: Open. The server resolves the value inside the worktree root and renders it as an absolute path, which the tool
+cannot read as a registry name; the job's egress admits no host, so a fetch fails closed. Fixtures to build: `p/ci`
+with and without such a directory, `auto`, an `https://` URL, `../rules`, an absolute path, a symbolic link leaving the
+worktree, a path that names a file. Each is refused with `analysis_rules_invalid` before spawn, except an existing
+directory `p/ci`, which is passed as its absolute path.
+Source:: ingestion of the public documentation of Semgrep (registry rule sets and their licence).

@@ -607,7 +607,9 @@ generates no mutant for, and one excluded by the project's mutation configuratio
 mutant times out: the result lists the second as `no_mutant`, the third as `excluded` naming the setting, the timed-out
 mutant as `timed_out`, each as a `not_mutated` finding in the pull-request body, and the run is not reported as all
 killed; the same fixture without a language server records `not_mutated: not_derived` with the reason. Matched
-control: a plan whose changed methods are all judged by killed mutants has no `not_mutated` finding.
+control: a plan whose changed methods are all judged by killed mutants has no `not_mutated` finding. A second fixture
+whose report locates mutants by line range: a changed range without a mutant is `no_mutant` with no language server
+asked, and a mutant no test covers is a `surviving_mutant` with `reason: no_coverage`, never killed and never absent.
 Remaining:: `MutationStepTest` covers the verdict over given values: the four `not_mutated` kinds with their findings
 and the pull-request section, a timed-out mutant never counted as killed, `not_derived`, and the matched control. Owed to
 `plan-marshall-mcp`: the derivation of the changed members, the parser of the mutation tool's result, the binding of the
@@ -1952,3 +1954,22 @@ same read at its end settles `ci_failed` with the class `not_triggered`; a run t
 push inside the window starts a new one; a window that spans a runtime restart is counted from the push, not from the restart.
 Source:: Article analysis `t3-code-life-t3code-topics` of plan-marshall-documentation: T3 Code waits 15 minutes for the checks
 of a new head before it calls them missing.
+
+[#PM-WATCH-PHASE-138]
+=== PM-WATCH-PHASE-138: A mutation run is judged by its report, never by the tool's exit or an earlier run
+
+Anchor:: link:../specification/job-runtime/02-confinement-and-environment.adoc#mutation-verb[Job Runtime § Server-only `mutation` verb],
+link:../specification/job-runtime/03-parsers-and-gates.adoc#mutation-report-parsers[Job Runtime § Native Mutation Report Parsers]
+Hazard:: A mutation tool ends red below its own score threshold and, for one of them by default, when the changed code
+yields no mutant, so a step that reads the exit code drops the report of exactly the runs it is for, or reads a red
+exit without a report as a run without survivors. A tool that reuses the results of an earlier run reports a mutant as
+killed that no test ran against in this job. A tool that copies the project into a directory of the tree leaves it
+there after a failed run, where the plan's footprint picks it up.
+Guard:: Per compiled parser a fixture job that exits non-zero with a complete report (the survivors are filed), one that
+exits non-zero without a report and one whose report is older than the job's start (`failed_unparsed`, no finding, not
+"all killed"), and one whose changed code yields no mutant (`no_mutant`, the step not failed). Each `mutation` template the
+release ships is run against a fixture below the tool's threshold, without mutants, and with a result of an earlier run
+present: the job exits zero, reports the mutants of this run only, and writes nothing into the tracked tree. After a
+job killed in the middle of a run `git status` of the plan's worktree shows nothing of the run. Matched control: a
+green run with a complete report files its survivors the same way.
+Source:: Article analysis `stryker-mutator` of plan-marshall-documentation.

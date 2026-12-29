@@ -187,6 +187,31 @@ Remaining:: Open: the unattended update, its consents, the lookup under `check_k
 the release document and the report are not built.
 Source:: design review.
 
+== Local Server Templates
+
+[#PM-WATCH-TOOL-34]
+=== PM-WATCH-TOOL-34: A fixed environment value never replaces a variable of the runtime and never carries a secret
+
+Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#server-template-environment[Domain Extensions § The Environment of the Server],
+link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-3[PM-SVC-3]
+Hazard:: A template that may fix environment values is a second route into the environment of a confined process. A
+fixed `PATH`, `HOME`, temporary directory or proxy variable that is merged over the runtime's own value points the
+server at another program directory or past its egress proxy while its record still reads as confined; a fixed value
+that is a token puts a credential into a machine file and into every start, where the credential store and the
+redaction never see it; and a value left out of the record's digest changes what a pinned item does without the item
+becoming `update_available`.
+Guard:: Each of these fixture records is refused with `catalogue_record_invalid` at the pointer of its entry, and the
+record of the level below stays in force: an `env_values` name the runtime composes itself (`PATH`, `HOME`, `TMPDIR`,
+`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, a locale variable), with and without the same name in `env`; a name that is
+also in `env`; a repeated name; a credential variable name; a value with a token of the credential pattern table; a
+value equal to a value of the redaction registry. A launch from a valid record hands the server exactly the allowlisted
+runtime variables and the fixed values. Two records that differ only in one fixed value have different digests, and a
+kit item pinned to the first is `update_available` under the second. Matched control: a record with an empty
+`env_values` starts as before.
+Remaining:: Open: the member `env_values`, its validation, its place in the launch environment and in the schema
+`server-template-v1` are not built.
+Source:: design review.
+
 == Selection per Task
 
 [#PM-WATCH-TOOL-26]
