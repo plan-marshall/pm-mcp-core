@@ -168,6 +168,9 @@ class RemovedGuardDetectorTest {
             Validate.notNull(name); ~ Validate.notBlank(name);
             root.resolve(name).toRealPath(); ~ root.resolve(name).normalize().toRealPath();
             if (!name.contains(root)) throw x; ~ if (!name.startsWith(root)) throw x;
+            if (!mac.equals(own)) throw x; ~ if (!own.equals(mac)) throw x;
+            if (strict && name.isEmpty()) throw x; ~ if (name.isEmpty() && strict) throw x;
+            if (name.trim().isEmpty()) throw x; ~ if (name.isBlank()) throw x;
             if (!own.equals(mac)) throw x; ~ if (!MessageDigest.isEqual(mac, own)) throw x;
             if (!constantTimeEquals(mac, own)) throw x; ~ if (!MessageDigest.isEqual(mac, own)) throw x;
             if (strict && name.isEmpty()) throw x; ~ if (name.isBlank() && strict) throw x;
@@ -348,6 +351,70 @@ class RemovedGuardDetectorTest {
         assertEquals(1, detector.detect(new ReviewSurface(
                 List.of(new ChangedContent(PATH, null, base, base.replace("Objects.requireNonNull(name);\n", ""))),
                 List.of(ChangedContent.unchanged(OTHER, registry)))).size(), "a list checks nothing");
+    }
+
+    /** A file whose method loses its check, beside a file with a checked method: how many candidates there are. */
+    private int besideChecked(String body, String other) {
+        return detector.detect(new ReviewSurface(
+                List.of(new ChangedContent(PATH, null, type(body),
+                        type(body.replace("Objects.requireNonNull(name);\n", "")))),
+                List.of(ChangedContent.unchanged(OTHER, other)))).size();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "private Checks checks;\nvoid put(String name) {\nObjects.requireNonNull(name);\nPath.of(name);\n}",
+            "private Checks checks;\nvoid put(String name) {\nObjects.requireNonNull(name);\nof(name);\n}\n"
+                    + "void of(String name) {\n}",
+            "private String text;\nvoid put(String name) {\nObjects.requireNonNull(name);\ntext.of(name);\n}"})
+    @DisplayName("a method of the same name on another class, on the own one or on a text hides nothing")
+    void callOfAnotherClass(String body) {
+        assertEquals(1, besideChecked(body,
+                "record Checks(String path) {\nstatic void of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
+                "the checked method is not the called one");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"private Special checks;\nvoid put(String name) {\n",
+            "void other(String value) {\n}\nvoid put(String name) {\nvar checks = new Checks();\n",
+            "void other(String checks) {\n}\nvoid put(String name) {\nvar checks = new Checks();\n"})
+    @DisplayName("a call on a subtype or on a variable without a type reaches the checked method")
+    void callOnASubtype(String start) {
+        var checks = "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"
+                + "class Special extends Base<String> implements Other, Checks {\n}\n";
+
+        assertEquals(0, besideChecked(start + "Objects.requireNonNull(name);\nchecks.of(name);\n}", checks),
+                "the called method has the guard");
+    }
+
+    @Test
+    @DisplayName("a guard moved from one constructor into the one it calls is none")
+    void movedIntoAConstructor() {
+        var base = type("Store(String name) {\nObjects.requireNonNull(name);\nkeep(name);\n}");
+        var head = type("""
+                Store(String name) {
+                this(name, 0);
+                }
+                Store(String name, int size) {
+                Objects.requireNonNull(name);
+                keep(name);
+                }""");
+
+        assertTrue(changed(base, head).isEmpty(), "the called constructor has the guard");
+    }
+
+    @Test
+    @DisplayName("a call on another type makes no method the new name of a deleted one")
+    void callerOfAnotherType() {
+        var base = type("private List<String> lines;\nvoid run(String text) {\nlines.add(text);\n}");
+        var registry = "class Registry {\nvoid add(String id) {\nObjects.requireNonNull(id);\nkeep(id);\n}\n}\n";
+        var audit = "class Audit {\nvoid log(String message) {\nObjects.requireNonNull(message);\n}\n}\n";
+        var surface = ReviewSurface.of(List.of(
+                new ChangedContent(PATH, null, base, base.replace("add(text);", "add(text);\nnew Audit().log(text);")),
+                new ChangedContent(OTHER, null, registry, "class Registry {\n}\n"),
+                new ChangedContent("src/main/java/a/Audit.java", null, null, audit)));
+
+        assertEquals(1, detector.detect(surface).size(), "the list is not the registry");
     }
 
     @Test

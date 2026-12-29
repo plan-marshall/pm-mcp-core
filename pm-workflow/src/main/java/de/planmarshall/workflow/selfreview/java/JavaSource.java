@@ -75,6 +75,26 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         String simpleName() {
             return name.substring(name.lastIndexOf('.') + 1);
         }
+
+        /** @return the simple names of the types it extends or implements, without their type arguments */
+        Set<String> supertypes() {
+            var names = new HashSet<String>();
+            var depth = 0;
+            var listed = false;
+            for (var word : head.split(" ")) {
+                if ("<".equals(word)) {
+                    depth++;
+                } else if (">".equals(word)) {
+                    depth--;
+                } else if (depth == 0) {
+                    listed = Set.of("extends", "implements").contains(word) || listed && !"permits".equals(word);
+                    if (listed) {
+                        names.add(word);
+                    }
+                }
+            }
+            return names;
+        }
     }
 
     /**

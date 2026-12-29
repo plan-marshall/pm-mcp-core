@@ -171,7 +171,8 @@ class JavaSourceTest {
     void interfaceFieldsAndTypes() {
         var port = JavaSource.of("interface P { int MAX = 3; class Inner { } }");
 
-        assertEquals(Set.of("public", "static", "final"), port.members().getFirst().modifiers(), "a constant of the interface");
+        assertEquals(Set.of("public", "static", "final"), port.members().getFirst().modifiers(),
+                "a constant of the interface");
         assertEquals(Set.of("public", "static"), port.types().getLast().modifiers(), "a type of the interface");
     }
 

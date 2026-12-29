@@ -12,7 +12,6 @@ package de.planmarshall.workflow.selfreview.java;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.stream.Collectors;
 
 import de.planmarshall.workflow.sanity.SurfacerSelection;
 import de.planmarshall.workflow.selfreview.Detector;
@@ -138,23 +137,12 @@ public final class BoundaryInputDetector implements Detector {
 
     /** Whether a method or constructor of the footprint that gets the parameter checks it. */
     private static boolean isCheckedByCalled(List<SourcePair> sources, JavaSource source, Member member, String name) {
-        var body = source.body(member);
-        var words = body.stream().map(Token::text).collect(Collectors.toSet());
-        for (var other : sources) {
-            var head = other.head();
-            for (var called : other.headMembers()) {
-                if (head == null || !words.contains(called.name()) || !called.isExecutable()
-                        || called.equals(member)) {
-                    continue;
-                }
-                for (var call : GuardMatching.callsOf(called, body)) {
-                    var place = call.arguments().indexOf(name);
-                    if (place >= 0 && isChecked(head, called, called.parameters().get(place).name())) {
-                        return true;
-                    }
-                }
-            }
-        }
-        return false;
+        var calls = new MemberCalls(sources);
+        return sources.stream().anyMatch(other -> other.headMembers().stream()
+                .filter(called -> called.isExecutable() && !called.equals(member))
+                .anyMatch(called -> calls.of(called, source, member).stream()
+                        .map(call -> call.arguments().indexOf(name)).filter(place -> place >= 0)
+                        .anyMatch(place -> other.head() != null
+                                && isChecked(other.head(), called, called.parameters().get(place).name()))));
     }
 }

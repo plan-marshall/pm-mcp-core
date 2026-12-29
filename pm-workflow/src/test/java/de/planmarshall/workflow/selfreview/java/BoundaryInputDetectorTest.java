@@ -72,6 +72,20 @@ class BoundaryInputDetectorTest {
     }
 
     @Test
+    @DisplayName("a check in a method of the same name on another class does not count, one in the called class does")
+    void checkedByAnotherClass() {
+        var paths = new ChangedContent("src/Paths.java", null, null,
+                "class Paths {\nstatic void of(String text) {\nObjects.requireNonNull(text);\n}\n}\n");
+        var head = "public void put(String name, String size) {\n%s.of(size);\n}";
+
+        assertEquals(1, detector.detect(ReviewSurface.of(List.of(paths,
+                new ChangedContent(PATH, null, BASE, type(head.formatted("List")))))).size(), "a list checks nothing");
+        assertEquals(0, detector.detect(ReviewSurface.of(List.of(paths,
+                new ChangedContent(PATH, null, BASE, type(head.formatted("Paths")))))).size(),
+                "the called one checks it");
+    }
+
+    @Test
     @DisplayName("a parameter of a method that moved to another file is none, a new one there is a candidate")
     void movedFile() {
         var gone = new ChangedContent(PATH, null, BASE, null);

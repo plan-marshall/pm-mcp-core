@@ -25,8 +25,8 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
- * The closed table of what counts as a guard in Java. The table names constructs and not words: a method that happens to
- * be called {@code escape} without an argument, or a check in a comment or a string, is none.
+ * The closed table of what counts as a guard in Java. The table names constructs and not words: a method that happens
+ * to be called {@code escape} without an argument, or a check in a comment or a string, is none.
  *
  * @since 0.1
  */

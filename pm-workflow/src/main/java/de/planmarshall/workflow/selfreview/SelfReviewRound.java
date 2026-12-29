@@ -251,13 +251,12 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var files = new ArrayList<ChangedContent>();
         for (var file : surface.footprint()) {
             var before = file.basePath();
-            var isRenamed = before != null && !own.contains(before) && handed.contains(before);
-            if (texts.containsKey(file.path())) {
-                add(files, file, texts.get(file.path()));
-            } else if (isRenamed && texts.containsKey(before)) {
-                add(files, file, texts.get(before));
+            var paths = before == null || own.contains(before) ? List.of(file.path()) : List.of(file.path(), before);
+            var last = paths.stream().filter(texts::containsKey).findFirst();
+            if (last.isPresent()) {
+                add(files, file, texts.get(last.get()));
             } else {
-                add(files, file, isRenamed || handed.contains(file.path()) ? file.base() : file.head());
+                add(files, file, paths.stream().anyMatch(handed::contains) ? file.base() : file.head());
             }
         }
         surface.footprint().stream().map(ChangedContent::basePath).filter(Objects::nonNull).forEach(own::add);

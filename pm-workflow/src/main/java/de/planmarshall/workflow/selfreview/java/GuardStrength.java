@@ -49,12 +49,15 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
     private static final String CONTAINS = "contains";
     private static final String MATCHES = "matches";
     private static final String NOT_NULL = "notNull";
+    private static final String IS_EQUAL = "isEqual";
+    private static final String CONSTANT_TIME_EQUALS = "constantTimeEquals";
+    private static final String CONSTANT_TIME_ARE_EQUAL = "constantTimeAreEqual";
 
     /** The forms that are weaker whatever the condition does with their answer. */
     private static final Map<String, Set<String>> WEAKER = Map.of(
-            "isEqual", Set.of(EQUALS, CONTENT_EQUALS),
-            "constantTimeEquals", Set.of(EQUALS, CONTENT_EQUALS),
-            "constantTimeAreEqual", Set.of(EQUALS, CONTENT_EQUALS),
+            IS_EQUAL, Set.of(EQUALS, CONTENT_EQUALS),
+            CONSTANT_TIME_EQUALS, Set.of(EQUALS, CONTENT_EQUALS),
+            CONSTANT_TIME_ARE_EQUAL, Set.of(EQUALS, CONTENT_EQUALS),
             "toRealPath", Set.of("normalize", "toAbsolutePath"),
             "notBlank", Set.of("notEmpty", NOT_NULL),
             "notEmpty", Set.of(NOT_NULL));
@@ -65,17 +68,17 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
             CONTAINS, Set.of("startsWith"),
             "find", Set.of(MATCHES, "lookingAt"),
             "lookingAt", Set.of(MATCHES),
-            "equalsIgnoreCase", Set.of(EQUALS, CONTENT_EQUALS, "isEqual", "constantTimeEquals",
-                    "constantTimeAreEqual"));
+            "equalsIgnoreCase", Set.of(EQUALS, CONTENT_EQUALS, IS_EQUAL, CONSTANT_TIME_EQUALS,
+                    CONSTANT_TIME_ARE_EQUAL));
 
     private static final Set<String> LISTED_FORMS = listed();
 
     /** The compares in constant time, of which none is weaker than another. */
-    private static final Set<String> CONSTANT_TIME = Set.of("isEqual", "constantTimeEquals", "constantTimeAreEqual");
+    private static final Set<String> CONSTANT_TIME = Set.of(IS_EQUAL, CONSTANT_TIME_EQUALS, CONSTANT_TIME_ARE_EQUAL);
 
     /** The compares whose two sides can change their places. */
-    private static final Set<String> SYMMETRIC = Set.of(EQUALS, CONTENT_EQUALS, "equalsIgnoreCase", "isEqual",
-            "constantTimeEquals", "constantTimeAreEqual");
+    private static final Set<String> SYMMETRIC = Set.of(EQUALS, CONTENT_EQUALS, "equalsIgnoreCase", IS_EQUAL,
+            CONSTANT_TIME_EQUALS, CONSTANT_TIME_ARE_EQUAL);
 
     private static final Set<String> TRIMS = Set.of("strip", "trim");
 

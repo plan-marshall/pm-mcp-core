@@ -48,6 +48,10 @@ public final class ClosedSetProseDetector implements Detector {
     /** The words that join a count with the set it is said to be. */
     private static final Set<String> LINKING = Set.of("is", "are", "form", "make", "up", "a", "the", "one");
 
+    /** The words between a closed set and its verb, at most. */
+    private static final int NAME_WORDS = 3;
+    private static final Set<String> HOLDING = Set.of("has", "have", "holds", "contains");
+
     /** The words that lead from a closed set to the number of its members. */
     private static final Set<String> LEADING = Set.of("of", "has", "have", "holds", "contains", "with", "the", "these",
             "its", "is", "are", "only", EXACTLY);
@@ -102,15 +106,31 @@ public final class ClosedSetProseDetector implements Detector {
         return Statement.of(sentence).stream().filter(statement -> statement.kind() == Statement.Kind.COUNT)
                 .filter(count -> count.start() <= at && at < count.end()
                         || at < count.start() && isOfTheSet(between(sentence, at, count.start()))
-                        || count.end() <= at && LINKING.containsAll(between(sentence, count.end(), at)))
+                        || count.end() <= at && isSaidToBe(sentence, count.end(), at))
                 .findFirst();
     }
 
     /** Whether the words from "closed" or "exactly" to a count lead from the set to the number of its members. */
     private static boolean isOfTheSet(List<String> words) {
+        if (EXACTLY.equals(words.getFirst())) {
+            return words.size() == 1;
+        }
         var noun = IntStream.range(0, words.size()).filter(index -> SET_NOUNS.contains(words.get(index))).findFirst();
-        return EXACTLY.equals(words.getFirst()) ? words.size() == 1
-                : noun.isPresent() && LEADING.containsAll(words.subList(noun.getAsInt() + 1, words.size()));
+        if (noun.isEmpty()) {
+            return false;
+        }
+        var behind = words.subList(noun.getAsInt() + 1, words.size());
+        // the name of the set or what it is a set of can stand in front of the verb
+        var verb = IntStream.range(0, Math.min(behind.size(), NAME_WORDS + 1))
+                .filter(index -> HOLDING.contains(behind.get(index))).findFirst().orElse(0);
+        return LEADING.containsAll(behind.subList(verb, behind.size()));
+    }
+
+    /** Whether a count in front of "closed" is said to be the set: nothing parts the two but a few joining words. */
+    private static boolean isSaidToBe(Sentence sentence, int from, int to) {
+        return LINKING.containsAll(between(sentence, from, to))
+                && sentence.wording().substring(from, to).chars()
+                        .noneMatch(character -> ",;:()".indexOf(character) >= 0);
     }
 
     private static List<String> between(Sentence sentence, int from, int to) {

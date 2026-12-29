@@ -43,6 +43,7 @@ class ClosedSetProseDetectorTest {
     @ValueSource(strings = {"The kinds are a closed set of four values.", "There are exactly four kinds.",
             "The closed vocabulary has these four kinds:", "The closed set `build`, `job` decides.",
             "The four closed enum values decide.", "The list of the four kinds is closed.",
+            "The closed set `Kind` has four values.", "The closed vocabulary of reasons has four members.",
             "The closed set: `build` and `job`.", "Exactly four kinds: `build`, `job`, `commit`."})
     @DisplayName("another number of members is a candidate")
     void anotherNumber(String sentence) {
@@ -55,6 +56,7 @@ class ClosedSetProseDetectorTest {
             "The closed issue names two kinds.", "The set is closed.",
             "In two cases the lease is closed.", "Two callers read the closed set of three values.",
             "Two callers read a closed set.", "The three closed enum values decide.",
+            "With two exceptions, the closed set below is final.",
             "The three kinds take exactly two values.", "Every kind takes exactly two values.",
             "The closed set of modes applies to two lists.",
             "Exactly three kinds: `build`, `job`, `commit`."})

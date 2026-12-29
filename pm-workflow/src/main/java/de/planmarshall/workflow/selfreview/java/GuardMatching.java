@@ -10,16 +10,13 @@
 package de.planmarshall.workflow.selfreview.java;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-
 
 import org.jspecify.annotations.Nullable;
 
@@ -28,8 +25,6 @@ import de.planmarshall.workflow.selfreview.java.GuardConstructs.Guard;
 import de.planmarshall.workflow.selfreview.java.GuardConstructs.GuardKind;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Parameter;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * Which guards of the base the head still has, file by file and guard by guard. A guard is the same when its construct
@@ -49,16 +44,8 @@ final class GuardMatching {
     record Placed(SourcePair source, Guard guard) {
     }
 
-    /**
-     * A call in a body.
-     *
-     * @param receiver  the last name in front of the dot; empty for a call without a receiver
-     * @param arguments the texts of its arguments
-     */
-    record Call(String receiver, List<String> arguments) {
-    }
-
     private final List<SourcePair> helpers;
+    private final MemberCalls calls;
     private final Map<SourcePair, List<Guard>> atHead = new IdentityHashMap<>();
     private final List<Placed> gone = new ArrayList<>();
     private final List<Placed> added = new ArrayList<>();
@@ -72,6 +59,7 @@ final class GuardMatching {
         var footprint = SourcePair.footprint(surface);
         helpers = new ArrayList<>(footprint);
         helpers.addAll(SourcePair.of(surface.context()));
+        calls = new MemberCalls(helpers);
         for (var source : footprint) {
             var before = new ArrayList<>(source.base() == null ? List.<Guard>of() : GuardConstructs.of(source.base()));
             var after = new ArrayList<>(guardsAtHead(source));
@@ -81,8 +69,7 @@ final class GuardMatching {
                     .contains(right.member());
             match(before, after, inMember.and(GuardMatching::same));
             match(before, after, inMember.and(GuardMatching::sameAfterRename));
-            match(before, after, inMember.and((left, right) -> left.kind() == right.kind()
-                    && right.strength().replaces(left.strength())));
+            match(before, after, inMember.and(GuardMatching::replaced));
             before.forEach(guard -> gone.add(new Placed(source, guard)));
             after.forEach(guard -> added.add(new Placed(source, guard)));
         }
@@ -114,6 +101,12 @@ final class GuardMatching {
 
     private static boolean same(Guard left, Guard right) {
         return left.sameConstruct(right) && left.subject().equals(right.subject());
+    }
+
+    /** Whether a guard at the head does at least what the one of the base did, in another wording. */
+    private static boolean replaced(Guard left, Guard right) {
+        return left.kind() == right.kind() && (right.strength().replaces(left.strength())
+                || left.kind() == GuardKind.THROWING_CONDITION && right.strength().equals(left.strength()));
     }
 
     /** The same guard after its member got other names for the same parameters. */
@@ -187,8 +180,8 @@ final class GuardMatching {
                 .anyMatch(caller -> calls(member, source.head(), caller)));
     }
 
-    private static boolean calls(Member called, @Nullable JavaSource side, Member caller) {
-        return side != null && !callsOf(called, side.body(caller)).isEmpty();
+    private boolean calls(Member called, @Nullable JavaSource side, Member caller) {
+        return side != null && !calls.of(called, side, caller).isEmpty();
     }
 
     private boolean take(List<Placed> places) {
@@ -205,14 +198,11 @@ final class GuardMatching {
         if (head == null) {
             return false;
         }
-        var body = head.body(member);
-        var words = body.stream().map(Token::text).collect(Collectors.toSet());
         for (var helper : helpers) {
             for (var called : helper.headMembers()) {
-                if (words.contains(called.name()) && called.isExecutable()
-                        && (helper != placed.source() || !called.equals(member))
-                        && callsOf(called, body).stream().filter(call -> reaches(head, call, called, helper.head()))
-                        .anyMatch(call -> guards(helper, called, call, placed.guard()))) {
+                if (called.isExecutable() && (helper != placed.source() || !called.equals(member))
+                        && calls.of(called, head, member).stream()
+                                .anyMatch(call -> guards(helper, called, call, placed.guard()))) {
                     return true;
                 }
             }
@@ -220,7 +210,7 @@ final class GuardMatching {
         return false;
     }
 
-    private boolean guards(SourcePair helper, Member called, Call call, Guard guard) {
+    private boolean guards(SourcePair helper, Member called, MemberCalls.Call call, Guard guard) {
         return guardsAtHead(helper).stream().anyMatch(other -> other.member().equals(called)
                 && other.sameConstruct(guard)
                 && renamed(other.subject(), names(called), call.arguments()).equals(guard.subject()));
@@ -247,93 +237,18 @@ final class GuardMatching {
     }
 
     /** The calls of a guarded member in another one; a member that calls itself is no caller. */
-    private static List<Call> calls(Placed placed, SourcePair source, JavaSource side, Member caller) {
+    private List<MemberCalls.Call> calls(Placed placed, SourcePair source, JavaSource side, Member caller) {
         var called = placed.guard().member();
         if (source == placed.source() && caller.signature().equals(called.signature())) {
             return List.of();
         }
-        return callsOf(called, side.body(caller)).stream()
-                .filter(call -> reaches(side, call, called, placed.source().base())).toList();
+        return calls.of(called, side, caller);
     }
 
-    /**
-     * Whether a call can be one of a member: on the type itself, on something declared with the type or with one it
-     * extends, or on something whose type the file does not say while it names the type somewhere.
-     */
-    private static boolean reaches(JavaSource side, Call call, Member called, @Nullable JavaSource declaring) {
-        var type = called.type().substring(called.type().lastIndexOf('.') + 1);
-        if (call.receiver().equals(type)) {
-            return true;
-        }
-        var declared = declaredTypes(side, call.receiver());
-        if (declared.isEmpty()) {
-            return side.types().stream().anyMatch(own -> own.name().equals(called.type()))
-                    || side.code().stream().anyMatch(token -> token.is(type));
-        }
-        var supertypes = declaring == null ? List.<String>of() : declaring.types().stream()
-                .filter(each -> each.name().equals(called.type()))
-                .flatMap(each -> Stream.of(each.head().split(" "))).toList();
-        return declared.contains(type) || declared.stream().anyMatch(supertypes::contains);
-    }
-
-    /** The types a name is declared with in a file; empty when it says none, as for {@code var} or a call. */
-    private static Set<String> declaredTypes(JavaSource side, String name) {
-        var types = new HashSet<String>();
-        var code = side.code();
-        for (var index = 1; index < code.size(); index++) {
-            if (code.get(index).kind() == Kind.IDENTIFIER && code.get(index).is(name)) {
-                var type = index - 1;
-                if (code.get(type).is(">")) {
-                    type = beforeTypeArguments(code, type);
-                }
-                var word = code.get(type).text();
-                if (code.get(type).kind() == Kind.IDENTIFIER && Character.isUpperCase(word.charAt(0))) {
-                    types.add(word);
-                }
-            }
-        }
-        return types;
-    }
-
-    private static int beforeTypeArguments(List<Token> code, int close) {
-        var depth = 0;
-        for (var index = close; index > 0; index--) {
-            if (code.get(index).is(">")) {
-                depth++;
-            } else if (code.get(index).is("<")) {
-                depth--;
-            }
-            if (depth == 0) {
-                return index - 1;
-            }
-        }
-        return 0;
-    }
-
-    private boolean guardsEvery(SourcePair source, List<Member> callers, List<Call> calls, Guard guard) {
+    private boolean guardsEvery(SourcePair source, List<Member> callers, List<MemberCalls.Call> calls, Guard guard) {
         var names = names(guard.member());
         return calls.stream().allMatch(call -> guardsAtHead(source).stream().anyMatch(other -> callers
                 .contains(other.member()) && other.sameConstruct(guard)
                 && other.subject().equals(renamed(guard.subject(), names, call.arguments()))));
-    }
-
-    /**
-     * @param called a member
-     * @param body   the body of another one
-     * @return its calls there, found by its name and the number of its parameters
-     */
-    static List<Call> callsOf(Member called, List<Token> body) {
-        var calls = new ArrayList<Call>();
-        for (var index = 0; index + 1 < body.size(); index++) {
-            if (body.get(index).kind() == Kind.IDENTIFIER && body.get(index).is(called.name())
-                    && body.get(index + 1).is("(")) {
-                var arguments = JavaSource.split(JavaSource.inner(body, index + 1), ",");
-                if (arguments.size() == called.parameters().size()) {
-                    calls.add(new Call(index > 1 && body.get(index - 1).is(".") ? body.get(index - 2).text() : "",
-                            arguments.stream().map(GuardConstructs::text).toList()));
-                }
-            }
-        }
-        return calls;
     }
 }
