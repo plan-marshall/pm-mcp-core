@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiPredicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -43,6 +44,9 @@ final class GuardMatching {
      */
     record Placed(SourcePair source, Guard guard) {
     }
+
+    /** An emptiness after a trim, which is a blankness. */
+    private static final Pattern TRIMMED_EMPTY = Pattern.compile("\\. (?:trim|strip) \\( \\) \\. isEmpty \\(");
 
     private final List<SourcePair> helpers;
     private final MemberCalls calls;
@@ -106,7 +110,13 @@ final class GuardMatching {
     /** Whether a guard at the head does at least what the one of the base did, in another wording. */
     private static boolean replaced(Guard left, Guard right) {
         return left.kind() == right.kind() && (right.strength().replaces(left.strength())
-                || left.kind() == GuardKind.THROWING_CONDITION && right.strength().equals(left.strength()));
+                || left.kind() == GuardKind.THROWING_CONDITION && right.strength().equals(left.strength())
+                && words(right).equals(words(left)));
+    }
+
+    /** What a condition is made of in any order, because its strength leaves out a trim and the type of a call. */
+    private static List<String> words(Guard guard) {
+        return Stream.of(TRIMMED_EMPTY.matcher(guard.subject()).replaceAll(". isBlank (").split(" ")).sorted().toList();
     }
 
     /** The same guard after its member got other names for the same parameters. */

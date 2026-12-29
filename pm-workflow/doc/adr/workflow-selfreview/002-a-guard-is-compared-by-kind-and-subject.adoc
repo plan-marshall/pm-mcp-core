@@ -29,9 +29,10 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 * A member of another name is the old one only when it is new and has the old body, or when a caller of the old one now
   calls it.
 * A call counts for a member only when what it is made on fits (`MemberCalls`): the type itself, or a name the file
-  declares with that type, one it extends or one that extends it. Where the file does not say the type, as for `var`, it
-  counts when the file names the member's type at all. A call without a receiver is one of the own type when that has
-  such a member. A constructor is also called by `this(…)` and `super(…)`.
+  declares with that type, one it extends or one that extends it. Where the file does not say the type, as for `var`,
+  a constant or a type parameter, it counts when the file names the member's type at all. A call without a receiver is
+  one of the own type when that has such a member. `this(…)` calls a constructor of the own class only, and `super`
+  reaches only what the class extends.
 * Which call of a pair is the stronger one depends on the condition. A guard that throws when a text matches refuses
   more with the wider call (`contains` before `startsWith`); one that throws unless it matches refuses more with the
   narrower one. The pair counts only for the same variables, literals, negations and comparisons beside the call, in

@@ -70,6 +70,7 @@ public final class BoundaryInputDetector implements Detector {
 
     private static List<SurfaceCandidate> unchecked(ReviewSurface surface, boolean all) {
         var sources = SourcePair.footprint(surface);
+        var calls = new MemberCalls(sources);
         var found = new ArrayList<SurfaceCandidate>();
         for (var source : sources) {
             var head = source.head();
@@ -82,7 +83,7 @@ public final class BoundaryInputDetector implements Detector {
                             .filter(parameter -> all || isNew(before(sources, source, member), member, parameter))
                             .filter(parameter -> !"boolean".equals(parameter.type()) && !parameter.annotation())
                             .filter(parameter -> !isChecked(head, member, parameter.name())
-                                    && !isCheckedByCalled(sources, head, member, parameter.name()))
+                                    && !isCheckedByCalled(sources, calls, head, member, parameter.name()))
                             .map(parameter -> SurfaceCandidate.atHead(DETECTOR, source.path(), head.lines(member),
                                     parameter.type() + " " + parameter.name(),
                                     "no check in %s reads the parameter %s".formatted(member.key(), parameter.name())))
@@ -136,8 +137,8 @@ public final class BoundaryInputDetector implements Detector {
     }
 
     /** Whether a method or constructor of the footprint that gets the parameter checks it. */
-    private static boolean isCheckedByCalled(List<SourcePair> sources, JavaSource source, Member member, String name) {
-        var calls = new MemberCalls(sources);
+    private static boolean isCheckedByCalled(List<SourcePair> sources, MemberCalls calls, JavaSource source,
+            Member member, String name) {
         return sources.stream().anyMatch(other -> other.headMembers().stream()
                 .filter(called -> called.isExecutable() && !called.equals(member))
                 .anyMatch(called -> calls.of(called, source, member).stream()

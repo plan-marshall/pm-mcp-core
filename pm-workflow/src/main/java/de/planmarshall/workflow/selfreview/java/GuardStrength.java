@@ -217,9 +217,16 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
     /** Whether a token names the type a static call or a constant is taken from. */
     private static boolean isType(List<Token> tokens, int index) {
         var token = tokens.get(index);
-        return token.kind() == Kind.IDENTIFIER && Character.isUpperCase(token.text().charAt(0))
-                && index + 1 < tokens.size() && tokens.get(index + 1).is(".")
-                && token.text().chars().anyMatch(Character::isLowerCase);
+        return token.kind() == Kind.IDENTIFIER && index + 1 < tokens.size() && tokens.get(index + 1).is(".")
+                && isTypeName(token.text());
+    }
+
+    /**
+     * @param name a name in front of a dot
+     * @return whether it is written as a type and not as a constant or a variable
+     */
+    static boolean isTypeName(String name) {
+        return Character.isUpperCase(name.charAt(0)) && name.chars().anyMatch(Character::isLowerCase);
     }
 
     /**

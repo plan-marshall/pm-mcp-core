@@ -202,6 +202,10 @@ class RemovedGuardDetectorTest {
             if ((name.startsWith("/a")) == false) throw x; ~ if ((name.contains("/a")) == false) throw x;
             if (name.startsWith("/a") != true) throw x; ~ if (name.contains("/a") != true) throw x;
             if (name.matches(BAD)) throw x; ~ if (name.contains(BAD)) throw x;
+            if (name.trim().length() == 0) throw x; ~ if (name.length() == 0) throw x;
+            if (name.trim().equals("")) throw x; ~ if (name.equals("")) throw x;
+            if (!StrictNames.isValid(name)) throw x; ~ if (!LooseNames.isValid(name)) throw x;
+            if (size > Http.MAX) throw x; ~ if (size > Disk.MAX) throw x;
             out = escapeHtml(name); ~ out = redact(name);
             Objects.checkIndex(i, name.length()); ~ Objects.checkIndex(i, MAX);
             root.resolve(name).toRealPath(); ~ Path.of(tmp).toRealPath();
@@ -377,14 +381,57 @@ class RemovedGuardDetectorTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"private Special checks;\nvoid put(String name) {\n",
             "void other(String value) {\n}\nvoid put(String name) {\nvar checks = new Checks();\n",
-            "void other(String checks) {\n}\nvoid put(String name) {\nvar checks = new Checks();\n"})
-    @DisplayName("a call on a subtype or on a variable without a type reaches the checked method")
+            "void other(String checks) {\n}\nvoid put(String name) {\nvar checks = new Checks();\n",
+            "void other(String checks) {\n}\nvoid put(Stream<Checks> all, String name) {\nall.map(checks -> 1);\n",
+            "void other(String checks) {\n}\nvoid put(Map<Checks, B> all, String name) {\nall.map((b, checks) -> 1);\n",
+            "<T extends Checks> void put(T checks, String name) {\n"})
+    @DisplayName("a call on a subtype or on a name without a type of its own reaches the checked method")
     void callOnASubtype(String start) {
         var checks = "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"
                 + "class Special extends Base<String> implements Other, Checks {\n}\n";
 
         assertEquals(0, besideChecked(start + "Objects.requireNonNull(name);\nchecks.of(name);\n}", checks),
                 "the called method has the guard");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Checks.INSTANCE.of(name);", "Checks.STRICT.of(name);", "CHECKS.of(name);"})
+    @DisplayName("a call on a constant reaches the checked method of the type the file names")
+    void callOnAConstant(String call) {
+        assertEquals(0, besideChecked("void put(String name) {\nObjects.requireNonNull(name);\n" + call + "\n}\n"
+                + "Checks checks() {\nreturn null;\n}",
+                "enum Checks {\nINSTANCE, STRICT;\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
+                "the called method has the guard");
+    }
+
+    @Test
+    @DisplayName("this(...) calls no constructor of another class")
+    void constructorOfAnotherClass() {
+        assertEquals(1, besideChecked("private Checks checks;\nStore(String name) {\nObjects.requireNonNull(name);\n"
+                + "this(name, 0);\n}\nStore(String name, int size) {\n}",
+                "class Checks {\nChecks(String id, int size) {\nObjects.requireNonNull(id);\n}\n}\n"),
+                "the called constructor checks nothing");
+    }
+
+    @Test
+    @DisplayName("a call of the method of the superclass does not reach the one of a subclass")
+    void methodOfASubclass() {
+        assertEquals(1, besideChecked("void put(String name) {\nObjects.requireNonNull(name);\nsuper.put(name);\n}",
+                "class Checks extends Store {\nvoid put(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
+                "the subclass is not the called one");
+    }
+
+    @Test
+    @DisplayName("a call without a receiver reaches the method of a class two levels up")
+    void inheritedOverTwoLevels() {
+        var base = "class Store extends Middle {\nvoid put(String name) {\nObjects.requireNonNull(name);\n"
+                + "of(name);\n}\n}\n";
+
+        assertTrue(detector.detect(new ReviewSurface(
+                List.of(new ChangedContent(PATH, null, base, base.replace("Objects.requireNonNull(name);\n", ""))),
+                List.of(ChangedContent.unchanged(OTHER, "class Middle extends Checks {\n}\nclass Checks {\n"
+                        + "void of(String id) {\nObjects.requireNonNull(id);\n}\n}\n")))).isEmpty(),
+                "the inherited method has the guard");
     }
 
     @Test

@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
@@ -25,8 +26,8 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 /**
  * Which calls in a body can be calls of a member. A call is found by the name and the number of its arguments, and what
  * it is made on has to fit: the type itself, or a name the file declares with that type, a type it extends or one that
- * extends it. Where a file does not say the type, as for {@code var} or the result of another call, the call counts
- * when the file names the member's type at all. Only the types of the handed files are known.
+ * extends it. Where a file does not say the type, as for {@code var}, a constant or the result of another call, the
+ * call counts when the file names the member's type at all. Only the types of the handed files are known.
  *
  * @since 0.1
  */
@@ -44,6 +45,9 @@ final class MemberCalls {
     private static final String THIS = "this";
     private static final String SUPER = "super";
     private static final String WITHOUT_TYPE = "var";
+
+    /** The name of a type parameter by convention; what it stands for is not read. */
+    private static final Pattern TYPE_PARAMETER = Pattern.compile("[A-Z]\\d?");
 
     private final Map<String, Set<String>> supertypes = new HashMap<>();
 
@@ -104,17 +108,20 @@ final class MemberCalls {
     private boolean reaches(Call call, Member called, JavaSource side, Member caller) {
         var type = simple(called.type());
         var receiver = call.receiver();
+        if (receiver.equals(THIS) && called.kind() == MemberKind.CONSTRUCTOR) {
+            return caller.type().equals(called.type());
+        }
         if (receiver.isEmpty() || receiver.equals(THIS)) {
             return reachesWithoutReceiver(called, side, caller, call.arguments().size());
         }
         if (receiver.equals(SUPER)) {
-            return isRelated(simple(caller.type()), type) && !caller.type().equals(called.type());
+            return extendsType(simple(caller.type()), type, new HashSet<>());
         }
         var declared = declaredTypes(side, receiver);
         if (receiver.equals(type) || declared.stream().anyMatch(each -> isRelated(each, type))) {
             return true;
         }
-        var isUnknown = declared.isEmpty() && !Character.isUpperCase(receiver.charAt(0));
+        var isUnknown = declared.isEmpty() && !GuardStrength.isTypeName(receiver);
         return (isUnknown || declared.contains(WITHOUT_TYPE)) && names(side, type);
     }
 
@@ -124,7 +131,8 @@ final class MemberCalls {
         var hasOwn = side.members().stream().anyMatch(member -> member.isExecutable()
                 && member.name().equals(called.name()) && member.parameters().size() == arguments
                 && (caller.type() + ".").startsWith(member.type() + "."));
-        return isOwn || !hasOwn && names(side, simple(called.type()));
+        var type = simple(called.type());
+        return isOwn || !hasOwn && (names(side, type) || extendsType(simple(caller.type()), type, new HashSet<>()));
     }
 
     private boolean isRelated(String declared, String type) {
@@ -147,22 +155,47 @@ final class MemberCalls {
         return type.substring(type.lastIndexOf('.') + 1);
     }
 
-    /** The types a name is declared with in a file, {@code var} among them; empty when it is declared nowhere. */
+    /** The types a name is declared with in a file, {@code var} for one without a type; empty when it is nowhere. */
     private static Set<String> declaredTypes(JavaSource side, String name) {
         var types = new HashSet<String>();
         var code = side.code();
         for (var index = 1; index < code.size(); index++) {
             if (code.get(index).kind() == Kind.IDENTIFIER && code.get(index).is(name)) {
-                typeBefore(code, index).forEach(types::add);
+                if (isLambdaParameter(code, index)) {
+                    types.add(WITHOUT_TYPE);
+                } else {
+                    typeBefore(code, index).forEach(types::add);
+                }
             }
         }
         return types;
     }
 
+    /** Whether a name stands alone or in a list of names in front of an arrow, and no type in front of it. */
+    private static boolean isLambdaParameter(List<Token> code, int name) {
+        var end = name + 1;
+        if (code.get(name - 1).is("(") || code.get(name - 1).is(",")) {
+            while (end < code.size() && (code.get(end).is(",") || code.get(end).kind() == Kind.IDENTIFIER)) {
+                end++;
+            }
+            if (end < code.size() && code.get(end).is(")")) {
+                return isArrow(code, end + 1);
+            }
+        }
+        return isArrow(code, name + 1);
+    }
+
+    private static boolean isArrow(List<Token> code, int index) {
+        return index + 1 < code.size() && code.get(index).is("-") && code.get(index + 1).is(">");
+    }
+
     private static Stream<String> typeBefore(List<Token> code, int name) {
         var type = code.get(name - 1).is(">") ? beforeTypeArguments(code, name - 1) : name - 1;
         var word = code.get(type);
-        return word.is(WITHOUT_TYPE) || word.kind() == Kind.IDENTIFIER && Character.isUpperCase(word.text().charAt(0))
+        if (word.is(WITHOUT_TYPE) || word.kind() == Kind.IDENTIFIER && TYPE_PARAMETER.matcher(word.text()).matches()) {
+            return Stream.of(WITHOUT_TYPE);
+        }
+        return word.kind() == Kind.IDENTIFIER && Character.isUpperCase(word.text().charAt(0))
                 ? Stream.of(word.text()) : Stream.empty();
     }
 

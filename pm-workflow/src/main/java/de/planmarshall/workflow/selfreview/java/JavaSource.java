@@ -81,14 +81,16 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var names = new HashSet<String>();
             var depth = 0;
             var listed = false;
-            for (var word : head.split(" ")) {
+            var words = head.split(" ");
+            for (var index = 0; index < words.length; index++) {
+                var word = words[index];
                 if ("<".equals(word)) {
                     depth++;
                 } else if (">".equals(word)) {
                     depth--;
                 } else if (depth == 0) {
                     listed = Set.of("extends", "implements").contains(word) || listed && !"permits".equals(word);
-                    if (listed) {
+                    if (listed && (index + 1 == words.length || !".".equals(words[index + 1]))) {
                         names.add(word);
                     }
                 }
