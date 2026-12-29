@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
@@ -381,6 +382,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private final Map<JobId, QueuedJob> queued = new ConcurrentHashMap<>();
     private final AtomicLong queueOrder = new AtomicLong();
     private final @Nullable DiskSpace diskSpace;
+    private final TreePreparation preparation = new TreePreparation();
+    private final PreparationBudget preparationBudget;
 
     /** Lets one pass over the held jobs run at a time, so they are admitted in their order; taken before {@link #admission}. */
     private final ReentrantLock admissionPass = new ReentrantLock();
@@ -397,6 +400,15 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** The refusal of a worker whose start a short disk holds; it is in no job record, because the worker gets none. */
     public static final String DISK_SHORT = "disk_short";
+
+    /** What a build waits for whose tree is being prepared. */
+    private static final String TREE_PREPARING = "tree_preparing";
+
+    /** What the preparation of a tree waits for while another build runs in it. */
+    private static final String TREE_BUILDING = "tree_building";
+
+    /** The outcome of a job whose tree could not be prepared: {@code failed}, row 9, nothing started. */
+    private static final OutcomeDerivation.Outcome UNPREPARED = new OutcomeDerivation.Outcome(Fate.FAILED, 9);
 
     /**
      * A job that is held at its start.
@@ -497,6 +509,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         this.gitMetadataSink = gitMetadataSink == null ? GitMetadataChangeSink.NONE : gitMetadataSink;
         this.withheldFiles = withheldFiles;
         this.diskSpace = diskSpace;
+        this.preparationBudget = new PreparationBudget(this.base, this.lockManager);
         this.settledRecordsKept = settledRecordsKept == null ? SETTLED_RECORD_CACHE : settledRecordsKept;
         if (this.settledRecordsKept < 1) {
             throw new IllegalArgumentException("The settled-record cache keeps at least one record: "
@@ -696,8 +709,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             // what waits longer goes first
             admitHeld();
         }
-        var start = new QueuedJob.Start(request, budget, store);
-        return switch (examine(request)) {
+        var start = new QueuedJob.Start(request, budget, store, null);
+        return switch (examine(start)) {
             case Examined.Declined declined -> settleRefused(start, declined, null);
             case Examined.Passed passed -> launch(start, passed);
         };
@@ -707,10 +720,12 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * Verifies a start and checks its working tree and the git metadata. It writes nothing. A held job is examined
      * again when it is admitted, because its enrolment, its program and its tree may have changed while it waited.
      */
-    private Examined examine(JobRunner.StartRequest<JobRequest> request) {
+    private Examined examine(QueuedJob.Start start) {
+        var request = start.request();
         JobVerification verification;
         try (var transaction = lockManager.openTransaction()) {
-            verification = pipeline.verify(transaction, request.request());
+            verification = start.preparation() == null ? pipeline.verify(transaction, request.request())
+                    : pipeline.verifyPreparation(transaction, request.request());
         }
         return switch (verification) {
             case JobVerification.Refused(var refusal) ->
@@ -1511,6 +1526,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** Settles a queued job the caller has claimed; one whose fate cannot be recorded waits on. */
     private boolean settleClaimed(QueuedJob waiting, OutcomeDerivation.Outcome outcome) {
+        var prepares = preparation.prepares(waiting.job().jobId());
         var recorded = false;
         try {
             recorded = settleQueued(waiting, outcome);
@@ -1521,6 +1537,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             } else {
                 waiting.giveBack();
             }
+        }
+        if (recorded && prepares) {
+            // the jobs that wait for it learn that it ended
+            admitHeld();
         }
         return recorded;
     }
@@ -1557,15 +1577,23 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     private boolean admit(QueuedJob waiting) {
         var start = waiting.start().orElseThrow();
-        if (heldBySpace(start.request(), waiting.projectRoot()) || !waiting.claimAdmission()) {
+        var unprepared = waiting.needed()
+                .filter(run -> run.failure().isPresent() || run.refusal().isPresent());
+        if (unprepared.isEmpty() && heldBySpace(start.request(), waiting.projectRoot()) || !waiting.claimAdmission()) {
             return false;
         }
         var left = false;
         @Nullable RunningJob admitted = null;
         try {
-            var examined = examine(start.request());
+            if (unprepared.isPresent()) {
+                left = settleUnprepared(start, unprepared.get(), waiting);
+                return false;
+            }
+            var examined = examine(start);
             if (examined instanceof Examined.Passed passed) {
-                admitted = enter(start, passed, waiting).job();
+                var entered = enter(start, passed, waiting);
+                admitted = entered.job();
+                startPreparation(start, passed, entered);
                 if (admitted != null) {
                     left = true;
                     queued.remove(waiting.job().jobId(), waiting);
@@ -1604,6 +1632,94 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         queued.remove(waiting.job().jobId(), waiting);
         return true;
+    }
+
+    /**
+     * Ends a job whose tree could not be prepared. It was never started, so a missing dependency is never read as an
+     * error of its own; its log is the one of the preparation, from which its failure is read. A cancel that was
+     * answered {@code true} before decides the fate.
+     */
+    private boolean settleUnprepared(QueuedJob.Start start, TreePreparation.Run run, QueuedJob waiting) {
+        var refusal = run.refusal();
+        if (refusal.isPresent()) {
+            return settleDeclined(start, new Examined.Declined(refusal.get(), null, null, null), waiting);
+        }
+        var cancelled = waiting.closeAdmission();
+        if (cancelled.isEmpty()) {
+            var failure = run.failure().orElseThrow();
+            LOGGER.warn(WARN.TREE_NOT_PREPARED, waiting.job().jobId(), failure.jobId(), failure.fate().wireName());
+            copyLog(start.store(), failure.jobId(), waiting.job().jobId());
+        }
+        if (!settleQueued(waiting, cancelled.map(SubprocessJobRunner::outcomeOf).orElse(UNPREPARED))) {
+            return false;
+        }
+        queued.remove(waiting.job().jobId(), waiting);
+        return true;
+    }
+
+    /** Gives a job the log of another one; without it the fate of the job stands and its failure has no diagnostics. */
+    private static void copyLog(JobRecordStore store, JobId from, JobId to) {
+        try {
+            Files.copy(store.logPath(from), store.logPath(to), StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.COPY_ATTRIBUTES);
+        } catch (IOException e) {
+            LOGGER.debug(e, "The log of %s could not be given to %s", from, to);
+        }
+    }
+
+    /**
+     * Starts the job that prepares a tree, on a thread of its own, when the job that was just held is the first to need
+     * it. When it cannot be started the run is given up, and the next pass over the held jobs begins a new one.
+     */
+    private void startPreparation(QueuedJob.Start start, Examined.Passed passed, Entered entered) {
+        var run = entered.preparation();
+        if (run == null) {
+            return;
+        }
+        var waiting = entered.record().jobId();
+        var handedOn = false;
+        try {
+            supervision.start("prepare-" + waiting, failure -> {
+                preparation.abandon(run);
+                LOGGER.warn(failure, WARN.HELD_JOB_NOT_ADMITTED, waiting, failure.getMessage());
+            }, () -> prepare(start, passed.job().enrolment(), run));
+            handedOn = true;
+        } finally {
+            if (!handedOn) {
+                preparation.abandon(run);
+            }
+        }
+    }
+
+    private void prepare(QueuedJob.Start start, ProjectEnrolment enrolment, TreePreparation.Run run) {
+        var asked = start.request();
+        var need = run.need();
+        var budget = preparationBudget.of(enrolment, need);
+        var target = asked.request().target() instanceof JobRequest.WrapperBuild build
+                ? new JobRequest.WrapperBuild(build.wrapper(), TreePreparation.VERB, null)
+                : new JobRequest.HostToolBuild(TreePreparation.VERB, null);
+        var request = new JobRunner.StartRequest<>(JobId.Kind.BUILD, asked.scope(), budget.key(), budget.seconds(),
+                budget.derivation(), new JobRequest(asked.request().projectId(), need.tree().toString(),
+                        asked.request().liveWorktrees(), asked.request().modules(), target), null);
+        var own = new QueuedJob.Start(request, budget, start.store(), run);
+        var examined = examine(own);
+        if (examined instanceof Examined.Passed passed) {
+            launch(own, passed);
+        } else if (examined instanceof Examined.Declined declined) {
+            settleRefused(own, declined, null);
+            underAdmission(() -> preparation.refused(run, declined.reason()));
+            admitHeld();
+        }
+    }
+
+    /** Changes what an admission decides by under its lock, so no job is queued for what has just ended. */
+    private void underAdmission(Runnable change) {
+        admission.lock();
+        try {
+            change.run();
+        } finally {
+            admission.unlock();
+        }
     }
 
     /** Starts the process of an admitted job on a thread of its own; one that cannot be started settles the job. */
@@ -1747,6 +1863,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** Keeps a settled record for {@link #recordOf(JobId)}, evicting the oldest beyond the configured bound. */
     private void remember(JobRecord settled) {
+        if (preparation.prepares(settled.jobId())) {
+            underAdmission(() -> preparation.settled(settled, draining));
+        }
         synchronized (settledRecords) {
             settledRecords.put(settled.jobId(), settled);
             while (settledRecords.size() > settledRecordsKept) {
@@ -1871,6 +1990,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      */
     private JobRunner.StartResult launch(QueuedJob.Start start, Examined.Passed passed) {
         var entered = enter(start, passed, null);
+        startPreparation(start, passed, entered);
         var job = entered.job();
         return job == null ? new JobRunner.StartResult.Started(entered.record().jobId())
                 : run(job, launchOf(start, passed, job));
@@ -1884,16 +2004,27 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * A job whose first record is written.
      *
-     * @param record the record, {@code running} or {@code queued}
-     * @param job    the running job; {@code null} for a queued one
+     * @param record      the record, {@code running} or {@code queued}
+     * @param job         the running job; {@code null} for a queued one
+     * @param preparation the new run the job waits for and the caller starts; {@code null} for none
      */
-    private record Entered(JobRecord record, @Nullable RunningJob job) {
+    private record Entered(JobRecord record, @Nullable RunningJob job, TreePreparation.@Nullable Run preparation) {
+    }
+
+    /**
+     * Why a job waits at its start.
+     *
+     * @param cause   what it waits for
+     * @param awaited the preparation it waits for; {@code null} for another cause
+     */
+    private record Hold(String cause, TreePreparation.@Nullable Wait awaited) {
     }
 
     /**
      * Writes the first record of a job, or replaces the queued record of a held one, and registers a running job.
      *
-     * @param waiting the held job to admit; {@code null} for a new one, which a short disk may hold here
+     * @param waiting the held job to admit, which stays as it is when it must wait on; {@code null} for a new one, which
+     *                is recorded {@code queued} when it must wait
      */
     private Entered enter(QueuedJob.Start start, Examined.Passed passed, @Nullable QueuedJob waiting) {
         var request = start.request();
@@ -1902,13 +2033,21 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         // the parts are read before the admission lock: a worker's link file is untrusted input, and one that never
         // answers must not stall the admission of every job of the runtime; the same holds for a disk
         var parts = worktreeParts(root, request);
-        var hold = waiting == null && heldBySpace(request, root);
+        var spaceShort = waiting == null && heldBySpace(request, root);
+        var tree = OccupiedTrees.treeOf(root, request.request().liveWorktrees(), verified.workingDirectory())
+                .orElse(null);
+        var need = tree == null || spaceShort ? null : needOf(start, verified.enrolment(), tree).orElse(null);
+        @Nullable Hold hold;
         JobRecord first;
         Optional<RunningJob> job;
         admission.lock();
         try {
             if (waiting != null && draining) {
-                return new Entered(waiting.job(), null);
+                return new Entered(waiting.job(), null, null);
+            }
+            hold = draining ? null : spaceShort ? new Hold(DISK_SHORT, null) : holdInTree(start, tree, need).orElse(null);
+            if (waiting != null && hold != null) {
+                return waitOn(waiting, hold);
             }
             try (var transaction = lockManager.openTransaction()) {
                 var draft = waiting != null ? waiting.job().toBuilder()
@@ -1916,26 +2055,69 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                                 request.scope(), start.budget(), null, clock.instant());
                 draft.argvDigest(argvDigest(verified.argv())).templateSource(verified.templateSource());
                 withBuildEgress(draft, request.kind(), verified.enrolment());
-                first = hold && !draining ? hold(transaction, start, draft.status(Status.QUEUED).build(), root)
+                first = hold != null ? hold(transaction, start, draft.status(Status.QUEUED).build(), root, hold.cause())
                         : admit(transaction, start.store(), draft);
+            }
+            if (start.preparation() != null) {
+                preparation.bind(start.preparation(), first.jobId());
             }
             job = register(first, start.store(), start.budget(), Set.of(), root,
                     new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
                             passed.snapshot(), worktreeSubcommand(request).orElse(null),
                             verified.enrolment().projectId()));
+            job.ifPresent(admitted -> admitted.workIn(tree));
+            if (hold != null) {
+                return waitOn(Objects.requireNonNull(queued.get(first.jobId())), hold);
+            }
         } finally {
             admission.unlock();
         }
-        job.ifPresent(running -> running.workIn(OccupiedTrees.treeOf(root, request.request().liveWorktrees(),
-                verified.workingDirectory()).orElse(null)));
-        return new Entered(first, job.orElse(null));
+        return new Entered(first, job.orElse(null), null);
     }
 
-    private JobRecord hold(LockTransaction transaction, QueuedJob.Start start, JobRecord first, Path root) {
+    /** @return what the tree of a canonical build must hold before it starts; empty for a job that prepares it */
+    private Optional<TreePreparation.Need> needOf(QueuedJob.Start start, ProjectEnrolment enrolment, Path tree) {
+        if (start.request().kind() != JobId.Kind.BUILD || start.preparation() != null) {
+            return Optional.empty();
+        }
+        return ArgumentCheck.buildSystem(start.request().request().target())
+                .filter(buildSystem -> pipeline.prepares(enrolment, buildSystem))
+                .flatMap(buildSystem -> TreePreparation.needOf(tree, buildSystem));
+    }
+
+    /**
+     * Whether a build waits because its tree is being prepared, or a preparation because another build runs in the tree:
+     * the two never run beside each other. It is decided under the admission lock.
+     */
+    private Optional<Hold> holdInTree(QueuedJob.Start start, @Nullable Path tree, TreePreparation.@Nullable Need need) {
+        if (tree == null || start.request().kind() != JobId.Kind.BUILD) {
+            return Optional.empty();
+        }
+        if (start.preparation() != null) {
+            return running.values().stream().anyMatch(job -> job.buildsIn(tree))
+                    ? Optional.of(new Hold(TREE_BUILDING, null)) : Optional.empty();
+        }
+        return preparation.before(tree, need).map(awaited -> new Hold(TREE_PREPARING, awaited));
+    }
+
+    /** @return the held job, with the run the caller starts when the job is the first to need it */
+    private static Entered waitOn(QueuedJob waiting, Hold hold) {
+        var awaited = hold.awaited();
+        if (awaited == null) {
+            return new Entered(waiting.job(), null, null);
+        }
+        if (awaited.due()) {
+            waiting.needs(awaited.run());
+        }
+        return new Entered(waiting.job(), null, awaited.fresh() ? awaited.run() : null);
+    }
+
+    private JobRecord hold(LockTransaction transaction, QueuedJob.Start start, JobRecord first, Path root,
+            String cause) {
         start.store().writeQueued(transaction, first);
         stores.put(first.jobId(), start.store());
         queued.put(first.jobId(), QueuedJob.held(queueOrder.incrementAndGet(), first, start, root));
-        LOGGER.info(INFO.JOB_HELD, first.jobId(), DISK_SHORT);
+        LOGGER.info(INFO.JOB_HELD, first.jobId(), cause);
         return first;
     }
 
@@ -2351,12 +2533,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     private void leave(RunningJob job, boolean interrupted) {
         job.closeEgress();
         var jobId = job.latest.jobId();
-        running.remove(jobId);
+        // under the admission lock, so a preparation that is being held for this job is queued before the pass below
+        underAdmission(() -> running.remove(jobId));
         if (job.latest.status().isSettled()) {
             remember(job.latest);
             stores.remove(jobId);
+        } else {
+            underAdmission(() -> preparation.abandon(jobId));
         }
         job.settled.complete(job.latest);
+        if (jobId.kind() == JobId.Kind.BUILD) {
+            admitHeld();
+        }
         if (interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -3171,6 +3359,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
         /** The budget time excluded by holds that already ended. */
         private long budgetPausedMillis;
+
+        /** @return whether the job is a build in this working tree; read under the admission lock */
+        boolean buildsIn(Path tree) {
+            return latest.kind() == JobId.Kind.BUILD && tree.equals(workingTree);
+        }
 
         /** Names the working tree of the job, before its process is started. */
         void workIn(@Nullable Path tree) {

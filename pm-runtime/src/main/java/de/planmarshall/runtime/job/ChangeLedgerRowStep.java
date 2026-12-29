@@ -352,7 +352,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         try {
             return switch (job.fate()) {
                 case SUCCEEDED -> stampPassing(job, input);
-                case FAILED -> stampRed(job, input);
+                case FAILED -> job.spawnedAt() == null ? stampInterrupted(input, job.fate()) : stampRed(job, input);
                 case FAILED_UNPARSED, TIMED_OUT, CANCELLED, KILLED, INDETERMINATE, REFUSED ->
                     stampInterrupted(input, job.fate());
             };

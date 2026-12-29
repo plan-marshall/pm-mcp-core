@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.JobRunner;
@@ -45,11 +46,14 @@ final class QueuedJob {
     /**
      * What a held job was started with.
      *
-     * @param request the request of the start
-     * @param budget  the budget of the job
-     * @param store   the store of its record
+     * @param request     the request of the start
+     * @param budget      the budget of the job
+     * @param store       the store of its record
+     * @param preparation the preparation of a tree the job carries out; {@code null} for every job a caller asked for
      */
-    record Start(JobRunner.StartRequest<JobRequest> request, JobBudget budget, JobRecordStore store) {
+    @Builder
+    record Start(JobRunner.StartRequest<JobRequest> request, JobBudget budget, JobRecordStore store,
+    TreePreparation.@Nullable Run preparation) {
 
         Start {
             Objects.requireNonNull(request, "request");
@@ -66,6 +70,7 @@ final class QueuedJob {
     private final CompletableFuture<Boolean> left = new CompletableFuture<>();
     private Phase phase = Phase.WAITING;
     private @Nullable CancelCause deferred;
+    private volatile TreePreparation.@Nullable Run needed;
 
     private QueuedJob(long order, JobRecord job, JobRecordStore store, @Nullable Start start,
             @Nullable Path projectRoot) {
@@ -106,6 +111,16 @@ final class QueuedJob {
     /** @return the canonical root of the project of a held job */
     Path projectRoot() {
         return Objects.requireNonNull(projectRoot, "projectRoot");
+    }
+
+    /** The job cannot start before a run has prepared its tree. */
+    void needs(TreePreparation.Run run) {
+        needed = run;
+    }
+
+    /** @return the run the job needs */
+    Optional<TreePreparation.Run> needed() {
+        return Optional.ofNullable(needed);
     }
 
     /** @return whether the caller may admit the job now */

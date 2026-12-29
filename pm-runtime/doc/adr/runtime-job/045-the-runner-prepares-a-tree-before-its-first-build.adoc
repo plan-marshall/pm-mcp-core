@@ -1,0 +1,64 @@
+= ADR runtime-job/045: The runner prepares a tree before its first build
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+A new worktree holds what git tracks. npm keeps the dependencies of a project inside the tree, so the first npm build of
+every worktree failed, and its log read like a compile error.
+
+== Decision
+
+* *The runner decides.* The check is part of the admission of a `build` job, under the admission lock. So every caller,
+  every kind of tree and every restart gets it, and no phase has a step for it. A build system needs it when its record
+  or the enrolment has a template for `prepare`; of the shipped records npm's alone has one.
+* *What makes it due.* `TreePreparation` keeps in memory, per tree and build system, the digests of the descriptor and
+  the lockfiles at the root, taken before the run starts, and the identity of the directory (its file key and creation
+  time). A changed file or a tree created anew under the same path makes it due again. A restart repeats it once.
+* *A job of its own.* It is a `build` job with the budget key `<build_system>:prepare`, its own record, log and slot. Its
+  budget is the operator's, the learned one or the floor (`PreparationBudget`), as the engine takes that of a build.
+* *The builds wait in the one queue* (link:043-a-held-job-keeps-its-request-in-the-runner.adoc[ADR 043]). No build of a
+  tree starts while its preparation runs, and none is prepared while another build of it runs. A build of another build
+  system waits too, but does not depend on the result.
+* *A failure is the build's failure.* The build ends `failed` by row 9 without a process, and its log is a copy of the
+  log of the preparation, so every reader of its envelope sees what the preparation said. The next build tries again.
+* *What is no failure.* A preparation refused before its start refuses the build with the same reason. One ended by a
+  drain is forgotten and begun anew when the drain is withdrawn.
+* *Nobody else runs the verb.* A caller that asks for it is refused `verb_not_supported`, and a project cannot list it
+  for its deliverables (ADR `core-config/020`).
+* *npm without a lockfile.* `npm ci` refuses such a package, so the shipped template becomes
+  `install --no-package-lock` there. A template of the operator is taken as it is.
+
+== Alternatives Considered
+
+A step of the workflow before the first build:: Not taken. Every phase that builds would need it, and a baseline
+worktree has no phase.
+
+A row 14 or a fate of its own for the unprepared build:: Not taken. The fate is a closed set in the stores and for the
+clients, and to a reader the build failed. That it never ran shows in the missing `spawned_at`.
+
+The digest in a store:: Not taken. A stored digest says nothing about a `node_modules/` somebody deleted. One repeated
+run per tree and restart is the smaller cost.
+
+== Consequences
+
+A build without a process feeds nothing that measures: no baseline, no escalation cleared, no comparison of its
+diagnostics with those of the base.
+
+The root package alone is prepared. A package in a subfolder with a lockfile of its own is not, until the enrolment
+knows its templates (PLAN-CL-121). The start of a language server does not wait for a preparation.
+
+== Source
+
+* PLAN-CL-120 deliverable 3
+* link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb[Job Runtime §
+  Server-Only `prepare` Verb]
+* `TreePreparation.java`, `PreparationBudget.java`, `SubprocessJobRunner.java`, `ArgumentCheck.java`,
+  `PreparedBuildTest.java`, `TreePreparationTest.java`, `PreparationBudgetTest.java`, `TreePreparationIT.java`

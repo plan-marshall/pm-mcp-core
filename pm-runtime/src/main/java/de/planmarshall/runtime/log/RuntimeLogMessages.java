@@ -1811,6 +1811,17 @@ public final class RuntimeLogMessages {
                 .identifier(190)
                 .template("Held job '%s' could not be admitted: %s")
                 .build();
+
+        /**
+         * Logged when a job ends {@code failed} without a process because its working tree could not be prepared; the
+         * parameters are the job id, the id of the job that prepared the tree and the fate of that job. The component is
+         * {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord TREE_NOT_PREPARED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(191)
+                .template("Job '%s' failed without a start: the preparation '%s' of its working tree ended %s")
+                .build();
     }
 
     /** ERROR level messages. */

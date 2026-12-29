@@ -144,6 +144,7 @@
 |PM_RUNTIME-188 |The end of upstream server '%s' failed during '%s'
 |PM_RUNTIME-189 |Job '%s' was settled while its process group %s still lives; occupied working tree: %s
 |PM_RUNTIME-190 |Held job '%s' could not be admitted: %s
+|PM_RUNTIME-191 |Job '%s' failed without a start: the preparation '%s' of its working tree ended %s
 |===
 
 === ERROR Level (200-299)
