@@ -143,6 +143,14 @@ times the heartbeat threshold (<<heartbeat-threshold>>) between two runs of the 
 |The next check runs; a failed check is recorded with its reason in the version state and never retried before the next interval.
 |link:../runtime-lifecycle/01-startup-recovery-drain.adoc#runtime-lifecycle-operations[Runtime Lifecycle, The Runtime's Lifecycle]
 
+|[[kit-check-interval]]Kit check interval
+|At most one lookup of the items' release sources per `86400`, only while the consent `check_kit_updates` is remembered for the machine; the operator's `kit check` runs at once.
+|fixed (compiled constant)
+|—
+|the runtime's lookup of a newer release of every item with a recorded release source (link:../kits/01-items-and-registry.adoc#kit-registry[Kits, The Machine Registry])
+|The next lookup runs; an item whose lookup failed is reported as `kit check` reports it and never looked up again before the next interval.
+|link:../kits/01-items-and-registry.adoc#kit-registry[Kits, The Machine Registry]
+
 |[[relay-version-record-retry]]Relay version record hand-over
 |The record of a relay version that differs from the runtime's is written once per distinct relay version per runtime instance (at most `32` versions, a version text cut to `64` characters); a hand-over the audit sink refused is tried again at most once per `60`.
 |fixed (compiled constants)

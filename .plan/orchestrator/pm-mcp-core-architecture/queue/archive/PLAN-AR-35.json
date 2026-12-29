@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-35",
+  "slug": "a-gate-is-judged-by-the-command-that-ran",
+  "workstream": "WS-06-recorded-red-leftovers",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "ar-35-a-gate-is-judged-by-the-command-that-ran",
+  "pr": "1333",
+  "landing": "landings/PLAN-AR-35.md",
+  "seq": 35
+}

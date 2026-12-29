@@ -26,8 +26,9 @@ This workstream closes what the worker and the job runtime of `pm-runtime` still
 | PLAN-CL-73-build-egress-and-read-set | staged | Enrolment members, the build job's egress proxy, the build read set and the job record's egress, the worker proxy's production caller, and the package's statements; the operator's acceptance of unenforced egress is recorded as blocked outside. |
 | PLAN-CL-74-transcribe | staged | The role's machine value and three consent kinds, the job kind `speech`, local transcription, and the provider's call on the closed outbound list. |
 | PLAN-CL-102-transcribe-real-program-and-withheld-files | shipped | The local speech program with its model file, language and a check on recorded speech, silence as an empty answer, and the ignored secret files listed for the launcher at every worker start; no dependency. |
-| PLAN-CL-120-a-new-tree-a-short-disk-and-a-process-that-stays | staged | Added 2026-12-29 (package `worktree-build-and-wait-gaps`): the kill settle bound, the short disk, `prepare`, `tree_setup`, the planning tree; no dependency |
-| PLAN-CL-121-waits-that-know-their-limit | staged | Added 2026-12-29 (the same package): the CI start window, the rate limit by text, the usage-limit hold, the report marked unread, the leftovers of PLAN-CL-117; after PLAN-CL-118 |
+| PLAN-CL-120-a-new-tree-a-short-disk-and-a-process-that-stays | running | Added 2026-12-29 (package `worktree-build-and-wait-gaps`): the kill settle bound, the short disk, `prepare`, `tree_setup`, the planning tree; no dependency |
+| PLAN-CL-121-waits-that-know-their-limit | staged | Added 2026-12-29 (the same package): the CI start window, the rate limit by text, the usage-limit hold, the report marked unread, the leftovers of PLAN-CL-117 and PLAN-CL-118, what the reviews of December say about waits |
+| PLAN-CL-122-the-code-follows-the-reviews-of-december | staged | Added 2026-12-29 (the document reviews #1305 to #1339 and documentation #292 to #305): the end of an epic, `expected_overrides`, `judge_no_verdict`, three closed lists; no dependency |
 
 ## Sequencing and Surface Notes
 

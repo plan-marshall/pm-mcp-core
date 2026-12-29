@@ -38,7 +38,7 @@ A new worktree holds what git tracks and nothing else, so an npm build in it fin
 2. **A short disk holds what writes, and the sweep admits it again (tests first, R10).** (a) Verify first: re-read Job Runtime 01 (_A Short Disk_), Timeouts 01 (_Short disk bounds_), `SubprocessJobRunner.admit` (the state `queued`, used for a drain alone today), `PeriodicSweep`, `DiskUse`, `JobRecoveryStep`. (b) A job held at its start keeps its launch in the runner, is recorded `queued`, takes no slot, and is admitted in its order; deliverable 3 uses the same queue. (c) Before a `build` or `project_script` job, a worker or the creation of a worktree the free space of the project's disk and of the machine store's is read; short below the smaller of 5 GiB and 5 %, no longer short from the smaller of 8 GiB and 8 %. A worker's start is declined for the pass and its task stays queued. A removal, a cleanup and every other git operation are never held. A space that cannot be read holds nothing. (d) The sweep reads again and admits what waited. The metric of the free space and the need `disk_short` exist for the assembly to show.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-logging, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
-3. **`prepare` runs before the first build of a tree (tests first, R10; `PM-WATCH-EXT-51`).** (a) Verify first: re-read Job Runtime 02 (_Server-only `prepare` verb_, the verb table), Domain Extensions 07 (_Build Systems_, _Commands a Project Names Itself_), `ArgumentCheck` (the resolution of a template), `BuildLogParsers`. (b) The npm record gets its `prepare` template; Maven, Gradle and the wrapper `pw` have none, and a Maven job triggers nothing. (c) Before the first `build` job of such a build system in a tree, and again when the descriptor or the lockfile changed, the runner runs `prepare` there as a job of its own with its own budget key; jobs of one tree wait for one run. The digest is held in memory per tree and package. (d) Its log is read as that of `install`. When it fails, the job that needed it ends `failed` with the envelope of `prepare` and was never started. (e) A caller cannot ask for the verb. Job Runtime 02 says that `pm_build.command` leaves out `mutation` alone; it leaves out `prepare` too, and a deliverable cannot list it as its verb.
+3. **`prepare` runs before the first build of a tree (tests first, R10; `PM-WATCH-EXT-51`).** (a) Verify first: re-read Job Runtime 02 (_Server-only `prepare` verb_, the verb table), Domain Extensions 07 (_Build Systems_, _Commands a Project Names Itself_), `ArgumentCheck` (the resolution of a template), `BuildLogParsers`. (b) The npm record gets its `prepare` template; Maven, Gradle and the wrapper `pw` have none, and a Maven job triggers nothing. (c) Before the first `build` job of such a build system in a tree, and again when the descriptor or the lockfile changed, the runner runs `prepare` there as a job of its own with its own budget key; jobs of one tree wait for one run. The digest is held in memory per tree and package. (d) Its log is read as that of `install`. When it fails, the job that needed it ends `failed` with the envelope of `prepare` and was never started. (e) A caller cannot ask for the verb: Job Runtime 02 says so since #1339, and the refusal here holds to it. A deliverable cannot list it as its verb either.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-logging, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 4. **`tree_setup`: the project's own script for a new tree (tests first, R10).** (a) Verify first: re-read Job Runtime 02 (_What else a new tree needs_), Domain Extensions 05 (_Extension Points_), `ProjectEnrolment.WorkerKind` with its codec, `EnrolmentPolicy`, `ExecutableCheck`, `JobConfinementComposer` (a script may write the whole project root today), `WithheldFilesPort.isSecretName`. (b) The sixth worker kind, target `tree`, enrolled and pinned like the others. (c) It runs once per tree, after `prepare` and before the first build job or worker, never in the operator's checkout; the job record names the tree, so a start of the runtime does not repeat it and a tree created anew does not count as set up. (d) It writes its tree, the temporary directory and the enrolled `write_paths`, never the project root, and the git metadata is closed to it. (e) Afterwards a port to git is asked: a changed tracked file, a new one git does not ignore, or an ignored one whose name marks a secret ends the run `failed`. (f) After a failure or an interruption the tree is created anew before the next attempt. That removes a tree, so the script is due only in a tree in which no build and no worker has run: one that is enrolled while a plan is under way runs in the trees created after it, and the guide says so.
@@ -68,23 +68,23 @@ A new worktree holds what git tracks and nothing else, so an npm build in it fin
 ## Claim Labels
 
 - OBSERVED: `SubprocessJobRunner.waitFor` waits for the end of a process in a loop without a bound.
-  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:2153-2162
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:2157
 - OBSERVED: A job is recorded `queued` only while the runner drains, and `QueuedJob` keeps the record and the store and no launch.
-  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:376,1266-1271
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SubprocessJobRunner.java:376
 - OBSERVED: `JobDrainParticipant.TERMINATION_WAIT` is the grace period plus 10 seconds, the length of the new bound.
-  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: JobDrainParticipant.java:52
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: JobDrainParticipant.java:52
 - OBSERVED: Free disk space is read nowhere in the main sources.
-  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no getUsableSpace, getUnallocatedSpace or FileStore in pm-*/src/main
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no getUsableSpace, getUnallocatedSpace or FileStore in pm-*/src/main
 - OBSERVED: `prepare` stands in the verb set and two schemas since #1331, and no record has a template for it.
-  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EffectiveConfigKeys; build-systems.json has no prepare
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: build-systems.json has no prepare; job-runtime/02:344 as of #1339
 - OBSERVED: `ProjectEnrolment.WorkerKind` has five values and not `tree_setup`, and `JobRecord` names no tree.
-  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ProjectEnrolment.java:419-427; JobRecord.java:103
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ProjectEnrolment.java:427
 - OBSERVED: `ProjectResolver` refuses the prefix `baseline-` alone, so a directory `planning-<plan_id>` reads as the worktree of a plan.
-  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ProjectResolver.java:67,207
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: ProjectResolver.java:67,207
 - HYPOTHESIS: what removes a worktree as a job names the tree in its arguments, so that `tree_occupied` can be decided there; confirm at the `git` jobs.
-  - verdict: unverifiable | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no production caller of a worktree removal as a job in this repository; read at outline
+  - verdict: unverifiable | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: no production caller of a worktree removal as a job in this repository; read at outline
 - HYPOTHESIS: a record left `queued` by a held job is settled by the recovery like one of a drain; confirm at `JobRecoveryStep`.
-  - verdict: corroborated | checked_at: 8d15d4173 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: JobRecoveryStep.java:412
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: JobRecoveryStep.java:412
 
 ## Expected Surface
 
@@ -176,7 +176,7 @@ A new worktree holds what git tracks and nothing else, so an npm build in it fin
 
 - Depends on: none
 - Waits outside this epic: none that holds the emit. The plan of `pm-mcp-core-architecture` for the commands a project names itself decides only who builds `prepare` for a standalone package (Standing Constraints).
-- Overlaps: `WorkerSupervisor`, `JobRecord` with its schema, `AuditEvent` and the pins of `pm-core` with PLAN-CL-121; `WorkerSupervisor` with the running PLAN-CL-118. Start it after PLAN-CL-118, and not beside PLAN-CL-121 without the operator's word.
+- Overlaps: `WorkerSupervisor`, `JobRecord` with its schema, `AuditEvent` and the pins of `pm-core` with PLAN-CL-121; PLAN-CL-118, which changed `WorkerSupervisor` and `WorkerStartRefusal`, landed on 2026-12-29 (#1334). The running PLAN-CL-119 shares the pins of `pm-core`, `core-store.adoc` and the registers. Not beside PLAN-CL-121 without the operator's word.
 
 ## Hand-Off Command
 
