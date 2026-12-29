@@ -70,9 +70,8 @@ string and reports a structured result:
 python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "verify"
 ```
 
-The full set of executor commands is listed in the "Build Commands" section of [CLAUDE.md](CLAUDE.md). Each
-one passes its `--command-args` string to the Maven wrapper, so the `./mvnw` equivalents below run the same
-build:
+The build commands are listed in the "Build" section of [AGENTS.md](AGENTS.md). The executor passes its
+`--command-args` string to the Maven wrapper, so the `./mvnw` equivalents below run the same build:
 
 ```bash
 ./mvnw compile                                  # Compile
@@ -84,8 +83,7 @@ build:
 ./mvnw verify -Pintegration-tests -pl pm-runtime -am # Integration tests of pm-runtime
 ```
 
-NOTE: AI coding agents use the executor commands from `CLAUDE.md` and do not hard-code `./mvnw`/`mvn` when
-the executor is available. Contributors without plan-marshall have no `.plan/execute-script.py` — the executor
+NOTE: Claude Code runs the builds through the executor when it is available (`CLAUDE.md`). Contributors without plan-marshall have no `.plan/execute-script.py` — the executor
 is generated per machine and gitignored, so a fresh clone does not contain it — and run the `./mvnw`
 equivalents above instead.
 

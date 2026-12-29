@@ -35,7 +35,7 @@ field only when the optional is present (`ifPresent(value -> builder.add(key, va
 
 1. **Keep `add(String, Optional)` beside the `@Nullable` overloads**: *Rejected*: it would be a second absence
    vocabulary on the same member, and after the conversion no record component the encoder reads is an `Optional`, so
-   its only remaining use would be to invite `Optional` parameters, which `CLAUDE.md` and ADR 021 rule out.
+   its only remaining use would be to invite `Optional` parameters, which `AGENTS.md` and ADR 021 rule out.
 2. **Replace the `@Nullable` overloads by the `Optional` one**: *Rejected*: `Optional` is a return type only (ADR 021).
 
 == Consequences

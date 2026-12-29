@@ -14,7 +14,7 @@ Accepted
 The ported tests of `git.worktree-sha` need a fixture loader that enumerates its directory, a scenario runner and a
 comparison helper. The first ported primitive lives in `pm-provider-git`; the `Ported` stores and parsers of later
 stages live in other modules. A shared test JAR would need a build change in the module that provides it and in
-every module that uses it, and no dependency or plugin is added without the user's decision (`CLAUDE.md`).
+every module that uses it, and no dependency or plugin is added without the user's decision (`AGENTS.md`).
 
 == Decision
 

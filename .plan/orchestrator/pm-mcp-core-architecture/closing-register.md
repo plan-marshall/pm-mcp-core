@@ -61,9 +61,9 @@ None.
 
 - **`plan-marshall-mcp`:** the producer of `DiscoveryJobKey.decision` (PLAN-AR-13), and the native build that shows whether the schema loaders of `LimitProperties` and three others need a registration (PLAN-AR-26; it has no row of its own in `doc/plans/owed-outside.adoc`).
 
-## Open (to be dispositioned)
+## Accepted by the operator on 2026-12-29
 
-All read by the orchestrator at `0a4367daf` on 2026-12-28. Recommended for acceptance; each waits for the operator's word.
+The operator accepted all seven groups as they are (handle-open, question 3, option 1). Read by the orchestrator at `0a4367daf` on 2026-12-28, the last two at the commits they name. No plan carries them.
 
 - **PLAN-AR-12, the reactor on a case-insensitive file system:** a `<module>App</module>` over the directory `app` is not recognised, and a diagnostic says so for the descriptor (`ModuleDiscovery.modulePaths`). The same project does not build on Linux.
 - **PLAN-AR-12 L3-10 (resource use) and PLAN-AR-18 L3-8 (cost):** a descriptor holds at most 1 MiB, third-party trees are left out, and the declared test roots are parsed once per descriptor since then. What remains grows with the number of descriptors and the depth of the tree, not with the number of files. Not measured on a very large project.
@@ -72,3 +72,7 @@ All read by the orchestrator at `0a4367daf` on 2026-12-28. Recommended for accep
 - **PLAN-AR-34, residue and L2-3 to L2-6:** three points of the shared file lookup that are older than the plan, the named holes of three test guards, and four minors of its tests.
 - **PLAN-AR-33, residue and minors** (read at `9b1dc6f8f`): pytest's passing summary counts beside a tool that never started, which needs a chain that ignores the failure; `jest --logHeapUsage` may leave the run time in the file of a failure, which then counts as the plan's; literal module paths in `FootprintLabelsTest`.
 - **PLAN-AR-35, residue and minors** (read at `4b2c0ac2b`): L1-1 and L1-2, two wordings of its spec; L3-4, a test that prints a line of Jest's report to the console; L3-5, a console line that starts with `●` makes a passing run red; Jest's agent reporter, its block `Multiple configurations found:` and the console form up to Jest 24. All but L3-4 fail closed, and L3-4 needs a contrived output.
+
+## Open (to be dispositioned)
+
+None.

@@ -30,7 +30,7 @@ The document reviews between 2026-12-27 and 2026-12-29 changed or sharpened the 
 
 4 deliverables, one commit per concern, in this order.
 
-1. **The end of an epic has the names of the specification (tests first, R10).** (a) Verify first: re-read Workflow DSL 01 (_Ends of a scope_), 02 (_Operator-initiated ends_) and 04 (_Graph Integrity_), State Catalogue 06 (`epic.next-work`, `epic.archive-check`, `epic.review-completion`), Model Work 08, `WorkflowValidator.checkAbortTerminalTargeting`, `EpicNextWork.Outcome`, `EpicArchiveCheck`. (b) The validator admits `cancel_landed` of `epic.next-work` as the one transition into `epic.aborted`, and refuses `abort_landed` like every other; the Javadoc of the rule, its message, the guide and the fixtures follow. (c) The archive check answers a missing completion review with a result of its own, `completion_review_pending`, before it answers `not_through`; what else is open goes along with it.
+1. **The end of an epic has the names of the specification (tests first, R10).** (a) Verify first: re-read Workflow DSL 01 (_Ends of a scope_), 02 (_Operator-initiated ends_) and 04 (_Graph Integrity_), State Catalogue 06 (`epic.next-work`, `epic.archive-check`, `epic.review-completion`), Model Work 08, `WorkflowValidator.checkAbortTerminalTargeting` (after PLAN-SE-04 a check class of its own; the change goes there), `EpicNextWork.Outcome`, `EpicArchiveCheck`. (b) The validator admits `cancel_landed` of `epic.next-work` as the one transition into `epic.aborted`, and refuses `abort_landed` like every other; the Javadoc of the rule, its message, the guide, the fixtures and the golden files of the findings (PLAN-SE-04) follow, and in the golden files only the lines of this rule change. (c) The archive check answers a missing completion review with a result of its own, `completion_review_pending`, before it answers `not_through`; what else is open goes along with it.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 2. **Taking back a value of a catalogue names what comes into force (tests first, R10).** (a) Verify first: re-read Domain Extensions 07 (_Operator Acts_), the bodies of the catalogue acts in the Runtime Model of plan-marshall-documentation (`02-local-api-resources.adoc#catalogue-bodies`, fetched from its `origin/main`), `CatalogueChange`, its audit record. (b) A change at the project level that unsets a member which decides what runs on the host or where data goes carries `expected_overrides`: per such member the value of the level below the operator saw, or that there is none. (c) It is compared under the lock, after the lower level is read there; a difference is a `CONFLICT` that names the members, and nothing is written. A missing entry and one for a member the change does not unset are `INVALID_ARGUMENTS`. (d) No refusal, log line or audit record shows a value.
@@ -82,6 +82,7 @@ The document reviews between 2026-12-27 and 2026-12-29 changed or sharpened the 
 
 - `pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java`
 - `pm-workflow/src/main/java/de/planmarshall/workflow/verify/VerificationRule.java`
+- HYPOTHESIS: `pm-workflow/src/test/resources/verify/golden/`
 - `pm-workflow/src/test/java/de/planmarshall/workflow/verify/AdditionalRulesTest.java`
 - `pm-workflow/src/test/java/de/planmarshall/workflow/verify/WorkflowValidatorTest.java`
 - `pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineFixtures.java`
@@ -120,8 +121,8 @@ The document reviews between 2026-12-27 and 2026-12-29 changed or sharpened the 
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Waits outside this epic: none.
-- Overlaps: `WorkflowStatus` with its schema and the pins of `pm-core` with PLAN-CL-121 (which adds a typed read there), so not beside it without the operator's word; `BuildLogParsers`, `EnrolmentCodec`, the pins and their guides with the running PLAN-CL-120, so it starts after that has landed; the pins, `core-store.adoc` and the registers with PLAN-CL-119; `WorkflowValidator` with PLAN-SE-04 of `pm-mcp-core-shared-engine`, which splits it: whichever of the two lands second merges the other.
+- Waits outside this epic: the landing of PLAN-SE-04 of `pm-mcp-core-shared-engine` (an order, not a need of its content; proposed by that epic on 2026-12-29 and accepted here). It splits `WorkflowValidator` into one class per check and pins every finding in golden files. Read this spec again at its merge before the emit.
+- Overlaps: `WorkflowStatus` with its schema and the pins of `pm-core` with PLAN-CL-121 (which adds a typed read there), so not beside it without the operator's word; `BuildLogParsers`, `EnrolmentCodec`, the pins and their guides with the running PLAN-CL-120, so it starts after that has landed; the pins, `core-store.adoc` and the registers with PLAN-CL-119; `WorkflowValidator`, its test and `workflow-verify.adoc` with PLAN-SE-04 of `pm-mcp-core-shared-engine`, which lands first; `EngineFixtures` alone with PLAN-SE-02, which holds nothing back; `ConfigFileKindPinTest` with PLAN-AR-36.
 
 ## Hand-Off Command
 

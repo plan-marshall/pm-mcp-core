@@ -212,6 +212,6 @@ artifacts") and implemented by the pull request of PLAN-V2-107. The two provider
 shared assertion-message scanner is the operator's decision of 2026-11-15 (option 1 of the three the orchestrator put
 to it), implemented by the pull request of PLAN-V2-103; its allow-list ratchet is the operator's decision of 2026-12-01
 (the D4(a) ask-at-refine question of PLAN-V2-217, answer "add it here"), implemented by that plan's pull request. The
-dependency rules are those of `CLAUDE.md` §
+dependency rules are those of `AGENTS.md` §
 Dependency Rules and the Module Structure Specification; the generator framework is `cui-test-generator` (R20). The
 contents and the consumer dependency are corrected by the pull request of PLAN-V2-206.
