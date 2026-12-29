@@ -14,6 +14,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import de.planmarshall.workflow.finalize.LineRange;
 import de.planmarshall.workflow.finalize.SecurityGuardRemoved;
@@ -21,7 +23,11 @@ import de.planmarshall.workflow.sanity.SurfacerSelection;
 import de.planmarshall.workflow.selfreview.Detector;
 import de.planmarshall.workflow.selfreview.ReviewSurface;
 import de.planmarshall.workflow.selfreview.SurfaceCandidate;
+import de.planmarshall.workflow.selfreview.java.GuardConstructs.Guard;
+import de.planmarshall.workflow.selfreview.java.GuardConstructs.GuardKind;
 import de.planmarshall.workflow.selfreview.java.GuardMatching.Placed;
+import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
+import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * Finds a guard the base has and the head no longer has, by construct and never by count.
@@ -122,16 +128,41 @@ public final class RemovedGuardDetector implements Detector {
                 : "the head no longer has the %s of %s".formatted(guard.kind().label(), guard.member().key());
     }
 
-    /** The weaker form of a listed pair that the member has at the head. */
+    /** The weaker form of a listed pair that the member has at the head in the place of the guard. */
     private static String weakerAtHead(Placed placed) {
         var head = placed.source().head();
         if (head == null) {
             return "";
         }
-        var weaker = placed.guard().strength().weakerForms();
-        return placed.source().atHead(placed.guard().member()).stream()
-                .flatMap(member -> head.body(member).stream())
-                .map(JavaTokens.Token::text).filter(weaker::contains).findFirst().orElse("");
+        var guard = placed.guard();
+        var members = placed.source().atHead(guard.member());
+        if (guard.kind() == GuardKind.THROWING_CONDITION) {
+            return GuardConstructs.of(head).stream().filter(other -> members.contains(other.member())
+                    && other.kind() == guard.kind() && guard.strength().isStrongerForm(other.strength())
+                    && guard.strength().operands().equals(other.strength().operands()))
+                    .map(other -> other.strength().form()).findFirst().orElse("");
+        }
+        return members.stream().flatMap(member -> weakerCall(head.body(member), guard)).findFirst().orElse("");
+    }
+
+    /** The weaker calls that are asked about nothing but what the guard was asked about. */
+    private static Stream<String> weakerCall(List<Token> body, Guard guard) {
+        var weaker = guard.strength().weakerForms();
+        var asked = Set.of(guard.subject().split(" "));
+        return IntStream.range(0, body.size() - 1)
+                .filter(index -> weaker.contains(body.get(index).text()) && body.get(index + 1).is("("))
+                .filter(index -> {
+                    var words = askedAbout(body, index);
+                    return !words.isEmpty() && asked.containsAll(words);
+                }).mapToObj(index -> body.get(index).text());
+    }
+
+    /** The names and literals a call is made on and handed, without the names of types and of other calls. */
+    private static List<String> askedAbout(List<Token> body, int call) {
+        return IntStream.range(JavaSource.receiverStart(body, call), JavaSource.closing(body, call + 1))
+                .filter(index -> body.get(index).kind() != Kind.SYMBOL && !body.get(index + 1).is("(")
+                        && !(body.get(index + 1).is(".") && GuardStrength.isTypeName(body.get(index).text())))
+                .mapToObj(index -> body.get(index).text()).toList();
     }
 
     /**

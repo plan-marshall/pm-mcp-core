@@ -71,10 +71,12 @@ class GuardConstructs {
      * @param subject  what it guards: the checked expression, the condition, the caught types or the name of the test
      * @param strength the call that decides, for the comparison with another guard
      * @param member   the member it stands in
+     * @param place    where it stands in the body of the member
      * @param lines    its lines
      */
     @Builder
-    record Guard(GuardKind kind, String subject, GuardStrength strength, Member member, LineRange lines) {
+    record Guard(GuardKind kind, String subject, GuardStrength strength, Member member, CodePlace place,
+    LineRange lines) {
 
         /**
          * @param other another guard
@@ -104,6 +106,7 @@ class GuardConstructs {
 
     private static final Set<String> TESTS = Set.of("Test", "ParameterizedTest", "RepeatedTest", "TestFactory",
             "TestTemplate");
+    private static final String DISABLED = "Disabled";
 
     /**
      * @param source a Java text
@@ -114,15 +117,22 @@ class GuardConstructs {
         for (var member : source.members()) {
             if (member.isExecutable() && member.annotations().stream().anyMatch(TESTS::contains)) {
                 // a test that is switched off refuses nothing
-                if (!member.annotations().contains("Disabled")) {
+                if (!isDisabled(source, member)) {
                     guards.add(new Guard(GuardKind.TEST_METHOD, member.name(), GuardStrength.NONE, member,
-                            source.lines(member)));
+                            CodePlace.START, source.lines(member)));
                 }
             } else {
                 new Scan(source.body(member), member, guards).read();
             }
         }
         return List.copyOf(guards);
+    }
+
+    /** Whether a test is switched off by itself or with a class it stands in. */
+    private static boolean isDisabled(JavaSource source, Member test) {
+        return test.annotations().contains(DISABLED) || source.types().stream()
+                .anyMatch(type -> type.annotations().contains(DISABLED)
+                        && (test.type() + ".").startsWith(type.name() + "."));
     }
 
     /**
@@ -160,39 +170,32 @@ class GuardConstructs {
         }
 
         private void readCondition(int index, int close) {
-            var branch = close + 1;
-            if (branch < body.size() && body.get(branch).is("{")) {
-                branch++;
-            }
-            if (branch >= body.size() || !throwsIn(branch, close + 1)) {
+            if (close + 1 >= body.size() || !throwsIn(close + 1)) {
                 return;
             }
             for (var part : JavaSource.split(JavaSource.inner(body, index + 1), "||")) {
                 var nullChecked = nullChecked(part);
                 if (nullChecked.isEmpty()) {
-                    add(GuardKind.THROWING_CONDITION, text(part), GuardStrength.ofCondition(part),
-                            part.getFirst(), body.get(close));
+                    add(GuardKind.THROWING_CONDITION, text(part), GuardStrength.ofCondition(part), index,
+                            new LineRange(part.getFirst().line(), body.get(close).lastLine()));
                 } else {
-                    add(GuardKind.NULL_CHECK, text(nullChecked), GuardStrength.NONE, part.getFirst(), body.get(close));
+                    add(GuardKind.NULL_CHECK, text(nullChecked), GuardStrength.NONE, index,
+                            new LineRange(part.getFirst().line(), body.get(close).lastLine()));
                 }
             }
         }
 
         /** Whether the branch itself throws: a statement of it, not one of a branch below it. */
-        private boolean throwsIn(int first, int block) {
-            if (!body.get(block).is("{")) {
-                return body.get(first).is("throw");
+        private boolean throwsIn(int branch) {
+            if (!body.get(branch).is("{")) {
+                return body.get(branch).is("throw");
             }
-            var end = JavaSource.closing(body, block);
-            var index = first;
-            while (index < end) {
-                if (body.get(index).is("throw")) {
-                    return true;
-                }
-                index = body.get(index).is("{") || body.get(index).is("(") ? JavaSource.closing(body, index) + 1
-                        : index + 1;
+            var end = JavaSource.closing(body, branch);
+            var index = branch + 1;
+            while (index < end && !body.get(index).is("throw")) {
+                index = Math.max(index + 1, CodePlace.endOfStatement(body, index));
             }
-            return false;
+            return index < end;
         }
 
         /** The expression a comparison with {@code null} checks; empty when the condition is another one. */
@@ -212,7 +215,7 @@ class GuardConstructs {
             var open = close + 1;
             if (open < body.size() && body.get(open).is("{") && JavaSource.closing(body, open) > open + 1) {
                 add(GuardKind.CATCH, text(caught(JavaSource.inner(body, index + 1))), GuardStrength.NONE,
-                        body.get(index), body.get(close));
+                        index, lines(index, close));
             }
         }
 
@@ -229,18 +232,18 @@ class GuardConstructs {
             var receiver = receiver(index);
             var strength = GuardStrength.ofCall(name, arguments.isEmpty() ? List.of() : arguments.getFirst());
             if (NULL_CHECKS.contains(name) && !arguments.isEmpty()) {
-                add(GuardKind.NULL_CHECK, first, GuardStrength.NONE, body.get(index), body.get(close));
+                add(GuardKind.NULL_CHECK, first, GuardStrength.NONE, index, lines(index, close));
             } else if (RANGE_CHECKS.contains(name)) {
-                add(GuardKind.ARGUMENT_CHECK, text(inner), strength, body.get(index), body.get(close));
+                add(GuardKind.ARGUMENT_CHECK, text(inner), strength, index, lines(index, close));
             } else if (ARGUMENT_CHECKS.contains(name) && !arguments.isEmpty()) {
-                add(GuardKind.ARGUMENT_CHECK, first, strength, body.get(index), body.get(close));
+                add(GuardKind.ARGUMENT_CHECK, first, strength, index, lines(index, close));
             } else if (CONSTANT_TIME.contains(name) || "isEqual".equals(name) && isCallOf(receiver, "MessageDigest")) {
-                add(GuardKind.CONSTANT_TIME_COMPARE, text(inner), strength, body.get(index), body.get(close));
+                add(GuardKind.CONSTANT_TIME_COMPARE, text(inner), strength, index, lines(index, close));
             } else if (CONTAINMENT.contains(name) || "verify".equals(name) && verifies(receiver)) {
                 add(GuardKind.CONTAINMENT_OR_SIGNATURE, withoutNormalizing(receiver) + " " + first, strength,
-                        body.get(index), body.get(close));
+                        index, lines(index, close));
             } else if (!arguments.isEmpty() && escapes(name, receiver)) {
-                add(GuardKind.ESCAPE, first, strength, body.get(index), body.get(close));
+                add(GuardKind.ESCAPE, first, strength, index, lines(index, close));
             }
         }
 
@@ -270,8 +273,12 @@ class GuardConstructs {
                     || "encode".equals(name) && isCallOf(receiver, "URLEncoder");
         }
 
-        private void add(GuardKind kind, String subject, GuardStrength strength, Token first, Token last) {
-            guards.add(new Guard(kind, subject, strength, member, new LineRange(first.line(), last.lastLine())));
+        private LineRange lines(int first, int last) {
+            return new LineRange(body.get(first).line(), body.get(last).lastLine());
+        }
+
+        private void add(GuardKind kind, String subject, GuardStrength strength, int index, LineRange lines) {
+            guards.add(new Guard(kind, subject, strength, member, CodePlace.of(body, index), lines));
         }
     }
 }

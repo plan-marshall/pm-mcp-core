@@ -15,7 +15,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiPredicate;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -46,11 +45,11 @@ final class GuardMatching {
     record Placed(SourcePair source, Guard guard) {
     }
 
-    /** An emptiness after a trim, which is a blankness. */
-    private static final Pattern TRIMMED_EMPTY = Pattern.compile("\\. (?:trim|strip) \\( \\) \\. isEmpty \\(");
+    /** An emptiness after {@code strip}, which is a blankness. */
+    private static final String STRIPPED_EMPTY = ". strip ( ) . isEmpty (";
 
     private final List<SourcePair> helpers;
-    private final MemberCalls calls;
+    private final MemberCalls memberCalls;
     private final Map<SourcePair, List<Guard>> atHead = new IdentityHashMap<>();
     private final List<Placed> gone = new ArrayList<>();
     private final List<Placed> added = new ArrayList<>();
@@ -64,7 +63,7 @@ final class GuardMatching {
         var footprint = SourcePair.footprint(surface);
         helpers = new ArrayList<>(footprint);
         helpers.addAll(SourcePair.of(surface.context()));
-        calls = new MemberCalls(helpers);
+        memberCalls = new MemberCalls(helpers);
         for (var source : footprint) {
             var before = new ArrayList<>(source.base() == null ? List.<Guard>of() : GuardConstructs.of(source.base()));
             var after = new ArrayList<>(guardsAtHead(source));
@@ -115,9 +114,9 @@ final class GuardMatching {
                 && words(right).equals(words(left)));
     }
 
-    /** What a condition is made of in any order, because its strength leaves out a trim and the type of a call. */
+    /** What a condition is made of in any order, because its strength leaves out a strip and the type of a call. */
     private static List<String> words(Guard guard) {
-        return Stream.of(TRIMMED_EMPTY.matcher(guard.subject()).replaceAll(". isBlank (").split(" ")).sorted().toList();
+        return Stream.of(guard.subject().replace(STRIPPED_EMPTY, ". isBlank (").split(" ")).sorted().toList();
     }
 
     /** The same guard after its member got other names for the same parameters. */
@@ -192,7 +191,7 @@ final class GuardMatching {
     }
 
     private boolean calls(Member called, @Nullable JavaSource side, Member caller) {
-        return side != null && !calls.of(called, side, caller).isEmpty();
+        return side != null && !memberCalls.of(called, side, caller).isEmpty();
     }
 
     private boolean take(List<Placed> places) {
@@ -203,27 +202,23 @@ final class GuardMatching {
         return true;
     }
 
-    /** A member the old one calls at the head holds the guard over the argument it is handed. */
+    /**
+     * A member the old one calls at the head holds the guard over the argument it is handed. Where the call can mean
+     * several members, each of them has it, and the call and the guard behind it lie in no more branches than the old
+     * guard did.
+     */
     private boolean inCalled(Placed placed, Member member) {
         var head = placed.source().head();
-        if (head == null) {
-            return false;
-        }
-        for (var helper : helpers) {
-            for (var called : helper.headMembers()) {
-                if (called.isExecutable() && (helper != placed.source() || !called.equals(member))
-                        && calls.of(called, head, member).stream()
-                        .anyMatch(call -> guards(helper, called, call, placed.guard()))) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return head != null && memberCalls.targets(head, member).stream()
+                .anyMatch(targets -> targets.stream().allMatch(target -> guards(target, placed.guard())));
     }
 
-    private boolean guards(SourcePair helper, Member called, MemberCalls.Call call, Guard guard) {
-        return guardsAtHead(helper).stream().anyMatch(other -> other.member().equals(called)
+    private boolean guards(MemberCalls.Target target, Guard guard) {
+        var called = target.called();
+        var call = target.call();
+        return guardsAtHead(target.file()).stream().anyMatch(other -> other.member().equals(called)
                 && other.sameConstruct(guard)
+                && call.place().depth() + other.place().depth() <= guard.place().depth()
                 && renamed(other.subject(), names(called), call.arguments()).equals(guard.subject()));
     }
 
@@ -239,27 +234,37 @@ final class GuardMatching {
     /** Whether each caller of the member in a file guards every call of it. */
     private Stream<Boolean> guardedCallers(Placed placed, SourcePair source, boolean stays) {
         var side = stays ? source.head() : source.base();
-        return side == null ? Stream.empty() : side.members().stream().map(caller -> {
-            var calls = calls(placed, source, side, caller);
+        if (side == null) {
+            return Stream.empty();
+        }
+        return side.members().stream().flatMap(caller -> {
+            var made = calls(placed, source, side, caller);
             var callers = stays ? List.of(caller) : source.atHead(caller);
-            return calls.isEmpty() || callers.isEmpty() ? Optional.<Boolean>empty()
-                    : Optional.of(guardsEvery(source, callers, calls, placed.guard()));
-        }).flatMap(Optional::stream);
+            return made.isEmpty() || callers.isEmpty() ? Stream.empty()
+                    : Stream.of(guardsEvery(source, callers, made, placed.guard(), stays));
+        });
     }
 
     /** The calls of a guarded member in another one; a member that calls itself is no caller. */
     private List<MemberCalls.Call> calls(Placed placed, SourcePair source, JavaSource side, Member caller) {
         var called = placed.guard().member();
-        if (source == placed.source() && caller.signature().equals(called.signature())) {
+        if (source == placed.source() && caller.identity().equals(called.identity())) {
             return List.of();
         }
-        return calls.of(called, side, caller);
+        return memberCalls.of(called, side, caller);
     }
 
-    private boolean guardsEvery(SourcePair source, List<Member> callers, List<MemberCalls.Call> calls, Guard guard) {
+    /**
+     * Whether a guard of the caller protects each call: it stands on the way to the call, or, where the call itself is
+     * gone, in no more branches than the call and the old guard did.
+     */
+    private boolean guardsEvery(SourcePair source, List<Member> callers, List<MemberCalls.Call> made, Guard guard,
+            boolean stays) {
         var names = names(guard.member());
-        return calls.stream().allMatch(call -> guardsAtHead(source).stream().anyMatch(other -> callers
+        return made.stream().allMatch(call -> guardsAtHead(source).stream().anyMatch(other -> callers
                 .contains(other.member()) && other.sameConstruct(guard)
+                && (stays ? other.place().isOnTheWayTo(call.place())
+                : other.place().depth() <= call.place().depth() + guard.place().depth())
                 && other.subject().equals(renamed(guard.subject(), names, call.arguments()))));
     }
 }

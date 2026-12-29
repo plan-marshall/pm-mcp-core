@@ -22,6 +22,7 @@ import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.workflow.finalize.LineRange;
@@ -110,14 +111,16 @@ class JavaSourceTest {
     @Test
     @DisplayName("the constants of an enum carry their first string or their name")
     void constants() {
-        assertEquals(List.of(new Constant("ONE", "one"), new Constant("TWO", "two"), new Constant("THREE", "THREE")),
+        assertEquals(List.of(new Constant("ONE", "one", "( \"one\" , 1 )"),
+                        new Constant("TWO", "two", "( \"two\" , 2 )"), new Constant("THREE", "THREE", "")),
                 source.types().get(1).constants(), "a constant without a string has its name");
     }
 
     @Test
     @DisplayName("the members of every type are found, those of an anonymous class are not")
     void members() {
-        assertEquals(List.of("Outer#NAMES", "Outer#other", "Outer#{}", "Outer#Outer", "Outer#read", "Outer#open",
+        assertEquals(List.of("Outer#NAMES", "Outer#plain", "Outer#other", "Outer#{}", "Outer#Outer", "Outer#read",
+                        "Outer#open",
                         "Outer.Kind.ONE#of", "Outer.Kind#of", "Outer.Port#ask",
                         "Outer.Port#hidden", "Outer.Pair#Pair", "Outer.Mark#value"),
                 source.members().stream().map(Member::key).toList(), "one entry per declaration");
@@ -184,5 +187,36 @@ class JavaSourceTest {
     @DisplayName("a text that breaks off gives what stands before the break")
     void brokenText(String text) {
         assertDoesNotThrow(() -> JavaSource.of(text), "a broken text is read as far as it goes");
+    }
+
+    private static List<String> keys(String members) {
+        return JavaSource.of("class A { " + members + " }").members().stream()
+                .map(member -> member.kind() + " " + member.name()).toList();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            int a = 1, b = 2;                                  | FIELD a, FIELD b
+            int a, b = 2, c;                                   | FIELD a, FIELD b, FIELD c
+            Map<String, Integer> a, b[];                       | FIELD a, FIELD b
+            Map<A, B> a = new HashMap<A, B>(), b = X.<A, B>c(); | FIELD a, FIELD b
+            BiFunction<A, B, C> a = (x, y) -> f(x, y), b;      | FIELD a, FIELD b
+            int[] a = {1, 2}, b;                               | FIELD a, FIELD b
+            int a[] = {1, 2}, b[][];                           | FIELD a, FIELD b
+            boolean a = MIN < MAX, b = x > y;                  | FIELD a, FIELD b
+            <T> A(T value) { }                                 | CONSTRUCTOR A
+            <T extends List<T>> void a(T value) { }            | METHOD a
+            """)
+    @DisplayName("each declarator is a member, and type parameters do not hide a constructor")
+    void declarators(String declaration, String expected) {
+        assertEquals(List.of(expected.split(", ")), keys(declaration), "every name is one member");
+    }
+
+    @Test
+    @DisplayName("the dimensions behind the name of a parameter belong to its type")
+    void trailingDimensions() {
+        assertEquals(List.of(new Parameter("String[]", "values", false), new Parameter("int[][]", "all", false)),
+                JavaSource.of("class A { void a(String values[], final int[] all[]) { } }").members().getFirst()
+                        .parameters(), "the name stands in front of them");
     }
 }

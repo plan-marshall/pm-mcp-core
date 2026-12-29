@@ -44,6 +44,9 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
 
     private static final String IS_BLANK = "isBlank";
     private static final String IS_EMPTY = "isEmpty";
+
+    /** An emptiness after a trim: neither it nor a blankness matches everything the other one does. */
+    private static final String TRIMMED_EMPTY = "trim().isEmpty";
     private static final String EQUALS = "equals";
     private static final String CONTENT_EQUALS = "contentEquals";
     private static final String CONTAINS = "contains";
@@ -65,6 +68,7 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
     /** The forms that match less than each form. */
     private static final Map<String, Set<String>> NARROWER = Map.of(
             IS_BLANK, Set.of(IS_EMPTY),
+            TRIMMED_EMPTY, Set.of(IS_EMPTY),
             CONTAINS, Set.of("startsWith"),
             "find", Set.of(MATCHES, "lookingAt"),
             "lookingAt", Set.of(MATCHES),
@@ -80,7 +84,9 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
     private static final Set<String> SYMMETRIC = Set.of(EQUALS, CONTENT_EQUALS, "equalsIgnoreCase", IS_EQUAL,
             CONSTANT_TIME_EQUALS, CONSTANT_TIME_ARE_EQUAL);
 
-    private static final Set<String> TRIMS = Set.of("strip", "trim");
+    private static final String STRIP = "strip";
+    private static final String TRIM = "trim";
+    private static final Set<String> TRIMS = Set.of(STRIP, TRIM);
 
     /** What turns a text into the bytes a constant-time compare needs, and the symbols that only group. */
     private static final Set<String> NO_OPERAND = Set.of("getBytes", "UTF_8", "(", ")", ".", ",");
@@ -115,24 +121,33 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
     static GuardStrength ofCondition(List<Token> condition) {
         var last = -1;
         var known = -1;
-        var trimmed = false;
         for (var index = 0; index + 1 < condition.size(); index++) {
             if (condition.get(index).kind() == Kind.IDENTIFIER && condition.get(index + 1).is("(")) {
                 last = index;
                 known = LISTED_FORMS.contains(condition.get(index).text()) ? index : known;
-                trimmed |= TRIMS.contains(condition.get(index).text());
             }
         }
         var deciding = known < 0 ? last : known;
         if (deciding < 0) {
             return new GuardStrength("", false, parts(condition, Set.of(), null));
         }
-        var form = condition.get(deciding).text();
-        // an emptiness after a trim is a blankness
         Set<Token> leftOut = Collections.newSetFromMap(new IdentityHashMap<>());
         var negated = readNegations(condition, deciding, leftOut);
-        return new GuardStrength(trimmed && IS_EMPTY.equals(form) ? IS_BLANK : form, negated,
+        return new GuardStrength(form(condition, deciding), negated,
                 parts(condition, leftOut, condition.get(deciding)));
+    }
+
+    /** The call that decides, with a trim right in front of an emptiness: after {@code strip} it is a blankness. */
+    private static String form(List<Token> condition, int call) {
+        var name = condition.get(call).text();
+        var isBehindCall = call >= 4 && condition.get(call - 2).is(")") && condition.get(call - 3).is("(");
+        if (!IS_EMPTY.equals(name) || !isBehindCall) {
+            return name;
+        }
+        if (condition.get(call - 4).is(STRIP)) {
+            return IS_BLANK;
+        }
+        return condition.get(call - 4).is(TRIM) ? TRIMMED_EMPTY : name;
     }
 
     /**

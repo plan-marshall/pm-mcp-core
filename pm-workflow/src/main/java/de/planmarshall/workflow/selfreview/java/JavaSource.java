@@ -14,6 +14,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 
 import lombok.Builder;
@@ -60,16 +61,17 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
     /**
      * A type.
      *
-     * @param name      its name with those of its outer types
-     * @param keyword   how it is declared
-     * @param modifiers its modifiers
-     * @param constants the constants of an enum, each with its first string argument or its own name
-     * @param head      its declaration up to its body, as compared between two versions
-     * @param lines     its lines
+     * @param name        its name with those of its outer types
+     * @param keyword     how it is declared
+     * @param modifiers   its modifiers
+     * @param annotations the simple names of its annotations
+     * @param constants   the constants of an enum, each with its first string argument or its own name
+     * @param head        its declaration up to its body, as compared between two versions
+     * @param lines       its lines
      */
     @Builder
-    record Type(String name, String keyword, Set<String> modifiers, List<Constant> constants, String head,
-    LineRange lines) {
+    record Type(String name, String keyword, Set<String> modifiers, Set<String> annotations, List<Constant> constants,
+    String head, LineRange lines) {
 
         /** @return the name without its outer types */
         String simpleName() {
@@ -102,10 +104,11 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
     /**
      * A constant of an enum.
      *
-     * @param name     its name
-     * @param wireName the first string it is built from; its name when there is none
+     * @param name      its name
+     * @param wireName  the first string it is built from; its name when there is none
+     * @param arguments everything it is built from; empty without arguments
      */
-    record Constant(String name, String wireName) {
+    record Constant(String name, String wireName, String arguments) {
     }
 
     /**
@@ -127,14 +130,15 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
      * @param parameters  its parameters; for a compact constructor the components of the record
      * @param modifiers   its modifiers; a member of an interface is {@code public}
      * @param annotations the simple names of its annotations
-     * @param from        the position of its first token
+     * @param declared    for a field its annotations, modifiers and type, which it can share with others; else empty
+     * @param from        the position of its first token; for a further field of one declaration that of its name
      * @param bodyFrom    the position behind the bracket that opens its body, or of the first token of an initial value
      * @param to          the position behind its last token
      * @param javadoc     its Javadoc comment; {@code null} without one
      */
     @Builder
     record Member(String type, String name, MemberKind kind, List<Parameter> parameters, Set<String> modifiers,
-    Set<String> annotations, int from, int bodyFrom, int to, @Nullable String javadoc) {
+    Set<String> annotations, String declared, int from, int bodyFrom, int to, @Nullable String javadoc) {
 
         /** @return whether it is a method or a constructor */
         boolean isExecutable() {
@@ -146,7 +150,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             return bodyFrom < to;
         }
 
-        /** @return the type and the name, by which the two versions of a file are matched */
+        /** @return the type and the name, as a reason names the member */
         String key() {
             return type + "#" + name;
         }
@@ -154,6 +158,16 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         /** @return the key with the types of its parameters */
         String signature() {
             return key() + parameters.stream().map(Parameter::type).toList();
+        }
+
+        /** @return what tells it from every other member of its file: a field can have the name of a method */
+        String identity() {
+            return kind + " " + signature();
+        }
+
+        /** @return whether its last parameter takes any number of arguments */
+        boolean isVariable() {
+            return !parameters.isEmpty() && parameters.getLast().type().endsWith("...");
         }
     }
 
@@ -240,7 +254,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
     }
 
     /**
-     * Splits tokens at a separator that stands outside every bracket.
+     * Splits tokens at a separator that stands outside every bracket and between no type arguments.
      *
      * @param tokens    some tokens
      * @param separator the symbols of the separator
@@ -260,10 +274,38 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 continue;
             }
             depth += token.kind() == Kind.SYMBOL ? step(token.text()) : 0;
-            index++;
+            index = depth == 0 ? behindTypeArguments(tokens, index) : index + 1;
         }
         parts.add(tokens.subList(start, tokens.size()));
         return parts.stream().filter(part -> !part.isEmpty()).toList();
+    }
+
+    /**
+     * The position behind a token, or behind the type arguments that open with it. A comparison opens none: type
+     * arguments stand behind a dot or the name of a type and hold nothing but names.
+     */
+    private static int behindTypeArguments(List<Token> tokens, int index) {
+        if (index == 0 || !tokens.get(index).is("<")
+                || !tokens.get(index - 1).is(".") && !GuardStrength.isTypeName(tokens.get(index - 1).text())) {
+            return index + 1;
+        }
+        var depth = 0;
+        for (var position = index; position < tokens.size() && isInTypeArguments(tokens.get(position)); position++) {
+            if (tokens.get(position).is("<")) {
+                depth++;
+            } else if (tokens.get(position).is(">")) {
+                depth--;
+            }
+            if (depth == 0) {
+                return position + 1;
+            }
+        }
+        return index + 1;
+    }
+
+    private static boolean isInTypeArguments(Token token) {
+        return token.kind() == Kind.IDENTIFIER
+                || token.kind() == Kind.SYMBOL && "<>,.?&[]@".contains(token.text());
     }
 
     private static boolean matches(List<Token> tokens, int index, String separator) {
@@ -427,7 +469,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             index = open + 1;
             header.keyword = keyword;
             var constants = "enum".equals(keyword) ? readConstants(name, close) : List.<Constant>of();
-            types.add(new Type(name, keyword, Set.copyOf(header.modifiers), constants,
+            types.add(new Type(name, keyword, Set.copyOf(header.modifiers), Set.copyOf(header.annotations), constants,
                     GuardConstructs.text(code.subList(header.from, open)),
                     new LineRange(code.get(header.from).line(), code.get(close).lastLine())));
             readTypes(name, close, header);
@@ -451,11 +493,13 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         private Constant readConstant(String type, int end) {
             var name = code.get(index).text();
             var wireName = name;
+            var arguments = "";
             index++;
             if (index < code.size() && code.get(index).is("(")) {
                 var close = closing(code, index);
                 wireName = code.subList(index, close).stream().filter(token -> token.kind() == Kind.TEXT)
                         .map(token -> unquoted(token.text())).findFirst().orElse(name);
+                arguments = GuardConstructs.text(code.subList(index, close + 1));
                 index = close + 1;
             }
             if (index < end && code.get(index).is("{")) {
@@ -465,7 +509,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 readTypes(type + "." + name, close, new Header(index, null));
                 index = close + 1;
             }
-            return new Constant(name, wireName);
+            return new Constant(name, wireName, arguments);
         }
 
         private void skipStatement(int end) {
@@ -488,8 +532,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 }
                 position++;
             }
-            if (position < end && code.get(position).is("=")) {
-                readField(type, end, header, owner, position);
+            var isField = parenthesis < 0 && position > index && (position >= end || code.get(position).is(";"));
+            if (isField || position < end && code.get(position).is("=")) {
+                readFields(type, end, header, owner);
                 return;
             }
             var bodyless = position >= end || code.get(position).is(";");
@@ -498,7 +543,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             if (parenthesis > 0) {
                 readExecutable(type, header, parenthesis, body);
             } else if (position > index) {
-                readWithoutParameters(type, header, owner, position, body);
+                // the compact constructor of a record
+                header.parameters = owner.components;
+                add(header, type, code.get(position - 1).text(), MemberKind.CONSTRUCTOR, body);
             } else {
                 add(header, type, "{}", MemberKind.INITIALIZER, body);
             }
@@ -511,42 +558,66 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
         private void readExecutable(String type, Header header, int parenthesis, Extent body) {
             var name = code.get(parenthesis - 1).text();
-            var constructs = parenthesis - 1 == index && ("." + type).endsWith("." + name);
+            var constructs = parenthesis - 1 == behindTypeParameters(index) && ("." + type).endsWith("." + name);
             header.parameters = parameters(inner(code, parenthesis));
             add(header, type, name, constructs ? MemberKind.CONSTRUCTOR : MemberKind.METHOD, body);
         }
 
-        /** A field without a value, or the compact constructor of a record. */
-        private void readWithoutParameters(String type, Header header, Header owner, int position, Extent body) {
-            var name = code.get(position - 1).text();
-            if (body.isEmpty()) {
-                addField(type, header, owner, name, body);
-            } else {
-                header.parameters = owner.components;
-                add(header, type, name, MemberKind.CONSTRUCTOR, body);
+        /** The position behind the type parameters a declaration starts with. */
+        private int behindTypeParameters(int position) {
+            var depth = 0;
+            var next = position;
+            while (next < code.size() && (depth > 0 || code.get(next).is("<"))) {
+                if (code.get(next).is("<")) {
+                    depth++;
+                } else if (code.get(next).is(">")) {
+                    depth--;
+                }
+                next++;
             }
+            return next;
         }
 
-        private void readField(String type, int end, Header header, Header owner, int equals) {
-            var position = equals + 1;
-            while (position < end && !code.get(position).is(";")) {
-                position = isOpening(code.get(position)) ? closing(code, position) + 1 : position + 1;
-            }
-            addField(type, header, owner, code.get(Math.max(0, equals - 1)).text(),
-                    new Extent(equals + 1, Math.min(position, end)));
-            index = position + 1;
-        }
-
-        private void addField(String type, Header header, Header owner, String name, Extent value) {
+        /** The fields of one declaration, which share what stands in front of the first name. */
+        private void readFields(String type, int end, Header header, Header owner) {
             if (owner.isInterface()) {
                 header.modifiers.addAll(Set.of(STATIC, FINAL));
             }
-            add(header, type, name, MemberKind.FIELD, value);
+            var close = index;
+            while (close < end && !code.get(close).is(";")) {
+                close = isOpening(code.get(close)) ? closing(code, close) + 1 : close + 1;
+            }
+            close = Math.min(close, end);
+            var declared = "";
+            var from = index;
+            for (var declarator : split(code.subList(index, close), ",")) {
+                var equals = IntStream.range(0, declarator.size()).filter(place -> declarator.get(place).is("="))
+                        .findFirst().orElse(declarator.size());
+                var name = nameBefore(declarator, equals);
+                var to = from + declarator.size();
+                if (from == index) {
+                    declared = GuardConstructs.text(code.subList(header.from, from + name));
+                }
+                members.add(new Member(type, declarator.get(name).text(), MemberKind.FIELD, List.of(),
+                        Set.copyOf(header.modifiers), Set.copyOf(header.annotations), declared,
+                        from == index ? header.from : from, Math.min(from + equals + 1, to), to, header.javadoc));
+                from = to + 1;
+            }
+            index = close + 1;
+        }
+
+        /** The place of the name in front of a position, before the dimensions that can follow it. */
+        private static int nameBefore(List<Token> tokens, int position) {
+            var name = Math.max(0, position - 1);
+            while (name > 1 && tokens.get(name).is("]") && tokens.get(name - 1).is("[")) {
+                name -= 2;
+            }
+            return name;
         }
 
         private void add(Header header, String type, String name, MemberKind kind, Extent body) {
             members.add(new Member(type, name, kind, header.parameters, Set.copyOf(header.modifiers),
-                    Set.copyOf(header.annotations), header.from, body.from(), body.to(), header.javadoc));
+                    Set.copyOf(header.annotations), "", header.from, body.from(), body.to(), header.javadoc));
         }
 
         private static boolean isOpening(Token token) {
@@ -580,7 +651,8 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var type = new StringBuilder();
             var demanded = false;
             var position = 0;
-            while (position < tokens.size() - 1) {
+            var name = nameBefore(tokens, tokens.size());
+            while (position < name) {
                 var token = tokens.get(position);
                 if (token.is("@")) {
                     position++;
@@ -597,8 +669,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 }
                 position++;
             }
+            tokens.stream().skip(name + 1L).map(Token::text).forEach(type::append);
             return tokens.size() < 2 ? Optional.empty()
-                    : Optional.of(new Parameter(type.toString(), tokens.getLast().text(), demanded));
+                    : Optional.of(new Parameter(type.toString(), tokens.get(name).text(), demanded));
         }
     }
 
@@ -611,12 +684,8 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         return literal.length() >= 2 * quotes ? literal.substring(quotes, literal.length() - quotes) : "";
     }
 
-    /** From where to where a body or an initial value goes; empty without one. */
+    /** From where to where a body goes; empty without one. */
     private record Extent(int from, int to) {
-
-        private boolean isEmpty() {
-            return from >= to;
-        }
     }
 
     /** What stands in front of a declaration, and for a type what its members inherit. */

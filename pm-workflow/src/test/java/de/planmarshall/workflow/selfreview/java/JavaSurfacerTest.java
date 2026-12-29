@@ -120,4 +120,37 @@ class JavaSurfacerTest {
         assertFalse(surfacer.deltaCoverage().isBlank(), "the delta coverage is there");
         assertEquals(5, surfacer.registration().detectors().size(), "five detectors are registered");
     }
+
+    private List<String> changedNames(String base, String head) {
+        return surfacer.changedSymbols(new ChangedContent(PATH, null, base, head)).stream()
+                .map(DeclaredSymbol::name).toList();
+    }
+
+    @Test
+    @DisplayName("a method that is gone is one of the symbols, also when a field has its name")
+    void methodBesideAField() {
+        var both = "class A {\npublic int value;\npublic int value() {\nreturn value;\n}\n}\n";
+
+        assertEquals(List.of("value"), changedNames(both, "class A {\npublic int value;\n}\n"),
+                "the method is gone");
+    }
+
+    @Test
+    @DisplayName("of two fields in one declaration the changed one is the symbol, and a new type changes both")
+    void fieldsOfOneDeclaration() {
+        var fields = "class A {\npublic static final int MIN = 1, MAX = 2;\n}\n";
+
+        assertEquals(List.of("MAX"), changedNames(fields, fields.replace("2", "3")), "the second value changed");
+        assertEquals(List.of("MIN", "MAX"), changedNames(fields, fields.replace("int", "long")),
+                "the type of both changed");
+    }
+
+    @Test
+    @DisplayName("a constant built from another value is a changed symbol")
+    void changedConstant() {
+        var constants = "enum E {\nONE(1), TWO(2);\nE(int value) {\n}\n}\n";
+
+        assertEquals(List.of("E", "ONE"), changedNames(constants, constants.replace("(1)", "(3)")),
+                "the value of the constant changed");
+    }
 }

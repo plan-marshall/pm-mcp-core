@@ -24,6 +24,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.finalize.LineRange;
 import de.planmarshall.workflow.sanity.SurfacerSelection;
+import de.planmarshall.workflow.selfreview.BaseOccurrences;
 import de.planmarshall.workflow.selfreview.Detector;
 import de.planmarshall.workflow.selfreview.ReviewSurface;
 import de.planmarshall.workflow.selfreview.SurfaceCandidate;
@@ -92,10 +93,11 @@ public final class RestatedSetDetector implements Detector {
     @Override
     public List<SurfaceCandidate> detect(ReviewSurface surface) {
         var sources = SourcePair.footprint(surface);
-        var atBase = restated(sources, SourcePair::base).stream().map(Located::restated).collect(Collectors.toSet());
+        var atBase = new BaseOccurrences<>(
+                restated(sources, SourcePair::base).stream().map(Located::restated).toList());
         return restated(sources, SourcePair::head).stream()
-                .filter(located -> surface.earlierPaths(located.restated().path()).stream()
-                        .noneMatch(path -> atBase.contains(located.restated().at(path))))
+                .filter(located -> !atBase.take(surface.earlierPaths(located.restated().path()),
+                        located.restated()::at))
                 .map(RestatedSetDetector::candidate).toList();
     }
 

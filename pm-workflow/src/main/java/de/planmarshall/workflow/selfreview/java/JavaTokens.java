@@ -125,8 +125,7 @@ public record JavaTokens(List<Token> code, List<Token> comments) {
                 } else if (text.startsWith("//", index)) {
                     take(Kind.COMMENT, endOfLine());
                 } else if (text.startsWith("/*", index)) {
-                    var end = text.indexOf("*/", index + 2);
-                    take(Kind.COMMENT, end < 0 ? text.length() : end + 2);
+                    take(Kind.COMMENT, endOfComment());
                 } else if (character == '"' || character == '\'') {
                     take(Kind.TEXT, text.startsWith("\"\"\"", index) ? endOfTextBlock() : endOfQuoted(character));
                 } else if (Character.isDigit(character)) {
@@ -157,9 +156,22 @@ public record JavaTokens(List<Token> code, List<Token> comments) {
             }
         }
 
+        private int endOfComment() {
+            var end = text.indexOf("*/", index + 2);
+            return end < 0 ? text.length() : end + 2;
+        }
+
+        /** The end of the line for the compiler; the lines themselves are counted as git counts them, by line feeds. */
         private int endOfLine() {
-            var end = text.indexOf('\n', index);
-            return end < 0 ? text.length() : end;
+            var end = index;
+            while (end < text.length() && !isLineBreak(text.charAt(end))) {
+                end++;
+            }
+            return end;
+        }
+
+        private static boolean isLineBreak(char character) {
+            return character == '\n' || character == '\r';
         }
 
         private int endOfNumber() {
@@ -190,7 +202,7 @@ public record JavaTokens(List<Token> code, List<Token> comments) {
         /** The end of a literal of one line; one that is not closed ends before the line break. */
         private int endOfQuoted(char quote) {
             var end = index + 1;
-            while (end < text.length() && text.charAt(end) != quote && text.charAt(end) != '\n') {
+            while (end < text.length() && text.charAt(end) != quote && !isLineBreak(text.charAt(end))) {
                 end += text.charAt(end) == '\\' ? 2 : 1;
             }
             if (end >= text.length()) {

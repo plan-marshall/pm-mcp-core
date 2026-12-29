@@ -78,17 +78,27 @@ record SourcePair(ChangedContent file, @Nullable JavaSource base, @Nullable Java
      * @return whether the base has no member it could have been
      */
     boolean isNew(JavaSource.Member member) {
-        return corresponding(member, headMembers(), baseMembers()).isEmpty();
+        return atBase(member, this).isEmpty();
+    }
+
+    /**
+     * @param member  a member of the head
+     * @param earlier the file it stood in at the base, this one or another
+     * @return the member at the base, found as {@link #atHead} finds it at the head; empty for a new one
+     */
+    List<JavaSource.Member> atBase(JavaSource.Member member, SourcePair earlier) {
+        return corresponding(member, headMembers(), earlier.baseMembers());
     }
 
     private static List<JavaSource.Member> corresponding(JavaSource.Member member, List<JavaSource.Member> own,
             List<JavaSource.Member> others) {
-        var named = others.stream().filter(other -> other.key().equals(member.key())).toList();
-        var exact = named.stream().filter(other -> other.signature().equals(member.signature())).toList();
+        var named = others.stream().filter(other -> other.kind() == member.kind()
+                && other.key().equals(member.key())).toList();
+        var exact = named.stream().filter(other -> other.identity().equals(member.identity())).toList();
         if (!exact.isEmpty() || named.isEmpty()) {
             return exact;
         }
-        var taken = own.stream().map(JavaSource.Member::signature).collect(Collectors.toSet());
-        return named.stream().filter(other -> !taken.contains(other.signature())).toList();
+        var taken = own.stream().map(JavaSource.Member::identity).collect(Collectors.toSet());
+        return named.stream().filter(other -> !taken.contains(other.identity())).toList();
     }
 }

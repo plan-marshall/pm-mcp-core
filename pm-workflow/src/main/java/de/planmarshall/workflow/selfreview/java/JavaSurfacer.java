@@ -70,7 +70,8 @@ public final class JavaSurfacer implements Surfacer {
     @Override
     public String structuralLimit() {
         return "The detectors read tokens and no types: a guard outside the closed table, a check behind a call into "
-                + "a file that was not handed, and a set built at run time are not seen.";
+                + "a file that was not handed, and a set built at run time are not seen. Whether a guard is reached is "
+                + "read from the branches around it, not from a return in front of it.";
     }
 
     @Override
@@ -144,9 +145,9 @@ public final class JavaSurfacer implements Surfacer {
                 changed.add(symbol(path, member, head.lines(member)));
             }
         }
-        var after = head.members().stream().map(Member::signature).collect(Collectors.toSet());
+        var after = head.members().stream().map(Member::identity).collect(Collectors.toSet());
         for (var member : base.members()) {
-            if (member.kind() != MemberKind.INITIALIZER && !after.contains(member.signature())) {
+            if (member.kind() != MemberKind.INITIALIZER && !after.contains(member.identity())) {
                 changed.add(symbol(path, member, null));
             }
         }
@@ -157,9 +158,10 @@ public final class JavaSurfacer implements Surfacer {
                 : DeclaredSymbol.Kind.MEMBER, lines, isVisible(member.modifiers()));
     }
 
-    /** The text of a member with the type it stands in. */
+    /** The text of a member with the type it stands in, and for a field with the type and modifiers it is declared. */
     private static String typed(JavaSource source, Member member) {
-        return member.type() + " " + GuardConstructs.text(source.code().subList(member.from(), member.to()));
+        return String.join(" ", member.type(), member.declared(),
+                GuardConstructs.text(source.code().subList(member.from(), member.to())));
     }
 
     private static boolean isVisible(Set<String> modifiers) {

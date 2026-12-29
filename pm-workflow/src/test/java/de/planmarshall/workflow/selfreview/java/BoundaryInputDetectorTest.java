@@ -104,4 +104,63 @@ class BoundaryInputDetectorTest {
         assertTrue(detector.detect(surface).isEmpty(), "the change brought nothing");
         assertEquals(1, detector.seed(surface).size(), "the parameter of the base is unchecked");
     }
+
+    @Test
+    @DisplayName("an overload the head keeps is no earlier version of a new one")
+    void newOverload() {
+        var kept = "public void put(int size) {\n}\n";
+
+        assertEquals(List.of("String name", "int size"), detector.detect(ReviewSurface.of(List.of(
+                        new ChangedContent(PATH, null, type(kept), type(kept
+                                + "public void put(String name, int size) {\n}"))))).stream()
+                .map(SurfaceCandidate::cause).toList(), "both parameters are new");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"String key, int size", "int size, String key", "int size, String name"})
+    @DisplayName("a parameter that got another name is not new because another one was added")
+    void renamedBesideANewOne(String parameters) {
+        assertEquals(List.of("int size"), changed(type("public void put(" + parameters + ") {\n}")).stream()
+                .map(SurfaceCandidate::cause).toList(), "only the size was added");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"assert true : size;", "assert (true) : size;", "assert a ? b : c : size;"})
+    @DisplayName("the message of an assertion checks nothing")
+    void assertionMessage(String statement) {
+        assertEquals(1, changed(type("public void put(String name, String size) {\n" + statement + "\n}")).size(),
+                "the message is no condition");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"assert (a) && size != null;", "assert all.stream().anyMatch(X::is) && ok(size) : name;",
+            "assert a ? size.isEmpty() : b : name;", "assert a ? b : size.isEmpty();"})
+    @DisplayName("the whole condition of an assertion is read")
+    void assertionCondition(String statement) {
+        assertTrue(changed(type("public void put(String name, String size) {\n" + statement + "\n}")).isEmpty(),
+                "the condition reads the parameter");
+    }
+
+    @Test
+    @DisplayName("a parameter handed twice is checked where one of the two is")
+    void handedTwice() {
+        var head = type("""
+                public void put(String name, String size) {
+                both(size, size);
+                }
+                private void both(String first, String second) {
+                Objects.requireNonNull(second);
+                }""");
+
+        assertTrue(changed(head).isEmpty(), "the second place checks the value");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"public <T> Store(T value) {\n}", "public <K, V extends Comparable<V>> Store(V value) {\n}",
+            "public void read(String values[]) {\nif (values == null) throw x;\n}"})
+    @DisplayName("a constructor with type parameters and a checked array are none")
+    void constructorAndArray(String member) {
+        assertTrue(changed(type("public void put(String name) {\n}\n" + member)).isEmpty(),
+                "no method has an unchecked parameter");
+    }
 }

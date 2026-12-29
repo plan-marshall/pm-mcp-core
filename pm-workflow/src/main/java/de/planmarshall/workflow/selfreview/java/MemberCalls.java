@@ -10,11 +10,14 @@
 package de.planmarshall.workflow.selfreview.java;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -37,9 +40,21 @@ final class MemberCalls {
      * A call in a body.
      *
      * @param receiver  the last name in front of the dot; empty for a call without a receiver
-     * @param arguments the texts of its arguments
+     * @param arguments the text for each parameter of the called member; several arguments of a last parameter that
+     *                  takes any number of them are one text
+     * @param place     where it stands in the body
      */
-    record Call(String receiver, List<String> arguments) {
+    record Call(String receiver, List<String> arguments, CodePlace place) {
+    }
+
+    /**
+     * A member a call can mean.
+     *
+     * @param file   its file
+     * @param called the member at the head
+     * @param call   the call
+     */
+    record Target(SourcePair file, Member called, Call call) {
     }
 
     private static final String THIS = "this";
@@ -50,6 +65,7 @@ final class MemberCalls {
     private static final Pattern TYPE_PARAMETER = Pattern.compile("[A-Z]\\d?");
 
     private final Map<String, Set<String>> supertypes = new HashMap<>();
+    private final List<SourcePair> files;
 
     /**
      * Reads which type extends which.
@@ -57,6 +73,7 @@ final class MemberCalls {
      * @param files the handed files
      */
     MemberCalls(List<SourcePair> files) {
+        this.files = List.copyOf(files);
         for (var file : files) {
             var sides = new ArrayList<JavaSource.Type>();
             if (file.base() != null) {
@@ -82,14 +99,58 @@ final class MemberCalls {
         for (var index = 0; index + 1 < body.size(); index++) {
             if (body.get(index).kind() == Kind.IDENTIFIER && body.get(index + 1).is("(")
                     && isNameOf(body.get(index), called)) {
-                var arguments = JavaSource.split(JavaSource.inner(body, index + 1), ",");
-                var call = new Call(receiver(body, index), arguments.stream().map(GuardConstructs::text).toList());
-                if (arguments.size() == called.parameters().size() && reaches(call, called, side, caller)) {
-                    calls.add(call);
+                var arguments = JavaSource.split(JavaSource.inner(body, index + 1), ",").stream()
+                        .map(GuardConstructs::text).toList();
+                if (takes(called, arguments.size())
+                        && reaches(new Site(side, caller, index), called, arguments.size())) {
+                    calls.add(new Call(receiver(body, index), perParameter(called, arguments),
+                            CodePlace.of(body, index)));
                 }
             }
         }
         return calls;
+    }
+
+    /**
+     * @param side   a file at the head
+     * @param caller a member of it
+     * @return for each call in its body the members with a body that it can mean, itself left out
+     */
+    Collection<List<Target>> targets(JavaSource side, Member caller) {
+        var targets = new TreeMap<Integer, List<Target>>();
+        for (var file : files) {
+            for (var called : file.headMembers()) {
+                if (called.isExecutable() && called.hasBody() && (file.head() != side || !called.equals(caller))) {
+                    of(called, side, caller).forEach(call -> targets
+                            .computeIfAbsent(call.place().position(), _ -> new ArrayList<>())
+                            .add(new Target(file, called, call)));
+                }
+            }
+        }
+        return targets.values();
+    }
+
+    private static boolean takes(Member called, int arguments) {
+        var parameters = called.parameters().size();
+        return called.isVariable() ? arguments >= parameters - 1 : arguments == parameters;
+    }
+
+    private static List<String> perParameter(Member called, List<String> arguments) {
+        var last = called.parameters().size() - 1;
+        return arguments.size() == last + 1 ? arguments : Stream.concat(arguments.stream().limit(last),
+                Stream.of(String.join(" , ", arguments.subList(last, arguments.size())))).toList();
+    }
+
+    /** Where a call stands: at a position of the body of a member of a file. */
+    private record Site(JavaSource side, Member caller, int index) {
+
+        private List<Token> body() {
+            return side.body(caller);
+        }
+
+        private int position() {
+            return caller.bodyFrom() + index;
+        }
     }
 
     /** A constructor is also called by the names of the own and the extended type. */
@@ -105,31 +166,32 @@ final class MemberCalls {
         return index > 1 && body.get(index - 1).is(".") ? body.get(index - 2).text() : "";
     }
 
-    private boolean reaches(Call call, Member called, JavaSource side, Member caller) {
+    private boolean reaches(Site site, Member called, int arguments) {
         var type = simple(called.type());
-        var receiver = call.receiver();
+        var receiver = receiver(site.body(), site.index());
+        var caller = site.caller();
         if (THIS.equals(receiver) && called.kind() == MemberKind.CONSTRUCTOR) {
             return caller.type().equals(called.type());
         }
         if (receiver.isEmpty() || THIS.equals(receiver)) {
-            return reachesWithoutReceiver(called, side, caller, call.arguments().size());
+            return reachesWithoutReceiver(called, site.side(), caller, arguments);
         }
         if (SUPER.equals(receiver)) {
             return extendsType(simple(caller.type()), type, new HashSet<>());
         }
-        var declared = declaredTypes(side, receiver);
+        var declared = declaredTypes(site, receiver);
         if (receiver.equals(type) || declared.stream().anyMatch(each -> isRelated(each, type))) {
             return true;
         }
         var isUnknown = declared.isEmpty() && !GuardStrength.isTypeName(receiver);
-        return (isUnknown || declared.contains(WITHOUT_TYPE)) && names(side, type);
+        return (isUnknown || declared.contains(WITHOUT_TYPE)) && names(site.side(), type);
     }
 
     /** A call without a receiver is one of the own type when that has such a member, whatever else is in reach. */
     private boolean reachesWithoutReceiver(Member called, JavaSource side, Member caller, int arguments) {
         var isOwn = ("." + caller.type() + ".").startsWith("." + called.type() + ".");
         var hasOwn = side.members().stream().anyMatch(member -> member.isExecutable()
-                && member.name().equals(called.name()) && member.parameters().size() == arguments
+                && member.name().equals(called.name()) && takes(member, arguments)
                 && (caller.type() + ".").startsWith(member.type() + "."));
         var type = simple(called.type());
         return isOwn || !hasOwn && (names(side, type) || extendsType(simple(caller.type()), type, new HashSet<>()));
@@ -155,38 +217,66 @@ final class MemberCalls {
         return type.substring(type.lastIndexOf('.') + 1);
     }
 
-    /** The types a name is declared with in a file, {@code var} for one without a type; empty when it is nowhere. */
-    private static Set<String> declaredTypes(JavaSource side, String name) {
+    /**
+     * The types a name is declared with where a call stands, {@code var} for one without a type: that of the nearest
+     * declaration in front of the call whose block is still open, else those of the fields of the file; empty when it
+     * is declared nowhere.
+     */
+    private static Set<String> declaredTypes(Site site, String name) {
+        var isQualified = site.index() > 2 && site.body().get(site.index() - 3).is(".");
+        var local = isQualified ? Set.<String>of() : localType(site, name);
+        if (!local.isEmpty()) {
+            return local;
+        }
         var types = new HashSet<String>();
-        var code = side.code();
+        var code = site.side().code();
         for (var index = 1; index < code.size(); index++) {
-            if (code.get(index).kind() == Kind.IDENTIFIER && code.get(index).is(name)) {
-                if (isLambdaParameter(code, index)) {
-                    types.add(WITHOUT_TYPE);
-                } else {
-                    typeBefore(code, index).forEach(types::add);
-                }
+            var position = index;
+            if (code.get(index).is(name) && site.side().members().stream().noneMatch(member -> member.isExecutable()
+                    && member.from() <= position && position < member.to())) {
+                typeBefore(code, index).forEach(types::add);
             }
         }
         return types;
     }
 
-    /** Whether a name stands alone or in a list of names in front of an arrow, and no type in front of it. */
-    private static boolean isLambdaParameter(List<Token> code, int name) {
+    private static Set<String> localType(Site site, String name) {
+        var code = site.side().code();
+        var index = site.position() - 1;
+        while (index > site.caller().from()) {
+            if (code.get(index).is("}")) {
+                // what a closed block declares is not in reach
+                index = JavaSource.opening(code, index);
+            } else if (code.get(index).is(name)) {
+                var type = typeAt(code, index, site.position());
+                if (type.isPresent()) {
+                    return Set.of(type.get());
+                }
+            }
+            index--;
+        }
+        return Set.of();
+    }
+
+    /** The type a name is declared with at a place, as far as the declaration reaches to the position. */
+    private static Optional<String> typeAt(List<Token> code, int name, int position) {
+        var arrow = arrowBehind(code, name);
+        if (arrow < 0) {
+            return typeBefore(code, name).findFirst();
+        }
+        return position < CodePlace.endOfLambda(code, arrow + 2) ? Optional.of(WITHOUT_TYPE) : Optional.empty();
+    }
+
+    /** The arrow of a lambda behind a name that stands alone or in a list of names; -1 for every other name. */
+    private static int arrowBehind(List<Token> code, int name) {
         var end = name + 1;
         if (code.get(name - 1).is("(") || code.get(name - 1).is(",")) {
             while (end < code.size() && (code.get(end).is(",") || code.get(end).kind() == Kind.IDENTIFIER)) {
                 end++;
             }
-            if (end < code.size() && code.get(end).is(")")) {
-                return isArrow(code, end + 1);
-            }
+            end = end < code.size() && code.get(end).is(")") ? end + 1 : name + 1;
         }
-        return isArrow(code, name + 1);
-    }
-
-    private static boolean isArrow(List<Token> code, int index) {
-        return index + 1 < code.size() && code.get(index).is("-") && code.get(index + 1).is(">");
+        return CodePlace.isArrow(code, end) ? end : -1;
     }
 
     private static Stream<String> typeBefore(List<Token> code, int name) {

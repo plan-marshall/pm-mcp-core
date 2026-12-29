@@ -71,4 +71,16 @@ class StaleDescriptionDetectorTest {
         assertTrue(changed(type(javadoc, "return a;"), type(javadoc, "return a + 1;")).isEmpty(),
                 "there is nothing to go stale");
     }
+
+    @Test
+    @DisplayName("a body that changed with its parameters is a candidate, an equal one and a kept overload are none")
+    void changedParameters() {
+        var base = type(DOC, "return a;");
+
+        assertEquals(1, changed(base, type(DOC, "return b;").replace("int a)", "int a, int b)")).size(),
+                "the Javadoc still describes the old body");
+        assertTrue(changed(base, base.replace("int a)", "int a, int b)")).isEmpty(), "the body is the same");
+        assertTrue(changed(base, base.replace("\n}\n}\n", "\n}\n" + DOC + "\nint first(long a) {\nreturn 1;\n}\n}\n"))
+                .isEmpty(), "the overload is a new method");
+    }
 }

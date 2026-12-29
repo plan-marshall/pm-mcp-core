@@ -13,7 +13,8 @@
  * <p>
  * {@link de.planmarshall.workflow.selfreview.java.JavaTokens} is the one reader of Java text in this module: the clone
  * detection of the finalize step and the detectors here work on its tokens, so a comment or a string is never taken for
- * code. {@code JavaSource} finds the types and members in the tokens, and {@code GuardConstructs} the guards.
+ * code. {@code JavaSource} finds the types and members in the tokens, {@code GuardConstructs} the
+ * guards, and {@code CodePlace} the branches they lie in.
  *
  * <p>
  * {@link de.planmarshall.workflow.selfreview.java.JavaSurfacer} holds the detectors: the removed guard, the pair of

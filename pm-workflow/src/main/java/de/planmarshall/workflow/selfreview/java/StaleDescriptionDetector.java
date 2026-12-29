@@ -63,13 +63,14 @@ public final class StaleDescriptionDetector implements Detector {
                 if (!member.isExecutable() || javadoc == null || inheritsOnly(javadoc)) {
                     continue;
                 }
-                base.members().stream().filter(before -> before.signature().equals(member.signature())).findFirst()
-                        .filter(before -> javadoc.equals(before.javadoc())
-                                && !GuardConstructs.text(base.body(before))
-                                .equals(GuardConstructs.text(head.body(member))))
-                        .ifPresent(_ -> found.add(SurfaceCandidate.atHead(DETECTOR, source.path(), head.lines(member),
-                                member.key(), "the body of %s changed and its Javadoc did not".formatted(
-                                member.key()))));
+                var body = GuardConstructs.text(head.body(member));
+                var described = source.atBase(member, source).stream()
+                        .filter(before -> javadoc.equals(before.javadoc())).toList();
+                if (!described.isEmpty() && described.stream()
+                        .noneMatch(before -> GuardConstructs.text(base.body(before)).equals(body))) {
+                    found.add(SurfaceCandidate.atHead(DETECTOR, source.path(), head.lines(member), member.key(),
+                            "the body of %s changed and its Javadoc did not".formatted(member.key())));
+                }
             }
         }
         return List.copyOf(found);

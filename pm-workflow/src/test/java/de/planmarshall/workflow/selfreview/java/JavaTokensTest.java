@@ -98,4 +98,12 @@ class JavaTokensTest {
         assertFalse(JavaTokens.of("\"throw\"").code().getFirst().is("\"throw\""), "a text is never a keyword");
         assertTrue(JavaTokens.of("throw").code().getFirst().is("throw"), "the word itself is a keyword");
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\r", "\n", "\r\n"})
+    @DisplayName("a line comment and an open string end at every line break")
+    void lineBreaks(String lineBreak) {
+        assertEquals(List.of("i"), normalized("// note" + lineBreak + "name"), "the next line is code");
+        assertEquals(List.of("s", "i"), normalized("\"open" + lineBreak + "name"), "the next line is code again");
+    }
 }

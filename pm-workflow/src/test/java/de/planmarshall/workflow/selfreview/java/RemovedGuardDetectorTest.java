@@ -138,7 +138,8 @@ class RemovedGuardDetectorTest {
             "if (name == null) throw new IllegalArgumentException();", "if (null == name) { throw refused(); }",
             "path.toRealPath();", "signature.verify(mac);", "out = Pattern.quote(name);", "out = escapeHtml(name);",
             "out = URLEncoder.encode(name, UTF_8);",
-            "try { run(); } catch (IOException e) { restore(); }", "ok = MessageDigest.isEqual(mac, own);"})
+            "if (name.trim().isEmpty()) throw x;", "try { run(); } catch (IOException e) { restore(); }",
+            "ok = MessageDigest.isEqual(mac, own);"})
     @DisplayName("each construct of the table is one candidate when it is gone, and none when it stays")
     void closedTable(String guard) {
         assertEquals(1, changed(method(guard), method("")).size(), "the guard is gone at the head");
@@ -170,7 +171,8 @@ class RemovedGuardDetectorTest {
             if (!name.contains(root)) throw x; ~ if (!name.startsWith(root)) throw x;
             if (!mac.equals(own)) throw x; ~ if (!own.equals(mac)) throw x;
             if (strict && name.isEmpty()) throw x; ~ if (name.isEmpty() && strict) throw x;
-            if (name.trim().isEmpty()) throw x; ~ if (name.isBlank()) throw x;
+            if (name.isEmpty()) throw x; ~ if (name.trim().isEmpty()) throw x;
+            if (name.strip().isEmpty()) throw x; ~ if (name.isBlank()) throw x;
             if (!own.equals(mac)) throw x; ~ if (!MessageDigest.isEqual(mac, own)) throw x;
             if (!constantTimeEquals(mac, own)) throw x; ~ if (!MessageDigest.isEqual(mac, own)) throw x;
             if (strict && name.isEmpty()) throw x; ~ if (name.isBlank() && strict) throw x;
@@ -202,6 +204,9 @@ class RemovedGuardDetectorTest {
             if ((name.startsWith("/a")) == false) throw x; ~ if ((name.contains("/a")) == false) throw x;
             if (name.startsWith("/a") != true) throw x; ~ if (name.contains("/a") != true) throw x;
             if (name.matches(BAD)) throw x; ~ if (name.contains(BAD)) throw x;
+            if (name.trim().isEmpty()) throw x; ~ if (name.isBlank()) throw x;
+            if (name.isBlank()) throw x; ~ if (name.trim().isEmpty()) throw x;
+            if (name.trim().isEmpty()) throw x; ~ if (name.isEmpty()) throw x;
             if (name.trim().length() == 0) throw x; ~ if (name.length() == 0) throw x;
             if (name.trim().equals("")) throw x; ~ if (name.equals("")) throw x;
             if (!StrictNames.isValid(name)) throw x; ~ if (!LooseNames.isValid(name)) throw x;
@@ -348,8 +353,12 @@ class RemovedGuardDetectorTest {
     @Test
     @DisplayName("a guard in a method of the same name on another type hides nothing")
     void sameNameOnAnotherType() {
-        var base = type("private List<String> names;\nvoid put(String name) {\nObjects.requireNonNull(name);\n"
-                + "names.add(name);\n}");
+        var base = type("""
+                private List<String> names;
+                void put(String name) {
+                Objects.requireNonNull(name);
+                names.add(name);
+                }""");
         var registry = "class Registry {\nvoid add(String id) {\nObjects.requireNonNull(id);\n}\n}\n";
 
         assertEquals(1, detector.detect(new ReviewSurface(
@@ -368,8 +377,14 @@ class RemovedGuardDetectorTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
             "private Checks checks;\nvoid put(String name) {\nObjects.requireNonNull(name);\nPath.of(name);\n}",
-            "private Checks checks;\nvoid put(String name) {\nObjects.requireNonNull(name);\nof(name);\n}\n"
-                    + "void of(String name) {\n}",
+            """
+                    private Checks checks;
+                    void put(String name) {
+                    Objects.requireNonNull(name);
+                    of(name);
+                    }
+                    void of(String name) {
+                    }""",
             "private String text;\nvoid put(String name) {\nObjects.requireNonNull(name);\ntext.of(name);\n}"})
     @DisplayName("a method of the same name on another class, on the own one or on a text hides nothing")
     void callOfAnotherClass(String body) {
@@ -387,8 +402,15 @@ class RemovedGuardDetectorTest {
             "<T extends Checks> void put(T checks, String name) {\n"})
     @DisplayName("a call on a subtype or on a name without a type of its own reaches the checked method")
     void callOnASubtype(String start) {
-        var checks = "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"
-                + "class Special extends Base<String> implements Other, Checks {\n}\n";
+        var checks = """
+                class Checks {
+                void of(String id) {
+                Objects.requireNonNull(id);
+                }
+                }
+                class Special extends Base<String> implements Other, Checks {
+                }
+                """;
 
         assertEquals(0, besideChecked(start + "Objects.requireNonNull(name);\nchecks.of(name);\n}", checks),
                 "the called method has the guard");
@@ -407,8 +429,14 @@ class RemovedGuardDetectorTest {
     @Test
     @DisplayName("this(...) calls no constructor of another class")
     void constructorOfAnotherClass() {
-        assertEquals(1, besideChecked("private Checks checks;\nStore(String name) {\nObjects.requireNonNull(name);\n"
-                + "this(name, 0);\n}\nStore(String name, int size) {\n}",
+        assertEquals(1, besideChecked("""
+                private Checks checks;
+                Store(String name) {
+                Objects.requireNonNull(name);
+                this(name, 0);
+                }
+                Store(String name, int size) {
+                }""",
                 "class Checks {\nChecks(String id, int size) {\nObjects.requireNonNull(id);\n}\n}\n"),
                 "the called constructor checks nothing");
     }
@@ -424,13 +452,26 @@ class RemovedGuardDetectorTest {
     @Test
     @DisplayName("a call without a receiver reaches the method of a class two levels up")
     void inheritedOverTwoLevels() {
-        var base = "class Store extends Middle {\nvoid put(String name) {\nObjects.requireNonNull(name);\n"
-                + "of(name);\n}\n}\n";
+        var base = """
+                class Store extends Middle {
+                void put(String name) {
+                Objects.requireNonNull(name);
+                of(name);
+                }
+                }
+                """;
 
         assertTrue(detector.detect(new ReviewSurface(
                         List.of(new ChangedContent(PATH, null, base, base.replace("Objects.requireNonNull(name);\n", ""))),
-                        List.of(ChangedContent.unchanged(OTHER, "class Middle extends Checks {\n}\nclass Checks {\n"
-                                + "void of(String id) {\nObjects.requireNonNull(id);\n}\n}\n")))).isEmpty(),
+                        List.of(ChangedContent.unchanged(OTHER, """
+                                class Middle extends Checks {
+                                }
+                                class Checks {
+                                void of(String id) {
+                                Objects.requireNonNull(id);
+                                }
+                                }
+                                """)))).isEmpty(),
                 "the inherited method has the guard");
     }
 
@@ -467,8 +508,12 @@ class RemovedGuardDetectorTest {
     @Test
     @DisplayName("a guard moved into a method of a collaborator is none")
     void movedIntoACollaborator() {
-        var base = type("private Checks checks;\nvoid put(String name) {\nObjects.requireNonNull(name);\n"
-                + "checks.demand(name);\n}");
+        var base = type("""
+                private Checks checks;
+                void put(String name) {
+                Objects.requireNonNull(name);
+                checks.demand(name);
+                }""");
         var helper = "class Checks {\nvoid demand(String id) {\n}\n}\n";
 
         assertTrue(detector.detect(ReviewSurface.of(List.of(
@@ -610,5 +655,194 @@ class RemovedGuardDetectorTest {
 
         assertThrows(IllegalArgumentException.class, () -> RemovedGuardDetector.forBlame(other, "a", "b"),
                 "only a removed guard has lines at the base");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"if (enabled) checks.of(name);", "if (enabled) {\nchecks.of(name);\n}",
+            "for (var each : all) checks.of(name);", "all.forEach(each -> checks.of(name));",
+            "if (enabled) run(); else checks.of(name);", "try { run(); } catch (IOException e) { checks.of(name); }",
+            "switch (kind) {\ncase A -> checks.of(name);\ndefault -> run();\n}"})
+    @DisplayName("a call that is not made on every way hides nothing")
+    void conditionalCall(String call) {
+        assertEquals(1, besideChecked("private Checks checks;\nvoid put(String name) {\n"
+                        + "Objects.requireNonNull(name);\n" + call + "\nuse(name);\n}",
+                "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
+                "the check can be passed by");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"try { checks.of(name); } finally { close(); }", "synchronized (this) { checks.of(name); }",
+            "do { checks.of(name); } while (more());", "if (enabled) { run(); }\nchecks.of(name);",
+            "if (a) run(); else if (b) stop(); else end();\nchecks.of(name);",
+            "outer: for (var each : all) { run(); }\nchecks.of(name);",
+            "try (var in = open()) { run(); } catch (IOException e) { stop(); } finally { end(); }\nchecks.of(name);",
+            "if (checks.of(name)) { run(); }"})
+    @DisplayName("a call that is made on every way has the guard")
+    void unconditionalCall(String call) {
+        assertEquals(0, besideChecked("private Checks checks;\nvoid put(String name) {\n"
+                        + "Objects.requireNonNull(name);\n" + call + "\nuse(name);\n}",
+                "class Checks {\nboolean of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
+                "every way leads through the check");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"write(name);\nObjects.requireNonNull(name);",
+            "if (enabled) {\nObjects.requireNonNull(name);\n}\nwrite(name);",
+            "if (enabled) Objects.requireNonNull(name); else write(name);"})
+    @DisplayName("a guard in a caller that stands behind the call or on another way hides nothing")
+    void guardPassedBy(String statements) {
+        var base = type("""
+                void put(String name) {
+                write(name);
+                }
+                void write(String key) {
+                Objects.requireNonNull(key);
+                }""");
+
+        assertEquals(1, changed(base, type("void put(String name) {\n" + statements
+                + "\n}\nvoid write(String key) {\n}")).size(), "the call is made without the check");
+    }
+
+    @Test
+    @DisplayName("a guard on the way to the call protects it, also inside the same branch")
+    void guardOnTheWay() {
+        var base = type("""
+                void put(String name) {
+                if (enabled) {
+                write(name);
+                }
+                }
+                void write(String key) {
+                Objects.requireNonNull(key);
+                }""");
+
+        assertTrue(changed(base, base.replace("Objects.requireNonNull(key);\n", "").replace("write(name);",
+                "Objects.requireNonNull(name);\nwrite(name);")).isEmpty(), "the check stands in front of the call");
+    }
+
+    @Test
+    @DisplayName("a call that can mean an overload without the guard hides nothing, an abstract one does not count")
+    void severalTargets() {
+        var body = """
+                private Checks checks;
+                void put(String name) {
+                Objects.requireNonNull(name);
+                checks.of(name);
+                }""";
+        var guarded = "class Checks {\nvoid of(Object id) {\nObjects.requireNonNull(id);\n}\n%s\n}\n";
+
+        assertEquals(1, besideChecked(body, guarded.formatted("void of(String id) {\n}")),
+                "the call can mean the method without a guard");
+        assertEquals(0, besideChecked(body, guarded.formatted("abstract void of(String id);")),
+                "a method without a body is not run");
+    }
+
+    @Test
+    @DisplayName("a caller with more arguments for a variable number of them is a caller")
+    void callWithVariableArguments() {
+        var base = type("""
+                void put(String[] names) {
+                write(names);
+                }
+                void two() {
+                write("a", "b");
+                }
+                void write(String... keys) {
+                if (keys.length > 1) throw x;
+                }""");
+        var head = base.replace("if (keys.length > 1) throw x;\n", "").replace("write(names);",
+                "if (names.length > 1) throw x;\nwrite(names);");
+
+        assertEquals(1, changed(base, head).size(), "the call with two arguments is not guarded");
+        assertTrue(changed(base.replace("write(\"a\", \"b\");\n", ""), head.replace("write(\"a\", \"b\");\n", ""))
+                .isEmpty(), "the only caller guards the array");
+    }
+
+    @Test
+    @DisplayName("a comma between type arguments parts no arguments")
+    void callWithTypeArguments() {
+        var base = type("""
+                void put(Map<String, Integer> names) {
+                write(names);
+                }
+                void none() {
+                write(Collections.<String, Integer>emptyMap());
+                }
+                void write(Map<String, Integer> key) {
+                if (key.isEmpty()) throw x;
+                }""");
+        var head = base.replace("if (key.isEmpty()) throw x;\n", "").replace("write(names);",
+                "if (names.isEmpty()) throw x;\nwrite(names);");
+
+        assertEquals(1, changed(base, head).size(), "the call with an empty map is not guarded");
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource(delimiter = '~', textBlock = """
+            void put(List<String> checks, String name) {          ~ checks.of(name);      ~ 1
+            void put(String name) { List<String> checks = all();  ~ checks.of(name);      ~ 1
+            void put(String name) { List<String> checks = all();  ~ this.checks.of(name); ~ 0
+            void put(String name) { { List<String> checks = x; }  ~ checks.of(name);      ~ 0
+            void put(String name) {                               ~ checks.of(name);      ~ 0
+            """)
+    @DisplayName("a name means the declaration in reach of the call")
+    void declarationInReach(String start, String call, int expected) {
+        assertEquals(expected, besideChecked("private Checks checks;\n" + start + "\nObjects.requireNonNull(name);\n"
+                        + call + "\n}", "class Checks {\nvoid of(String id) {\nObjects.requireNonNull(id);\n}\n}\n"),
+                "a local list hides the field of the same name");
+    }
+
+    @Test
+    @DisplayName("a class that is switched off switches off its tests and those of the classes in it")
+    void disabledTestClass() {
+        var tests = """
+                @Test
+                void refusesNull() {
+                run();
+                }
+                @Nested
+                class Inner {
+                @Test
+                void refusesBlank() {
+                run();
+                }
+                }""";
+
+        assertEquals(2, changed(type(tests), "@Disabled(\"later\")\n" + type(tests)).size(), "nobody runs the tests");
+    }
+
+    @Test
+    @DisplayName("a throw in a branch below is no guard of the outer condition")
+    void throwInABranchBelow() {
+        assertTrue(changed(method("if (enabled) { if (name == null) throw x; }"), method("if (name == null) throw x;"))
+                .isEmpty(), "the head refuses more than the base");
+        assertTrue(changed(method("if (enabled) { for (var each : all) throw x; }"), method("")).isEmpty(),
+                "the loop throws and not the condition");
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '~', textBlock = """
+            if (name.isBlank()) throw x; ~ log(title.isEmpty());          ~ false
+            if (name.isBlank()) throw x; ~ log(name.isEmpty());           ~ false
+            if (name.isBlank()) throw x; ~ if (title.isEmpty()) throw x;  ~ false
+            if (name.isBlank()) throw x; ~ if (name.isEmpty()) throw x;   ~ true
+            path.toRealPath();           ~ other.normalize();             ~ false
+            path.toRealPath();           ~ path.normalize();              ~ true
+            ok = MessageDigest.isEqual(mac, own); ~ ok = Arrays.equals(mac, own); ~ true
+            """)
+    @DisplayName("the reason names a weaker replacement only when it is asked about the same")
+    void reasonNamesTheReplacement(String base, String head, boolean named) {
+        assertEquals(named, changed(method(base), method(head)).getFirst().reason().contains("the weaker"),
+                "another value has its own check");
+    }
+
+    @Test
+    @DisplayName("a field of the name of a deleted method does not stand for it")
+    void fieldOfTheSameName() {
+        var base = type("String value;\nvoid value() {\nObjects.requireNonNull(value);\n}");
+
+        var reason = changed(base, type("String value;")).getFirst().reason();
+
+        assertTrue(reason.contains("no longer has Store#value with its"), "the method itself is gone");
     }
 }
