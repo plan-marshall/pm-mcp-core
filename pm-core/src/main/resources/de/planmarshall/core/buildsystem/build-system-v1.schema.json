@@ -85,8 +85,8 @@
     "canonical_templates": {
       "type": "object",
       "propertyNames": {
-        "enum": ["clean", "compile", "test-compile", "module-tests", "integration-tests", "e2e", "coverage",
-          "benchmark", "mutation", "quality-gate", "arch-gate", "verify", "install", "clean-install", "package"]
+        "enum": ["prepare", "clean", "compile", "test-compile", "module-tests", "integration-tests", "e2e",
+          "coverage", "benchmark", "mutation", "quality-gate", "arch-gate", "verify", "install", "clean-install", "package"]
       },
       "additionalProperties": { "$ref": "#/$defs/template" },
       "description": "The default argument template per canonical verb, in the form of the enrolled templates."
