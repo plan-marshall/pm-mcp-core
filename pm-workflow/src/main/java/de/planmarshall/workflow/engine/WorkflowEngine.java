@@ -126,6 +126,12 @@ public final class WorkflowEngine {
     /** The transitions one advance may chain at most; a verified unit never comes near it. */
     static final int MAX_CHAIN = 1_000;
 
+    private static final String ARG_STATUS = "status";
+    private static final String ARG_HISTORY = "history";
+    private static final String ARG_EVENT = "event";
+    private static final String ARG_STORE = "store";
+    private static final String ARG_TRANSACTION = "transaction";
+
     private final WorkflowDefinition unit;
     private final EngineParts parts;
     private final WorkflowClock clock;
@@ -233,8 +239,10 @@ public final class WorkflowEngine {
         Objects.requireNonNull(binder, "binder");
         Objects.requireNonNull(ports, "ports");
         this.clock = ports.clock();
-        this.progress = Objects.requireNonNullElse(ports.progress(), ProgressAwakeClock.NONE);
-        this.project = Objects.requireNonNullElse(ports.project(), () -> "");
+        var wiredProgress = ports.progress();
+        this.progress = wiredProgress == null ? ProgressAwakeClock.NONE : wiredProgress;
+        var wiredProject = ports.project();
+        this.project = wiredProject == null ? () -> "" : wiredProject;
         this.ids = ports.ids();
         var verified = new LinkedHashMap<String, WorkflowDefinition>();
         verifyWithCallees(unit, catalog, validator, verified);
@@ -322,9 +330,9 @@ public final class WorkflowEngine {
      */
     public EngineStep start(JournalScopeType scopeType, @Nullable String scopeId, @Nullable String title,
             WorkflowStatusStore store, ScopeTransaction transaction, PlanHistory history) {
-        Objects.requireNonNull(store, "store");
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(history, "history");
+        Objects.requireNonNull(store, ARG_STORE);
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
+        Objects.requireNonNull(history, ARG_HISTORY);
         var before = initialStatus(scopeType, scopeId, title);
         var walk = walk(before, history, transaction, Provenance.of(Trigger.START));
         var refused = walk.composeStart();
@@ -381,11 +389,11 @@ public final class WorkflowEngine {
      */
     public OperatorComposition composeOperatorEvent(WorkflowStatus status, CompositionEvent event,
             WorkflowStatusStore store, ScopeTransaction transaction, PlanHistory history) {
-        Objects.requireNonNull(status, "status");
-        Objects.requireNonNull(event, "event");
-        Objects.requireNonNull(store, "store");
-        Objects.requireNonNull(transaction, "transaction");
-        Objects.requireNonNull(history, "history");
+        Objects.requireNonNull(status, ARG_STATUS);
+        Objects.requireNonNull(event, ARG_EVENT);
+        Objects.requireNonNull(store, ARG_STORE);
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
+        Objects.requireNonNull(history, ARG_HISTORY);
         if (event.trigger() != CompositionEvent.Trigger.OPERATOR) {
             throw new IllegalArgumentException("the event '%s' is no operator or configuration event"
                     .formatted(event.wireName()));
@@ -394,7 +402,7 @@ public final class WorkflowEngine {
             throw new IllegalArgumentException("the %s scope composes no plan instance"
                     .formatted(status.scopeType().wireName()));
         }
-        var projectId = progress != ProgressAwakeClock.NONE ? projectId() : null;
+        var projectId = progress == ProgressAwakeClock.NONE ? null : projectId();
         var advance = advanceOf(status, history, transaction, null);
         var passage = new StatePassage(parts, advance, new UnitsInForce(parts, advance),
                 new Frames(CallStack.fromStore(status.callStack())));
@@ -421,7 +429,7 @@ public final class WorkflowEngine {
          * @throws NullPointerException if a component is {@code null}
          */
         public OperatorComposition {
-            Objects.requireNonNull(status, "status");
+            Objects.requireNonNull(status, ARG_STATUS);
             Objects.requireNonNull(result, "result");
         }
     }
@@ -458,7 +466,7 @@ public final class WorkflowEngine {
      * @throws InternalFaultException   see {@link #advance(WorkflowStatus)}
      */
     public EngineStep advance(WorkflowStatus status, EngineEvent event) {
-        Objects.requireNonNull(event, "event");
+        Objects.requireNonNull(event, ARG_EVENT);
         return walk(status, null, null, provenanceOf(event)).resume(event);
     }
 
@@ -510,7 +518,7 @@ public final class WorkflowEngine {
      */
     public EngineStep advance(WorkflowStatus status, WorkflowStatusStore store, ScopeTransaction transaction,
             PlanHistory history) {
-        Objects.requireNonNull(history, "history");
+        Objects.requireNonNull(history, ARG_HISTORY);
         return persisted(status, walk(status, history, transaction, Provenance.of(Trigger.RESUME)).resume(), store,
                 transaction);
     }
@@ -527,7 +535,7 @@ public final class WorkflowEngine {
      */
     public EngineStep advance(WorkflowStatus status, EngineEvent event, WorkflowStatusStore store,
             ScopeTransaction transaction) {
-        Objects.requireNonNull(event, "event");
+        Objects.requireNonNull(event, ARG_EVENT);
         return persisted(status, walk(status, null, transaction, provenanceOf(event)).resume(event), store,
                 transaction);
     }
@@ -546,8 +554,8 @@ public final class WorkflowEngine {
      */
     public EngineStep advance(WorkflowStatus status, EngineEvent event, WorkflowStatusStore store,
             ScopeTransaction transaction, PlanHistory history) {
-        Objects.requireNonNull(history, "history");
-        Objects.requireNonNull(event, "event");
+        Objects.requireNonNull(history, ARG_HISTORY);
+        Objects.requireNonNull(event, ARG_EVENT);
         return persisted(status, walk(status, history, transaction, provenanceOf(event)).resume(event), store,
                 transaction);
     }
@@ -557,7 +565,7 @@ public final class WorkflowEngine {
      * @return what the current state waits for; empty when it is no resting state
      */
     public Optional<RestingWait> restingWait(WorkflowStatus status) {
-        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(status, ARG_STATUS);
         return walk(status, null, null, null).restingWait();
     }
 
@@ -571,7 +579,7 @@ public final class WorkflowEngine {
 
     private Advance advanceOf(WorkflowStatus status, @Nullable PlanHistory history,
             @Nullable ScopeTransaction transaction, @Nullable Provenance provenance) {
-        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(status, ARG_STATUS);
         return new Advance(status, history, transaction, provenance, CorrelationId.random(ids));
     }
 
@@ -603,8 +611,8 @@ public final class WorkflowEngine {
 
     private EngineStep persisted(WorkflowStatus before, EngineStep step, WorkflowStatusStore store,
             ScopeTransaction transaction) {
-        Objects.requireNonNull(store, "store");
-        Objects.requireNonNull(transaction, "transaction");
+        Objects.requireNonNull(store, ARG_STORE);
+        Objects.requireNonNull(transaction, ARG_TRANSACTION);
         if (step.status() != before) {
             stamp(step.status().scopeType(), step.status().scopeId());
         }
@@ -637,7 +645,7 @@ public final class WorkflowEngine {
      *                               state
      */
     public EngineStep stepOut(WorkflowStatus status) {
-        return walk(Objects.requireNonNull(status, "status"), null, null, Provenance.of(Trigger.STEP_OUT)).stepOut();
+        return walk(Objects.requireNonNull(status, ARG_STATUS), null, null, Provenance.of(Trigger.STEP_OUT)).stepOut();
     }
 
     /**
@@ -656,8 +664,8 @@ public final class WorkflowEngine {
      */
     public EngineStep stepOut(WorkflowStatus status, WorkflowStatusStore store, ScopeTransaction transaction,
             PlanHistory history) {
-        Objects.requireNonNull(history, "history");
-        return persisted(status, walk(Objects.requireNonNull(status, "status"), history, transaction,
+        Objects.requireNonNull(history, ARG_HISTORY);
+        return persisted(status, walk(Objects.requireNonNull(status, ARG_STATUS), history, transaction,
                 Provenance.of(Trigger.STEP_OUT)).stepOut(), store, transaction);
     }
 
@@ -674,7 +682,7 @@ public final class WorkflowEngine {
      * @throws IllegalArgumentException if the kind is {@code integrity_breach} or no condition kind
      */
     public EngineStep.ConditionRaised raise(WorkflowStatus status, String kind, Map<String, String> facts) {
-        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(status, ARG_STATUS);
         Objects.requireNonNull(facts, "facts");
         return EngineStep.ConditionRaised.raise(status, kind, facts, clock.now());
     }
@@ -691,7 +699,7 @@ public final class WorkflowEngine {
      * @throws IllegalArgumentException if the top-level unit has no such state
      */
     public EngineStep unwindToFallback(WorkflowStatus status, String fallbackStateId) {
-        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(status, ARG_STATUS);
         Objects.requireNonNull(fallbackStateId, "fallbackStateId");
         return walk(status.toBuilder().pendingCondition(null).build(), null, null, Provenance.of(Trigger.FALLBACK))
                 .fallback(fallbackStateId);
@@ -713,9 +721,9 @@ public final class WorkflowEngine {
      */
     public EngineStep unwindToFallback(WorkflowStatus status, String fallbackStateId, WorkflowStatusStore store,
             ScopeTransaction transaction, PlanHistory history) {
-        Objects.requireNonNull(status, "status");
+        Objects.requireNonNull(status, ARG_STATUS);
         Objects.requireNonNull(fallbackStateId, "fallbackStateId");
-        Objects.requireNonNull(history, "history");
+        Objects.requireNonNull(history, ARG_HISTORY);
         StatePassage.closeConditionHold(parts, status, transaction);
         return persisted(status, walk(status.toBuilder().pendingCondition(null).build(), history, transaction,
                 Provenance.of(Trigger.FALLBACK)).fallback(fallbackStateId), store, transaction);

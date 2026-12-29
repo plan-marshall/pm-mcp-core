@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 
@@ -123,7 +124,7 @@ class EngineImportsTest {
 
     /** The imports of one source that name a package of this module the engine may not use, as baseline entries. */
     private static List<String> callerImports(String fileName, String source) {
-        return source.lines().map(IMPORT::matcher).filter(matcher -> matcher.find())
+        return source.lines().map(IMPORT::matcher).filter(Matcher::find)
                 .map(matcher -> matcher.group(1))
                 .filter(imported -> imported.startsWith(MODULE))
                 .filter(imported -> ALLOWED.stream().noneMatch(allowed -> imported.startsWith(allowed + ".")))

@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.InternalFaultException.Reason;
+import de.planmarshall.workflow.ast.CallFrame;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.plan.InstanceUnits;
 
@@ -55,7 +56,7 @@ final class UnitsInForce {
      * @return the unit that declares the state
      */
     WorkflowDefinition of(CallStack stack) {
-        return byId(stack.top().map(frame -> frame.subWorkflowId()).orElse(parts.unit().id()));
+        return byId(stack.top().map(CallFrame::subWorkflowId).orElse(parts.unit().id()));
     }
 
     /**

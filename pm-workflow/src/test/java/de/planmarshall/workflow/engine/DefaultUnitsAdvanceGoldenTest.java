@@ -52,6 +52,7 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
+import de.planmarshall.workflow.ast.TerminalOutcome;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
@@ -235,7 +236,7 @@ class DefaultUnitsAdvanceGoldenTest {
     private static WorkflowDefinition host(WorkflowDefinition callee, String entry) {
         var routes = new StringBuilder();
         callee.states().values().stream().map(StateNode::terminalOutcome).filter(Objects::nonNull)
-                .map(outcome -> outcome.id()).filter(outcome -> !WorkflowEngine.STEPPED_OUT.equals(outcome)).distinct()
+                .map(TerminalOutcome::id).filter(outcome -> !WorkflowEngine.STEPPED_OUT.equals(outcome)).distinct()
                 .forEach(outcome -> routes.append("        %s -> completed%n".formatted(outcome)));
         // A unit without an exit of its own is left through the step-out alone, and the host has no success terminal.
         var completed = routes.isEmpty() ? "" : "state completed terminal completed success%n%n".formatted();
