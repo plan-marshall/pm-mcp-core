@@ -19,7 +19,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongFunction;
 import java.util.function.LongPredicate;
 import java.util.stream.Stream;
@@ -45,7 +44,7 @@ final class OccupiedTrees {
     private final LongPredicate groupAlive;
     private final LongFunction<Optional<Instant>> leaderStart;
     private final Map<Path, List<Group>> groups = new ConcurrentHashMap<>();
-    private final AtomicLong occupations = new AtomicLong();
+    private long occupations;
 
     /** A surviving process group: its id, and the start instant of its leader where it was read. */
     private record Group(long id, @Nullable Instant leaderStartedAt) {
@@ -69,17 +68,21 @@ final class OccupiedTrees {
      */
     void occupy(Path tree, long group, @Nullable Instant leaderStartedAt) {
         var survivor = new Group(group, leaderStartedAt);
-        groups.merge(canonical(tree), List.of(survivor),
-                (known, added) -> Stream.concat(known.stream(), added.stream()).toList());
-        occupations.incrementAndGet();
+        // read before the monitor: a file system that does not answer must not stop the starts that ask for the count
+        var occupied = canonical(tree);
+        synchronized (this) {
+            groups.merge(occupied, List.of(survivor),
+                    (known, added) -> Stream.concat(known.stream(), added.stream()).toList());
+            occupations++;
+        }
     }
 
     /**
      * @return how often a tree was occupied so far; a caller that finds the number it read before its check knows that
-     *         the answer still holds, without a look at a file
+     *         the answer still holds, without a look at a file; the note of a tree and its count are one step
      */
-    long occupations() {
-        return occupations.get();
+    synchronized long occupations() {
+        return occupations;
     }
 
     /**

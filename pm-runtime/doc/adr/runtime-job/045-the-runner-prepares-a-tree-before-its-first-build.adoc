@@ -61,6 +61,10 @@ run per tree and restart is the smaller cost.
 A build without a process feeds nothing that measures: no baseline, no escalation cleared, no comparison of its
 diagnostics with those of the base.
 
+Where the file system records no creation time, a checkout that is deleted and created again at the same path, with the
+same files, can get the file key of the one before. It then counts as prepared until the runtime starts again, and its
+build fails for the missing dependencies. A linked worktree is told apart by its `.git` file there.
+
 The root package alone is prepared. A package in a subfolder with a lockfile of its own is not, until the enrolment
 knows its templates (PLAN-CL-121). The start of a language server does not wait for a preparation.
 
