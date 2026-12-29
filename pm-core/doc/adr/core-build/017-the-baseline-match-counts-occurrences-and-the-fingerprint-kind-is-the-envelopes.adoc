@@ -178,7 +178,8 @@ too permissive.
 * A red of TypeScript or ESLint is a failed `build` row although its parser can say that every failure is filed: their logs
   name no examined module (ADR `core-build/019`), and the step asks for the population first. Since the amendment of
   ADR `core-build/019` of 2026-12-27 that holds under a gate that claims tests alone; under a gate without tests the
-  scope of the command decides for a footprint of npm modules alone.
+  scope of the command decides for a footprint of npm modules alone, where npm ran the command (its amendment of
+  2026-12-28).
 * A tool the parsers have no form for is not seen: its failure beside an old one of a known tool is the base's. unittest,
   pylint, pyright and Prettier are known by a line of theirs and leave the member `false`.
 * A compile error Maven prints without a file (`warnings found and -Werror specified`) reads alike in every module, so the
@@ -256,6 +257,46 @@ the count of its tool that it filed every failure:
 * The Gradle parser did not take the cut of a log, so a cut Gradle log could say that every failure is filed.
 
 No format version changes.
+
+== Amendment of 2026-12-28
+
+A log of the npm family with the marker of one tool alone still left one way open: the second tool had not run (the
+landing analysis of PLAN-AR-33; PLAN-AR-35 deliverable 2). The script `eslint . && tsc --noEmit` stops at an ESLint red.
+Where that red stood on the base, the plan's red was taken for the base's, although nobody had looked at the types.
+
+npm prints the command line of a script before it runs it. Where such a line chains commands with `&&`, the parsers of
+ESLint, TypeScript and Jest say `everyFailureFiled` only when the last link runs their tool and no other command of the
+log names it (`NpmCommandChain`, asked by `NpmTool.readsTheWholeRun`). A log without a chain is judged as before.
+
+Four points are stricter than a look at one line:
+
+* Every command line of the log counts, those of nested scripts and of other workspaces included. In a log with two
+  chains, or in one where a nested script runs the tool as well, the red can be the one of either.
+* The last link has to run the tool, and a mention is not enough: `npm run unit && rm -rf coverage/jest` ends with a
+  link that names Jest and never starts it. Known in front of the tool are variables, `npx`, `node`, `cross-env` and a
+  closed list of their options, because another option can keep the tool from running (`node --version jest`). Another
+  form costs a true `baseline_red` row and never records a false one.
+* A chain with a further line beside it gives no evidence. npm 12 prints no blank line between the scripts it nests, and
+  the banner of a package without a version is the name of the script alone, so the lines of two scripts and those of one
+  command with a line break look alike.
+* A chain gives no evidence where any command line of the log joins commands in another way (`;`, `|`, `||`, `&`). In
+  `npm run gen && tsc; npm run build && jest` the first chain can stop and the shell goes on to the second, and in
+  `tsc && jest || node check.js` the last command can fail in words no parser knows. The same holds where any command
+  but the last link writes into a file or a variable: the command lines of a script it runs are missing in the log then.
+
+A carriage return or a Unicode line end within a command ends no line: npm prints it as a part of the command, and the
+links behind it count.
+
+A `&&` in quotes counts as one of the shell, so `jest --testNamePattern='a && b'` gives no evidence. In
+`sh -c "jest && tsc"` the quoted one does chain, and the Windows shell npm uses takes no single quote for a quote, so a
+rule that skipped quotes would excuse a red whose chain stopped.
+
+Not taken: to read the exit code or the time of each link, which npm does not print, and to read the `package.json` of
+the tree, because the parser is a reader of the log and the file can have changed since the run. What npm does not print
+stays unseen: `npm --silent`, npm 12 with a log level below `notice`, a chain in the command of a Python project, and a
+script that stops without a chain (`pretest`, `run-s`, `jest || exit 1; tsc`). An earlier link that runs the tool under
+another name (`react-scripts test && jest -c e2e.js`), or through a runner that prints its command lines in another form
+or not at all (`yarn`, `concurrently`, `node --run`), stays unseen as well.
 
 == Source
 

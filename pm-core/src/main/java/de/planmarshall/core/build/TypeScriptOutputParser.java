@@ -30,7 +30,8 @@ import org.jspecify.annotations.Nullable;
  * error ...} diagnostic. This port scans both forms over every line and deduplicates across them.
  * <p>
  * The parse says that it filed every failure ({@link ParsedBuild#everyFailureFiled()}) where each error line is filed and
- * each count line agrees, in a whole log that carries no marker of another tool of the npm family.
+ * each count line agrees, in a whole log that carries no marker of another tool of the npm family and no
+ * chain of commands that {@code tsc} is not the last link of ({@link NpmCommandChain}).
  * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
@@ -96,7 +97,7 @@ public class TypeScriptOutputParser {
         return ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(false).testCounts(null)
                 .noTestsRan(ParsedBuild.noTestsRanFrom(status, false, null, false)).skippedTests(List.of())
                 .examinedPopulation(ExaminedPopulation.unknown())
-                .everyFailureFiled(!cut && !NpmTool.TYPESCRIPT.isMarkedByAnother(logText)
+                .everyFailureFiled(!cut && NpmTool.TYPESCRIPT.readsTheWholeRun(logText)
                         && isEveryErrorFiled(logText, diagnostics.size()))
                 .build();
     }

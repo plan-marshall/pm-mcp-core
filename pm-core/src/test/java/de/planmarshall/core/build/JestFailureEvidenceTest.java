@@ -134,6 +134,8 @@ class JestFailureEvidenceTest {
                         NOT_RUN + summary("1 failed, 1 total", "0 total") + SCRIPT_FAILED),
                 Arguments.of("a failed script of a workspace behind its banner and its command",
                         "\n> web@1.0.0 test\n> jest --config=a@b\n\n" + FAILING + ONE_FAILED + SCRIPT_FAILED),
+                Arguments.of("Jest behind a build that ended well", "\n> web@1.0.0 test\n> npm run build && jest\n\n"
+                        + "\n> web@1.0.0 build\n> tsc --noEmit\n\n" + FAILING + ONE_FAILED),
                 Arguments.of("the failed scripts of two workspaces", FAILING + ONE_FAILED + SCRIPT_FAILED
                         + FAILING.replace("src/a", "lib/c") + ONE_FAILED + SCRIPT_FAILED),
                 Arguments.of("a warning about a deprecated option", DEPRECATION_WARNING + DEPRECATION_WARNING
@@ -216,11 +218,18 @@ class JestFailureEvidenceTest {
                 Arguments.of("a failing run without a block, then another script that failed without a Jest summary",
                         FAILING + ONE_FAILED + "\n> e2e@1.0.0 test\n> playwright test\n\n  1 failed\n"
                                 + SCRIPT_FAILED),
-                // Reported: the form a review named for npm 12, "npm notice run <package>@<version> <script>".
+                // Recorded: the banner npm 12.2.3 printed on 2026-12-27, "npm notice run <package>@<version> <script>".
                 Arguments.of("a failing run without a block, then a script behind a notice that it runs",
                         FAILING + ONE_FAILED + "\nnpm notice run e2e@1.0.0 test\n\n  1 failed\n" + SCRIPT_FAILED),
                 Arguments.of("a failing run without a block, then a script of a scoped package that failed",
                         FAILING + ONE_FAILED + "\n> @scope/e2e@1.0.0 test\n> playwright test\n\n" + SCRIPT_FAILED),
+                // Recorded: npm 11.21.3 printed the version as the package states it on 2026-12-29, also "next".
+                Arguments.of("a failing run without a block, then a script of a package whose version starts with v",
+                        FAILING + ONE_FAILED + "\nnpm notice run e2e@v1.0.0 test\n\n  1 failed\n" + SCRIPT_FAILED),
+                Arguments.of("a failing run without a block, then a script of a package whose version is a word",
+                        FAILING + ONE_FAILED + "\n> e2e@next test\n> playwright test\n\n" + SCRIPT_FAILED),
+                Arguments.of("a type check that did not run behind the red",
+                        "\n> web@1.0.0 test\n> jest && tsc --noEmit\n\n" + FAILING + ONE_FAILED),
                 Arguments.of("a line of the block printed twice",
                         FAILING + ONE_FAILED + SCRIPT_FAILED + "npm error code 1\n"),
                 Arguments.of("a failed script beside the summary of an install",

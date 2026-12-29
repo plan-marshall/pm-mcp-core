@@ -35,7 +35,8 @@ import org.jspecify.annotations.Nullable;
  * without the pattern's backtracking, so a hostile line cannot make the parse polynomial.
  * <p>
  * The parse says that it filed every failure ({@link ParsedBuild#everyFailureFiled()}) where the filed errors are as many
- * as the summaries state, with at least one, in a whole log that carries no marker of another tool of the npm family.
+ * as the summaries state, with at least one, in a whole log that carries no marker of another tool of the npm family
+ * and no chain of commands that ESLint is not the last link of ({@link NpmCommandChain}).
  * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
@@ -108,7 +109,7 @@ public class EslintOutputParser {
         ParsedBuild build = ParsedBuild.builder().diagnostics(diagnostics).status(status).successMarker(false)
                 .testCounts(null).noTestsRan(ParsedBuild.noTestsRanFrom(status, false, null, false))
                 .skippedTests(List.of()).examinedPopulation(ExaminedPopulation.unknown())
-                .everyFailureFiled(!cut && !NpmTool.ESLINT.isMarkedByAnother(logText)
+                .everyFailureFiled(!cut && NpmTool.ESLINT.readsTheWholeRun(logText)
                         && isEveryErrorFiled(lines, diagnostics))
                 .build();
         return new EslintResult(build, problemCounts(lines).orElse(null));

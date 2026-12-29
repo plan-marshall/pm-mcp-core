@@ -36,7 +36,12 @@ import org.jspecify.annotations.Nullable;
  * zero, an all-skipped run, a printed failing test or suite count and a filed diagnostic all keep the marker
  * {@code false}.
  * <p>
- * Two behaviours are deliberate changes against the original (ADR {@code core-build/003}): the original reads the first
+ * A block that states no failure is not filed: what a suite wrote to the console ({@code ● Console}) and a warning about
+ * the configuration ({@code ● Validation Warning:}, {@code ● Deprecation Warning:}). A passing run that prints one keeps
+ * its status and its marker. The original files them as failing tests, so this is a deliberate change (ADR
+ * {@code core-build/003}, amended 2026-12-28); {@link JestFailureEvidence} holds the rule.
+ * <p>
+ * Two further behaviours are deliberate changes against it (ADR {@code core-build/003}): the original reads the first
  * {@code Tests:} block only, and it trusts the block's {@code total} over its parts. This port sums every block of a
  * multi-package run, and a block whose total is not the sum of its parts makes the population
  * {@link TestCounts.Unmeasured} rather than a figure that silently disagrees with itself. A count too large for a
@@ -46,7 +51,8 @@ import org.jspecify.annotations.Nullable;
  * <p>
  * The parse says that it filed every failure ({@link ParsedBuild#everyFailureFiled()}) by the count of failing tests and
  * suites ({@link JestFailureEvidence}), in a whole log that carries no marker of another tool of the npm family. The
- * lines npm prints after the failed script of a workspace are no such marker ({@link NpmScriptFailure}).
+ * lines npm prints after the failed script of a workspace are no such marker ({@link NpmScriptFailure}); a chain of
+ * commands that Jest is not the last link of takes the evidence away ({@link NpmCommandChain}).
  * <p>
  * Every line is cut at {@link BuildLogText#MAX_LINE_LENGTH} characters by {@link BuildLogText#boundLines(String)} before
  * any pattern sees it, at the one entry both {@code parse} overloads share (ADR {@code core-build/007}).
@@ -147,7 +153,7 @@ public class JestOutputParser {
                 .noTestsRan(ParsedBuild.noTestsRanFrom(status, successMarker, testCounts, false))
                 .skippedTests(skippedTests(lines))
                 .examinedPopulation(ExaminedPopulation.of(examinedModules(lines)))
-                .everyFailureFiled(!cut && !blocks.lost && !NpmTool.JEST.isMarkedByAnother(logText)
+                .everyFailureFiled(!cut && !blocks.lost && NpmTool.JEST.readsTheWholeRun(logText)
                         && JestFailureEvidence.isComplete(lines, diagnostics, testCounts))
                 .build();
     }
@@ -305,8 +311,12 @@ public class JestOutputParser {
         /** Whether a failure left no diagnostic: its block has no body, or was dropped beside one of another content. */
         private boolean lost;
 
-        private void add(@Nullable String file, @Nullable String test, List<String> stack) {
-            if (test == null) {
+        private void add(@Nullable String file, @Nullable String titleLine, List<String> stack) {
+            if (titleLine == null) {
+                return;
+            }
+            String test = titleLine.strip().substring(TEST_MARKER.length()).strip();
+            if (JestFailureEvidence.isOutput(test, titleLine.startsWith(TEST_MARKER), stack)) {
                 return;
             }
             if (stack.isEmpty()) {
@@ -341,7 +351,7 @@ public class JestOutputParser {
         var blocks = new Blocks();
         var stack = new ArrayList<String>();
         String currentFile = null;
-        String currentTest = null;
+        String currentTitle = null;
         boolean collecting = false;
         for (String line : lines) {
             Matcher fail = FAIL_HEADER.matcher(line);
@@ -349,24 +359,23 @@ public class JestOutputParser {
                 String file = withoutRunTime(fail.group(1).strip());
                 currentFile = file.isBlank() ? null : file;
             } else if (line.strip().startsWith(TEST_MARKER)) {
-                blocks.add(currentFile, currentTest, stack);
+                blocks.add(currentFile, currentTitle, stack);
                 stack.clear();
-                currentTest = line.strip().substring(TEST_MARKER.length()).strip();
+                currentTitle = line;
                 collecting = true;
             } else if (collecting) {
                 String stripped = line.strip();
                 if (!stripped.isEmpty()) {
                     stack.add(line);
-                } else if (currentTest != null && !stack.isEmpty()
-                        && stack.stream().anyMatch(frame -> frame.contains(STACK_FRAME))) {
-                    blocks.add(currentFile, currentTest, stack);
+                } else if (stack.stream().anyMatch(frame -> frame.contains(STACK_FRAME))) {
+                    blocks.add(currentFile, currentTitle, stack);
                     stack.clear();
                     collecting = false;
-                    currentTest = null;
+                    currentTitle = null;
                 }
             }
         }
-        blocks.add(currentFile, currentTest, stack);
+        blocks.add(currentFile, currentTitle, stack);
         return blocks;
     }
 

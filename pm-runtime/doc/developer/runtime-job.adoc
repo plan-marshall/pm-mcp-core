@@ -841,7 +841,18 @@ its row names that module and no other: the row states the scope and `FreshnessG
 state is a divergence. A whole-tree run without filter or skip property is stamped as before. The ledger's closed
 `gate_kind` set holds no `test`, so a red run of that notation has no row in any case (ADR `core-build/015`, amended
 2026-12-24).
-The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`), the side-state filter, the
+The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`). For a gate that claims tests the
+log has to name every module of the footprint. For a gate that claims none, as `quality-gate`, the scope of the command
+decides in place of the log, on one condition: the build system of the job, the first part of its budget key
+(`BuildOutputParser.buildSystem`), is the one the footprint modules belong to, `npm` for modules that are all of the npm
+family and `pyproject` for modules that are all of the Python family. A command that names no module then covers the
+whole footprint, and one scoped to a module covers that module, and only where the row states that scope. For every
+other build system the log is asked as well, and one that names no module of the footprint withholds the row: a passing
+`maven:quality-gate` over npm modules alone gets no fresh row, and a red one whose failures all stand on the base gets a
+failed `build` row and no `baseline_red` one, because no tool looked at a module of the footprint (ADR
+link:../../../pm-core/doc/adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[`core-build/019`],
+amendments of 2026-12-27 and 2026-12-28).
+The step then applies the side-state filter, the
 uncovered-changes join with the report-staleness flag derived from the coverage report's modification time against the
 job's start, and `BaselineVerdictEngine`; it counts the diagnostics whose path lies outside the worktree root into
 `gate_facts.diagnostic_paths_outside_root`, and derives the side-state module directories from every discovered module

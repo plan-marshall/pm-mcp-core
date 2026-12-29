@@ -46,9 +46,10 @@ import lombok.experimental.UtilityClass;
  * suite ends what an earlier run stated, and so does the banner with which npm starts the next script, so a block
  * behind a passing run, or behind another script that printed no summary of Jest, has no failing run of its own.
  * <p>
- * One limit is accepted: the block names the script and not the tool. Where one script of a workspace runs Jest and then
- * a second tool whose failure has no form the parsers know, one block follows one failing Jest run and the log keeps its
- * evidence, as it would if npm printed nothing.
+ * One limit is accepted: the block names the script and not the tool. A second tool chained behind Jest with
+ * {@code &&} takes the evidence away ({@link NpmCommandChain}). Where one script of a workspace runs Jest and then,
+ * whatever Jest answered ({@code jest ; <tool>}), a second tool whose failure has no form the parsers know,
+ * one block follows one failing Jest run and the log keeps its evidence, as it would if npm printed nothing.
  *
  * @since 0.1
  */
@@ -81,10 +82,19 @@ class NpmScriptFailure {
     private static final String SUITES_LINE = "Test Suites:";
 
     /**
-     * How the banner starts that npm prints before it runs a script: {@code > <package>@<version> <script>}, and
-     * {@code npm notice run <package>@<version> <script>}, the form a review reported for npm 12.
+     * How each line of the banner starts that npm prints before it runs a script, the line that names the script and
+     * the one with its command: {@code > <package>@<version> <script>}, and
+     * {@code npm notice run <package>@<version> <script>}, as a run of npm 12.2.3 printed it (recorded 2026-12-27).
      */
-    private static final List<String> BANNER_STARTS = List.of("> ", "npm notice run ");
+    static final List<String> BANNER_STARTS = List.of("> ", "npm notice run ");
+
+    /**
+     * A package with its version in front of a script. A name holds no {@code =} and, but for its scope, no slash, so
+     * neither an address nor a path in the first word of a command is a package. The version is taken as it stands,
+     * because npm prints what the package states ({@code v1.0.0}, {@code next}; recorded 2026-12-29).
+     */
+    private static final Pattern PACKAGE_AND_SCRIPT = Pattern.compile(
+            "^(?:@[^\\s/\\\\@=]++/)?[^\\s/\\\\@=]++@\\S*+ .*$");
 
     /** A summary line of Jest that states at least one failed test or suite. */
     private static final Pattern FAILING_RUN =
@@ -128,18 +138,15 @@ class NpmScriptFailure {
     /**
      * Whether a line is the banner of a script: it starts as a banner does and names a package with its version,
      * {@code web@1.0.0} or {@code @scope/web@1.0.0}, before the script. The line with the command of the script,
-     * {@code > jest --coverage}, starts the same way and is none.
+     * {@code > jest --coverage}, starts the same way and is none, also where its first word holds an {@code @}
+     * ({@code > MAIL=dev@example.org jest}).
      */
-    private static boolean isScriptBanner(String line) {
+    static boolean isScriptBanner(String line) {
         return BANNER_STARTS.stream().anyMatch(start -> namesAPackageBehind(start, line));
     }
 
     private static boolean namesAPackageBehind(String start, String line) {
-        if (!line.startsWith(start)) {
-            return false;
-        }
-        int blank = line.indexOf(' ', start.length());
-        return blank > 0 && line.lastIndexOf('@', blank) > start.length();
+        return line.startsWith(start) && PACKAGE_AND_SCRIPT.matcher(line.substring(start.length())).matches();
     }
 
     private static boolean isNewLineOfTheBlock(String content, Set<Pattern> seen) {

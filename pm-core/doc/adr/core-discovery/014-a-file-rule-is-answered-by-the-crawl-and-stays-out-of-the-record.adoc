@@ -84,8 +84,8 @@ The answer needs no place in the record. It is looked up when the rule is evalua
   that holds a listing, the queries and the assembly, uses `ModuleFiles.of`, which normalizes the listing's entries
   and takes the root as it stands too: it is the canonical root that caller's confinement approved, and through a
   root that is a link, also one put in the root's place afterwards, no file counts. A real directory at the same path
-  is the project: the comparison is one of path names, and a probe bound to the directory itself is left to the
-  follow-up on the confined traversal.
+  is the project: the comparison is one of path names. That is a limit: no probe is bound to the directory itself, so a
+  real directory put in the root's place afterwards is read as the project.
 * With two callers the lookup refuses one name more: a name that holds a step to a parent directory, also one that
   leaves the module and comes back (`../service/x` asked of the module `service`). Before, such a name passed as the
   shortest form of itself and found the module's own file by a second path. The ignored paths the queries hand over
@@ -109,7 +109,7 @@ The answer needs no place in the record. It is looked up when the rule is evalua
 
 Alternatives considered for the amendment: storing the found files in the record, which the decision above refuses for
 the drift report; a second lookup with its own limits in `core.domain`, which could answer differently from the crawl,
-and which the package may not hold, because `core.domain` reads no working tree; and answering a rule on a file from an
+and which the evaluation may not hold, because it reads no working tree and answers from the facts handed over; and answering a rule on a file from an
 incomplete listing as if no path were ignored, which would let a file of an ignored tree activate a domain without a
 word.
 

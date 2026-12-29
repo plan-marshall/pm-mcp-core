@@ -351,6 +351,12 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   `skipped`, `todo`, `passed` and `total` (`Tests: 2 failed, 1 todo, 2 passed, 5 total`). A `todo` test did not run, so it
   counts as a skipped one, and a run of `todo` tests alone has no passed test and so no success marker. A `Tests:` line
   with any other part is not read and leaves the population `Unmeasured`.
+  A block that states no failure is not filed (ADR `core-build/003`, amendment of 2026-12-28; the rule is
+  `JestFailureEvidence.isOutput`): what a suite wrote to the console (`● Console`, whose first line is the call
+  alone, `console.log`) and a warning about the configuration (`● Validation Warning:`, `● Deprecation Warning:`, which stand at
+  the start of their line, where Jest indents the title of a failing test). Jest prints the console block of a passing
+  suite too when a run has several suites (recorded with Jest 30.5.2), so such a run keeps the status `SUCCESS` and its
+  success marker, and a red is compared with the base without what its tests wrote.
 * *TAP* — each `not ok N - <name>` line is a `TEST_FAILURE`; the YAML block that follows supplies `error`, `location` and
   `stack`, and without a block the test's own name is the message. The `# tests` / `# pass` / `# fail` / `# skipped`
   block supplies the counts. The plan is checked per run: a run starts at every line that starts with `TAP version`, and
@@ -721,12 +727,28 @@ as `Unknown`; ruff and mypy findings certify lint or type checks only and never 
 population is module-level only: the logs carry no compiled-source inventory, so none is recorded and none is faked, and
 the four parsers that carry no module at all (npm errors, TypeScript, ESLint and TAP) record `Unknown` by design.
 
+`FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
+(operator decision 2026-12-14): Maven -> POM project name; Gradle -> the full project path with the leading colon
+removed (`:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`), the same rule the Gradle parser prints;
+Jest and pytest -> first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and
+receive no module facts; the settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resulting labels to
+`PopulationCheck.evaluate` as the footprint, which stays a plain comparison of labels. Underivable labels (for example a
+missing Maven name or missing test path, or two Jest packages resolving to one `packages` label), unmatchable path labels
+(`.`, `..`, an absolute path's first directory, a Windows path), or colliding labels yield `Resolution.Unknown` /
+`Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`. `DiscoveredModuleFacts` carries neither the Maven
+project name nor the Jest/pytest test path, so `ModuleInput.fromDiscovery` takes them as extra arguments. `PopulationCheck.evaluate(population, footprintModules)` trims footprint labels cleanly (`strip`)
+like `ExaminedPopulation.Measured`, refuses blank labels, returns `PASS` for an empty footprint under a `Measured`
+population, and returns `UNKNOWN` whenever `population` is `Unknown`.
+
 ==== The scope of the command
 
-For one kind of run the log is not asked at all (ADR `core-build/019`, amendment of 2026-12-27; the operator's decision of
-2026-12-26). A gate that claims no tests — every gate that is not `test`, `module-tests`, `verify`, `coverage` or
-`integration-tests` — over a footprint whose modules are all of the npm family, or all of the Python family
-(`FootprintLabels.isCommandScoped`), examined what its command was scoped to (`FootprintLabels.evaluateCommandScope`):
+For one kind of run the log is not asked at all (ADR `core-build/019`, amendments of 2026-12-27 and 2026-12-28; the
+operator's decision of 2026-12-26). A gate that claims no tests — every gate that is not `test`, `module-tests`,
+`verify`, `coverage` or `integration-tests` — examined what its command was scoped to
+(`FootprintLabels.evaluateCommandScope`) where the build system that ran it is the one of the footprint
+(`FootprintLabels.isCommandScoped`): npm over modules that are all of the npm family, or `pyproject` over modules that
+are all of the Python family. The step reads the build system from the budget key of the job
+(`BuildOutputParser.buildSystem`). Then:
 
 * a command that names no module covers every module of the footprint;
 * the scope is compared with the module paths as they stand: a footprint with a path that starts or ends with a blank is
@@ -742,22 +764,18 @@ module whose label comes from its test path, so the log of the shipped quality g
 never cover its footprint: a passing run got no fresh row and a red that stood on the base no `baseline_red` row. Such a
 gate runs one command over the tree or over one module, and the adapter knows which (`GateInput.selection`), so the
 scope is the better evidence. The modules are compared by their paths, as the scope and the row name them, and not by
-the labels a log would print. Nothing changes for a gate that claims tests, for a footprint with a Maven or a Gradle
-module, whose logs name their modules, for a footprint of both families, where one command cannot have covered both,
-and for an empty footprint: there `PopulationCheck` reads the log as before.
+the labels a log would print. The log is read by `PopulationCheck` for a gate that claims tests, for a footprint with a
+Maven or a Gradle module, whose logs name their modules, for a footprint of both families, where one command cannot have
+covered both, for an empty footprint, and for the command of any other build system. A `maven:quality-gate` over a
+footprint of npm modules looked at none of them, whatever its scope says: where its log names other modules or none, a
+passing run gets no fresh row and a red no `baseline_red` one. The same holds for a build system no catalogue knows.
+The check compares labels and not families, so one case stays open, as it was before the scope decided anything: a log
+that names a label of the footprint by coincidence passes, as the `src` of mypy (`src/main.py`) does beside an npm module
+whose tests lie in `src`.
 
-`FootprintLabels` maps each footprint module's discovery facts to the parser label its build family prints
-(operator decision 2026-12-14): Maven -> POM project name; Gradle -> the full project path with the leading colon
-removed (`:subprojects:app-core` -> `subprojects:app-core`, `:` -> `root`), the same rule the Gradle parser prints;
-Jest and pytest -> first path segment of a test path (`SkippedTest.moduleOf`). The parsers stay pure log readers and
-receive no module facts; the settlement (`PLAN-AR-11`) calls `FootprintLabels` and passes the resulting labels to
-`PopulationCheck.evaluate` as the footprint, which stays a plain comparison of labels. Underivable labels (for example a
-missing Maven name or missing test path, or two Jest packages resolving to one `packages` label), unmatchable path labels
-(`.`, `..`, an absolute path's first directory, a Windows path), or colliding labels yield `Resolution.Unknown` /
-`Verdict.UNKNOWN`, never `PASS` and never a silent `MISSING_MODULES`. `DiscoveredModuleFacts` carries neither the Maven
-project name nor the Jest/pytest test path, so `ModuleInput.fromDiscovery` takes them as extra arguments. `PopulationCheck.evaluate(population, footprintModules)` trims footprint labels cleanly (`strip`)
-like `ExaminedPopulation.Measured`, refuses blank labels, returns `PASS` for an empty footprint under a `Measured`
-population, and returns `UNKNOWN` whenever `population` is `Unknown`.
+One limit is accepted: the command is trusted to have looked at what it names. What the project's own `lint` script or
+the configuration of a tool leaves out is not seen: a script that lints one folder (`eslint src`), an `ignores` entry of
+ESLint, an `exclude` of `tsconfig.json`, of mypy or of ruff. Such a gate still covers the whole footprint by this rule.
 
 === The gate scope
 
@@ -1144,8 +1162,9 @@ parser does not know can stand beside the old one the base explains. A builder t
   coverage threshold … not met`, `Error: Jest: Got error running globalTeardown …`) leave it `false`, and so does a run
   that found no test (`No tests found, exiting with code 1`). So does an obsolete
   snapshot in the `Snapshots:` line, with which Jest ends with an error although no test failed. A `● Console`, a
-  `● Validation Warning:` and a `● Deprecation Warning:` block are filed, but they are no failures and count for neither
-  number.
+  `● Validation Warning:` and a `● Deprecation Warning:` block state no failure, are not filed and count for neither
+  number. A failing test that has one of these titles is filed and is not counted either, because the title does not
+  tell the two apart, so its log leaves the member `false`.
   A run that ended before its last suite leaves it `false` as well: the failed, the skipped and the passed suites of each
   `Test Suites:` line have to be as many as its total, so `Test Suites: 1 failed, 1 of 3 total`, which `--bail` prints,
   names two suites whose tests are stated nowhere. Jest leaves the skipped suites out of the number before `of`, so
@@ -1191,9 +1210,40 @@ because the lost head can hold another failure; `BuildLogParsers` of `pm-runtime
 the Gradle parser hold the same rule. `parse(String)` answers as for a whole log, so a caller that read the log itself
 has to pass the cut; `CutLogFileTest` reads a file longer than the read takes through `parse(Path)` of each of the six. And a log of the npm
 family that carries the marker of a second tool is `false`: it is handed to one parser and the findings of the other tool
-are not read. The parser decides that itself (`NpmTool.isMarkedByAnother`), by the patterns `BuildLogParsers` dispatches
+are not read. The parser decides that itself (`NpmTool.readsTheWholeRun`), by the patterns `BuildLogParsers` dispatches
 with, so the answer does not depend on who calls it. npm is a tool of the family, so a log with its own `npm error` lines
 or with the summary of an install is `false` as well, and so is one with the lines of a Prettier check.
+
+A second tool that never ran leaves no marker. A script that chains commands (`eslint . && tsc --noEmit`) stops at the
+first one that fails, so an ESLint red says nothing about the type check behind it. `NpmTool.readsTheWholeRun` therefore
+also reads the command lines npm prints before it runs a script (`NpmCommandChain`):
+
+----
+> web@1.0.0 lint
+> eslint . && tsc --noEmit
+----
+
+npm 8, 9, 10 and 11 print that form, and npm 12 prints `npm notice run web@1.0.0 lint` and
+`npm notice run eslint . && tsc --noEmit`; a script that holds a line break goes on in a further line with the same
+start (recorded with 8.19.4, 9.9.4, 10.2.0, 10.9.11, 11.21.3 and 12.2.3 on 2026-12-28). A carriage return or a Unicode
+line end within a command stands in the line as it is and does not end it. Where such a line chains commands
+with `&&`, a red log of ESLint, TypeScript or Jest keeps its evidence only when the last link runs the tool of the parser
+(`eslint`, `tsc`, `jest`) and no other command of the log names it: then every link before it ended well, but for the
+limits below, and none was left out. So `tsc --noEmit && eslint .` keeps the evidence of an ESLint red, and `npm run build && jest`, whose nested
+script npm prints as well, that of a Jest red. `eslint . && tsc --noEmit` gives none for an ESLint red, a chain whose last
+link names no tool (`npm run lint && npm run format:check`) none at all, and neither does a log with two chains, because
+the red can be the one of either. A chain with a further line beside it gives none as well: npm 12 prints no blank line
+between nested scripts, and the banner of a package without a version is the name of the script alone, so such a line can
+be another script as well as the rest of the command. A chain gives none
+either where any command line of the log joins commands in another way (`;`, `|`, `||`, `&`): in front of the last `&&` the
+shell goes on although the chain stopped, and behind it another command can fail unread
+(`tsc && jest || node check.js`). Such a word in quotes counts as well (`jest --testNamePattern='a && b'`), because
+`sh -c "jest && tsc"` does chain there. Nor is there evidence where any command but the last link writes into a file or a
+variable (`npm run unit > unit.log && jest`), because the command lines of a script it runs are missing in the log then. The last link may set variables and
+start the tool through `npx`, `node` or `cross-env` with one of the options `NpmCommandChain` lists, and pass the tool
+any option; a link that starts it in another form (`react-scripts test`, `yarn jest`, `node --version jest`) gives no
+evidence. Such
+a red is a failed `build` row. A log without a chain is judged as before.
 
 One kind of `npm error` lines is no finding of a second tool, for the Jest parser alone (`NpmScriptFailure`). The shipped
 module test of an npm project is `npm test --workspace <module>`, and after a failed script of a workspace npm prints a
@@ -1216,8 +1266,7 @@ log keeps its evidence where every error line of npm belongs to such a block, a 
 further line at most once with no other line between them, and a failing Jest run (a `Tests:` or a `Test Suites:` line
 with a failed count) stands before each block and after the block before it. The `Test Suites:` line of a run without a
 failed suite ends what an earlier run stated, and so does the banner with which npm starts the next script
-(`> e2e@1.0.0 test`, or `npm notice run e2e@1.0.0 test`, the form a review reported for npm 12 and which no run here
-has shown), so a block behind a passing run, or behind another script that printed no summary of Jest, has no
+(`> e2e@1.0.0 test`, or `npm notice run e2e@1.0.0 test`, as a run of npm 12.2.3 printed it, recorded 2026-12-27), so a block behind a passing run, or behind another script that printed no summary of Jest, has no
 failing run of its own, also where an earlier run of the log failed and printed no block. Any other error line of npm
 (`npm error code ERESOLVE`), a block without a failing run of its own (two blocks after one failing run, a script that
 failed before Jest started) and the summary of an install leave the member `false` as before. The dispatch of a log to
@@ -1226,12 +1275,25 @@ nothing by it: the shipped quality gate runs `npm run lint` at the root, and npm
 script there (recorded with npm 11.21.3). A lint script run in a workspace does print the block, and its red stays a
 failed `build` row.
 
-Limits remain. These are the six known ways in which a failure stays unseen, so that a red it causes beside an old
+Limits remain. These are the known ways in which a failure stays unseen, so that a red it causes beside an old
 failure the base explains is taken for the base's.
 
 * *A tool without a known form.* A failure of a tool the parsers do not know, in words none of the forms above has, is
-  not seen. The block of npm after a failed script of a workspace does not stand in for it any more: where one script
-  runs Jest and then such a tool, one block follows one failing Jest run and the log keeps its evidence.
+  not seen. The block of npm after a failed script of a workspace does not stand in for it: where one script runs Jest
+  and then such a tool whatever Jest answered (`jest ; <tool>`), one block follows one failing Jest run and the log keeps
+  its evidence. A tool chained behind Jest with `&&` takes the evidence away.
+* *A command that never ran and that no line names.* `npm --silent` prints no command line, npm 12 prints none with a
+  log level below `notice` (`--loglevel=warn`), and neither does a chain in the command of a Python project, so a chain
+  there is not seen. A script that stops at its first failure without a chain shows none either: a `pretest` or `prelint`
+  script that failed, `run-s` of `npm-run-all`, a shell script the command starts, and a stop in the shell's other words
+  (`jest || exit 1; tsc --noEmit`, `set -e; jest; tsc --noEmit`). npm 12 prints the same command line once only, so where
+  two workspaces have the same chain the second one is not seen.
+* *A link that runs the tool under another name.* In `react-scripts test && jest -c e2e.js` the last link names Jest and
+  no other link does, but the red can be the one of the first, and the last did not run then. The same holds for
+  a link that starts it through a runner that prints its command lines in another form or not at all (`yarn unit && jest -c e2e.js`, `node --run unit`,
+  `concurrently "npm:types" && tsc -p e2e`).
+* *A finding a Maven plugin prints at `[INFO]` only.* The Maven parser files the `[ERROR]` and `[WARNING]` lines, and it
+  does not know that such a finding was printed.
 * *A Maven compile error without a file.* `warnings found and -Werror specified` reads alike in every module, so the
   same error of a second module leaves no line of its own; the new warnings behind it do.
 * *A parallel Maven build that hides the line about its threads.* A build with several threads (`-T`) is without
@@ -1253,8 +1315,8 @@ population_, _The scope of the command_). Under a gate that claims tests (`test`
 `integration-tests`) the log has to name the modules of the footprint. The TypeScript and the ESLint log name none (ADR
 `core-build/019`), so their red under such a gate stays a failed `build` row, also where every failure is filed, and a
 gate of Jest or pytest gets its `baseline_red` row when its log names the modules of the footprint. Under a gate that
-claims no tests, as `quality-gate`, the scope of the command decides for a footprint of npm modules alone or of Python
-modules alone, so a red of ESLint, `tsc`, mypy or ruff that stands on the base gets its `baseline_red` row there.
+claims no tests, as `quality-gate`, the scope of an npm command decides for a footprint of npm modules alone and that of
+a `pyproject` command for one of Python modules alone, so a red of ESLint, `tsc`, mypy or ruff that stands on the base gets its `baseline_red` row there.
 
 One trap remains under a gate that claims tests. The findings of mypy and ruff name the source folder of a module
 (`src/main.py` gives `src`), while the label of a Python module of the footprint comes from the path of its tests
