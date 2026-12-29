@@ -176,10 +176,7 @@ public final class RoleValidation {
         if (values.isEmpty()) {
             return false;
         }
-        if (values.contains(value)) {
-            return true;
-        }
-        return value.compareTo(values.getFirst()) > 0;
+        return values.contains(value) || EffortValue.highestBelow(values, value).isPresent();
     }
 
     private static void requireModelAllowed(ModelCatalogue catalogue, RoleArtifact artifact, String harness,

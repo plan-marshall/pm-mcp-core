@@ -62,6 +62,13 @@ model is read at enrolment, at every start of the runtime and at every project s
 enrolment beside the model; an `argv` probe that does not finish within its compiled bound leaves the identity unread (link:../timeouts/03-retention-harness-config.adoc#weights-probe-bound[Timeouts & Budgets Specification, Weights Probe Bound]). It is a member of the qualification digest, so a model whose weights changed is unqualified
 until it is graded again, and the change is audited `harness_updated`, naming the model and both identities.
 
+The identity a probe reads is that of the model as the serving program applies it: it changes when the weights change,
+and also when the chat template or a standing system instruction changes that the program puts around every request,
+because both reach the model ahead of the launch prompt and neither is part of the weights. A model runner's digest of
+its model manifest is such an identity; a digest of the weight tensors alone is not, and a qualification bound to it
+would stand for a model that is addressed differently. The runtime cannot tell the two apart from a value, so a profile
+whose serving program reports no such identity declares `null`, and the model is then identified by its name alone.
+
 [#endpoint-verification]
 === Verification of an Endpoint
 

@@ -120,7 +120,7 @@ public final class RoleAssignmentValidation {
         if (values.isEmpty()) {
             return false;
         }
-        return values.contains(value) || value.compareTo(values.getFirst()) > 0;
+        return values.contains(value) || EffortValue.highestBelow(values, value).isPresent();
     }
 
     private static RoleRefusal invalid(RoleValidationReason reason, String role, RoleArtifact artifact, String detail) {

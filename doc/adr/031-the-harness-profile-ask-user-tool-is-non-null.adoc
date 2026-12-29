@@ -29,7 +29,7 @@ tool needs no `null` branch; the absence is the empty string, not a `@Nullable` 
 1. **A `@Nullable String` for a profile without the tool**: *Rejected*: every reader would test for `null` before the
    one comparison it makes, and the comparison against a role's tool names already answers "no match" for the empty
    string.
-2. **`Optional<String>` as the component type**: *Rejected* by `CLAUDE.md` and ADR 021: `Optional` is a return type
+2. **`Optional<String>` as the component type**: *Rejected* by `AGENTS.md` and ADR 021: `Optional` is a return type
    only.
 
 == Consequences

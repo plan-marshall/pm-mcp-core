@@ -126,7 +126,8 @@ and the slot grammars (`argument_rejected`). Each refusal names the act that res
 The role's effective `model` and `effort` fill the `{{model}}` and `{{effort}}` slots of the harness's
 template; a `null` value fills neither slot; a model tier of the default assignment is rendered into the model the
 harness's profile maps it to (`headless.model_tiers`); and an effort the harness does not accept for the model narrows
-to the nearest accepted lower value, recorded as `effort_narrowed_from` in the job record. No other configuration names
+to the nearest accepted lower value on the scale `low`, `medium`, `high`, `xhigh`, `max`, recorded as
+`effort_narrowed_from` in the job record. No other configuration names
 a model or an effort for a worker, and no agent file is installed per model or per client.
 
 [#agent-composition]

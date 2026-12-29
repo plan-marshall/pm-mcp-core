@@ -59,7 +59,7 @@ Run from the root of the repository:
 * Tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-runtime -am"`
 * Integration tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "verify -Pintegration-tests -pl pm-runtime -am"`
 
-The commands for the whole repository are in `CLAUDE.md`.
+The commands for the whole repository are in `AGENTS.md`.
 
 The HTTP tests run against the mock web server of `cui-test-mockwebserver-junit5`, a test dependency of the module.
 

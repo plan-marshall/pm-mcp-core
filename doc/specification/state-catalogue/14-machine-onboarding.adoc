@@ -73,9 +73,9 @@ Declared in `onboarding.pmwf` (`scope machine`, compiled only, frontmatter type 
 |[[state-onboard.completed]]`onboard.completed`
 |`machine`
 |`operator_wait`
-|`onboard.next` (`completed`), `onboard.auto-result` (`done`); `settings.choose` (`done`).
-|The machine scope's resting state; its facts name the next step (enrol and set up a project) and every recorded aspect. `settings` opens the machine's settings.
-|`settings` -> `settings.choose`.
+|`onboard.next` (`completed`), `onboard.auto-result` (`done`); `settings.choose` (`done`); `onboard.kit-update`.
+|The machine scope's resting state; its facts name the next step (enrol and set up a project) and every recorded aspect. `settings` opens the machine's settings. The event `kit_update_due` leaves the rest without the operator: an item is `update_available` with a pin, the consent of its type is remembered, and the intake did not run on that pin yet.
+|`settings` -> `settings.choose`; `kit_update_due` -> `onboard.kit-update`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/01-onboarding.adoc#UC-ONB-1[UC-ONB-1]
 |===
 
@@ -91,9 +91,9 @@ States of `onboarding.pmwf`, reached from `onboard.completed` once the onboardin
 |[[state-settings.choose]]`settings.choose`
 |`machine`
 |`operator_wait`
-|`onboard.completed` (`settings`); every aspect call state (`stepped_out`) and `onboard.next` (`settings`); `settings.withdraw` (`keep`), `settings.remove-consent`, `settings.record`, `settings.store-credential` (`store_unavailable`), `settings.verify-providers`, `settings.kit-intake`.
-|`facts`: what the machine recorded per aspect, the remembered consents, the documents mode, the diagram format, the cleanup's durations, the credentials with their status (an expired one, and the plans it holds), the machine's ecosystems, the machine's kit (its items with their status and the projects and epics that switched each on), and the paired devices. Links: `reconfigure:<aspect>`; `kit_add`, `kit_update:<item>` (each calling `kit-intake`, <<state-settings.kit-intake>>), `kit_check`, `kit_remove:<item>`, `kit_technology`; `withdraw:<consent>`; `documents_mode`; `diagrams_format`; `cleanup_durations`; `credential:<key>`; `verify_providers` (check the providers again on request, link:../credentials-and-enrolment/01-provider-credentials.adoc#provider-verification[Credentials & Enrolment Specification, Provider Verification]); `done`. The paired devices and the upstream servers are acted on through their own endpoints (link:../../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#devices[CLI, Coordination & Security Specification, Devices in Both Clients]; xref:01-conventions-generic-conditions.adoc#operator-flows[Operator Flows That Are Not Workflow Units], `kit.*`).
-|`reconfigure` -> the aspect's call state (`onboard_run: reconfigure`); `withdraw` -> `settings.withdraw`; `documents_mode` -> `settings.documents-mode`; `diagrams_format` -> `settings.diagrams-format`; `cleanup_durations` -> `settings.cleanup-durations`; `credential` -> `settings.credential`; `verify_providers` -> `settings.verify-providers`; `kit_add`, `kit_update` -> `settings.kit-intake`; `kit_check`, `kit_remove`, `kit_technology` -> this state; `done` -> `onboard.completed`.
+|`onboard.completed` (`settings`); every aspect call state (`stepped_out`) and `onboard.next` (`settings`); `settings.withdraw` (`keep`), `settings.remove-consent`, `settings.record`, `settings.store-credential` (`store_unavailable`), `settings.verify-providers`, `settings.kit-intake`, `settings.kit-check-consent`.
+|`facts`: what the machine recorded per aspect, the remembered consents, the documents mode, the diagram format, the cleanup's durations, the credentials with their status (an expired one, and the plans it holds), the machine's ecosystems, the machine's kit (its items with their status and the projects and epics that switched each on), and the paired devices. Links: `reconfigure:<aspect>`; `kit_add`, `kit_update:<item>` (each calling `kit-intake`, <<state-settings.kit-intake>>), `kit_check`, `kit_auto_check` (<<state-settings.kit-check-consent>>), `kit_remove:<item>`, `kit_technology`; `withdraw:<consent>`; `documents_mode`; `diagrams_format`; `cleanup_durations`; `credential:<key>`; `verify_providers` (check the providers again on request, link:../credentials-and-enrolment/01-provider-credentials.adoc#provider-verification[Credentials & Enrolment Specification, Provider Verification]); `done`. The paired devices and the upstream servers are acted on through their own endpoints (link:../../../../plan-marshall-documentation/doc/specification/cli-and-security/03-web-server.adoc#devices[CLI, Coordination & Security Specification, Devices in Both Clients]; xref:01-conventions-generic-conditions.adoc#operator-flows[Operator Flows That Are Not Workflow Units], `kit.*`).
+|`reconfigure` -> the aspect's call state (`onboard_run: reconfigure`); `withdraw` -> `settings.withdraw`; `documents_mode` -> `settings.documents-mode`; `diagrams_format` -> `settings.diagrams-format`; `cleanup_durations` -> `settings.cleanup-durations`; `credential` -> `settings.credential`; `verify_providers` -> `settings.verify-providers`; `kit_add`, `kit_update` -> `settings.kit-intake`; `kit_auto_check` -> `settings.kit-check-consent`; `kit_check`, `kit_remove`, `kit_technology` -> this state; `done` -> `onboard.completed`.
 |link:../../../../plan-marshall-documentation/doc/use-cases/01-onboarding.adoc#UC-ONB-10[UC-ONB-10]
 
 |[[state-settings.withdraw]]`settings.withdraw`
@@ -175,6 +175,22 @@ States of `onboarding.pmwf`, reached from `onboard.completed` once the onboardin
 |`call kit-intake` with the source and pin of the act (xref:21-kit-intake-and-harnesses.adoc#state-catalogue-kit-intake[state-catalogue-kit-intake]); the act is answered with the outcome and the registry as it stands after it.
 |`recorded`, `refused`, `rejected` -> `settings.choose` (the outcome, and for `refused` its reason, in `facts`).
 |xref:21-kit-intake-and-harnesses.adoc#state-catalogue-kit-intake[state-catalogue-kit-intake]
+
+|[[state-settings.kit-check-consent]]`settings.kit-check-consent`
+|`machine`
+|`operator_wait`
+|`settings.choose` (`kit_auto_check`).
+|Consent kind `check_kit_updates`: ask the recorded release source of every item for a newer release, at most once a day, sending nothing beyond the request. `yes_remember`; `no`.
+|`yes_remember`, `no` -> `settings.choose`.
+|link:../kits/01-items-and-registry.adoc#kit-registry[Kits Specification, The Machine Registry]
+
+|[[state-onboard.kit-update]]`onboard.kit-update`
+|`machine`
+|`call`
+|`onboard.completed` (`kit_update_due`).
+|`call kit-intake` with the item's source and the pin its status holds; one item per call. `recorded` writes the report `kit.updated`; `refused` and `rejected` record on the item what was raised, so that the intake does not run on that pin again.
+|`recorded`, `refused`, `rejected` -> `onboard.completed`.
+|link:../kits/01-items-and-registry.adoc#kit-unattended-update[Kits Specification, Unattended Update]
 |===
 
 How the machine records the documents mode and the cleanup durations is documented in the

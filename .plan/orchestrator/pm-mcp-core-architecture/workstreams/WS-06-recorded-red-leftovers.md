@@ -13,7 +13,7 @@ This workstream owns what the re-read of the open layer-3 minors on 2026-12-23 f
 
 Since 2026-12-26 it also owns PLAN-AR-34, the last leftovers of the epic: a domain rule on a file, which never holds today, and the tests its landings recorded as too weak.
 
-Since 2026-12-29 it also owns PLAN-AR-36: the tests stop reading the specification, because a specification changed ahead of the code turned `main` red.
+Since 2026-12-29 it also owns PLAN-AR-36: the tests stop reading the specification, because a specification changed ahead of the code turned `main` red. And PLAN-AR-37: the commands a project names itself, without which no Python project builds. And PLAN-AR-38: a gate that consists of several jobs, for two build systems and for standalone npm packages.
 
 ## Surface
 
@@ -29,3 +29,5 @@ Since 2026-12-29 it also owns PLAN-AR-36: the tests stop reading the specificati
 - PLAN-AR-34-domain-file-rules-and-tests-that-pin-their-rule
 - PLAN-AR-35-a-gate-is-judged-by-the-command-that-ran
 - PLAN-AR-36-no-test-reads-the-specification
+- PLAN-AR-37-the-commands-a-project-names-itself
+- PLAN-AR-38-a-gate-may-consist-of-several-jobs

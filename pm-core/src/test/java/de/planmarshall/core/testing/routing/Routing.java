@@ -35,7 +35,7 @@ import mockwebserver3.RecordedRequest;
  * answer is consumed once, so a paged read primes one answer per page; a branch answers every request to its target once
  * the queue of that key is empty, and decides from the request itself.
  * <p>
- * This class is published in {@code pm-core:tests} (ADR 012 and {@code CLAUDE.md} amended): every module of the
+ * This class is published in {@code pm-core:tests} (ADR 012 and {@code AGENTS.md} amended): every module of the
  * product can reach it, including {@code pm-runtime}, which depends on the foundation alone.
  */
 public final class Routing {

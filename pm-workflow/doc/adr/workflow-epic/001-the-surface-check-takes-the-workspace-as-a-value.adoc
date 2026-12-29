@@ -14,7 +14,7 @@ Accepted.
 The staging-time surface disjointness check (Model Work § Staging-Time Surface Disjointness, item 1) resolves a queue
 row's `declared_surface {paths, modules}` against what git tracks at the epic's `HEAD`, the module directories of module
 discovery, and the git-ignored paths. `pm-workflow` depends on `pm-core` alone among the product modules and reaches
-neither git nor the machine store (CLAUDE.md, Dependency Rules), so it cannot read those facts itself. The facts also
+neither git nor the machine store (AGENTS.md, Dependency Rules), so it cannot read those facts itself. The facts also
 move between two calls: a directory that is tracked when one row is staged is not necessarily tracked when the next is.
 
 == Decision
@@ -40,5 +40,5 @@ component of the view, never a second read inside the engine.
 
 == Source
 
-Work package `epic-surface-and-ended-acts`; Model Work § Staging-Time Surface Disjointness, item 1; `CLAUDE.md`
+Work package `epic-surface-and-ended-acts`; Model Work § Staging-Time Surface Disjointness, item 1; `AGENTS.md`
 Dependency Rules.

@@ -19,7 +19,7 @@ Run from the root of the repository:
 
 * Tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "test -pl pm-providers/pm-provider-ci -am"`
 
-The commands for the whole repository are in `CLAUDE.md`.
+The commands for the whole repository are in `AGENTS.md`.
 
 == Test artifact
 
@@ -30,7 +30,7 @@ forge (`PullRequestFixture`, a forge name), the `CiGenerators` factory that regi
 (`repositoryRefs()`, `pullRequests()`, `forgeNames()`), and the shared pull-request observation rows
 (`PullRequestObservationRows`). The `test-jar` goal includes only this package, so the
 module's own tests are not published. `pm-provider-github`, `pm-provider-gitlab` and `pm-provider-forgejo` consume it as a test-scope
-dependency of type `test-jar`, as CLAUDE.md records; the version comes from the root POM's `dependencyManagement`.
+dependency of type `test-jar`; the version comes from the root POM's `dependencyManagement`.
 The artifact and its consumers are recorded in
 link:../../doc/adr/012-generator-artifacts.adoc[ADR 012] and link:doc/adr/provider-ci/012-one-pull-request-fixture-serves-both-adapters.adoc[ADR provider-ci/012].
 

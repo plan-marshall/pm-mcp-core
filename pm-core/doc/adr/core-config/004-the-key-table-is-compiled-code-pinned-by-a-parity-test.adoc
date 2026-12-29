@@ -33,7 +33,7 @@ a table row fails that test.
 1. *Derive the key set at run time from a copy of the schema in a resource.* Rejected: it is a second copy of the schema
    beside the first, and the two drift while both look authoritative.
 2. *Read the schema blocks of the `.adoc` specification at run time.* Rejected: the specification is not on the class
-   path of the JARs (CLAUDE.md, model-facing content), and reading it from a file path would make production code depend
+   path of the JARs (AGENTS.md, model-facing content), and reading it from a file path would make production code depend
    on a checkout layout.
 
 == Consequences
