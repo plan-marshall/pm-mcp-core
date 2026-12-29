@@ -46,8 +46,8 @@ import lombok.experimental.UtilityClass;
  * the log joins commands in another way ({@code ;}, {@code |}, {@code ||}, {@code &}): in front of the last {@code &&}
  * the chain can have stopped and the shell went on, and behind it a command nobody read can have failed. Such a word in
  * quotes counts as one of the shell: {@code sh -c "jest && tsc"} chains there, and the shells npm uses do not agree on
- * what a quote is. The same holds where a command in front of the last link writes into a file, because the command
- * lines of a script it runs are missing in the log then ({@code npm run unit > unit.log && jest}).
+ * what a quote is. The same holds where any command but the last link writes into a file or a variable, because
+ * the command lines of a script it runs are missing in the log then ({@code npm run unit > unit.log && jest}).
  * <p>
  * A log without a chain is not judged here. What npm does not print is not seen: a run with {@code npm --silent}, or of
  * npm 12 with a log level below {@code notice}, has no command line. Neither is a script that stops in another way
@@ -68,8 +68,8 @@ class NpmCommandChain {
      */
     private static final Pattern OTHER_JOIN = Pattern.compile("[;|]|(?<![&>])&(?!&)");
 
-    /** A redirection to a file or a device, not to another stream ({@code 2>&1}). */
-    private static final Pattern INTO_A_FILE = Pattern.compile(">(?!&\\d)");
+    /** What keeps output out of the log: a redirection, but not to another stream ({@code 2>&1}), or a substitution. */
+    private static final Pattern HIDES_OUTPUT = Pattern.compile(">(?!&\\d)|\\$\\(|`");
 
     /** The lines npm prints for a script whose command holds no line break. */
     private static final int BANNER_AND_COMMAND = 2;
@@ -111,7 +111,7 @@ class NpmCommandChain {
         blocks.stream().filter(block -> !block.equals(chain)).forEach(others::addAll);
         var mention = Pattern.compile("\\b" + Pattern.quote(tool) + "\\b", Pattern.CASE_INSENSITIVE);
         var link = chain.getLast().substring(last + CHAIN.length());
-        return others.stream().noneMatch(line -> OTHER_JOIN.matcher(line).find() || INTO_A_FILE.matcher(line).find()
+        return others.stream().noneMatch(line -> OTHER_JOIN.matcher(line).find() || HIDES_OUTPUT.matcher(line).find()
                 || mention.matcher(line).find()) && !OTHER_JOIN.matcher(link).find() && runs(link, tool);
     }
 

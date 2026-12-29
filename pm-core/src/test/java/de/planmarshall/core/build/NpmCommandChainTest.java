@@ -76,6 +76,8 @@ class NpmCommandChainTest {
             "tsc -b && jest & node scripts/check.js",
             "eslint . &> eslint.log && jest",
             "npm run unit > unit.log && jest -c e2e.config.js",
+            "RESULT=$(npm run unit) && jest -c e2e.config.js",
+            "RESULT=`npm run unit` && jest -c e2e.config.js",
             "tsc -b && node --version jest",
             "tsc -b && node --check node_modules/jest/bin/jest.js",
             "tsc -b && npx --help jest",

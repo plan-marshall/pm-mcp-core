@@ -281,8 +281,8 @@ Four points are stricter than a look at one line:
   command with a line break look alike.
 * A chain gives no evidence where any command line of the log joins commands in another way (`;`, `|`, `||`, `&`). In
   `npm run gen && tsc; npm run build && jest` the first chain can stop and the shell goes on to the second, and in
-  `tsc && jest || node check.js` the last command can fail in words no parser knows. The same holds where a command in
-  front of the last link writes into a file: the command lines of a script it runs are missing in the log then.
+  `tsc && jest || node check.js` the last command can fail in words no parser knows. The same holds where any command
+  but the last link writes into a file or a variable: the command lines of a script it runs are missing in the log then.
 
 A `&&` in quotes counts as one of the shell, so `jest --testNamePattern='a && b'` gives no evidence. In
 `sh -c "jest && tsc"` the quoted one does chain, and the Windows shell npm uses takes no single quote for a quote, so a
