@@ -1,0 +1,101 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.dialect;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import de.cuioss.workflow.model.Form;
+import de.cuioss.workflow.spi.Keywords;
+import de.cuioss.workflow.spi.Options;
+import de.cuioss.workflow.spi.Scope;
+import de.planmarshall.workflow.ast.ReservedKeywords;
+import de.planmarshall.workflow.ast.WorkflowScope;
+
+// The words are the contract: each literal is a word of the workflow language of the product.
+@DisplayName("The words and options of the plan dialect")
+class PlanWordsTest {
+
+    @ParameterizedTest
+    @EnumSource(WorkflowScope.class)
+    @DisplayName("every scope of the product is a scope word, and only a sub-workflow is called")
+    void everyScopeIsAWord(WorkflowScope scope) {
+        var word = scope.name().toLowerCase(java.util.Locale.ROOT);
+
+        assertEquals(Optional.of(new Scope(word, Scope.Terminal.OPTIONAL, word.equals("subworkflow"))),
+                PlanWords.words().scope(word), "the scope with its two traits");
+    }
+
+    @Test
+    @DisplayName("names the unit types, relations with their forms, and the outcome class of the product")
+    void namesTheWordsOfTheLanguage() {
+        var words = PlanWords.words();
+
+        assertAll(
+                () -> assertEquals(Set.of("workflow", "recipe", "subworkflow", "system", "task", "instance"),
+                        words.unitTypes(), "the six unit types of the product"),
+                () -> assertEquals(Set.of("next", "alt", "retry", "fix", "loop_back", "submit", "escalate",
+                        "consult", "abort"), words.relations(), "the link relations of the product"),
+                () -> assertEquals(Form.SUBMIT, words.forms().get("submit"), "a submit link submits"),
+                () -> assertEquals(Form.NOOP, words.forms().get("next"), "a next link sends nothing"),
+                () -> assertEquals(Set.of("stepped_out"), words.outcomeClasses(), "the outcome class of the dialect"),
+                () -> assertEquals(Set.of("commit_message", "path", "list<path>"), words.inputTypes(),
+                        "the slot-bound input types"),
+                () -> assertEquals(Set.of("secret", "schema"), words.parameterTypes(), "the parameter types of the dialect"),
+                () -> assertEquals(Set.of("entity"), words.placeholders(), "the placeholder of a link id"),
+                () -> assertTrue(words.frontmatterKeys().containsAll(List.of("name", "icon", "reads_config",
+                        "input_default", "slot_type", "signature")), "the frontmatter keys of the product"));
+    }
+
+    @Test
+    @DisplayName("reserves the keywords of the product the core does not reserve itself, but not a link id")
+    void reservesTheKeywordsOfTheProduct() {
+        var reserved = PlanWords.words().reserved();
+
+        assertAll(
+                () -> assertTrue(reserved.contains("job"), "a keyword of the product is reserved"),
+                () -> assertFalse(reserved.contains("consult"), "a word written as a link id is not"),
+                () -> assertFalse(reserved.contains("state"), "a keyword of the core is not repeated"),
+                () -> assertTrue(ReservedKeywords.ALL.containsAll(reserved), "nothing else is reserved"),
+                () -> assertTrue(ReservedKeywords.ALL.stream().allMatch(word -> reserved.contains(word)
+                        || Keywords.ALL.contains(word) || PlanWords.RESERVED_OUTSIDE_LINK_IDS.contains(word)),
+                        "every keyword is reserved by one of the two"));
+    }
+
+    @Test
+    @DisplayName("bounds calls, chains and sizes as the product does, and switches step_out on")
+    void optionsOfTheProduct() {
+        assertEquals(new Options(5, 1_000, new Options.SizeBounds(1_048_576, 200, 80), true), PlanWords.options(),
+                "the options of the plan dialect");
+    }
+
+    @Test
+    @DisplayName("names a rule of the dialect by the refusal rule of the product, and back")
+    void rulesMapBothWays() {
+        var expected = Map.of("plan.duplicate-id", "DUPLICATE_ID", "dsl.clause-place", "STRUCTURE",
+                "dsl.reserved-word", "RESERVED_KEYWORD", "dsl.size", "FRONTMATTER", "dsl.missing-scope",
+                "MISSING_SCOPE", "verify.graph", "none");
+
+        expected.forEach((rule, refusal) -> assertEquals(refusal,
+                PlanRules.refusalRule(rule).map(Enum::name).orElse("none"), "the refusal rule of " + rule));
+    }
+}

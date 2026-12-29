@@ -124,6 +124,7 @@ records the leads (fixtures in `pm-core:tests`, `toBuilder` on `ProjectEnrolment
 * link:../../pm-workflow/doc/adr/workflow-ast/[`pm-workflow/doc/adr/workflow-ast/`]: the tree of the workflow language.
 * link:../../pm-workflow/doc/adr/workflow-consult/[`pm-workflow/doc/adr/workflow-consult/`]: the consultation: its delivery, its link rules, its record in the asking task and the links its task refuses.
 * link:../../pm-workflow/doc/adr/workflow-diagram/[`pm-workflow/doc/adr/workflow-diagram/`]: the documentation generator of a workflow unit.
+* link:../../pm-workflow/doc/adr/workflow-dialect/[`pm-workflow/doc/adr/workflow-dialect/`]: the workflow language as a dialect of the shared workflow core.
 * link:../../pm-workflow/doc/adr/workflow-dsl/[`pm-workflow/doc/adr/workflow-dsl/`]: the parser and printer of the workflow language.
 * link:../../pm-workflow/doc/adr/workflow-engine/[`pm-workflow/doc/adr/workflow-engine/`]: the interpreter of the state machine.
 * link:../../pm-workflow/doc/adr/workflow-envelope/[`pm-workflow/doc/adr/workflow-envelope/`]: the cost sizing, the size-to-token table and the envelope budget.
