@@ -11,12 +11,8 @@ package de.planmarshall.workflow.engine;
 
 import java.io.Serial;
 import java.time.Instant;
-import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Deque;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +32,6 @@ import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.InternalFaultException.Reason;
 import de.planmarshall.core.service.ProgressAwakeClock;
-import de.planmarshall.core.spi.AwaitedEvent;
 import de.planmarshall.core.spi.Command;
 import de.planmarshall.core.spi.CommandSettlement;
 import de.planmarshall.core.spi.JobStarter;
@@ -52,14 +47,11 @@ import de.planmarshall.core.spi.WorkflowClock;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
 import de.planmarshall.core.store.ConfinementOutcome;
 import de.planmarshall.core.store.JournalScopeType;
-import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PathConfinement;
 import de.planmarshall.core.store.PlanHistory;
-import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
-import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatus.ActiveJob;
 import de.planmarshall.core.store.WorkflowStatus.JobEntry;
@@ -80,15 +72,12 @@ import de.planmarshall.workflow.ast.ParamType;
 import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
-import de.planmarshall.workflow.ast.TerminalOutcome;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.input.InputValidator;
 import de.planmarshall.workflow.plan.CompositionEvent;
 import de.planmarshall.workflow.plan.CompositionResult;
 import de.planmarshall.workflow.plan.InstanceComposition;
-import de.planmarshall.workflow.plan.InstancePosition;
 import de.planmarshall.workflow.plan.InstanceUnits;
-import de.planmarshall.workflow.plan.PlanInstanceComposer;
 import de.planmarshall.workflow.verify.VerificationResult;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
 import de.planmarshall.workflow.verify.WorkflowValidator;
@@ -179,28 +168,6 @@ public final class WorkflowEngine {
     /** The fact naming the reason that raised a condition. */
     private static final String FACT_REASON = "reason";
 
-    /** The phase of a scope whose unit carries no phase sub-workflow. */
-    private static final String WORKSPACE_PHASE = "workspace";
-
-    private static final String MACHINE_PHASE = "machine";
-
-    private static final String EPIC_PHASE = "epic";
-
-    /** The phase a plan scope opens at, before its first state is entered. */
-    private static final String FIRST_PHASE = "phase-1-init";
-
-    /**
-     * The phase of every end but an abort: the delivery terminals {@code completed}, {@code handed_back} and
-     * {@code returned} take it whatever their outcome class; the outcome tells them apart.
-     */
-    private static final String COMPLETED_PHASE = "completed";
-
-    /** The phase of an end whose terminal outcome id is {@value #ABORTED_OUTCOME}, as of {@code plan.aborted}. */
-    private static final String ABORTED_PHASE = "aborted";
-
-    /** The terminal outcome id of an operator-initiated end, the only end that takes {@value #ABORTED_PHASE}. */
-    private static final String ABORTED_OUTCOME = "aborted";
-
     /**
      * The merge path's rebase-to-merge critical section (Phase Workflows § Merge Path; Runtime Lifecycle § Pausing and
      * Starting a Plan), which a pause at {@code now} drains before it holds. It is the explicit non-waiting set of
@@ -208,12 +175,8 @@ public final class WorkflowEngine {
      */
     private static final Set<String> MERGE_SECTION = MergeSection.STATES;
 
-    /** The states the plan unit declares itself that name no phase: they carry the phase the plan called last. */
-    private static final Set<String> PLAN_UNIT_OWN_STATES = Set.of("plan.return", "plan.aborted");
-
     private final WorkflowDefinition unit;
-    private final Map<String, WorkflowDefinition> units;
-    private final PrimitiveRegistry registry;
+    private final EngineParts parts;
     private final ParameterBinder binder;
     private final JobStarter jobs;
     private final QueueTaskCreator tasks;
@@ -221,11 +184,8 @@ public final class WorkflowEngine {
     private final WorkflowClock clock;
     private final ProgressAwakeClock progress;
     private final Supplier<String> project;
-    private final @Nullable WaitSlices waits;
     private final RandomGenerator ids;
     private final @Nullable InputBindingContext bindingContext;
-    private final @Nullable InstanceComposition composition;
-    private final @Nullable InstanceUnits versionUnits;
     private final GuardEvaluator.@Nullable GuardFacts guardFacts;
 
     /**
@@ -324,7 +284,7 @@ public final class WorkflowEngine {
         this.unit = Objects.requireNonNull(unit, "unit");
         Objects.requireNonNull(catalog, "catalog");
         Objects.requireNonNull(validator, "validator");
-        this.registry = Objects.requireNonNull(registry, "registry");
+        Objects.requireNonNull(registry, "registry");
         this.binder = Objects.requireNonNull(binder, "binder");
         Objects.requireNonNull(ports, "ports");
         this.jobs = ports.jobs();
@@ -333,15 +293,12 @@ public final class WorkflowEngine {
         this.clock = ports.clock();
         this.progress = Objects.requireNonNullElse(ports.progress(), ProgressAwakeClock.NONE);
         this.project = Objects.requireNonNullElse(ports.project(), () -> "");
-        this.waits = ports.waits();
         this.ids = ports.ids();
         this.bindingContext = ports.bindingContext();
-        this.composition = ports.composition();
-        this.versionUnits = ports.units();
         this.guardFacts = ports.guardFacts();
         var verified = new LinkedHashMap<String, WorkflowDefinition>();
         verifyWithCallees(unit, catalog, validator, verified);
-        this.units = Collections.unmodifiableMap(verified);
+        this.parts = new EngineParts(unit, Collections.unmodifiableMap(verified), registry, binder, ports);
     }
 
     /** @return the top-level unit the engine runs */
@@ -430,11 +387,11 @@ public final class WorkflowEngine {
         Objects.requireNonNull(history, "history");
         var before = initialStatus(scopeType, scopeId, title);
         var run = new Run(before, history, transaction, Provenance.of(Trigger.START));
-        var refused = run.composeStart();
+        var refused = run.passage.composeStart();
         if (refused.isPresent()) {
             return EngineStep.ConditionRaised.raise(before, PRECONDITION_UNMET, refused.orElseThrow(), clock.now());
         }
-        return persisted(before, run.chain(startStateOf(run.unitOf(CallStack.empty())).id()), store, transaction);
+        return persisted(before, run.chain(startStateOf(run.units.of(CallStack.empty())).id()), store, transaction);
     }
 
     private WorkflowStatus initialStatus(JournalScopeType scopeType, @Nullable String scopeId,
@@ -445,7 +402,7 @@ public final class WorkflowEngine {
                 .scopeType(scopeType)
                 .scopeId(scopeId)
                 .title(title)
-                .phase(initialPhase(scopeType))
+                .phase(ScopePhase.initial(scopeType))
                 .state(startState.id())
                 .callStack(List.of())
                 .policyCounters(Map.of())
@@ -469,7 +426,7 @@ public final class WorkflowEngine {
                     "the unit '%s' declares no start state; a unit with entries is called, never started"
                             .formatted(definition.id()));
         }
-        return stateOf(definition, startStateId);
+        return Routing.stateOf(definition, startStateId);
     }
 
     /**
@@ -509,8 +466,8 @@ public final class WorkflowEngine {
         }
         var projectId = progress != ProgressAwakeClock.NONE ? projectId() : null;
         var run = new Run(status, history, transaction, null);
-        var result = run.composeOperator(event);
-        var composed = run.flush();
+        var result = run.passage.composeOperator(event);
+        var composed = run.passage.flushed();
         if (projectId != null) {
             stamp(projectId, composed.scopeType(), composed.scopeId());
         }
@@ -559,11 +516,11 @@ public final class WorkflowEngine {
             return EngineStep.ConditionRaised.of(status);
         }
         var stack = CallStack.fromStore(status.callStack());
-        var node = stateOf(run.unitOf(stack), status.state());
+        var node = Routing.stateOf(run.units.of(stack), status.state());
         if (pauseHolds(status, node, PauseStage.BEFORE_WORK, false)) {
             return run.hold(node);
         }
-        run.resumeEntry(node);
+        run.passage.resumed(node);
         return switch (node.behavior()) {
             case StateBehavior.AutoStep _, StateBehavior.SubWorkflowCall _ -> run.chain(node.id());
             case StateBehavior.TerminalState _ ->
@@ -621,8 +578,8 @@ public final class WorkflowEngine {
             return EngineStep.ConditionRaised.of(status);
         }
         var stack = CallStack.fromStore(status.callStack());
-        var node = stateOf(run.unitOf(stack), status.state());
-        var wait = RestingWait.of(status, awaitedEventOf(node.behavior()));
+        var node = Routing.stateOf(run.units.of(stack), status.state());
+        var wait = RestingWait.of(status, parts.awaitedEventOf(node.behavior()));
         if (!wait.accepts(event)) {
             throw new IllegalArgumentException("the state '%s' waits for %s and does not accept %s"
                     .formatted(node.id(), wait, event));
@@ -635,10 +592,10 @@ public final class WorkflowEngine {
             case StateBehavior.JobStep job when job.composite() ->
                 chainOrRaise(status, run, run.runPrimitive(node, job.primitiveId(), job.transitions()));
             case StateBehavior.JobStep job when event instanceof EngineEvent.JobSettled(_, var fate) ->
-                run.chain(run.leftTo(node, transitionOf(node, job.transitions(), fate, Map.of()), fate));
+                run.chain(run.leftTo(node, Routing.transitionOf(node, job.transitions(), fate, Map.of()), fate));
             case StateBehavior.ModelJob modelJob when event instanceof EngineEvent.TasksSettled(var outcomes, var submissions, var outcome) -> {
                 run.fillSlotFromTask(node, outcomes, submissions);
-                yield run.chain(run.leftTo(node, transitionOf(node, modelJob.transitions(), outcome, Map.of()),
+                yield run.chain(run.leftTo(node, Routing.transitionOf(node, modelJob.transitions(), outcome, Map.of()),
                         outcome));
             }
             case StateBehavior.QuestionWait question when event instanceof EngineEvent.QuestionResolved resolved ->
@@ -792,10 +749,10 @@ public final class WorkflowEngine {
     public Optional<RestingWait> restingWait(WorkflowStatus status) {
         Objects.requireNonNull(status, "status");
         var run = new Run(status, null);
-        var node = stateOf(run.unitOf(CallStack.fromStore(status.callStack())), status.state());
+        var node = Routing.stateOf(run.units.of(CallStack.fromStore(status.callStack())), status.state());
         return switch (node.behavior()) {
             case StateBehavior.InteractiveLinks _, StateBehavior.JobStep _, StateBehavior.ModelJob _,
-                StateBehavior.QuestionWait _ -> Optional.of(RestingWait.of(status, awaitedEventOf(node.behavior())));
+                StateBehavior.QuestionWait _ -> Optional.of(RestingWait.of(status, parts.awaitedEventOf(node.behavior())));
             case StateBehavior.AutoStep _, StateBehavior.SubWorkflowCall _, StateBehavior.TerminalState _ ->
                 Optional.empty();
         };
@@ -939,7 +896,7 @@ public final class WorkflowEngine {
         var read = questions.read(new QuestionRecordReader.ReadRequest(status.scopeId(), resolved.questionId()));
         return switch (read) {
             case QuestionRead.Resolved(var outcome) when outcome.equals(resolved.outcome()) ->
-                run.chain(run.leftTo(node, transitionOf(node, question.transitions(), outcome, Map.of()),
+                run.chain(run.leftTo(node, Routing.transitionOf(node, question.transitions(), outcome, Map.of()),
                         outcome));
             case QuestionRead.Resolved(var outcome) -> throw new IllegalArgumentException(
                     "the question %s resolved with '%s', not with '%s'".formatted(resolved.questionId(), outcome,
@@ -1001,7 +958,7 @@ public final class WorkflowEngine {
         if (stack.isEmpty()) {
             throw new IllegalStateException("the scope is in no sub-workflow; there is no frame to step out of");
         }
-        var node = stateOf(run.unitOf(stack), status.state());
+        var node = Routing.stateOf(run.units.of(stack), status.state());
         if (!(node.behavior() instanceof StateBehavior.InteractiveLinks)) {
             throw new IllegalStateException("only a resting link state offers the step-out, not '%s'"
                     .formatted(node.id()));
@@ -1065,7 +1022,7 @@ public final class WorkflowEngine {
         Objects.requireNonNull(status, "status");
         Objects.requireNonNull(fallbackStateId, "fallbackStateId");
         Objects.requireNonNull(history, "history");
-        closeConditionHold(status, transaction);
+        StatePassage.closeConditionHold(parts, status, transaction);
         return persisted(status,
                 unwindToFallback(status,
                         new Run(status.toBuilder().pendingCondition(null).build(), history, transaction,
@@ -1074,20 +1031,8 @@ public final class WorkflowEngine {
                 store, transaction);
     }
 
-    /**
-     * Closes the row of a condition hold the fallback clears, from the raise to now. The unwinding leaves no state by a
-     * transition, so no other wait writes a row in this transaction.
-     */
-    private void closeConditionHold(WorkflowStatus status, ScopeTransaction transaction) {
-        if (waits != null) {
-            status.condition().filter(WorkflowStatus.PendingCondition::awaitsOperator)
-                    .ifPresent(condition -> waits.closeHold(transaction, WaitReason.CONDITION_HOLD, status.phase(),
-                            condition.raisedAt(), clock.now()));
-        }
-    }
-
     private EngineStep unwindToFallback(WorkflowStatus status, Run run, String fallbackStateId) {
-        var top = run.unitOf(CallStack.empty());
+        var top = run.units.of(CallStack.empty());
         if (!top.states().containsKey(fallbackStateId)) {
             throw new IllegalArgumentException("the unit '%s' has no fallback state '%s'"
                     .formatted(top.id(), fallbackStateId));
@@ -1097,59 +1042,18 @@ public final class WorkflowEngine {
     }
 
     private EngineStep ended(WorkflowStatus status, StateNode terminal, List<CommandSettlement> settlements) {
-        var outcome = terminalOutcomeOf(terminal);
-        var phase = ABORTED_OUTCOME.equals(outcome.id()) ? ABORTED_PHASE : COMPLETED_PHASE;
+        var outcome = Routing.terminalOutcomeOf(terminal);
+        var phase = ScopePhase.ofEnd(outcome.id());
         var at = clock.now();
         var endedStatus = phase.equals(status.phase()) ? status
                 : status.toBuilder().phase(phase).phaseEnteredAt(at).updatedAt(at).build();
         return new EngineStep.Ended(RevisionWindow.keptOrLapsed(endedStatus), outcome.id(), outcome.outcomeClass(), settlements);
     }
 
-    /** The outcome a terminal state reports; a terminal state without one is a fault of the unit. */
-    private static TerminalOutcome terminalOutcomeOf(StateNode terminal) {
-        var outcome = terminal.terminalOutcome();
-        if (outcome == null) {
-            throw fault(Reason.UNRESOLVED_NAME, "the terminal state '%s' declares no outcome", terminal.id());
-        }
-        return outcome;
-    }
-
     private EngineStep resting(WorkflowStatus status, StateNode node, List<CommandSettlement> settlements) {
-        return new EngineStep.Resting(status, node.id(), awaitedEventOf(node.behavior()), settlements);
+        return new EngineStep.Resting(status, node.id(), parts.awaitedEventOf(node.behavior()), settlements);
     }
 
-    private AwaitedEvent awaitedEventOf(StateBehavior behavior) {
-        return switch (behavior) {
-            case StateBehavior.InteractiveLinks _ -> AwaitedEvent.OPERATOR_ACT;
-            case StateBehavior.JobStep job -> job.composite() ? primitiveOf(job.primitiveId()).awaitedEvent()
-                    : AwaitedEvent.JOB_SETTLED;
-            case StateBehavior.ModelJob _ -> AwaitedEvent.TASK_SETTLED;
-            case StateBehavior.QuestionWait _ -> AwaitedEvent.QUESTION_ANSWER;
-            case StateBehavior.AutoStep _, StateBehavior.SubWorkflowCall _, StateBehavior.TerminalState _ ->
-                AwaitedEvent.NONE;
-        };
-    }
-
-    private WorkflowDefinition verifiedUnit(String unitId) {
-        var found = units.get(unitId);
-        if (found == null) {
-            throw fault(Reason.UNRESOLVED_NAME, "the sub-workflow '%s' is not a verified unit of the engine", unitId);
-        }
-        return found;
-    }
-
-    private static StateNode stateOf(WorkflowDefinition definition, String stateId) {
-        var node = definition.states().get(stateId);
-        if (node == null) {
-            throw fault(Reason.UNRESOLVED_NAME, "the unit '%s' has no state '%s'", definition.id(), stateId);
-        }
-        return node;
-    }
-
-    private Primitive<?, ?> primitiveOf(String primitiveId) {
-        return registry.find(primitiveId).orElseThrow(
-                () -> fault(Reason.UNRESOLVED_NAME, "the primitive '%s' is not registered", primitiveId));
-    }
 
     /** The link of an operator wait the operator's act names, with its submitted parameters checked against its free parameters. */
     private static LinkSpec linkOf(StateBehavior.InteractiveLinks links, EngineEvent.OperatorAct act) {
@@ -1182,7 +1086,7 @@ public final class WorkflowEngine {
             return Optional.empty();
         }
         if (guardFacts == null) {
-            throw fault(Reason.UNRESOLVED_NAME, "the link '%s' depends on the configuration, but the engine has no guard facts",
+            throw EngineParts.fault(Reason.UNRESOLVED_NAME, "the link '%s' depends on the configuration, but the engine has no guard facts",
                     link.idPattern());
         }
         return switch (GuardEvaluator.evaluate(guard, guardFacts)) {
@@ -1220,95 +1124,6 @@ public final class WorkflowEngine {
         return ((LinkAction.ExecutePrimitive) link.action()).primitiveId();
     }
 
-    /**
-     * The phase a scope opens at, before its first state is entered: the scope's own phase for the scope types that
-     * carry one, and the first plan phase otherwise. {@code enter} derives the phase of the state actually reached.
-     */
-    private static String initialPhase(JournalScopeType scopeType) {
-        return switch (scopeType) {
-            case WORKSPACE -> WORKSPACE_PHASE;
-            case MACHINE -> MACHINE_PHASE;
-            case EPIC -> EPIC_PHASE;
-            case PLAN -> FIRST_PHASE;
-            case LESSONS -> throw new IllegalArgumentException("the lesson store has no status document");
-        };
-    }
-
-    /**
-     * The phase of the state about to be current (PM-WF-16): the phase sub-workflow on the call stack, else the phase
-     * unit the current unit itself is, else the phase the plan unit's call state {@code phases.<name>} names, else the
-     * scope's own phase. No unit and no state declares a phase of its own.
-     *
-     * @param currentUnit the unit the state belongs to
-     * @param stateId     the identifier of the state
-     * @param stack       the call stack at the state
-     * @param previous    the phase the scope carried before, the last fallback of a plan scope
-     */
-    private static String phaseOf(WorkflowDefinition currentUnit, String stateId, CallStack stack, String previous,
-            JournalScopeType scopeType) {
-        for (var frame : stack.unwound()) {
-            var phase = Phase.ofUnit(frame.subWorkflowId());
-            if (phase.isPresent()) {
-                return phase.get().wireName();
-            }
-        }
-        var unitPhase = Phase.ofUnit(currentUnit.id());
-        if (unitPhase.isPresent()) {
-            return unitPhase.get().wireName();
-        }
-        var callStatePhase = Phase.ofCallState(stateId);
-        if (callStatePhase.isPresent()) {
-            return callStatePhase.get().wireName();
-        }
-        if (scopeType == JournalScopeType.PLAN) {
-            var prefixed = phaseOfStatePrefix(stateId);
-            if (prefixed.isPresent()) {
-                return prefixed.get().wireName();
-            }
-        }
-        return previous;
-    }
-
-    /**
-     * The phase a flat <em>plan</em> unit's state names by the first segment of its identifier ({@code execute.commit}),
-     * which the engine's fixtures and a pre-split unit carry where a composed unit has the call state
-     * {@code phases.execute}. The caller consults it for a plan scope only: a unit of another scope never takes a plan
-     * phase from its state ids.
-     * A composed unit derives its phase from the call stack, so this is the last fallback before the previous phase. A
-     * state of the plan unit itself that names no phase ({@code plan.return}, {@code plan.aborted}) keeps the phase the
-     * plan called last, so those two are not read as the phase {@code plan}.
-     */
-    private static Optional<Phase> phaseOfStatePrefix(String stateId) {
-        var dot = stateId.indexOf('.');
-        if (dot < 0) {
-            return Optional.empty();
-        }
-        var segment = stateId.substring(0, dot);
-        if (PLAN_UNIT_OWN_STATES.contains(stateId)) {
-            return Optional.empty();
-        }
-        return Phase.ofStatePrefix(segment);
-    }
-
-    private static String phaseOf(WorkflowDefinition currentUnit, String stateId, CallStack stack,
-            WorkflowStatus status) {
-        var scopePhase = switch (status.scopeType()) {
-            case WORKSPACE -> WORKSPACE_PHASE;
-            case MACHINE -> MACHINE_PHASE;
-            case EPIC -> EPIC_PHASE;
-            case PLAN -> status.phase();
-            case LESSONS -> throw new IllegalArgumentException("the lesson store has no status document");
-        };
-        return phaseOf(currentUnit, stateId, stack, scopePhase, status.scopeType());
-    }
-
-    private static InternalFaultException fault(Reason reason, String message, Object... names) {
-        var details = new HashMap<String, Object>();
-        for (var index = 0; index < names.length; index++) {
-            details.put("name_" + index, String.valueOf(names[index]));
-        }
-        return new InternalFaultException(reason, message.formatted(names), details);
-    }
 
     private static void verifyWithCallees(WorkflowDefinition definition, WorkflowCatalog catalog,
             WorkflowValidator validator, Map<String, WorkflowDefinition> verified) {
@@ -1345,45 +1160,14 @@ public final class WorkflowEngine {
      */
     private final class Run {
 
-        private WorkflowStatus status;
-        private CallStack stack;
-        private final Deque<Map<String, Object>> results = new ArrayDeque<>();
+        private final Advance advance;
+        private final Frames frames;
+        private final UnitsInForce units;
+        private final StatePassage passage;
         private int transitions;
-
-        /** The plan's history the advance appends to, and the transaction that writes it; {@code null} for none. */
-        private final @Nullable PlanHistory history;
-
-        private final @Nullable ScopeTransaction transaction;
-
-        /** The instance version in force from here on; the status's, or the version a composition just took force. */
-        private int instanceVersion;
-
-        /** The units of the version in force, read once per advance by unit id. */
-        private final Map<String, WorkflowDefinition> unitsInForce = new HashMap<>();
-
-        /** The units of a version this advance composed, readable before its files are committed; {@code null} for none. */
-        private @Nullable InstanceUnits justComposed;
-
-        /** The state the last transition left, until the state it leads to is entered; {@code null} without one. */
-        private @Nullable String leftStateId;
-
-        /** The outcome the last transition was chosen by; {@code null} with {@link #leftStateId}. */
-        private @Nullable String leftOutcome;
-
-        /** The history lines of this advance, in the order the advance produced them. */
-        private final List<Pending> lines = new ArrayList<>();
 
         /** The job a job-starting outcome reported, which the job state the transition enters binds. */
         private @Nullable String spawnedJobId;
-
-        /** The settlements of the primitives this advance ran, in run order; the step of the advance copies them. */
-        private final List<CommandSettlement> settlements = new ArrayList<>();
-
-        /** The correlation id of this advance: one per Run, shared by every frame it pushes and every command it runs. */
-        private final CorrelationId correlationId;
-
-        /** The cause of this advance, which every command it runs carries; {@code null} for a run that runs none. */
-        private final @Nullable Provenance provenance;
 
         /** Whether the state the chain enters is the point a pause at {@code after_task} named. */
         private boolean taskBoundary;
@@ -1394,175 +1178,17 @@ public final class WorkflowEngine {
 
         Run(WorkflowStatus status, @Nullable PlanHistory history, @Nullable ScopeTransaction transaction,
                 @Nullable Provenance provenance) {
-            this.status = status;
-            this.stack = CallStack.fromStore(status.callStack());
-            this.history = history;
-            this.transaction = transaction;
-            this.provenance = provenance;
-            this.instanceVersion = status.instanceVersionInForce().orElse(1);
-            this.correlationId = CorrelationId.random(ids);
-            for (var index = 0; index < stack.depth(); index++) {
-                results.push(new LinkedHashMap<>());
-            }
+            this.advance = new Advance(status, history, transaction, provenance, CorrelationId.random(ids));
+            this.frames = new Frames(CallStack.fromStore(status.callStack()));
+            this.units = new UnitsInForce(parts, advance);
+            this.passage = new StatePassage(parts, advance, units, frames);
         }
 
         /** @return the settlements of the primitives this advance ran so far, in run order */
         List<CommandSettlement> settlements() {
-            return settlements;
+            return advance.settlements();
         }
 
-        /**
-         * The unit a state belongs to: the version in force's unit where the version is readable, else the verified
-         * unit the engine was built with.
-         *
-         * @param stack the call stack at the state
-         * @return the unit that declares the state
-         */
-        private WorkflowDefinition unitOf(CallStack stack) {
-            return unitById(stack.top().map(frame -> frame.subWorkflowId()).orElse(unit.id()));
-        }
-
-        /**
-         * @param unitId the id of a unit
-         * @return the unit as the version in force carries it, else the verified unit the engine was built with
-         */
-        private WorkflowDefinition unitById(String unitId) {
-            return unitsInForce.computeIfAbsent(unitId, this::loadUnit);
-        }
-
-        /**
-         * Reads one unit of the version in force: its own plan unit, the composed file of a phase sub-workflow or bound
-         * axis variant, or the stored text of a unit the header binds by digest. A version this advance composed is
-         * read through the units the composition answered for it, because its files are staged and not yet committed.
-         *
-         * @param unitId the id of the unit
-         * @return the unit as the version carries it
-         * @throws InternalFaultException if the version carries no such unit
-         */
-        private WorkflowDefinition loadUnit(String unitId) {
-            var version = status.instanceVersionInForce().orElse(null);
-            var units = justComposed != null ? justComposed : versionUnits;
-            if (version == null || units == null) {
-                return verifiedUnit(unitId);
-            }
-            var plan = units.planUnit(version).orElseThrow(() -> fault(Reason.UNRESOLVED_NAME,
-                    "the version %d in force carries no plan unit", version));
-            if (unitId.equals(plan.id())) {
-                return plan;
-            }
-            return units.composedUnit(version, unitId)
-                    .or(() -> units.subUnit(version, unitId))
-                    .orElseThrow(() -> fault(Reason.UNRESOLVED_NAME,
-                            "the version %d in force carries no unit '%s'", version, unitId));
-        }
-
-
-        /**
-         * @return where the scope stands: the unit and state it is in, and the calling unit and state of every frame
-         */
-        InstancePosition position() {
-            return InstancePosition.of(unitOf(stack).id(), status.state(),
-                    stack.frames().stream()
-                            .map(frame -> new InstancePosition.UnitState(frame.callerWorkflowId(),
-                                    frame.callerStateId()))
-                            .toList());
-        }
-
-        /** Records a history line of the advance; a run without a history records nothing. */
-        private void record(PlanHistoryLine.Event event, String node, @Nullable String outcome) {
-            record(event, node, outcome, null);
-        }
-
-        private void record(PlanHistoryLine.Event event, String node, @Nullable String outcome,
-                @Nullable String reason) {
-            if (history != null) {
-                var frames = stack.toStore();
-                lines.add(Pending.builder()
-                        .event(event)
-                        .node(node)
-                        .callPath(frames.stream().map(WorkflowStatus.CallFrame::subworkflowId).toList())
-                        .callerPath(frames.stream().map(WorkflowStatus.CallFrame::callerStateId).toList())
-                        .phase(status.phase())
-                        .outcome(outcome)
-                        .reason(reason)
-                        .instanceVersion(instanceVersion)
-                        .build());
-            }
-        }
-
-        /**
-         * Records that the state was left, with the outcome its transition was chosen by and the wire name of the
-         * reason the primitive's result carried, if any.
-         */
-        void leave(StateNode node, String outcome, @Nullable String reason) {
-            leftStateId = node.id();
-            leftOutcome = outcome;
-            recordWaitOnLeave(node);
-            record(PlanHistoryLine.Event.LEFT, node.id(), outcome, reason);
-        }
-
-        /**
-         * Closes the wait the state was resting in, in this advance's transaction, when the state is a wait this plan
-         * writes. The wait's start instant comes from the state's entry line in the plan history, so a wait open over
-         * a restart closes with its true beginning.
-         */
-        private void recordWaitOnLeave(StateNode node) {
-            if (waits == null || transaction == null || history == null
-                    || status.scopeType() != JournalScopeType.PLAN) {
-                return;
-            }
-            var waitReason = waitReasonOf(node);
-            if (waitReason == null) {
-                return;
-            }
-            var unitCallPath = stack.toStore().stream().map(WorkflowStatus.CallFrame::subworkflowId).toList();
-            PlanHistoryLine entry = null;
-            var records = history.read().records();
-            for (var index = records.size() - 1; index >= 0; index--) {
-                var line = records.get(index);
-                if (line.event() == PlanHistoryLine.Event.ENTERED && line.node().equals(node.id())
-                        && line.callPath().equals(unitCallPath)) {
-                    entry = line;
-                    break;
-                }
-            }
-            if (entry == null) {
-                return;
-            }
-            var phaseText = entry.phase() != null ? entry.phase() : status.phase();
-            var phase = MetricsRow.Phase.fromWireName(phaseText).orElse(null);
-            if (phase == null) {
-                return;
-            }
-            waits.open(waitReason, phase, entry.at()).close(transaction, clock.now());
-        }
-
-        private @Nullable WaitReason waitReasonOf(StateNode node) {
-            return switch (node.behavior()) {
-                case StateBehavior.InteractiveLinks _, StateBehavior.QuestionWait _ -> WaitReason.OPERATOR_WAIT;
-                case StateBehavior.ModelJob _ -> WaitReason.MODEL_JOB;
-                case StateBehavior.JobStep job -> {
-                    if (job.composite()) {
-                        var awaited = awaitedEventOf(job);
-                        yield awaited == AwaitedEvent.TIME ? WaitReason.SERVER_RETRY
-                                : awaited == AwaitedEvent.OPERATOR_WAIVER ? WaitReason.OPERATOR_WAIT : null;
-                    }
-                    var jobId = status.activeJobBinding()
-                            .filter(binding -> binding.stateId().equals(node.id()))
-                            .map(WorkflowStatus.ActiveJob::jobId)
-                            .orElse(null);
-                    if (jobId == null || jobId.isEmpty()) {
-                        yield null;
-                    }
-                    yield switch (jobId.charAt(0)) {
-                        case 'b', 'p' -> WaitReason.BUILD;
-                        case 'g' -> WaitReason.GIT;
-                        default -> null;
-                    };
-                }
-                default -> null;
-            };
-        }
 
         /**
          * Fills the state's slot from the accepted task submission, when the state declares a fills clause. Only the
@@ -1611,10 +1237,10 @@ public final class WorkflowEngine {
          *                                  operator corrects by submitting again
          */
         private void storeSlot(StateNode node, String slotName, String value, String source, String sourceRef) {
-            var unit = unitOf(stack);
+            var unit = units.of(frames.stack());
             var declaration = unit.frontmatter().slots().stream()
                     .filter(slot -> slot.name().equals(slotName)).findFirst()
-                    .orElseThrow(() -> fault(Reason.UNRESOLVED_NAME, "the unit '%s' declares no slot '%s' at '%s'",
+                    .orElseThrow(() -> EngineParts.fault(Reason.UNRESOLVED_NAME, "the unit '%s' declares no slot '%s' at '%s'",
                             unit.id(), slotName, node.id()));
             var parsed = InputValidator.parse(declaration.type(), value);
             if (parsed.refusal() != null) {
@@ -1624,10 +1250,10 @@ public final class WorkflowEngine {
             if (refusal.isPresent()) {
                 throw invalidLinkArgs(declaration, refusal.get().ruleId());
             }
-            var slots = new LinkedHashMap<>(status.slots());
+            var slots = new LinkedHashMap<>(advance.status().slots());
             slots.put(unit.id() + ":" + slotName,
                     new WorkflowStatus.Slot(value, source, sourceRef, clock.now()));
-            status = status.toBuilder().slots(slots).build();
+            advance.status(advance.status().toBuilder().slots(slots).build());
         }
 
         private static IllegalArgumentException invalidLinkArgs(InputDecl declaration, String rule) {
@@ -1638,75 +1264,26 @@ public final class WorkflowEngine {
 
         /** Records the state as left and returns the target its transition was chosen for. */
         String leftTo(StateNode node, OutcomeTransition transition, String outcome) {
-            leave(node, outcome, null);
-            return taken(transition);
-        }
-
-        /**
-         * Takes a transition: the one that lands the plan's work records its landing step {@code done} and lets a
-         * queued revision lapse, before any task boundary could come (State Catalogue § A Proposal's States).
-         *
-         * @return the target of the transition
-         */
-        private String taken(OutcomeTransition transition) {
-            status = RevisionWindow.passed(status, transition, clock.now());
+            passage.left(node, outcome, null, transition);
             return transition.targetStateId();
         }
 
-        /** Writes the lines of the advance into the transaction, numbered after the history in force. */
-        private void recordHistory() {
-            if (history == null || lines.isEmpty()) {
-                return;
-            }
-            var seq = history.nextSeq();
-            var numbered = new ArrayList<PlanHistoryLine>(lines.size());
-            for (var line : lines) {
-                numbered.add(line.line(seq++, clock.now()));
-            }
-            history.append(transaction, numbered);
-        }
-
-        /**
-         * A line of the advance before it is numbered; the instance version in force is the one the line was produced
-         * under, so a line before a composition keeps the version it belongs to.
-         */
-        @Builder
-        private record Pending(PlanHistoryLine.Event event, String node, List<String> callPath,
-        List<String> callerPath, String phase,
-        @Nullable String outcome, @Nullable String reason, int instanceVersion) {
-
-            PlanHistoryLine line(long seq, Instant at) {
-                return PlanHistoryLine.builder()
-                        .formatVersion(PlanHistoryLine.FORMAT_VERSION)
-                        .seq(seq)
-                        .event(event)
-                        .node(node)
-                        .callPath(callPath)
-                        .callerPath(callerPath)
-                        .phase(phase)
-                        .outcome(outcome)
-                        .reason(reason)
-                        .instanceVersion(instanceVersion)
-                        .at(at)
-                        .build();
-            }
-        }
 
         EngineStep chain(String firstStateId) {
             var stateId = firstStateId;
             while (true) {
                 if (++transitions > MAX_CHAIN) {
-                    throw fault(Reason.UNBOUNDED_CHAIN, "the advance chained more than %d transitions at '%s'",
+                    throw EngineParts.fault(Reason.UNBOUNDED_CHAIN, "the advance chained more than %d transitions at '%s'",
                             MAX_CHAIN, stateId);
                 }
-                var node = stateOf(unitOf(stack), stateId);
-                var refusedComposition = enter(node);
-                if (refusedComposition != null) {
-                    return EngineStep.ConditionRaised.raise(finish(), PRECONDITION_UNMET, refusedComposition,
-                            clock.now(), settlements);
+                var node = Routing.stateOf(units.of(frames.stack()), stateId);
+                var refusedComposition = passage.entered(node);
+                if (refusedComposition.isPresent()) {
+                    return EngineStep.ConditionRaised.raise(passage.finished(), PRECONDITION_UNMET,
+                            refusedComposition.orElseThrow(), clock.now(), advance.settlements());
                 }
-                node = stateOf(unitOf(stack), stateId);
-                if (pauseHolds(status, node, PauseStage.AT_NODE, taskBoundary)) {
+                node = Routing.stateOf(units.of(frames.stack()), stateId);
+                if (pauseHolds(advance.status(), node, PauseStage.AT_NODE, taskBoundary)) {
                     return hold(node);
                 }
                 var spawned = spawnedJobId;
@@ -1715,8 +1292,8 @@ public final class WorkflowEngine {
                     case StateBehavior.AutoStep auto -> {
                         switch (runPrimitive(node, auto.primitiveId(), auto.transitions())) {
                             case PrimitiveRun.Raised(var conditionKind, var facts) -> {
-                                return EngineStep.ConditionRaised.raise(finish(), conditionKind, facts, clock.now(),
-                                        settlements);
+                                return EngineStep.ConditionRaised.raise(passage.finished(), conditionKind, facts, clock.now(),
+                                        advance.settlements());
                             }
                             case PrimitiveRun.Routed(var targetStateId) -> stateId = targetStateId;
                         }
@@ -1724,30 +1301,30 @@ public final class WorkflowEngine {
                     case StateBehavior.SubWorkflowCall call -> {
                         var outcome = call(node, call);
                         if (outcome.refusal() != null) {
-                            return EngineStep.ConditionRaised.raise(finish(), PRECONDITION_UNMET,
-                                    outcome.refusal(), clock.now(), settlements);
+                            return EngineStep.ConditionRaised.raise(passage.finished(), PRECONDITION_UNMET,
+                                    outcome.refusal(), clock.now(), advance.settlements());
                         }
                         stateId = outcome.targetStateId();
                     }
                     case StateBehavior.TerminalState _ -> {
-                        if (stack.isEmpty()) {
-                            return ended(finish(), node, settlements);
+                        if (frames.stack().isEmpty()) {
+                            return ended(passage.finished(), node, advance.settlements());
                         }
-                        stateId = returnFromFrame(terminalOutcomeOf(node).id());
+                        stateId = returnFromFrame(Routing.terminalOutcomeOf(node).id());
                     }
                     case StateBehavior.JobStep job -> {
                         var refused = parkJob(node, job, spawned);
                         if (refused.isEmpty()) {
-                            return resting(finish(), node, settlements);
+                            return resting(passage.finished(), node, advance.settlements());
                         }
                         stateId = refused.get();
                     }
                     case StateBehavior.ModelJob modelJob -> {
                         parkTasks(node, modelJob);
-                        return resting(finish(), node, settlements);
+                        return resting(passage.finished(), node, advance.settlements());
                     }
                     case StateBehavior.InteractiveLinks _, StateBehavior.QuestionWait _ -> {
-                        return resting(finish(), node, settlements);
+                        return resting(passage.finished(), node, advance.settlements());
                     }
                 }
             }
@@ -1759,23 +1336,23 @@ public final class WorkflowEngine {
          * does not run. A plan already paused keeps the instant its act stamped and its status unchanged.
          */
         EngineStep hold(StateNode node) {
-            var pause = status.pause();
+            var pause = advance.status().pause();
             if (pause != null && pause.reachedAt() == null) {
-                status = status.toBuilder().pause(PlanPauseRecord.builder()
+                advance.status(advance.status().toBuilder().pause(PlanPauseRecord.builder()
                         .point(pause.point())
                         .requestedAt(pause.requestedAt())
                         .reachedAt(holdInstant(pause.requestedAt()))
                         .channel(pause.channel())
                         .deviceId(pause.deviceId())
-                        .build()).build();
-                return new EngineStep.Resting(finish(), node.id(), awaitedEventOf(node.behavior()), settlements);
+                        .build()).build());
+                return new EngineStep.Resting(passage.finished(), node.id(), parts.awaitedEventOf(node.behavior()), advance.settlements());
             }
             if (transitions > 0) {
                 // The advance ran transitions before this hold (leaving the merge section, for one): their history lines
                 // and the instant of the advance belong to the status the hold persists.
-                return new EngineStep.Resting(finish(), node.id(), awaitedEventOf(node.behavior()), settlements);
+                return new EngineStep.Resting(passage.finished(), node.id(), parts.awaitedEventOf(node.behavior()), advance.settlements());
             }
-            return new EngineStep.Resting(status, node.id(), awaitedEventOf(node.behavior()), settlements);
+            return new EngineStep.Resting(advance.status(), node.id(), parts.awaitedEventOf(node.behavior()), advance.settlements());
         }
 
         /**
@@ -1797,24 +1374,25 @@ public final class WorkflowEngine {
          */
         private Optional<String> parkJob(StateNode node, StateBehavior.JobStep job, @Nullable String spawned) {
             if (job.composite()) {
-                status = status.toBuilder().activeJob(new ActiveJob(node.id(), node.id())).build();
+                advance.status(advance.status().toBuilder().activeJob(new ActiveJob(node.id(), node.id())).build());
                 return Optional.empty();
             }
             var jobId = spawned;
             if (jobId == null) {
                 var started = jobs.start(JobStarter.StartRequest.builder()
-                        .scopeId(status.scopeId())
+                        .scopeId(advance.status().scopeId())
                         .stateId(node.id())
                         .primitiveId(job.primitiveId())
                         .build());
                 if (!(started instanceof JobStarter.StartResult.Started(var startedId))) {
-                    leave(node, "refused", null);
-                    return Optional.of(taken(transitionOf(node, job.transitions(), "refused", Map.of())));
+                    var refused = Routing.transitionOf(node, job.transitions(), "refused", Map.of());
+                    passage.left(node, "refused", null, refused);
+                    return Optional.of(refused.targetStateId());
                 }
                 jobId = startedId;
             }
             var kind = new JobStarter.StartResult.Started(jobId).kind().wireName();
-            status = status.toBuilder()
+            advance.status(advance.status().toBuilder()
                     .activeJob(new ActiveJob(node.id(), jobId))
                     .activeJobs(Map.of(job.primitiveId(), JobEntry.builder()
                             .jobId(jobId)
@@ -1822,7 +1400,7 @@ public final class WorkflowEngine {
                             .status("queued")
                             .startedAt(clock.now())
                             .build()))
-                    .build();
+                    .build());
             return Optional.empty();
         }
 
@@ -1840,12 +1418,12 @@ public final class WorkflowEngine {
             }
             var entity = modelJob.entityKind();
             var created = tasks.create(QueueTaskCreator.CreateRequest.builder()
-                    .scopeId(status.scopeId())
+                    .scopeId(advance.status().scopeId())
                     .stateId(node.id())
                     .entityKey(entity)
                     .role(role)
                     .build());
-            status = status.toBuilder()
+            advance.status(advance.status().toBuilder()
                     .activeJob(new ActiveJob(node.id(), node.id()))
                     .activeTasks(Map.of(entity, TaskEntry.builder()
                             .queueTaskId(created.queueTaskId())
@@ -1854,282 +1432,9 @@ public final class WorkflowEngine {
                             .outcome(null)
                             .reason(null)
                             .build()))
-                    .build();
+                    .build());
         }
 
-        /**
-         * Makes the state current: its phase applies, the bindings of the state left are cleared, and a queued revision
-         * lapses where the state lies outside the window of a revision. The hand-back is entered for good: the status
-         * says from here on that the plan left its run ({@code post_run_only}), and it says so already at every state
-         * where the exit is taken and a pause can hold the plan before the hand-back: the state that calls it, and the
-         * terminal of a phase, or of a unit the phase called, whose exit leads there.
-         */
-        private @Nullable Map<String, String> enter(StateNode node) {
-            var entry = new InstanceComposition.Entry(node.id(), leftStateId, leftOutcome);
-            leftStateId = null;
-            leftOutcome = null;
-            var phase = phaseOf(unitOf(stack), node.id(), stack, status);
-            var phaseEnteredAt = phase.equals(status.phase()) ? status.phaseEnteredAt() : clock.now();
-            status = status.toBuilder()
-                    .state(node.id())
-                    .phase(phase)
-                    .phaseEnteredAt(phaseEnteredAt)
-                    .callStack(stack.toStore())
-                    .activeJob(null)
-                    .activeJobs(Map.of())
-                    .activeTasks(Map.of())
-                    .build();
-            status = RevisionWindow.HAND_BACK.equals(node.id()) ? RevisionWindow.left(status)
-                    : RevisionWindow.keptOrLapsed(status);
-            record(PlanHistoryLine.Event.ENTERED, node.id(), null);
-            var refused = composeAtEntry(entry);
-            // Asked behind the composition: the state and its callee are read from the version in force, which the
-            // entry may have composed.
-            if (refused == null && leadsToTheHandBack(stateOf(unitOf(stack), node.id()))) {
-                status = RevisionWindow.left(status);
-            }
-            return refused;
-        }
-
-        /**
-         * Tells the entry the advance makes again at the state it resumes at: the transition that led there, as the
-         * plan's history holds it, while no server event has composed at that entry. A composition the port refused
-         * is so asked for again with the entry it was refused for, however often the condition is raised, and also
-         * where the operator composed a version meanwhile. An entry whose event took force, one without a transition,
-         * and a history that does not end with the entry of the state tell nothing, and the state is entered without
-         * a state left.
-         */
-        void resumeEntry(StateNode node) {
-            if (composition == null || history == null || status.scopeType() != JournalScopeType.PLAN) {
-                return;
-            }
-            var path = stack.toStore().stream().map(WorkflowStatus.CallFrame::subworkflowId).toList();
-            PlanHistoryLine later = null;
-            var entered = false;
-            for (var line : history.read().records().reversed()) {
-                if (later != null && line.seq() != later.seq() - 1) {
-                    return;
-                }
-                later = line;
-                if (line.event() == PlanHistoryLine.Event.INSTANCE && operatorComposed(line)) {
-                    continue;
-                }
-                if (line.event() == PlanHistoryLine.Event.LEFT && entered && line.callPath().equals(path)) {
-                    leftStateId = line.node();
-                    leftOutcome = line.outcome();
-                    return;
-                }
-                if (line.event() != PlanHistoryLine.Event.ENTERED || !line.node().equals(node.id())
-                        || !line.callPath().equals(path)) {
-                    return;
-                }
-                entered = true;
-            }
-        }
-
-        /** Whether an instance line tells a version of an operator or configuration event, which no entry composed. */
-        private static boolean operatorComposed(PlanHistoryLine line) {
-            return line.outcomeValue().flatMap(CompositionEvent::fromWireName)
-                    .filter(event -> event.trigger() == CompositionEvent.Trigger.OPERATOR).isPresent();
-        }
-
-        /**
-         * Whether the plan takes the exit to the hand-back at the state: the state calls the hand-back, or it is a
-         * terminal whose outcome the calling state routes there, through as many units as the exit passes (the lane
-         * {@code land} ends in a phase, whose own exit leads on). A plan paused at {@code after_task} rests at such a
-         * terminal. The routes are read from the units in force, so the name of an exit decides nothing; an outcome
-         * the caller does not route to one state is no such exit here, and the return itself reports it.
-         */
-        private boolean leadsToTheHandBack(StateNode node) {
-            var reached = node;
-            var remaining = stack;
-            var frameResults = results.iterator();
-            while (reached.behavior() instanceof StateBehavior.TerminalState && !remaining.isEmpty()) {
-                var outcome = terminalOutcomeOf(reached).id();
-                var result = frameResults.next();
-                var popped = remaining.pop();
-                remaining = popped.remaining();
-                var unit = unitOf(remaining);
-                var targets = stateOf(unit, popped.frame().callerStateId()).behavior()
-                        instanceof StateBehavior.SubWorkflowCall call ? targetsOf(call, outcome, result)
-                        : List.<String>of();
-                if (targets.size() != 1) {
-                    return false;
-                }
-                reached = stateOf(unit, targets.getFirst());
-            }
-            return RevisionWindow.HAND_BACK.equals(reached.id()) || callsTheHandBack(reached);
-        }
-
-        private static List<String> targetsOf(StateBehavior.SubWorkflowCall call, String outcome,
-                Map<String, Object> result) {
-            return call.transitions().stream()
-                    .filter(transition -> transition.outcomeName().equals(outcome) && resultGuardHolds(transition, result))
-                    .map(OutcomeTransition::targetStateId).toList();
-        }
-
-        /**
-         * Whether the state calls the hand-back: the call state the exit {@code hand_back} of a phase and {@code
-         * plan.return} lead to, whose callee is entered at {@code finalize.hand-back}. A plan paused at {@code
-         * after_phase} rests at that call state before the call, and it has left its run there. A call whose entry
-         * cannot be named here (it names none, and the callee binds several) is no such call; the call itself reports
-         * it.
-         */
-        private boolean callsTheHandBack(StateNode node) {
-            if (status.scopeType() != JournalScopeType.PLAN
-                    || !(node.behavior() instanceof StateBehavior.SubWorkflowCall call)) {
-                return false;
-            }
-            var bindings = unitById(call.subWorkflowId()).entryBindings();
-            var entry = call.entry() != null ? call.entry() : bindings.size() == 1 ? bindings.keySet().iterator().next()
-                    : null;
-            var bound = entry == null ? null : bindings.get(entry);
-            return bound != null && RevisionWindow.HAND_BACK.equals(bound.stateId());
-        }
-
-        /**
-         * Composes the version of the server event whose target state the state is, in the transaction that enters it,
-         * so the version is in force for the rest of this chain (Workflow DSL § Versions &amp; Composition Events).
-         *
-         * @return the facts of a refused composition, which the signal raises as {@code precondition_unmet}; {@code
-         *         null} when the state composes no event or the version composed
-         */
-        private @Nullable Map<String, String> composeAtEntry(InstanceComposition.Entry entry) {
-            if (composition == null || status.scopeType() != JournalScopeType.PLAN) {
-                return null;
-            }
-            var event = composition.serverEventAt(entry).orElse(null);
-            if (event == null || event == CompositionEvent.START
-                    || event.trigger() != CompositionEvent.Trigger.SERVER) {
-                return null;
-            }
-            if (transaction == null || history == null) {
-                return Map.of("reason", PRECONDITION_UNMET, "detail",
-                        ("the event '%s' composes only in an advance that carries the transaction and the plan's "
-                                + "history").formatted(event.wireName()));
-            }
-            if (justComposed != null) {
-                return Map.of("reason", PRECONDITION_UNMET, "detail",
-                        "the version composed earlier in this advance must be committed before '%s' composes another"
-                                .formatted(event.wireName()));
-            }
-            return composeAndTakeForce(event);
-        }
-
-        /**
-         * Composes the event at the position and puts a composed version in force; a refused version leaves the version
-         * in force and is reported as the condition facts.
-         *
-         * @param event the composition event
-         * @return the facts of the refusal, {@code null} when a version took force
-         */
-        private @Nullable Map<String, String> composeAndTakeForce(CompositionEvent event) {
-            if (composition == null) {
-                throw new IllegalStateException("no plan instance composition is wired");
-            }
-            if (status.scopeType() != JournalScopeType.PLAN) {
-                throw new IllegalStateException(
-                        "the %s scope composes no plan instance".formatted(status.scopeType().wireName()));
-            }
-            var composing = transaction;
-            if (composing == null) {
-                throw new IllegalStateException(
-                        "the event '%s' composes in the transaction of an advance".formatted(event.wireName()));
-            }
-            if (history == null) {
-                throw new IllegalStateException("the event '%s' composes in an advance that carries the plan's history"
-                        .formatted(event.wireName()));
-            }
-            var result = composition.compose(event, position(), status.instanceVersionInForce().orElse(0));
-            return switch (result) {
-                case CompositionResult.Composed composed -> {
-                    takeForce(composing, composed);
-                    yield null;
-                }
-                case CompositionResult.Refused refused -> {
-                    composition.recordOutcome(composing, refused);
-                    yield refusalFacts(event, refused);
-                }
-            };
-        }
-
-        /**
-         * Puts a composed version in force from here on: records it and its history line in the transaction, switches
-         * the units to the version's composed files, and leaves every counter and every history line as they are. A
-         * post-run-only version (the events {@code fallback} and {@code empty_harvest}) is the plan's way out of its
-         * run, so the status says so from here on and a queued revision lapses.
-         *
-         * @param composing the transaction of the advance
-         * @param composed  the composed version
-         */
-        private void takeForce(ScopeTransaction composing, CompositionResult.Composed composed) {
-            var version = composed.instance().version();
-            instanceVersion = version;
-            composition.recordOutcome(composing, composed);
-            justComposed = composition.unitsOf(composed);
-            unitsInForce.clear();
-            status = status.toBuilder().instanceVersion(version).build();
-            if (composed.instance().header().event().postRunOnly()) {
-                status = RevisionWindow.left(status);
-            }
-            record(PlanHistoryLine.Event.INSTANCE, PlanInstanceComposer.PLAN_UNIT,
-                    composed.instance().header().event().wireName());
-        }
-
-        private static Map<String, String> refusalFacts(CompositionEvent event, CompositionResult.Refused refused) {
-            var facts = new LinkedHashMap<String, String>();
-            facts.put("event", event.wireName());
-            facts.put("reason", refused.refusal().wireName());
-            if (!refused.violations().isEmpty()) {
-                facts.put("violation", String.join("; ", refused.violations()));
-            }
-            return facts;
-        }
-
-        /**
-         * Composes version 1 of a plan in its creation transaction: {@code start} is the creation's event, so a refused
-         * creation composition creates no plan and is returned as a value.
-         *
-         * @return the facts of a refused creation composition, which {@code start} returns as a raised condition; empty
-         *         when it composed or composes nothing
-         */
-        private Optional<Map<String, String>> composeStart() {
-            if (composition == null || status.scopeType() != JournalScopeType.PLAN) {
-                return Optional.empty();
-            }
-            return Optional.ofNullable(composeAndTakeForce(CompositionEvent.START));
-        }
-
-        /**
-         * Composes an operator or configuration event at the current position and puts its version in force from the
-         * next transition: the state does not move.
-         *
-         * @param event the operator or configuration event
-         * @return the composition's result
-         */
-        CompositionResult composeOperator(CompositionEvent event) {
-            if (composition == null) {
-                throw new IllegalStateException("no plan instance composition is wired");
-            }
-            var composing = transaction;
-            if (composing == null) {
-                throw new IllegalStateException(
-                        "the event '%s' composes in a transaction".formatted(event.wireName()));
-            }
-            var result = composition.compose(event, position(), status.instanceVersionInForce().orElse(0));
-            switch (result) {
-                case CompositionResult.Composed composed -> takeForce(composing, composed);
-                case CompositionResult.Refused refused -> composition.recordOutcome(composing, refused);
-            }
-            return result;
-        }
-
-        /** Writes the status and the pending history lines of an operator composition. */
-        WorkflowStatus flush() {
-            status = status.toBuilder().updatedAt(clock.now()).build();
-            recordHistory();
-            return status;
-        }
 
         /**
          * Runs the primitive of an {@code auto} state, or of a composite job state its event resumes, and selects the
@@ -2155,22 +1460,22 @@ public final class WorkflowEngine {
          */
         PrimitiveRun runPrimitive(StateNode node, String primitiveId, List<OutcomeTransition> transitions,
                 Map<String, String> operatorParameters) {
-            var cause = Objects.requireNonNull(provenance, "provenance");
-            var primitive = primitiveOf(primitiveId);
-            var parameters = Objects.requireNonNull(binder.bind(primitive, status, operatorParameters), "parameters");
+            var cause = advance.provenance().orElseThrow(() -> new NullPointerException("provenance"));
+            var primitive = parts.primitiveOf(primitiveId);
+            var parameters = Objects.requireNonNull(binder.bind(primitive, advance.status(), operatorParameters), "parameters");
             var command = Command.builder()
                     .commandId(CommandId.random(ids))
-                    .correlationId(correlationId)
+                    .correlationId(advance.correlationId())
                     .primitiveId(primitive.id())
                     .input(parameters)
                     .provenance(cause)
                     .issuedAt(clock.now())
                     .build();
-            var scopeId = Optional.ofNullable(status.scopeId());
+            var scopeId = Optional.ofNullable(advance.status().scopeId());
             WorkflowExecutionContext context = () -> scopeId;
             PrimitiveResult<?> result = execute(primitive, context, command.input());
             if (!primitive.outcomeType().isInstance(result.outcome())) {
-                throw fault(Reason.UNDECLARED_OUTCOME, "the primitive '%s' of the state '%s' returned %s",
+                throw EngineParts.fault(Reason.UNDECLARED_OUTCOME, "the primitive '%s' of the state '%s' returned %s",
                         primitive.id(), node.id(), result.outcome());
             }
             requireDeclaredReason(primitive, node, result);
@@ -2182,14 +1487,12 @@ public final class WorkflowEngine {
                 return new PrimitiveRun.Raised(conditionKind.get(),
                         conditionFacts(primitive.id(), outcome, reason.wireName(), result.updatedFacts()));
             }
-            if (!results.isEmpty()) {
-                results.peek().putAll(result.updatedFacts());
-            }
+            frames.merge(result.updatedFacts());
             spawnedJobId = result.spawnedJobId();
-            leave(node, outcome, reason == null ? null : reason.wireName());
-            var targetStateId = taken(transitionOf(node, transitions, outcome, Map.of()));
+            var transition = Routing.transitionOf(node, transitions, outcome, Map.of());
+            passage.left(node, outcome, reason == null ? null : reason.wireName(), transition);
             settle(command, result, null);
-            return new PrimitiveRun.Routed(targetStateId);
+            return new PrimitiveRun.Routed(transition.targetStateId());
         }
 
         /**
@@ -2200,7 +1503,7 @@ public final class WorkflowEngine {
          */
         private void settle(Command command, PrimitiveResult<?> result, @Nullable String raisedCondition) {
             var reason = result.reason();
-            settlements.add(CommandSettlement.builder()
+            advance.settlements().add(CommandSettlement.builder()
                     .command(command)
                     .outcome(result.outcome().wireName())
                     .outcomeClass(result.outcome().outcomeClass())
@@ -2226,12 +1529,12 @@ public final class WorkflowEngine {
             var declared = reason == null ? declaredType == null : declaredType != null && declaredType.isInstance(reason);
             if (!declared) {
                 if (reason == null) {
-                    throw fault(Reason.UNDECLARED_OUTCOME,
+                    throw EngineParts.fault(Reason.UNDECLARED_OUTCOME,
                             "the primitive '%s' of the state '%s' returned the outcome '%s' with no reason, although "
                                     + "the outcome declares one",
                             primitive.id(), node.id(), result.outcome().wireName());
                 }
-                throw fault(Reason.UNDECLARED_OUTCOME,
+                throw EngineParts.fault(Reason.UNDECLARED_OUTCOME,
                         "the primitive '%s' of the state '%s' returned the outcome '%s' with the reason '%s', which the "
                                 + "outcome does not declare",
                         primitive.id(), node.id(), result.outcome().wireName(), reason.wireName());
@@ -2289,16 +1592,16 @@ public final class WorkflowEngine {
          * @return the entry state, or the facts of the refusal
          */
         private CallOutcome call(StateNode node, StateBehavior.SubWorkflowCall call) {
-            var callee = unitById(call.subWorkflowId());
+            var callee = units.byId(call.subWorkflowId());
             var entry = entryOf(callee, call);
-            var declaringUnit = unitOf(stack);
+            var declaringUnit = units.of(frames.stack());
             var declared = callee.frontmatter().inputs().stream().map(InputDecl::name).toList();
             for (var name : call.paramBindings().keySet()) {
                 if (!declared.contains(name)) {
                     return CallOutcome.refused(undeclared(callee, name));
                 }
             }
-            var slots = new LinkedHashMap<>(status.slots());
+            var slots = new LinkedHashMap<>(advance.status().slots());
             var bound = new LinkedHashMap<String, CallValue>();
             var sources = new LinkedHashMap<String, ArgSource>();
             for (var input : callee.frontmatter().inputs()) {
@@ -2315,8 +1618,8 @@ public final class WorkflowEngine {
                     sources.put(input.name(), source);
                 }
             }
-            if (!slots.equals(status.slots())) {
-                status = status.toBuilder().slots(slots).build();
+            if (!slots.equals(advance.status().slots())) {
+                advance.status(advance.status().toBuilder().slots(slots).build());
             }
             var frame = CallFrame.builder()
                     .callerWorkflowId(declaringUnit.id())
@@ -2326,12 +1629,10 @@ public final class WorkflowEngine {
                     .boundArgs(bound)
                     .argSources(sources)
                     .commandId(CommandId.random(ids))
-                    .correlationId(correlationId)
+                    .correlationId(advance.correlationId())
                     .pushedAt(clock.now().toString())
                     .build();
-            record(PlanHistoryLine.Event.CALLED, callee.id(), null);
-            stack = stack.push(frame);
-            results.push(new LinkedHashMap<>());
+            frames.push(frame);
             return CallOutcome.into(callee.entryBindings().get(entry).stateId());
         }
 
@@ -2516,98 +1817,43 @@ public final class WorkflowEngine {
             var entry = call.entry();
             if (entry != null) {
                 if (!bindings.containsKey(entry)) {
-                    throw fault(Reason.UNRESOLVED_NAME, "the sub-workflow '%s' binds no entry '%s'", callee.id(),
+                    throw EngineParts.fault(Reason.UNRESOLVED_NAME, "the sub-workflow '%s' binds no entry '%s'", callee.id(),
                             entry);
                 }
                 return entry;
             }
             if (bindings.size() != 1) {
-                throw fault(Reason.UNRESOLVED_NAME, "the call of '%s' names no entry, and the callee binds %s entries",
+                throw EngineParts.fault(Reason.UNRESOLVED_NAME, "the call of '%s' names no entry, and the callee binds %s entries",
                         callee.id(), bindings.size());
             }
             return bindings.keySet().iterator().next();
         }
 
         /**
-         * Pops the top frame, drops the retry counts of the left sub-workflow, restores the caller's phase and selects
-         * the caller's transition of the returned outcome.
+         * Pops the top frame and selects the caller's transition of the returned outcome; the passage restores the
+         * caller's phase and drops the retry counts of the left sub-workflow.
          *
          * @return the target of that transition, in the calling unit
          */
         String returnFromFrame(String outcome) {
-            var callee = unitOf(stack);
-            leave(stateOf(callee, status.state()), outcome, null);
-            var popped = stack.pop();
-            var result = results.pop();
-            stack = popped.remaining();
-            var frame = popped.frame();
-            var caller = stateOf(unitOf(stack), frame.callerStateId());
-            var phase = phaseOf(unitOf(stack), caller.id(), stack, status);
-            status = status.toBuilder()
-                    .phase(phase)
-                    .phaseEnteredAt(phase.equals(status.phase()) ? status.phaseEnteredAt() : clock.now())
-                    .callStack(stack.toStore())
-                    .retryCounters(clearedFor(status.retryCounters(), callee))
-                    .build();
-            record(PlanHistoryLine.Event.RETURNED, callee.id(), outcome);
+            passage.left(Routing.stateOf(units.of(frames.stack()), advance.status().state()), outcome, null, null);
+            var returned = frames.pop();
+            var caller = Routing.stateOf(units.of(frames.stack()), returned.frame().callerStateId());
             if (!(caller.behavior() instanceof StateBehavior.SubWorkflowCall call)) {
-                throw fault(Reason.UNRESOLVED_NAME, "the calling state '%s' of the frame is no call state",
+                throw EngineParts.fault(Reason.UNRESOLVED_NAME, "the calling state '%s' of the frame is no call state",
                         caller.id());
             }
-            leave(caller, outcome, null);
-            return taken(transitionOf(caller, call.transitions(), outcome, result));
+            var transition = Routing.transitionOf(caller, call.transitions(), outcome, returned.result());
+            passage.left(caller, outcome, null, transition);
+            return transition.targetStateId();
         }
 
-        /** Unwinds every frame and drops the retry counts of every unwound sub-workflow. */
+        /** Unwinds every frame; the passage drops the retry counts of every unwound sub-workflow at the next entry. */
         void unwindAll() {
-            var retryCounters = status.retryCounters();
-            var remaining = stack;
-            for (var _ : stack.unwound()) {
-                retryCounters = clearedFor(retryCounters, unitOf(remaining));
-                remaining = remaining.pop().remaining();
-            }
-            stack = CallStack.empty();
-            results.clear();
-            status = status.toBuilder().callStack(List.of()).retryCounters(retryCounters).build();
-        }
-
-        private WorkflowStatus finish() {
-            status = status.toBuilder().callStack(stack.toStore()).updatedAt(clock.now()).build();
-            recordHistory();
-            return status;
+            frames.unwind();
         }
     }
 
-    private static RetryCounters clearedFor(RetryCounters counters, WorkflowDefinition subWorkflow) {
-        var cleared = counters;
-        for (var stateId : subWorkflow.states().keySet()) {
-            cleared = cleared.clearedFor(stateId);
-        }
-        return cleared;
-    }
-
-    /**
-     * Selects the one transition of an outcome: of the transitions routing it, the one without a result guard or whose
-     * result guard holds over the result record.
-     */
-    private static OutcomeTransition transitionOf(StateNode node, List<OutcomeTransition> transitions, String outcome,
-            Map<String, Object> result) {
-        var matching = transitions.stream()
-                .filter(transition -> transition.outcomeName().equals(outcome))
-                .filter(transition -> resultGuardHolds(transition, result))
-                .toList();
-        if (matching.size() != 1) {
-            throw fault(Reason.UNDECLARED_OUTCOME, "the state '%s' has %d transitions for the outcome '%s', not one",
-                    node.id(), matching.size(), outcome);
-        }
-        return matching.getFirst();
-    }
-
-    /** Whether a transition has no result guard, or its result guard holds over the result record. */
-    private static boolean resultGuardHolds(OutcomeTransition transition, Map<String, Object> result) {
-        var guard = transition.resultGuard();
-        return guard == null || GuardEvaluator.holds(guard, result);
-    }
 
     /**
      * The refusal of a unit that the verifier does not pass: the engine runs no unit with a violation, and no unit that
