@@ -312,7 +312,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
      */
     private static Optional<RoundInput.FileVersion> last(List<RoundInput.FileVersion> written, List<String> paths) {
         var latest = paths.stream().map(path -> IntStream.range(0, written.size())
-                        .filter(index -> written.get(index).path().equals(path)).max())
+                .filter(index -> written.get(index).path().equals(path)).max())
                 .flatMapToInt(OptionalInt::stream).boxed().sorted(Comparator.reverseOrder()).toList();
         if (latest.isEmpty()) {
             return Optional.empty();
@@ -320,7 +320,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var end = latest.getFirst();
         var last = written.get(end);
         return latest.stream().filter(index -> written.subList(index, end).stream()
-                        .allMatch(version -> version.writer().equals(last.writer())))
+                .allMatch(version -> version.writer().equals(last.writer())))
                 .map(written::get).filter(version -> version.text() != null).findFirst().or(() -> Optional.of(last));
     }
 

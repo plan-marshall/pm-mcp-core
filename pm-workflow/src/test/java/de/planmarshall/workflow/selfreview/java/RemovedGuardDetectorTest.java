@@ -609,9 +609,9 @@ class RemovedGuardDetectorTest {
             var moved = uses.replace("root.put(n);", "Objects.requireNonNull(n);").replace("middle.put(n);", "");
 
             assertTrue(detector.detect(ReviewSurface.of(List.of(
-                    new ChangedContent("src/Root.java", null, root, "class Root { }"),
-                    new ChangedContent("src/Middle.java", null, middle, "class Middle extends Root { }"),
-                    new ChangedContent("src/Use.java", null, uses, moved)))).isEmpty(),
+                            new ChangedContent("src/Root.java", null, root, "class Root { }"),
+                            new ChangedContent("src/Middle.java", null, middle, "class Middle extends Root { }"),
+                            new ChangedContent("src/Use.java", null, uses, moved)))).isEmpty(),
                     "the guard is in the only caller it had");
         }
 

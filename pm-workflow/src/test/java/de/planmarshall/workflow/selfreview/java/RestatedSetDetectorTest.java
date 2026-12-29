@@ -105,7 +105,7 @@ class RestatedSetDetectorTest {
         var set = "ok(Set.of(\"build\", \"job\", \"commit\"));";
 
         assertEquals(1, detector.detect(ReviewSurface.of(List.of(ChangedContent.unchanged("src/Kind.java", KIND),
-                new ChangedContent("src/User.java", null, user(set), user(set + " more(); " + set))))).size(),
+                        new ChangedContent("src/User.java", null, user(set), user(set + " more(); " + set))))).size(),
                 "the change wrote one of the two");
     }
 }

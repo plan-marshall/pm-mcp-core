@@ -280,7 +280,7 @@ class SelfReviewRoundTest {
         @DisplayName("a fix in a file that was moved as a deletion and an addition brings the guard it removed")
         void editedAfterAMove() {
             var round = open(input(delta("new/A.java", new Hunk(3, 1, 3, 0)), List.of(
-                    changed("old/A.java", GUARDED, null), changed("new/A.java", null, UNGUARDED)),
+                            changed("old/A.java", GUARDED, null), changed("new/A.java", null, UNGUARDED)),
                     changed("new/A.java", GUARDED, UNGUARDED)));
 
             assertEquals(List.of("old/A.java"),
