@@ -166,6 +166,8 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 
 - **Operator, 2026-12-29 (handle-open, question 2):** option 1, a copy of the wrapper `pw` (pyprojectx, MIT) with its licence notice is a test resource of `pm-core`, for PLAN-AR-37.
 
+- **Operator, 2026-12-29 (handle-open, question 3):** option 1, the seven groups of minors in `closing-register.md` are accepted as they are.
+
 ## Open Defects
 
 - **Owed to `plan-marshall-mcp` (R24), nothing left to do here:** each fact has its row in `doc/plans/owed-outside.adoc`, named in brackets.
