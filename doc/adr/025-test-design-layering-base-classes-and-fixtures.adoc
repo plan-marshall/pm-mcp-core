@@ -172,7 +172,7 @@ duplicates of form, not of behaviour.
 tests in seven subclasses, `ProjectResolverFixture` the project-resolution tests in eight, and `ParsedBuildPortedTest`
 the ported parser tests in seven; `pm-runtime` splits `QuestionLogRecordReader` over three classes. The inheritance
 hides which fixture state a subclass relies on, and the split is what `@Nested` classes in one test class would say
-(the repository's test rule, `CLAUDE.md` § Code Standards). `ParsedBuildPortedTest` differs: it is a template over
+(the repository's test rule, `AGENTS.md` § Code Standards). `ParsedBuildPortedTest` differs: it is a template over
 seven parsers with one contract, which a parameterised test would carry.
 
 [[f6]]*F6 — Four separate ArchUnit imports.* `AnalysisBoundaryArchTest` (3.39 s in the coverage lane),
@@ -205,7 +205,7 @@ artifact publishes.
 [[f9]]*F9 — Hand-written recording doubles, two of them twins.* `RecordingAuditSink` exists in `pm-core`
 (`core.store`) and in `pm-runtime` (`runtime.lock`); `pm-core` also has `RecordingLockManager`, `pm-runtime`
 `RecordingProcessCall`, and several fixtures record audit events into a list (`events::add`). The repository's rule is
-that test doubles are EasyMock and no new hand-written fake is added (`CLAUDE.md` § Code Standards); these predate it.
+that test doubles are EasyMock and no new hand-written fake is added (`AGENTS.md` § Code Standards); these predate it.
 The twin exists because of the same artifact boundary as <<f8>>.
 
 [[f10]]*F10 — `TestBases` outside `@TempDir`.*
@@ -548,4 +548,4 @@ The plan `PLAN-V2-140` (`verify-duration-and-test-design`) of the epic `pm-mcp-c
 operator's decision at refine that the rework of the test design is in scope; ADR
 link:024-verify-duration-measured-and-cut.adoc[024] (the ranked cost and the rows handed on to this ADR); ADR
 link:012-generator-artifacts.adoc[012] (the published test artifacts); the test rules of
-link:../../CLAUDE.md[`CLAUDE.md`] § Code Standards.
+link:../../AGENTS.md[`AGENTS.md`] § Code Standards.

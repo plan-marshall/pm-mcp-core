@@ -11,7 +11,7 @@ Accepted
 
 == Context
 
-`CLAUDE.md` states that `Optional` is a return type only and that a parameter, a field or a record component that may
+`AGENTS.md` states that `Optional` is a return type only and that a parameter, a field or a record component that may
 be absent is `@Nullable`; ADR 021 converted every `Optional<T>` field, parameter and record component of `pm-core` on
 that rule. Its Context left the primitive optionals out, saying an `OptionalInt` "is not a field, a parameter or a
 record component", and ADR 022 made `EffectiveRole.idleWakeups` one on purpose. The landings of PLAN-V2-97 and

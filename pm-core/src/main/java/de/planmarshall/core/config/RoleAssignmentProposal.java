@@ -171,9 +171,7 @@ public final class RoleAssignmentProposal {
         if (accepted.contains(value)) {
             return Optional.of(effort);
         }
-        var below = accepted.stream().filter(candidate -> candidate.compareTo(value) < 0)
-                .reduce((first, second) -> second);
-        return Optional.of(new EffortValue(below.orElse(accepted.getFirst())));
+        return Optional.of(new EffortValue(EffortValue.highestBelow(accepted, value).orElse(accepted.getFirst())));
     }
 
     private static Proposal unresolved(String role, DefaultAssignment.DefaultRole defaultRole, String reason) {

@@ -47,7 +47,7 @@ Run from the root of the repository:
 * Integration tests: `python3 .plan/execute-script.py plan-marshall:build-maven:maven run --command-args "verify -Pintegration-tests -pl pm-core -am"`
 
 The integration tests include `BuildGuardsIT`, which proves the dependency rules of the build with the fixture
-projects below `src/guard-controls`. The commands for the whole repository are in `CLAUDE.md`.
+projects below `src/guard-controls`. The commands for the whole repository are in `AGENTS.md`.
 
 == Test artifact
 

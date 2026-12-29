@@ -61,7 +61,7 @@ primitives (`pm-mcp-server`), or it declares its own port in `pm-core` in its ow
 
 * Operator decision 2026-10-29, decision 2 of 18 (epic `pm-mcp-core-m2-m4-v2`).
 * Work package: PLAN-V2-12 `ci-contract-module`; #156 (PLAN-86) removed the then-empty module.
-* Specification: Module Structure § `pm-provider-ci`, § Dependency Rules, § Provider registries; CLAUDE.md § Dependency
+* Specification: Module Structure § `pm-provider-ci`, § Dependency Rules, § Provider registries; AGENTS.md § Dependency
   Rules.
 * ADRs: link:../../pm-providers/pm-provider-ci/doc/adr/provider-ci/001-contract-returns-the-closed-result.adoc[`provider.ci`
   ADR 001], link:../../pm-providers/pm-provider-ci/doc/adr/provider-ci/002-the-contract-is-the-operations-with-a-stated-shape.adoc[ADR 002].
