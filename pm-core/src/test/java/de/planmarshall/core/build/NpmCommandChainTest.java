@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.build;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -46,7 +47,7 @@ class NpmCommandChainTest {
             "tsc -b && jest --ci 2>&1",
             "tsc -b 2>&1 && jest > jest.log",
             "tsc -b && node --max_old_space_size=8192 --expose-gc node_modules/.bin/jest",
-            "tsc -b && npx --no -- jest",
+            "tsc -b && npx --no jest",
             "tsc -b && node_modules/.bin/jest",
             "tsc -b && node_modules\\.bin\\jest.cmd --ci"})
     @DisplayName("leaves nothing out where the tool is alone or runs last")
@@ -82,6 +83,7 @@ class NpmCommandChainTest {
             "tsc -b && node --check node_modules/jest/bin/jest.js",
             "tsc -b && npx --help jest",
             "tsc -b && npx -p jest echo",
+            "tsc -b && npx -- --yes jest",
             "tsc -b && node --yes jest",
             "tsc -b && node --max-old-space-size jest",
             "tsc -b && npx --no_install jest",
@@ -156,6 +158,25 @@ class NpmCommandChainTest {
         var log = BANNER + "> " + outer + "\n\n\n> web@1.0.0 unit\n> tsc && jest\n\n";
 
         assertFalse(NpmCommandChain.leavesNothingOut(log, "jest"), "a command of the outer script ran unread");
+    }
+
+    // Contract: npm prints these characters of a command as they are, and other readers of the log end a line at them.
+    @ParameterizedTest(name = "U+{0}")
+    @ValueSource(strings = {"000D", "0085", "2028", "2029"})
+    @DisplayName("reads a command on behind a character that ends a line elsewhere")
+    void commandGoesOnBehindARareLineEnd(String codePoint) {
+        var rare = Character.toString(Integer.parseInt(codePoint, 16));
+        var pattern = "jest --testNamePattern=a" + rare + "b";
+
+        assertAll("a command that holds the character",
+                () -> assertFalse(NpmCommandChain.leavesNothingOut(BANNER + "> tsc -b && " + pattern + " && tsc\n\n",
+                        "jest"), "the last link behind the character is read"),
+                () -> assertFalse(NpmCommandChain.leavesNothingOut(BANNER + "> " + pattern + " && tsc\n\n", "jest"),
+                        "the only chain behind the character is read"),
+                () -> assertTrue(NpmCommandChain.leavesNothingOut(BANNER + "> tsc -b && " + pattern + "\n\n", "jest"),
+                        "the character itself leaves nothing out"),
+                () -> assertFalse(NpmCommandChain.leavesNothingOut("50 %" + rare + "> jest && tsc\n\n", "jest"),
+                        "a command line behind the character is seen"));
     }
 
     // Contract: the first word of a command can hold an @ as the banner of a package does, in an address or in a path.

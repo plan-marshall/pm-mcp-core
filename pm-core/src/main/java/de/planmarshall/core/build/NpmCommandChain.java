@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 
 /**
@@ -72,8 +73,18 @@ class NpmCommandChain {
     /** What keeps output out of the log: a redirection, but not to another stream ({@code 2>&1}), or a substitution. */
     private static final Pattern HIDES_OUTPUT = Pattern.compile(">(?!&\\d)|\\$\\(|`");
 
+    /**
+     * A character that ends a line for {@link NpmScriptFailure#LINE_END} and none for npm, which prints it as a part of
+     * the command. Where a line of npm starts behind it, it does end the line, as in the output of a progress bar.
+     */
+    private static final Pattern RARE_LINE_END = Pattern.compile("(?:\\r(?!\\n)|[\\u0085\\u2028\\u2029])(?!"
+            + NpmScriptFailure.BANNER_STARTS.stream().map(Pattern::quote).collect(Collectors.joining("|")) + ")");
+
     /** The lines npm prints for a script whose command holds no line break. */
     private static final int BANNER_AND_COMMAND = 2;
+
+    /** What stands for a rare line end within a command; it is no blank, so that no word ends there. */
+    private static final String NO_LINE_END = "\uFFFD";
 
     private static final String CROSS_ENV = "cross-env";
 
@@ -85,7 +96,7 @@ class NpmCommandChain {
      */
     private static final Map<String, Set<String>> WRAPPERS = Map.of(
             CROSS_ENV, Set.of(),
-            "npx", Set.of("--yes", "-y", "--no", "--no-install", "--"),
+            "npx", Set.of("--yes", "-y", "--no", "--no-install"),
             NODE, Set.of("--experimental-vm-modules", "--expose-gc", "--max-old-space-size=N",
                     "--max_old_space_size=N", "--no-warnings", "--no-deprecation", "--trace-warnings",
                     "--trace-deprecation"));
@@ -133,7 +144,7 @@ class NpmCommandChain {
     private static List<List<String>> printedBlocks(String log) {
         var blocks = new ArrayList<List<String>>();
         List<String> open = new ArrayList<>();
-        for (var line : NpmScriptFailure.LINE_END.split(log, -1)) {
+        for (var line : NpmScriptFailure.LINE_END.split(RARE_LINE_END.matcher(log).replaceAll(NO_LINE_END), -1)) {
             var printed = NpmScriptFailure.BANNER_STARTS.stream().filter(line::startsWith).findFirst()
                     .map(start -> line.substring(start.length()));
             boolean banner = NpmScriptFailure.isScriptBanner(line);
