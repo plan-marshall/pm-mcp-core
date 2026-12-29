@@ -284,6 +284,9 @@ Four points are stricter than a look at one line:
   `tsc && jest || node check.js` the last command can fail in words no parser knows. The same holds where any command
   but the last link writes into a file or a variable: the command lines of a script it runs are missing in the log then.
 
+A carriage return or a Unicode line end within a command ends no line: npm prints it as a part of the command, and the
+links behind it count.
+
 A `&&` in quotes counts as one of the shell, so `jest --testNamePattern='a && b'` gives no evidence. In
 `sh -c "jest && tsc"` the quoted one does chain, and the Windows shell npm uses takes no single quote for a quote, so a
 rule that skipped quotes would excuse a red whose chain stopped.
@@ -293,7 +296,7 @@ the tree, because the parser is a reader of the log and the file can have change
 stays unseen: `npm --silent`, npm 12 with a log level below `notice`, a chain in the command of a Python project, and a
 script that stops without a chain (`pretest`, `run-s`, `jest || exit 1; tsc`). An earlier link that runs the tool under
 another name (`react-scripts test && jest -c e2e.js`), or through a runner that prints its command lines in another form
-(`yarn`, `concurrently`), stays unseen as well.
+or not at all (`yarn`, `concurrently`, `node --run`), stays unseen as well.
 
 == Source
 

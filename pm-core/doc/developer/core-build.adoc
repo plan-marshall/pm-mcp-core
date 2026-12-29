@@ -1225,7 +1225,8 @@ also reads the command lines npm prints before it runs a script (`NpmCommandChai
 
 npm 8, 9, 10 and 11 print that form, and npm 12 prints `npm notice run web@1.0.0 lint` and
 `npm notice run eslint . && tsc --noEmit`; a script that holds a line break goes on in a further line with the same
-start (recorded with 8.19.4, 9.9.4, 10.2.0, 10.9.11, 11.21.3 and 12.2.3 on 2026-12-28). Where such a line chains commands
+start (recorded with 8.19.4, 9.9.4, 10.2.0, 10.9.11, 11.21.3 and 12.2.3 on 2026-12-28). A carriage return or a Unicode
+line end within a command stands in the line as it is and does not end it. Where such a line chains commands
 with `&&`, a red log of ESLint, TypeScript or Jest keeps its evidence only when the last link runs the tool of the parser
 (`eslint`, `tsc`, `jest`) and no other command of the log names it: then every link before it ended well, but for the
 limits below, and none was left out. So `tsc --noEmit && eslint .` keeps the evidence of an ESLint red, and `npm run build && jest`, whose nested
@@ -1289,7 +1290,7 @@ failure the base explains is taken for the base's.
   two workspaces have the same chain the second one is not seen.
 * *A link that runs the tool under another name.* In `react-scripts test && jest -c e2e.js` the last link names Jest and
   no other link does, but the red can be the one of the first, and the last did not run then. The same holds for
-  a link that starts it through a runner whose command lines have another form (`yarn unit && jest -c e2e.js`, `node --run unit`,
+  a link that starts it through a runner that prints its command lines in another form or not at all (`yarn unit && jest -c e2e.js`, `node --run unit`,
   `concurrently "npm:types" && tsc -p e2e`).
 * *A finding a Maven plugin prints at `[INFO]` only.* The Maven parser files the `[ERROR]` and `[WARNING]` lines, and it
   does not know that such a finding was printed.

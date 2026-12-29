@@ -55,7 +55,7 @@ import lombok.experimental.UtilityClass;
  * npm 12 with a log level below {@code notice}, has no command line. Neither is a script that stops in another way
  * ({@code pretest}, {@code run-s}, {@code jest || exit 1; tsc}), nor an earlier link that runs the tool under another
  * name ({@code react-scripts test && jest -c e2e.js}) or through a runner that prints its command lines in another form
- * ({@code yarn}, {@code concurrently}).
+ * or not at all ({@code yarn}, {@code concurrently}, {@code node --run}).
  *
  * @since 0.1
  */
