@@ -96,12 +96,26 @@ class NpmCommandChainTest {
     // the lines of two scripts and those of one script with a line break look alike (recorded with 12.2.3 on 2026-12-28).
     @ParameterizedTest(name = "[{index}]")
     @ValueSource(strings = {
-            "npm notice run check\nnpm notice run npm run test && npm run lint\nnpm notice run test\n"
-                    + "npm notice run npm run build && jest\nnpm notice run build\nnpm notice run tsc\n",
-            "npm notice run test\nnpm notice run npm run unit && jest -c e2e.config.js\nnpm notice run unit\n"
-                    + "npm notice run jest\n",
-            "npm notice run web@1.0.0 test\nnpm notice run npm run unit -w api && jest\nnpm notice run unit\n"
-                    + "npm notice run jest\n",
+            """
+                    npm notice run check
+                    npm notice run npm run test && npm run lint
+                    npm notice run test
+                    npm notice run npm run build && jest
+                    npm notice run build
+                    npm notice run tsc
+                    """,
+            """
+                    npm notice run test
+                    npm notice run npm run unit && jest -c e2e.config.js
+                    npm notice run unit
+                    npm notice run jest
+                    """,
+            """
+                    npm notice run web@1.0.0 test
+                    npm notice run npm run unit -w api && jest
+                    npm notice run unit
+                    npm notice run jest
+                    """,
             "\n> web@1.0.0 test\n> tsc   &&\n>  jest\n\n",
             "\n> web@1.0.0 test\n> MAIL=dev@example.org jest\n>   && jest -c e2e.config.js\n\n",
             "> tsc && jest\n> \n"})

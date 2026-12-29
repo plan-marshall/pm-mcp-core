@@ -367,8 +367,7 @@ public class JestOutputParser {
                 String stripped = line.strip();
                 if (!stripped.isEmpty()) {
                     stack.add(line);
-                } else if (currentTitle != null && !stack.isEmpty()
-                        && stack.stream().anyMatch(frame -> frame.contains(STACK_FRAME))) {
+                } else if (stack.stream().anyMatch(frame -> frame.contains(STACK_FRAME))) {
                     blocks.add(currentFile, currentTitle, stack);
                     stack.clear();
                     collecting = false;
