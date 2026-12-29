@@ -56,7 +56,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.LimitProperties;
@@ -232,8 +231,8 @@ class PeriodicSweepTest {
         var names = Arrays.stream(SweepStep.Name.values()).map(Enum::name).toList();
 
         assertEquals(List.of("PENDING_ENTRY_RECORDS", "WORKSPACE_ROWS", "ENDED_TASK_AND_JOB_RECORDS",
-                        "FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES", "RETIRED_LESSON_BODIES", "CLEANUP_CHECK",
-                        "SHORT_DISK"), names, "every residue removal and both machine steps are listed");
+                "FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES", "RETIRED_LESSON_BODIES", "CLEANUP_CHECK",
+                "SHORT_DISK"), names, "every residue removal and both machine steps are listed");
     }
 
     @Test

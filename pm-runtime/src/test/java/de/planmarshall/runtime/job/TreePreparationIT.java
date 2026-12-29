@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,7 +58,7 @@ import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 @DisplayName("The preparation of a new worktree with the npm of this machine")
 class TreePreparationIT {
 
-    private static final Duration SETTLE_TIMEOUT = Duration.ofSeconds(120);
+    private static final Duration SETTLE_TIMEOUT = Duration.ofMinutes(2);
     private static final Scope WORKSPACE = new Scope(Scope.Type.WORKSPACE, null);
 
     private JobEnrolmentFixture fixture;
@@ -151,7 +150,7 @@ class TreePreparationIT {
         command.environment().keySet().removeIf(name -> name.startsWith("GIT_"));
         command.environment().putAll(environment);
         var process = command.start();
-        assertTrue(process.waitFor(30, TimeUnit.SECONDS), "git ends within its time");
+        assertTrue(process.waitFor(Duration.ofSeconds(30)), "git ends within its time");
         assertEquals(0, process.exitValue(), "git accepts the fixture's command");
     }
 
@@ -179,7 +178,7 @@ class TreePreparationIT {
 
     @Test
     @DisplayName("the build finds its dependency; a changed lockfile prepares once more, an unchanged one does not")
-    void buildsInNewWorktree() throws IOException {
+    void buildsInNewWorktree() throws Exception {
         var before = Files.exists(tree.resolve("node_modules"));
         var first = build();
         var second = build();
@@ -198,7 +197,7 @@ class TreePreparationIT {
 
     @Test
     @DisplayName("a lockfile that does not fit its descriptor ends the build failed with what npm said")
-    void failedPreparation() throws IOException {
+    void failedPreparation() throws Exception {
         var descriptor = tree.resolve("package.json");
         Files.writeString(descriptor, Files.readString(descriptor).replace("\"dep\":\"file:dep\"",
                 "\"dep\":\"file:dep\",\"extra\":\"file:extra\""));

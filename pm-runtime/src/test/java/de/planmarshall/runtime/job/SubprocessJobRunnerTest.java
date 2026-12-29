@@ -2471,7 +2471,7 @@ class SubprocessJobRunnerTest {
         @DisplayName("the bounded wait goes on after an interrupt and answers no exit for a process that does not end")
         void boundedWaitWithoutAnEnd() throws Exception {
             Process process = createMock(Process.class);
-            expect(process.waitFor(anyLong(), anyObject(TimeUnit.class))).andThrow(new InterruptedException()).once()
+            expect(process.waitFor(anyObject(Duration.class))).andThrow(new InterruptedException()).once()
                     .andReturn(false).once();
             replay(process);
 
@@ -2773,7 +2773,7 @@ class SubprocessJobRunnerTest {
                 }
                 return 7;
             }).anyTimes();
-            expect(mock.waitFor(anyLong(), anyObject(TimeUnit.class))).andReturn(true).anyTimes();
+            expect(mock.waitFor(anyObject(Duration.class))).andReturn(true).anyTimes();
         } catch (InterruptedException e) {
             throw new AssertionError(e);
         }

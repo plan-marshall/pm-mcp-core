@@ -1517,7 +1517,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         return waiting != null && cancelQueued(waiting, cause)
                 // it was admitted between the two looks
                 || Optional.ofNullable(running.get(jobId)).filter(admitted -> admitted.cancel(termination(cause)))
-                        .isPresent();
+                .isPresent();
     }
 
     /** Settles a queued job by its cause, or leaves the cancel to the admission that is under way. */
@@ -1977,7 +1977,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         try (var transaction = lockManager.openTransaction()) {
             var draft = queuedRecord != null ? queuedRecord.toBuilder().argvDigest(null)
                     : newRecord(start.store().allocate(transaction, request.kind(), request.scope()), request.scope(),
-                            start.budget(), null, now);
+                    start.budget(), null, now);
             if (enrolment != null) {
                 withBuildEgress(draft, request.kind(), enrolment);
             }
@@ -2068,7 +2068,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             try (var transaction = lockManager.openTransaction()) {
                 var draft = waiting != null ? waiting.job().toBuilder()
                         : newRecord(start.store().allocate(transaction, request.kind(), request.scope()),
-                                request.scope(), start.budget(), null, clock.instant());
+                        request.scope(), start.budget(), null, clock.instant());
                 draft.argvDigest(argvDigest(verified.argv())).templateSource(verified.templateSource());
                 withBuildEgress(draft, request.kind(), verified.enrolment());
                 first = hold != null ? hold(transaction, start, draft.status(Status.QUEUED).build(), root, hold.cause())
@@ -2807,7 +2807,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var deadline = System.nanoTime() + bound.toNanos();
         while (true) {
             try {
-                var ended = process.waitFor(deadline - System.nanoTime(), TimeUnit.NANOSECONDS);
+                var ended = process.waitFor(Duration.ofNanos(deadline - System.nanoTime()));
                 var left = Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
                 return new Exit(ended ? process.exitValue() : null, interrupted, left);
             } catch (InterruptedException _) {

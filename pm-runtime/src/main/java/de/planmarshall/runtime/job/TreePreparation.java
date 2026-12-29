@@ -163,7 +163,7 @@ final class TreePreparation {
             var link = tree.resolve(GitMetadataPaths.GIT);
             return Optional.of(Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS)
                     ? attributes.fileKey() + "@"
-                            + createdAt(attributes.creationTime(), Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS))
+                    + createdAt(attributes.creationTime(), Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS))
                     : String.valueOf(attributes.fileKey()));
         } catch (NoSuchFileException _) {
             return Optional.empty();

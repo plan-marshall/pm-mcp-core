@@ -82,7 +82,7 @@ class RecordDefaultTemplatesTest {
     @DisplayName("npm alone has a template that prepares a tree")
     void npmAlonePreparesATree() {
         assertEquals(List.of(BuildSystem.NPM), Arrays.stream(BuildSystem.values())
-                .filter(buildSystem -> TEMPLATES.template(buildSystem, TreePreparation.VERB).isPresent()).toList(),
+                        .filter(buildSystem -> TEMPLATES.template(buildSystem, TreePreparation.VERB).isPresent()).toList(),
                 "the others keep no dependencies inside the tree");
     }
 

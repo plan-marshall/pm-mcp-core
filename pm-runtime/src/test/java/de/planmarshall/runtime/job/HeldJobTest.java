@@ -311,7 +311,7 @@ class HeldJobTest {
 
     @Test
     @DisplayName("a held job whose program changed while it waited is refused at its admission")
-    void examinedAgain() throws IOException {
+    void examinedAgain() throws Exception {
         var held = build();
         Files.writeString(fixture.tools.get(HostToolName.GIT), GIT_SCRIPT + "# changed");
         free.set(ENOUGH);
@@ -350,7 +350,7 @@ class HeldJobTest {
 
     @Test
     @DisplayName("a held job whose store fails waits on and is logged; the job behind it is admitted")
-    void failingAdmission() throws IOException {
+    void failingAdmission() throws Exception {
         var broken = build();
         var next = build();
         var file = JobRecordStore.ofProject(fixture.base, fixture.project).recordPath(broken);

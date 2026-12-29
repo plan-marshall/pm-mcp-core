@@ -70,7 +70,7 @@ class DiskSpaceTest {
     @ParameterizedTest(name = "{1} bytes free of {0} GiB: short {2}")
     @CsvSource({"1000, 5368709119, true", "1000, 5368709120, false", "50, 2684354549, true", "50, 2684354560, false"})
     @DisplayName("a disk is short below the smaller of 5 GiB and 5 %")
-    void shortBelow(long sizeGib, long free, boolean expected) throws IOException {
+    void shortBelow(long sizeGib, long free, boolean expected) throws Exception {
         var space = space(reader(root, new Reading("d", free, sizeGib * GIB)));
 
         assertEquals(expected, space.isShort(project, root), "the bound decides about the disk");
@@ -79,7 +79,7 @@ class DiskSpaceTest {
     @ParameterizedTest(name = "of {0} GiB: still short with {1}, enough with {2}")
     @CsvSource({"1000, 8589934591, 8589934592", "50, 4294967200, 4294967296"})
     @DisplayName("a short disk stays short until the smaller of 8 GiB and 8 % is free")
-    void enoughFrom(long sizeGib, long stillShort, long enough) throws IOException {
+    void enoughFrom(long sizeGib, long stillShort, long enough) throws Exception {
         var size = sizeGib * GIB;
         var space = space(reader(root, new Reading("d", GIB, size), new Reading("d", stillShort, size),
                 new Reading("d", enough, size), new Reading("d", stillShort, size)));
@@ -92,7 +92,7 @@ class DiskSpaceTest {
 
     @Test
     @DisplayName("a space that cannot be read is not short, also on a disk that was short, and is no last reading")
-    void unreadable() throws IOException {
+    void unreadable() throws Exception {
         DiskSpace.Reader reader = createMock(DiskSpace.Reader.class);
         expect(reader.read(root)).andReturn(new Reading("d", GIB, 1000 * GIB)).once();
         expect(reader.read(root)).andThrow(new IOException("not mounted")).once();
@@ -121,7 +121,7 @@ class DiskSpaceTest {
 
     @Test
     @DisplayName("the disk of the machine store holds a project whose own disk has space, and is named once")
-    void machineStoreIsShort() throws IOException {
+    void machineStoreIsShort() throws Exception {
         DiskSpace.Reader reader = EasyMock.createNiceMock(DiskSpace.Reader.class);
         expect(reader.read(anyObject(Path.class))).andReturn(new Reading("one", GIB, 1000 * GIB)).anyTimes();
         replay(reader);
@@ -140,7 +140,7 @@ class DiskSpaceTest {
 
     @Test
     @DisplayName("reading every disk forgets a project that is gone")
-    void forgetsAProject() throws IOException {
+    void forgetsAProject() throws Exception {
         var space = space(reader(root, new Reading("d", GIB, 1000 * GIB)));
         space.readAll(Map.of(project, root));
         var before = space.last().stream().map(Measured::isShort).toList();
@@ -155,7 +155,7 @@ class DiskSpaceTest {
 
     @Test
     @DisplayName("the system reader answers one disk for two directories on it")
-    void systemReader(@TempDir Path directory) throws IOException {
+    void systemReader(@TempDir Path directory) throws Exception {
         var first = DiskSpace.Reader.SYSTEM.read(directory);
         var second = DiskSpace.Reader.SYSTEM.read(Files.createDirectory(directory.resolve("below")));
 

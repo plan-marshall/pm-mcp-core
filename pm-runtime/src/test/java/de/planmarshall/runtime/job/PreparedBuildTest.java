@@ -244,7 +244,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("the first build waits for the preparation, which is a job of its own")
-    void firstBuild() throws IOException {
+    void firstBuild() throws Exception {
         var build = settled(npm());
 
         var preparation = preparations().getFirst();
@@ -260,7 +260,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("an unchanged lockfile prepares nothing again, a changed one does once")
-    void changedLockfile() throws IOException {
+    void changedLockfile() throws Exception {
         settled(npm());
         var unchanged = settled(npm());
         var afterUnchanged = runs().size();
@@ -278,7 +278,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a tree created anew at the same path is prepared again")
-    void treeCreatedAnew() throws IOException {
+    void treeCreatedAnew() throws Exception {
         settled(npm());
         var identity = TreePreparation.identityOf(tree);
         var moved = Files.move(tree, tree.resolveSibling("moved"));
@@ -299,7 +299,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("two builds of one tree wait for one run")
-    void oneRunForTwo() throws IOException {
+    void oneRunForTwo() throws Exception {
         hold("hold-prepare");
         var first = npm();
         var second = npm();
@@ -317,7 +317,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a failed preparation ends the build failed with its log and without a process; the next build tries again")
-    void failedPreparation() throws IOException {
+    void failedPreparation() throws Exception {
         hold("broken");
 
         var build = settled(npm());
@@ -348,7 +348,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a Maven build triggers no preparation, waits while one runs and does not fail with it")
-    void mavenBuild() throws IOException {
+    void mavenBuild() throws Exception {
         var alone = settled(maven());
         var afterAlone = runs();
         hold("broken");
@@ -370,7 +370,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a preparation waits until the build that runs in the tree has ended")
-    void preparationWaits() throws IOException {
+    void preparationWaits() throws Exception {
         hold("hold-build");
         var running = maven();
         var npm = npm();
@@ -388,7 +388,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a preparation that is cancelled while it waits ends the build that needs it")
-    void cancelledPreparation() throws IOException {
+    void cancelledPreparation() throws Exception {
         hold("hold-build");
         var running = maven();
         var npm = npm();
@@ -408,7 +408,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a preparation the drain ends says nothing about the tree: a withdrawn drain prepares it anew")
-    void drainWithdrawn() throws IOException {
+    void drainWithdrawn() throws Exception {
         hold("hold-prepare");
         var build = npm();
         awaitRuns(1);
@@ -450,7 +450,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a build whose record cannot be written leaves no run behind that nobody carries out")
-    void unrecordedBuild() throws IOException {
+    void unrecordedBuild() throws Exception {
         settled(maven());
         var records = store().directoryPath();
         var permissions = Files.getPosixFilePermissions(records);
@@ -464,7 +464,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a package that changes its descriptor at every installation is prepared once for each build")
-    void rewrittenDescriptor() throws IOException {
+    void rewrittenDescriptor() throws Exception {
         hold("rewrites");
 
         var first = settled(npm());
@@ -524,7 +524,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a caller cannot ask for the verb")
-    void callerRefused() throws IOException {
+    void callerRefused() throws Exception {
         var refused = assertInstanceOf(JobRunner.StartResult.Refused.class,
                 start(PREPARE_KEY, new JobRequest.HostToolBuild("prepare", null)), "the start is refused");
 
@@ -535,7 +535,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a package without a lockfile is installed from its descriptor and gets no lockfile")
-    void withoutLockfile() throws IOException {
+    void withoutLockfile() throws Exception {
         Files.delete(tree.resolve("package-lock.json"));
 
         var build = settled(npm());

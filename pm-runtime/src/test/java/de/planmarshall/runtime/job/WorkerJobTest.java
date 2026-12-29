@@ -398,7 +398,7 @@ class WorkerJobTest {
 
     @Test
     @DisplayName("a worker is refused disk_short without a record while the disk is short")
-    void shortDisk() throws IOException {
+    void shortDisk() throws Exception {
         var gib = 1L << 30;
         DiskSpace.Reader reader = createMock(DiskSpace.Reader.class);
         expect(reader.read(anyObject(Path.class))).andReturn(new DiskSpace.Reading("disk", gib, 1000 * gib)).times(2);

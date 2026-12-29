@@ -793,10 +793,10 @@ public final class WorkerSupervisor implements GradingWorkers {
             return switch (result) {
                 case JobRunner.StartResult.Started(JobId jobId) -> new Launched.Started(jobId);
                 case JobRunner.StartResult.Refused(String reason)
-                    when JobRefusal.Reason.TREE_OCCUPIED.code().equals(reason) ->
+                when JobRefusal.Reason.TREE_OCCUPIED.code().equals(reason) ->
                     new Launched.PutOff(WorkerStartRefusal.TREE_OCCUPIED);
                 case JobRunner.StartResult.Refused(String reason)
-                    when SubprocessJobRunner.DISK_SHORT.equals(reason) ->
+                when SubprocessJobRunner.DISK_SHORT.equals(reason) ->
                     new Launched.PutOff(WorkerStartRefusal.DISK_SHORT);
                 case JobRunner.StartResult.Refused(String reason) -> new Launched.Refused(reason);
             };

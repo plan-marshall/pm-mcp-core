@@ -35,10 +35,10 @@ import de.planmarshall.runtime.job.JobEvidence.InProcessEnded;
 import de.planmarshall.runtime.job.JobEvidence.InProcessResult;
 import de.planmarshall.runtime.job.JobEvidence.LogState;
 import de.planmarshall.runtime.job.JobEvidence.NeverStarted;
+import de.planmarshall.runtime.job.JobEvidence.NotObserved;
 import de.planmarshall.runtime.job.JobEvidence.ParseResult;
 import de.planmarshall.runtime.job.JobEvidence.ProcessEnded;
 import de.planmarshall.runtime.job.JobEvidence.RefusedBeforeSpawn;
-import de.planmarshall.runtime.job.JobEvidence.NotObserved;
 import de.planmarshall.runtime.job.JobEvidence.Signalled;
 import de.planmarshall.runtime.job.JobEvidence.Termination;
 import de.planmarshall.runtime.job.JobEvidence.WaitStatus;
@@ -116,10 +116,10 @@ class OutcomeDerivationTest {
     void endNotObserved() {
         assertAll(
                 () -> assertEquals(new Outcome(Fate.TIMED_OUT, 3), OutcomeDerivation.derive(process(Kind.BUILD,
-                        Termination.BUDGET_EXPIRED, new NotObserved(), LogState.READABLE, NO_MARKER)),
+                                Termination.BUDGET_EXPIRED, new NotObserved(), LogState.READABLE, NO_MARKER)),
                         "the termination decides over the missing end"),
                 () -> assertEquals(new Outcome(Fate.KILLED, 4), OutcomeDerivation.derive(process(Kind.BUILD, null,
-                        new NotObserved(), LogState.READABLE, SUCCESS)),
+                                new NotObserved(), LogState.READABLE, SUCCESS)),
                         "a process that had to be killed did not succeed"));
     }
 

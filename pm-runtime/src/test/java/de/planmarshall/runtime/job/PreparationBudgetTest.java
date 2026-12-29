@@ -87,7 +87,7 @@ class PreparationBudgetTest {
 
     @Test
     @DisplayName("the learned value comes before the floor, the operator's before it, an escalation before both")
-    void order() throws IOException {
+    void order() throws Exception {
         var store = new BuildTimingsStore(
                 new AtomicStoreFile(timingsFile(), LockKey.buildTimings(base, enrolment.projectId())), locks);
         store.observe(KEY, Duration.ofSeconds(400), Residue.CLEAN, Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()));
@@ -105,7 +105,7 @@ class PreparationBudgetTest {
 
     @Test
     @DisplayName("timings that cannot be read leave the floor")
-    void unreadableTimings() throws IOException {
+    void unreadableTimings() throws Exception {
         Files.writeString(timingsFile(), "{");
 
         assertEquals(expected(KEY, 300, BudgetDerivation.Kind.FLOOR_DEFAULT, null), budget(enrolment, BuildSystem.NPM),

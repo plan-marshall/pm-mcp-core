@@ -168,7 +168,7 @@ class KillSettleTest {
     private JobRunner.StartResult git(Path directory, long budgetSeconds, String... arguments) {
         return runner.start(new JobRunner.StartRequest<>(JobId.Kind.GIT, WORKSPACE, "git:status", budgetSeconds,
                 new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null), fixture.request(directory.toString(),
-                new JobRequest.HostToolCall(HostToolName.GIT, List.of(arguments))), null));
+                        new JobRequest.HostToolCall(HostToolName.GIT, List.of(arguments))), null));
     }
 
     private JobRecord cancelledIn(Path tree) {

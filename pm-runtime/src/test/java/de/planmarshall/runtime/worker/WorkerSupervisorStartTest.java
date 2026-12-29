@@ -514,7 +514,7 @@ class WorkerSupervisorStartTest {
 
         assertAll(
                 () -> assertTrue(reasons.stream().allMatch(declined ->
-                        declined.reason() == refusal && declined.report() == null),
+                                declined.reason() == refusal && declined.report() == null),
                         "every start is put off without a report"),
                 () -> assertEquals(5, fixture.released.size(), "every start that is put off returns its slot"),
                 () -> assertInstanceOf(StartOutcome.Started.class, afterwards.getFirst(),

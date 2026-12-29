@@ -100,7 +100,7 @@ class TreePreparationTest {
     @ParameterizedTest
     @ValueSource(strings = {"package.json", "package-lock.json", "npm-shrinkwrap.json"})
     @DisplayName("each file npm installs from makes the preparation due again")
-    void changedInput(String name) throws IOException {
+    void changedInput(String name) throws Exception {
         begun();
         preparation.settled(ended(Fate.SUCCEEDED), false);
         var unchanged = preparation.before(tree, need());
@@ -114,7 +114,7 @@ class TreePreparationTest {
 
     @Test
     @DisplayName("a file npm does not install from changes nothing")
-    void otherFile() throws IOException {
+    void otherFile() throws Exception {
         begun();
         preparation.settled(ended(Fate.SUCCEEDED), false);
 
@@ -169,7 +169,7 @@ class TreePreparationTest {
 
     @Test
     @DisplayName("the remembered trees that are gone are forgotten, the others are not")
-    void forgetsGoneTrees() throws IOException {
+    void forgetsGoneTrees() throws Exception {
         begun();
         preparation.settled(ended(Fate.SUCCEEDED), false);
         preparation.forgetGoneTrees();
@@ -207,7 +207,7 @@ class TreePreparationTest {
 
     @Test
     @DisplayName("the default of npm is a lockfile install only where a lockfile is; another template stays")
-    void npmTemplate() throws IOException {
+    void npmTemplate() throws Exception {
         DefaultTemplates shipped = new RecordDefaultTemplates();
         var templates = TreePreparation.templates(shipped, tree);
         var without = templates.template(BuildSystem.NPM, TreePreparation.VERB).orElseThrow();
@@ -225,7 +225,7 @@ class TreePreparationTest {
 
     @Test
     @DisplayName("a tree that is gone has no identity; one that cannot be read is an error")
-    void identity() throws IOException {
+    void identity() throws Exception {
         var loop = tree.resolve("loop");
         Files.createSymbolicLink(loop, loop);
         var below = loop.resolve("child");
