@@ -52,6 +52,7 @@ import de.planmarshall.core.catalogue.CatalogueChange.Refusal;
 import de.planmarshall.core.catalogue.CatalogueChange.Refused;
 import de.planmarshall.core.catalogue.CatalogueDescriptor.MergeMode;
 import de.planmarshall.core.catalogue.CatalogueFinding.Code;
+import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.store.RecordingLockManager;
@@ -1150,6 +1151,42 @@ class CatalogueChangeTest {
                             "the refusal names catalogue_tampered"),
                     () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.MACHINE)),
                             "the tampered file is left as found"));
+        }
+
+        @Test
+        @DisplayName("inside a record hands out why, also when the reader points at that record")
+        void handsOutWhyAnUnreadableRecordRefusesTheFile() throws Exception {
+            // the JSON reader refuses the document for a member that occurs twice, with a pointer into records/0
+            writeRecords("{\"%s\":\"%s\",\"name\":\"one\",\"name\":\"two\"}".formatted(KEY_MEMBER, key));
+
+            var refused = refused(change(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.integer(7)), Set.of(),
+                    Set.of()));
+
+            assertAll(
+                    () -> assertEquals(Refusal.FILE_REFUSED, refused.reason(), "the refused file stops the change"),
+                    () -> assertEquals(1, refused.findings().size(), "the loader's finding is handed out"));
+        }
+
+        @Test
+        @DisplayName("as nested too deep is not written again by a change that is nested too deep as well")
+        void isNotWrittenAgainNestedTooDeep() throws Exception {
+            var deep = JsonNode.integer(1);
+            for (var level = 0; level < 20; level++) {
+                deep = JsonNode.array(List.of(deep));
+            }
+            writeRecords("{\"%s\":\"%s\",\"extra\":%s}".formatted(KEY_MEMBER, key, CanonicalJson.write(deep)));
+            var before = Files.readAllBytes(file(CatalogueLevel.MACHINE));
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(withoutOperatorRecord()))
+                    .level(CatalogueLevel.MACHINE).key(key).set(Map.of("extra", deep)).rewritesRefusedFile(true)
+                    .clock(Clock.systemUTC()).build();
+
+            var refused = refused(request);
+
+            assertAll(
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, refused.reason(), "the change is refused"),
+                    () -> assertEquals(1, refused.findings().size(), "the loader's finding is handed out"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.MACHINE)),
+                            "the level file is as it was"));
         }
 
         @Test

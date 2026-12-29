@@ -355,7 +355,7 @@ public class CatalogueChange {
         var text = CanonicalJson.write(root);
         var content = text.getBytes(StandardCharsets.UTF_8);
         var after = CatalogueLoader.loadLocked(unreported, new Candidate(level, text));
-        var newFindings = newFindings(request, before.refused(), after.refused());
+        var newFindings = newFindings(request, before, after);
         if (!newFindings.isEmpty()) {
             return Refused.builder().reason(Refusal.INVALID_ARGUMENTS)
                     .detail("the next read would refuse what the change writes").members(List.of())
@@ -531,7 +531,10 @@ public class CatalogueChange {
         return indexes;
     }
 
-    /** The index of the entry a finding points at; empty for a finding on the file as a whole. */
+    /**
+     * The index of the entry a finding points at; empty where it points at none. The pointer of a file that is refused
+     * as a whole can lead into an entry too, so {@link #onTheFile(Catalogue, CatalogueFinding)} tells the two apart.
+     */
     private static OptionalInt entryIndex(CatalogueFinding finding) {
         var prefix = "/" + CatalogueLoader.RECORDS_FIELD + "/";
         var pointer = finding.pointer();
@@ -547,7 +550,16 @@ public class CatalogueChange {
     /** The findings on the level's file as a whole. */
     private static List<CatalogueFinding> onTheFile(Catalogue catalogue, CatalogueLevel level) {
         return catalogue.refused().stream()
-                .filter(finding -> finding.level() == level && entryIndex(finding).isEmpty()).toList();
+                .filter(finding -> finding.level() == level && onTheFile(catalogue, finding)).toList();
+    }
+
+    /**
+     * Whether a finding is on the file as a whole: it points at no entry, or the load refused the file, wherever in it
+     * the JSON reader stopped.
+     */
+    private static boolean onTheFile(Catalogue catalogue, CatalogueFinding finding) {
+        return entryIndex(finding).isEmpty() || catalogue.levelFile(finding.level())
+                .filter(file -> file.state() == CatalogueLevelFile.State.REFUSED).isPresent();
     }
 
     /**
@@ -556,13 +568,12 @@ public class CatalogueChange {
      * nothing that is refused again. A finding on another entry that was there before is not, also when that entry
      * names no key.
      */
-    private static List<CatalogueFinding> newFindings(Request request, List<CatalogueFinding> before,
-            List<CatalogueFinding> after) {
-        var known = new ArrayList<>(before.stream().map(CatalogueChange::identity).toList());
+    private static List<CatalogueFinding> newFindings(Request request, Catalogue before, Catalogue after) {
+        var known = new ArrayList<>(before.refused().stream().map(CatalogueChange::identity).toList());
         var added = new ArrayList<CatalogueFinding>();
-        for (var finding : after) {
+        for (var finding : after.refused()) {
             var written = finding.level() == request.level()
-                    && (entryIndex(finding).isEmpty() || request.key().equals(finding.key()));
+                    && (onTheFile(after, finding) || request.key().equals(finding.key()));
             if (!known.remove(identity(finding)) || written) {
                 added.add(finding);
             }

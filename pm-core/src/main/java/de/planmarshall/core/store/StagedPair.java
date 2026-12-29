@@ -175,11 +175,13 @@ public final class StagedPair {
         if (content.length > maxBytes || sidecarContent != null && sidecarContent.length > maxBytes) {
             throw new IllegalArgumentException("A staged pair holds at most %d bytes a file".formatted(maxBytes));
         }
-        settle(transaction);
-        occupied().ifPresent(path -> {
+        // one look at the paths decides both: a stopped write is left staged only when this write is refused as well
+        var occupied = occupied();
+        settle(occupied.isPresent());
+        if (occupied.isPresent()) {
             throw new UncheckedIOException("Staged pair is not written: " + file, new FileSystemException(
-                    path.toString(), null, "the path holds something other than a regular file"));
-        });
+                    occupied.get().toString(), null, "the path holds something other than a regular file"));
+        }
         var stagedFile = staged(file, transactionId);
         var companion = staged(sidecar, transactionId);
         try {
@@ -230,10 +232,14 @@ public final class StagedPair {
      */
     public List<Settled> settle(LockTransaction transaction) {
         StoreLockGuard.requireHeld(transaction, file, lockKey);
+        return settle(occupied().isPresent());
+    }
+
+    private List<Settled> settle(boolean blocked) {
         var settled = new ArrayList<Settled>();
         try {
             for (var transactionId : stagedTransactions()) {
-                var outcome = settle(transactionId);
+                var outcome = settle(transactionId, blocked);
                 LOGGER.debug("Stopped write '%s' of '%s': %s", transactionId, file, outcome);
                 if (outcome != Outcome.BLOCKED) {
                     settled.add(new Settled(transactionId, outcome == Outcome.COMPLETED));
@@ -245,7 +251,7 @@ public final class StagedPair {
         return List.copyOf(settled);
     }
 
-    private Outcome settle(TransactionId transactionId) throws IOException {
+    private Outcome settle(TransactionId transactionId, boolean blocked) throws IOException {
         var stagedFile = staged(file, transactionId);
         var companion = staged(sidecar, transactionId);
         // the companion first: a staged file without one is discarded unread, whatever its size
@@ -260,7 +266,7 @@ public final class StagedPair {
             SyncedFiles.forceDirectory(directory());
             return Outcome.DISCARDED;
         }
-        if (occupied().isPresent()) {
+        if (blocked) {
             return Outcome.BLOCKED;
         }
         if (fileStaged) {

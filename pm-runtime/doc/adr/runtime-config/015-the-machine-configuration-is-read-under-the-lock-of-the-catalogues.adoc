@@ -36,7 +36,9 @@ and needs a second pass over the document.
 
 == Consequences
 
-* A read waits for a running change of a catalogue, which holds the lock for one small file.
+* A read waits for a running change of a catalogue, which holds the lock for one small file. The wait has no bound of its
+own, as for every lock of the store, and a staged write that cannot be read or deleted fails the read, as it fails every
+load of the catalogue.
 * A caller that holds the lock of the machine configuration, or another one behind that of the catalogues, does not call
 the store. No class of this repository does: `CredentialStoreChoice` reads and writes its one member by itself.
 * The entry points of `MachineConfigurationCodec` stay without a lock, for a caller that holds it.

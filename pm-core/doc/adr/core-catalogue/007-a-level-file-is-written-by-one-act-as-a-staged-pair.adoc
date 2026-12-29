@@ -30,8 +30,9 @@ deletes a level file and the absent file leaves no revision to go on from.
 the loader refuses anything it did not refuse before, at any level it reads, and when it refuses the entry the change
 writes, also for a reason it refused that entry for before. No rule of the loader is written twice.
   A finding that was there before on another entry stops no change, also when that entry names no key. Whether a finding
-  is on the file as a whole is read from its pointer, which names no entry then; the missing key does not say it, and one
-  entry without a key had closed the file to every change.
+  is on the file as a whole is read from its pointer, which names no entry then, and from the state of the file, because the
+  pointer of the JSON reader leads into the entry it stopped at; the missing key does not say it, and one entry without a
+  key had closed the file to every change.
   The entries of the key that the load refused one by one were not in force: the change removes them and joins nothing
   of them into the entry it writes. The answer names the members that went with them, because the operator sees them in
   the file and not in the view.
@@ -58,7 +59,8 @@ set stays an invalid argument.
 the file or the sidecar before anything is staged, also when it names the refused file, and the loader reports such a
 path as a file refused whole instead of an absent one. A complete staged pair that meets it stays staged: discarding it
 would lose the sidecar of a file that was replaced already, and a failure would fail every load until someone removed
-the staging by hand.
+the staging by hand. A staging that cannot be read or deleted still fails the load: whether the file and its sidecar
+belong together is then unknown, and a load that went on could report a tampering that never happened.
 . The record of the change goes to `CatalogueAudit.operator` before anything is staged, without a value. The method
 has a default that records nothing, so `CatalogueAudit` stays the functional interface the assembly implements.
 

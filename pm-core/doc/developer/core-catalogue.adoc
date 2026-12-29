@@ -141,8 +141,9 @@ It runs under `locks/catalogues.lock` and writes nothing unless all of this hold
   this level or at the one above. So nothing is stored that the next read would refuse. Two findings are the same
   one when their code, level, key and reason agree; the pointer is left out, because removing an entry moves the
   entries behind it. A finding on the entry the change writes, and one on the file as a whole, is always new. A finding
-  is on the file as a whole when its pointer names no entry, not when it carries no key: an entry without a key is
-  another entry and stops no change.
+  is on the file as a whole when its pointer names no entry or when the file is refused, not when it carries no key: an
+  entry without a key is another entry and stops no change. The JSON reader can stop inside an entry, and its pointer
+  leads there although the whole file is refused.
 * *An entry of the key that was refused*: it goes, and nothing of it is joined into the entry the change writes.
   `Applied.dropped` names the members that went with it.
 * *A regular file*: the paths of the level file and of its sidecar hold a regular file or nothing. A directory or a
