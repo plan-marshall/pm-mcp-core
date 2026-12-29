@@ -12,6 +12,7 @@ package de.planmarshall.workflow.selfreview.java;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import de.planmarshall.workflow.sanity.SurfacerSelection;
 import de.planmarshall.workflow.selfreview.Detector;
@@ -24,9 +25,10 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * Finds a new parameter of a public method that no check in the body reads. The rule is narrow and lexical: a check is
- * a guard, a condition of an {@code if}, a {@code switch} or an {@code assert}, an annotation that demands a value, or
- * a method of the footprint that checks the argument it is handed. A {@code boolean} has no value to refuse. A
- * parameter the method had at the base is none, also under another name at the same place.
+ * a guard, a condition of an {@code if}, a {@code while}, a {@code switch} or an {@code assert}, an annotation that
+ * demands a value, or a method of the footprint that checks the argument it is handed. A {@code boolean} has no value
+ * to refuse. A parameter the method had at the base is none, also under another name at the same place or in a file
+ * that moved.
  *
  * @since 0.1
  */
@@ -78,7 +80,7 @@ public final class BoundaryInputDetector implements Detector {
             for (var member : head.members()) {
                 if (member.kind() == MemberKind.METHOD && member.modifiers().contains("public") && member.hasBody()) {
                     member.parameters().stream()
-                            .filter(parameter -> all || isNew(source, member, parameter))
+                            .filter(parameter -> all || isNew(before(sources, source, member), member, parameter))
                             .filter(parameter -> !"boolean".equals(parameter.type()) && !parameter.annotation())
                             .filter(parameter -> !isChecked(head, member, parameter.name())
                                     && !isCheckedByCalled(sources, head, member, parameter.name()))
@@ -92,10 +94,17 @@ public final class BoundaryInputDetector implements Detector {
         return List.copyOf(found);
     }
 
+    /** The versions of the method at the base: in its file, or for an added file in one the change deleted. */
+    private static List<Member> before(List<SourcePair> sources, SourcePair source, Member member) {
+        return sources.stream().filter(other -> source.base() == null ? other.head() == null : other == source)
+                .flatMap(other -> other.baseMembers().stream()).filter(before -> before.key().equals(member.key()))
+                .toList();
+    }
+
     /** Whether no version of the method at the base had the parameter, by its name or by its place and type. */
-    private static boolean isNew(SourcePair source, Member member, Parameter parameter) {
+    private static boolean isNew(List<Member> versions, Member member, Parameter parameter) {
         var place = member.parameters().indexOf(parameter);
-        return source.baseMembers().stream().filter(before -> before.key().equals(member.key()))
+        return versions.stream()
                 .noneMatch(before -> before.parameters().stream().anyMatch(old -> old.name().equals(parameter.name()))
                         || before.parameters().size() == member.parameters().size()
                         && before.parameters().get(place).type().equals(parameter.type()));
@@ -130,14 +139,16 @@ public final class BoundaryInputDetector implements Detector {
     /** Whether a method or constructor of the footprint that gets the parameter checks it. */
     private static boolean isCheckedByCalled(List<SourcePair> sources, JavaSource source, Member member, String name) {
         var body = source.body(member);
+        var words = body.stream().map(Token::text).collect(Collectors.toSet());
         for (var other : sources) {
             var head = other.head();
             for (var called : other.headMembers()) {
-                if (head == null || !called.isExecutable() || called.equals(member)) {
+                if (head == null || !words.contains(called.name()) || !called.isExecutable()
+                        || called.equals(member)) {
                     continue;
                 }
-                for (var arguments : GuardMatching.callsOf(called, body)) {
-                    var place = arguments.indexOf(name);
+                for (var call : GuardMatching.callsOf(called, body)) {
+                    var place = call.arguments().indexOf(name);
                     if (place >= 0 && isChecked(head, called, called.parameters().get(place).name())) {
                         return true;
                     }

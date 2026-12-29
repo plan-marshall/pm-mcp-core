@@ -12,7 +12,6 @@ package de.planmarshall.workflow.selfreview.java;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.Builder;
@@ -24,9 +23,8 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
- * The closed table of what counts as a guard in Java, and the closed list of pairs of which one is weaker. The table
- * names constructs and not words: a method that happens to be called {@code escape} without an argument, or a check in
- * a comment or a string, is none.
+ * The closed table of what counts as a guard in Java. The table names constructs and not words: a method that happens to
+ * be called {@code escape} without an argument, or a check in a comment or a string, is none.
  *
  * @since 0.1
  */
@@ -67,30 +65,32 @@ class GuardConstructs {
     /**
      * A guard in a member.
      *
-     * @param kind    what it is
-     * @param subject what it guards: the checked expression, the condition, the caught types or the name of the test
-     * @param form    the call that decides, for the comparison of strength; empty when no call does
-     * @param member  the member it stands in
-     * @param lines   its lines
+     * @param kind     what it is
+     * @param subject  what it guards: the checked expression, the condition, the caught types or the name of the test
+     * @param strength the call that decides, for the comparison with another guard
+     * @param member   the member it stands in
+     * @param lines    its lines
      */
     @Builder
-    record Guard(GuardKind kind, String subject, String form, Member member, LineRange lines) {
-    }
+    record Guard(GuardKind kind, String subject, GuardStrength strength, Member member, LineRange lines) {
 
-    /** The weaker form of each stronger one. */
-    private static final Map<String, Set<String>> WEAKER = Map.of(
-            "isBlank", Set.of("isEmpty"),
-            "isEqual", Set.of("equals", "contentEquals", "equalsIgnoreCase"),
-            "constantTimeEquals", Set.of("equals", "contentEquals", "equalsIgnoreCase"),
-            "toRealPath", Set.of("normalize", "toAbsolutePath"),
-            "startsWith", Set.of("contains"),
-            "matches", Set.of("find", "lookingAt", "contains"),
-            "equals", Set.of("equalsIgnoreCase"));
+        /**
+         * @param other another guard
+         * @return whether the two protect by the same construct; two constant-time compares do whatever their name
+         */
+        boolean sameConstruct(Guard other) {
+            return kind == other.kind && (kind == GuardKind.CONSTANT_TIME_COMPARE
+                    || strength.form().equals(other.strength.form()));
+        }
+    }
 
     private static final Set<String> NULL_CHECKS = Set.of("requireNonNull", "checkNotNull");
 
-    private static final Set<String> ARGUMENT_CHECKS = Set.of("checkIndex", "checkFromToIndex", "checkFromIndexSize",
-            "checkArgument", "checkState", "notEmpty", "notBlank", "notNull");
+    /** The checks of a range, of which every argument decides. */
+    private static final Set<String> RANGE_CHECKS = Set.of("checkIndex", "checkFromToIndex", "checkFromIndexSize");
+
+    private static final Set<String> ARGUMENT_CHECKS = Set.of("checkArgument", "checkState", "notEmpty", "notBlank",
+            "notNull");
 
     private static final Set<String> CONTAINMENT = Set.of("toRealPath", "checkPermission", "checkValidity",
             "checkServerTrusted", "checkClientTrusted", "isSameFile");
@@ -104,31 +104,6 @@ class GuardConstructs {
             "TestTemplate");
 
     /**
-     * @param stronger the form of a guard
-     * @param weaker   the form of another
-     * @return whether the list names the second as the weaker one of the pair
-     */
-    static boolean isWeaker(String stronger, String weaker) {
-        return WEAKER.getOrDefault(stronger, Set.of()).contains(weaker);
-    }
-
-    /**
-     * @param stronger the form of a guard
-     * @return the forms the list names as weaker
-     */
-    static Set<String> weakerThan(String stronger) {
-        return WEAKER.getOrDefault(stronger, Set.of());
-    }
-
-    /**
-     * @param call the name of a call
-     * @return whether it takes the white space around a text away
-     */
-    static boolean isTrim(String call) {
-        return "strip".equals(call) || "trim".equals(call);
-    }
-
-    /**
      * @param source a Java text
      * @return its guards, in the order of the text
      */
@@ -136,7 +111,11 @@ class GuardConstructs {
         var guards = new ArrayList<Guard>();
         for (var member : source.members()) {
             if (member.isExecutable() && member.annotations().stream().anyMatch(TESTS::contains)) {
-                guards.add(new Guard(GuardKind.TEST_METHOD, member.name(), "", member, source.lines(member)));
+                // a test that is switched off refuses nothing
+                if (!member.annotations().contains("Disabled")) {
+                    guards.add(new Guard(GuardKind.TEST_METHOD, member.name(), GuardStrength.NONE, member,
+                            source.lines(member)));
+                }
             } else {
                 new Scan(source.body(member), member, guards).read();
             }
@@ -189,9 +168,10 @@ class GuardConstructs {
             for (var part : JavaSource.split(JavaSource.inner(body, index + 1), "||")) {
                 var nullChecked = nullChecked(part);
                 if (nullChecked.isEmpty()) {
-                    add(GuardKind.THROWING_CONDITION, text(part), form(part), part.getFirst(), body.get(close));
+                    add(GuardKind.THROWING_CONDITION, text(part), GuardStrength.ofCondition(part),
+                            part.getFirst(), body.get(close));
                 } else {
-                    add(GuardKind.NULL_CHECK, text(nullChecked), "", part.getFirst(), body.get(close));
+                    add(GuardKind.NULL_CHECK, text(nullChecked), GuardStrength.NONE, part.getFirst(), body.get(close));
                 }
             }
         }
@@ -226,24 +206,11 @@ class GuardConstructs {
             return List.of();
         }
 
-        /** The last call of a condition, which decides how strong it is; an emptiness after a trim is a blankness. */
-        private static String form(List<Token> part) {
-            var form = "";
-            var trimmed = false;
-            for (var index = 0; index + 1 < part.size(); index++) {
-                if (part.get(index).kind() == Kind.IDENTIFIER && part.get(index + 1).is("(")) {
-                    form = part.get(index).text();
-                    trimmed |= isTrim(form);
-                }
-            }
-            return trimmed && "isEmpty".equals(form) ? "isBlank" : form;
-        }
-
         private void readCatch(int index, int close) {
             var open = close + 1;
             if (open < body.size() && body.get(open).is("{") && JavaSource.closing(body, open) > open + 1) {
-                add(GuardKind.CATCH, text(caught(JavaSource.inner(body, index + 1))), "", body.get(index),
-                        body.get(close));
+                add(GuardKind.CATCH, text(caught(JavaSource.inner(body, index + 1))), GuardStrength.NONE,
+                        body.get(index), body.get(close));
             }
         }
 
@@ -254,22 +221,51 @@ class GuardConstructs {
 
         private void readCall(int index, int close) {
             var name = body.get(index).text();
-            var arguments = JavaSource.split(JavaSource.inner(body, index + 1), ",");
-            var receiver = index > 1 && body.get(index - 1).is(".") ? body.get(index - 2).text() : "";
+            var inner = JavaSource.inner(body, index + 1);
+            var arguments = JavaSource.split(inner, ",");
             var first = arguments.isEmpty() ? "" : text(arguments.getFirst());
+            var receiver = receiver(index);
+            var strength = GuardStrength.ofCall(name, arguments.isEmpty() ? List.of() : arguments.getFirst());
             if (NULL_CHECKS.contains(name) && !arguments.isEmpty()) {
-                add(GuardKind.NULL_CHECK, first, "", body.get(index), body.get(close));
+                add(GuardKind.NULL_CHECK, first, GuardStrength.NONE, body.get(index), body.get(close));
+            } else if (RANGE_CHECKS.contains(name)) {
+                add(GuardKind.ARGUMENT_CHECK, text(inner), strength, body.get(index), body.get(close));
             } else if (ARGUMENT_CHECKS.contains(name) && !arguments.isEmpty()) {
-                add(GuardKind.ARGUMENT_CHECK, first, name, body.get(index), body.get(close));
-            } else if (CONSTANT_TIME.contains(name) || "isEqual".equals(name) && "MessageDigest".equals(receiver)) {
-                add(GuardKind.CONSTANT_TIME_COMPARE, text(JavaSource.inner(body, index + 1)), name, body.get(index),
-                        body.get(close));
+                add(GuardKind.ARGUMENT_CHECK, first, strength, body.get(index), body.get(close));
+            } else if (CONSTANT_TIME.contains(name) || "isEqual".equals(name) && isCallOf(receiver, "MessageDigest")) {
+                add(GuardKind.CONSTANT_TIME_COMPARE, text(inner), strength, body.get(index), body.get(close));
             } else if (CONTAINMENT.contains(name) || "verify".equals(name) && verifies(receiver)) {
-                add(GuardKind.CONTAINMENT_OR_SIGNATURE, receiver + " " + first, name, body.get(index),
-                        body.get(close));
+                add(GuardKind.CONTAINMENT_OR_SIGNATURE, withoutNormalizing(receiver) + " " + first, strength,
+                        body.get(index), body.get(close));
             } else if (!arguments.isEmpty() && escapes(name, receiver)) {
-                add(GuardKind.ESCAPE, first, name, body.get(index), body.get(close));
+                add(GuardKind.ESCAPE, first, strength, body.get(index), body.get(close));
             }
+        }
+
+        /** What a call is made on, with the calls in front of it; empty for a call without a receiver. */
+        private String receiver(int index) {
+            var start = index;
+            while (start > 1 && body.get(start - 1).is(".")) {
+                start -= 2;
+                while (start > 0 && (body.get(start).is(")") || body.get(start).is("]"))) {
+                    var open = JavaSource.opening(body, start);
+                    if (open == 0 || body.get(open - 1).kind() == Kind.SYMBOL && !body.get(open - 1).is(")")
+                            && !body.get(open - 1).is("]")) {
+                        return text(body.subList(open, index - 1));
+                    }
+                    start = open - 1;
+                }
+            }
+            return start == index ? "" : text(body.subList(start, index - 1));
+        }
+
+        /** The real path of a path is the same whether it was made absolute or normalized before. */
+        private static String withoutNormalizing(String receiver) {
+            return receiver.replace(" . normalize ( )", "").replace(" . toAbsolutePath ( )", "");
+        }
+
+        private static boolean isCallOf(String receiver, String type) {
+            return receiver.equals(type) || receiver.endsWith(". " + type);
         }
 
         private static boolean verifies(String receiver) {
@@ -279,12 +275,12 @@ class GuardConstructs {
 
         private static boolean escapes(String name, String receiver) {
             return ESCAPES.contains(name) || name.startsWith("escape") || "quote".equals(name)
-                    && Set.of("Pattern", "Matcher").contains(receiver)
-                    || "encode".equals(name) && "URLEncoder".equals(receiver);
+                    && (isCallOf(receiver, "Pattern") || isCallOf(receiver, "Matcher"))
+                    || "encode".equals(name) && isCallOf(receiver, "URLEncoder");
         }
 
-        private void add(GuardKind kind, String subject, String form, Token first, Token last) {
-            guards.add(new Guard(kind, subject, form, member, new LineRange(first.line(), last.lastLine())));
+        private void add(GuardKind kind, String subject, GuardStrength strength, Token first, Token last) {
+            guards.add(new Guard(kind, subject, strength, member, new LineRange(first.line(), last.lastLine())));
         }
     }
 }

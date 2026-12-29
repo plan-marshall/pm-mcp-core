@@ -98,6 +98,19 @@ class JavaSurfacerTest {
     }
 
     @Test
+    @DisplayName("a constant an enum gained or lost is a symbol of its own")
+    void enumConstants() {
+        var symbols = surfacer.changedSymbols(new ChangedContent(PATH, null, "public enum E { ONE, TWO }",
+                "public enum E { ONE, THREE }"));
+
+        assertEquals(List.of("E", "THREE", "TWO"), symbols.stream().map(DeclaredSymbol::name).toList(),
+                "the unchanged constant is none");
+        assertEquals(List.of(Kind.TYPE, Kind.FIELD, Kind.FIELD), symbols.stream().map(DeclaredSymbol::kind).toList(),
+                "a constant is referred to like a field");
+        assertTrue(symbols.getLast().atHead().isEmpty(), "the lost constant is gone");
+    }
+
+    @Test
     @DisplayName("the surfacer says its scope, its limit and what a delta round of it covers")
     void limits() {
         assertFalse(surfacer.scopeStatement().isBlank(), "the scope statement is there");

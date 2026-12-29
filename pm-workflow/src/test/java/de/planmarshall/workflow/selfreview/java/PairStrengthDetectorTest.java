@@ -41,6 +41,7 @@ class PairStrengthDetectorTest {
             if (name.isBlank()) throw x; | if (title.isEmpty()) throw x;
             if (name.strip().isEmpty()) throw x; | if (title.isEmpty()) throw x;
             if (!name.matches(P)) throw x; | if (!title.contains(P)) throw x;
+            if (name.contains(P)) throw x; | if (title.startsWith(P)) throw x;
             """)
     @DisplayName("the weaker of the two is the candidate")
     void weakerIsCandidate(String stronger, String weaker) {

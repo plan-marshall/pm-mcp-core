@@ -70,6 +70,17 @@ class BoundaryInputDetectorTest {
     }
 
     @Test
+    @DisplayName("a parameter of a method that moved to another file is none, a new one there is a candidate")
+    void movedFile() {
+        var gone = new ChangedContent(PATH, null, BASE, null);
+
+        assertTrue(detector.detect(ReviewSurface.of(List.of(gone, new ChangedContent("lib/Store.java", null, null,
+                BASE)))).isEmpty(), "the parameter was there before");
+        assertEquals(1, detector.detect(ReviewSurface.of(List.of(gone, new ChangedContent("lib/Store.java", null,
+                null, type("public void put(String name, int size) {\n}"))))).size(), "the second one is new");
+    }
+
+    @Test
     @DisplayName("seeding the class names the parameters of the base too")
     void seeding() {
         var surface = ReviewSurface.of(List.of(ChangedContent.unchanged(PATH, BASE)));

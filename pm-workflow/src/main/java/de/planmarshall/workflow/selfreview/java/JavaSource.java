@@ -175,6 +175,24 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
     }
 
     /**
+     * @param tokens   some tokens
+     * @param position the position of a closing bracket
+     * @return the position of the bracket that opens it, or the first position when none does
+     */
+    static int opening(List<Token> tokens, int position) {
+        var depth = 0;
+        for (var index = position; index > 0; index--) {
+            if (tokens.get(index).kind() == Kind.SYMBOL) {
+                depth += step(tokens.get(index).text());
+                if (depth == 0) {
+                    return index;
+                }
+            }
+        }
+        return 0;
+    }
+
+    /**
      * @param tokens some tokens
      * @param open   the position of an opening bracket
      * @return the tokens between it and the bracket that closes it
@@ -260,6 +278,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var header = readHeader();
             var keyword = typeKeyword();
             if (keyword.isPresent()) {
+                if (owner != null && owner.isInterface()) {
+                    header.modifiers.addAll(Set.of("public", "static"));
+                }
                 readType(outer, end, header, keyword.get());
             } else if (owner == null) {
                 skipStatement(end);
@@ -270,7 +291,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
         /** Reads the annotations and modifiers in front of a declaration. */
         private Header readHeader() {
-            var header = new Header(index, commentBefore(index));
+            var header = new Header(index, commentBefore(index).orElse(null));
             while (index < code.size()) {
                 var token = code.get(index);
                 if (token.is("@") && index + 1 < code.size() && !code.get(index + 1).is("interface")) {
@@ -308,16 +329,11 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         }
 
         /** The Javadoc right before a token: a comment behind the token before it, with only comments between. */
-        private @Nullable String commentBefore(int position) {
+        private Optional<String> commentBefore(int position) {
             var limit = position < code.size() ? code.get(position).line() : Integer.MAX_VALUE;
             var from = position == 0 ? 0 : code.get(position - 1).lastLine();
-            String found = null;
-            for (var comment : comments) {
-                if (comment.line() >= from && comment.lastLine() <= limit && comment.text().startsWith("/**")) {
-                    found = comment.text();
-                }
-            }
-            return found;
+            return comments.stream().filter(comment -> comment.line() >= from && comment.lastLine() <= limit
+                    && comment.text().startsWith("/**")).map(Token::text).reduce((_, later) -> later);
         }
 
         private Optional<String> typeKeyword() {
@@ -326,6 +342,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             }
             var token = code.get(index);
             if (token.is("@") && code.get(index + 1).is("interface")) {
+                if (index + 2 >= code.size()) {
+                    return Optional.empty();
+                }
                 index++;
                 return Optional.of("@interface");
             }
@@ -354,7 +373,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var close = closing(code, open);
             index = open + 1;
             header.keyword = keyword;
-            var constants = "enum".equals(keyword) ? readConstants(close) : List.<Constant>of();
+            var constants = "enum".equals(keyword) ? readConstants(name, close) : List.<Constant>of();
             types.add(new Type(name, keyword, Set.copyOf(header.modifiers), constants,
                     GuardConstructs.text(code.subList(header.from, open)),
                     new LineRange(code.get(header.from).line(), code.get(close).lastLine())));
@@ -362,7 +381,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             index = close + 1;
         }
 
-        private List<Constant> readConstants(int close) {
+        private List<Constant> readConstants(String type, int close) {
             var constants = new ArrayList<Constant>();
             while (index < close && !code.get(index).is(";")) {
                 if (code.get(index).is(",")) {
@@ -370,13 +389,13 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 } else if (code.get(index).is("@")) {
                     readAnnotation();
                 } else {
-                    constants.add(readConstant());
+                    constants.add(readConstant(type, close));
                 }
             }
             return List.copyOf(constants);
         }
 
-        private Constant readConstant() {
+        private Constant readConstant(String type, int end) {
             var name = code.get(index).text();
             var wireName = name;
             index++;
@@ -386,8 +405,12 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                         .map(token -> unquoted(token.text())).findFirst().orElse(name);
                 index = close + 1;
             }
-            if (index < code.size() && code.get(index).is("{")) {
-                index = closing(code, index) + 1;
+            if (index < end && code.get(index).is("{")) {
+                // the body of a constant declares members like a type of its own
+                var close = Math.min(closing(code, index), end);
+                index++;
+                readTypes(type + "." + name, close, new Header(index, null));
+                index = close + 1;
             }
             return new Constant(name, wireName);
         }
@@ -400,56 +423,77 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         }
 
         private void readMember(String type, int end, Header header, Header owner) {
-            var position = index;
+            if (owner.isInterface() && !header.modifiers.contains("private")) {
+                header.modifiers.add("public");
+            }
             var parenthesis = -1;
-            while (position < end) {
-                var token = code.get(position);
-                if (token.is("(") && parenthesis < 0) {
+            var position = index;
+            while (position < end && !endsDeclaration(code.get(position))) {
+                if (code.get(position).is("(") && parenthesis < 0) {
                     parenthesis = position;
                     position = closing(code, position);
-                } else if (token.is("=")) {
-                    readField(type, end, header, position);
-                    return;
-                } else if (token.is(";") || token.is("{")) {
-                    break;
                 }
                 position++;
             }
+            if (position < end && code.get(position).is("=")) {
+                readField(type, end, header, owner, position);
+                return;
+            }
             var bodyless = position >= end || code.get(position).is(";");
             var close = bodyless ? Math.min(position, end - 1) : closing(code, position);
-            var bodyFrom = bodyless ? close + 1 : position + 1;
+            var body = new Extent(bodyless ? close + 1 : position + 1, close + 1);
             if (parenthesis > 0) {
-                var name = code.get(parenthesis - 1).text();
-                if (Set.of("interface", "@interface").contains(owner.keyword)
-                        && !header.modifiers.contains("private")) {
-                    header.modifiers.add("public");
-                }
-                var constructs = parenthesis - 1 == index && ("." + type).endsWith("." + name);
-                header.parameters = parameters(inner(code, parenthesis));
-                add(header, type, name, constructs ? MemberKind.CONSTRUCTOR : MemberKind.METHOD, bodyFrom, close + 1);
+                readExecutable(type, header, parenthesis, body);
             } else if (position > index) {
-                header.parameters = bodyless ? List.of() : owner.components;
-                add(header, type, code.get(position - 1).text(),
-                        bodyless ? MemberKind.FIELD : MemberKind.CONSTRUCTOR, bodyFrom, close + 1);
+                readWithoutParameters(type, header, owner, position, body);
             } else {
-                add(header, type, "{}", MemberKind.INITIALIZER, bodyFrom, close + 1);
+                add(header, type, "{}", MemberKind.INITIALIZER, body);
             }
             index = close + 1;
         }
 
-        private void readField(String type, int end, Header header, int equals) {
+        private static boolean endsDeclaration(Token token) {
+            return token.is("=") || token.is(";") || token.is("{");
+        }
+
+        private void readExecutable(String type, Header header, int parenthesis, Extent body) {
+            var name = code.get(parenthesis - 1).text();
+            var constructs = parenthesis - 1 == index && ("." + type).endsWith("." + name);
+            header.parameters = parameters(inner(code, parenthesis));
+            add(header, type, name, constructs ? MemberKind.CONSTRUCTOR : MemberKind.METHOD, body);
+        }
+
+        /** A field without a value, or the compact constructor of a record. */
+        private void readWithoutParameters(String type, Header header, Header owner, int position, Extent body) {
+            var name = code.get(position - 1).text();
+            if (body.isEmpty()) {
+                addField(type, header, owner, name, body);
+            } else {
+                header.parameters = owner.components;
+                add(header, type, name, MemberKind.CONSTRUCTOR, body);
+            }
+        }
+
+        private void readField(String type, int end, Header header, Header owner, int equals) {
             var position = equals + 1;
             while (position < end && !code.get(position).is(";")) {
                 position = isOpening(code.get(position)) ? closing(code, position) + 1 : position + 1;
             }
-            add(header, type, code.get(Math.max(0, equals - 1)).text(), MemberKind.FIELD, equals + 1,
-                    Math.min(position, end));
+            addField(type, header, owner, code.get(Math.max(0, equals - 1)).text(),
+                    new Extent(equals + 1, Math.min(position, end)));
             index = position + 1;
         }
 
-        private void add(Header header, String type, String name, MemberKind kind, int bodyFrom, int to) {
+        private void addField(String type, Header header, Header owner, String name, Extent value) {
+            if (owner.isInterface()) {
+                header.modifiers.addAll(Set.of("static", "final"));
+            }
+            add(header, type, name, MemberKind.FIELD, value);
+        }
+
+        private void add(Header header, String type, String name, MemberKind kind, Extent body) {
             members.add(new Member(type, name, kind, header.parameters, Set.copyOf(header.modifiers),
-                    Set.copyOf(header.annotations), header.from, bodyFrom, to, header.javadoc));
+                    Set.copyOf(header.annotations), header.from, body.from(), body.to(), header.javadoc));
         }
 
         private static boolean isOpening(Token token) {
@@ -460,18 +504,22 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var parameters = new ArrayList<Parameter>();
             var start = 0;
             var angle = 0;
-            for (var position = 0; position <= tokens.size(); position++) {
-                if (position == tokens.size() || angle == 0 && tokens.get(position).is(",")) {
+            var position = 0;
+            while (position < tokens.size()) {
+                var token = tokens.get(position);
+                if (angle == 0 && token.is(",")) {
                     parameter(tokens.subList(start, position)).ifPresent(parameters::add);
                     start = position + 1;
-                } else if (tokens.get(position).is("(")) {
+                } else if (token.is("(")) {
                     position = closing(tokens, position);
-                } else if (tokens.get(position).is("<")) {
+                } else if (token.is("<")) {
                     angle++;
-                } else if (tokens.get(position).is(">")) {
+                } else if (token.is(">")) {
                     angle--;
                 }
+                position++;
             }
+            parameter(tokens.subList(start, tokens.size())).ifPresent(parameters::add);
             return List.copyOf(parameters);
         }
 
@@ -483,7 +531,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 var token = tokens.get(position);
                 if (token.is("@")) {
                     position++;
-                    while (position + 1 < tokens.size() && tokens.get(position + 1).is(".")) {
+                    while (position + 2 < tokens.size() && tokens.get(position + 1).is(".")) {
                         position += 2;
                     }
                     demanded |= Set.of("NonNull", "NotNull", "NotBlank", "NotEmpty", "Valid")
@@ -510,6 +558,14 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         return literal.length() >= 2 * quotes ? literal.substring(quotes, literal.length() - quotes) : "";
     }
 
+    /** From where to where a body or an initial value goes; empty without one. */
+    private record Extent(int from, int to) {
+
+        private boolean isEmpty() {
+            return from >= to;
+        }
+    }
+
     /** What stands in front of a declaration, and for a type what its members inherit. */
     private static final class Header {
 
@@ -524,6 +580,10 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         private Header(int from, @Nullable String javadoc) {
             this.from = from;
             this.javadoc = javadoc;
+        }
+
+        private boolean isInterface() {
+            return Set.of("interface", "@interface").contains(keyword);
         }
     }
 }

@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.selfreview.java;
 
 import java.util.List;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.sanity.SurfacerSelection;
@@ -59,5 +60,33 @@ record SourcePair(ChangedContent file, @Nullable JavaSource base, @Nullable Java
     /** @return the members at the head; empty for a file the change deleted */
     List<JavaSource.Member> headMembers() {
         return head == null ? List.of() : head.members();
+    }
+
+    /**
+     * @param member a member of the base
+     * @return the same member at the head: the one with its parameters, else those of its name whose parameters are
+     *         new; empty when the head no longer has it
+     */
+    List<JavaSource.Member> atHead(JavaSource.Member member) {
+        return corresponding(member, baseMembers(), headMembers());
+    }
+
+    /**
+     * @param member a member of the head
+     * @return whether the base has no member it could have been
+     */
+    boolean isNew(JavaSource.Member member) {
+        return corresponding(member, headMembers(), baseMembers()).isEmpty();
+    }
+
+    private static List<JavaSource.Member> corresponding(JavaSource.Member member, List<JavaSource.Member> own,
+            List<JavaSource.Member> others) {
+        var named = others.stream().filter(other -> other.key().equals(member.key())).toList();
+        var exact = named.stream().filter(other -> other.signature().equals(member.signature())).toList();
+        if (!exact.isEmpty() || named.isEmpty()) {
+            return exact;
+        }
+        var taken = own.stream().map(JavaSource.Member::signature).collect(Collectors.toSet());
+        return named.stream().filter(other -> !taken.contains(other.signature())).toList();
     }
 }

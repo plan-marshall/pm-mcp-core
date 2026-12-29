@@ -11,7 +11,9 @@ package de.planmarshall.workflow.selfreview.java;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.finalize.LineRange;
@@ -93,33 +95,59 @@ public final class JavaSurfacer implements Surfacer {
         var base = file.atBase().map(JavaSource::of).orElseGet(() -> JavaSource.of(""));
         var head = file.atHead().map(JavaSource::of).orElseGet(() -> JavaSource.of(""));
         var changed = new ArrayList<DeclaredSymbol>();
+        changedTypes(file.path(), base, head, changed);
+        changedMembers(file.path(), base, head, changed);
+        return List.copyOf(changed);
+    }
+
+    private static void changedTypes(String path, JavaSource base, JavaSource head, List<DeclaredSymbol> changed) {
         for (var type : head.types()) {
-            if (base.types().stream().noneMatch(before -> before.name().equals(type.name())
-                    && before.head().equals(type.head()) && before.constants().equals(type.constants()))) {
-                changed.add(new DeclaredSymbol(file.path(), type.simpleName(), DeclaredSymbol.Kind.TYPE, type.lines(),
+            var before = named(base, type.name());
+            if (before.isEmpty() || !before.get().head().equals(type.head())
+                    || !before.get().constants().equals(type.constants())) {
+                changed.add(new DeclaredSymbol(path, type.simpleName(), DeclaredSymbol.Kind.TYPE, type.lines(),
                         isVisible(type.modifiers())));
             }
+            var known = before.map(JavaSource.Type::constants).orElseGet(List::of);
+            type.constants().stream().filter(constant -> !known.contains(constant))
+                    .forEach(constant -> changed.add(constant(path, type, constant, type.lines())));
         }
         for (var type : base.types()) {
-            if (head.types().stream().noneMatch(after -> after.name().equals(type.name()))) {
-                changed.add(new DeclaredSymbol(file.path(), type.simpleName(), DeclaredSymbol.Kind.TYPE, null,
+            var after = named(head, type.name());
+            if (after.isEmpty()) {
+                changed.add(new DeclaredSymbol(path, type.simpleName(), DeclaredSymbol.Kind.TYPE, null,
                         isVisible(type.modifiers())));
             }
+            var kept = after.map(JavaSource.Type::constants).orElseGet(List::of).stream()
+                    .map(JavaSource.Constant::name).toList();
+            type.constants().stream().filter(constant -> !kept.contains(constant.name()))
+                    .forEach(constant -> changed.add(constant(path, type, constant, null)));
         }
+    }
+
+    private static Optional<JavaSource.Type> named(JavaSource source, String name) {
+        return source.types().stream().filter(type -> type.name().equals(name)).findFirst();
+    }
+
+    private static DeclaredSymbol constant(String path, JavaSource.Type type, JavaSource.Constant constant,
+            @Nullable LineRange lines) {
+        return new DeclaredSymbol(path, constant.name(), DeclaredSymbol.Kind.FIELD, lines,
+                isVisible(type.modifiers()));
+    }
+
+    private static void changedMembers(String path, JavaSource base, JavaSource head, List<DeclaredSymbol> changed) {
+        var before = base.members().stream().map(member -> typed(base, member)).collect(Collectors.toSet());
         for (var member : head.members()) {
-            if (member.kind() != MemberKind.INITIALIZER && base.members().stream()
-                    .noneMatch(before -> text(base, before).equals(text(head, member))
-                            && before.type().equals(member.type()))) {
-                changed.add(symbol(file.path(), member, head.lines(member)));
+            if (member.kind() != MemberKind.INITIALIZER && !before.contains(typed(head, member))) {
+                changed.add(symbol(path, member, head.lines(member)));
             }
         }
+        var after = head.members().stream().map(Member::signature).collect(Collectors.toSet());
         for (var member : base.members()) {
-            if (member.kind() != MemberKind.INITIALIZER && head.members().stream()
-                    .noneMatch(after -> after.signature().equals(member.signature()))) {
-                changed.add(symbol(file.path(), member, null));
+            if (member.kind() != MemberKind.INITIALIZER && !after.contains(member.signature())) {
+                changed.add(symbol(path, member, null));
             }
         }
-        return List.copyOf(changed);
     }
 
     private static DeclaredSymbol symbol(String path, Member member, @Nullable LineRange lines) {
@@ -127,8 +155,9 @@ public final class JavaSurfacer implements Surfacer {
                 : DeclaredSymbol.Kind.MEMBER, lines, isVisible(member.modifiers()));
     }
 
-    private static String text(JavaSource source, Member member) {
-        return GuardConstructs.text(source.code().subList(member.from(), member.to()));
+    /** The text of a member with the type it stands in. */
+    private static String typed(JavaSource source, Member member) {
+        return member.type() + " " + GuardConstructs.text(source.code().subList(member.from(), member.to()));
     }
 
     private static boolean isVisible(Set<String> modifiers) {

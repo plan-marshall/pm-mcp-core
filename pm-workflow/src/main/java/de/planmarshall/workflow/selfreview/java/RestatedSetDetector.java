@@ -77,6 +77,10 @@ public final class RestatedSetDetector implements Detector {
     /** A literal list with the set it restates, comparable between the two sides of a change. */
     @Builder
     private record Restated(String path, String name, Set<String> literal, Set<String> declared) {
+
+        private Restated at(String other) {
+            return new Restated(other, name, literal, declared);
+        }
     }
 
     /** A restatement with its place. */
@@ -88,7 +92,9 @@ public final class RestatedSetDetector implements Detector {
         var sources = SourcePair.footprint(surface);
         var atBase = restated(sources, SourcePair::base).stream().map(Located::restated).collect(Collectors.toSet());
         return restated(sources, SourcePair::head).stream()
-                .filter(located -> !atBase.contains(located.restated())).map(RestatedSetDetector::candidate).toList();
+                .filter(located -> surface.earlierPaths(located.restated().path()).stream()
+                        .noneMatch(path -> atBase.contains(located.restated().at(path))))
+                .map(RestatedSetDetector::candidate).toList();
     }
 
     @Override

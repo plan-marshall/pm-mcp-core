@@ -72,12 +72,13 @@ public final class PairStrengthDetector implements Detector {
             guards.stream()
                     .filter(other -> other.source().equals(weaker.source())
                             && other.guard().kind() == weaker.guard().kind()
-                            && GuardConstructs.isWeaker(other.guard().form(), weaker.guard().form()))
+                            && other.guard().strength().isStrongerForm(weaker.guard().strength()))
                     .findFirst()
                     .ifPresent(stronger -> found.add(SurfaceCandidate.atHead(DETECTOR, weaker.source().path(),
                             weaker.guard().lines(), weaker.guard().subject(),
-                            "%s is weaker than the %s in line %d written with it".formatted(weaker.guard().form(),
-                                    stronger.guard().form(), stronger.guard().lines().first()))));
+                            "%s is weaker than the %s in line %d written with it".formatted(
+                                    weaker.guard().strength().form(), stronger.guard().strength().form(),
+                                    stronger.guard().lines().first()))));
         }
         return List.copyOf(found);
     }

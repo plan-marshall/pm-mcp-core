@@ -12,6 +12,7 @@ package de.planmarshall.workflow.selfreview.java;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -115,7 +116,8 @@ class JavaSourceTest {
     @DisplayName("the members of every type are found, those of an anonymous class are not")
     void members() {
         assertEquals(List.of("Outer#NAMES", "Outer#other", "Outer#{}", "Outer#Outer", "Outer#read", "Outer#open",
-                "Outer.Kind#of", "Outer.Port#ask", "Outer.Port#hidden", "Outer.Pair#Pair", "Outer.Mark#value"),
+                "Outer.Kind.ONE#of", "Outer.Kind#of", "Outer.Port#ask",
+                "Outer.Port#hidden", "Outer.Pair#Pair", "Outer.Mark#value"),
                 source.members().stream().map(Member::key).toList(), "one entry per declaration");
         assertEquals(MemberKind.INITIALIZER, member("Outer#{}").kind(), "a block without a name");
         assertEquals(MemberKind.CONSTRUCTOR, member("Outer#Outer").kind(), "a member with the name of its type");
@@ -136,7 +138,7 @@ class JavaSourceTest {
         assertEquals("Outer#read[int...]", read.signature(), "the signature names the types");
         assertEquals(new LineRange(24, 27), source.lines(read), "the lines without the Javadoc");
         assertEquals("/** Makes it. */", member("Outer#Outer").javadoc(), "a comment belongs to the next member");
-        assertEquals(null, member("Outer#open").javadoc(), "a member without a comment has none");
+        assertNull(member("Outer#open").javadoc(), "a member without a comment has none");
     }
 
     @Test
@@ -153,9 +155,29 @@ class JavaSourceTest {
                 .toList(), "the components are its parameters");
     }
 
+    @Test
+    @DisplayName("a text cut off at any place is read without a failure")
+    void cutOff() {
+        for (var end = 0; end <= TEXT.length(); end++) {
+            var text = TEXT.substring(0, end);
+            assertDoesNotThrow(() -> JavaSource.of(text), "the reader follows any beginning of a text");
+        }
+    }
+
+    @Test
+    @DisplayName("a field and a type of an interface are public and static without the words")
+    void interfaceFieldsAndTypes() {
+        var port = JavaSource.of("interface P { int MAX = 3; class Inner { } }");
+
+        assertEquals(Set.of("public", "static", "final"), port.members().getFirst().modifiers(), "a constant of the interface");
+        assertEquals(Set.of("public", "static"), port.types().getLast().modifiers(), "a type of the interface");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"", "class", "class A", "class A {", "class A { int", "class A { void a(", "enum E { A(",
-            "class A { @", "record R(", "}}}", "class A { int x = ", "@", "public", "class A { ) ]", "enum E { A, @"})
+            "class A { @", "record R(", "}}}", "class A { int x = ", "@", "public", "class A { ) ]",
+            "enum E { A, @", "@interface",
+            "class A { @interface", "class A { void f(@a.) {} }", "class A { void f(@a", "enum E { A { void f("})
     @DisplayName("a text that breaks off gives what stands before the break")
     void brokenText(String text) {
         assertDoesNotThrow(() -> JavaSource.of(text), "a broken text is read as far as it goes");

@@ -72,6 +72,16 @@ class RestatedSetDetectorTest {
     }
 
     @Test
+    @DisplayName("a restatement in a file that moved is none")
+    void movedFile() {
+        var user = user("ok(Set.of(\"build\", \"job\", \"commit\"));");
+
+        assertTrue(detector.detect(ReviewSurface.of(List.of(ChangedContent.unchanged("src/Kind.java", KIND),
+                new ChangedContent("src/User.java", null, user, null),
+                new ChangedContent("lib/User.java", null, null, user)))).isEmpty(), "the base had it elsewhere");
+    }
+
+    @Test
     @DisplayName("a restatement the base had is none until the declared set changes")
     void baseHadIt() {
         var user = user("ok(Set.of(\"build\", \"job\", \"commit\"));");

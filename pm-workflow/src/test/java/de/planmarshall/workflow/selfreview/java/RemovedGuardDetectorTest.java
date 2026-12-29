@@ -81,10 +81,20 @@ class RemovedGuardDetectorTest {
         @Test
         @DisplayName("a check moved into the shared helper all callers use is no candidate")
         void movedIntoHelper() {
-            var base = type("void put(String name) {\nObjects.requireNonNull(name);\n}\n"
-                    + "void get(String key) {\nObjects.requireNonNull(key);\n}");
-            var head = type("void put(String name) {\nChecks.demand(name);\n}\n"
-                    + "void get(String key) {\nChecks.demand(key);\n}");
+            var base = type("""
+                    void put(String name) {
+                    Objects.requireNonNull(name);
+                    }
+                    void get(String key) {
+                    Objects.requireNonNull(key);
+                    }""");
+            var head = type("""
+                    void put(String name) {
+                    Checks.demand(name);
+                    }
+                    void get(String key) {
+                    Checks.demand(key);
+                    }""");
             var helper = "class Checks {\nstatic void demand(String value) {\nObjects.requireNonNull(value);\n}\n}\n";
             var surface = ReviewSurface.of(List.of(new ChangedContent(PATH, null, base, head),
                     new ChangedContent(OTHER, null, null, helper)));
@@ -150,6 +160,11 @@ class RemovedGuardDetectorTest {
             if (!mac.equals(own)) throw x; ~ if (!MessageDigest.isEqual(mac, own)) throw x;
             if (name == null) throw x; ~ Objects.requireNonNull(name);
             if (a || name == null) throw x; ~ if (name == null || a) { throw x; }
+            if (name.startsWith("..")) throw x; ~ if (name.contains("..")) throw x;
+            if (!P.matcher(name).find()) throw x; ~ if (!P.matcher(name).matches()) throw x;
+            if (!mac.equals(own.bytes())) throw x; ~ if (!MessageDigest.isEqual(mac, own.bytes())) throw x;
+            Validate.notNull(name); ~ Validate.notBlank(name);
+            root.resolve(name).toRealPath(); ~ root.resolve(name).normalize().toRealPath();
             """)
     @DisplayName("a guard an equal or stronger one replaced is none")
     void strengthened(String base, String head) {
@@ -162,10 +177,119 @@ class RemovedGuardDetectorTest {
             if (a < 1 || a > 9) throw x; ~ if (a > 9) throw x;
             if (a < 1) throw x; ~ if (a < 1) log(a);
             path.toRealPath(); ~ path.normalize();
+            if (name.contains("..")) throw x; ~ if (name.startsWith("..")) throw x;
+            if (P.matcher(name).find()) throw x; ~ if (P.matcher(name).matches()) throw x;
+            if (name.equalsIgnoreCase("admin")) throw x; ~ if (name.equals("admin")) throw x;
+            if (name.contains("..") == false) throw x; ~ if (name.contains("..")) throw x;
+            if (!name.startsWith("/a")) throw x; ~ if (!name.contains("/a")) throw x;
+            if (name.startsWith("..")) throw x; ~ if (name.contains("/")) throw x;
+            if (name.isEmpty()) throw x; ~ if (!name.isBlank()) throw x;
+            if (a > 9 && name.isEmpty()) throw x; ~ if (a > 99 && name.isBlank()) throw x;
+            Validate.notBlank(name); ~ Validate.notNull(name);
+            out = escapeHtml(name); ~ out = redact(name);
+            Objects.checkIndex(i, name.length()); ~ Objects.checkIndex(i, MAX);
+            root.resolve(name).toRealPath(); ~ Path.of(tmp).toRealPath();
+            getSignature().verify(mac); ~ log(mac);
             """)
     @DisplayName("a guard a weaker one replaced is a candidate")
     void weakened(String base, String head) {
         assertEquals(1, changed(method(base), method(head)).size(), "the head protects less than the base");
+    }
+
+    @Test
+    @DisplayName("two methods of one name are told apart, so the lines are those of the guard that is gone")
+    void overloads() {
+        var first = "void put(String name) {\nObjects.requireNonNull(name);\n}\n";
+        var second = "void put(Path name) {\nObjects.requireNonNull(name);\n}";
+        var bare = "void put(String name) {\n}\n";
+
+        var removed = changed(type(first + second), type(bare + second));
+
+        assertEquals(List.of(new LineRange(3, 3)), removed.stream().map(SurfaceCandidate::lines).toList(),
+                "the method for a text lost its guard");
+        assertEquals(1, changed(type(first + "void put(Path name) {\n}"), type(bare + second)).size(),
+                "a guard added to the other method hides nothing");
+        assertTrue(changed(type(first), type(first.replace("String name", "String name, int size"))).isEmpty(),
+                "a new parameter alone removes no guard");
+    }
+
+    @Test
+    @DisplayName("a guard in the body of an enum constant is read like any other")
+    void enumConstantBody() {
+        var guarded = "enum E {\nA {\nvoid f(String s) {\nObjects.requireNonNull(s);\n}\n}, B;\n}\n";
+
+        assertEquals(1, changed(guarded, guarded.replace("Objects.requireNonNull(s);\n", "")).size(),
+                "the constant has lost its guard");
+    }
+
+    @Test
+    @DisplayName("a guard written into every caller of a deleted helper is none, into one of two it is a candidate")
+    void inlinedHelper() {
+        var base = type("""
+                void put(String name) {
+                check(name);
+                }
+                void get(String key) {
+                check(key);
+                }
+                private void check(String value) {
+                Objects.requireNonNull(value);
+                }""");
+        var both = type("""
+                void put(String name) {
+                Objects.requireNonNull(name);
+                }
+                void get(String key) {
+                Objects.requireNonNull(key);
+                }""");
+
+        assertTrue(changed(base, both).isEmpty(), "every caller guards by itself now");
+        assertEquals(1, changed(base, both.replace("Objects.requireNonNull(key);\n", "")).size(),
+                "one caller is left without the guard");
+    }
+
+    @Test
+    @DisplayName("a guard hoisted into one of two callers is a candidate, because the other one lost it")
+    void hoistedIntoOneOfTwo() {
+        var base = type("""
+                void put(String name) {
+                write(name);
+                }
+                void add(String name) {
+                write(name);
+                }
+                void write(String key) {
+                Objects.requireNonNull(key);
+                }""");
+        var head = type("""
+                void put(String name) {
+                Objects.requireNonNull(name);
+                write(name);
+                }
+                void add(String name) {
+                write(name);
+                }
+                void write(String key) {
+                }""");
+
+        assertEquals(1, changed(base, head).size(), "the second caller is not guarded");
+    }
+
+    @Test
+    @DisplayName("a method that got another name and kept its guards is none")
+    void renamedMethod() {
+        var base = method("Objects.requireNonNull(name);");
+
+        assertTrue(changed(base, base.replace("void put", "void store")).isEmpty(), "the guard is still there");
+        assertEquals(1, changed(base, method("").replace("void put", "void store")).size(), "the renamed method lost it");
+    }
+
+    @Test
+    @DisplayName("a regression test that is switched off no longer refuses anything")
+    void disabledTest() {
+        var test = "@Test\nvoid refusesNull() {\nrun();\n}";
+
+        assertEquals(1, changed(type(test), type("@Disabled\n" + test)).size(), "nobody runs the test");
     }
 
     @Test
@@ -178,13 +302,30 @@ class RemovedGuardDetectorTest {
     @Test
     @DisplayName("a guard hoisted into the caller is none, an equal one in an unrelated member hides nothing")
     void hoistedOrUnrelated() {
-        var base = type("void put(String name) {\nwrite(name);\n}\nvoid write(String key) {\n"
-                + "Objects.requireNonNull(key);\n}");
+        var base = type("""
+                void put(String name) {
+                write(name);
+                }
+                void write(String key) {
+                Objects.requireNonNull(key);
+                }""");
 
-        assertTrue(changed(base, type("void put(String name) {\nObjects.requireNonNull(name);\nwrite(name);\n}\n"
-                + "void write(String key) {\n}")).isEmpty(), "the caller guards the argument");
-        assertEquals(1, changed(base, type("void put(String name) {\nwrite(name);\n}\nvoid write(String key) {\n}\n"
-                + "void other(String key) {\nObjects.requireNonNull(key);\n}")).size(),
+        assertTrue(changed(base, type("""
+                void put(String name) {
+                Objects.requireNonNull(name);
+                write(name);
+                }
+                void write(String key) {
+                }""")).isEmpty(), "the caller guards the argument");
+        assertEquals(1, changed(base, type("""
+                void put(String name) {
+                write(name);
+                }
+                void write(String key) {
+                }
+                void other(String key) {
+                Objects.requireNonNull(key);
+                }""")).size(),
                 "a guard elsewhere protects nothing here");
     }
 

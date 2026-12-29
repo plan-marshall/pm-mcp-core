@@ -26,9 +26,9 @@ import de.planmarshall.workflow.selfreview.java.GuardMatching.Placed;
 /**
  * Finds a guard the base has and the head no longer has, by construct and never by count.
  * <p>
- * A guard that moved within the change is none: into a member its old place calls, into a member that calls its old
- * place, or with its member to another file. One that a weaker one of the listed pairs replaced is a candidate, and the
- * reason names the weaker one. The guards of a member the change removed as a whole are one candidate.
+ * A guard that moved within the change is none: into a member its old place calls, into every member that calls its old
+ * place, or with its member to another file or name. One that a weaker one of the listed pairs replaced is a candidate,
+ * and the reason names the weaker one. The guards of a member the change removed as a whole are one candidate.
  *
  * @since 0.1
  */
@@ -82,8 +82,7 @@ public final class RemovedGuardDetector implements Detector {
     }
 
     private static boolean isGone(Placed placed) {
-        var key = placed.guard().member().key();
-        return placed.source().headMembers().stream().noneMatch(member -> member.key().equals(key));
+        return placed.source().atHead(placed.guard().member()).isEmpty();
     }
 
     private static SurfaceCandidate candidate(List<Placed> removed) {
@@ -129,8 +128,8 @@ public final class RemovedGuardDetector implements Detector {
         if (head == null) {
             return "";
         }
-        var weaker = GuardConstructs.weakerThan(placed.guard().form());
-        return head.members().stream().filter(member -> member.key().equals(placed.guard().member().key()))
+        var weaker = placed.guard().strength().weakerForms();
+        return placed.source().atHead(placed.guard().member()).stream()
                 .flatMap(member -> head.body(member).stream())
                 .map(JavaTokens.Token::text).filter(weaker::contains).findFirst().orElse("");
     }

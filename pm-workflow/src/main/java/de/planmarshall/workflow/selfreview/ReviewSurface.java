@@ -67,4 +67,15 @@ public record ReviewSurface(List<ChangedContent> footprint, List<ChangedContent>
     public List<String> footprintPaths() {
         return footprint.stream().map(ChangedContent::path).toList();
     }
+
+    /**
+     * @param path the path of a file of the footprint
+     * @return the paths a mismatch in it can have stood at before: its own, and for a file the change added those of
+     *         the files the change deleted, because a move is a deletion and an addition
+     */
+    public List<String> earlierPaths(String path) {
+        var added = footprint.stream().anyMatch(file -> file.path().equals(path) && file.base() == null);
+        return Stream.concat(Stream.of(path), footprint.stream().filter(file -> added && file.head() == null)
+                .map(ChangedContent::path)).toList();
+    }
 }
