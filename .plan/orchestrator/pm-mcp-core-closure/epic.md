@@ -18,7 +18,7 @@ The epic succeeds `pm-mcp-core-m2-m4-v2`:
 - Its five running plans (PLAN-V2-03, 14, 23, 44 and 52) finish and are analyzed there. Their residue is staged here.
 
 Two sibling epics run in parallel and close their own parts of the index:
-- `pm-mcp-core-providers` covers the CI contract operations, the Forgejo provider, the git contract operations, code scanning and the granted provider reads.
+- `pm-mcp-core-providers` covers the CI contract operations, the Forgejo provider, the git contract operations, code scanning and the granted provider reads. It is closed and archived; the local code analysis providers, specified on 2026-12-29, belong to this epic (PLAN-CL-125).
 - `pm-mcp-core-architecture` covers the architecture graph and queries, the build map, the documentation verbs, domain-detect and the gate-honesty and build chain.
 
 Prerequisites across the epics are named under `- Waits outside this epic:` and checked by hand at every emit (R23).
@@ -32,6 +32,12 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-30 — **The follow-ups of the tools and sandboxes ingestion are three new plans** (message `tools-and-sandboxes-ingestion-2026-12-29-001`, #1356, on the specifications of #1355 and documentation #312). All its statements on the code hold at `a2d7967d9`. They are new function in three places and too much for a staged plan (R22), so: **PLAN-CL-123** (no worker can replace a program the harness runs, the decoy of the model, two checks of the self-check; five deliverables), **PLAN-CL-124** (the mutation step in the form of the tool; four) and **PLAN-CL-125** (the code analysis before the push; five). One statement does not hold: PLAN-CL-52 and PLAN-CL-96 are not staged, they landed with #1038 and #1098; PLAN-CL-124 changes what they built.
+  - **The local code analysis belongs to this epic** (~88 %): the providers epic is closed, and the reader, the record, the job and the step lie in this repository.
+  - **A mutation template may name the job's directory and the number of workers** (~78 %): the specification asks for both and admits no placeholder that says either; PLAN-CL-124 adds the sentence.
+  - The two new members of a profile are admitted and not required (~80 %), and only Maven gets a shipped mutation template (~75 %).
+  - The share of `pm-mcp-clients` (two pairs of the self-check, the profiles of `claude` and `opencode`) has no epic there yet: the operator names it. PLAN-CL-123 registers it.
+  - Documentation #312 also asks the language server pool to compare the files before an answer (`PM-WATCH-TOOL-35`), which the message does not name: the pool is built nowhere yet (closing register).
 - 2026-12-29 — **The owed documentation is written: plan-marshall-documentation #309 (`cfcf636`); the message `doc-review-2026-12-29-001` (#1348) is drained.** All seven points are done and the watch is closed; issue #71 is closed. The operator decided two wire forms there. What the code lacks for them goes to staged plans: the marker of a wait nobody recorded and the register rows of the time to PLAN-CL-121 D7; `rewritable`, an occupied sidecar path and the row of the catalogue routes to PLAN-CL-122 D2. Two statements of the message do not hold: the engine does not have all of the catalogue answer (`rewritable` is text alone), and the group of a wait and the kinds of a subject are decided since #303. #1346 orders the effort levels and moves the instructions to `AGENTS.md`, which `CLAUDE.md` includes; no staged plan of this epic changes by it.
 - 2026-12-29 — **PLAN-CL-122 comes after PLAN-SE-04 and PLAN-CL-121 after PLAN-SE-02** (message `shared-engine-order-2026-12-29-001` of `pm-mcp-core-shared-engine`; accepted by the orchestrator, ~90 %). Both SE plans are emitted, move code and change no behaviour; ours change a verdict and the engine's entry into a state. The shared files were compared again and agree with the message. Both also wait for PLAN-CL-120, and they do not run beside each other. Each is read again at the merge of its predecessor.
 - 2026-12-29 — **pm-mcp-core #1343 and plan-marshall-documentation #306 to #308 are read; no staged plan of this epic changes.** Documents only, no code since `42d35319c`. The pin of a local MCP server, the consents to updates of kit items and the daily lookup belong to `pm-mcp-core-kit` (its inbox has the message). The unattended upgrade of the runtime under `install_release` joins the runtime's own update, which left this epic on 2026-12-11 (closing register). A later review of the documents starts behind these four.
@@ -252,6 +258,12 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
   [keep: open_item — closes when PLAN-CL-121 lands]
 - **Carried by PLAN-CL-122** (four deliverables, staged): the validator admits the end of a cancelled epic under its old name alone; a value of a catalogue is taken back without what comes into force; a judge check without a verdict has no reason of its own; three closed lists differ (probe jobs, removed glyphs, `e2e`). D2 also carries what the contract of a refused catalogue file asks (documentation #309).
   [keep: open_item — closes when PLAN-CL-122 lands]
+- **Carried by PLAN-CL-123** (five deliverables, staged): a worker may write a directory that holds a program the harness runs; the decoy of the isolation stage changes no model; the self-check proves neither the git metadata nor the withheld files (`PM-WATCH-CLIENT-26`, `PM-WATCH-JOB-45`).
+  [keep: open_item — closes when PLAN-CL-123 lands]
+- **Carried by PLAN-CL-124** (four deliverables, staged): the mutation step speaks Java and PIT alone, and no template, rendering or report parser exists (`PM-WATCH-PHASE-135`, `PM-WATCH-PHASE-138`).
+  [keep: open_item — closes when PLAN-CL-124 lands]
+- **Carried by PLAN-CL-125** (five deliverables, staged): the local code analysis providers with the SARIF reader and the package pin of a host tool (`PM-WATCH-EXT-52`, `PM-WATCH-EXT-53`); the rule on the analysis step knows Sonar alone.
+  [keep: open_item — closes when PLAN-CL-125 lands]
 - **Sent to `pm-mcp-core-kit`:** the schemas of an upstream server's tools are checked for their length alone, while Job Runtime 03 promises stages 1 to 3 (`landings/PLAN-CL-112.md` M2). (history.md:4339-4340) **Decided 2026-12-29** (## Decisions, handle-open): carried there by PLAN-KIT-16 deliverable 8; nothing is left for this epic.
   [keep: owed_outside — `pm-mcp-core-kit`, PLAN-KIT-16 D8]
 - **Owed outside and registered** in `owed-outside.adoc`: the callers of PLAN-CL-93, -15, -52, -57, -73 and -74, and the calibration of PLAN-CL-38. (history.md:4341-4342) **Decided 2026-12-29** (## Decisions, handle-open): the register is the one record of it; plan-marshall-mcp has none of the callers yet (read at its `379c5a0`).
@@ -265,7 +277,7 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
 
 - **Clients' epic `ui-improvements-2`** (in pm-mcp-clients): every answer is given; the operator passed the glyph set (message `-006`) on, on 2026-12-27. The shipped profiles there still need the pointer `call_id`, and the resource tools of `claude`, `codex` and `antigravity` have to be measured before the chat is wired (`landings/PLAN-CL-108.md` M1). (history.md:4351-4352) **Decided 2026-12-29** (## Decisions, handle-open): the pointer `call_id` is there for `claude` and `opencode`; `codex` and `antigravity` map no events at all, so they need none. Only the resource tools are left, registered in `owed-outside.adoc`. The epic's successor is `ui-improvements-3`.
   [keep: owed_outside — pm-mcp-clients, the resource tools of three harnesses]
-- **Operator decisions owed:** none of this epic; both questions of PLAN-CL-119 were answered on 2026-12-29. The dependency on `de.cuioss:workflow-core` is approved (2026-12-28); what goes back to `cui-workflow` is watched in `pm-mcp-core-shared-engine`. (history.md:4355-4355)
+- **Operator decisions owed:** one, which holds no plan: the epic of `pm-mcp-clients` that takes its share of #1355 (two pairs of the self-check in `pm-exec`, the profiles `claude.json` and `opencode.json`). Both questions of PLAN-CL-119 were answered on 2026-12-29. The dependency on `de.cuioss:workflow-core` is approved (2026-12-28); what goes back to `cui-workflow` is watched in `pm-mcp-core-shared-engine`. (history.md:4355-4355)
 - **Settled or carried by a plan** (2026-12-25): the decoys, the points of the predecessor and of the first closure wave, the JGit override, the knowledge search and the questions of PLAN-V2-52. (history.md:4356-4357)
   > ↪ Archived to history.md § "Watches" — decided or landed
 
