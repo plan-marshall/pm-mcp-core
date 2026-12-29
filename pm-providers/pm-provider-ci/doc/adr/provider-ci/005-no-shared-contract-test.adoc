@@ -23,7 +23,7 @@ same contract in one place: the registry, the value invariants and the origin ch
 
 The repository publishes six `tests`-classified test JARs — `pm-core`, `pm-provider-http`, `pm-workflow`,
 `pm-runtime`, `pm-provider-ci` and `pm-provider-git` — because the generators or fixtures they carry are reused by tests —
-a consumer's, or the module's own (CLAUDE.md § Generator Artifacts). When this decision was first taken a test JAR of `pm-provider-ci` would have been
+a consumer's, or the module's own (AGENTS.md § Generator Artifacts). When this decision was first taken a test JAR of `pm-provider-ci` would have been
 the fifth, and the standing constraint of the plan said a test JAR of this module is a dependency change that needs
 the operator's word. The operator gave it on 2026-11-06 (PLAN-V2-92) for a generator-only artifact: a provider module
 that needs a generator for its own type in two or more of its own test classes publishes it.
@@ -75,5 +75,5 @@ adapter fails in that adapter's own test, because that adapter cannot build a re
 * Amendment: the operator's decision of 2026-11-06, implemented by PLAN-V2-92.
 * Second amendment: the operator's decision of 2026-12-11 (the grilling of the providers epic), implemented by
   PLAN-PV-02.
-* Specification: Module Structure § `pm-provider-ci`; CLAUDE.md § Generator Artifacts.
+* Specification: Module Structure § `pm-provider-ci`; AGENTS.md § Generator Artifacts.
 * ADR: link:../../../../../doc/adr/012-generator-artifacts.adoc[repository ADR 012].

@@ -571,4 +571,4 @@ adapter of the git fetch over `GitOperations.fetchCommit` are owed outside to `p
 [#how]
 == How to Work a Package
 
-As link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Project Setup § Planning the Work] states. A package adds its log records as link:../adr/005-one-log-message-holder-per-module.adoc[ADR 005] states, and keeps its documents where `CLAUDE.md` places them.
+As link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Project Setup § Planning the Work] states. A package adds its log records as link:../adr/005-one-log-message-holder-per-module.adoc[ADR 005] states, and keeps its documents where `AGENTS.md` places them.
