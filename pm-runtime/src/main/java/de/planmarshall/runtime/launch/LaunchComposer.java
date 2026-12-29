@@ -34,6 +34,7 @@ import de.planmarshall.core.profile.CanonicalJson;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileValidator;
 import de.planmarshall.core.role.EffectiveRole;
+import de.planmarshall.core.role.EffortValue;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleValidation;
@@ -60,8 +61,6 @@ public final class LaunchComposer {
     private static final String MEMBER_MODEL = "model";
     private static final String MEMBER_EFFORT = "effort";
     private static final String MEMBER_TOOLS = "tools";
-    /** The effort order the harnesses of the shipped profiles use, from the lowest to the highest. */
-    private static final List<String> EFFORT_SCALE = List.of("low", "medium", "high", "max");
     private static final String RESULT_SCHEMA_FILE = "result-schema.json";
     private static final String CWD = "cwd";
     private static final String MEMBER_AGENT = ProfileValidator.INLINE_SETTINGS_AGENT_KEY;
@@ -244,17 +243,7 @@ public final class LaunchComposer {
         if (accepted.contains(declared)) {
             return new NarrowedEffort(declared, null);
         }
-        var rank = EFFORT_SCALE.indexOf(declared);
-        @Nullable String lower = null;
-        var lowerRank = -1;
-        for (var value : accepted) {
-            var candidateRank = EFFORT_SCALE.indexOf(value);
-            if (candidateRank >= 0 && candidateRank < rank && candidateRank > lowerRank) {
-                lower = value;
-                lowerRank = candidateRank;
-            }
-        }
-        return new NarrowedEffort(lower, declared);
+        return new NarrowedEffort(EffortValue.highestBelow(accepted, declared).orElse(null), declared);
     }
 
     /**

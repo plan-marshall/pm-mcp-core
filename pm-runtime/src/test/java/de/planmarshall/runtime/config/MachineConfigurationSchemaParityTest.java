@@ -132,7 +132,7 @@ class MachineConfigurationSchemaParityTest {
     }
 
     /**
-     * This module's test scope carries no JSON-schema validator (CLAUDE.md forbids adding the dependency), so the
+     * This module's test scope carries no JSON-schema validator (AGENTS.md forbids adding the dependency), so the
      * documents are checked with {@link SchemaSubset} of {@code pm-core} and the two keywords of the node it does not
      * evaluate, {@code uniqueItems} and {@code contains}, are read here. {@link #ecosystemsNodeKeywords()} fails when
      * the node gains a keyword neither of the two reads. The codec's refusal of an undeclared key is

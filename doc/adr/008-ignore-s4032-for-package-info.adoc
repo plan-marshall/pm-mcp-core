@@ -60,4 +60,4 @@ on a package that holds a type in the first place, so no other rule's verdict is
 * Pull request: the pull request of work package PLAN-94 (`chore/94-sonar-main-backlog`).
 * Work package: `.plan/orchestrator/pm-mcp-core-m2-m4/plans/PLAN-94-sonar-main-backlog.md`, Deliverable 7.
 * `plan-marshall-documentation`, `doc/specification/module-structure.adoc` § Packages.
-* `CLAUDE.md` § Code Standards ("Every package has a `package-info.java` with Javadoc").
+* `AGENTS.md` § Code Standards ("Every package has a `package-info.java` with Javadoc").

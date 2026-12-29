@@ -242,7 +242,7 @@ PLAN-CL-41 added `InvariantFixtures.MergeDecisionOutcome` to the baseline of `pm
 
 == Consequences
 
-* A new hand-written double is refused by the repository rule (`CLAUDE.md` § Code Standards); a test that needs a
+* A new hand-written double is refused by the repository rule (`AGENTS.md` § Code Standards); a test that needs a
   double uses EasyMock or a factory that returns one.
 * The list K1 to K9 and F1 to F3 is closed. A class that does not qualify for S1, S2 or S3 is converted; a class the
   operator wants to keep needs a new ADR that supersedes this one and names the reason.
@@ -262,4 +262,4 @@ The plan `PLAN-V2-136` (`easymock-for-fakes-residue`) of the epic `pm-mcp-core-m
 (`landings/PLAN-V2-106.md`, layers 1 to 3) and the merged pull request #355 (`6937efe4`); ADR
 link:025-test-design-layering-base-classes-and-fixtures.adoc[025] finding F9 and element S5; ADR
 link:012-generator-artifacts.adoc[012] (the published test artifacts); the operator decision of 2026-10-30 ("replace
-the fakes"); the test rules of link:../../CLAUDE.md[`CLAUDE.md`] § Code Standards.
+the fakes"); the test rules of link:../../AGENTS.md[`AGENTS.md`] § Code Standards.

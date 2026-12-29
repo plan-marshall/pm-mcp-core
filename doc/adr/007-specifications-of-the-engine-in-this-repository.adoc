@@ -82,6 +82,6 @@ documentation.
 
 * Operator request of 2026-10-15 to move the specification of this repository here, with its decisions on the shared
   specifications, the traceability, the link check and the links of the other repositories
-* link:../../CLAUDE.md#project[`CLAUDE.md`, section Project]
+* link:../../AGENTS.md#specifications-and-documentation[`AGENTS.md`, section Specifications and Documentation]
 * link:../Specification.adoc[The Specification of `pm-mcp-core`] and link:../Traceability.adoc[Traceability]
 * link:../plans/README.adoc#how[Work packages, How to Work a Package]

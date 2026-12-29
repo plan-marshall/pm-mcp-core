@@ -77,7 +77,7 @@ as a `@Nullable` member.
 * **Wait for PLAN-V2-97 to PLAN-V2-99** (the `Optional`-to-`@Nullable` conformance family). Rejected by the
   operator on 2026-10-31: those plans edit the same classes and signatures, `main` stays red until they land, and
   the 0.1.0-SNAPSHOT is not deployed while the gate fails.
-* **Annotate the return types `@Nullable`.** Rejected by R20 `CLAUDE.md`: absence a method returns is `Optional`;
+* **Annotate the return types `@Nullable`.** Rejected by R20 `AGENTS.md`: absence a method returns is `Optional`;
   `@Nullable` marks fields, parameters and record components only.
 
 == Consequences

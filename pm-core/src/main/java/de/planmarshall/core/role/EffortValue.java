@@ -9,6 +9,9 @@
  */
 package de.planmarshall.core.role;
 
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -21,4 +24,22 @@ import org.jspecify.annotations.Nullable;
  * @since 0.1
  */
 public record EffortValue(@Nullable String value) {
+
+    private static final List<String> ASCENDING = List.of("low", "medium", "high", "xhigh", "max");
+
+    /**
+     * The one order of the effort levels, which the role validation and the narrowing of an effort share. The order is
+     * the one of the levels, never the alphabetical one of their names.
+     *
+     * @param accepted the efforts a harness accepts for a model
+     * @param declared the effort to compare them with
+     * @return the highest accepted level below {@code declared}; empty when none is below it, or when
+     *         {@code declared} is not a level
+     */
+    public static Optional<String> highestBelow(List<String> accepted, String declared) {
+        var rank = ASCENDING.indexOf(declared);
+        return accepted.stream()
+                .filter(candidate -> ASCENDING.contains(candidate) && ASCENDING.indexOf(candidate) < rank)
+                .max(Comparator.comparingInt(ASCENDING::indexOf));
+    }
 }
