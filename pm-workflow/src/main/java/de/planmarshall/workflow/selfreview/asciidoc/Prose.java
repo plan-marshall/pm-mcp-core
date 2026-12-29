@@ -58,11 +58,11 @@ record Prose(List<Sentence> sentences) {
 
         /**
          * @param word a position in the words
-         * @return whether nothing but blanks stands between that word and the one after it
+         * @return whether nothing but blanks and the marks of an emphasis stands between that word and the one after it
          */
         boolean joined(int word) {
-            return word + 1 < words.size()
-                    && wording.substring(words.get(word).end(), words.get(word + 1).start()).replace("`", "").isBlank();
+            return word + 1 < words.size() && wording.substring(words.get(word).end(), words.get(word + 1).start())
+                    .chars().allMatch(character -> Character.isWhitespace(character) || "`*_#".indexOf(character) >= 0);
         }
     }
 

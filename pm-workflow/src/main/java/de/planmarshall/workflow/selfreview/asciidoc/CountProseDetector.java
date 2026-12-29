@@ -25,8 +25,9 @@ import de.planmarshall.workflow.selfreview.asciidoc.ProseStructure.Text;
 /**
  * Finds a count or an ordinal in a text, a heading or a caption that does not fit the list or the table it describes.
  * <p>
- * The enumeration is the one the sentence links to, else the one a caption or a colon leads to, else the lists and
- * tables of its section. A list written into the sentence itself comes first. Against the lists of the section alone
+ * The enumeration is the one the sentence links to or the one a caption or a colon leads to, else the lists and
+ * tables of its section; a sentence that links to a document nobody handed is held against nothing. A list written into
+ * the sentence right behind the count comes first. Against the lists of the section alone
  * only a statement about the whole set is held ("the eight list flags"), and it fits when any of them has that size. A
  * mismatch the base had with the same words and the same sizes is not new, so a file with the content of its base has
  * no candidate unless another file changed the list it counts.

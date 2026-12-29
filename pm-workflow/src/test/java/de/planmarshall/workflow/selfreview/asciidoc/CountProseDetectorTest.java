@@ -19,6 +19,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.workflow.finalize.LineRange;
@@ -129,6 +130,76 @@ class CountProseDetectorTest {
                     "the rows cannot be counted");
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"The *eight* flags are read.", "The _eight_ flags are read.",
+                "All **eight** list flags are read."})
+        @DisplayName("an emphasised count is read like a plain one")
+        void emphasisedCount(String sentence) {
+            assertEquals(1, added("== Flags\n\n" + sentence + "\n" + items(9)).size(), "the count does not fit");
+        }
+
+        @Test
+        @DisplayName("a list in the sentence belongs to the count right before it, and to no other")
+        void inlineListOfAnotherNoun() {
+            assertTrue(added("== A\n\nThe eight flags below apply to both commands (`add`, `remove`):\n" + items(8))
+                    .isEmpty(), "the bracket names the commands");
+            assertTrue(added("== A\n\nTwo modes and three kinds: `a`, `b`, `c`.\n").isEmpty(),
+                    "the list names the kinds");
+            assertEquals(1, added("== A\n\nThe four kinds (`a`, `b`, `c`) differ.\n").size(), "three members are not four");
+        }
+
+        @Test
+        @DisplayName("a paragraph attached to an item ends with its blank line, and the list with the text after it")
+        void attachedParagraph() {
+            var text = "== A\n\nThe two flags:\n\n* a\n* b\n+\nmore of b\n\nThe %s others:\n\n* c\n* d\n* e\n";
+
+            assertTrue(added(text.formatted("three")).isEmpty(), "two lists of two and three items");
+            assertEquals(1, added(text.formatted("four")).size(), "the text between the lists is read");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"* a\n* b\ninclude::rest.adoc[]\n", "include::flags.adoc[]\n",
+                "* a\nifdef::x[]\n* b\nendif::[]\n", "[cols=\"1,1\"]\n|===\ninclude::rows.adoc[]\n|===\n",
+                "[cols=\"1,1\"]\n|===\n|a |b\ninclude::rows.adoc[]\n|===\n"})
+        @DisplayName("a list or a table whose rest stands in another file has no known size")
+        void included(String list) {
+            assertTrue(added("== A\n\nThe eight flags:\n\n" + list).isEmpty(), "nobody counted the rest");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"options=\"autowidth,header\"", "options=header", "%autowidth%header",
+                "opts=\"header,footer\"", "options=\"header\""})
+        @DisplayName("a header row is no row, wherever the options name it")
+        void headerOption(String option) {
+            var footer = option.contains("footer") ? "|x |y\n" : "";
+
+            assertTrue(added("== A\n\nThe two rows:\n\n[cols=\"1,1\"," + option + "]\n|===\n|Name |Text\n|a |b\n|c |d\n"
+                    + footer + "|===\n").isEmpty(), "two rows stand below the header");
+        }
+
+        @Test
+        @DisplayName("a term with a double colon in it is an item, and a comment line between two lists parts them")
+        void termsAndPartedLists() {
+            assertEquals(1, added("== A\n\nThe three terms:\n\n`A::b`:: text\n`A::c`:: text\n").size(),
+                    "the list has two terms");
+            assertEquals(1, added("== A\n\nThe three flags:\n\n* a\n* b\n\n//-\n\n* c\n").size(),
+                    "the first list has two items");
+        }
+
+        @Test
+        @DisplayName("a listing that names its language ends with its plain fence")
+        void fencedListing() {
+            assertEquals(1, added("== A\n\n```java\n* x\n```\n\nThe eight flags:\n" + items(9)).size(),
+                    "the text behind the listing is read");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"It is a twenty-one-state vocabulary.", "Rule 8 checks:"})
+        @DisplayName("a number of three words is read whole, and the number of a rule is no count")
+        void numberForms(String sentence) {
+            assertTrue(added("== A\n\n" + sentence + "\n" + items(21)).isEmpty(), "nothing contradicts the list");
+        }
+
         @Test
         @DisplayName("a cell over two rows counts as the cells it fills")
         void spannedCells() {
@@ -191,10 +262,56 @@ class CountProseDetectorTest {
         }
 
         @Test
-        @DisplayName("a link to a document that was not handed is held against the own section")
+        @DisplayName("a count with a link to a document that was not handed is held against nothing")
         void unresolvedLink() {
-            assertTrue(added("== Use\n\nSee xref:gone.adoc#x[the eight flags].\n").isEmpty(),
+            assertTrue(added("== Use\n\nSee xref:gone.adoc#x[the eight flags].\n" + items(3)).isEmpty(),
                     "nothing is known about the target");
+            assertEquals(1, added("== Use\n\nThe eight flags of link:https://a.example/x[RFC] exist.\n" + items(3))
+                    .size(), "a page of the web is no document of the change");
+        }
+
+        @Test
+        @DisplayName("a sentence that leads to a list may link to another one on its way")
+        void linkBesideOwnList() {
+            var text = "== Use\n\nThe eight flags below follow <<names>>:\n%s\n[#names]\n== Names\n" + items(3);
+
+            assertTrue(added(text.formatted(items(8))).isEmpty(), "the own list has the eight");
+            assertEquals(1, added(text.formatted(items(9))).size(), "neither list has eight items");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                What's new?          | _whats_new
+                Input/Output flags   | _inputoutput_flags
+                The `a-b.c` flags    | _the_a_b_c_flags
+                Größe der Liste      | _größe_der_liste
+                """)
+        @DisplayName("a section is found by the id its title gives (the ids are those of Asciidoctor)")
+        void generatedIds(String title, String id) {
+            assertEquals(1, added("== Use\n\nRead <<" + id + ",the eight flags>>.\n\n== " + title + "\n" + items(9))
+                    .size(), "the linked section has nine items");
+        }
+
+        @Test
+        @DisplayName("a document that moved with the mismatch it had is none")
+        void movedDocument() {
+            var text = "== Flags\n\nThe eight flags.\n" + items(9);
+
+            assertTrue(detector.detect(ReviewSurface.of(List.of(new ChangedContent(OTHER, null, text, null),
+                    new ChangedContent(PATH, null, null, text)))).isEmpty(), "a move alone brings no mismatch");
+        }
+
+        @Test
+        @DisplayName("\"Thirteen\" in a file the plan did not edit is a candidate when its linked table grew")
+        void untouchedTableCount() {
+            var stale = "== Use\n\nThirteen fields stand in <<flags.adoc#flags,the table>>.\n";
+            var table = "[#flags]\n== Flags\n%s";
+            var surface = new ReviewSurface(List.of(new ChangedContent("doc/guide/flags.adoc", null,
+                    table.formatted(rows(13)), table.formatted(rows(15)))),
+                    List.of(ChangedContent.unchanged(OTHER, stale)));
+
+            assertEquals(List.of(OTHER), detector.detect(surface).stream().map(SurfaceCandidate::path).toList(),
+                    "the untouched document is the candidate");
         }
     }
 }

@@ -61,6 +61,10 @@ record Statement(Kind kind, int value, boolean definite, String phrase, int end)
     private static final Set<String> MEMBER_NOUNS = Set.of("item", "entry", "row", "step", "rule", "bullet", "member",
             "element", "value", "band", "stage", "phase", "state", "field");
 
+    /** Further nouns a number stands behind as a name. */
+    private static final Set<String> NUMBERED = Set.of("section", "chapter", "table", "figure", "level", "version",
+            "line", "gate", "part", "page", "java", "adr", "deliverable", "round");
+
     /** Nouns that name a whole set behind a compound count ("13-state vocabulary"). */
     private static final Set<String> SET_NOUNS = Set.of("vocabulary", "list", "set", "table", "enumeration", "enum",
             "sequence", "catalogue", "chain", "model", "machine", "scale");
@@ -83,7 +87,7 @@ record Statement(Kind kind, int value, boolean definite, String phrase, int end)
             return Optional.empty();
         }
         var count = Numerals.cardinal(word.text());
-        if (count.isPresent() && count.getAsInt() > 1) {
+        if (count.isPresent() && count.getAsInt() > 1 && !isNumbering(sentence, position)) {
             return nounAfter(sentence, position)
                     .map(noun -> statement(sentence, Kind.COUNT, count.getAsInt(), position, noun));
         }
@@ -99,10 +103,16 @@ record Statement(Kind kind, int value, boolean definite, String phrase, int end)
         return Optional.empty();
     }
 
+    /** Whether a number in digits names one member, as in "rule 8", and counts nothing. */
+    private static boolean isNumbering(Sentence sentence, int position) {
+        return Character.isDigit(sentence.words().get(position).text().charAt(0)) && (precededBy(sentence, position,
+                MEMBER_NOUNS) || precededBy(sentence, position, NUMBERED));
+    }
+
     /** A count joined to the noun it counts, followed by the noun of the set. */
     private static Optional<Statement> compound(Sentence sentence, int position) {
         var text = sentence.words().get(position).text();
-        var dash = text.indexOf('-');
+        var dash = text.lastIndexOf('-');
         if (dash <= 0 || !sentence.joined(position)
                 || !SET_NOUNS.contains(lower(sentence.words().get(position + 1)))) {
             return Optional.empty();
@@ -124,20 +134,20 @@ record Statement(Kind kind, int value, boolean definite, String phrase, int end)
 
     /** The plural noun a count belongs to, over a few adjectives. */
     private static Optional<Integer> nounAfter(Sentence sentence, int position) {
-        for (var next = position + 1; next <= position + 1 + ADJECTIVES && sentence.joined(next - 1); next++) {
+        var next = position + 1;
+        while (next <= position + 1 + ADJECTIVES && sentence.joined(next - 1)
+                && !endsPhrase(sentence.words().get(next))) {
             var word = sentence.words().get(next);
-            if (word.code()) {
-                continue;
-            }
-            var text = lower(word);
-            if (STOP.contains(text) || MEASURES.contains(text)) {
-                break;
-            }
-            if (isPlural(text)) {
+            if (!word.code() && isPlural(lower(word))) {
                 return Optional.of(next);
             }
+            next++;
         }
         return Optional.empty();
+    }
+
+    private static boolean endsPhrase(Word word) {
+        return !word.code() && (STOP.contains(lower(word)) || MEASURES.contains(lower(word)));
     }
 
     private static boolean isPlural(String word) {
@@ -152,5 +162,10 @@ record Statement(Kind kind, int value, boolean definite, String phrase, int end)
 
     private static String lower(Word word) {
         return word.text().toLowerCase(Locale.ROOT);
+    }
+
+    /** @return where the phrase starts in the wording of the sentence */
+    int start() {
+        return end - phrase.length();
     }
 }

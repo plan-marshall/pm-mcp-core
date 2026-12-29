@@ -26,7 +26,8 @@ import de.planmarshall.workflow.finalize.LineRange;
 /**
  * The sections, texts, lists and tables of one AsciiDoc document, as far as the prose detectors need them. The reader
  * goes line by line: a verbatim block holds no text, a compound block is transparent, and a table whose cells do not
- * fill its rows has no known size, so no statement is held against it.
+ * fill its rows, like a list or a table of which another file holds a part, has no known size, so no statement is held
+ * against it.
  *
  * @since 0.1
  */
@@ -37,9 +38,15 @@ final class ProseStructure {
 
     private static final Pattern HEADING = Pattern.compile("={1,6} +\\S.*");
     private static final Pattern BULLET = Pattern.compile("(\\*{1,5}|-|\\.{1,5}|\\d{1,3}\\.|<\\.>|<\\d{1,2}>) +\\S.*");
-    private static final Pattern ANCHOR = Pattern.compile("\\[(?:\\[([^\\],]+)[^\\]]*\\]|#([^\\],.%]+)[^\\]]*)\\]");
+    private static final Pattern ANCHOR = Pattern.compile(
+            "\\[(?:\\[([^\\],]+)(?:,[^\\]]*)?\\]|#([^\\],.%]+)(?:[,.%][^\\]]*)?)\\]");
     private static final Pattern COLUMN_REPEAT = Pattern.compile("(\\d{1,3})\\*.*");
-    private static final Pattern NOT_IN_ID = Pattern.compile("[^a-z0-9]+");
+    private static final Pattern NOT_IN_ID = Pattern.compile("[^\\p{L}\\p{N}_ .-]+");
+    private static final Pattern ID_SEPARATOR = Pattern.compile("[_ .-]+");
+    private static final Pattern DIRECTIVE = Pattern.compile("(?:include|ifdef|ifndef|ifeval)::.*");
+    private static final String INCLUDE = "include::";
+    private static final String FENCE = "```";
+    private static final String OPEN_BLOCK = "--";
 
     /** Where a text stands. */
     enum Place {
@@ -181,6 +188,7 @@ final class ProseStructure {
         private @Nullable ListDraft list;
         private boolean afterBlank;
         private boolean attached;
+        private boolean inOpenBlock;
         private int index;
 
         private Reader(String[] lines) {
@@ -198,6 +206,8 @@ final class ProseStructure {
 
         private void readLine(String line) {
             if (line.isBlank()) {
+                // an attached paragraph ends here, and only what an open block holds stays attached
+                attached &= paragraph.isEmpty() || inOpenBlock;
                 endParagraph();
                 afterBlank = true;
                 return;
@@ -210,14 +220,42 @@ final class ProseStructure {
                 readTable(line);
             } else if (HEADING.matcher(line).matches()) {
                 startSection(line);
+            } else if (DIRECTIVE.matcher(line).matches()) {
+                readDirective(line);
+            } else if (OPEN_BLOCK.equals(line)) {
+                readOpenBlock();
             } else if (!isTransparent(line)) {
                 readText(line);
             }
             afterBlank = false;
         }
 
+        /** What another file or a condition adds is not known here, so a list it stands in has no known size. */
+        private void readDirective(String line) {
+            if (list != null) {
+                list.partial = true;
+                list.last = index + 1;
+            } else if (line.startsWith(INCLUDE)) {
+                endParagraph();
+                add(new Enumeration(new LineRange(index + 1, index + 1), UNKNOWN, UNKNOWN, List.of()), index + 1);
+            }
+        }
+
+        private void readOpenBlock() {
+            endParagraph();
+            if (list == null || !attached) {
+                return;
+            }
+            inOpenBlock = !inOpenBlock;
+            attached = inOpenBlock;
+        }
+
         private void readText(String line) {
             if (line.startsWith("//")) {
+                if (afterBlank) {
+                    // a comment between two lists keeps them apart
+                    endList();
+                }
                 return;
             }
             if ("+".equals(line)) {
@@ -230,10 +268,8 @@ final class ProseStructure {
             } else if (isCaption(line) && paragraph.isEmpty()) {
                 breakListUnlessAttached();
                 texts.add(new Draft(Place.CAPTION, List.of(new Line(line.substring(1), index + 1))));
-            } else if (marker(line).isPresent()) {
-                readItem(line, marker(line).get());
             } else {
-                readPlain(line);
+                marker(line).ifPresentOrElse(marker -> readItem(line, marker), () -> readPlain(line));
             }
         }
 
@@ -263,6 +299,11 @@ final class ProseStructure {
 
         private void readItem(String line, String marker) {
             endParagraph();
+            if (inOpenBlock) {
+                // the list inside the block is no part of the one the block is attached to
+                paragraph.add(new Line(line, index + 1));
+                return;
+            }
             if (list == null) {
                 list = new ListDraft(marker, index + 1);
             }
@@ -298,9 +339,11 @@ final class ProseStructure {
             endParagraph();
             if (list != null) {
                 var range = new LineRange(list.first, list.last);
-                add(new Enumeration(range, list.size, list.total, List.copyOf(list.members)), list.first);
+                add(new Enumeration(range, list.partial ? UNKNOWN : list.size, list.partial ? UNKNOWN : list.total,
+                        List.copyOf(list.members)), list.first);
                 list = null;
             }
+            inOpenBlock = false;
             attached = false;
         }
 
@@ -310,20 +353,24 @@ final class ProseStructure {
             blocks.add(enumeration.lines());
             pendingIds.forEach(id -> anchored.put(id, enumeration));
             pendingIds.clear();
-            for (var position = texts.size() - 1; position >= 0; position--) {
-                var draft = texts.get(position);
-                if (draft.lastLine() >= first) {
-                    continue;
-                }
-                if (draft.place != Place.ITEM && draft.place != Place.HEADING && onlyBlankBetween(draft, first)) {
-                    draft.introduces = enumeration;
-                    if (draft.place == Place.CAPTION) {
-                        first = draft.lines.getFirst().number();
-                        continue;
-                    }
-                }
-                return;
+            var position = texts.size() - 1;
+            while (position >= 0 && texts.get(position).lastLine() >= first) {
+                // a cell of the table itself
+                position--;
             }
+            if (position >= 0 && leadsTo(texts.get(position), first)) {
+                var draft = texts.get(position);
+                draft.introduces = enumeration;
+                var before = position == 0 ? null : texts.get(position - 1);
+                if (draft.place == Place.CAPTION && before != null && before.place != Place.CAPTION
+                        && leadsTo(before, draft.lines.getFirst().number())) {
+                    before.introduces = enumeration;
+                }
+            }
+        }
+
+        private boolean leadsTo(Draft draft, int first) {
+            return draft.place != Place.ITEM && draft.place != Place.HEADING && onlyBlankBetween(draft, first);
         }
 
         private boolean onlyBlankBetween(Draft draft, int first) {
@@ -338,13 +385,14 @@ final class ProseStructure {
 
         private void skipVerbatim(String delimiter) {
             var start = index;
+            var end = delimiter.startsWith(FENCE) ? FENCE : delimiter;
             index++;
-            while (index < lines.length && !lines[index].stripTrailing().equals(delimiter)) {
+            while (index < lines.length && !lines[index].stripTrailing().equals(end)) {
                 index++;
             }
             blocks.add(new LineRange(start + 1, Math.min(index + 1, lines.length)));
             attributes = "";
-            attached = false;
+            attached = inOpenBlock;
         }
 
         private void readTable(String delimiter) {
@@ -360,7 +408,7 @@ final class ProseStructure {
             var rows = delimiter.startsWith("|") ? table.rows() : UNKNOWN;
             table.cells.forEach(cell -> texts.add(new Draft(Place.ITEM, List.of(cell))));
             add(new Enumeration(range, rows, rows, List.copyOf(table.members)), start + 1);
-            attached = false;
+            attached = inOpenBlock;
         }
 
         private void startSection(String line) {
@@ -409,12 +457,12 @@ final class ProseStructure {
         }
 
         private static boolean isVerbatim(String line) {
-            return line.startsWith("```") || line.length() >= 4 && "-.+/".indexOf(line.charAt(0)) >= 0
+            return line.startsWith(FENCE) || line.length() >= 4 && "-.+/".indexOf(line.charAt(0)) >= 0
                     && line.chars().allMatch(character -> character == line.charAt(0));
         }
 
         private static boolean isTransparent(String line) {
-            return "--".equals(line) || line.length() >= 4 && "=*_".indexOf(line.charAt(0)) >= 0
+            return line.length() >= 4 && "=*_".indexOf(line.charAt(0)) >= 0
                     && line.chars().allMatch(character -> character == line.charAt(0));
         }
 
@@ -436,9 +484,7 @@ final class ProseStructure {
                         .map(found -> line.startsWith(" ") ? line.substring(0, line.indexOf(text)) + found : found);
             }
             for (var delimiter : List.of("::::", ":::", "::", ";;")) {
-                var position = text.indexOf(delimiter);
-                if (position > 0 && (position + delimiter.length() == text.length()
-                        || text.charAt(position + delimiter.length()) == ' ')) {
+                if (text.indexOf(delimiter) > 0 && (text.endsWith(delimiter) || text.indexOf(delimiter + " ") > 0)) {
                     return Optional.of(delimiter);
                 }
             }
@@ -446,7 +492,8 @@ final class ProseStructure {
         }
 
         private static String generatedId(String title) {
-            var id = NOT_IN_ID.matcher(title.replace("`", "").toLowerCase(Locale.ROOT)).replaceAll("_");
+            var words = NOT_IN_ID.matcher(title.toLowerCase(Locale.ROOT)).replaceAll("");
+            var id = ID_SEPARATOR.matcher(words).replaceAll("_");
             var from = id.startsWith("_") ? 1 : 0;
             var to = id.endsWith("_") ? id.length() - 1 : id.length();
             return "_" + (from < to ? id.substring(from, to) : "");
@@ -501,6 +548,7 @@ final class ProseStructure {
         private int last;
         private int size;
         private int total;
+        private boolean partial;
 
         private ListDraft(String marker, int first) {
             this.marker = marker;
@@ -522,18 +570,28 @@ final class ProseStructure {
         private boolean seenContent;
         private boolean secondLineBlank;
         private boolean secondLine;
+        private boolean partial;
 
         private TableDraft(String attributes) {
             this.attributes = attributes;
-            this.header = attributes.contains("%header") || attributes.contains("options=\"header")
-                    || attributes.contains("opts=\"header");
+            this.header = hasOption("header");
             this.columns = declaredColumns(attributes);
+        }
+
+        private boolean hasOption(String option) {
+            return attributes.contains("%" + option)
+                    || List.of(value(attributes, "options=").split(",")).contains(option)
+                    || List.of(value(attributes, "opts=").split(",")).contains(option);
         }
 
         private void add(String line, int number) {
             if (line.isBlank()) {
                 secondLineBlank |= secondLine;
                 secondLine = false;
+                return;
+            }
+            if (DIRECTIVE.matcher(line).matches()) {
+                partial = true;
                 return;
             }
             var before = filled;
@@ -605,23 +663,30 @@ final class ProseStructure {
         }
 
         private static int declaredColumns(String attributes) {
-            var start = attributes.indexOf("cols=");
-            if (start < 0) {
-                return 0;
-            }
-            var value = attributes.substring(start + 5);
-            var quoted = value.startsWith("\"");
-            var from = quoted ? 1 : 0;
-            var end = quoted ? value.indexOf('"', 1) : endOfPlain(value);
-            if (end < from) {
+            var value = value(attributes, "cols=");
+            if (value.isEmpty()) {
                 return 0;
             }
             var columns = 0;
-            for (var column : value.substring(from, end).split("[,;]", -1)) {
+            for (var column : value.split("[,;]", -1)) {
                 var repeat = COLUMN_REPEAT.matcher(column.strip());
                 columns += repeat.matches() ? Integer.parseInt(repeat.group(1)) : 1;
             }
             return columns;
+        }
+
+        /** The value of an attribute without its quotes; empty when the table does not name it. */
+        private static String value(String attributes, String name) {
+            var start = attributes.indexOf(name);
+            if (start < 0) {
+                return "";
+            }
+            var value = attributes.substring(start + name.length());
+            if (!value.startsWith("\"")) {
+                return value.substring(0, endOfPlain(value));
+            }
+            var end = value.indexOf('"', 1);
+            return end < 0 ? "" : value.substring(1, end);
         }
 
         private static int endOfPlain(String value) {
@@ -634,11 +699,11 @@ final class ProseStructure {
 
         private int rows() {
             var width = columns > 0 ? columns : firstLineCells;
-            if (width == 0 || filled % width != 0) {
+            if (partial || filled == 0 || width == 0 || filled % width != 0) {
                 return UNKNOWN;
             }
-            var implicit = secondLineBlank && firstLineCells == width && !attributes.contains("%noheader");
-            var footer = attributes.contains("footer") ? 1 : 0;
+            var implicit = secondLineBlank && firstLineCells == width && !hasOption("noheader");
+            var footer = hasOption("footer") ? 1 : 0;
             return Math.max(0, filled / width - (header || implicit ? 1 : 0) - footer);
         }
     }

@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Function;
 import lombok.Builder;
 
@@ -50,6 +51,10 @@ final class Documents {
      */
     @Builder
     record Mismatch(String path, String phrase, int stated, List<Integer> actual) {
+
+        private Mismatch at(String other) {
+            return new Mismatch(other, phrase, stated, actual);
+        }
     }
 
     /**
@@ -99,6 +104,13 @@ final class Documents {
         List<Mismatch> read(Sentence sentence, Text text, Subject subject);
     }
 
+    private static final Subject NOTHING = new Subject(List.of(), 0, false);
+
+    /** The words between a count and the colon of its list, at most, and those that lead away from it. */
+    private static final int LEADING_WORDS = 3;
+    private static final Set<String> AWAY = Set.of("to", "for", "of", "in", "on", "with", "from", "by", "and", "or",
+            "as", "than", "that", "which");
+
     private final Map<String, ProseStructure> byPath = new HashMap<>();
     private final Map<String, String> headPaths = new HashMap<>();
 
@@ -129,7 +141,8 @@ final class Documents {
                     .forEach(located -> atBase.add(located.mismatch()));
         }
         return new Documents(files, ChangedContent::atHead, ChangedContent::path).mismatches(reader).stream()
-                .filter(located -> !atBase.contains(located.mismatch()))
+                .filter(located -> surface.earlierPaths(located.mismatch().path()).stream()
+                        .noneMatch(path -> atBase.contains(located.mismatch().at(path))))
                 .sorted((left, right) -> {
                     var paths = left.mismatch().path().compareTo(right.mismatch().path());
                     return paths != 0 ? paths : Integer.compare(left.lines().first(), right.lines().first());
@@ -161,40 +174,50 @@ final class Documents {
         return found;
     }
 
-    /** The enumeration of a sentence: that of its link, then the one it leads to, then those of its section. */
+    /**
+     * The enumerations of a sentence: those it links to and the one it leads to, else those of its section. A link to a
+     * document or a section without a known list says that the sentence is about something else.
+     */
     private Subject subject(String path, Section section, Text text, Sentence sentence) {
-        for (var link : sentence.links()) {
-            var target = target(path, link);
-            if (target.isPresent()) {
-                return target.get();
-            }
-        }
+        var pointed = new ArrayList<Enumeration>();
         var introduced = text.introduces();
         if (introduced != null && (text.place() == Place.CAPTION
                 || text.prose().sentences().getLast().equals(sentence)
                 && sentence.wording().stripTrailing().endsWith(":"))) {
-            return new Subject(List.of(introduced), 0, true);
+            pointed.add(introduced);
         }
-        if (text.place() == Place.ITEM || text.place() == Place.CAPTION) {
-            return new Subject(List.of(), 0, false);
+        var links = sentence.links().stream().filter(Documents::isDocument).toList();
+        var subsections = 0;
+        for (var link : links) {
+            var target = target(path, link);
+            pointed.addAll(target.enumerations());
+            subsections = Math.max(subsections, target.subsections());
         }
-        return new Subject(section.enumerations(), section.subsections(), false);
+        if (!pointed.isEmpty()) {
+            return new Subject(List.copyOf(pointed), subsections, true);
+        }
+        return links.isEmpty() && text.place() != Place.ITEM && text.place() != Place.CAPTION
+                ? new Subject(section.enumerations(), section.subsections(), false) : NOTHING;
     }
 
-    private Optional<Subject> target(String path, Link link) {
+    private static boolean isDocument(Link link) {
+        return link.path().isEmpty() || link.path().endsWith(".adoc") && !link.path().contains("://");
+    }
+
+    /** What a link leads to: the list with the anchor, or the lists of the section or the document. */
+    private Subject target(String path, Link link) {
         var document = byPath.get(link.path().isEmpty() ? path : resolve(path, link.path()));
         if (document == null) {
-            return Optional.empty();
+            return NOTHING;
         }
         var anchor = link.anchor();
         var block = anchor == null ? Optional.<Enumeration>empty() : document.enumeration(anchor);
         if (block.isPresent()) {
-            return Optional.of(new Subject(List.of(block.get()), 0, true));
+            return new Subject(List.of(block.get()), 0, true);
         }
         var sections = anchor == null ? document.sections() : document.section(anchor).stream().toList();
-        var enumerations = sections.stream().flatMap(section -> section.enumerations().stream()).toList();
-        var subsections = sections.size() == 1 ? sections.getFirst().subsections() : 0;
-        return enumerations.isEmpty() ? Optional.empty() : Optional.of(new Subject(enumerations, subsections, true));
+        return new Subject(sections.stream().flatMap(section -> section.enumerations().stream()).toList(),
+                sections.size() == 1 ? sections.getFirst().subsections() : 0, true);
     }
 
     private static String resolve(String from, String target) {
@@ -212,16 +235,24 @@ final class Documents {
 
     /**
      * @param text the wording behind a count
-     * @return the inline codes a list behind a colon or in a bracket holds, when nothing but separators stands between
-     *         them; empty when the wording holds no such list
+     * @return the inline codes of the list that follows it in a bracket or behind a colon, when nothing but separators
+     *         stands between them; empty when no list follows or it belongs to another noun
      */
     static List<String> inlineMembers(String text) {
-        var start = 0;
-        while (start < text.length() && ":(".indexOf(text.charAt(start)) < 0) {
-            var close = text.charAt(start) == '`' ? text.indexOf('`', start + 1) : -1;
-            start = Math.max(start, close) + 1;
+        var open = text.indexOf('(');
+        if (open >= 0 && text.substring(0, open).isBlank()) {
+            var members = run(text, open + 1);
+            if (!members.isEmpty()) {
+                return members;
+            }
         }
-        return start < text.length() ? run(text, start + 1) : List.of();
+        var colon = text.indexOf(':');
+        if (colon < 0 || text.substring(0, colon).indexOf('`') >= 0) {
+            return List.of();
+        }
+        var between = List.of(text.substring(0, colon).strip().toLowerCase(Locale.ROOT).split("\\s+"));
+        return between.size() <= LEADING_WORDS && between.stream().noneMatch(AWAY::contains) ? run(text, colon + 1)
+                : List.of();
     }
 
     /**

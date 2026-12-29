@@ -50,6 +50,8 @@ class ClosedSetProseDetectorTest {
     @ValueSource(strings = {"The kinds are a closed set of three values.", "There are exactly three kinds.",
             "The closed set `build`, `job`, `commit` decides.", "The closed set `red`, `green` is another one.",
             "The closed issue names two kinds.", "The set is closed.",
+            "In two cases the lease is closed.", "Two callers read the closed set of three values.",
+            "Two callers read a closed set.",
             "Exactly three kinds: `build`, `job`, `commit`."})
     @DisplayName("the right number, another set and a sentence without a set are none")
     void noContradiction(String sentence) {
