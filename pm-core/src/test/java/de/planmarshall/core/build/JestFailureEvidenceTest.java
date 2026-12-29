@@ -223,6 +223,11 @@ class JestFailureEvidenceTest {
                         FAILING + ONE_FAILED + "\nnpm notice run e2e@1.0.0 test\n\n  1 failed\n" + SCRIPT_FAILED),
                 Arguments.of("a failing run without a block, then a script of a scoped package that failed",
                         FAILING + ONE_FAILED + "\n> @scope/e2e@1.0.0 test\n> playwright test\n\n" + SCRIPT_FAILED),
+                // Recorded: npm 11.21.3 printed the version as the package states it on 2026-12-29, also "next".
+                Arguments.of("a failing run without a block, then a script of a package whose version starts with v",
+                        FAILING + ONE_FAILED + "\nnpm notice run e2e@v1.0.0 test\n\n  1 failed\n" + SCRIPT_FAILED),
+                Arguments.of("a failing run without a block, then a script of a package whose version is a word",
+                        FAILING + ONE_FAILED + "\n> e2e@next test\n> playwright test\n\n" + SCRIPT_FAILED),
                 Arguments.of("a type check that did not run behind the red",
                         "\n> web@1.0.0 test\n> jest && tsc --noEmit\n\n" + FAILING + ONE_FAILED),
                 Arguments.of("a line of the block printed twice",

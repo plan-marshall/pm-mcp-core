@@ -64,6 +64,8 @@ class NpmCommandChainTest {
             "tsc -b &&",
             "npm run gen && tsc --noEmit; npm run build && jest",
             "npm run gen || tsc --noEmit && jest",
+            "jest --testNamePattern='a && b'",
+            "sh -c \"jest && tsc --noEmit\"",
             "MAIL=dev@example.org jest && tsc --noEmit"})
     @DisplayName("can leave a command out where the tool is not the one that runs last")
     void toolBeforeAnotherCommandLeavesItOut(String command) {
@@ -80,6 +82,7 @@ class NpmCommandChainTest {
             '\n> web@1.0.0 test\n> jest   &&\n>  tsc\n\n', false
             '\n> web@1.0.0 test\n> jest\n>   && tsc\n\n', false
             '\r\n> web@1.0.0 test\r\n> jest && tsc\r\n\r\n', false
+            'npm notice run web@v1.0.0 test\nnpm notice run npm run gen && jest\nnpm notice run web@v1.0.0 gen\nnpm notice run tsc\n', true
             'A line that is no command: jest && tsc\n', true
             '', true
             """)

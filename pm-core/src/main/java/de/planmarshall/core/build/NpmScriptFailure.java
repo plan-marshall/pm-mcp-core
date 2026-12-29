@@ -89,10 +89,12 @@ class NpmScriptFailure {
     static final List<String> BANNER_STARTS = List.of("> ", "npm notice run ");
 
     /**
-     * A package with its version in front of a script. A name holds no {@code =} and, but for its scope, no {@code /},
-     * and a version starts with a digit, so neither an address nor a path in the first word of a command is a package.
+     * A package with its version in front of a script. A name holds no {@code =} and, but for its scope, no slash, so
+     * neither an address nor a path in the first word of a command is a package. The version is taken as it stands,
+     * because npm prints what the package states ({@code v1.0.0}, {@code next}; recorded 2026-12-29).
      */
-    private static final Pattern PACKAGE_AND_SCRIPT = Pattern.compile("^(?:@[^\\s/@=]++/)?[^\\s/@=]++@\\d\\S*+ .*$");
+    private static final Pattern PACKAGE_AND_SCRIPT = Pattern.compile(
+            "^(?:@[^\\s/\\\\@=]++/)?[^\\s/\\\\@=]++@\\S*+ .*$");
 
     /** A summary line of Jest that states at least one failed test or suite. */
     private static final Pattern FAILING_RUN =

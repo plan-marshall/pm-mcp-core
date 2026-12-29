@@ -44,7 +44,8 @@ import lombok.experimental.UtilityClass;
  * for a package without a name or a version the banner of every npm is the name of the script alone, so such a line can
  * be the banner of another script as well as the rest of the command. A line that joins commands with {@code ;} or
  * {@code ||} in front of its last {@code &&} is none either, because the chain before that point can have stopped and
- * the shell went on.
+ * the shell went on. A {@code &&} in quotes counts as one of the shell: {@code sh -c "jest && tsc"} chains there, and
+ * the shells npm uses do not agree on what a quote is.
  * <p>
  * A log without a chain is not judged here. What npm does not print is not seen: a run with {@code npm --silent}, or of
  * npm 12 with a log level below {@code notice}, has no command line. Neither is a script that stops in another way
