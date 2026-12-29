@@ -27,7 +27,7 @@ This workstream closes what the worker and the job runtime of `pm-runtime` still
 | PLAN-CL-74-transcribe | staged | The role's machine value and three consent kinds, the job kind `speech`, local transcription, and the provider's call on the closed outbound list. |
 | PLAN-CL-102-transcribe-real-program-and-withheld-files | shipped | The local speech program with its model file, language and a check on recorded speech, silence as an empty answer, and the ignored secret files listed for the launcher at every worker start; no dependency. |
 | PLAN-CL-120-a-new-tree-a-short-disk-and-a-process-that-stays | staged | Added 2026-12-29 (package `worktree-build-and-wait-gaps`): the kill settle bound, the short disk, `prepare`, `tree_setup`, the planning tree; no dependency |
-| PLAN-CL-121-waits-that-know-their-limit | staged | Added 2026-12-29 (the same package): the CI start window, the rate limit by text, the usage-limit hold, the report marked unread, the leftovers of PLAN-CL-117; after PLAN-CL-118 |
+| PLAN-CL-121-waits-that-know-their-limit | staged | Added 2026-12-29 (the same package): the CI start window, the rate limit by text, the usage-limit hold, the report marked unread, the leftovers of PLAN-CL-117 and PLAN-CL-118 |
 
 ## Sequencing and Surface Notes
 
