@@ -56,8 +56,9 @@ link:{src}/WorkerSupervisor.java[`WorkerSupervisor`]:: The supervisor of one pro
 started generations, serializes starts, bounds the registry by the role's form and `count`, and exposes
 `stopAdmitting()`, `quiet()` and `awaitQuiet(Instant)` for the drain. A start answers `StartOutcome.Started` or
 `StartOutcome.Declined`; a declined start names a `WorkerStartRefusal` and leaves the caller's task queued,
-with two exceptions: the task of `TASK_CLOSING` is being ended, and the supervisor closes the task a refused launch of a
-`zero_tool` start names (<<_the_start_failure_guard_and_the_start_spacing>>).
+with three exceptions: the task of `TASK_CLOSING` is being ended, the supervisor closes the task a refused launch of a
+`zero_tool` start names, and the start-failure guard closes every queued task of a role it holds, once a hold
+(<<_the_start_failure_guard_and_the_start_spacing>>).
 link:{src}/SupervisorEnvironment.java[`SupervisorEnvironment`]:: The collaborators and installation values the supervisor
 is built with: the project and its enrolment, the runtime base and home, the relay socket, the effective harness profile,
 the landed launch and job contracts, the state writer, the job tokens, the model slots, the protocol adapter, the audit

@@ -12,9 +12,9 @@ package de.planmarshall.runtime.worker;
 /**
  * Why the supervisor declined a start itself (PM-WORK-3, Supervision &amp; Recycling). The set is closed, and it is
  * disjoint from the launch's own refusals ({@link de.planmarshall.runtime.launch.LaunchRefusal}), which the runtime
- * records on the refused job. A declined start leaves the queued task where it is, with two exceptions: the task of
- * {@link #TASK_CLOSING} is being ended, and the supervisor itself closes the task a {@code zero_tool} start with
- * {@link #LAUNCH_REFUSED} names.
+ * records on the refused job. A declined start leaves the queued task where it is, with three exceptions: the task of
+ * {@link #TASK_CLOSING} is being ended, the supervisor itself closes the task a {@code zero_tool} start with
+ * {@link #LAUNCH_REFUSED} names, and the start-failure guard closes every queued task of a role it holds, once a hold.
  *
  * @since 0.1
  */

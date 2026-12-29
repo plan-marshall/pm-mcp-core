@@ -9084,7 +9084,7 @@ member provenance, owner classes, sealed HMAC sidecar, findings and canonical di
 their reader, the provider records and their reader, and the profile index of `ShippedProfiles`;
 the operator's act on a level file `CatalogueChange` with its staged pair of file and sidecar;
 the settling of that pair before `MachineConfigurationStore` reads the providers, where a complete pair waits as long as
-one of its paths holds no regular file;
+one of its paths holds something other than a regular file;
 the served `catalogues[]`, the routes of the operator acts and the native-binary test are owed
 outside; the domain, build-system and language-server records are the next paragraph):
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader],
