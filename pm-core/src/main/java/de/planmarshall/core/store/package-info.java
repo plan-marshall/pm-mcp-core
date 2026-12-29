@@ -105,6 +105,11 @@
  * {@link de.planmarshall.core.store.WaiverConsumptionCodec}), each appended only as a target of the plan's
  * {@link de.planmarshall.core.store.ScopeTransaction}; a revocation is a new line, and the last readable line of a
  * waiver is its current state.</li>
+ * <li><em>The self-review rounds</em> (PM-WF-29): the append-only {@code self-review-rounds.jsonl} of a plan
+ * ({@link de.planmarshall.core.store.SelfReviewRoundLog} of
+ * {@link de.planmarshall.core.store.SelfReviewRoundRecord}, read and written by
+ * {@link de.planmarshall.core.store.SelfReviewRoundCodec}), from which the next round and the landing fact
+ * {@code self_review} are taken.</li>
  * <li><em>The question log</em> (PM-WF-12): the append-only {@code questions.jsonl} of a plan, an epic, the workspace
  * and a pending entry ({@link de.planmarshall.core.store.QuestionLog} of
  * {@link de.planmarshall.core.store.QuestionRecord}, read and written by
@@ -226,6 +231,7 @@
  * <ul>
  * <li>{@code doc/specification/store-schemas/01-format-and-session-log.adoc}</li>
  * <li>{@code doc/specification/store-schemas/02-workflow-state-store.adoc}</li>
+ * <li>{@code doc/specification/store-schemas/03-findings-and-review-records.adoc}</li>
  * <li>{@code doc/specification/store-schemas/09-derived-facts-and-build-timings.adoc}</li>
  * <li>{@code doc/specification/store-schemas/10-job-and-lesson-records.adoc}</li>
  * <li>{@code doc/specification/store-schemas/11-enrolment-store.adoc}</li>

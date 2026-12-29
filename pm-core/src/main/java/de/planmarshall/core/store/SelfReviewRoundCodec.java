@@ -37,7 +37,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.validation.SelfReviewSubmission.RoundOutcome;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Outcome;
@@ -198,7 +197,7 @@ public class SelfReviewRoundCodec {
                 case FIELD_ANCHOR -> round.anchor(nullableString(parser, field).orElse(null));
                 case FIELD_OUTCOME -> round.outcome(value(field, Outcome.fromWireName(string(parser, field))));
                 case FIELD_REASON -> round.reason(nullableString(parser, field).orElse(null));
-                case FIELD_VERDICT -> round.verdict(verdict(parser, field));
+                case FIELD_VERDICT -> round.verdict(verdict(parser, field).orElse(null));
                 case FIELD_MAY_CLOSE -> round.mayClose(bool(parser, field));
                 case FIELD_DOMAINS -> round.domains(stringList(parser, field));
                 case FIELD_DETECTORS -> round.detectors(stringList(parser, field));
@@ -261,10 +260,9 @@ public class SelfReviewRoundCodec {
         return (int) number;
     }
 
-    private static @Nullable RoundOutcome verdict(JsonParser parser, String field) throws IOException {
-        var name = nullableString(parser, field);
-        return name.isEmpty() ? null : value(field, Arrays.stream(RoundOutcome.values())
-                .filter(outcome -> outcome.wireName().equals(name.get())).findFirst());
+    private static Optional<RoundOutcome> verdict(JsonParser parser, String field) throws IOException {
+        return nullableString(parser, field).map(name -> value(field, Arrays.stream(RoundOutcome.values())
+                .filter(outcome -> outcome.wireName().equals(name)).findFirst()));
     }
 
     private static <T> T value(String field, Optional<T> value) {

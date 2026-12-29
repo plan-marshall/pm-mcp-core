@@ -21,7 +21,7 @@ import de.planmarshall.core.store.JsonlStoreFile.Refused;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Outcome;
 
 /**
- * The self-review rounds {@code plans/<plan_id>/self-review-rounds.jsonl} of one plan (PM-IMPL-2, PM-WF-28): one
+ * The self-review rounds {@code plans/<plan_id>/self-review-rounds.jsonl} of one plan (PM-IMPL-2, PM-WF-29): one
  * {@link SelfReviewRoundRecord} per round, appended and never changed.
  * <p>
  * Only a plan has rounds. An append adds one line to the {@link ScopeTransaction} of the caller, which holds the lock

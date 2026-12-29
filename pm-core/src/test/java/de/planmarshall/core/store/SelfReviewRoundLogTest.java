@@ -39,7 +39,7 @@ import de.planmarshall.core.store.SelfReviewRoundRecord.Outcome;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
- * The log of a plan's self-review rounds (PM-WF-28, PM-IMPL-2, PM-IMPL-7): one line per round, appended through the
+ * The log of a plan's self-review rounds (PM-WF-29, PM-IMPL-2, PM-IMPL-7): one line per round, appended through the
  * transaction of the plan and never changed, and the outcome the landing facts take from it. The file name and the
  * torn and refused JSONL lines are wire contracts.
  */

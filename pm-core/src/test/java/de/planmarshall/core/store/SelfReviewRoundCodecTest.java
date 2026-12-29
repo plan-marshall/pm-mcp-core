@@ -41,9 +41,9 @@ import de.planmarshall.core.store.SelfReviewRoundRecord.Site;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
- * The line of a self-review round (PM-WF-28, PM-IMPL-2): the record, the codec and
+ * The line of a self-review round (PM-WF-29, PM-IMPL-2): the record, the codec and
  * {@code self-review-round.schema.json} agree, a round that was not reviewed never reads as clean, and only a full
- * round without a finding closes the step. The member names and the enumeration values are the wire contract.
+ * round without a blocking finding closes the step. The member names and the enumeration values are the wire contract.
  */
 @EnableGeneratorController
 @DisplayName("The line of a self-review round")
@@ -190,10 +190,10 @@ class SelfReviewRoundCodecTest {
     @DisplayName("a line that does not have the one shape of a round is refused")
     void refusedLine(String from, String to) {
         var line = written(round);
-        var changed = line.replace(from, to);
+        var changed = line.replace(from, to).getBytes(UTF_8);
 
         assertTrue(line.contains(from), "the line holds what is changed");
-        assertThrows(StoreRefusal.class, () -> SelfReviewRoundCodec.read(FILE, changed.getBytes(UTF_8)),
+        assertThrows(StoreRefusal.class, () -> SelfReviewRoundCodec.read(FILE, changed),
                 "the changed line is refused");
     }
 

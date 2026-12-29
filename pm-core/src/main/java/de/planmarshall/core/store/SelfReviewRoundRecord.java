@@ -21,12 +21,13 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.spi.validation.SelfReviewSubmission.RoundOutcome;
 
 /**
- * One line of a plan's {@code self-review-rounds.jsonl} (PM-IMPL-2, PM-WF-28): what one round of the pre-submission
+ * One line of a plan's {@code self-review-rounds.jsonl} (PM-IMPL-2, PM-WF-29): what one round of the pre-submission
  * self-review covered, what it found, and whether it closes the step.
  * <p>
  * The record keeps the outcomes apart. A round that was {@code not_covered} or {@code not_run} has a reason and no
- * verdict, so it never reads as clean, and only a full round without a finding may close the step. The detectors that
- * examined a file are part of the record, because a clean verdict says nothing about a detector that is not among them.
+ * verdict, so it never reads as clean, and only a full round without a blocking finding may close the step. The
+ * detectors that examined a file are part of the record, because a clean verdict says nothing about a detector that is
+ * not among them.
  *
  * @param round                   the number of the round in the plan, from 1
  * @param at                      when the round ended
@@ -64,7 +65,7 @@ List<Site> findings, List<String> observedOutOfSurface, int consumersNotDerived)
     /** The longest note on something seen outside the surface, in characters. */
     public static final int MAX_NOTE = 1000;
 
-    private static final Pattern REASON = Pattern.compile("[a-z][a-z0-9_]*");
+    private static final Pattern REASON_FORM = Pattern.compile("[a-z][a-z0-9_]*");
 
     /** What a round covers. */
     public enum Scope {
@@ -205,7 +206,7 @@ List<Site> findings, List<String> observedOutOfSurface, int consumersNotDerived)
             throw new IllegalArgumentException("a round with the verdict findings names them");
         }
         if (mayClose != (scope == Scope.FULL && verdict != null && verdict.clean())) {
-            throw new IllegalArgumentException("a full round without a finding closes the step, and nothing else does");
+            throw new IllegalArgumentException("only a full round without a blocking finding closes the step");
         }
     }
 
@@ -213,7 +214,7 @@ List<Site> findings, List<String> observedOutOfSurface, int consumersNotDerived)
         if ((outcome == Outcome.REVIEWED) != (verdict != null) || (outcome == Outcome.REVIEWED) != (reason == null)) {
             throw new IllegalArgumentException("a reviewed round has a verdict, every other round has a reason");
         }
-        if (reason != null && !REASON.matcher(reason).matches()) {
+        if (reason != null && !REASON_FORM.matcher(reason).matches()) {
             throw new IllegalArgumentException("not a reason: " + reason);
         }
     }

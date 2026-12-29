@@ -405,7 +405,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/screen-verdict.schema.json",
                 Pin.of("d6c0f8b6e53ed8e43bccf8029735c92cdfdbf13c210a4c36d7244a95fa6c546a"));
         pins.put("de/planmarshall/core/store/self-review-round.schema.json",
-                Pin.of("80688806eb19e849be1cfd1f8f29428280b0ac2a2e74d5e9925876fbb4cbf174"));
+                Pin.of("9effe329d9996f9568d8c8551784e9e0dc8bb4cac784ad4b9a12d224f2a01d12"));
         pins.put("de/planmarshall/core/store/status.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/175-the-status-says-that-the-plan-left-its-run-without-landing.adoc",
                         "96fd12f64c17f217bf2dd0f9051f7df8a9114b32329d2abda7c5fb4267e0d368"));
