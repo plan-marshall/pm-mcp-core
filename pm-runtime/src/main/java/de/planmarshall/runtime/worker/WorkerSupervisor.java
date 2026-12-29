@@ -57,6 +57,7 @@ import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.launch.WorkerLaunch;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.start.JobPrivateDirectories;
 
 /**
  * The supervisor of one role in one project (PM-WORK-3, PM-WF-14): it starts the workers its queued tasks need, up to
@@ -643,11 +644,15 @@ public final class WorkerSupervisor implements GradingWorkers {
                 }
                 // a close still owed from an earlier refusal would end the task under the worker started for it now
                 if (!takeBack(request.queueTaskId(), takenBack)) {
+                    removeLaunchFiles(generationId);
                     environment.slots().release(lease);
                     return new StartOutcome.Declined(WorkerStartRefusal.TASK_CLOSING, null);
                 }
                 var result = startWorker(role, block, launch, lease, request, proxy);
                 if (!(result instanceof Launched.Started(JobId job))) {
+                    if (result instanceof Launched.PutOff) {
+                        removeLaunchFiles(generationId);
+                    }
                     environment.slots().release(lease);
                     return declined(request, result);
                 }
@@ -665,6 +670,18 @@ public final class WorkerSupervisor implements GradingWorkers {
                     undo(harness, generationId, proxy, takenBack, spawned);
                 }
             }
+        }
+    }
+
+    /**
+     * Removes what was composed for a launch that has no job record: no recovery and no sweep finds its directory, and
+     * the next try composes another one. What cannot be removed is no reason to fail the start.
+     */
+    private void removeLaunchFiles(String generationId) {
+        try {
+            JobPrivateDirectories.remove(environment.base(), new JobId(generationId));
+        } catch (UncheckedIOException failure) {
+            LOGGER.debug(failure, "The files of the launch %s stay", generationId);
         }
     }
 

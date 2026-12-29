@@ -164,4 +164,23 @@ class DiskSpaceTest {
                 () -> assertTrue(first.totalBytes() > 0, "the system names the size"),
                 () -> assertTrue(first.freeBytes() <= first.totalBytes(), "no more is free than there is"));
     }
+
+    @Test
+    @DisplayName("a disk that has space again for one project is short for no other project on it")
+    void spaceIsBackForAll() throws Exception {
+        var other = root.resolveSibling(project + "-other");
+        DiskSpace.Reader reader = createMock(DiskSpace.Reader.class);
+        expect(reader.read(root)).andReturn(new Reading("shared", GIB, 1000 * GIB));
+        expect(reader.read(other)).andReturn(new Reading("shared", 500 * GIB, 1000 * GIB));
+        expect(reader.read(anyObject(Path.class))).andStubReturn(new Reading("machine", 500 * GIB, 1000 * GIB));
+        replay(reader);
+        var space = space(reader);
+
+        var before = space.isShort(project, root);
+        space.isShort(project + "-other", other);
+
+        assertAll(
+                () -> assertTrue(before, "the shared disk was short of space"),
+                () -> assertTrue(space.shortDisks().isEmpty(), "the disk is short for nobody any more"));
+    }
 }

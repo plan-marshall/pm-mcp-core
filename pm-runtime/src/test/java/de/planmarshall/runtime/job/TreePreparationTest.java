@@ -9,6 +9,9 @@
  */
 package de.planmarshall.runtime.job;
 
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -234,5 +237,31 @@ class TreePreparationTest {
                 () -> assertTrue(TreePreparation.identityOf(tree.resolve("gone")).isEmpty(), "a missing tree has none"),
                 () -> assertThrows(UncheckedIOException.class, () -> TreePreparation.identityOf(below),
                         "a path through a link to itself cannot be read"));
+    }
+
+    @Test
+    @DisplayName("a template the operator set for the machine stays, also without a lockfile")
+    void machineTemplate() {
+        var machine = new DefaultTemplates.DefaultTemplate(Argv.of("ci"), JobRecord.TemplateSource.MACHINE);
+        DefaultTemplates defaults = createMock(DefaultTemplates.class);
+        expect(defaults.template(BuildSystem.NPM, TreePreparation.VERB)).andReturn(Optional.of(machine));
+        replay(defaults);
+
+        var found = TreePreparation.templates(defaults, tree).template(BuildSystem.NPM, TreePreparation.VERB);
+
+        assertEquals(Optional.of(machine), found, "the operator's template is not replaced");
+    }
+
+    @Test
+    @DisplayName("a checkout has the creation its file system records, and none where that reports the last change")
+    void creationOfCheckout() {
+        var created = FileTime.from(Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next()));
+        var changed = FileTime.from(created.toInstant().plusSeconds(Generators.integers(1, 600).next()));
+
+        assertAll(
+                () -> assertEquals(Optional.of(created.toInstant()), TreePreparation.recordedCreation(created, changed),
+                        "a recorded creation is taken"),
+                () -> assertEquals(Optional.empty(), TreePreparation.recordedCreation(changed, changed),
+                        "the last change in its place is not"));
     }
 }

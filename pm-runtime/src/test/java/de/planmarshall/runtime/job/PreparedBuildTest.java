@@ -244,7 +244,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("the first build waits for the preparation, which is a job of its own")
-    void firstBuild() throws Exception {
+    void firstBuild() {
         var build = settled(npm());
 
         var preparation = preparations().getFirst();
@@ -524,7 +524,7 @@ class PreparedBuildTest {
 
     @Test
     @DisplayName("a caller cannot ask for the verb")
-    void callerRefused() throws Exception {
+    void callerRefused() {
         var refused = assertInstanceOf(JobRunner.StartResult.Refused.class,
                 start(PREPARE_KEY, new JobRequest.HostToolBuild("prepare", null)), "the start is refused");
 

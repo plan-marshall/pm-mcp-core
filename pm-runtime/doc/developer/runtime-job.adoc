@@ -194,7 +194,7 @@ A job whose start is asked for afterwards is verified and recorded `queued`, nev
 
 A verified job that cannot start yet is held: its record is `queued`, it has no process, no slot and no running budget, and the runner keeps its request (link:../adr/runtime-job/043-a-held-job-keeps-its-request-in-the-runner.adoc[ADR 043]). The start answers `Started(jobId)` and `PM_RUNTIME-48` (`JOB_HELD`) names the reason.
 
-`admitHeld()` admits what need not wait any longer, in the order it was held. The periodic sweep calls it after it read the disks, and a start that needs space calls it first. Each job is examined again (enrolment, program, git metadata, occupied tree) and gets the record of a refusal when it fails. An admission that throws is logged as `PM_RUNTIME-190` (`HELD_JOB_NOT_ADMITTED`); the job waits on and the ones behind it are admitted.
+`admitHeld()` admits what need not wait any longer, in the order it was held. The periodic sweep calls it after it read the disks; a start that needs space, the end of a build and a cancel ask for a pass on a thread of its own. Each job is examined again (enrolment, program, git metadata, occupied tree) and gets the record of a refusal when it fails. An admission that throws is logged as `PM_RUNTIME-190` (`HELD_JOB_NOT_ADMITTED`); the job waits on and the ones behind it are admitted.
 
 `DiskSpace` reads the disks of the project and of the machine store (link:../adr/runtime-job/044-a-short-disk-holds-what-writes.adoc[ADR 044]):
 
@@ -207,7 +207,7 @@ A verified job that cannot start yet is held: its record is `queued`, it has no 
 |a removal, a cleanup, every other git operation, a probe |runs
 |===
 
-A disk is short below the smaller of 5 GiB and 5 %, and stays short until the smaller of 8 GiB and 8 % is free. The state belongs to the disk, not to the project. A space that cannot be read holds nothing.
+A disk is short below the smaller of 5 GiB and 5 %, and stays short until the smaller of 8 GiB and 8 % is free. The state belongs to the disk, not to the project. A space that cannot be read holds nothing. A cancel during the admission settles the job without a process.
 
 The runner takes the `DiskSpace` as the optional builder parameter `diskSpace`; without it nothing is held. The same object belongs in the sweep step `ShortDiskStep` (link:runtime-start.adoc#_the_short_disk_step[Runtime Start § The Short Disk Step]). Code that creates a worktree without a job asks `DiskSpace.isShort(projectId, projectRoot)` itself.
 

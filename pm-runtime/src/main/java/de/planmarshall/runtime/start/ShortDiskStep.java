@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.start;
 
+import de.cuioss.tools.logging.CuiLogger;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -38,6 +40,8 @@ public final class ShortDiskStep implements SweepStep, NeedsOperatorSource {
     /** The resource that shows the free space, {@code runtime.disk.free}. */
     private static final String ADDRESS = "/api/v1/system/metrics";
 
+    private static final CuiLogger LOGGER = new CuiLogger(ShortDiskStep.class);
+
     private final Path base;
     private final EnrolledProjects enrolled;
     private final DiskSpace diskSpace;
@@ -65,16 +69,24 @@ public final class ShortDiskStep implements SweepStep, NeedsOperatorSource {
     @Override
     public RecoveryStep.Outcome run(String projectId, Instant at) {
         var roots = new TreeMap<String, Path>();
+        var unread = 0;
         for (var project : enrolled.projectIds()) {
-            if (new ProjectStore(base, project).readIdentity() instanceof ProjectStore.Present(var identity)) {
-                roots.put(project, Path.of(identity.projectRoot()));
+            try {
+                if (new ProjectStore(base, project).readIdentity() instanceof ProjectStore.Present(var identity)) {
+                    roots.put(project, Path.of(identity.projectRoot()));
+                }
+            } catch (UncheckedIOException failure) {
+                // one project must not keep the disks of the others from their reading, nor their jobs held
+                LOGGER.debug(failure, "The disk of the project %s is not read", project);
+                unread++;
             }
         }
         diskSpace.readAll(roots);
         var admitted = admission.get().size();
         var disks = diskSpace.shortDisks().size();
-        return new RecoveryStep.Outcome.Done(disks + admitted == 0 ? "short disks and admitted jobs: none"
-                : "short disks: %s, admitted jobs: %s".formatted(disks, admitted));
+        var report = disks + admitted + unread == 0 ? "short disks and admitted jobs: none"
+                : "short disks: %s, admitted jobs: %s".formatted(disks, admitted);
+        return new RecoveryStep.Outcome.Done(unread == 0 ? report : report + ", unread projects: " + unread);
     }
 
     @Override

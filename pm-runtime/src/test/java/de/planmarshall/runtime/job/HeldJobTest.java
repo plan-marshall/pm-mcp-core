@@ -16,6 +16,7 @@ import static org.easymock.EasyMock.makeThreadSafe;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -30,10 +31,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -46,6 +49,7 @@ import org.junit.jupiter.api.condition.OS;
 
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.JobRunner.CancelCause;
+import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
@@ -97,6 +101,8 @@ class HeldJobTest {
     private final AtomicReference<Long> free = new AtomicReference<>(SHORT);
     private final AtomicReference<Runnable> onRead = new AtomicReference<>(() -> {
     });
+    private final AtomicReference<Runnable> onTransaction = new AtomicReference<>(() -> {
+    });
     private DiskSpace space;
     private JobEnrolmentFixture fixture;
     private SubprocessJobRunner runner;
@@ -118,7 +124,7 @@ class HeldJobTest {
         makeThreadSafe(reader, false);
         replay(reader);
         space = new DiskSpace(fixture.base, InstantSource.system(), reader, FreeDiskSpaceSink.NONE);
-        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(fixture.locks)
+        runner = SubprocessJobRunner.builder().base(fixture.base).lockManager(locks())
                 .pipeline(fixture.pipeline())
                 .launcher(new PmExecLauncher(FakePmExec.install(fixture.base.resolve("home"), FakePmExec.Mode.REPORT)))
                 .termination(new TerminationProtocol(ProcessGroupSignals.system()))
@@ -127,6 +133,19 @@ class HeldJobTest {
                 .primitives(request -> Optional.empty())
                 .diskSpace(space)
                 .build();
+    }
+
+    /** The locks of the fixture; a test sets what happens when the runner opens its next transaction. */
+    private LockManager locks() {
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andAnswer(() -> {
+            onTransaction.getAndSet(() -> {
+            }).run();
+            return fixture.locks.openTransaction();
+        }).anyTimes();
+        makeThreadSafe(locks, false);
+        replay(locks);
+        return locks;
     }
 
     @AfterEach
@@ -368,5 +387,59 @@ class HeldJobTest {
                 () -> assertEquals(Fate.SUCCEEDED, settled(broken).fate(), "the job runs to its end"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         WARN.HELD_JOB_NOT_ADMITTED.resolveIdentifierString()));
+    }
+
+    @Test
+    @DisplayName("a start reads its own disks alone; the held jobs are asked for on another thread")
+    void startReadsItsOwnDisks() {
+        var held = build();
+        var caller = Thread.currentThread();
+        var readers = new CopyOnWriteArrayList<Thread>();
+        onRead.set(() -> readers.add(Thread.currentThread()));
+        free.set(ENOUGH);
+
+        var other = build();
+        var byCaller = readers.stream().filter(caller::equals).count();
+
+        assertAll(
+                () -> assertEquals(2, byCaller, "the project's disk and the machine's are read"),
+                () -> assertEquals(Fate.SUCCEEDED, settled(other).fate(), "the new job ran to its end"),
+                () -> assertEquals(Fate.SUCCEEDED, settled(held).fate(), "the held job was asked for as well"));
+    }
+
+    @Test
+    @DisplayName("a cancel that comes while a held job is admitted ends it without a process")
+    void cancelledWhileAdmitted() {
+        var held = build();
+        var answers = new ArrayList<Boolean>();
+        free.set(ENOUGH);
+        onTransaction.set(() -> {
+            answers.add(runner.cancel(held, CancelCause.ENGINE_CANCEL));
+            answers.add(runner.cancel(held, CancelCause.DRAIN));
+        });
+
+        var admitted = runner.admitHeld();
+
+        var settled = settled(held);
+        assertAll(
+                () -> assertEquals(List.of(true, false), answers, "the first cancel alone decides the end"),
+                () -> assertEquals(Fate.CANCELLED, settled.fate(), "the first cause decides the fate"),
+                () -> assertNull(settled.pid(), "no process was started"),
+                () -> assertFalse(Files.exists(JobRecordStore.ofProject(fixture.base, fixture.project).logPath(held)),
+                        "no launch was tried, so there is no log"),
+                () -> assertTrue(admitted.isEmpty(), "a cancelled job counts as not admitted"),
+                () -> assertTrue(runner.heldJobs().isEmpty(), "the cancelled job is not held on"));
+    }
+
+    @Test
+    @DisplayName("a new worktree is held also behind a global option of git whose value stands apart")
+    void newWorktreeBehindOption() {
+        var repository = fixture.root.resolve(".git").toString();
+
+        var apart = git("--git-dir", repository, "worktree", "add", fixture.beside.resolve("one").toString());
+        var joined = git("--git-dir=" + repository, "worktree", "add", fixture.beside.resolve("two").toString());
+
+        assertEquals(List.of(apart, joined), runner.heldJobs().stream().map(SubprocessJobRunner.HeldJob::jobId).toList(),
+                "both forms of the option are held");
     }
 }

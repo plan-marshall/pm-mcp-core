@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -33,6 +34,8 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.DiskSpace;
 import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
@@ -53,6 +56,7 @@ class ShortDiskStepTest {
 
     private final AtomicLong free = new AtomicLong(GIB);
     private final List<Boolean> shortAtAdmission = new ArrayList<>();
+    private final String project = CoreGenerators.lowerCaseWords(3, 12).next();
     private Instant now;
     private DiskSpace space;
     private ShortDiskStep step;
@@ -66,7 +70,7 @@ class ShortDiskStepTest {
         replay(reader);
         space = new DiskSpace(base, () -> now, reader, FreeDiskSpaceSink.NONE);
         // the project has no store of its own: it is enrolled but its root is not known yet
-        step = new ShortDiskStep(base, () -> List.of(CoreGenerators.lowerCaseWords(3, 12).next()), space, () -> {
+        step = new ShortDiskStep(base, () -> List.of(project), space, () -> {
             var enough = space.shortDisks().isEmpty();
             shortAtAdmission.add(!enough);
             return enough ? List.of(new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next())) : List.of();
@@ -107,5 +111,17 @@ class ShortDiskStepTest {
                 () -> assertEquals("/api/v1/system/metrics", entry.address(), "the item leads to the figures"),
                 () -> assertEquals(Optional.of(since), entry.waitsSince(), "it waits since the first short reading"),
                 () -> assertTrue(step.contributions().isEmpty(), "the need goes away with the space"));
+    }
+
+    @Test
+    @DisplayName("a project whose store cannot be read keeps neither the disks from their reading nor the held jobs")
+    void unreadableStore() throws IOException {
+        Files.createDirectories(LockKey.projectStore(base, project).resolve(ProjectStore.IDENTITY_FILE));
+        free.set(500 * GIB);
+
+        var outcome = step.run("machine", now);
+
+        assertEquals(new RecoveryStep.Outcome.Done("short disks: 0, admitted jobs: 1, unread projects: 1"), outcome,
+                "the pass goes on and names the project's failure");
     }
 }

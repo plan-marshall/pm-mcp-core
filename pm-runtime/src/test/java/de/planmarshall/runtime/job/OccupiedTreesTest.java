@@ -118,12 +118,39 @@ class OccupiedTreesTest {
         var name = worktree.getFileName();
 
         assertAll(
-                () -> assertTrue(trees.occupiedByName(root, worktree), "the absolute path names the tree"),
-                () -> assertTrue(trees.occupiedByName(root, root.relativize(worktree)),
+                () -> assertTrue(trees.occupiedByName(root, Set.of(), root, worktree), "the absolute path names the tree"),
+                () -> assertTrue(trees.occupiedByName(root, Set.of(), root, root.relativize(worktree)),
                         "the path from the checkout names the tree"),
-                () -> assertTrue(trees.occupiedByName(root, name), "git takes the last component as the name"),
-                () -> assertFalse(trees.occupiedByName(root, Path.of(name + "-other")),
+                () -> assertTrue(trees.occupiedByName(root, Set.of(), root, name), "git takes the last component as the name"),
+                () -> assertFalse(trees.occupiedByName(root, Set.of(), root, Path.of(name + "-other")),
                         "another name names another tree"));
+    }
+
+    @Test
+    @DisplayName("a relative name means a tree of the own project, also one beside the checkout, never another's")
+    void namedInTheOwnProject() {
+        trees.occupy(worktree, group, leaderStartedAt);
+        var name = worktree.getFileName();
+        var other = root.resolveSibling(root.getFileName() + "-other");
+
+        assertAll(
+                () -> assertFalse(trees.occupiedByName(other, Set.of(), other, name),
+                        "the tree of another project is not meant"),
+                () -> assertTrue(trees.occupiedByName(other, Set.of(worktree), other, name),
+                        "a live worktree of the project is meant"));
+    }
+
+    @Test
+    @DisplayName("the number of occupations tells whether a tree was occupied since it was read")
+    void countsOccupations() {
+        var before = trees.occupations();
+        trees.occupied(worktree);
+        var afterALook = trees.occupations();
+        trees.occupy(worktree, group, leaderStartedAt);
+
+        assertAll(
+                () -> assertEquals(before, afterALook, "a look changes nothing in the number"),
+                () -> assertEquals(before + 1, trees.occupations(), "an occupation is counted once"));
     }
 
     @Test

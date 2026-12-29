@@ -14,6 +14,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -158,6 +159,28 @@ final class QueuedJob {
         }
         deferred = cause;
         return true;
+    }
+
+    /**
+     * Hands the job on to the running one, with the cancel that came during the admission. A cancel that comes at the
+     * same moment waits for the end of this method and then finds that the job has left, so it cannot take the place of
+     * the one that was answered {@code true} before.
+     *
+     * @param running takes the cancel
+     * @return whether there was one, so that no process is started
+     */
+    synchronized boolean handOver(Consumer<CancelCause> running) {
+        phase = Phase.LEFT;
+        if (deferred == null) {
+            return false;
+        }
+        running.accept(deferred);
+        return true;
+    }
+
+    /** @return whether the job is running or settled, so that a cancel looks for it there */
+    synchronized boolean hasLeft() {
+        return phase == Phase.LEFT;
     }
 
     /** @return the cancel that came during the admission; from now on none is kept */

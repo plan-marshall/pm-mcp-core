@@ -1154,7 +1154,7 @@ supervisor's own declines (ADR `runtime-worker/025`); the task stays queued.
 
 |A process that could not be ended lives in the worker's tree
 |`SubprocessJobRunner.startWorker` answers `tree_occupied`
-|Releases the claimed slot and declines with `TREE_OCCUPIED`. No job is recorded and the start-failure guard counts
+|Releases the claimed slot, removes the files composed for the launch and declines with `TREE_OCCUPIED`. No job is recorded and the start-failure guard counts
 nothing; the task stays queued and the next pass asks again
 (link:../adr/runtime-job/042-a-process-that-outlives-sigkill-occupies-its-tree.adoc[ADR runtime-job/042]).
 

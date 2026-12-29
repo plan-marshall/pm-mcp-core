@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongFunction;
 import java.util.function.LongPredicate;
 import java.util.stream.Stream;
@@ -44,6 +45,7 @@ final class OccupiedTrees {
     private final LongPredicate groupAlive;
     private final LongFunction<Optional<Instant>> leaderStart;
     private final Map<Path, List<Group>> groups = new ConcurrentHashMap<>();
+    private final AtomicLong occupations = new AtomicLong();
 
     /** A surviving process group: its id, and the start instant of its leader where it was read. */
     private record Group(long id, @Nullable Instant leaderStartedAt) {
@@ -69,6 +71,15 @@ final class OccupiedTrees {
         var survivor = new Group(group, leaderStartedAt);
         groups.merge(canonical(tree), List.of(survivor),
                 (known, added) -> Stream.concat(known.stream(), added.stream()).toList());
+        occupations.incrementAndGet();
+    }
+
+    /**
+     * @return how often a tree was occupied so far; a caller that finds the number it read before its check knows that
+     *         the answer still holds, without a look at a file
+     */
+    long occupations() {
+        return occupations.get();
     }
 
     /**
@@ -86,15 +97,17 @@ final class OccupiedTrees {
 
     /**
      * Whether a name given to {@code git worktree} names an occupied tree: its path, or the last components of it, which
-     * git takes for the worktree as well.
+     * git takes for the worktree as well. The trees of another project are never meant.
      *
+     * @param root      the project root
+     * @param worktrees the live worktrees of the project
      * @param directory the directory a relative path starts at
      * @param name      the name as it was given
      * @return whether the named tree is occupied
      */
-    boolean occupiedByName(Path directory, Path name) {
+    boolean occupiedByName(Path root, Collection<Path> worktrees, Path directory, Path name) {
         return occupied(directory.resolve(name)) || !name.isAbsolute()
-                && groups.keySet().stream().filter(tree -> tree.endsWith(name.normalize())).anyMatch(this::occupied);
+                && ofProject(root, worktrees).filter(tree -> tree.endsWith(name.normalize())).anyMatch(this::occupied);
     }
 
     /**
@@ -103,10 +116,14 @@ final class OccupiedTrees {
      * @return whether any tree of the project is occupied
      */
     boolean anyOccupied(Path root, Collection<Path> worktrees) {
+        return ofProject(root, worktrees).anyMatch(this::occupied);
+    }
+
+    /** @return the noted trees that belong to a project, those whose groups are gone by now included */
+    private Stream<Path> ofProject(Path root, Collection<Path> worktrees) {
         var checkout = canonical(root);
         var live = worktrees.stream().map(OccupiedTrees::canonical).toList();
-        return groups.keySet().stream().filter(tree -> tree.startsWith(checkout) || live.contains(tree))
-                .anyMatch(this::occupied);
+        return groups.keySet().stream().filter(tree -> tree.startsWith(checkout) || live.contains(tree));
     }
 
     private boolean lives(Group group) {

@@ -1331,7 +1331,8 @@ resumable cut.
 for a project whose recovery has not finished. It reads the disk of the machine store and of every enrolled project through
 `DiskSpace`, which hands each reading to its `FreeDiskSpaceSink`, and then admits the held jobs
 (link:runtime-job.adoc#_held_jobs[Runtime Job § Held Jobs and a Short Disk]). A project whose root is not recorded yet is
-left out.
+left out. One whose store cannot be read is left out as well and counted in the report, so it keeps neither the other
+disks from their reading nor the held jobs from their admission.
 
 The step is the `NeedsOperatorSource` of `disk_short`: one item per short disk, waiting since the first short reading,
 with the address of the metrics. The need goes away with the first reading that finds enough space.

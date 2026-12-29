@@ -34,12 +34,14 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -64,6 +66,7 @@ import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.runtime.job.JobEvidence.ParseResult;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
 
 /**
  * The end of the wait for a killed process (PM-EXEC-4, PM-ARCH-7). A process in an uninterruptible system call does not
@@ -100,6 +103,8 @@ class KillSettleTest {
     private final List<AuditEvent> events = new CopyOnWriteArrayList<>();
     private final AtomicBoolean groupGone = new AtomicBoolean();
     private final List<Long> killed = new CopyOnWriteArrayList<>();
+    private final AtomicReference<Runnable> onDiskRead = new AtomicReference<>(() -> {
+    });
     private JobEnrolmentFixture fixture;
     private Path home;
     private Path release;
@@ -123,7 +128,16 @@ class KillSettleTest {
                 runner.awaitSettled(jobId, SETTLE_TIMEOUT);
             }
         }
+        // a job is settled here before its process ends, and the process waits for a file of the fixture
+        killed.stream().flatMap(pid -> ProcessHandle.of(pid).stream()).forEach(KillSettleTest::awaitEnd);
         fixture.close();
+    }
+
+    private static void awaitEnd(ProcessHandle process) {
+        if (process.onExit().thenApply(_ -> false).completeOnTimeout(true, SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS)
+                .join()) {
+            process.destroyForcibly();
+        }
     }
 
     private void endTheProcess() throws IOException {
@@ -141,7 +155,23 @@ class KillSettleTest {
                 .launcher(new PmExecLauncher(home)).termination(termination).environment((job, jobId) -> ENVIRONMENT)
                 .probeEnvironment((candidate, jobId) -> ENVIRONMENT)
                 .parser((job, output, cut) -> new ParseResult(output.contains("done"), 0, false, null, null))
-                .primitives(request -> Optional.empty()).audit(audit).build();
+                .primitives(request -> Optional.empty()).audit(audit).diskSpace(diskSpace()).build();
+    }
+
+    /** A disk with space; a test sets what happens while a start reads it. */
+    private DiskSpace diskSpace() {
+        DiskSpace.Reader reader = createMock(DiskSpace.Reader.class);
+        try {
+            expect(reader.read(anyObject(Path.class))).andAnswer(() -> {
+                onDiskRead.getAndSet(() -> {
+                }).run();
+                return new DiskSpace.Reading("disk", 500L << 30, 1000L << 30);
+            }).anyTimes();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        replay(reader);
+        return new DiskSpace(fixture.base, InstantSource.system(), reader, FreeDiskSpaceSink.NONE);
     }
 
     /**
@@ -234,7 +264,7 @@ class KillSettleTest {
     }
 
     @Test
-    @DisplayName("a job in the occupied tree and its removal from the checkout are refused until the group is gone")
+    @DisplayName("a job in the occupied tree and its removal from the checkout are refused")
     void treeIsOccupied() {
         runner = runner(survivingGroup(() -> {
         }));
@@ -247,13 +277,6 @@ class KillSettleTest {
         var byRepository = refused(git(fixture.root, 60, "--git-dir", fixture.root.resolve(".git").toString(), "ok"));
         var move = refused(git(fixture.root, 60, "worktree", "move", fixture.worktree.toString(), "elsewhere"));
         var unplaced = refused(git(fixture.root, 60, "worktree", "remove", "--unknown", "option"));
-        var occupied = runner.occupied(fixture.worktree);
-        var elsewhere = settled(started(git(fixture.root, 60, "ok")));
-        groupGone.set(true);
-        var freed = runner.occupied(fixture.worktree);
-        var again = settled(started(git(fixture.worktree, 60, "ok")));
-        var removed = settled(started(git(fixture.root, 60, "worktree", "remove", fixture.worktree.toString())));
-
         var refusals = new ArrayList<>(JobRecordStore.ofProject(fixture.base, fixture.project).records());
         refusals.removeIf(entry -> entry.status() != Status.REFUSED);
         assertAll(
@@ -266,7 +289,24 @@ class KillSettleTest {
                 () -> assertEquals(TREE_OCCUPIED, unplaced, "a removal nobody can place is refused"),
                 () -> assertEquals(7, refusals.size(), "every refused job has its record"),
                 () -> assertTrue(refusals.stream().allMatch(entry -> TREE_OCCUPIED.equals(entry.refusalReason())),
-                        "every record names the occupied tree"),
+                        "every record names the occupied tree"));
+    }
+
+    @Test
+    @DisplayName("a job elsewhere runs beside an occupied tree, and once the group is gone the tree is free again")
+    void treeIsFreed() {
+        runner = runner(survivingGroup(() -> {
+        }));
+        cancelledIn(fixture.worktree);
+
+        var occupied = runner.occupied(fixture.worktree);
+        var elsewhere = settled(started(git(fixture.root, 60, "ok")));
+        groupGone.set(true);
+        var freed = runner.occupied(fixture.worktree);
+        var again = settled(started(git(fixture.worktree, 60, "ok")));
+        var removed = settled(started(git(fixture.root, 60, "worktree", "remove", fixture.worktree.toString())));
+
+        assertAll(
                 () -> assertTrue(occupied, "the runner answers a removal in the same process"),
                 () -> assertEquals(Fate.SUCCEEDED, elsewhere.fate(), "a job of the checkout runs all the same"),
                 () -> assertFalse(freed, "the tree is free once the group is gone"),
@@ -354,5 +394,25 @@ class KillSettleTest {
                 () -> assertEquals(Fate.SUCCEEDED, next.fate(), "the next job of the tree runs"),
                 () -> LogAsserts.assertNoLogMessagePresent(TestLogLevel.WARN,
                         WARN.JOB_PROCESS_SURVIVED.resolveIdentifierString()));
+    }
+
+    @Test
+    @DisplayName("a job that was examined before the group was noted does not start beside it")
+    void occupiedWhileStarting() {
+        runner = runner(survivingGroup(() -> {
+        }));
+        var first = started(git(fixture.worktree, 600, "release"));
+        // the start reads the disk after it looked at the tree
+        onDiskRead.set(() -> {
+            runner.cancel(first, CancelCause.ENGINE_CANCEL);
+            settled(first);
+        });
+
+        var second = runner.start(new JobRunner.StartRequest<>(JobId.Kind.BUILD, WORKSPACE, "maven:verify", 60,
+                new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null), fixture.request(
+                        fixture.worktree.toString(), new JobRequest.HostToolCall(HostToolName.GIT, List.of("ok"))),
+                null));
+
+        assertEquals(TREE_OCCUPIED, refused(second), "the build is refused for the occupied tree");
     }
 }

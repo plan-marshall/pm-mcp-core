@@ -710,14 +710,31 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         // refuses a scope outside the project before anything is verified or written
         store.lockKey(request.scope());
         if (needsSpace(request)) {
-            // what waits longer goes first
-            admitHeld();
+            // what waits longer is asked for as well, and a disk that does not answer it stops this start no less
+            admitHeldApart();
         }
         var start = new QueuedJob.Start(request, budget, store, null);
-        return switch (examine(start)) {
-            case Examined.Declined declined -> settleRefused(start, declined, null);
-            case Examined.Passed passed -> launch(start, passed);
-        };
+        var attempt = attempt(start, null);
+        return attempt.examined() instanceof Examined.Passed passed ? launch(start, passed, attempt.recorded())
+                : settleRefused(start, (Examined.Declined) attempt.examined(), null);
+    }
+
+    /**
+     * Examines a start and records it. A process group can outlive its {@code SIGKILL} between the two; the start is
+     * then examined once more, so that it never runs beside a group that was noted before it was recorded.
+     */
+    private Attempt attempt(QueuedJob.Start start, @Nullable QueuedJob waiting) {
+        while (true) {
+            var occupations = occupiedTrees.occupations();
+            var examined = examine(start);
+            if (!(examined instanceof Examined.Passed passed)) {
+                return new Attempt(examined, null);
+            }
+            var entered = enter(start, passed, waiting, occupations);
+            if (entered.isPresent()) {
+                return new Attempt(examined, entered.get());
+            }
+        }
     }
 
     /**
@@ -798,6 +815,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         store.lockKey(request.scope());
         var jobId = workerId(launch.generationId());
         var tree = workingTree(request);
+        var occupations = occupiedTrees.occupations();
         if (tree.filter(occupiedTrees::occupied).isPresent()) {
             return new JobRunner.StartResult.Refused(JobRefusal.Reason.TREE_OCCUPIED.code());
         }
@@ -809,6 +827,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         Optional<RunningJob> job;
         admission.lock();
         try {
+            if (occupiedSince(occupations, tree.orElse(null))) {
+                return new JobRunner.StartResult.Refused(JobRefusal.Reason.TREE_OCCUPIED.code());
+            }
             try (var transaction = lockManager.openTransaction()) {
                 first = admit(transaction, store, newRecord(jobId, request.scope(), budget, argvDigest(launch.argv()),
                         clock.instant()).worker(CanonicalJson.write(launch.workerBlock())));
@@ -939,8 +960,14 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return false;
         }
         return worktreeTargets(subcommand.get(), argv)
-                .map(targets -> targets.stream().anyMatch(target -> occupiedTrees.occupiedByName(directory.get(), target)))
+                .map(targets -> targets.stream().anyMatch(target -> occupiedTrees
+                        .occupiedByName(root, worktrees, directory.get(), target)))
                 .orElseGet(() -> occupiedTrees.anyOccupied(root, worktrees));
+    }
+
+    /** @return whether the tree was occupied after the caller had read the number of occupations and looked at it */
+    private boolean occupiedSince(long occupations, @Nullable Path tree) {
+        return tree != null && occupiedTrees.occupations() != occupations && occupiedTrees.occupied(tree);
     }
 
     private boolean worksInOccupiedTree(Path root, Set<Path> worktrees, Path directory) {
@@ -1202,7 +1229,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var index = 0;
         while (index < argv.size() && argv.get(index).startsWith("-")) {
             index += switch (argv.get(index)) {
-                case "-C", "-c" -> 2;
+                case "-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--attr-source" -> 2;
                 default -> 1;
             };
         }
@@ -1249,6 +1276,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         var candidate = request.candidate();
         var checkoutRoot = candidate.workingDirectory() instanceof ProbeCandidate.CheckoutRoot(Path root) ? root : null;
+        var occupations = occupiedTrees.occupations();
         if (checkoutRoot != null && occupiedTrees.occupied(checkoutRoot)) {
             return new JobRunner.StartResult.Refused(JobRefusal.Reason.TREE_OCCUPIED.code());
         }
@@ -1261,6 +1289,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         Optional<RunningJob> job = Optional.empty();
         admission.lock();
         try {
+            if (occupiedSince(occupations, checkoutRoot)) {
+                return new JobRunner.StartResult.Refused(JobRefusal.Reason.TREE_OCCUPIED.code());
+            }
             try (var transaction = lockManager.openTransaction()) {
                 var jobId = store.allocate(transaction, JobId.Kind.PROBE, scope);
                 var jobPrivate = jobPrivateCwd(jobId);
@@ -1509,15 +1540,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     public boolean cancel(JobId jobId, CancelCause cause) {
         Objects.requireNonNull(jobId, ARG_JOB_ID);
         Objects.requireNonNull(cause, "cause");
-        var job = running.get(jobId);
-        if (job != null) {
-            return job.cancel(termination(cause));
-        }
+        // a job that is being admitted is in both maps, and its cancel is kept with the queued one until it has left
         var waiting = queued.get(jobId);
-        return waiting != null && cancelQueued(waiting, cause)
-                // it was admitted between the two looks
-                || Optional.ofNullable(running.get(jobId)).filter(admitted -> admitted.cancel(termination(cause)))
-                .isPresent();
+        if (waiting != null) {
+            if (cancelQueued(waiting, cause)) {
+                return true;
+            }
+            if (!waiting.hasLeft()) {
+                return false;
+            }
+        }
+        var job = running.get(jobId);
+        return job != null && job.cancel(termination(cause));
     }
 
     /** Settles a queued job by its cause, or leaves the cancel to the admission that is under way. */
@@ -1549,16 +1583,24 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         if (recorded && prepares) {
             // the jobs that wait for it learn that it ended
-            admitHeld();
+            admitHeldApart();
         }
         return recorded;
+    }
+
+    /** Asks for a pass over the held jobs on a thread of its own, so that no disk it reads stops the caller. */
+    private void admitHeldApart() {
+        if (!queued.isEmpty()) {
+            supervision.start("admit-held", failure -> LOGGER.warn(failure, WARN.HELD_JOB_NOT_ADMITTED, "of the pass",
+                    failure.getMessage()), this::admitHeld);
+        }
     }
 
     /**
      * Admits the held jobs that need not wait any longer, in the order they were held. Each is examined again and is
      * refused when it would be refused as a new start. The records are written here; each process is started on a thread
      * of its own, so a slow launch delays no other. The periodic sweep calls this after it read the disks, and a start
-     * that needs space calls it first. While another thread makes such a pass, this call only asks it for one more.
+     * that needs space asks for it on another thread. While another thread makes such a pass, this call only asks it for one more.
      *
      * @return the jobs this call admitted
      */
@@ -1593,27 +1635,25 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             return false;
         }
         var left = false;
-        @Nullable RunningJob admitted = null;
         try {
             if (unprepared.isPresent()) {
                 left = settleUnprepared(start, unprepared.get(), waiting);
                 return false;
             }
-            var examined = examine(start);
-            if (examined instanceof Examined.Passed passed) {
-                var entered = enter(start, passed, waiting);
-                admitted = entered.job();
-                startPreparation(start, passed, entered);
-                if (admitted != null) {
-                    left = true;
-                    queued.remove(waiting.job().jobId(), waiting);
-                    // a cancel that came in the meantime ends the job before its process is started
-                    waiting.closeAdmission().ifPresent(termination(admitted));
-                    launchAdmitted(start, passed, admitted);
-                }
-            } else if (examined instanceof Examined.Declined declined) {
+            var attempt = attempt(start, waiting);
+            if (attempt.examined() instanceof Examined.Declined declined) {
                 left = settleDeclined(start, declined, waiting);
+                return false;
             }
+            var passed = (Examined.Passed) attempt.examined();
+            var entered = attempt.recorded();
+            startPreparation(start, passed, entered);
+            var admitted = entered.job();
+            if (admitted == null) {
+                return false;
+            }
+            left = true;
+            return launchUnlessCancelled(start, passed, admitted, waiting);
         } finally {
             if (left) {
                 waiting.leave();
@@ -1623,7 +1663,23 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 cancelled.ifPresent(cause -> cancelQueued(waiting, cause));
             }
         }
-        return admitted != null;
+    }
+
+    /**
+     * Starts the process of a job that was just admitted. A cancel that was answered {@code true} in the meantime ends
+     * the job without one, as it ends every job that has not left the queue.
+     */
+    private boolean launchUnlessCancelled(QueuedJob.Start start, Examined.Passed passed, RunningJob admitted,
+            QueuedJob waiting) {
+        var jobId = waiting.job().jobId();
+        var cancelled = waiting.handOver(termination(admitted));
+        queued.remove(jobId, waiting);
+        if (cancelled) {
+            settleUnlaunched(admitted, new JobLog(admitted.store.logPath(jobId)));
+        } else {
+            launchAdmitted(start, passed, admitted);
+        }
+        return !cancelled;
     }
 
     private static Consumer<CancelCause> termination(RunningJob job) {
@@ -1712,10 +1768,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 budget.derivation(), new JobRequest(asked.request().projectId(), need.tree().toString(),
                         asked.request().liveWorktrees(), asked.request().modules(), target), null);
         var own = new QueuedJob.Start(request, budget, start.store(), run);
-        var examined = examine(own);
-        if (examined instanceof Examined.Passed passed) {
-            launch(own, passed);
-        } else if (examined instanceof Examined.Declined declined) {
+        var attempt = attempt(own, null);
+        if (attempt.examined() instanceof Examined.Passed passed) {
+            launch(own, passed, attempt.recorded());
+        } else if (attempt.examined() instanceof Examined.Declined declined) {
             settleRefused(own, declined, null);
             underAdmission(() -> preparation.refused(run, declined.reason()));
             admitHeld();
@@ -1999,8 +2055,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * Writes the write-ahead record, launches the job and, when its launch report arrives in time, writes its
      * post-spawn record. A job a short disk holds is recorded {@code queued} instead and keeps its request.
      */
-    private JobRunner.StartResult launch(QueuedJob.Start start, Examined.Passed passed) {
-        var entered = enter(start, passed, null);
+    private JobRunner.StartResult launch(QueuedJob.Start start, Examined.Passed passed, Entered entered) {
         startPreparation(start, passed, entered);
         var job = entered.job();
         return job == null ? new JobRunner.StartResult.Started(entered.first().jobId())
@@ -2023,6 +2078,36 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     }
 
     /**
+     * What became of a start.
+     *
+     * @param examined whether the job may run
+     * @param entered  its record; {@code null} for a job that was refused
+     */
+    private record Attempt(Examined examined, @Nullable Entered entered) {
+
+        /** @return the record of a job that may run */
+        private Entered recorded() {
+            return Objects.requireNonNull(entered, "entered");
+        }
+    }
+
+    /**
+     * What decides whether a job is recorded as running or held. Everything that reads a file is read before the
+     * admission lock is taken.
+     *
+     * @param waiting    the held job to admit; {@code null} for a new one
+     * @param root       the canonical root of the project
+     * @param parts      the parts of the git metadata the job may change
+     * @param tree       the working tree the job works in; {@code null} for a directory outside the project
+     * @param need       the preparation the job needs; {@code null} when it needs none
+     * @param spaceShort whether a short disk holds the job
+     */
+    @Builder
+    private record Entry(@Nullable QueuedJob waiting, Path root, SortedSet<String> parts, @Nullable Path tree,
+    TreePreparation.@Nullable Need need, boolean spaceShort) {
+    }
+
+    /**
      * Why a job waits at its start.
      *
      * @param cause   what it waits for
@@ -2034,10 +2119,13 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
     /**
      * Writes the first record of a job, or replaces the queued record of a held one, and registers a running job.
      *
-     * @param waiting the held job to admit, which stays as it is when it must wait on; {@code null} for a new one, which
-     *                is recorded {@code queued} when it must wait
+     * @param waiting     the held job to admit, which stays as it is when it must wait on; {@code null} for a new one,
+     *                    which is recorded {@code queued} when it must wait
+     * @param occupations the number of occupied trees before the job was examined
+     * @return empty when a tree was occupied since then, so that the job has to be examined again; nothing is written
      */
-    private Entered enter(QueuedJob.Start start, Examined.Passed passed, @Nullable QueuedJob waiting) {
+    private Optional<Entered> enter(QueuedJob.Start start, Examined.Passed passed, @Nullable QueuedJob waiting,
+            long occupations) {
         var request = start.request();
         var verified = passed.job();
         var root = projectRoot(verified.enrolment());
@@ -2049,55 +2137,76 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
                 .orElse(null);
         var need = tree == null || spaceShort ? null : needOf(start, verified.enrolment(), tree)
                 .filter(due -> waiting == null || !waiting.isPreparedFor(due)).orElse(null);
-        @Nullable Hold hold = null;
-        JobRecord first;
-        Optional<RunningJob> job;
-        var recorded = false;
+        var entry = Entry.builder().waiting(waiting).root(root).parts(parts).tree(tree).need(need)
+                .spaceShort(spaceShort).build();
         admission.lock();
         try {
-            if (waiting != null && draining) {
-                return new Entered(waiting.job(), null, null);
-            }
-            if (!draining) {
-                hold = spaceShort ? new Hold(DISK_SHORT, null) : holdInTree(start, tree, need).orElse(null);
-            }
-            if (waiting != null && hold != null) {
-                recorded = true;
-                return waitOn(waiting, hold);
-            }
-            try (var transaction = lockManager.openTransaction()) {
-                var draft = waiting != null ? waiting.job().toBuilder()
-                        : newRecord(start.store().allocate(transaction, request.kind(), request.scope()),
-                        request.scope(), start.budget(), null, clock.instant());
-                draft.argvDigest(argvDigest(verified.argv())).templateSource(verified.templateSource());
-                withBuildEgress(draft, request.kind(), verified.enrolment());
-                first = hold != null ? hold(transaction, start, draft.status(Status.QUEUED).build(), root, hold.cause())
-                        : admit(transaction, start.store(), draft);
-            }
-            if (start.preparation() != null) {
-                preparation.bind(start.preparation(), first.jobId());
-            }
-            job = register(first, start.store(), start.budget(), Set.of(), root,
-                    new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), parts,
-                            passed.snapshot(), worktreeSubcommand(request).orElse(null),
-                            verified.enrolment().projectId()));
-            job.ifPresent(admitted -> admitted.workIn(tree));
-            recorded = true;
-            if (hold != null) {
-                return waitOn(Objects.requireNonNull(queued.get(first.jobId())), hold);
-            }
+            return occupiedTrees.occupations() == occupations ? Optional.of(enter(start, passed, entry))
+                    : Optional.empty();
         } finally {
-            if (!recorded) {
-                giveUp(hold);
-            }
             admission.unlock();
         }
+    }
+
+    /** Decides under the admission lock whether the job runs or waits. */
+    private Entered enter(QueuedJob.Start start, Examined.Passed passed, Entry entry) {
+        var waiting = entry.waiting();
+        if (waiting != null && draining) {
+            return new Entered(waiting.job(), null, null);
+        }
+        var hold = draining ? Optional.<Hold>empty() : holdOf(start, entry);
+        if (waiting != null && hold.isPresent()) {
+            return waitOn(waiting, hold.get());
+        }
+        var recorded = false;
+        try {
+            var entered = enterRecord(start, passed, entry, hold.orElse(null));
+            recorded = true;
+            return entered;
+        } finally {
+            if (!recorded) {
+                hold.ifPresent(this::giveUp);
+            }
+        }
+    }
+
+    private Optional<Hold> holdOf(QueuedJob.Start start, Entry entry) {
+        return entry.spaceShort() ? Optional.of(new Hold(DISK_SHORT, null))
+                : holdInTree(start, entry.tree(), entry.need());
+    }
+
+    /** Writes the record of a job under the admission lock and registers it, as a running job or as a held one. */
+    private Entered enterRecord(QueuedJob.Start start, Examined.Passed passed, Entry entry, @Nullable Hold hold) {
+        var request = start.request();
+        var verified = passed.job();
+        var waiting = entry.waiting();
+        JobRecord first;
+        try (var transaction = lockManager.openTransaction()) {
+            var draft = waiting != null ? waiting.job().toBuilder()
+                    : newRecord(start.store().allocate(transaction, request.kind(), request.scope()),
+                    request.scope(), start.budget(), null, clock.instant());
+            draft.argvDigest(argvDigest(verified.argv())).templateSource(verified.templateSource());
+            withBuildEgress(draft, request.kind(), verified.enrolment());
+            first = hold == null ? admit(transaction, start.store(), draft)
+                    : hold(transaction, start, draft.status(Status.QUEUED).build(), entry.root(), hold.cause());
+        }
+        if (start.preparation() != null) {
+            preparation.bind(start.preparation(), first.jobId());
+        }
+        if (hold != null) {
+            return waitOn(Objects.requireNonNull(queued.get(first.jobId())), hold);
+        }
+        var job = register(first, start.store(), start.budget(), Set.of(), entry.root(),
+                new GitBaseline(baselineStore(verified.enrolment()), advanceOf(request), entry.parts(),
+                        passed.snapshot(), worktreeSubcommand(request).orElse(null),
+                        verified.enrolment().projectId()));
+        job.ifPresent(admitted -> admitted.workIn(entry.tree()));
         return new Entered(first, job.orElse(null), null);
     }
 
     /** Gives up the run a job was the first to need when the job itself could not be recorded: nobody starts it. */
-    private void giveUp(@Nullable Hold hold) {
-        if (hold != null && hold.awaited() != null && hold.awaited().fresh()) {
+    private void giveUp(Hold hold) {
+        if (hold.awaited() != null && hold.awaited().fresh()) {
             preparation.abandon(hold.awaited().run());
         }
     }
@@ -2570,7 +2679,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         job.settled.complete(job.latest);
         if (jobId.kind() == JobId.Kind.BUILD) {
-            admitHeld();
+            admitHeldApart();
         }
         if (interrupted) {
             Thread.currentThread().interrupt();

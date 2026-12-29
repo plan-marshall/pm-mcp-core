@@ -509,6 +509,7 @@ class WorkerSupervisorStartTest {
 
         var reasons = Stream.generate(() -> supervisor.start(List.of(fixture.freshRequest(role)))).limit(5)
                 .map(outcomes -> (StartOutcome.Declined) outcomes.getFirst()).toList();
+        var left = base.resolve("run/jobs").toFile().list();
         fixture.refuseStart = false;
         var afterwards = supervisor.start(List.of(fixture.freshRequest(role)));
 
@@ -517,6 +518,7 @@ class WorkerSupervisorStartTest {
                                 declined.reason() == refusal && declined.report() == null),
                         "every start is put off without a report"),
                 () -> assertEquals(5, fixture.released.size(), "every start that is put off returns its slot"),
+                () -> assertEquals(0, left.length, "no launch that was put off leaves its files"),
                 () -> assertInstanceOf(StartOutcome.Started.class, afterwards.getFirst(),
                         "the role still starts once nothing holds it"));
     }

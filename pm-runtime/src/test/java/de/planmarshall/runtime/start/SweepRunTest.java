@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -20,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,9 +77,14 @@ class SweepRunTest {
     private String projectId;
     private FileLockManager locks;
     private Clock clock;
+    private DiskSpace.Reader disk;
 
     @BeforeEach
-    void create() {
+    void create() throws IOException {
+        // the space of the machine the test runs on decides nothing
+        disk = createMock(DiskSpace.Reader.class);
+        expect(disk.read(anyObject(Path.class))).andStubReturn(new DiskSpace.Reading("disk", 500L << 30, 1000L << 30));
+        replay(disk);
         projectId = CoreGenerators.lowerCaseWords(3, 12).next();
         locks = new FileLockManager(events::add);
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -103,7 +110,7 @@ class SweepRunTest {
             case CLEANUP_CHECK -> new CleanupCheck(base, locks, events::add, clock,
                     (kind, from, subject, body, detail) -> null);
             case SHORT_DISK -> new ShortDiskStep(base, EnrolledProjects.NONE,
-                    new DiskSpace(base, clock, DiskSpace.Reader.SYSTEM, FreeDiskSpaceSink.NONE), List::of);
+                    new DiskSpace(base, clock, disk, FreeDiskSpaceSink.NONE), List::of);
         };
     }
 

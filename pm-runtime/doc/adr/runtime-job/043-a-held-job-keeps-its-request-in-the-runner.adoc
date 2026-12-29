@@ -21,12 +21,14 @@ of queued job until now, the one asked for while the runtime drains, which is ne
   (`QueuedJob`). Every reason to wait uses this one queue. The caller gets `Started` with the job id, as for a job that
   runs.
 * *Admission by the runner.* `SubprocessJobRunner.admitHeld()` walks the held jobs in the order they were held and admits
-  each one that no reason holds any more. The periodic sweep calls it, and a start that needs space calls it first, so
-  that a new job does not pass one that waited, unless another thread is making the pass at that moment.
+  each one that no reason holds any more. The periodic sweep calls it. A start that needs space, the end of a build and
+  a cancel ask for a pass on a thread of its own, so that a disk that does not answer stops none of them. A new job and
+  one that waited may then start in either order; no limit is shared that one could take from the other.
 * *Examined again.* The enrolment, the program and the tree of a held job may have changed while it waited. The admission
   runs the same examination as a start. A job that fails it gets the record of a refusal in the place of the queued one.
-* *A cancel and an admission can meet.* Each claims the job first. A cancel that comes during the admission is kept and
-  applied to the running job before its process starts, so a cancel that was answered `true` always decides the fate.
+* *A cancel and an admission can meet.* Each claims the job first. A cancel that comes during the admission is kept,
+  and the job is then settled without a process. The hand-over to the running job is one step for every other cancel, so
+  the first one that was answered `true` always decides the fate.
 * *One job cannot stop the others.* An admission that fails (a store that cannot be read) is logged as `PM_RUNTIME-190`,
   the job waits on, and the jobs behind it are admitted. Each process is started on a thread of its own.
 * *Nobody waits for a pass.* One thread at a time walks the held jobs, and a call that comes meanwhile asks it for one

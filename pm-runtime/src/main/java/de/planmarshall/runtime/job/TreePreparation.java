@@ -21,7 +21,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
@@ -57,14 +56,6 @@ final class TreePreparation {
 
     private static final Argv NPM_LOCKED = Argv.of("ci");
     private static final Argv NPM_UNLOCKED = Argv.of("install", "--no-package-lock");
-
-    /** The descriptors and lockfiles at the root of a tree by which a preparation is due again. */
-    private static final Map<BuildSystem, List<String>> INPUTS = Map.of(
-            BuildSystem.MAVEN, List.of("pom.xml"),
-            BuildSystem.GRADLE, List.of("settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts",
-                    "gradle.lockfile"),
-            BuildSystem.NPM, Stream.concat(Stream.of("package.json"), NPM_LOCKFILES.stream()).toList(),
-            BuildSystem.PYPROJECT, List.of("pyproject.toml", "pw.lock"));
 
     private final Map<Package, Contents> prepared = new HashMap<>();
     private final Map<Package, Run> active = new HashMap<>();
@@ -146,10 +137,21 @@ final class TreePreparation {
      * @throws UncheckedIOException if the tree or one of the files cannot be read
      */
     static Optional<Need> needOf(Path tree, BuildSystem buildSystem) {
-        var inputs = Objects.requireNonNull(INPUTS.get(buildSystem)).stream()
+        var inputs = inputsOf(buildSystem).stream()
                 .map(name -> FileDigest.of(tree, name)).toList();
         return inputs.stream().allMatch(FileDigest.Absent.class::isInstance) ? Optional.empty()
                 : identityOf(tree).map(identity -> new Need(tree, buildSystem, new Contents(identity, inputs)));
+    }
+
+    /** @return the descriptors and lockfiles at the root of a tree by which a preparation is due again */
+    private static List<String> inputsOf(BuildSystem buildSystem) {
+        return switch (buildSystem) {
+            case MAVEN -> List.of("pom.xml");
+            case GRADLE -> List.of("settings.gradle", "settings.gradle.kts", "build.gradle", "build.gradle.kts",
+                    "gradle.lockfile");
+            case NPM -> Stream.concat(Stream.of("package.json"), NPM_LOCKFILES.stream()).toList();
+            case PYPROJECT -> List.of("pyproject.toml", "pw.lock");
+        };
     }
 
     /**
@@ -161,10 +163,11 @@ final class TreePreparation {
         try {
             var attributes = Files.readAttributes(tree, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             var link = tree.resolve(GitMetadataPaths.GIT);
-            return Optional.of(Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS)
-                    ? attributes.fileKey() + "@"
-                    + createdAt(attributes.creationTime(), Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS))
-                    : String.valueOf(attributes.fileKey()));
+            var created = Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS)
+                    ? Optional.of(createdAt(attributes.creationTime(),
+                            Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS)))
+                    : recordedCreation(attributes.creationTime(), attributes.lastModifiedTime());
+            return Optional.of(attributes.fileKey() + "@" + created.map(Instant::toString).orElse("unknown"));
         } catch (NoSuchFileException _) {
             return Optional.empty();
         } catch (IOException e) {
@@ -186,8 +189,21 @@ final class TreePreparation {
     }
 
     /**
+     * When a checkout was created. It has no link file, so a file system that reports the last change in the place of
+     * the creation tells nothing.
+     *
+     * @param created the creation time of the directory as the file system reports it
+     * @param changed the last change of the directory
+     * @return the instant the directory was created; empty when the file system records none
+     */
+    static Optional<Instant> recordedCreation(FileTime created, FileTime changed) {
+        return created.equals(changed) ? Optional.empty() : Optional.of(created.toInstant());
+    }
+
+    /**
      * The default templates of a preparation in a tree. A lockfile install of npm refuses a package without a lockfile;
-     * such a package is installed from its descriptor, and no lockfile is written.
+     * such a package is installed from its descriptor, and no lockfile is written. A template the operator set for the
+     * machine stays as it is.
      *
      * @param defaults the default templates of the pipeline
      * @param tree     the root of the tree
@@ -195,8 +211,8 @@ final class TreePreparation {
      */
     static DefaultTemplates templates(DefaultTemplates defaults, Path tree) {
         return (buildSystem, verb) -> defaults.template(buildSystem, verb)
-                .map(found -> buildSystem == BuildSystem.NPM && NPM_LOCKED.equals(found.template()) && !hasLockfile(tree)
-                        ? new DefaultTemplates.DefaultTemplate(NPM_UNLOCKED, found.source()) : found);
+                .map(found -> buildSystem == BuildSystem.NPM && found.source() == JobRecord.TemplateSource.RELEASE
+                        && NPM_LOCKED.equals(found.template()) && !hasLockfile(tree) ? new DefaultTemplates.DefaultTemplate(NPM_UNLOCKED, found.source()) : found);
     }
 
     private static boolean hasLockfile(Path tree) {

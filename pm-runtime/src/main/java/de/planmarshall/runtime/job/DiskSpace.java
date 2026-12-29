@@ -123,6 +123,10 @@ public final class DiskSpace {
             Objects.requireNonNull(readAt, "readAt");
         }
 
+        private Measured since(@Nullable Instant since) {
+            return new Measured(projectId, disk, freeBytes, totalBytes, readAt, since);
+        }
+
         /** @return whether the disk is short of space */
         public boolean isShort() {
             return shortSince != null;
@@ -214,6 +218,8 @@ public final class DiskSpace {
             shortSince.putIfAbsent(disk, readAt);
         }
         var since = shortSince.get(disk);
+        // the state is the disk's: another project's last reading of it does not keep the old one
+        last.replaceAll((_, other) -> other.disk().equals(disk) ? other.since(since) : other);
         last.put(key, Measured.builder().projectId(projectId).disk(disk).freeBytes(reading.freeBytes())
                 .totalBytes(reading.totalBytes()).readAt(readAt).shortSince(since).build());
         return since != null;

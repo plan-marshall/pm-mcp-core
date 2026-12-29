@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.job;
 
 import de.cuioss.tools.logging.CuiLogger;
+import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
@@ -73,8 +74,8 @@ final class PreparationBudget {
         try {
             return new BuildTimingsStore(new AtomicStoreFile(file, LockKey.buildTimings(base, projectId)), lockManager)
                     .timings(key);
-        } catch (StoreRefusal refusal) {
-            LOGGER.debug(refusal, "No learned budget for %s", key);
+        } catch (StoreRefusal | UncheckedIOException failure) {
+            LOGGER.debug(failure, "No learned budget for %s", key);
             return Optional.empty();
         }
     }

@@ -111,4 +111,13 @@ class PreparationBudgetTest {
         assertEquals(expected(KEY, 300, BudgetDerivation.Kind.FLOOR_DEFAULT, null), budget(enrolment, BuildSystem.NPM),
                 "the preparation still starts");
     }
+
+    @Test
+    @DisplayName("a timings file the system refuses to read leaves the floor")
+    void refusedTimings() throws Exception {
+        Files.createDirectory(timingsFile());
+
+        assertEquals(expected(KEY, 300, BudgetDerivation.Kind.FLOOR_DEFAULT, null), budget(enrolment, BuildSystem.NPM),
+                "the preparation still has a budget");
+    }
 }
