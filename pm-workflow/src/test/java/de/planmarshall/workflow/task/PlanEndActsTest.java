@@ -493,13 +493,19 @@ class PlanEndActsTest {
                 WorkflowLogMessages.WARN.END_WAITS_UNRECORDED.resolveIdentifierString());
     }
 
-    @Test
+    private static Stream<RuntimeException> unreadableHolds() {
+        return Stream.of(new UncheckedIOException(new IOException("the holds are not readable")),
+                new IllegalStateException("a release of the hold is in flight"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unreadableHolds")
     @DisplayName("holds that cannot be read cost the row of the stall and not the end")
-    void endWithoutReadableHolds() {
+    void endWithoutReadableHolds(RuntimeException fault) {
         endsStalledSince(AT.minusSeconds(3_600));
         var failing = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports, null,
                 SleepSpans.NONE, request -> {
-                    throw new UncheckedIOException(new IOException("the holds are not readable"));
+                    throw fault;
                 });
 
         var done = assertInstanceOf(Ended.Done.class, failing.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,

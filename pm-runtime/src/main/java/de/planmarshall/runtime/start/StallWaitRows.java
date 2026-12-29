@@ -87,7 +87,8 @@ public final class StallWaitRows {
     /**
      * Writes the row of an ended stall. The detector announces a release again when its announcement failed; the row
      * then continues where the recorded one ended, which leaves nothing to write. A plan whose stores cannot be read
-     * loses the row with a log record, and the report of the release is written all the same.
+     * or whose lock cannot be taken loses the row with a log record, and the report of the release is written all the
+     * same.
      *
      * @param ended the ended stall
      */
@@ -115,7 +116,7 @@ public final class StallWaitRows {
             if (status.isPresent()) {
                 append(lock, scope, status.get(), ended);
             }
-        } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal e) {
+        } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal | IllegalStateException e) {
             LOGGER.warn(e, WARN.HOLD_WAIT_UNRECORDED, WaitReason.STALLED.wireName(), scope.scopeId(), e.getMessage());
         }
     }

@@ -549,7 +549,7 @@ public final class PlanEndActs implements ScopeEnd {
     private List<HoldIntervals.HoldInterval> intervalsOf(String planId) {
         try {
             return holds.read(new HoldIntervals.ReadRequest(planId));
-        } catch (StoreRefusal | UncheckedIOException e) {
+        } catch (StoreRefusal | UncheckedIOException | IllegalStateException e) {
             LOGGER.warn(e, CoreLogMessages.WARN.HOLD_WAIT_UNRECORDED, WaitReason.STALLED.wireName(), planId,
                     e.getMessage());
             return List.of();

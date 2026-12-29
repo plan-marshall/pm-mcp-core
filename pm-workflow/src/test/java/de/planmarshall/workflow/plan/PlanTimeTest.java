@@ -701,9 +701,23 @@ class PlanTimeTest {
 
             assertEquals(at(70), PlanTime.nowOf(inputs).orElseThrow().waits().getFirst().since(),
                     "the recorded part is not open any more");
-            assertEquals(seconds(60), PlanTime.of(inputs).reasons().stream()
-                            .filter(time -> time.reason() == WaitReason.STALLED).findFirst().orElseThrow().time(),
-                    "no part of the stall is counted twice");
+            var stalled = PlanTime.of(inputs).reasons().stream()
+                    .filter(time -> time.reason() == WaitReason.STALLED).findFirst().orElseThrow();
+            assertEquals(seconds(60), stalled.time(), "no part of the stall is counted twice");
+            assertEquals(1, stalled.count(), "both parts are one stall");
+        }
+
+        @Test
+        @DisplayName("a stall before the last progress and the open one after it are two waits")
+        void stallsAroundProgressAreTwo() {
+            var status = running(CI_STATE).toBuilder().updatedAt(at(40)).build();
+            var stall = HoldInterval.builder().id("hold-2").kind("hold").openedAt(at(40)).reason("stalled").build();
+            var inputs = inputs(status, List.of(entered(1, FINALIZE, CI_STATE, 10)),
+                    List.of(row(WaitReason.STALLED, 20, 40)), 100).toBuilder().holds(List.of(stall)).build();
+
+            assertEquals(2, PlanTime.of(inputs).reasons().stream()
+                    .filter(time -> time.reason() == WaitReason.STALLED).findFirst().orElseThrow().count(),
+                    "the progress between them makes them two");
         }
 
         @Test

@@ -150,9 +150,10 @@ class HoldWaitRowsTest {
         var edited = Files.readString(metrics.store()).replace("\"ci\"", "\"git\"");
         Files.writeString(metrics.store(), edited);
 
+        assertEquals(List.of(), added(scope, PHASE, since, List.of()), "the edit is seen before the rows are cut");
+        assertLossIsLogged();
         assertEquals(List.of(), rows(List.of()), "an edited file is left for the digest check");
         assertEquals(edited, Files.readString(metrics.store()), "the edited file stays as it is");
-        assertLossIsLogged();
     }
 
     @Test
@@ -169,6 +170,24 @@ class HoldWaitRowsTest {
                 () -> assertEquals(since.plusSeconds(60),
                         HoldWaitRows.stalledSince(List.of(before, recorded, other), precise),
                         "a recorded part is not counted again"));
+    }
+
+    @Test
+    @DisplayName("a sleep that ends the recorded part of a stall belongs to it, a later sleep does not")
+    void stallContinuesBehindItsSleep() {
+        var stalled = row(WaitReason.STALLED, since, 60_000);
+        var asleep = row(WaitReason.ASLEEP, since.plusSeconds(60), 30_000);
+        var later = row(WaitReason.ASLEEP, since.plusSeconds(500), 30_000);
+
+        assertAll("the begin of the next row",
+                () -> assertEquals(since.plusSeconds(90),
+                        HoldWaitRows.stalledSince(List.of(stalled, asleep, later), since),
+                        "the recorded sleep is not added again"),
+                () -> assertEquals(since.plusSeconds(90),
+                        HoldWaitRows.stalledSince(List.of(row(WaitReason.ASLEEP, since, 90_000), later), since),
+                        "a part that was slept through is recorded too"),
+                () -> assertEquals(since, HoldWaitRows.stalledSince(List.of(later), since),
+                        "an unrelated sleep moves nothing"));
     }
 
     @ParameterizedTest(name = "{0} {1}: {2}")

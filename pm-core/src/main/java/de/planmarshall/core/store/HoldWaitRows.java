@@ -58,17 +58,16 @@ public final class HoldWaitRows {
         if (scope.type() != JournalScopeType.PLAN || known.isEmpty()) {
             return List.of();
         }
-        var rows = PauseSlices.rows(reason, known.get(), since, endedAt, sleepSpans);
-        if (rows.isEmpty()) {
-            return rows;
-        }
         try {
-            var metrics = new MetricsStore(scope);
+            // before the rows are cut: the caller may have taken their begin from the rows of an edited file
             if (isEdited(scope)) {
                 LOGGER.warn(WARN.HOLD_WAIT_UNRECORDED, reason.wireName(), scope.scopeId(), EDITED);
                 return List.of();
             }
-            metrics.append(transaction, rows);
+            var rows = PauseSlices.rows(reason, known.get(), since, endedAt, sleepSpans);
+            if (!rows.isEmpty()) {
+                new MetricsStore(scope).append(transaction, rows);
+            }
             return rows;
         } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal e) {
             LOGGER.warn(e, WARN.HOLD_WAIT_UNRECORDED, reason.wireName(), scope.scopeId(), e.getMessage());
@@ -90,19 +89,37 @@ public final class HoldWaitRows {
 
     /**
      * The instant the row of a stall begins at. A stall counts from the last progress, so one that was released without
-     * progress and found again opens at the same instant; its second row continues where the first one ended.
+     * progress and found again opens at the same instant; its second row continues where the first one ended, behind
+     * the sleep that part ended with.
      *
      * @param rows  the wait rows of the plan
      * @param since the last progress before the stall
-     * @return the end of the last {@code stalled} row that begins at or after it, else the instant itself
+     * @return the end of what is recorded of the stall, else the instant itself
      */
     public static Instant stalledSince(List<WaitRow> rows, Instant since) {
+        var until = rows.stream().filter(row -> isOfStall(row, since)).map(HoldWaitRows::endOf)
+                .max(Comparator.naturalOrder()).orElse(since);
+        var sleeps = rows.stream().filter(row -> row.waitReason() == WaitReason.ASLEEP)
+                .sorted(Comparator.comparing(WaitRow::startedAt)).toList();
+        for (var sleep : sleeps) {
+            if (!sleep.startedAt().isAfter(until) && endOf(sleep).isAfter(until)) {
+                until = endOf(sleep);
+            }
+        }
+        return until;
+    }
+
+    /**
+     * @param row   a wait row of the plan
+     * @param since the last progress of the plan
+     * @return whether the row records a part of the stall that counts from this progress
+     */
+    public static boolean isOfStall(WaitRow row, Instant since) {
         // a row keeps milliseconds, the instant of the status can be finer
-        return rows.stream()
-                .filter(row -> row.waitReason() == WaitReason.STALLED
-                        && row.startedAt().toEpochMilli() >= since.toEpochMilli())
-                .map(row -> row.startedAt().plusMillis(row.durationMs()))
-                .max(Comparator.naturalOrder())
-                .orElse(since);
+        return row.waitReason() == WaitReason.STALLED && row.startedAt().toEpochMilli() >= since.toEpochMilli();
+    }
+
+    private static Instant endOf(WaitRow row) {
+        return row.startedAt().plusMillis(row.durationMs());
     }
 }

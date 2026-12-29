@@ -439,7 +439,7 @@ final class PlanTimeReading {
                 for (var wait : standing) {
                     if (wait.reason() == reason) {
                         intervals.addAll(awake(wait));
-                        count++;
+                        count += continuesARow(wait) ? 0 : 1;
                     }
                 }
             }
@@ -449,6 +449,12 @@ final class PlanTimeReading {
             }
         }
         return times;
+    }
+
+    /** @return whether the open wait is a stall a part of which is recorded, which makes one wait of both */
+    private boolean continuesARow(Standing wait) {
+        return wait.reason() == WaitReason.STALLED
+                && inputs.waitRows().stream().anyMatch(row -> HoldWaitRows.isOfStall(row, status.updatedAt()));
     }
 
     /** @return the number of waits the rows of one reason record; the rows on both sides of a sleep are one wait */

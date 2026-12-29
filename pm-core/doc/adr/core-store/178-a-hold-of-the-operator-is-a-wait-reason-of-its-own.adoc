@@ -43,7 +43,8 @@ of its own, because nothing it does ends a stall:
 
 *A stall is recorded once.* A stall counts from the last progress. One that is released without progress, as by a retry
 that was rolled back, opens again at the same instant, and a release whose report failed is announced again. So every
-writer and the reading begin where the last `stalled` row since that progress ends (`HoldWaitRows.stalledSince`).
+writer and the reading begin where the last `stalled` row since that progress ends (`HoldWaitRows.stalledSince`), behind
+the sleep that row ended with, and the reading counts the recorded and the open part as one stall.
 
 *A row never stops the act, and never hides an edit.* `HoldWaitRows.append` adds the row of the fallback, the raise and
 the detector; the end of a plan, which adds the rows of all its waits in one step, makes the same check. An append
@@ -69,6 +70,8 @@ of a stall and logs `PM_CORE-109` too.
 * The end of a stall is read from what the plan kept. A pause that was taken back or ended, and a condition the server
   remedied, between two reads leave no instant of their own, so up to the next line of the history their time stays with
   the stall.
+* The recorded parts of a stall that is over count as several stalls in the number of waits, though not in their time:
+  a row does not name the progress its stall counts from.
 * The stored rows of an ended plan with edited metrics no longer include the rows of a pause or an integrity hold the end
   closes. Before, the end recorded the digest of the edited file anew.
 * The rows of a condition hold a breach replaced are not cut by the sleep of the machine, like the row of a released

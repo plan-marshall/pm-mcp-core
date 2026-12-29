@@ -9,8 +9,15 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
+import static org.easymock.EasyMock.eq;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.isNull;
 import static org.easymock.EasyMock.newCapture;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,6 +48,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.store.AuditRecord;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
@@ -50,6 +58,7 @@ import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanOutcome;
 import de.planmarshall.core.store.PlanPauseRecord;
+import de.planmarshall.core.store.ReportKind;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SleepSpan;
@@ -265,6 +274,39 @@ class StallWaitRowsTest {
                         row(WaitReason.ASLEEP, since.plusSeconds(600), since.plusSeconds(900)),
                         row(WaitReason.STALLED, since.plusSeconds(900), endedAt)),
                 metrics.snapshot().waitRows(), "the sleep is cut out of the stall once");
+    }
+
+    @Test
+    @DisplayName("a sleep at the end of the stall is recorded once, also when the release is announced again")
+    void recordsATrailingSleepOnce() throws Exception {
+        storePlan(PHASE, null);
+        var asleepAt = endedAt.minusSeconds(300);
+        var slept = new SleepSpan(asleepAt, Duration.ofSeconds(300), endedAt);
+
+        rows(List.of(slept)).write(ended());
+        rows(List.of(slept)).write(ended());
+
+        assertEquals(List.of(row(WaitReason.STALLED, since, asleepAt), row(WaitReason.ASLEEP, asleepAt, endedAt)),
+                metrics.snapshot().waitRows(), "neither slice is added a second time");
+    }
+
+    @Test
+    @DisplayName("a lock that cannot be taken costs the row and not the report of the release")
+    void lockFaultCostsTheRowOnly() throws Exception {
+        storePlan(PHASE, null);
+        locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andThrow(new IllegalStateException("the lock file is held"));
+        ReportSink reports = createMock(ReportSink.class);
+        expect(reports.report(eq(ReportKind.PLAN_HOLD_RELEASED), anyObject(), anyObject(), anyObject(), isNull()))
+                .andReturn(null);
+        replay(locks, reports);
+
+        new HoldReleasedReport(PROJECT, reports, createNiceMock(OperatorPort.class), rows(List.of()))
+                .holdReleased(ended(), StalledScopeDetector.HOLD_RELEASED);
+
+        verify(locks, reports);
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                CoreLogMessages.WARN.HOLD_WAIT_UNRECORDED.resolveIdentifierString());
     }
 
     @Test
