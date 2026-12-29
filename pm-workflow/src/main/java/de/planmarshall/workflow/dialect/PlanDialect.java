@@ -69,6 +69,14 @@ public class PlanDialect {
             @Nullable VerificationContext context) {
         var builder = Dialect.<Object, Object>builder().words(PlanWords.words()).options(PlanWords.options());
         clauses.forEach(builder::clause);
+        for (var kind : PlanStepKind.Kind.values()) {
+            builder.stepKind(new PlanStepKind(kind, context));
+        }
+        PlanAtom.keywords().forEach(builder::atom);
+        if (context != null) {
+            PrimitiveAction.of(context.registry()).forEach(builder::action);
+            context.registry().ids().forEach(id -> builder.atom(PlanAtom.predicate(id)));
+        }
         return switch (builder.build()) {
             case Built.Ready<Object, Object> ready -> ready.dialect();
             case Built.Refused<Object, Object> refused ->
