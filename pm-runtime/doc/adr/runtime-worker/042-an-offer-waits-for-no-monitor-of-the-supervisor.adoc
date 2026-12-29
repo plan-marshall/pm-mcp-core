@@ -63,15 +63,16 @@ transaction takes it.
   the spawn and the registration would end the task of a running worker. A start that brings no worker puts the note
   back, and a close that was answered no drops no note. The question and the taking back each change the state of the
   note in one step, so one of the two gets the task: once a close was answered yes, a start for the task is declined
-  `task_closing` until that close has failed. The start does not wait for the close, because it holds the supervisor's
+  `task_closing` while that close runs. A start that was under way when the close ended the task finds no note and can
+  bring a worker that has nothing to do; its caller sees the closed task when it takes it out. The start does not wait for the close, because it holds the supervisor's
   monitor and the close waits for the queue lock.
 * A worker that ended before its first call is counted by the supervision pass in three parts. The pass claims the end
   under its monitor, tells the guard with no monitor held, and completes the end under its monitor again; the tasks of a
   hold are closed last, with no monitor held, so that a task the end path offered again is closed with them. When the end
   path asks for a successor, the hold refuses it, and that start closes the tasks itself, under the pass's monitor: this
-  is the case the rule above allows, because no holder of the queue lock waits for that monitor. The count comes before the end path starts a successor, so the third
-  failure admits no fourth worker, and before the generation is registered as `START_FAILED`, so a guard built from the
-  registry never counts it twice. A claimed end that waits for the guard is left alone by every other run of the pass. A
+  is the case the rule above allows, because no holder of the queue lock waits for that monitor. The count comes before
+  the end path starts a successor, so the third failure admits no fourth worker, and before the generation is registered
+  as `START_FAILED`, so a guard built from the registry never counts it twice. A claimed end that waits for the guard is left alone by every other run of the pass. A
   guard that throws is logged (`PM_RUNTIME-149`), is not told again, and the end completes: a slot that is never released
   would cost more than a missing count.
 * A hold can be cleared while its close waits for the queue lock. `closeUnavailable` takes the question `stillHeld` and

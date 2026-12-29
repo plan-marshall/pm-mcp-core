@@ -117,7 +117,7 @@ public final class WorkerSupervisor implements GradingWorkers {
      * was refused, ended by {@link #closeRefused()} with no monitor held, and taken back before a later start for the
      * same task spawns its worker. A close asks this map inside its queue transaction, so it is read without a monitor.
      * The question and the start that takes a note back change its state in one step each, so exactly one of the two
-     * gets the task.
+     * gets the task while the note is there; it goes with the close that succeeded.
      */
     private final ConcurrentMap<RefusedTask, CloseState> refusedTasks = new ConcurrentHashMap<>();
 
@@ -318,7 +318,8 @@ public final class WorkerSupervisor implements GradingWorkers {
      * Takes the owed closes of a task back before a worker is started for it.
      *
      * @param takenBack receives the notes taken back, for a start that brings no worker to restore
-     * @return whether the task is free for a worker; {@code false} when a close is ending it or just did
+     * @return whether no close is ending the task; a close that ended it before leaves no note, and the caller of the
+     *         start finds the task closed when it takes it out of the queue
      */
     private boolean takeBack(@Nullable String queueTaskId, List<RefusedTask> takenBack) {
         for (var refused : List.copyOf(refusedTasks.keySet())) {
@@ -661,16 +662,23 @@ public final class WorkerSupervisor implements GradingWorkers {
                         generation.harness());
                 return new StartOutcome.Started(generation);
             } finally {
-                if (!started && proxy != null) {
-                    proxy.close();
-                }
-                if (!started && !spawned) {
-                    takenBack.forEach(refused -> refusedTasks.putIfAbsent(refused, CloseState.OWED));
-                    chatGenerations.remove(generationId);
-                    environment.spacing().ended(harness, generationId);
+                if (!started) {
+                    if (proxy != null) {
+                        proxy.close();
+                    }
+                    if (!spawned) {
+                        broughtNoWorker(harness, generationId, takenBack);
+                    }
                 }
             }
         }
+    }
+
+    /** Restores what a start that brought no worker had taken: the owed closes, its chat mark and its turn. */
+    private void broughtNoWorker(String harness, String generationId, List<RefusedTask> takenBack) {
+        takenBack.forEach(refused -> refusedTasks.putIfAbsent(refused, CloseState.OWED));
+        chatGenerations.remove(generationId);
+        environment.spacing().ended(harness, generationId);
     }
 
     /**

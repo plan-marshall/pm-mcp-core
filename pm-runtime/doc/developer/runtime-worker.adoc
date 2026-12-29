@@ -55,7 +55,8 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-3[PM-WORK-3], link:{req}/0
 link:{src}/WorkerSupervisor.java[`WorkerSupervisor`]:: The supervisor of one project and role. It owns the registry of
 started generations, serializes starts, bounds the registry by the role's form and `count`, and exposes
 `stopAdmitting()`, `quiet()` and `awaitQuiet(Instant)` for the drain. A start answers `StartOutcome.Started` or
-`StartOutcome.Declined`; a declined start names a `WorkerStartRefusal` and leaves the caller's task queued.
+`StartOutcome.Declined`; a declined start names a `WorkerStartRefusal` and leaves the caller's task queued,
+except for `TASK_CLOSING`, whose task is being ended.
 link:{src}/SupervisorEnvironment.java[`SupervisorEnvironment`]:: The collaborators and installation values the supervisor
 is built with: the project and its enrolment, the runtime base and home, the relay socket, the effective harness profile,
 the landed launch and job contracts, the state writer, the job tokens, the model slots, the protocol adapter, the audit
@@ -74,8 +75,8 @@ link:{src}/WorkerStartRequest.java[`WorkerStartRequest`]:: What one start needs 
 effective role, the working-directory kind and path, the plan of a plan-worktree start, the contract envelope of a fresh
 worker's task, the prompt facts and the optional session to resume.
 link:{src}/WorkerStartRefusal.java[`WorkerStartRefusal`]:: The closed set of reasons the supervisor declines a start
-itself: `ROLE_GUARD_HELD`, `HARNESS_INELIGIBLE`, `STOPPED_ADMITTING`, `NO_MODEL_SLOT`, `TASK_CLOSING` and `LAUNCH_REFUSED`. The set is disjoint from the
-launch's own refusals, which the runtime records on the refused job.
+itself: `ROLE_GUARD_HELD`, `HARNESS_INELIGIBLE`, `STOPPED_ADMITTING`, `NO_MODEL_SLOT`, `TASK_CLOSING` and
+`LAUNCH_REFUSED`. The set is disjoint from the launch's own refusals, which the runtime records on the refused job.
 
 == The Start Path and the Generations
 
@@ -105,6 +106,8 @@ A start is one ordered decision, and each step can decline it. The order is the 
   `LAUNCH_REFUSED`. A verification or a composition that throws is no launch at all: the slot is released on the way
   out, so a throwing first block never leaks a model slot. A refusal write that throws is the runner's own failure: it
   releases the slot too, and the refusal record and its count are lost with that failure.
+. The owed close of the task (`queueTaskId`) — a start for a task whose close is being made at that moment releases the
+  slot and declines with `TASK_CLOSING`; a close that is still owed is taken back.
 . `WorkerStarter.startWorker` — a started job registers the generation; a runner refusal or a runner exception releases
   the slot and declines the start.
 
@@ -422,7 +425,8 @@ A close the task store refuses is logged as `WORKER_REFUSED_TASK_NOT_CLOSED` and
 supervisor; a fault outside the contract of `closeRefused` is passed on and leaves the task owed too. A task is owed
 once and stays noted until its close succeeded. A later start for the same task takes the note back before it spawns its
 worker, and puts it back when it brings none. The close asks for the note (`stillOwed`) inside its queue transaction, so
-one that still waits for the queue lock at that moment closes nothing: the task leaves the queue only when the caller of
+one that still waits for the queue lock at that moment closes nothing, and while one that was answered yes runs, a start
+for the task is declined `task_closing`. The task leaves the queue only when the caller of
 the start takes it out, once the start answered that the worker runs, and is still queued until then. A `queueTaskId`
 that is no queue task id is refused by the `WorkerStartRequest` itself, so an owed close never fails on its id.
 
