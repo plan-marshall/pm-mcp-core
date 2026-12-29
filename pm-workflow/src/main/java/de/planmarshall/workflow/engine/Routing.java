@@ -49,6 +49,22 @@ class Routing {
     }
 
     /**
+     * @param definition a unit
+     * @return the start state of the unit
+     * @throws IllegalArgumentException if the unit declares no start state: a unit with entries is called, never
+     *                                  started
+     */
+    StateNode startStateOf(WorkflowDefinition definition) {
+        var startStateId = definition.startState();
+        if (startStateId == null) {
+            throw new IllegalArgumentException(
+                    "the unit '%s' declares no start state; a unit with entries is called, never started"
+                            .formatted(definition.id()));
+        }
+        return stateOf(definition, startStateId);
+    }
+
+    /**
      * Selects the one transition of an outcome: of the transitions routing it, the one without a result guard or whose
      * result guard holds over the result record.
      *

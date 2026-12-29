@@ -73,6 +73,10 @@ import de.planmarshall.workflow.plan.PlanInstanceComposer;
  * <li>where no composition was refused, a state that leads to the hand-back leaves the run, read from the units the
  * entry may have composed.</li>
  * </ol>
+ * Beside the two calls the type closes what they wrote: the end of the scope ({@link #ended}), the end of the advance
+ * with its history lines ({@link #finished}, {@link #flushed}), the entry an advance makes again ({@link #resumed}),
+ * the compositions that enter no state ({@link #composeStart}, {@link #composeOperator}) and the hold of a condition
+ * the fallback clears ({@link #closeConditionHold}).
  *
  * @since 0.1
  */
@@ -256,6 +260,23 @@ final class StatePassage {
             case CompositionResult.Refused refused -> composition.recordOutcome(composing, refused);
         }
         return result;
+    }
+
+    /**
+     * Ends the scope at a terminal of the top-level unit: the phase of the end and its instant apply, and a queued
+     * revision is kept or lapses. The status of the advance is not touched: the scope may have ended in an earlier
+     * advance, and the walk hands in the status the step carries.
+     *
+     * @param status    the status the scope ends with
+     * @param outcomeId the outcome id of the terminal
+     * @return the status of the ended scope
+     */
+    WorkflowStatus ended(WorkflowStatus status, String outcomeId) {
+        var phase = ScopePhase.ofEnd(outcomeId);
+        var at = parts.clock().now();
+        var endedStatus = phase.equals(status.phase()) ? status
+                : status.toBuilder().phase(phase).phaseEnteredAt(at).updatedAt(at).build();
+        return RevisionWindow.keptOrLapsed(endedStatus);
     }
 
     /**
