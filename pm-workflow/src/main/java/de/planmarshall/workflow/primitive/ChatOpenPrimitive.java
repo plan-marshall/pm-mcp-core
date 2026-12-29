@@ -74,8 +74,8 @@ public final class ChatOpenPrimitive
         Objects.requireNonNull(parameters, "parameters");
         var route = routing.route(parameters.subject());
         return switch (route) {
-            case ChatRouting.Route.Disabled disabled -> new PrimitiveResult<>(Outcome.REFUSED,
-                    Map.of(REASON_FACT, disabled.reason().wireName(), DETAIL_FACT, disabled.detail()), null);
+            case ChatRouting.Route.Disabled(var reason, var detail) -> new PrimitiveResult<>(Outcome.REFUSED,
+                    Map.of(REASON_FACT, reason.wireName(), DETAIL_FACT, detail), null);
             case ChatRouting.Route.Enabled enabled -> {
                 var subject = parameters.subject().recordSubject();
                 var scope = parameters.subject().recordScope();

@@ -156,13 +156,13 @@ public class DecisionScopes {
             Objects.requireNonNull(route, "route");
             return switch (route) {
                 case ChatRouting.Route.Enabled _ -> qualifies();
-                case ChatRouting.Route.Disabled disabled -> new RoutedRole(switch (disabled.reason()) {
+                case ChatRouting.Route.Disabled(var reason, var detail) -> new RoutedRole(switch (reason) {
                     case ROLE_UNQUALIFIED -> RoleState.UNQUALIFIED;
                     case ROLE_UNDEFINED -> RoleState.UNDEFINED;
                     case TOOL_SET_ADVISORY -> RoleState.TOOL_SET_ADVISORY;
                     case NO_PLANNING_ROLE -> throw new IllegalArgumentException(
                             "A subject without a planning role has no role state");
-                }, disabled.detail());
+                }, detail);
             };
         }
     }

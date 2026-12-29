@@ -663,19 +663,24 @@ public final class WorkerSupervisor implements GradingWorkers {
                 return new StartOutcome.Started(generation);
             } finally {
                 if (!started) {
-                    if (proxy != null) {
-                        proxy.close();
-                    }
-                    if (!spawned) {
-                        broughtNoWorker(harness, generationId, takenBack);
-                    }
+                    undo(harness, generationId, proxy, takenBack, spawned);
                 }
             }
         }
     }
 
-    /** Restores what a start that brought no worker had taken: the owed closes, its chat mark and its turn. */
-    private void broughtNoWorker(String harness, String generationId, List<RefusedTask> takenBack) {
+    /**
+     * Gives back what a start that registered no generation had taken: the proxy always, and the owed closes, the chat
+     * mark and the harness's turn only where no worker was spawned that holds them.
+     */
+    private void undo(String harness, String generationId, @Nullable WorkerEgressProxy proxy,
+            List<RefusedTask> takenBack, boolean spawned) {
+        if (proxy != null) {
+            proxy.close();
+        }
+        if (spawned) {
+            return;
+        }
         takenBack.forEach(refused -> refusedTasks.putIfAbsent(refused, CloseState.OWED));
         chatGenerations.remove(generationId);
         environment.spacing().ended(harness, generationId);

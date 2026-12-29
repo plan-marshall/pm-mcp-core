@@ -158,8 +158,8 @@ public class StartChat {
             return new Offer.Disabled(SOURCES_NOT_SCREENED, NOT_SCREENED_DETAIL);
         }
         return switch (route) {
-            case ChatRouting.Route.Disabled disabled ->
-                new Offer.Disabled(disabled.reason().wireName(), disabled.detail());
+            case ChatRouting.Route.Disabled(var reason, var detail) ->
+                new Offer.Disabled(reason.wireName(), detail);
             case ChatRouting.Route.Enabled enabled -> new Offer.Enabled(enabled.role(), sources.sources().stream()
                     .anyMatch(source -> source.trust() != SourceManifest.Trust.TRUSTED));
         };

@@ -303,8 +303,8 @@ public final class StagedPair {
         var companionContent = bounded(companion);
         var fileStaged = Files.isRegularFile(stagedFile, LinkOption.NOFOLLOW_LINKS);
         // the file the companion belongs to: the staged one, or the one in place that was replaced already
-        var content = companionContent.isPresent() ? bounded(fileStaged ? stagedFile : file)
-                : Optional.<byte[]>empty();
+        var described = fileStaged ? stagedFile : file;
+        var content = companionContent.isPresent() ? bounded(described) : Optional.<byte[]>empty();
         if (content.isEmpty() || !fits(companion, companionContent.get(), content.get())) {
             discard(companion);
             discard(stagedFile);
