@@ -60,12 +60,17 @@ class RunDiagnostics {
             var number = line == null || line < 1 ? 1 : line;
             return Optional.of(new LineRange(number, number));
         }
-        var named = Pattern.compile("(?<![\\w-])" + Pattern.quote(file.path()) + "(?![\\w/-])");
-        return named.matcher(diagnostic.message()).find() ? Optional.of(new LineRange(1, 1)) : Optional.empty();
+        var named = Pattern.compile("(?<![\\w./-])(?:\\./)?" + Pattern.quote(file.path()) + "(?![\\w/-])");
+        return named.matcher(diagnostic.message().replace(root(worktree), "")).find()
+                ? Optional.of(new LineRange(1, 1)) : Optional.empty();
+    }
+
+    private static String root(String worktree) {
+        return worktree.endsWith("/") ? worktree : worktree + "/";
     }
 
     private static String relative(String path, String worktree) {
-        var root = worktree.endsWith("/") ? worktree : worktree + "/";
+        var root = root(worktree);
         var inside = path.startsWith(root) ? path.substring(root.length()) : path;
         return inside.startsWith("./") ? inside.substring(2) : inside;
     }

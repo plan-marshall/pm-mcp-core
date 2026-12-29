@@ -11,6 +11,7 @@ package de.planmarshall.workflow.selfreview;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -25,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FixDiffReader.ChangedFile;
 import de.planmarshall.core.findings.FixDiffReader.Hunk;
+import de.planmarshall.core.store.SelfReviewRoundLog;
 import de.planmarshall.core.store.SelfReviewRoundRecord;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Outcome;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Scope;
@@ -35,7 +37,7 @@ import de.planmarshall.workflow.sanity.SurfacerSelection.Selection;
 import de.planmarshall.workflow.selfreview.RoundCandidate.Origin;
 
 /**
- * One round of the pre-submission self-review (PM-WF-28, PM-EXT-5): what the detectors and the plan's own runs put
+ * One round of the pre-submission self-review (PM-WF-29, PM-EXT-5): what the detectors and the plan's own runs put
  * before the review tasks, and what their verdicts make of the step.
  * <p>
  * The hunks are measured against the plan's base in every round, so a guard an earlier round removed stays visible. A
@@ -46,31 +48,38 @@ import de.planmarshall.workflow.selfreview.RoundCandidate.Origin;
  * @param scope         what the round covers
  * @param domains       the domains detected over the realized footprint
  * @param selection     the surfacers that apply to the realized footprint
+ * @param surfacers     the surfacers that ran, in the order of their registration
  * @param reach         what their detectors reached
  * @param candidates    what the review tasks look at
- * @param unknownTarget the defect class the outline names when no detector knows it; {@code null} otherwise
+ * @param unknownTarget the defect class the outline names when no registered detector knows it; {@code null} otherwise
+ * @param idleTarget    the defect class the outline names when a registered detector knows it and its surfacer has no
+ *                      file in this change; {@code null} otherwise
  * @param consumers     who uses the changed symbols from outside the footprint
  * @since 0.1
  */
 @Builder
 public record SelfReviewRound(RoundScope.Reviewable scope, List<String> domains, Selection selection,
-SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTarget, ExternalConsumers consumers) {
+List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTarget,
+@Nullable String idleTarget, ExternalConsumers consumers) {
 
     /** The name of the candidates that are a change since the last reviewed round. */
     public static final String FIX_PASSAGE = "fix_passage";
+
+    private static final String FACT_SCOPE = "scope";
 
     /** The reason of a round in which a review task submitted no verdict. */
     public static final String NOT_SUBMITTED = "not_submitted";
 
     /**
-     * Copies the candidates.
+     * Copies the lists.
      *
      * @throws NullPointerException if a required component is {@code null}
      */
     public SelfReviewRound {
-        Objects.requireNonNull(scope, "scope");
+        Objects.requireNonNull(scope, FACT_SCOPE);
         domains = List.copyOf(Objects.requireNonNull(domains, "domains"));
         Objects.requireNonNull(selection, "selection");
+        surfacers = List.copyOf(Objects.requireNonNull(surfacers, "surfacers"));
         Objects.requireNonNull(reach, "reach");
         Objects.requireNonNull(consumers, "consumers");
         candidates = List.copyOf(Objects.requireNonNull(candidates, "candidates"));
@@ -94,22 +103,25 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
                 input.detectedDomains(), SurfacerSelection.contentClassesOf(footprint));
         var applicable = selection.applicable().stream().map(SurfacerSelection.RegisteredSurfacer::domainId)
                 .collect(Collectors.toSet());
-        var surfacers = registered.stream().filter(surfacer -> applicable.contains(surfacer.domainId())).toList();
+        var surfacers = registered.stream().filter(surfacer -> applicable.contains(surfacer.domainId()))
+                .map(Surfacer.class::cast).toList();
         var detected = new ArrayList<SurfaceCandidate>();
         var kept = new ArrayList<RoundCandidate>();
         var closure = closure(surfacers, input);
         var narrowed = narrowed(input, closure);
         for (var detector : detectors(surfacers)) {
             var found = detector.detect(input.surface());
+            var writers = writers(detector, found, input);
             detected.addAll(found);
             found.stream().filter(candidate -> narrowed.isEmpty() || !footprint.contains(candidate.path())
                     || narrowed.get().contains(candidate.path()))
-                    .map(candidate -> new RoundCandidate(candidate, Origin.DETECTED,
-                            removedBy(detector, candidate, input).orElse(null)))
+                    .map(candidate -> new RoundCandidate(candidate, Origin.DETECTED, writers.get(candidate)))
                     .forEach(kept::add);
         }
         var target = input.targetClass();
         var seeding = detectors(surfacers).stream().filter(detector -> detector.name().equals(target)).toList();
+        var isRegistered = registered.stream().flatMap(surfacer -> surfacer.detectors().stream())
+                .anyMatch(detector -> detector.name().equals(target));
         var known = kept.stream().map(RoundCandidate::candidate).collect(Collectors.toCollection(HashSet::new));
         seeding.stream().flatMap(detector -> detector.seed(input.surface()).stream()).filter(known::add)
                 .forEach(candidate -> kept.add(new RoundCandidate(candidate, Origin.SEEDED, null)));
@@ -119,18 +131,19 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
                 .forEach(each -> kept.add(new RoundCandidate(each, Origin.DIAGNOSTIC, null)));
         return SelfReviewRound.builder().scope(input.scope())
                 .domains(input.detectedDomains().stream().sorted().toList()).selection(selection)
-                .reach(SurfacerReach.of(surfacers, footprint, detected)).candidates(kept)
-                .unknownTarget(seeding.isEmpty() ? target : null)
+                .surfacers(surfacers).reach(SurfacerReach.of(surfacers, footprint, detected)).candidates(kept)
+                .unknownTarget(isRegistered ? null : target)
+                .idleTarget(isRegistered && seeding.isEmpty() ? target : null)
                 .consumers(ExternalConsumers.of(changedSymbols(surfacers, input.surface().footprint()),
                         Set.copyOf(footprint), lookup))
                 .build();
     }
 
-    private static List<Detector> detectors(List<? extends Surfacer> surfacers) {
+    private static List<Detector> detectors(List<Surfacer> surfacers) {
         return surfacers.stream().flatMap(surfacer -> surfacer.detectors().stream()).toList();
     }
 
-    private static List<DeclaredSymbol> changedSymbols(List<? extends Surfacer> surfacers,
+    private static List<DeclaredSymbol> changedSymbols(List<Surfacer> surfacers,
             List<ChangedContent> files) {
         return files.stream().flatMap(file -> surfacers.stream()
                 .filter(surfacer -> surfacer.contentClasses().contains(file.contentClass()))
@@ -138,7 +151,7 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
     }
 
     /** The files of the footprint that name what changed since the last reviewed round. */
-    private static List<SurfaceCandidate> closure(List<? extends Surfacer> surfacers, RoundInput input) {
+    private static List<SurfaceCandidate> closure(List<Surfacer> surfacers, RoundInput input) {
         return input.scope() instanceof RoundScope.Delta(var _, var changed)
                 ? ReferenceClosure.of(input.surface().footprint(), changed.stream().map(ChangedFile::path).toList(),
                         changedSymbols(surfacers, input.sinceAnchor()))
@@ -157,7 +170,7 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
     }
 
     /** Every hunk since the last reviewed round, widened to its passage; two hunks of one passage are one place. */
-    private static List<SurfaceCandidate> passages(List<? extends Surfacer> surfacers, RoundInput input) {
+    private static List<SurfaceCandidate> passages(List<Surfacer> surfacers, RoundInput input) {
         if (!(input.scope() instanceof RoundScope.Delta(var _, var changed))) {
             return List.of();
         }
@@ -173,7 +186,7 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
         return passages;
     }
 
-    private static LineRange passage(List<? extends Surfacer> surfacers, String path, String text, Hunk hunk) {
+    private static LineRange passage(List<Surfacer> surfacers, String path, String text, Hunk hunk) {
         var length = text.split("\n", -1).length;
         // a deletion leaves no line: what stands on both sides of it is what it has to fit
         var first = Math.clamp(hunk.newStart(), 1, length);
@@ -186,25 +199,48 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
                 .orElseGet(() -> EnclosingPassage.paragraph(text, lines));
     }
 
-    /** The step or task after whose change the guard was missing for good. */
-    private static Optional<String> removedBy(Detector detector, SurfaceCandidate candidate, RoundInput input) {
-        if (candidate.removed().isEmpty()) {
-            return Optional.empty();
-        }
-        var file = input.surface().footprint().stream().filter(each -> each.path().equals(candidate.path()))
-                .findFirst().orElseThrow();
-        var writer = Optional.<String>empty();
-        for (var version : input.versions().reversed()) {
-            if (version.path().equals(candidate.path())) {
-                var after = new ChangedContent(file.path(), file.basePath(), file.base(), version.text());
-                if (detector.detect(ReviewSurface.of(List.of(after))).stream()
-                        .noneMatch(each -> each.removed().equals(candidate.removed()))) {
-                    return writer;
+    /**
+     * The step or task after whose change each removed guard was missing for good. The footprint is rebuilt as each
+     * change left it, from the last one back, because a guard can move into another file before it is deleted there.
+     */
+    private static Map<SurfaceCandidate, String> writers(Detector detector, List<SurfaceCandidate> found,
+            RoundInput input) {
+        var writers = new HashMap<SurfaceCandidate, String>();
+        var pending = found.stream().filter(candidate -> !candidate.removed().isEmpty())
+                .collect(Collectors.toCollection(ArrayList::new));
+        var versions = input.versions();
+        for (var written = versions.size(); written >= 0 && !pending.isEmpty(); written--) {
+            var missing = detector.detect(after(input, versions.subList(0, written)));
+            pending.removeIf(candidate -> missing.stream().noneMatch(each -> each.path().equals(candidate.path())
+                    && each.removed().equals(candidate.removed())));
+            for (var candidate : pending) {
+                if (written == 0) {
+                    // missing before the first change: a file whose texts were not handed lost it
+                    writers.remove(candidate);
+                } else {
+                    writers.put(candidate, versions.get(written - 1).writer());
                 }
-                writer = Optional.of(version.writer());
             }
         }
-        return writer;
+        return writers;
+    }
+
+    /** The surface as the first changes left it; a file without a text of its own stands as it is at the head. */
+    private static ReviewSurface after(RoundInput input, List<RoundInput.FileVersion> written) {
+        var handed = input.versions().stream().map(RoundInput.FileVersion::path).collect(Collectors.toSet());
+        var texts = new HashMap<String, @Nullable String>();
+        written.forEach(version -> texts.put(version.path(), version.text()));
+        var files = new ArrayList<ChangedContent>();
+        for (var file : input.surface().footprint()) {
+            var text = handed.contains(file.path()) ? file.base() : file.head();
+            if (texts.containsKey(file.path())) {
+                text = texts.get(file.path());
+            }
+            if (text != null || file.base() != null) {
+                files.add(new ChangedContent(file.path(), file.basePath(), file.base(), text));
+            }
+        }
+        return new ReviewSurface(files, input.surface().context());
     }
 
     /** @return whether the detectors covered the change; {@code REVIEWED} says only that a review can count */
@@ -228,23 +264,27 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
     /**
      * The facts of the review tasks.
      *
-     * @param earlier the rounds before this one
+     * @param history the stored rounds of the plan
      * @return the coverage, the candidates, the consumers and what the earlier rounds published
      */
-    public Map<String, Object> facts(List<SelfReviewRoundRecord> earlier) {
+    public Map<String, Object> facts(SelfReviewRoundLog.Lines history) {
+        var earlier = history.rounds();
         var facts = new LinkedHashMap<String, Object>();
         switch (scope) {
             case RoundScope.Full(var reason) -> {
-                facts.put("scope", Scope.FULL.wireName());
+                facts.put(FACT_SCOPE, Scope.FULL.wireName());
                 facts.put("scope_reason", reason.wireName());
             }
             case RoundScope.Delta(var anchor, var _) -> {
-                facts.put("scope", Scope.DELTA.wireName());
+                facts.put(FACT_SCOPE, Scope.DELTA.wireName());
                 facts.put("anchor", anchor);
             }
         }
         facts.put("coverage", coverage().wireName());
         uncoveredReason().ifPresent(reason -> facts.put("coverage_reason", reason));
+        facts.put("surfacers", surfacers.stream().map(each -> Map.of("domain", each.domainId(), "scope_statement",
+                each.scopeStatement(), "structural_limit", each.structuralLimit(), "delta_coverage",
+                each.deltaCoverage())).toList());
         var classes = new LinkedHashMap<String, Object>();
         reach.classes().forEach((name, each) -> classes.put(name, Map.of("state", each.state().wireName(), "files",
                 each.files(), "files_with_candidates", each.filesWithCandidates(), "detectors", each.detectors())));
@@ -256,11 +296,15 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
         if (unknownTarget != null) {
             facts.put("unknown_target_class", unknownTarget);
         }
+        if (idleTarget != null) {
+            facts.put("unapplicable_target_class", idleTarget);
+        }
         facts.put("symbols", consumers.asFacts());
         facts.put("consumers_not_derived", consumers.notDerived());
         facts.put("earlier_rounds", earlier.stream().map(round -> Map.of("round", round.round(), "cohort_size",
                 round.cohortSize(), "findings_total", round.findingsTotal(), "findings_self_seeded",
                 round.findingsSelfSeeded(), "repeat_sites", round.repeatSites())).toList());
+        facts.put("earlier_rounds_unreadable", history.refused().size());
         return facts;
     }
 
@@ -268,21 +312,23 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
      * Closes the round.
      *
      * @param closing the verdicts and the findings
-     * @param earlier the rounds before this one, in their order
+     * @param history the stored rounds of the plan; a line that cannot be read keeps its number, and its candidates are
+     *                in no total
      * @return the line to store; its {@code mayClose} says whether the step is done
      */
-    public SelfReviewRoundRecord close(RoundClosing closing, List<SelfReviewRoundRecord> earlier) {
+    public SelfReviewRoundRecord close(RoundClosing closing, SelfReviewRoundLog.Lines history) {
+        var earlier = history.rounds();
         Objects.requireNonNull(closing, "closing");
-        Objects.requireNonNull(earlier, "earlier");
         var covered = coverage();
         var verdict = covered == Outcome.REVIEWED ? closing.verdict().orElse(null) : null;
         var outcome = covered == Outcome.REVIEWED && verdict == null ? Outcome.NOT_RUN : covered;
         return SelfReviewRoundRecord.builder()
-                .round(earlier.stream().mapToInt(SelfReviewRoundRecord::round).max().orElse(0) + 1)
+                .round(Math.max(history.entries().size(),
+                        earlier.stream().mapToInt(SelfReviewRoundRecord::round).max().orElse(0)) + 1)
                 .at(closing.at()).base(closing.base()).headAtCompletion(closing.head())
                 .scope(scope instanceof RoundScope.Delta ? Scope.DELTA : Scope.FULL)
                 .anchor(scope instanceof RoundScope.Delta(var anchor, var _) ? anchor : null)
-                .outcome(outcome).reason(outcome == Outcome.REVIEWED ? null : uncoveredReason().orElse(NOT_SUBMITTED))
+                .outcome(outcome).reason(outcome == Outcome.REVIEWED ? null : reason(closing))
                 .verdict(verdict).mayClose(scope instanceof RoundScope.Full && verdict != null && verdict.clean())
                 .domains(domains).detectors(detectorNames()).unapplicable(reach.unapplicable())
                 .notScanned(reach.notScanned())
@@ -296,6 +342,12 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
                 .build();
     }
 
+    /** Why the change was not reviewed: the detectors did not cover it, or a task closed without a verdict. */
+    private String reason(RoundClosing closing) {
+        var closed = closing.unsubmittedReason();
+        return uncoveredReason().orElse(closed == null ? NOT_SUBMITTED : closed);
+    }
+
     private List<String> detectorNames() {
         return selection.applicable().stream().flatMap(surfacer -> surfacer.detectors().stream())
                 .filter(name -> !reach.unapplicable().contains(name)).toList();
@@ -303,7 +355,8 @@ SurfacerReach reach, List<RoundCandidate> candidates, @Nullable String unknownTa
 
     private static Site site(Finding finding, Set<String> fixCommits, List<SelfReviewRoundRecord> earlier) {
         var path = finding.filePath();
-        var line = finding.line();
+        // a line without a file names no place
+        var line = path == null ? null : finding.line();
         var introduced = finding.introducedBy();
         var repeats = path == null ? 0 : (int) earlier.stream().filter(round -> round.findings().stream()
                 .anyMatch(site -> path.equals(site.path()) && Objects.equals(site.line(), line))).count();

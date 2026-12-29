@@ -16,6 +16,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.workflow.finalize.LineRange;
@@ -49,6 +50,22 @@ class ReferenceClosureTest {
     @DisplayName("a longer name, a word of the prose and a path into another directory name nothing")
     void namesNothing(String line) {
         assertTrue(closure("doc/spec/other.adoc", line).isEmpty(), "nothing that changed is named");
+    }
+
+    @ParameterizedTest(name = "{0}: {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            the state of a plan     | false
+            it calls `of` first     | true
+            it calls List.of(name)  | true
+            """)
+    @DisplayName("a name that is a word of the language names a symbol in a document only as code")
+    void plainWord(String line, boolean named) {
+        var symbol = new DeclaredSymbol("src/A.java", "of", Kind.MEMBER, null, true);
+
+        var found = ReferenceClosure.of(List.of(ChangedContent.unchanged("doc/x.adoc", line)), List.of(),
+                List.of(symbol));
+
+        assertEquals(named, !found.isEmpty(), "prose is not a reference by itself");
     }
 
     @Test

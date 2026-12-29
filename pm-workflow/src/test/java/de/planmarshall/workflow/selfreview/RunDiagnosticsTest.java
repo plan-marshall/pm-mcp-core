@@ -42,6 +42,8 @@ class RunDiagnosticsTest {
             ./a/pom.xml,          2, broken,                      2
             -,                    -, 'the drift is in a/pom.xml', 1
             b/B.java,             5, 'see a/pom.xml.',            1
+            -,                    -, 'see /work/tree/a/pom.xml',  1
+            -,                    -, 'see ./a/pom.xml:7',         1
             """)
     @DisplayName("one that points into the footprint or names a file of it is a candidate")
     void about(@Nullable String file, @Nullable Integer line, String message, int expected) {
@@ -57,6 +59,7 @@ class RunDiagnosticsTest {
             /other/a/pom.xml,     broken
             b/pom.xml,            'pom.xml is broken'
             -,                    'ba/pom.xml is broken'
+            -,                    'b/a/pom.xml is broken'
             -,                    'a/pom.xml/x is broken'
             """)
     @DisplayName("one about another file is none")

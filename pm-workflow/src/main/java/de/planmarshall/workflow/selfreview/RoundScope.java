@@ -25,7 +25,7 @@ import de.planmarshall.core.store.SelfReviewRoundRecord;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Outcome;
 
 /**
- * What the next round of the self-review covers (PM-WF-28): the whole change, what changed since the last reviewed
+ * What the next round of the self-review covers (PM-WF-29): the whole change, what changed since the last reviewed
  * round, or nothing, because a commit the round needs cannot be read.
  *
  * @since 0.1

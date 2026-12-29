@@ -12,6 +12,7 @@ package de.planmarshall.workflow.selfreview;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -21,6 +22,7 @@ import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.workflow.finalize.LineRange;
+import de.planmarshall.workflow.sanity.SurfacerSelection;
 
 /**
  * The files of the footprint that name something that changed since the last reviewed round: a line an edit in another
@@ -35,7 +37,7 @@ class ReferenceClosure {
     static final String DETECTOR = "reference_closure";
 
     private static final Pattern WORD = Pattern.compile("[\\p{L}_$][\\p{L}\\p{N}_$]*");
-    private static final Pattern PATH = Pattern.compile("[\\p{L}\\p{N}_$./-]*[\\p{L}\\p{N}_$-]");
+    private static final Pattern PATH = Pattern.compile("[\\p{L}\\p{N}_$./-]+");
     private static final int LISTED_LINES = 5;
 
     /**
@@ -73,10 +75,25 @@ class ReferenceClosure {
         var word = WORD.matcher(line);
         while (word.find()) {
             var declaring = declaredIn.get(word.group());
-            if (declaring != null && !declaring.contains(path)) {
+            if (declaring != null && !declaring.contains(path)
+                    && (!isProse(path) || isCode(line, word.start(), word.end()))) {
                 named.computeIfAbsent(word.group(), _ -> new TreeSet<>()).add(number);
             }
         }
+    }
+
+    private static boolean isProse(String path) {
+        return SurfacerSelection.ASCIIDOC.equals(SurfacerSelection.contentClassOf(path)) || path.endsWith(".md");
+    }
+
+    /**
+     * Whether a word of a document is written as a symbol: in backticks, as a call, or in a form no word of the
+     * language has. A method called {@code of} would else be named by every sentence.
+     */
+    private static boolean isCode(String line, int start, int end) {
+        var word = line.substring(start, end);
+        return line.startsWith("(", end) || !word.equals(word.toLowerCase(Locale.ROOT)) || word.contains("_")
+                || line.substring(0, start).chars().filter(character -> character == '`').count() % 2 == 1;
     }
 
     private static void readPaths(String path, String line, int number, Collection<String> changed,
@@ -84,11 +101,19 @@ class ReferenceClosure {
         var token = PATH.matcher(line);
         while (token.find()) {
             for (var target : changed) {
-                if (!target.equals(path) && names(token.group(), target)) {
+                if (!target.equals(path) && names(withoutFullStop(token.group()), target)) {
                     named.computeIfAbsent(target, _ -> new TreeSet<>()).add(number);
                 }
             }
         }
+    }
+
+    private static String withoutFullStop(String token) {
+        var end = token.length();
+        while (end > 0 && (token.charAt(end - 1) == '.' || token.charAt(end - 1) == '/')) {
+            end--;
+        }
+        return token.substring(0, end);
     }
 
     /** Whether a path written in a text, relative or not, can name the target. */

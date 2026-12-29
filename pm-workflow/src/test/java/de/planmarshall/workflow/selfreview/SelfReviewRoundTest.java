@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,9 +46,14 @@ import de.planmarshall.core.findings.FixDiffReader.ChangeKind;
 import de.planmarshall.core.findings.FixDiffReader.ChangedFile;
 import de.planmarshall.core.findings.FixDiffReader.Hunk;
 import de.planmarshall.core.spi.validation.SelfReviewSubmission.RoundOutcome;
+import de.planmarshall.core.store.JsonlStoreFile.Accepted;
+import de.planmarshall.core.store.JsonlStoreFile.Entry;
+import de.planmarshall.core.store.JsonlStoreFile.Refused;
+import de.planmarshall.core.store.SelfReviewRoundLog.Lines;
 import de.planmarshall.core.store.SelfReviewRoundRecord;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Outcome;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Scope;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.finalize.LineRange;
 import de.planmarshall.workflow.selfreview.ConsumerLookup.NotDerived;
@@ -69,9 +76,16 @@ class SelfReviewRoundTest {
     private static final String BASE = "a".repeat(40);
     private static final String ANCHOR = "b".repeat(40);
     private static final String HEAD = "c".repeat(40);
+    private static final Path LOG = Path.of("self-review-rounds.jsonl");
     private static final RoundScope.Full FULL = new RoundScope.Full(RoundScope.Reason.FIRST_ROUND);
-    private static final String GUARDED = "class A {\n    void store(String name) {\n"
-            + "        Objects.requireNonNull(name);\n        write(name);\n    }\n}\n";
+    private static final String GUARDED = """
+            class A {
+                void store(String name) {
+                    Objects.requireNonNull(name);
+                    write(name);
+                }
+            }
+            """;
     private static final String UNGUARDED = GUARDED.replace("        Objects.requireNonNull(name);\n", "");
 
     private final List<Surfacer> registered = List.of(new JavaSurfacer(), new DocumentationSurfacer());
@@ -103,6 +117,11 @@ class SelfReviewRoundTest {
                 List.of(hunks))));
     }
 
+    private static Lines lines(SelfReviewRoundRecord... rounds) {
+        return new Lines(LOG, Stream.of(rounds).<Entry<SelfReviewRoundRecord>>map(round -> new Accepted<>(1, round))
+                .toList(), null);
+    }
+
     private SelfReviewRound open(RoundInput input) {
         return SelfReviewRound.open(registered, input, lookup);
     }
@@ -113,12 +132,12 @@ class SelfReviewRoundTest {
     }
 
     private static RoundClosing closing(@Nullable RoundOutcome verdict, Finding... findings) {
-        return new RoundClosing(Collections.singletonMap("review-code", verdict), List.of(findings), List.of(),
+        return new RoundClosing(Collections.singletonMap("review-code", verdict), null, List.of(findings), List.of(),
                 Set.of(), BASE, HEAD, Instant.EPOCH);
     }
 
     private static Finding finding(@Nullable String path, @Nullable Integer line) {
-        return CoreGenerators.findings().next().toBuilder().filePath(path).line(line).build();
+        return CoreGenerators.findings().next().toBuilder().filePath(path).line(line).blocking(true).build();
     }
 
     @Nested
@@ -225,6 +244,21 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("a count that went stale in a document the fix did not touch is a candidate")
+        void staleCountElsewhere() {
+            var list = "= L\n\n[#flags]\n== Flags\n\n* a\n* b\n";
+            var grown = list + "* c\n";
+            var guide = "= G\n\nThe two flags of xref:l.adoc#flags[the list].\n";
+
+            var round = open(input(delta("l.adoc", new Hunk(8, 0, 8, 1)),
+                    List.of(changed("l.adoc", list, grown), ChangedContent.unchanged("g.adoc", guide)),
+                    changed("l.adoc", list, grown)));
+
+            assertEquals(List.of("g.adoc"), of(round, Origin.DETECTED).stream().map(SurfaceCandidate::path).toList(),
+                    "the document names the changed list");
+        }
+
+        @Test
         @DisplayName("a changed file whose two texts are missing is refused")
         void missingTexts() {
             var scope = delta("A.java", new Hunk(1, 1, 1, 1));
@@ -268,7 +302,7 @@ class SelfReviewRoundTest {
             assertTrue(of(round, Origin.DETECTED).isEmpty(), "the change did not bring the place");
             assertEquals(1, of(round, Origin.SEEDED).size(), "the plan has not removed it");
             assertNull(round.unknownTarget(), "a detector knows the class");
-            assertEquals(1, round.close(closing(RoundOutcome.CLEAN), List.of()).cohortSize(),
+            assertEquals(1, round.close(closing(RoundOutcome.CLEAN), lines()).cohortSize(),
                     "a seeded candidate counts like any other");
         }
 
@@ -287,11 +321,43 @@ class SelfReviewRoundTest {
         void unknownTarget() {
             var round = open(target("race_condition", changed("A.java", GUARDED, UNGUARDED)));
 
-            assertEquals("race_condition", round.facts(List.of()).get("unknown_target_class"),
+            assertEquals("race_condition", round.facts(lines()).get("unknown_target_class"),
                     "the facts name the class");
             assertEquals("race_condition",
-                    round.close(closing(RoundOutcome.CLEAN), List.of()).unknownTargetClass(),
+                    round.close(closing(RoundOutcome.CLEAN), lines()).unknownTargetClass(),
                     "the stored round names it");
+        }
+
+        @Test
+        @DisplayName("a class whose surfacer has no file in this change is known and said to be unapplicable")
+        void targetOfAnotherDomain() {
+            var round = open(target(RestatedSetDetector.DETECTOR, changed("b.adoc", null, "= B\n")));
+
+            assertNull(round.unknownTarget(), "a registered detector knows the class");
+            assertEquals(RestatedSetDetector.DETECTOR, round.facts(lines()).get("unapplicable_target_class"),
+                    "it has no file to look at");
+        }
+
+        @Test
+        @DisplayName("a guard moved into a helper and deleted there names the one who deleted it")
+        void writerInAnotherFile() {
+            var moved = GUARDED.replace("Objects.requireNonNull(name)", "B.demand(name)");
+            var helper = """
+                    class B {
+                        static void demand(String value) {
+                            Objects.requireNonNull(value);
+                        }
+                    }
+                    """;
+            var empty = helper.replace("        Objects.requireNonNull(value);\n", "");
+            var input = RoundInput.builder().scope(FULL)
+                    .surface(ReviewSurface.of(List.of(changed("A.java", GUARDED, moved), changed("B.java", null,
+                            empty)))).detectedDomains(Set.of("java")).diagnostics(List.of()).worktree("/work")
+                    .sinceAnchor(List.of()).versions(List.of(new FileVersion("B.java", "TASK-1", helper),
+                            new FileVersion("A.java", "TASK-1", moved), new FileVersion("B.java", "TASK-2", empty)))
+                    .build();
+
+            assertEquals("TASK-2", open(input).candidates().getFirst().removedBy(), "the move lost nothing");
         }
 
         private @Nullable String removedBy(FileVersion... versions) {
@@ -316,13 +382,25 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("what each surfacer that ran says about its own limits")
+        void statements() {
+            var java = new JavaSurfacer();
+
+            var facts = open(input(changed("A.java", GUARDED, UNGUARDED))).facts(lines());
+
+            assertEquals(List.of(Map.of("domain", java.domainId(), "scope_statement", java.scopeStatement(),
+                    "structural_limit", java.structuralLimit(), "delta_coverage", java.deltaCoverage())),
+                    facts.get("surfacers"), "only the surfacer that ran speaks");
+        }
+
+        @Test
         @DisplayName("the facts with the lines at the base, the consumers and the earlier rounds")
         void facts() {
             var earlier = CoreGenerators.selfReviewRounds().next();
             var round = open(input(changed("A.java", GUARDED.replace("    void", "    public void"),
                     UNGUARDED.replace("    void", "    public void"))));
 
-            var facts = round.facts(List.of(earlier));
+            var facts = round.facts(lines(earlier));
 
             var candidate = (Map<?, ?>) ((List<?>) facts.get("candidates")).getFirst();
             var symbol = (Map<?, ?>) ((List<?>) facts.get("symbols")).getFirst();
@@ -350,8 +428,8 @@ class SelfReviewRoundTest {
         @EnumSource(names = {"CLEAN", "CLEAN_UNVERIFIED"})
         @DisplayName("the step after a clean full round and never after a clean delta")
         void clean(RoundOutcome verdict) {
-            var closed = full.close(closing(verdict), List.of());
-            var open = delta.close(closing(verdict), List.of());
+            var closed = full.close(closing(verdict), lines());
+            var open = delta.close(closing(verdict), lines());
 
             assertAll(
                     () -> assertTrue(closed.mayClose(), "a clean full round closes the step"),
@@ -367,23 +445,50 @@ class SelfReviewRoundTest {
             var verdicts = new HashMap<String, @Nullable RoundOutcome>();
             verdicts.put("review-code", RoundOutcome.CLEAN);
             verdicts.put("review-requirement", null);
-            var closing = new RoundClosing(verdicts, List.of(), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
+            var closing = new RoundClosing(verdicts, null, List.of(), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
 
-            var round = full.close(closing, List.of());
+            var round = full.close(closing, lines());
 
             assertAll(
                     () -> assertEquals(Outcome.NOT_RUN, round.outcome(), "half a review is none"),
                     () -> assertEquals("not_submitted", round.reason(), "the round names its reason"),
                     () -> assertNull(round.verdict(), "the round never reads as clean"),
                     () -> assertFalse(round.mayClose(), "it does not close the step"),
-                    () -> assertEquals(Outcome.NOT_RUN, full.close(new RoundClosing(Map.of(), List.of(), List.of(),
-                            Set.of(), BASE, HEAD, Instant.EPOCH), List.of()).outcome(), "no task is no review"));
+                    () -> assertEquals(Outcome.NOT_RUN, full.close(new RoundClosing(Map.of(), null, List.of(),
+                            List.of(), Set.of(), BASE, HEAD, Instant.EPOCH), lines()).outcome(),
+                            "no task is no review"));
+        }
+
+        @Test
+        @DisplayName("as clean_unverified with a finding that blocks nothing, which a criterion nobody could check is")
+        void notVerified() {
+            var open = finding(null, null).toBuilder().blocking(false).build();
+
+            var round = full.close(closing(RoundOutcome.CLEAN_UNVERIFIED, open), lines());
+
+            assertAll(
+                    () -> assertEquals(RoundOutcome.CLEAN_UNVERIFIED, round.verdict(), "it is no defect to fix"),
+                    () -> assertTrue(round.mayClose(), "the round continues like a clean one"),
+                    () -> assertEquals(1, round.findingsTotal(), "the finding is still counted"));
+        }
+
+        @Test
+        @DisplayName("with the reason a review task was closed with, and not as reviewed (the reason is a wire name)")
+        void unqualified() {
+            var closing = new RoundClosing(Collections.singletonMap("review-code", null), "role_unqualified",
+                    List.of(), List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
+
+            var round = full.close(closing, lines());
+
+            assertAll(
+                    () -> assertEquals(Outcome.NOT_RUN, round.outcome(), "nobody reviewed the change"),
+                    () -> assertEquals("role_unqualified", round.reason(), "the reason of the task is kept"));
         }
 
         @Test
         @DisplayName("with findings when one task raised one, whatever the others submitted")
         void findingsWin() {
-            var round = full.close(closing(null, finding("A.java", 2)), List.of());
+            var round = full.close(closing(null, finding("A.java", 2)), lines());
 
             assertEquals(Outcome.REVIEWED, round.outcome(), "a finding is one all the same");
             assertEquals(RoundOutcome.FINDINGS, round.verdict(), "the round is not clean");
@@ -397,8 +502,8 @@ class SelfReviewRoundTest {
                     null, "a = 1\n")))).detectedDomains(Set.of("python")).diagnostics(List.of()).worktree("/work")
                     .sinceAnchor(List.of()).versions(List.of()).build());
 
-            var notCovered = python.close(closing(RoundOutcome.CLEAN), List.of());
-            var notRun = noDomain.close(closing(RoundOutcome.CLEAN), List.of());
+            var notCovered = python.close(closing(RoundOutcome.CLEAN), lines());
+            var notRun = noDomain.close(closing(RoundOutcome.CLEAN), lines());
 
             assertAll(
                     () -> assertEquals(Outcome.NOT_COVERED, notCovered.outcome(), "nobody examined the change"),
@@ -408,7 +513,7 @@ class SelfReviewRoundTest {
                     () -> assertEquals("no_domain_surfacer", notRun.reason(), "the round names its reason"),
                     () -> assertNull(notCovered.verdict(), "a clean verdict is not taken over"),
                     () -> assertNull(notRun.verdict(), "nor is it without a surfacer"),
-                    () -> assertEquals("not_covered", python.facts(List.of()).get("coverage"),
+                    () -> assertEquals("not_covered", python.facts(lines()).get("coverage"),
                             "the facts say it before the review"));
         }
 
@@ -425,7 +530,7 @@ class SelfReviewRoundTest {
             replay(surfacer);
 
             var round = SelfReviewRound.open(List.of(surfacer), input(changed("A.java", GUARDED, UNGUARDED)), lookup)
-                    .close(closing(RoundOutcome.CLEAN), List.of());
+                    .close(closing(RoundOutcome.CLEAN), lines());
 
             assertEquals(Outcome.NOT_COVERED, round.outcome(), "the paths are all not_scanned");
             assertEquals("zero_detectors", round.reason(), "no detector is the reason");
@@ -435,13 +540,13 @@ class SelfReviewRoundTest {
         @DisplayName("with the cohort of the round and in total, the repeat sites and what lies outside the surface")
         void accounting() {
             var again = finding("A.java", 2);
-            var first = full.close(closing(RoundOutcome.FINDINGS, again), List.of());
-            var second = full.close(closing(RoundOutcome.FINDINGS, again), List.of(first));
+            var first = full.close(closing(RoundOutcome.FINDINGS, again), lines());
+            var second = full.close(closing(RoundOutcome.FINDINGS, again), lines(first));
             var seeded = finding("A.java", 3);
-            var third = full.close(new RoundClosing(Map.of("review-code", RoundOutcome.FINDINGS),
+            var third = full.close(new RoundClosing(Map.of("review-code", RoundOutcome.FINDINGS), null,
                     List.of(again, seeded, finding(null, null)), List.of("two contradictions"),
                     Set.of(Objects.requireNonNull(seeded.introducedBy()).commitSha()), BASE, HEAD,
-                    Instant.EPOCH), List.of(first, second));
+                    Instant.EPOCH), lines(first, second));
 
             assertAll(
                     () -> assertEquals(List.of(1, 2, 3), List.of(first.round(), second.round(), third.round()),
@@ -456,9 +561,45 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("behind a line that cannot be read, which still counts as a round and is said in the facts")
+        void refusedLine() {
+            var first = full.close(closing(RoundOutcome.CLEAN), lines());
+            var log = new Lines(LOG, List.of(new Accepted<>(1, first),
+                    new Refused<>(2, StoreRefusal.ofVersion(LOG, 9, 1))), null);
+
+            assertEquals(3, full.close(closing(RoundOutcome.CLEAN), log).round(), "no number is given twice");
+            assertEquals(1, full.facts(log).get("earlier_rounds_unreadable"), "the reviewer knows what is missing");
+            assertEquals(0, full.facts(lines(first)).get("earlier_rounds_unreadable"), "nothing is missing here");
+        }
+
+        @Test
+        @DisplayName("with a finding on no file that names a line, and with a note that is too long or empty")
+        void storable() {
+            var note = "n".repeat(SelfReviewRoundRecord.MAX_NOTE);
+            var closing = new RoundClosing(Map.of("review-code", RoundOutcome.CLEAN), null, List.of(finding(null, 5)),
+                    List.of(note + "x", " "), Set.of(), BASE, HEAD, Instant.EPOCH);
+
+            var round = full.close(closing, lines());
+
+            assertNull(round.findings().getFirst().line(), "a line without a file says nothing");
+            assertEquals(1, round.observedOutOfSurface().size(), "an empty note is none");
+            assertEquals(SelfReviewRoundRecord.MAX_NOTE, round.observedOutOfSurface().getFirst().length(),
+                    "the note is cut to what the store takes");
+        }
+
+        @Test
+        @DisplayName("without a verdict when a task says findings and none was raised")
+        void findingsWithoutAFinding() {
+            var round = full.close(closing(RoundOutcome.FINDINGS), lines());
+
+            assertEquals(Outcome.NOT_RUN, round.outcome(), "nobody can fix what is not named");
+            assertEquals("not_submitted", round.reason(), "the round names its reason");
+        }
+
+        @Test
         @DisplayName("with the detectors that examined a file, so that a clean verdict claims no other")
         void examinedDetectors() {
-            var round = full.close(closing(RoundOutcome.CLEAN), List.of());
+            var round = full.close(closing(RoundOutcome.CLEAN), lines());
 
             assertTrue(round.detectors().contains(RemovedGuardDetector.DETECTOR), "the detectors of Java are named");
             assertFalse(round.detectors().contains(CountProseDetector.DETECTOR), "no document was examined");

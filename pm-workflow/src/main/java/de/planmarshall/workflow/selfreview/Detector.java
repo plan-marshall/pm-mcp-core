@@ -33,7 +33,7 @@ public interface Detector {
             this.wireName = wireName;
         }
 
-        /** @return the name of the family in the facts of a round */
+        /** @return the name of the family */
         public String wireName() {
             return wireName;
         }

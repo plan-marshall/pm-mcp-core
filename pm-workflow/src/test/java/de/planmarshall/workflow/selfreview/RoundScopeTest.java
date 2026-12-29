@@ -35,10 +35,12 @@ import de.planmarshall.core.findings.FixDiffReader.Unresolved;
 import de.planmarshall.core.spi.validation.SelfReviewSubmission.RoundOutcome;
 import de.planmarshall.core.store.JsonlStoreFile.Accepted;
 import de.planmarshall.core.store.JsonlStoreFile.Entry;
+import de.planmarshall.core.store.JsonlStoreFile.Refused;
 import de.planmarshall.core.store.SelfReviewRoundLog.Lines;
 import de.planmarshall.core.store.SelfReviewRoundRecord;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Outcome;
 import de.planmarshall.core.store.SelfReviewRoundRecord.Scope;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.selfreview.RoundScope.Delta;
 import de.planmarshall.workflow.selfreview.RoundScope.Error;
@@ -155,6 +157,17 @@ class RoundScopeTest {
         var torn = new Lines(Path.of("rounds"), history(findings).entries(), 12L);
 
         assertEquals(new Full(Reason.HISTORY_UNREADABLE), next(torn), "the last round may be missing");
+    }
+
+    @Test
+    @DisplayName("a history with a line that cannot be read has no anchor")
+    void refusedHistory() {
+        baseResolves();
+        var log = Path.of("rounds");
+        var refused = new Lines(log, List.of(new Accepted<>(1, findings),
+                new Refused<>(2, StoreRefusal.ofVersion(log, 9, 1))), null);
+
+        assertEquals(new Full(Reason.HISTORY_UNREADABLE), next(refused), "the refused line may be the last round");
     }
 
     static Stream<Arguments> answers() {
