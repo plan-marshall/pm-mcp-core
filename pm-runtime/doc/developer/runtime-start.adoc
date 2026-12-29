@@ -232,7 +232,15 @@ for, and no transaction of its last transition — so it carries no `Correlation
 `Activity`:: What the detection found: the hold, or nothing, and its `needs_operator()` count (1 with a hold, 0
 without), which a `needs_operator` summary counts on read.
 `OperatorPort`:: Where the hold is announced: `holdOpened` when an episode begins, `holdReleased` when it clears by
-itself, with the report `plan.hold_released`.
+itself, with the ended stall and the report `plan.hold_released`.
+`EndedStall`:: The hold that ended, the instant of the read that found it, and the latest instant it can have ended at:
+the last progress of the scope, or the read that found it paused, held or waiting where it made none.
+`StallWaitRows`:: The writer of the `stalled` wait row of an ended stall, in a transaction of the plan. The row ends with the first
+thing the plan recorded after the stall was found and begins where an earlier row of the same stall ended, so a release
+that is announced again adds nothing; an epic, an ended plan and a plan that is gone get none; a plan whose
+stores cannot take the row loses it with the log record `PM_CORE-109`
+(ADR link:../../../pm-core/doc/adr/core-store/178-a-hold-of-the-operator-is-a-wait-reason-of-its-own.adoc[`core-store/178`]).
+It takes the lock of the plan, so no caller of `detect` may hold that lock.
 `LimitProperties`:: The shared reader `de.planmarshall.core.config.LimitProperties` reads the threshold from the
 module's properties resource when the detector loads; an absent resource, an absent key or a value that is not a
 number fails the load, never defaults.
@@ -304,7 +312,8 @@ writes its report through `ReportSink` itself (see <<_holds_and_their_acts>>). T
 the `OperatorPort` the assembly wires, passes the opening announcement to it, and hands one report of the kind
 `plan.hold_released` to the `ReportSink` for every self-cleared hold — from the project and the plan, or from the project
 and the epic for an epic scope, with the kind's subject key and the report journal's `created_at`, the sink-call instant
-of the journal's clock. One adapter belongs to one project, because the port names the hold and its report and never the
+of the journal's clock. Before the report the adapter hands the ended stall to `StallWaitRows`, also for a hold an act
+released, whose report the act wrote. One adapter belongs to one project, because the port names the hold and its report and never the
 project.
 
 The report rides the report journal's durable intent (`ReportIntentFile`) rather than a transaction journal. The window

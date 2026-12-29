@@ -31,7 +31,8 @@ public enum TimeGroup {
     ASLEEP("asleep", WaitReason.ASLEEP),
 
     /** The plan waited for the operator. */
-    OPERATOR("operator", WaitReason.OPERATOR_WAIT, WaitReason.INTEGRITY_HOLD),
+    OPERATOR("operator", WaitReason.OPERATOR_WAIT, WaitReason.INTEGRITY_HOLD,
+            WaitReason.CONDITION_HOLD, WaitReason.STALLED),
 
     /** The operator held the plan. */
     PAUSED("paused", WaitReason.PAUSED),

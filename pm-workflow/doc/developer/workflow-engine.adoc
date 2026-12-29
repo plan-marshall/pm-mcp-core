@@ -1336,7 +1336,7 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
 `WaitSlices` is the one writer of the plan's `wait` rows in `pm-workflow`: a wait is opened with its reason and phase
 at the instant the scope enters it and closed in the `ScopeTransaction` that leaves it, which appends the rows through
 `MetricsStore.append`. `rows(...)` slices a wait without appending, for the end of a plan (`PlanEndActs`), which closes
-a pause and an integrity hold together and appends their rows in one step. The closing rows carry the wait reason, `deliberate` as the reason maps it, the wait's
+a pause, a hold and a stall together and appends their rows in one step. The closing rows carry the wait reason, `deliberate` as the reason maps it, the wait's
 `started_at` and the span's `duration_ms`. `PauseSlices.derive` slices the span over the machine's sleep spans read
 through the `core.spi.SleepSpans` port (to be wired by the assembly from `pm-runtime`'s `SleepSpanObserver`; not built
 here; an absent port answers no spans): a sleep span inside the wait becomes an `asleep` slice and the remainder keeps the wait's own reason,
@@ -1349,7 +1349,10 @@ Three callers are wired here: an operator wait (an `InteractiveLinks` or `Questi
 engine's composite job that waits for `TimeElapsed` as `server_retry`, and the operator's pause closed by
 `PlanActivityActs.start` as `paused`. The runtime's `build`, `model_job` and `git` waits are wired through the same
 engine seam: a non-composite job state whose bound `job_id` starts with `b` or `p` is `build`, one starting with `g`
-is `git`, and a `ModelJob` state is `model_job`. The six remaining reasons (`ci`, `merge_queue`, `merge_mutex`,
+is `git`, and a `ModelJob` state is `model_job`. A `condition_hold` closes when
+`unwindToFallback` clears the condition, in the phase the plan was held in
+(ADR link:../../../pm-core/doc/adr/core-store/178-a-hold-of-the-operator-is-a-wait-reason-of-its-own.adoc[`core-store/178`]).
+The six remaining reasons (`ci`, `merge_queue`, `merge_mutex`,
 `provider_rate_limit`, `prerequisite` and `review_bot_window`) call the same seam from their own owners in later plans
 (PLAN-CL-55, PLAN-CL-43 and PLAN-CL-51) through their own ports; those callers are not built here. The assembly is to
 wire the `WaitSlices` instance into the engine's `Ports.waits` and the operator's acts (not built here); the two ports `HoldIntervals` and

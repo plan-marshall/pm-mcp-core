@@ -9,13 +9,12 @@
  */
 package de.planmarshall.workflow.engine;
 
-import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 import de.planmarshall.core.spi.SleepSpans;
+import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PauseSlices;
@@ -97,29 +96,23 @@ public final class WaitSlices {
      * @return the rows, in time order; empty when the span is shorter than one millisecond
      */
     public List<WaitRow> rows(WaitReason reason, MetricsRow.Phase phase, Instant startedAt, Instant endedAt) {
-        Objects.requireNonNull(reason, "reason");
-        Objects.requireNonNull(phase, PHASE);
-        Objects.requireNonNull(startedAt, "startedAt");
-        Objects.requireNonNull(endedAt, "endedAt");
-        var end = endedAt.isBefore(startedAt) ? startedAt : endedAt;
-        if (Duration.between(startedAt, end).toMillis() == 0L) {
-            return List.of();
-        }
-        var slices = PauseSlices.derive(startedAt, end, reason, reason.deliberate(), sleepSpans.spans());
-        if (slices.isEmpty()) {
-            return List.of();
-        }
-        var rows = new ArrayList<WaitRow>(slices.size());
-        for (var slice : slices) {
-            rows.add(WaitRow.builder()
-                    .phase(phase)
-                    .waitReason(slice.waitReason())
-                    .deliberate(slice.deliberate())
-                    .durationMs(slice.durationMs())
-                    .startedAt(slice.startedAt())
-                    .build());
-        }
-        return List.copyOf(rows);
+        return PauseSlices.rows(reason, phase, startedAt, endedAt, sleepSpans.spans());
+    }
+
+    /**
+     * Closes a hold of the operator and appends its rows, unless the metrics cannot take them: a broken or edited file
+     * must not keep the plan in the hold (ADR {@code core-store/178}).
+     *
+     * @param transaction the transaction that ends the hold
+     * @param reason      the hold's reason
+     * @param phase       the phase the plan was held in, by its wire name
+     * @param since       the instant the hold opened
+     * @param endedAt     the instant it ended
+     * @return the appended rows, in time order
+     */
+    public List<WaitRow> closeHold(ScopeTransaction transaction, WaitReason reason, String phase, Instant since,
+            Instant endedAt) {
+        return HoldWaitRows.append(transaction, reason, phase, since, endedAt, sleepSpans.spans());
     }
 
     /**

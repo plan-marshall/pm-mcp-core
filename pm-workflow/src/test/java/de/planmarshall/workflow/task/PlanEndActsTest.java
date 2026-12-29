@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.task;
 
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
@@ -56,12 +57,15 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.EpicToldPort;
+import de.planmarshall.core.spi.HoldIntervals;
 import de.planmarshall.core.spi.ScopeEnd;
+import de.planmarshall.core.spi.SleepSpans;
 import de.planmarshall.core.spi.WorkerEndPort;
 import de.planmarshall.core.store.EpicLinkage;
 import de.planmarshall.core.store.EpicQueueRow;
@@ -78,6 +82,7 @@ import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.MetricsCodec;
+import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PlanArchiveRecovery;
 import de.planmarshall.core.store.PlanOutcome;
@@ -355,6 +360,160 @@ class PlanEndActsTest {
         assertEquals(Map.of(WaitReason.PAUSED, paused.toMillis(), WaitReason.INTEGRITY_HOLD, held.toMillis()),
                 waitRows(done).stream().collect(Collectors.toMap(WaitRow::waitReason, WaitRow::durationMs)),
                 "each wait has its row");
+    }
+
+    private static WorkflowStatus.PendingCondition condition(String kind, Instant raisedAt) {
+        return WorkflowStatus.PendingCondition.builder().kind(kind).remedyAttempts(0).integrities(List.of())
+                .facts("{}").raisedAt(raisedAt).build();
+    }
+
+    /** Ends the plan with acts that read the given stall, which a real runtime answers from its detector. */
+    private Ended endStalled(Instant openedAt) {
+        var stall = HoldIntervals.HoldInterval.builder().id("hold-1").kind("hold").openedAt(openedAt)
+                .reason("stalled").build();
+        return new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports, null,
+                SleepSpans.NONE, request -> PLAN.equals(request.planId()) ? List.of(stall) : List.of())
+                .end(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT);
+    }
+
+    private static Map<WaitReason, Long> durations(Ended.Done done) {
+        return waitRows(done).stream().collect(Collectors.toMap(WaitRow::waitReason, WaitRow::durationMs));
+    }
+
+    @Test
+    @DisplayName("a plan cancelled under a condition hold reports the hold as the operator's time")
+    void endClosesTheRowOfAConditionHold() {
+        var held = Duration.ofSeconds(Generators.integers(60, 86_400).next());
+        var created = AT.minus(held).minusSeconds(Generators.integers(60, 3600).next());
+        writeStatus(status(RUNNING_PHASE, null, condition("precondition_unmet", AT.minus(held)), null)
+                .toBuilder().createdAt(created).phaseEnteredAt(created).build());
+        reports = createNiceMock(ReportSink.class);
+        replay(reports);
+        acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports);
+
+        var done = assertInstanceOf(Ended.Done.class, end(), "the held plan is ended");
+
+        assertAll("the hold the end closed",
+                () -> assertEquals(Map.of(WaitReason.CONDITION_HOLD, held.toMillis()), durations(done),
+                        "the hold has its one row"),
+                () -> assertEquals(held, timeOf(done).split().time(TimeGroup.OPERATOR),
+                        "the hold is the operator's time"));
+    }
+
+    @Test
+    @DisplayName("a plan that ends under a condition the server remedies gets no row for it")
+    void endWritesNoRowForARemediedCondition() {
+        writeStatus(status(RUNNING_PHASE, null, condition("job_incomplete", AT.minusSeconds(60)), null));
+        reports = createNiceMock(ReportSink.class);
+        replay(reports);
+        acts = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports);
+
+        var done = assertInstanceOf(Ended.Done.class, end(), "the plan has to be ended");
+
+        assertEquals(List.of(), waitRows(done), "the condition waits for no operator");
+    }
+
+    @Test
+    @DisplayName("a plan that ends while it is stalled reports the stall from its last progress")
+    void endClosesTheRowOfAStall() {
+        var idle = Duration.ofSeconds(Generators.integers(600, 86_400).next());
+        var progress = AT.minus(idle);
+        writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().createdAt(progress).phaseEnteredAt(progress)
+                .updatedAt(progress).build());
+        reports = createNiceMock(ReportSink.class);
+        replay(reports);
+
+        var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the stalled plan is ended");
+
+        assertEquals(Map.of(WaitReason.STALLED, idle.toMillis()), durations(done), "the stall has its one row");
+    }
+
+    @Test
+    @DisplayName("a stall the plan has moved on from since gets no row at the end")
+    void endIgnoresAnOutlivedStall() {
+        var progress = AT.minusSeconds(600);
+        writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().createdAt(progress).phaseEnteredAt(progress)
+                .updatedAt(AT.minusSeconds(60)).build());
+        reports = createNiceMock(ReportSink.class);
+        replay(reports);
+
+        var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the plan has to be ended");
+
+        assertEquals(List.of(), waitRows(done), "a stall that is over is not the end's to record");
+    }
+
+    private void endsStalledSince(Instant progress) {
+        writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().createdAt(progress).phaseEnteredAt(progress)
+                .updatedAt(progress).build());
+        reports = createNiceMock(ReportSink.class);
+        replay(reports);
+    }
+
+    /** Writes a recorded stall into the metrics of the plan, as its release without progress leaves it. */
+    private MetricsStore recordStall(Instant startedAt, Duration lasted) {
+        var metrics = new MetricsStore(scope());
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope().lockKey());
+            var write = ScopeTransaction.open(lock, scope(), events::add, CLOCK);
+            metrics.append(write, WaitRow.builder().phase(MetricsRow.Phase.fromWireName(RUNNING_PHASE).orElseThrow())
+                    .waitReason(WaitReason.STALLED).deliberate(false).durationMs(lasted.toMillis())
+                    .startedAt(startedAt).build());
+            write.commit();
+        }
+        return metrics;
+    }
+
+    @Test
+    @DisplayName("a stall whose first part is recorded gets a row for the rest of it")
+    void endContinuesARecordedStall() {
+        var progress = AT.minusSeconds(3_600);
+        endsStalledSince(progress);
+        recordStall(progress, Duration.ofSeconds(1_200));
+
+        var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the stalled plan is ended");
+
+        assertEquals(List.of(1_200_000L, 2_400_000L), waitRows(done).stream().map(WaitRow::durationMs).toList(),
+                "no part of the stall is counted twice");
+    }
+
+    @Test
+    @DisplayName("a stalled plan with edited metrics ends, keeps the edit and logs the lost rows")
+    void endBesideEditedMetrics() throws Exception {
+        var progress = AT.minusSeconds(3_600);
+        endsStalledSince(progress);
+        var metrics = recordStall(progress, Duration.ofSeconds(1_200));
+        var edited = Files.readString(metrics.store()).replace("1200000", "1100000");
+        Files.writeString(metrics.store(), edited);
+
+        var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the plan ends beside the edit");
+
+        assertEquals(edited, Files.readString(done.archiveDirectory().resolve(MetricsStore.FILE_NAME)),
+                "the edit is left for the digest check");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.END_WAITS_UNRECORDED.resolveIdentifierString());
+    }
+
+    private static Stream<RuntimeException> unreadableHolds() {
+        return Stream.of(new UncheckedIOException(new IOException("the holds are not readable")),
+                new IllegalStateException("a release of the hold is in flight"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("unreadableHolds")
+    @DisplayName("holds that cannot be read cost the row of the stall and not the end")
+    void endWithoutReadableHolds(RuntimeException fault) {
+        endsStalledSince(AT.minusSeconds(3_600));
+        var failing = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports, null,
+                SleepSpans.NONE, request -> {
+                    throw fault;
+                });
+
+        var done = assertInstanceOf(Ended.Done.class, failing.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,
+                PullRequestDisposition.LEAVE_OPEN, AT), "the plan ends without the holds");
+
+        assertEquals(List.of(), waitRows(done), "the stall is not known, so it has no row");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                CoreLogMessages.WARN.HOLD_WAIT_UNRECORDED.resolveIdentifierString());
     }
 
     @Test
@@ -1204,6 +1363,22 @@ class PlanEndActsTest {
 
         assertEquals(ScopeEnd.Result.ended(), result, "the running plan ends cancelled");
         verify(reports);
+    }
+
+    @Test
+    @DisplayName("a cancel from the stall itself records the stall without a port that names it")
+    void cancelFromTheStallRecordsIt() throws Exception {
+        endsStalledSince(AT);
+        acts = new PlanEndActs(base, PROJECT, locks, events::add,
+                Clock.fixed(AT.plusSeconds(900), ZoneOffset.UTC), protocol, idlePort(), reports);
+
+        acts.cancelPlan(cancelRequest("stalled:plan:" + PLAN + ":" + AT.toEpochMilli(), "stalled"));
+
+        try (var files = Files.walk(base)) {
+            var metrics = files.filter(file -> file.endsWith(MetricsStore.FILE_NAME)).findFirst().orElseThrow();
+            assertEquals(List.of(900_000L), MetricsCodec.read(metrics, readBytes(metrics)).waitRows().stream()
+                    .map(WaitRow::durationMs).toList(), "the cancelled stall has its one row");
+        }
     }
 
     @Test

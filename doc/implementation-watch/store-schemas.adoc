@@ -873,7 +873,8 @@ of the builds of the composite states `execute.verify-sweep`, `land.verify-sweep
 `finalize.pre-push-quality-gate` and of the gathering of a remediation, for which the engine records no row
 (`doc/plans/owed-outside.adoc`). Until they exist, the time of such a state is `unmeasured` but for the job that runs
 in it now (`PlanTimeTest`: a row of one job leaves the rest of the state unmeasured; an open composite counts from the
-start of its job).
+start of its job). Also open is the assembly's half of `condition_hold` and `stalled`: the clear of a condition whose
+check passes, `StallWaitRows` behind the detector and the `HoldIntervals` port (ADR `core-store/178`).
 
 == Knowledge Search Index (in memory, per project)
 
