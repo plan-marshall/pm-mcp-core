@@ -127,6 +127,27 @@ class ClosedSetProseDetectorTest {
                 .size(), "only the rows of data hold members");
     }
 
+    @ParameterizedTest(name = "{0}, {1}")
+    @CsvSource({"'', run, 1", "'', job, 0", "'[cols=\"1,1\"]', run, 1", "'[cols=\"1,1\"]', job, 0"})
+    @DisplayName("only the first cell of a row is a member, however its cells are written")
+    void firstColumn(String attributes, String second, int expected) {
+        var table = """
+                |===
+                |Kind |Description
+
+                |`build`
+                |`first description`
+
+                |`%s`
+                |`second description`
+                |===
+                """.formatted(second);
+
+        assertEquals(expected, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
+                "== Kinds\n\nThe closed set: `build`, `job`.\n\n" + attributes + "\n" + table)))).size(),
+                "the descriptions are no members");
+    }
+
     @Test
     @DisplayName("a list whose items do not all begin with a name says nothing about other names")
     void unknownMembers() {

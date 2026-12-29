@@ -405,7 +405,11 @@ final class ProseStructure {
                 index++;
             }
             blocks.add(new LineRange(start + 1, Math.min(index + 1, lines.length)));
-            attributes = "";
+            if (!delimiter.startsWith("/")) {
+                // a comment leaves what stands in front of it to the block behind it
+                attributes = "";
+                pendingIds.clear();
+            }
             attached = inOpenBlock;
         }
 
@@ -579,7 +583,7 @@ final class ProseStructure {
 
         private final String attributes;
         private final List<Line> cells = new ArrayList<>();
-        /** The name each row begins with, by the place of its first cell in the grid. */
+        /** The name a cell begins with, by its place in the grid; with declared columns those of the first one only. */
         private final Map<Integer, String> leading = new LinkedHashMap<>();
         private int filled;
         private int firstLineCells;
@@ -635,7 +639,7 @@ final class ProseStructure {
                 var end = next < 0 ? line.length() : next - specifierBefore(line, position + 1, next).length();
                 var text = line.substring(Math.min(position + 1, end), end).strip();
                 var width = width(specifier);
-                if (columns > 0 && filled % columns == 0 || columns == 0 && position < 4) {
+                if (columns == 0 || filled % columns == 0) {
                     var place = filled;
                     leadingCode(text).ifPresent(name -> leading.put(place, name));
                 }
@@ -736,12 +740,11 @@ final class ProseStructure {
         /** The names the rows of data begin with; all names when the rows cannot be told apart. */
         private List<String> members() {
             var rows = rows();
-            if (rows == UNKNOWN) {
-                return List.copyOf(leading.values());
-            }
-            var first = headerRows() * width();
-            var end = first + rows * width();
-            return leading.entrySet().stream().filter(entry -> entry.getKey() >= first && entry.getKey() < end)
+            var width = Math.max(1, width());
+            var first = rows == UNKNOWN ? 0 : headerRows() * width;
+            var end = rows == UNKNOWN ? filled : first + rows * width;
+            return leading.entrySet().stream().filter(entry -> entry.getKey() % width == 0)
+                    .filter(entry -> entry.getKey() >= first && entry.getKey() < end)
                     .map(Map.Entry::getValue).toList();
         }
     }

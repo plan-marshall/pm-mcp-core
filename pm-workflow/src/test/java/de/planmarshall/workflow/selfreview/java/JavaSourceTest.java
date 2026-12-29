@@ -119,12 +119,12 @@ class JavaSourceTest {
     @Test
     @DisplayName("the members of every type are found, those of an anonymous class are not")
     void members() {
-        assertEquals(List.of("Outer#NAMES", "Outer#plain", "Outer#other", "Outer#{}", "Outer#Outer", "Outer#read",
+        assertEquals(List.of("Outer#NAMES", "Outer#plain", "Outer#other", "Outer#static {}", "Outer#Outer", "Outer#read",
                         "Outer#open",
                         "Outer.Kind.ONE#of", "Outer.Kind#of", "Outer.Port#ask",
                         "Outer.Port#hidden", "Outer.Pair#Pair", "Outer.Mark#value"),
                 source.members().stream().map(Member::key).toList(), "one entry per declaration");
-        assertEquals(MemberKind.INITIALIZER, member("Outer#{}").kind(), "a block without a name");
+        assertEquals(MemberKind.INITIALIZER, member("Outer#static {}").kind(), "a block without a name");
         assertEquals(MemberKind.CONSTRUCTOR, member("Outer#Outer").kind(), "a member with the name of its type");
         assertFalse(member("Outer#open").hasBody(), "an abstract method has no body");
     }

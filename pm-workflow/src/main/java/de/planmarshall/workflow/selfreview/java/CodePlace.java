@@ -43,7 +43,6 @@ record CodePlace(int position, List<Integer> branches) {
     private static final Set<String> WITH_BRANCH = Set.of(IF, FOR, WHILE, CATCH);
     private static final Set<String> WITH_SCOPE = Set.of(IF, WHILE, FOR, TRY, CATCH);
     private static final Set<String> BEFORE_ARM = Set.of(";", ":", "}");
-    private static final Set<String> TYPES = Set.of("class", "interface", "enum", "record");
     private static final Set<String> WITH_HEAD = Set.of(IF, FOR, WHILE, "switch", "synchronized");
 
     /** @throws NullPointerException if the branches are {@code null} */
@@ -166,8 +165,14 @@ record CodePlace(int position, List<Integer> branches) {
     private static boolean isAnonymousClass(List<Token> body, int block) {
         var head = body.get(block).is("{") ? headInFront(body, block) : -1;
         var index = head - 1;
-        while (index > 0 && !body.get(index).is("new") && JavaSource.isInTypeArguments(body.get(index))) {
-            index--;
+        while (index > 0 && !body.get(index).is("new")) {
+            var part = body.get(index).is(")") ? JavaSource.opening(body, index) : index;
+            var isOfType = part < index ? JavaSource.isOfAnnotation(body, part)
+                    : JavaSource.isInTypeArguments(body.get(index));
+            if (!isOfType) {
+                return false;
+            }
+            index = part - 1;
         }
         return index >= 0 && index < head - 1 && body.get(index).is("new");
     }
@@ -263,7 +268,7 @@ record CodePlace(int position, List<Integer> branches) {
 
     /** A keyword of a type in front of the name of one; {@code record} alone can be a variable. */
     private static boolean declaresType(List<Token> tokens, int start) {
-        return TYPES.contains(tokens.get(start).text()) && start + 2 < tokens.size()
+        return JavaSource.TYPE_KEYWORDS.contains(tokens.get(start).text()) && start + 2 < tokens.size()
                 && tokens.get(start + 1).kind() == Kind.IDENTIFIER
                 && !tokens.get(start + 2).is("=") && !tokens.get(start + 2).is(";");
     }

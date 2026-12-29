@@ -49,15 +49,15 @@ final class Documents {
      * @param path      the document at the head
      * @param phrase    the words that state something
      * @param stated    the stated number
-     * @param actual    the sizes it does not fit
+     * @param actual    the sizes it does not fit, each once and in ascending order
      * @param differing the members only one of the two names, when the number is the same
      */
     @Builder
     record Mismatch(String path, String phrase, int stated, List<Integer> actual, List<String> differing) {
 
-        /** A number that does not fit; the path follows with the place. */
+        /** A number that does not fit, whatever the order of the sizes; the path follows with the place. */
         static Mismatch ofCount(String phrase, int stated, List<Integer> actual) {
-            return new Mismatch("", phrase, stated, actual, List.of());
+            return new Mismatch("", phrase, stated, actual.stream().distinct().sorted().toList(), List.of());
         }
 
         /** Other members in the same number; the path follows with the place. */
@@ -72,7 +72,7 @@ final class Documents {
         private String reason() {
             return differing.isEmpty()
                     ? "states %d where the enumeration has %s".formatted(stated,
-                    String.join(" or ", actual.stream().distinct().map(String::valueOf).toList()))
+                    String.join(" or ", actual.stream().map(String::valueOf).toList()))
                     : "names other members than the enumeration: " + String.join(", ", differing);
         }
     }

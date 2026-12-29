@@ -29,8 +29,9 @@ content and no commit, so it has no ancestors. The step's row in the Normative S
   footprint that name a changed path or symbol. For a changed file the plan added, or one the fix deleted that the
   plan's change does not know, the deleted files of its content class count too, because it can have been one of them.
   The comparison stays base against head, the reach is that of the whole footprint, and each hunk brings its whole
-  passage: the section, list, table or block, or the member in Java. A file the fix deleted brings its whole text as
-  it was at the anchor (`lines_at: anchor`).
+  passage: the section, list, table or block, or the member in Java. That holds too
+  for a file the fix put back to its text at the base, which is in no footprint. A file the fix deleted brings its
+  whole text as it was at the anchor (`lines_at: anchor`).
 * `SelfReviewRound.close` sets `may_close` for a full round whose combined verdict is `clean` or `clean_unverified`, and
   for no other.
 * A review task without a verdict leaves the round `not_run` with the reason the task closed with, or `not_submitted`. A

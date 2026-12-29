@@ -37,14 +37,16 @@ import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
     private static final String PUBLIC = "public";
-    private static final String STATIC = "static";
+    /** The modifier of what belongs to the class. */
+    static final String STATIC = "static";
     private static final String FINAL = "final";
     private static final String INTERFACE = "interface";
 
     private static final Set<String> MODIFIERS = Set.of(PUBLIC, "protected", "private", STATIC, FINAL,
             "abstract", "synchronized", "native", "strictfp", "transient", "volatile", "default", "sealed", "non");
 
-    private static final Set<String> TYPE_KEYWORDS = Set.of("class", INTERFACE, "enum", "record");
+    /** What a declaration of a type begins with, in front of its name. */
+    static final Set<String> TYPE_KEYWORDS = Set.of("class", INTERFACE, "enum", "record");
 
     /** What a member is. */
     enum MemberKind {
@@ -307,7 +309,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
     /** The position behind the bracket that closes type arguments, or behind the opening one when they are none. */
     private static int endOfTypeArguments(List<Token> tokens, int index) {
         var depth = 0;
-        for (var position = index; position < tokens.size() && isInTypeArguments(tokens.get(position)); position++) {
+        var position = index;
+        while (position < tokens.size() && (isInTypeArguments(tokens.get(position))
+                || tokens.get(position).is("(") && isOfAnnotation(tokens, position))) {
             if (tokens.get(position).is("<")) {
                 depth++;
             } else if (tokens.get(position).is(">")) {
@@ -316,8 +320,55 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             if (depth == 0) {
                 return position + 1;
             }
+            position = tokens.get(position).is("(") ? closing(tokens, position) + 1 : position + 1;
         }
         return index + 1;
+    }
+
+    /**
+     * @param tokens some tokens
+     * @param open   the position of an opening bracket
+     * @return whether it opens the arguments of an annotation
+     */
+    static boolean isOfAnnotation(List<Token> tokens, int open) {
+        var name = open - 1;
+        while (name > 1 && tokens.get(name - 1).is(".")) {
+            name -= 2;
+        }
+        return name > 0 && tokens.get(name - 1).is("@");
+    }
+
+    /**
+     * @param tokens some tokens
+     * @param close  the position of the bracket that closes type arguments
+     * @return the position of the one that opens them; 0 without one
+     */
+    static int openingOfTypeArguments(List<Token> tokens, int close) {
+        var depth = 0;
+        for (var index = close; index > 0; index--) {
+            if (tokens.get(index).is(">")) {
+                depth++;
+            } else if (tokens.get(index).is("<")) {
+                depth--;
+            }
+            if (depth == 0) {
+                return index;
+            }
+        }
+        return 0;
+    }
+
+    /**
+     * @param tokens some tokens
+     * @param call   the position of the name of a call
+     * @return where the call starts behind the dot: at its type arguments, or at its name when it has none
+     */
+    static int behindReceiver(List<Token> tokens, int call) {
+        if (call < 3 || !tokens.get(call - 1).is(">")) {
+            return call;
+        }
+        var open = openingOfTypeArguments(tokens, call - 1);
+        return open > 1 && tokens.get(open - 1).is(".") ? open : call;
     }
 
     /**
@@ -347,7 +398,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
      * @return where what the call is made on starts, with the calls in front of it; the position itself without one
      */
     static int receiverStart(List<Token> tokens, int call) {
-        var start = call;
+        var start = behindReceiver(tokens, call);
         while (start > 1 && tokens.get(start - 1).is(".")) {
             start -= 2;
             while (start > 0 && isClosing(tokens.get(start))) {
@@ -357,6 +408,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 }
                 start = open - 1;
             }
+            start = behindReceiver(tokens, start);
         }
         return start;
     }
@@ -567,7 +619,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 header.parameters = owner.components;
                 add(header, type, code.get(position - 1).text(), MemberKind.CONSTRUCTOR, body);
             } else {
-                add(header, type, "{}", MemberKind.INITIALIZER, body);
+                // the blocks of one kind run together, one kind with the class and the other with each object
+                add(header, type, header.modifiers.contains(STATIC) ? "static {}" : "{}", MemberKind.INITIALIZER,
+                        body);
             }
             index = close + 1;
         }

@@ -17,6 +17,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -382,6 +383,31 @@ class CountProseDetectorTest {
 
         assertEquals(1, detector.detect(ReviewSurface.of(List.of(list, new ChangedContent("doc/other.adoc", null, null,
                 "= Other\n\nThe two flags of <<flags.adoc#flags>> decide.\n")))).size(), "the list has three items");
+    }
+
+    @Test
+    @DisplayName("two lists that changed places are the mismatch the base had")
+    void reorderedLists() {
+        var text = "== Flags\n\nThe four flags.\n\n%s\n\nText.\n\n%s\n";
+        var two = "* a\n* b";
+        var three = "* c\n* d\n* e";
+        var base = text.formatted(two, three);
+
+        assertTrue(detector.detect(ReviewSurface.of(List.of(new ChangedContent("doc/a.adoc", null, base,
+                text.formatted(three, two))))).isEmpty(), "neither the sentence nor a size changed");
+        assertEquals(1, detector.detect(ReviewSurface.of(List.of(new ChangedContent("doc/a.adoc", null, base,
+                text.formatted(three + "\n* f\n* g", two))))).size(), "the other list has another size now");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"----, 0", "...., 0", "////, 1", ", 1"})
+    @DisplayName("the anchor of another block is not the one of the list below it")
+    void anchorOfAnotherBlock(@Nullable String delimiter, int expected) {
+        var block = delimiter == null ? "" : delimiter + "\nx\n" + delimiter + "\n\n";
+
+        assertEquals(expected, detector.detect(ReviewSurface.of(List.of(new ChangedContent("doc/a.adoc", null, null,
+                "== A\n\nThe three flags of <<code>> decide.\n\n== B\n\n[#code]\n" + block + "* a\n* b\n"))))
+                .size(), "the anchor names the block behind it");
     }
 
     @Test

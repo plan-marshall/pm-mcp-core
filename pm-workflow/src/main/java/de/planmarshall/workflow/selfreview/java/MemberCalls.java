@@ -11,10 +11,8 @@ package de.planmarshall.workflow.selfreview.java;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -66,8 +64,8 @@ final class MemberCalls {
     /** The name of a type parameter by convention. */
     private static final Pattern TYPE_PARAMETER = Pattern.compile("[A-Z]\\d?\\b");
 
-    private final Map<String, Set<String>> supertypes = new HashMap<>();
-    private final Map<String, Set<String>> headWords = new HashMap<>();
+    private final Hierarchy atBase;
+    private final Hierarchy atHead;
     private final List<SourcePair> files;
 
     /**
@@ -77,19 +75,17 @@ final class MemberCalls {
      */
     MemberCalls(List<SourcePair> files) {
         this.files = List.copyOf(files);
-        for (var file : files) {
-            var sides = new ArrayList<JavaSource.Type>();
-            if (file.base() != null) {
-                sides.addAll(file.base().types());
-            }
-            if (file.head() != null) {
-                sides.addAll(file.head().types());
-            }
-            sides.forEach(type -> supertypes.computeIfAbsent(type.simpleName(), _ -> new HashSet<>())
-                    .addAll(type.supertypes()));
-            sides.forEach(type -> headWords.computeIfAbsent(type.simpleName(), _ -> new HashSet<>())
-                    .addAll(List.of(type.head().split(" "))));
-        }
+        atBase = new Hierarchy(files.stream().map(SourcePair::base));
+        atHead = new Hierarchy(files.stream().map(SourcePair::head));
+    }
+
+    private boolean isAtBase(JavaSource side) {
+        return files.stream().anyMatch(file -> file.base() == side);
+    }
+
+    /** The types as the version of the code declares them that a call stands in. */
+    private Hierarchy hierarchy(JavaSource side) {
+        return isAtBase(side) ? atBase : atHead;
     }
 
     /**
@@ -168,11 +164,18 @@ final class MemberCalls {
         if (body.get(index).is(THIS) || body.get(index).is(SUPER)) {
             return body.get(index).text();
         }
-        return index > 1 && body.get(index - 1).is(".") ? body.get(index - 2).text() : "";
+        var name = receiverName(body, index);
+        return name < 0 ? "" : body.get(name).text();
+    }
+
+    /** The position of the last name in front of the dot; negative for a call without a receiver. */
+    private static int receiverName(List<Token> body, int index) {
+        var start = JavaSource.behindReceiver(body, index);
+        return start > 1 && body.get(start - 1).is(".") ? start - 2 : -1;
     }
 
     private boolean isMeant(Site site, Member called, int arguments) {
-        var isAtBase = files.stream().anyMatch(file -> file.base() == site.side());
+        var isAtBase = isAtBase(site.side());
         return reaches(site, called, arguments) && files.stream()
                 .flatMap(file -> (isAtBase ? file.baseMembers() : file.headMembers()).stream())
                 .noneMatch(other -> hides(site, other, called));
@@ -184,26 +187,26 @@ final class MemberCalls {
      */
     private boolean hides(Site site, Member other, Member called) {
         var type = simple(other.type());
+        var types = hierarchy(site.side());
         return other.isExecutable() && other.hasBody() && other.kind() == called.kind()
-                && extendsType(type, simple(called.type()), new HashSet<>())
+                && types.isExtending(type, simple(called.type()))
                 && (called.kind() == MemberKind.CONSTRUCTOR
                 ? site.body().get(site.index()).is(SUPER) && other.parameters().size() == called.parameters().size()
-                : overrides(other, called))
-                && madeOn(site).stream().anyMatch(made -> made.equals(type) || extendsType(made, type,
-                new HashSet<>()));
+                : overrides(other, called, types))
+                && madeOn(site).stream().anyMatch(made -> made.equals(type) || types.isExtending(made, type));
     }
 
     /** Whether a method has the name and the parameters of an inherited one, whose types can be type parameters. */
-    private boolean overrides(Member method, Member inherited) {
+    private static boolean overrides(Member method, Member inherited, Hierarchy types) {
         var own = method.parameters();
         var others = inherited.parameters();
         return method.name().equals(inherited.name()) && own.size() == others.size() && IntStream.range(0, own.size())
                 .allMatch(index -> isBoundTo(own.get(index).type(), others.get(index).type(),
-                        simple(method.type())));
+                        simple(method.type()), types));
     }
 
     /** Whether a type is the inherited one, or can stand for its type parameter: a type of the hierarchy names it. */
-    private boolean isBoundTo(String own, String inherited, String declaring) {
+    private static boolean isBoundTo(String own, String inherited, String declaring, Hierarchy types) {
         var type = withoutArguments(own);
         var other = withoutArguments(inherited);
         var parameter = TYPE_PARAMETER.matcher(other);
@@ -215,9 +218,7 @@ final class MemberCalls {
         }
         var argument = type.substring(0, type.length() - (other.length() - parameter.end())).strip();
         var name = argument.substring(argument.lastIndexOf('.') + 1).strip();
-        return "Object".equals(name) || headWords.entrySet().stream()
-                .anyMatch(head -> (head.getKey().equals(declaring)
-                        || extendsType(declaring, head.getKey(), new HashSet<>())) && head.getValue().contains(name));
+        return "Object".equals(name) || types.names(declaring, name);
     }
 
     private static String withoutArguments(String type) {
@@ -230,7 +231,7 @@ final class MemberCalls {
         var receiver = receiver(site.body(), site.index());
         var own = simple(site.caller().type());
         if (SUPER.equals(receiver)) {
-            return supertypes.getOrDefault(own, Set.of());
+            return hierarchy(site.side()).extendedBy(own);
         }
         if (receiver.isEmpty() || THIS.equals(receiver)) {
             return Set.of(own);
@@ -250,10 +251,11 @@ final class MemberCalls {
             return reachesWithoutReceiver(called, site.side(), caller, arguments);
         }
         if (SUPER.equals(receiver)) {
-            return extendsType(simple(caller.type()), type, new HashSet<>());
+            return hierarchy(site.side()).isExtending(simple(caller.type()), type);
         }
+        var types = hierarchy(site.side());
         var declared = declaredTypes(site, receiver);
-        if (receiver.equals(type) || declared.stream().anyMatch(each -> isRelated(each, type))) {
+        if (receiver.equals(type) || declared.stream().anyMatch(each -> types.isRelated(each, type))) {
             return true;
         }
         var isUnknown = declared.isEmpty() && !GuardStrength.isTypeName(receiver);
@@ -270,18 +272,7 @@ final class MemberCalls {
                 && member.name().equals(called.name()) && takes(member, arguments)
                 && (caller.type() + ".").startsWith(member.type() + "."));
         var type = simple(called.type());
-        return isOwn || extendsType(simple(caller.type()), type, new HashSet<>()) || !hasOwn && names(side, type);
-    }
-
-    private boolean isRelated(String declared, String type) {
-        return declared.equals(type) || extendsType(declared, type, new HashSet<>())
-                || extendsType(type, declared, new HashSet<>());
-    }
-
-    private boolean extendsType(String type, String other, Set<String> seen) {
-        var direct = supertypes.getOrDefault(type, Set.of());
-        return seen.add(type) && (direct.contains(other)
-                || direct.stream().anyMatch(each -> extendsType(each, other, seen)));
+        return isOwn || hierarchy(side).isExtending(simple(caller.type()), type) || !hasOwn && names(side, type);
     }
 
     /** Whether a file names a type or declares it. */
@@ -299,10 +290,11 @@ final class MemberCalls {
      * is declared nowhere or the call is made on no name.
      */
     private static Set<String> declaredTypes(Site site, String name) {
-        if (site.body().get(site.index() - 2).kind() != Kind.IDENTIFIER) {
+        var last = receiverName(site.body(), site.index());
+        if (site.body().get(last).kind() != Kind.IDENTIFIER) {
             return Set.of();
         }
-        var isQualified = site.index() > 2 && site.body().get(site.index() - 3).is(".");
+        var isQualified = last > 0 && site.body().get(last - 1).is(".");
         var local = isQualified ? Set.<String>of() : localType(site, name);
         if (!local.isEmpty()) {
             return local;
@@ -359,27 +351,13 @@ final class MemberCalls {
     }
 
     private static Stream<String> typeBefore(List<Token> code, int name) {
-        var type = code.get(name - 1).is(">") ? beforeTypeArguments(code, name - 1) : name - 1;
+        var end = code.get(name - 1).is(">") ? JavaSource.openingOfTypeArguments(code, name - 1) : name;
+        var type = Math.max(0, end - 1);
         var word = code.get(type);
         if (word.is(WITHOUT_TYPE) || word.kind() == Kind.IDENTIFIER && TYPE_PARAMETER.matcher(word.text()).matches()) {
             return Stream.of(WITHOUT_TYPE);
         }
         return word.kind() == Kind.IDENTIFIER && Character.isUpperCase(word.text().charAt(0))
                 ? Stream.of(word.text()) : Stream.empty();
-    }
-
-    private static int beforeTypeArguments(List<Token> code, int close) {
-        var depth = 0;
-        for (var index = close; index > 0; index--) {
-            if (code.get(index).is(">")) {
-                depth++;
-            } else if (code.get(index).is("<")) {
-                depth--;
-            }
-            if (depth == 0) {
-                return index - 1;
-            }
-        }
-        return 0;
     }
 }

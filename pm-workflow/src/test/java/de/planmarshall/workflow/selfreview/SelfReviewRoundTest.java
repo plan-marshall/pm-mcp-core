@@ -303,6 +303,19 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("a file the fix put back to the text of the base brings the passage it changed")
+        void restoredFile() {
+            var before = TABLE.replace("|one |yes", "|one |no");
+
+            var round = open(input(delta("b.adoc", new Hunk(8, 1, 8, 1)), List.of(changed("c.adoc", null, "= C\n")),
+                    changed("b.adoc", before, TABLE)));
+
+            assertEquals(List.of(new LineRange(5, 10)),
+                    of(round, Origin.PASSAGE).stream().map(SurfaceCandidate::lines).toList(),
+                    "the file is no longer part of the change");
+        }
+
+        @Test
         @DisplayName("a changed file whose two texts are missing is refused")
         void missingTexts() {
             var scope = delta("A.java", new Hunk(1, 1, 1, 1));
@@ -448,6 +461,24 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("a new file at the old path of a moved one does not hide who changed the moved one")
+        void reusedPath() {
+            var renamed = new ChangedContent("new/A.java", "old/A.java", GUARDED, UNGUARDED);
+            var other = "class Other { }";
+            var files = List.of(renamed, changed("old/A.java", null, other));
+            var gone = new FileVersion("old/A.java", "TASK-2", null);
+            var moved = new FileVersion("new/A.java", "TASK-2", UNGUARDED);
+            var reused = new FileVersion("old/A.java", "TASK-3", other);
+
+            assertEquals("TASK-1", removedBy(files, new FileVersion("old/A.java", "TASK-1", UNGUARDED), gone, moved,
+                    reused), "the guard went before the move");
+            assertEquals("TASK-2", removedBy(files, new FileVersion("old/A.java", "TASK-1", GUARDED), gone, moved,
+                    reused), "the guard went with the move");
+            assertEquals("TASK-4", removedBy(files, gone, new FileVersion("new/A.java", "TASK-2", GUARDED), reused,
+                    new FileVersion("new/A.java", "TASK-4", UNGUARDED)), "the guard went after the move");
+        }
+
+        @Test
         @DisplayName("a file its writer edited first and deleted later names that writer")
         void writerOfADeletion() {
             var deleted = changed("A.java", GUARDED, null);
@@ -487,8 +518,12 @@ class SelfReviewRoundTest {
         }
 
         private @Nullable String removedBy(ChangedContent file, FileVersion... versions) {
+            return removedBy(List.of(file), versions);
+        }
+
+        private @Nullable String removedBy(List<ChangedContent> files, FileVersion... versions) {
             var input = RoundInput.builder().scope(FULL)
-                    .surface(ReviewSurface.of(List.of(file)))
+                    .surface(ReviewSurface.of(files))
                     .detectedDomains(Set.of("java")).diagnostics(List.of()).worktree("/work").sinceAnchor(List.of())
                     .versions(List.of(versions)).build();
             return open(input).candidates().getFirst().removedBy();

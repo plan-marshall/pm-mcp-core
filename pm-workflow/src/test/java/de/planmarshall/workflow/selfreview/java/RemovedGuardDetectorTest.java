@@ -578,6 +578,37 @@ class RemovedGuardDetectorTest {
                     }""", types), "the call can mean the inherited method");
         }
 
+        @ParameterizedTest(name = "{0} to {1}")
+        @CsvSource({"Root<String>, Root<Integer>, 1", "Root<Integer>, Root<Integer>, 1",
+                "Root<Integer>, Root<String>, 0", "Root<String>, Other, 0"})
+        @DisplayName("a call at the head is read with the types as the head declares them")
+        void hierarchyOfTheHead(String before, String after, int expected) {
+            var root = "class Root<T> {\nvoid put(T id) {\n}\n}\nclass Other {\n}\n";
+            var middle = """
+                    class Middle extends %s {
+                    void put(String id) {
+                    Objects.requireNonNull(id);
+                    }
+                    }
+                    """;
+            var caller = """
+                    class Use {
+                    Middle other;
+                    void run(String name) {
+                    Objects.requireNonNull(name);
+                    other.put(name);
+                    }
+                    }
+                    """;
+
+            assertEquals(expected, detector.detect(new ReviewSurface(List.of(
+                            new ChangedContent("src/Middle.java", null, middle.formatted(before),
+                                    middle.formatted(after)),
+                            new ChangedContent("src/Use.java", null, caller,
+                                    caller.replace("Objects.requireNonNull(name);\n", ""))),
+                    List.of(ChangedContent.unchanged(OTHER, root)))).size(), "the call can mean the inherited method");
+        }
+
         @Test
         @DisplayName("a call at the base means the member that was the nearest there")
         void nearestAtTheBase() {
@@ -738,7 +769,8 @@ class RemovedGuardDetectorTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"Handler", "Handler<String>", "Handler<String[]>", "a.Handler<Map<String, int[][]>>"})
+    @ValueSource(strings = {"Handler", "Handler<String>", "Handler<String[]>", "a.Handler<Map<String, int[][]>>",
+            "Handler<@Anno(1) String[]>", "Handler<@Anno String, @a.Anno({1, 2}) String>"})
     @DisplayName("a call in a method of an anonymous class is no longer made on every way")
     void anonymousClass(String handler) {
         var body = """
@@ -750,6 +782,37 @@ class RemovedGuardDetectorTest {
         assertEquals(1, besideChecks(body.formatted("Objects.requireNonNull(name);"), body.formatted(
                 "bus.on(new " + handler + "() { public void run() { checks.of(name); } });")),
                 "the check runs only when the handler does");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"checks.of(name);, 1", "checks.<String>of(name);, 1", "'checks.<Map<String, int[]>>of(name);', 1",
+            "of(name);, 0", "this.<String>of(name);, 0"})
+    @DisplayName("a call with type arguments is made on what stands in front of them")
+    void explicitTypeArguments(String call, int expected) {
+        var body = """
+                private Checks checks;
+                void put(String name) {
+                %s
+                }
+                void of(String id) {
+                Objects.requireNonNull(id);
+                }""";
+
+        assertEquals(expected, detector.detect(new ReviewSurface(List.of(new ChangedContent(PATH, null,
+                        type(body.formatted("Objects.requireNonNull(name);")), type(body.formatted(call)))),
+                List.of(ChangedContent.unchanged(OTHER, "class Checks {\nvoid of(String id) { }\n}")))).size(),
+                "the own method checks and the other does not");
+    }
+
+    @ParameterizedTest(name = "{0} to {1}")
+    @CsvSource({"static, '', 1", "'', static, 1", "static, static, 0", "'', '', 0", "static, Store(), 1",
+            "'', Store(), 0", "static, static void load(), 0"})
+    @DisplayName("a check that moved between the class and its objects is a removed one")
+    void initializer(String before, String after, int expected) {
+        var block = "static String name;\n%s {\nObjects.requireNonNull(name);\n}";
+
+        assertEquals(expected, changed(type(block.formatted(before)), type(block.formatted(after))).size(),
+                "the two blocks run at different times");
     }
 
     @ParameterizedTest(name = "{0}")

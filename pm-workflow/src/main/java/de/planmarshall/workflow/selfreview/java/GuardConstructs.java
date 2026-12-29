@@ -256,7 +256,7 @@ class GuardConstructs {
         /** What a call is made on, with the calls in front of it; empty for a call without a receiver. */
         private String receiver(int index) {
             var start = JavaSource.receiverStart(body, index);
-            return start == index ? "" : text(body.subList(start, index - 1));
+            return start == index ? "" : text(body.subList(start, JavaSource.behindReceiver(body, index) - 1));
         }
 
         /** The real path of a path is the same whether it was made absolute or normalized before. */

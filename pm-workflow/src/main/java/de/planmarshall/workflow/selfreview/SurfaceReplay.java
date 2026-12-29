@@ -1,0 +1,159 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.selfreview;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.OptionalInt;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.workflow.selfreview.RoundInput.FileVersion;
+
+/**
+ * The files of a round as each step or task left them (PM-WF-29), from which a candidate learns who removed something.
+ * A path can hold two files one after the other: until a move the one that has another path at the head, and the new
+ * one after it.
+ *
+ * @since 0.1
+ */
+final class SurfaceReplay {
+
+    private final ReviewSurface surface;
+    private final List<FileVersion> versions;
+
+    /** For the old path of a moved file that holds another one now, the first version of the change that moved it. */
+    private final Map<String, Integer> moves = new HashMap<>();
+
+    /**
+     * @param surface  the files at the head
+     * @param versions what each change left, in the order of the changes
+     */
+    SurfaceReplay(ReviewSurface surface, List<FileVersion> versions) {
+        this.surface = surface;
+        this.versions = List.copyOf(versions);
+        for (var file : surface.footprint()) {
+            var before = file.basePath();
+            if (before != null && isReused(before)) {
+                moveOf(file.path(), before).ifPresent(index -> moves.put(before, index));
+            }
+        }
+    }
+
+    /** Whether a path holds a file at the head that did not stand there at the base; a copy leaves the first one. */
+    private boolean isReused(String path) {
+        return surface.footprint().stream().anyMatch(file -> file.path().equals(path)
+                && (file.base() == null || file.basePath() != null));
+    }
+
+    private OptionalInt moveOf(String path, String before) {
+        var first = IntStream.range(0, versions.size()).filter(index -> versions.get(index).path().equals(path)
+                || versions.get(index).path().equals(before) && versions.get(index).text() == null).findFirst();
+        return first.isEmpty() ? first : IntStream.rangeClosed(0, first.getAsInt())
+                .filter(index -> isOneChange(index, first.getAsInt())).findFirst();
+    }
+
+    private boolean isOneChange(int from, int to) {
+        return versions.subList(from, to).stream()
+                .allMatch(version -> version.writer().equals(versions.get(to).writer()));
+    }
+
+    /** @return the number of versions after each change, from the last one back to none; one can write several files */
+    List<Integer> ends() {
+        return IntStream.rangeClosed(0, versions.size()).map(back -> versions.size() - back)
+                .filter(count -> count == 0 || count == versions.size() || !isOneChange(count - 1, count))
+                .boxed().toList();
+    }
+
+    /**
+     * The surface as the first changes left it. A file without a text of its own stands as it is at the head, a renamed
+     * one has the text the last change left under its old or its new path, and a file that a change wrote and a later
+     * one took back is part of the change in between.
+     *
+     * @param written the number of versions
+     * @return the files as they were then
+     */
+    ReviewSurface after(int written) {
+        var texts = new HashMap<String, @Nullable String>();
+        versions.subList(0, written).forEach(version -> texts.put(version.path(), version.text()));
+        var files = new ArrayList<ChangedContent>();
+        for (var file : surface.footprint()) {
+            var last = last(file, written);
+            if (last.isPresent()) {
+                add(files, file, last.get().text());
+            } else {
+                var isWrittenLater = IntStream.range(written, versions.size()).anyMatch(index -> isOf(file, index));
+                add(files, file, isWrittenLater ? file.base() : file.head());
+            }
+        }
+        var own = new HashSet<>(surface.footprintPaths());
+        surface.footprint().stream().map(ChangedContent::basePath).filter(Objects::nonNull).forEach(own::add);
+        var context = new ArrayList<ChangedContent>();
+        for (var file : surface.context()) {
+            if (texts.containsKey(file.path())) {
+                own.add(file.path());
+                add(files, file, texts.get(file.path()));
+            } else {
+                context.add(file);
+            }
+        }
+        texts.entrySet().stream().filter(entry -> entry.getValue() != null && !own.contains(entry.getKey()))
+                .map(entry -> new ChangedContent(entry.getKey(), null, null, entry.getValue())).forEach(files::add);
+        return new ReviewSurface(files, context);
+    }
+
+    /** Whether a version is one of a file: under its path, or under its old one before the move. */
+    private boolean isOf(ChangedContent file, int index) {
+        var path = versions.get(index).path();
+        var move = moves.get(path);
+        if (path.equals(file.path())) {
+            return move == null || index >= move;
+        }
+        if (!path.equals(file.basePath())) {
+            return false;
+        }
+        if (move == null) {
+            return !surface.footprintPaths().contains(path);
+        }
+        return index < move || versions.get(index).text() == null && isOneChange(move, index);
+    }
+
+    /**
+     * What the last change that wrote a file left. A move writes both of its paths, and the text is under one; it
+     * counts when no other change came in between.
+     */
+    private Optional<FileVersion> last(ChangedContent file, int written) {
+        var latest = Stream.of(file.path(), Objects.requireNonNullElse(file.basePath(), file.path())).distinct()
+                .map(path -> IntStream.range(0, written)
+                        .filter(index -> versions.get(index).path().equals(path) && isOf(file, index)).max())
+                .flatMapToInt(OptionalInt::stream).boxed().sorted(Comparator.reverseOrder()).toList();
+        if (latest.isEmpty()) {
+            return Optional.empty();
+        }
+        var end = latest.getFirst();
+        return latest.stream().filter(index -> isOneChange(index, end)).map(versions::get)
+                .filter(version -> version.text() != null).findFirst().or(() -> Optional.of(versions.get(end)));
+    }
+
+    private static void add(List<ChangedContent> files, ChangedContent file, @Nullable String text) {
+        if (text != null || file.base() != null) {
+            files.add(new ChangedContent(file.path(), file.basePath(), file.base(), text));
+        }
+    }
+}

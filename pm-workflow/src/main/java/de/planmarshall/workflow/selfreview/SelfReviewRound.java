@@ -11,7 +11,6 @@ package de.planmarshall.workflow.selfreview;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -19,7 +18,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -194,7 +192,8 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var passages = new ArrayList<SurfaceCandidate>();
         for (var file : changed) {
             var head = input.surface().footprint().stream().filter(each -> each.path().equals(file.path())).findFirst()
-                    .flatMap(ChangedContent::atHead);
+                    .flatMap(ChangedContent::atHead).or(() -> sinceAnchor(input, file.path())
+                            .flatMap(ChangedContent::atHead));
             if (head.isPresent()) {
                 file.hunks().stream().map(hunk -> passage(surfacers, file.path(), head.get(), hunk)).distinct()
                         .map(lines -> SurfaceCandidate.atHead(FIX_PASSAGE, file.path(), lines, "changed lines",
@@ -207,10 +206,15 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         return passages;
     }
 
+    /** The two texts of a file the fix changed; one it put back to the base is in no footprint. */
+    private static Optional<ChangedContent> sinceAnchor(RoundInput input, String path) {
+        return input.sinceAnchor().stream().filter(each -> each.path().equals(path)).findFirst();
+    }
+
     /** A file the fix deleted, as it was at the last reviewed round. */
     private static Optional<SurfaceCandidate> deleted(RoundInput input, String path) {
-        return input.sinceAnchor().stream().filter(each -> each.path().equals(path) && each.head() == null).findFirst()
-                .flatMap(ChangedContent::atBase).map(text -> {
+        var before = sinceAnchor(input, path).filter(each -> each.head() == null).flatMap(ChangedContent::atBase);
+        return before.map(text -> {
             var lines = text.lines().toList();
             return SurfaceCandidate.builder().detector(FIX_PASSAGE).path(path)
                     .lines(new LineRange(1, Math.max(1, lines.size()))).cause("deleted file")
@@ -246,8 +250,9 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
                 .collect(Collectors.toCollection(ArrayList::new));
         var versions = input.versions().stream().filter(version -> detector.contentClasses()
                 .contains(SurfacerSelection.contentClassOf(version.path()))).toList();
-        for (var written : ends(versions)) {
-            var missing = detector.detect(after(input.surface(), versions, written));
+        var replay = new SurfaceReplay(input.surface(), versions);
+        for (var written : replay.ends()) {
+            var missing = detector.detect(replay.after(written));
             pending.removeIf(candidate -> missing.stream().noneMatch(each -> each.path().equals(candidate.path())
                     && each.removed().equals(candidate.removed())));
             for (var candidate : pending) {
@@ -260,74 +265,6 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
             }
         }
         return writers;
-    }
-
-    /** The number of versions after each change, from the last one back to none; one change can write several files. */
-    private static List<Integer> ends(List<RoundInput.FileVersion> versions) {
-        return IntStream.rangeClosed(0, versions.size()).map(back -> versions.size() - back)
-                .filter(count -> count == 0 || count == versions.size()
-                        || !versions.get(count).writer().equals(versions.get(count - 1).writer()))
-                .boxed().toList();
-    }
-
-    /**
-     * The surface as the first changes left it. A file without a text of its own stands as it is at the head, a renamed
-     * one has the text the last change left under its old or its new path, and a file that a change wrote and a later
-     * one took back is part of the change in between.
-     */
-    private static ReviewSurface after(ReviewSurface surface, List<RoundInput.FileVersion> versions, int written) {
-        var handed = versions.stream().map(RoundInput.FileVersion::path).collect(Collectors.toSet());
-        var texts = new HashMap<String, @Nullable String>();
-        versions.subList(0, written).forEach(version -> texts.put(version.path(), version.text()));
-        var own = new HashSet<>(surface.footprintPaths());
-        var files = new ArrayList<ChangedContent>();
-        for (var file : surface.footprint()) {
-            var before = file.basePath();
-            var paths = before == null || own.contains(before) ? List.of(file.path()) : List.of(file.path(), before);
-            var last = last(versions.subList(0, written), paths);
-            if (last.isPresent()) {
-                add(files, file, last.get().text());
-            } else {
-                add(files, file, paths.stream().anyMatch(handed::contains) ? file.base() : file.head());
-            }
-        }
-        surface.footprint().stream().map(ChangedContent::basePath).filter(Objects::nonNull).forEach(own::add);
-        var context = new ArrayList<ChangedContent>();
-        for (var file : surface.context()) {
-            if (texts.containsKey(file.path())) {
-                own.add(file.path());
-                add(files, file, texts.get(file.path()));
-            } else {
-                context.add(file);
-            }
-        }
-        texts.entrySet().stream().filter(entry -> entry.getValue() != null && !own.contains(entry.getKey()))
-                .map(entry -> new ChangedContent(entry.getKey(), null, null, entry.getValue())).forEach(files::add);
-        return new ReviewSurface(files, context);
-    }
-
-    /**
-     * What the last change that wrote one of the paths left. A move writes both of them, and the text is under one; it
-     * counts when no other change came in between.
-     */
-    private static Optional<RoundInput.FileVersion> last(List<RoundInput.FileVersion> written, List<String> paths) {
-        var latest = paths.stream().map(path -> IntStream.range(0, written.size())
-                .filter(index -> written.get(index).path().equals(path)).max())
-                .flatMapToInt(OptionalInt::stream).boxed().sorted(Comparator.reverseOrder()).toList();
-        if (latest.isEmpty()) {
-            return Optional.empty();
-        }
-        var end = latest.getFirst();
-        var last = written.get(end);
-        return latest.stream().filter(index -> written.subList(index, end).stream()
-                .allMatch(version -> version.writer().equals(last.writer())))
-                .map(written::get).filter(version -> version.text() != null).findFirst().or(() -> Optional.of(last));
-    }
-
-    private static void add(List<ChangedContent> files, ChangedContent file, @Nullable String text) {
-        if (text != null || file.base() != null) {
-            files.add(new ChangedContent(file.path(), file.basePath(), file.base(), text));
-        }
     }
 
     /** @return whether the detectors covered the change; {@code REVIEWED} says only that a review can count */

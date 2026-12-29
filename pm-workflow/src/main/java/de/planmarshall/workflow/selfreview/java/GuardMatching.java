@@ -24,6 +24,7 @@ import de.planmarshall.workflow.selfreview.ReviewSurface;
 import de.planmarshall.workflow.selfreview.java.GuardConstructs.Guard;
 import de.planmarshall.workflow.selfreview.java.GuardConstructs.GuardKind;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
+import de.planmarshall.workflow.selfreview.java.JavaSource.MemberKind;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Parameter;
 
 /**
@@ -163,7 +164,7 @@ final class GuardMatching {
     private boolean becameMember(Placed placed, Placed other) {
         var guard = placed.guard();
         var member = other.guard().member();
-        if (!other.source().isNew(member)) {
+        if (!other.source().isNew(member) || !runAlike(guard.member(), member)) {
             return false;
         }
         if (member.name().equals(guard.member().name())) {
@@ -171,6 +172,12 @@ final class GuardMatching {
         }
         return (guard.kind() == GuardKind.TEST_METHOD || sameAfterRename(guard, other.guard()))
                 && (hasBodyOf(placed, other) || isCalledInstead(guard.member(), member));
+    }
+
+    /** Whether a member can take the place of a block: of one that runs with the class only a static one can. */
+    private static boolean runAlike(Member old, Member other) {
+        var isBlock = old.kind() == MemberKind.INITIALIZER || other.kind() == MemberKind.INITIALIZER;
+        return !isBlock || old.modifiers().contains(JavaSource.STATIC) == other.modifiers().contains(JavaSource.STATIC);
     }
 
     private static boolean hasBodyOf(Placed placed, Placed other) {
