@@ -32,6 +32,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-29 — **PLAN-CL-118 analyzed** (operator: "analyze, cleanup, condense, handle-open, land" and "emit"; `landings/PLAN-CL-118.md`). No blocker and no major. Two false sentences on what stands behind a tombstone are PLAN-CL-121 D6; the audit record `worker_starts_stopped`, which the specification names and nothing writes, is PLAN-CL-121 D3; seven minors are in `closing-register.md`. A repeat behind a tombstone is refused as `settleTerminal` answers empty there, in the code and not by a weaker sentence (~78 %).
 - 2026-12-29 — **Operator: the stages of the escape distance** ("yes", to the recommendation): build, self-review, automatic review and human as staged in PLAN-CL-119; the Q-Gate, the code review, the security audit and the analysis providers are listed apart. PLAN-CL-119 has no open question left.
 - 2026-12-29 — **Operator: the detectors of PLAN-CL-119** ("yes", to the recommendation): documents and Java as staged, plus the narrow forms of unvalidated boundary input and of a description that no longer fits its body; unguarded flags is left out, Python and JavaScript read `not_scanned`.
 - 2026-12-29 — **PLAN-CL-117 analyzed** (operator: "analyze, cleanup, condense, land"; `landings/PLAN-CL-117.md`). No blocker and no major. One false sentence in Workflow DSL 03, two minors that contradict ADR `workflow-engine/042` or show two links as equal, and one unstable test go to PLAN-CL-121 D5; the other three minors are in `closing-register.md`.
@@ -234,15 +235,13 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Open Defects
 
-Grouped by who carries the rest; minors stay in the landing records. The entries were re-read at `8d15d4173` on 2026-12-29.
+Grouped by who carries the rest; minors stay in the landing records. The entries were re-read at `4b2c0ac2b` on 2026-12-29.
 
-- **Carried by PLAN-CL-118** (five deliverables): the role a dead probe keeps shut and the count of `PM-WATCH-DISP-81` (D1), a bare repository after `git sparse-checkout` (D2), the repeated end behind a tombstone, the half-created epic and the deletion that failed (D3), the reason a chat's offer hides and two missing register rows (D4), the writer of a catalogue file (D5). In plan-marshall-mcp the catalogue routes wait for D5. In plan-marshall-mcp the repeat of the ends at the start of the daemon waits for D3, and no worker may be started on the eligibility gate alone (`landings/PLAN-CL-108.md` M3). (history.md:4061-4062)
-  [keep: open_item — closes when PLAN-CL-118 lands]
 - **Carried by PLAN-CL-119** (five deliverables, running): the self-review step with its surfacers, detectors and rounds (D1 to D3), and the quality report of the retrospective (D4, D5). Its questions to the operator are answered. The epic is not closed before it. (history.md:4063-4064)
   [keep: open_item — closes when PLAN-CL-119 lands]
 - **Carried by PLAN-CL-120** (five deliverables, staged): the wait for a killed process, the short disk, `prepare` and `tree_setup` for a new tree, and the planning tree (tasks 2, 3, 4, 7 and 8 of the package `worktree-build-and-wait-gaps`). (history.md:4065-4066)
   [keep: open_item — closes when PLAN-CL-120 lands]
-- **Carried by PLAN-CL-121** (five deliverables, staged; it waits for PLAN-CL-118): the CI start window, the rate limit told by its text, the usage-limit hold and the report marked unread (tasks 5, 6, 9 and 10 of that package), and what PLAN-CL-117 left (D5). It is the shared place for later leftovers on waits and reports. (history.md:4067-4068)
+- **Carried by PLAN-CL-121** (six deliverables, staged): the CI start window, the rate limit told by its text, the usage-limit hold and the report marked unread (tasks 5, 6, 9 and 10 of that package), what PLAN-CL-117 left (D5) and what PLAN-CL-118 left (D6). It is the shared place for later leftovers on waits and reports. (history.md:4067-4068)
   [keep: open_item — closes when PLAN-CL-121 lands]
 - **Sent to `pm-mcp-core-kit`:** the schemas of an upstream server's tools are checked for their length alone, while Job Runtime 03 promises stages 1 to 3 (`landings/PLAN-CL-112.md` M2). (history.md:4074-4075)
   [keep: owed_outside — `pm-mcp-core-kit`, message of 2026-12-27]
@@ -250,6 +249,7 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
   [keep: owed_outside — plan-marshall-mcp and pm-mcp-clients, `owed-outside.adoc`]
 - **Owed to the operator and the launcher** (registered): the run of a real `whisper-cli` with its models, and the option of `pm-exec` that refuses the listed secret files; until then a worker can read them. (history.md:4078-4079)
   [keep: owed_outside — the operator and pm-mcp-clients, `owed-outside.adoc`]
+- **Settled on 2026-12-29, second landing:** what PLAN-CL-118 closed (`landings/PLAN-CL-118.md`): the role a dead probe kept shut, the bare repository, the end behind a tombstone, the deletion that failed, the reason of a chat's offer and the writer of a catalogue file. In plan-marshall-mcp the catalogue routes and the repeat of the ends at the start of the daemon can be wired; no worker may be started on the eligibility gate alone (`landings/PLAN-CL-108.md` M3).
 - **Settled:** what the landings of 2026-12-27 to 2026-12-29 closed (history.md:4069-4069, history.md:4070-4071, history.md:4072-4073) and what was settled before (history.md:4080-4081); the records are in `landings/`, the minors in `closing-register.md`.
   > ↪ Archived to history.md § "Open Defects" — landed and read
 
