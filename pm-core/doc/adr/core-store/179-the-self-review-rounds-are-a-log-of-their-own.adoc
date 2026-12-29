@@ -22,7 +22,7 @@ no room for these facts, and a later firing of the step must not lose those of a
   round (`SelfReviewRoundRecord`, `self-review-round.schema.json`, version 1). An append is a target of the caller's
   transaction of the plan, so the digest sidecar covers it.
 * The record refuses a round that contradicts itself: a verdict without `reviewed`, a `reviewed` round with a reason,
-  `may_close` on a delta or beside a finding, an anchor on a full round.
+  `may_close` on a delta or beside the verdict `findings`, an anchor on a full round.
 * `may_close` is stored, and the constructor holds it to the scope and the verdict, so a reader does not derive it
   again.
 * `Lines.selfReview()` answers the member `self_review` of the landing facts from the last round. No round, a refused

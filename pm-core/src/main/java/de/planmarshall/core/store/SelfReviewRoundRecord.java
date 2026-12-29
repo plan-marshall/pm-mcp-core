@@ -96,7 +96,7 @@ List<Site> findings, List<String> observedOutOfSurface, int consumersNotDerived)
 
     /** Whether a round reviewed the change; the values of {@code self_review} in the landing facts. */
     public enum Outcome {
-        /** A surfacer applied and every review task submitted its verdict, or one of them raised a finding. */
+        /** A surfacer applied and every review task gave its verdict, or one of them raised a blocking finding. */
         REVIEWED("reviewed"),
         /** No surfacer of a detected domain examines a file of the change. */
         NOT_COVERED("not_covered"),
