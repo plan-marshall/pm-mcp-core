@@ -36,7 +36,8 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * stated reason or fails, a schema file missing from the pin fails, and so does a kind of the specification's table of
  * configuration file kinds.
  * <p>
- * In-place format-version-1 changes made before the first digests were kept (2026-12-26):
+ * The in-place format-version-1 changes, those made before the first digests were kept (2026-12-26) and those since. A
+ * pin names the ADR of the last change of its schema, so an earlier one of the same schema stands in this list alone:
  * <ul>
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds required {@code gate_facts.uncovered_changes} and
  * the build job's {@code template_source} in place under {@code format_version: 1} per standing rule R13 — decided by
@@ -184,6 +185,9 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * list {@code continuation.fallback_reason} in place under {@code format_version: 1} per standing rule R13 — decided by
  * ADR {@code pm-core/doc/adr/core-queue/016-a-held-task-withdrawn-by-a-revision-falls-back-with-plan-revised.adoc},
  * for PLAN-CL-114 deliverable 2.</li>
+ * <li>{@code de/planmarshall/core/architecture/enriched.schema.json}, {@code de/planmarshall/core/config/consents.schema.json},
+ * {@code de/planmarshall/core/store/chat-turn.schema.json} and the status list of
+ * {@code de/planmarshall/core/store/queue-row.schema.json}: the ADR their pins below name decided the change.</li>
  * <li>{@code de/planmarshall/core/config/config-workflow.schema.json}: adds the server-only verb {@code prepare} to
  * {@code build_verb} in place under {@code format_version: 1} per standing rule R13, and
  * {@code build-system-v1.schema.json} admits a template for it — decided by the amendment of 2026-12-28 of ADR

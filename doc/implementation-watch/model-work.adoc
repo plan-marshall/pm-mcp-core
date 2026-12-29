@@ -243,18 +243,6 @@ they were deleted by hand. In the complete run, 73 worker generations that were 
 left none.
 Source:: link:../../../plan-marshall-documentation/doc/specification/evaluation.adoc#results[Evaluation Reference], Gate 16.
 
-[#PM-WATCH-DISP-81]
-=== PM-WATCH-DISP-81: A start failure the pass observes is counted by the guard
-
-Anchor:: link:../specification/model-work/03-supervision-and-recycling.adoc#start-failure-guard[Model Work § Start-Failure Guard]
-Hazard:: A worker that exits before its first call is a start failure that only the supervision pass reads. Where nothing
-hands that exit to the live guard, the guard never reaches its count: the role keeps starting workers that fail at
-start, and its tasks wait instead of closing `role_unavailable` with their fallback.
-Guard:: The pass calls the guard for every exit before the first call. Test: three such workers of one role, observed by
-the pass alone, hold the guard at the third and close the queued tasks `role_unavailable`; matched control: an exit after
-the first call is a loss and counts nothing, and a `zero_tool` worker is never counted.
-Source:: design review.
-
 [#PM-WATCH-DISP-82]
 === PM-WATCH-DISP-82: A terminal generation's process tree is forgotten
 
@@ -779,7 +767,8 @@ link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-15[PM-WF-1
 Hazard:: An epic whose git-tracked ledger arrived by clone has no machine scope; a bootstrap that treats it as new
 re-creates `epic.json` and the vision over the ledger, an adoption that "repairs" the header rewrites team-shared state,
 and an entry state taken from the header sends an epic with staged rows back to decomposition.
-Guard:: Scenario test over a cloned ledger without `epics/<epic_id>/`: the start entry offers `adopt:<epic_id>` in
+Guard:: Scenario test over a cloned ledger without `epics/<epic_id>/`, and over one whose `epics/<epic_id>/` holds
+`identity.json` and no `status.json`, whose mark is byte-unchanged afterwards: the start entry offers `adopt:<epic_id>` in
 `start-epic.sources`, routing to `start-epic.adopt`; after `adopted` every file under `.marshall/epics/<epic_id>/` is
 byte-unchanged (digest, no commit on `pm-mcp/epics`), the machine scope holds `status.json`, and the entry state is
 `epic.decompose` only for a ledger without a queue row and `epic.next-work` otherwise, whatever the header's `lifecycle`

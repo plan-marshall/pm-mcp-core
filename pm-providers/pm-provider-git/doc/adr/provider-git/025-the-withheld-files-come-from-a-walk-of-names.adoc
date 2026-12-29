@@ -4,6 +4,7 @@
 == Status
 
 Accepted. Amended 2026-12-25 (PLAN-CL-107): repositories within a checkout, directories that vanish during the walk.
+Amended 2026-12-28 (PLAN-CL-118): the mark of a bare repository in `config.worktree`.
 
 == Date
 
@@ -59,7 +60,16 @@ for gone: an entry or a pointer that cannot be read fails the listing. A registr
 read names no directory. The path of a pointer is not shortened before it is followed: a segment before `..` may be a
 link, and the file system decides which directory the path names. A pointer that is there and is no regular file, is longer than 8192 bytes, is no UTF-8 text or names no path
 fails the listing, as does an administration that cannot be read and a failed listing of any repository that is not
-marked bare. Two forms are not covered and fail as before: a bare repository whose configuration has no `core.bare`
+marked bare.
+
+The mark is read as git reads it. `git sparse-checkout set` in a linked worktree of a bare repository, an ordinary
+command, sets `extensions.worktreeConfig` in `config` and moves `core.bare` from there into `config.worktree` of the
+common directory (seen with git 2.53.0, 2026-12-28). JGit reads `config` alone, so the repository read as not marked and
+every start of a role failed. Where the extension is set, `GitWithheldFiles` therefore reads that file as well and its
+value counts; without the extension the file counts for nothing, as for git. A file that is there and cannot be read
+fails the listing. A common directory named `.git` needs none of this: the library lists it with the directory around it.
+
+Two forms are not covered and fail as before: a bare repository whose configuration has no `core.bare`
 line, and a linked worktree of a repository that is not bare and whose main worktree is gone. A change of `git-core` that leaves out the missing main entry
 would make this reading unnecessary; it is not waited for (PLAN-CL-110 deliverable 7, 2026-12-27).
 
@@ -91,5 +101,5 @@ repository costs the walk of its own names.
 
 == Source
 
-* PLAN-CL-102 deliverable 5; PLAN-CL-107 deliverable 4; PLAN-CL-110 deliverable 7
+* PLAN-CL-102 deliverable 5; PLAN-CL-107 deliverable 4; PLAN-CL-110 deliverable 7; PLAN-CL-118 deliverable 2
 * `GitWithheldFiles.java`, `WorktreeStatusReader.java`, `GitWithheldFilesTest.java`

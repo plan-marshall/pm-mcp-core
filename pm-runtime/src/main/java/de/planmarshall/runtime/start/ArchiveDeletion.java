@@ -21,7 +21,12 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
 
+import de.planmarshall.core.store.ArchiveTombstone;
+import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.StoreSnapshot;
 import de.planmarshall.core.store.WorkflowStatus;
 
 /** Shared helpers of the archive deletions of a plan and an epic: sizes, tree removal and the owed-item check. */
@@ -33,7 +38,7 @@ final class ArchiveDeletion {
     private ArchiveDeletion() {
     }
 
-    /** @return the size of the regular files below the directory, except the named file */
+    /** @return the size of the regular files below the directory, except the named file in it */
     static long sizeOf(Path root, String exceptName) {
         if (Files.notExists(root, LinkOption.NOFOLLOW_LINKS)) {
             return 0;
@@ -41,7 +46,7 @@ final class ArchiveDeletion {
         try (var paths = Files.walk(root)) {
             long total = 0;
             for (var path : paths.toList()) {
-                if (path.equals(root) || path.getFileName().toString().equals(exceptName)) {
+                if (path.equals(root) || path.equals(root.resolve(exceptName))) {
                     continue;
                 }
                 if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
@@ -55,14 +60,27 @@ final class ArchiveDeletion {
     }
 
     /**
-     * Deletes every child of the directory except the named file (and the directory itself), links as links and never
-     * following them out of the directory.
+     * Replaces what the directory holds by its tombstone. The status goes last, behind the tombstone: whatever stops
+     * the deletion leaves the one or the other, and the due check finds the item again by either
+     * ({@link #unfinished}).
+     *
+     * @param root      the directory of the archived plan or epic
+     * @param status    the file of its status, somewhere below the directory
+     * @param tombstone writes the tombstone {@code deleted.json} into the directory
+     * @throws IOException if a child cannot be deleted; the status is still there unless the tombstone is
      */
-    static void deleteChildren(Path root, String exceptName) throws IOException {
+    static void replaceByTombstone(Path root, Path status, Runnable tombstone) throws IOException {
+        var written = root.resolve(DELETED_JSON);
+        deleteChildren(root, path -> path.equals(written) || status.startsWith(path));
+        tombstone.run();
+        deleteChildren(root, path -> path.equals(written));
+    }
+
+    /** Deletes every child of the directory but the kept ones, links as links and never following them out of it. */
+    private static void deleteChildren(Path root, Predicate<Path> kept) throws IOException {
         List<Path> paths;
         try (var walk = Files.walk(root)) {
-            paths = walk.filter(path -> !path.equals(root))
-                    .filter(path -> !path.getFileName().toString().equals(exceptName))
+            paths = walk.filter(path -> !path.equals(root)).filter(kept.negate())
                     .sorted(Comparator.reverseOrder()).toList();
         }
         for (var path : paths) {
@@ -75,6 +93,24 @@ final class ArchiveDeletion {
         try (var entries = Files.list(directory)) {
             var names = entries.map(path -> path.getFileName().toString()).toList();
             return names.size() == 1 && DELETED_JSON.equals(names.getFirst());
+        }
+    }
+
+    /**
+     * The tombstone of a deletion that stopped behind it, which still has to remove what is left beside it.
+     *
+     * @return the tombstone; empty when none stands, when it stands alone, so the deletion is finished, and when it or
+     *         the directory cannot be read
+     */
+    static Optional<ArchiveTombstone> unfinished(Path directory) {
+        var file = directory.resolve(DELETED_JSON);
+        try {
+            if (Files.notExists(file, LinkOption.NOFOLLOW_LINKS) || holdsOnlyTombstone(directory)) {
+                return Optional.empty();
+            }
+            return StoreSnapshot.read(file).content().map(content -> ArchiveTombstone.read(file, content));
+        } catch (IOException | UncheckedIOException | StoreRefusal _) {
+            return Optional.empty();
         }
     }
 

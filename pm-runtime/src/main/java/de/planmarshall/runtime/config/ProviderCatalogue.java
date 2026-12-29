@@ -38,6 +38,7 @@ import de.planmarshall.core.catalogue.EffectiveRecord;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 
 /**
  * The provider catalogue read through the catalogue mechanism of {@code core.catalogue} (Domain Extensions § Providers,
@@ -199,6 +200,18 @@ public final class ProviderCatalogue {
         return CatalogueLoader.load(CatalogueRequest.builder().base(base).projectId(projectId).descriptor(descriptor())
                 .releaseRecords(release.records()).retired(release.retired()).integrityKey(key).locks(locks)
                 .audit(audit).build());
+    }
+
+    /**
+     * Settles the stopped writes of the machine's level file, for a caller that holds the lock of the catalogues itself
+     * and then loads without a lock manager ({@link CatalogueLoader#settle}).
+     *
+     * @param transaction a transaction that holds {@link de.planmarshall.core.store.LockKey#catalogues(Path)}
+     * @param base        the base directory of the runtime
+     */
+    public static void settle(LockTransaction transaction, Path base) {
+        CatalogueLoader.settle(transaction, CatalogueRequest.builder().base(base).descriptor(descriptor())
+                .releaseRecords(List.of()).retired(Set.of()).build());
     }
 
     /**

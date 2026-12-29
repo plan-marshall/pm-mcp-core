@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import javax.crypto.SecretKey;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -25,6 +26,7 @@ import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.config.TranscribeMethods;
 import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
@@ -45,6 +47,14 @@ import de.planmarshall.core.store.StoreSnapshot;
  * change against an older revision is refused with a {@link SettingsConflict} carrying the revision and the current value
  * of that member, so nothing is merged and nothing is overwritten unseen. A document that does not exist yet is created
  * with its required members at their schema defaults.
+ * <p>
+ * <b>The provider catalogue.</b> The document's {@code providers} are read against the machine's level file of the
+ * provider catalogue, which has a lock of its own, {@code locks/catalogues.lock}. Every read and every write here takes
+ * that lock first and settles a stopped write of the level file, so the file is never read beside the sidecar of
+ * another write and reported as tampered. A write takes the lock of the machine configuration after it, in the order
+ * of the machine store locks (Store Schemas § Lock-Free Snapshot Reads, Transaction Locks &amp; Leases), and never the
+ * other way round. So a caller does not read or write here while it holds the lock of the machine configuration or
+ * another lock behind that of the catalogues.
  *
  * @since 0.1
  */
@@ -57,6 +67,7 @@ public final class MachineConfigurationStore {
     private static final long NO_DOCUMENT = 0L;
 
     private final AtomicStoreFile storeFile;
+    private final Path root;
     private final LockManager lockManager;
     private final @Nullable SecretKey integrityKey;
     private final CatalogueAudit audit;
@@ -146,6 +157,7 @@ public final class MachineConfigurationStore {
             throw new IllegalArgumentException("The machine configuration is " + FILE_NAME + " below "
                     + base + ": " + storeFile.store());
         }
+        this.root = base;
     }
 
     /**
@@ -158,16 +170,19 @@ public final class MachineConfigurationStore {
     }
 
     /**
-     * Reads the members this store owns and the document's revision without a lock.
+     * Reads the members this store owns and the document's revision. The document is read without its lock; the
+     * provider catalogue is read under the lock of the catalogues.
      *
      * @return the defaults and settings at their recorded value, or at the schema default where the document records
      *         none; the revision is {@value #NO_DOCUMENT} if the document does not exist
      * @throws StoreRefusal         if the document is unreadable or in another format version
-     * @throws UncheckedIOException if the document exists and cannot be read
+     * @throws UncheckedIOException if the document exists and cannot be read,
+     *                              or a stopped write of the provider catalogue cannot be settled
      */
     public Snapshot read() {
         return StoreSnapshot.read(storeFile.store()).content()
-                .map(document -> MachineConfigurationCodec.read(storeFile.store(), document, integrityKey, audit))
+                .map(document -> withCatalogue(() -> MachineConfigurationCodec.read(storeFile.store(), document,
+                        integrityKey, audit)))
                 .map(read -> new Snapshot(read.providers(),
                         read.documentsMode() == null ? DocumentsMode.DEFAULT : read.documentsMode(),
                         read.cleanup() == null ? CleanupDurations.defaults() : read.cleanup(),
@@ -187,7 +202,8 @@ public final class MachineConfigurationStore {
      * @return the snapshot whose revision is {@code revision}
      * @throws SettingsConflict     if the document holds another revision than {@code revision}
      * @throws StoreRefusal         if the document is unreadable or in another format version
-     * @throws UncheckedIOException if the document cannot be read
+     * @throws UncheckedIOException if the document cannot be read,
+     *                              or a stopped write of the provider catalogue cannot be settled
      */
     public Snapshot requireRevision(long revision) {
         var current = read();
@@ -204,7 +220,8 @@ public final class MachineConfigurationStore {
      * @param revision  the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writeProviders(ProviderDefaults providers, long revision) {
@@ -225,7 +242,8 @@ public final class MachineConfigurationStore {
      * @param revision the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writeDocumentsMode(DocumentsMode mode, long revision) {
@@ -247,7 +265,8 @@ public final class MachineConfigurationStore {
      * @param revision  the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writeCleanupDurations(CleanupDurations durations, long revision) {
@@ -269,7 +288,8 @@ public final class MachineConfigurationStore {
      * @param revision the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writePlanDefaults(PlanDefaults defaults, long revision) {
@@ -291,7 +311,8 @@ public final class MachineConfigurationStore {
      * @param revision   the revision the caller read
      * @throws SettingsConflict       if the document holds another revision than {@code revision}
      * @throws StoreRefusal           if the document is unreadable or in another format version
-     * @throws UncheckedIOException   if the document cannot be read or written
+     * @throws UncheckedIOException   if the document cannot be read or written,
+     *                                or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException if the lock of the document must not be acquired by the transaction
      */
     public void writeTranscribe(TranscribeConfiguration transcribe, long revision) {
@@ -306,18 +327,20 @@ public final class MachineConfigurationStore {
     }
 
     /**
-     * Reads the machine's ecosystems without a lock. A document in which only this member is invalid is answered with
-     * the defect and its revision, so that the operator sees what is wrong and {@link #writeEcosystems(Set, long)} can
-     * replace the member. The member stays invalid for {@link #read()} and for every other write, which refuse the
-     * document.
+     * Reads the machine's ecosystems, the document without its lock as in {@link #read()}. A document in
+     * which only this member is invalid is answered with the defect and its revision, so that the operator sees what is
+     * wrong and {@link #writeEcosystems(Set, long)} can replace the member. The member stays invalid for
+     * {@link #read()} and for every other write, which refuse the document.
      *
      * @return the ecosystems, or {@code general} alone with the defect of the member; the revision is
      *         {@value #NO_DOCUMENT} if the document does not exist
      * @throws StoreRefusal         if the document is in another format version or unreadable in another member
-     * @throws UncheckedIOException if the document exists and cannot be read
+     * @throws UncheckedIOException if the document exists and cannot be read,
+     *                              or a stopped write of the provider catalogue cannot be settled
      */
     public MachineEcosystems readEcosystems() {
-        return ecosystems(StoreSnapshot.read(storeFile.store()).content().orElse(null));
+        return StoreSnapshot.read(storeFile.store()).content()
+                .map(document -> withCatalogue(() -> ecosystems(document))).orElseGet(() -> ecosystems(null));
     }
 
     /**
@@ -330,13 +353,15 @@ public final class MachineConfigurationStore {
      * @throws SettingsConflict         if the document holds another revision than {@code revision}, with the current
      *                                  {@link MachineEcosystems}
      * @throws StoreRefusal             if the document is in another format version or unreadable in another member
-     * @throws UncheckedIOException     if the document cannot be read or written
+     * @throws UncheckedIOException     if the document cannot be read or written,
+     *                                  or a stopped write of the provider catalogue cannot be settled
      * @throws InternalFaultException   if the lock of the document must not be acquired by the transaction
      */
     public void writeEcosystems(Set<String> ecosystems, long revision) {
         var normalized = MachineConfigurationCodec.normalizedEcosystems(
                 Objects.requireNonNull(ecosystems, "ecosystems"));
         try (var transaction = lockManager.openTransaction()) {
+            settleCatalogue(transaction);
             transaction.acquire(storeFile.lockKey());
             var document = storeFile.read(transaction).orElse(null);
             var current = ecosystems(document);
@@ -383,6 +408,7 @@ public final class MachineConfigurationStore {
     private <T> void transact(long revision, Function<MachineConfigurationCodec.@Nullable Document, T> currentValue,
             Composer composer) {
         try (var transaction = lockManager.openTransaction()) {
+            settleCatalogue(transaction);
             transaction.acquire(storeFile.lockKey());
             var document = storeFile.read(transaction);
             var current = document.map(bytes -> MachineConfigurationCodec.read(storeFile.store(), bytes,
@@ -393,6 +419,20 @@ public final class MachineConfigurationStore {
             }
             storeFile.write(transaction, composer.compose(document.orElse(null)));
         }
+    }
+
+    /** Reads under the lock of the catalogues, with the stopped writes of the provider catalogue settled. */
+    private <T> T withCatalogue(Supplier<T> reading) {
+        try (var transaction = lockManager.openTransaction()) {
+            settleCatalogue(transaction);
+            return reading.get();
+        }
+    }
+
+    /** Takes the lock of the catalogues, which comes before the one of this store, and settles the level file. */
+    private void settleCatalogue(LockTransaction transaction) {
+        transaction.acquire(LockKey.catalogues(root));
+        ProviderCatalogue.settle(transaction, root);
     }
 
     /** Composes the new document from the document as read, or from none. */

@@ -45,19 +45,22 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
  * {@code harness_tampered}, {@code harness_version_unsupported} and {@code harness_not_enrolled} — a launch the
  * composer cannot compose, a start the runner refuses, and one whose ignored secret files cannot be listed. A refusal
  * of {@code harness_update_unverified} is a decision about that one start and counts nothing (ADR {@code
- * runtime-worker/025}). A spawned worker that ended before its first call is counted when a guard is rebuilt from the
- * supervisor's registry: the one end path records {@link EndCause#START_FAILURE} for it whatever the job's fate was, a
- * kill or a cancellation included.
+ * runtime-worker/025}). A spawned worker that died or fell silent before its first call is counted by the supervision
+ * pass, the only reader of the settled record, once per generation and before its end is registered. A worker the
+ * runtime ended for a reason of its own before that call, as at a drain or with its plan, counts nothing; a probe ended
+ * so is declined ({@link #probeDeclined}). An exit at the usage limit of the harness's account counts like any other:
+ * the hold that tells it apart (Model Work § Usage-Limit Hold, {@code PM-WATCH-DISP-91}) belongs to the work package
+ * {@code doc/plans/worktree-build-and-wait-gaps.adoc}.
  * <p>
  * The guard owns four transitions of the specification:
  * <ul>
  *   <li><em>Count</em>: {@link #startFailed} counts one failure per role and harness and reports it, bounded and
  *       redacted, through the audit log and as its returned value;</li>
  *   <li><em>Hold</em>: at {@value #HOLD_THRESHOLD} consecutive failures the guard holds, and {@link #closeHeld}, which
- *       the supervisor calls once its start holds no monitor, closes the role's queued and new tasks {@code lost} with
- *       the reason {@code role_unavailable} through {@link WorkerProtocol#closeUnavailable}, once per hold; a close
- *       that fails is made good by the next call, but not while a probe of the role is under way, whose own task it
- *       would close: a probe that fails makes it good, and one that connects forgets it;</li>
+ *       the supervisor and the pass call once they hold no monitor of their own, closes the role's queued and new tasks
+ *       {@code lost} with the reason {@code role_unavailable} through {@link WorkerProtocol#closeUnavailable}, once per
+ *       hold; a close that fails is made good by the next call, but not while a probe of the role is under way, whose
+ *       own task it would close: a probe that fails makes it good, and one that connects forgets it;</li>
  *   <li><em>Probe</em>: after the backoff the next start of the role on that harness is one probe instead of a hold,
  *       and a probe that fails or is declined before it starts restarts the backoff;</li>
  *   <li><em>Clear</em>: {@link #firstCall} resets the count on the first call of any worker of the role on the
@@ -246,7 +249,9 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
      * {@link AuditEvent#workerStartFailed} record to the audit log per counted failure. Reaching the hold logs
      * {@code WORKER_START_GUARD_HELD} and leaves the role's queued and new tasks to be closed by {@link #closeHeld}; a
      * failure of a holding guard is a failed probe and restarts the backoff the same way. No task is closed here,
-     * because the caller counts under the supervisor's monitor.
+     * because the caller may count under the supervisor's monitor. The audit record is appended after the failure was
+     * counted: a sink that refuses it ends this call with its failure, and the count, a hold it reached and the end of
+     * the probe stay. A caller does not repeat the call.
      *
      * @param role    the role whose start failed
      * @param harness the harness id of the harness the start failed on
@@ -262,7 +267,6 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
         var counted = previous.consecutiveFailures() + 1;
         var report = StartFailureReport.of(role, harness, logTail);
         LOGGER.warn(WARN.WORKER_START_FAILED, role, harness, counted, report.detail());
-        audit.append(AuditEvent.workerStartFailed(projectId, role, harness, report.detail()));
         probing.remove(key);
         if (previous.held() || counted >= HOLD_THRESHOLD) {
             states.put(key, StartFailureState.builder()
@@ -283,6 +287,8 @@ public final class StartFailureGuard implements SupervisorEnvironment.StartGuard
                     .lastFailure(report.detail())
                     .build());
         }
+        // last: a record the sink refuses costs neither the count nor the end of the probe
+        audit.append(AuditEvent.workerStartFailed(projectId, role, harness, report.detail()));
         return report;
     }
 

@@ -138,10 +138,10 @@ class StartChatTest {
                 source(Kind.PR, Trust.UNTRUSTED, Verdict.UNSCREENED));
 
         assertAll(
-                () -> assertEquals(new Offer.Disabled(StartChat.SOURCES_NOT_STORED),
+                () -> assertEquals(new Offer.Disabled(StartChat.SOURCES_NOT_STORED, StartChat.NOT_STORED_DETAIL),
                         StartChat.offer(entry, SourceManifest.empty(), enabled(REFINE)),
                         "an entry without a source should offer the chat disabled"),
-                () -> assertEquals(new Offer.Disabled(StartChat.SOURCES_NOT_SCREENED),
+                () -> assertEquals(new Offer.Disabled(StartChat.SOURCES_NOT_SCREENED, StartChat.NOT_SCREENED_DETAIL),
                         StartChat.offer(entry, unscreened, enabled(REFINE)),
                         "an unscreened outside source should disable the chat"));
     }
@@ -152,7 +152,7 @@ class StartChatTest {
     void onlyACleanOrAcceptedSourceIsReadable(Verdict verdict) {
         var readable = verdict == Verdict.CLEAN || verdict == Verdict.ACCEPTED;
         var expected = readable ? new Offer.Enabled(REFINE, true)
-                : new Offer.Disabled(StartChat.SOURCES_NOT_SCREENED);
+                : new Offer.Disabled(StartChat.SOURCES_NOT_SCREENED, StartChat.NOT_SCREENED_DETAIL);
         var entry = entry(PendingEntryRecord.Kind.PLAN, null);
 
         assertAll(
@@ -184,14 +184,16 @@ class StartChatTest {
 
     @ParameterizedTest
     @EnumSource(ChatRouting.DisabledReason.class)
-    @DisplayName("is disabled with the routing's reason while the planning role does not qualify")
+    @DisplayName("is disabled with the routing's reason and detail while the planning role does not qualify")
     void disabledWithTheRoutingsReason(ChatRouting.DisabledReason reason) {
-        var route = new ChatRouting.Route.Disabled(reason, Generators.letterStrings(5, 30).next());
+        var detail = Generators.letterStrings(5, 30).next();
+        var route = new ChatRouting.Route.Disabled(reason, detail);
         var sources = manifest(source(Kind.DESCRIPTION, Trust.TRUSTED, null));
 
         var offer = StartChat.offer(entry(PendingEntryRecord.Kind.PLAN, null), sources, route);
 
-        assertEquals(new Offer.Disabled(reason.wireName()), offer, "the offer should carry the routing's reason");
+        assertEquals(new Offer.Disabled(reason.wireName(), detail), offer,
+                "the offer should carry the reason and its detail");
     }
 
     @Test

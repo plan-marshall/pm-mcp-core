@@ -40,8 +40,10 @@ import de.planmarshall.core.store.QuestionRecord.Reversibility;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.chat.ChatRouting;
 import de.planmarshall.workflow.chat.ChatRouting.DisabledReason;
+import de.planmarshall.workflow.decision.DecisionScopes.ChatOffer;
 import de.planmarshall.workflow.decision.DecisionScopes.EntryKind;
 import de.planmarshall.workflow.decision.DecisionScopes.RoleState;
+import de.planmarshall.workflow.decision.DecisionScopes.RoutedRole;
 import de.planmarshall.workflow.decision.DecisionScopes.SubjectKind;
 
 /**
@@ -148,16 +150,20 @@ class DecisionScopesTest {
     @Test
     @DisplayName("the setup workflow question has no planning role and its chat is disabled with that reason")
     void setupChatDisabledWithoutPlanningRole() {
-        var disabled = setup().chat(null, null, RoleState.QUALIFIES);
-        var offered = setup().chat("implement", null, RoleState.QUALIFIES);
-        var unqualified = setup().chat("implement", null, RoleState.UNQUALIFIED);
-        var undefined = setup().chat("implement", null, RoleState.UNDEFINED);
+        var disabled = setup().chat(null, null, RoutedRole.qualifies());
+        var offered = setup().chat("implement", null, RoutedRole.qualifies());
+        var detail = Generators.letterStrings(10, 30).next();
+        var unqualified = setup().chat("implement", null, new RoutedRole(RoleState.UNQUALIFIED, detail));
+        var undefined = setup().chat("implement", null, new RoutedRole(RoleState.UNDEFINED, detail));
 
         assertAll("The setup offers chat only for a role that exists and qualifies",
                 () -> assertFalse(disabled.offered(), "a workflow-raised setup question offers no chat"),
                 () -> assertNull(disabled.role(), "a disabled chat names no role"),
                 () -> assertEquals(DecisionScopes.NO_PLANNING_ROLE, disabled.disabledReason(),
                         "the disabled reason is no_planning_role"),
+                () -> assertEquals(ChatRouting.NO_PLANNING_ROLE_DETAIL, disabled.disabledDetail(),
+                        "the detail is the one of the routing"),
+                () -> assertEquals(detail, unqualified.disabledDetail(), "the offer hands on the role's detail"),
                 () -> assertTrue(offered.offered(), "a worker-asked setup question offers chat"),
                 () -> assertEquals("implement", offered.role(), "the chat routes to the asking role"),
                 () -> assertEquals(DecisionScopes.ROLE_UNQUALIFIED, unqualified.disabledReason(),
@@ -169,33 +175,36 @@ class DecisionScopesTest {
     @Test
     @DisplayName("a server-raised plan, epic or entry decision routes chat to the subject's planning role")
     void planningRolesOfTheOtherScopes() {
+        var detail = Generators.letterStrings(10, 30).next();
+        var entry = entry();
+        var qualifies = RoutedRole.qualifies();
         assertAll("Each subject names its planning role",
                 () -> assertEquals(DecisionScopes.PLAN_PLANNING_ROLE,
-                        plan().chat(null, null, RoleState.QUALIFIES).role(), "a plan routes chat to replan"),
+                        plan().chat(null, null, RoutedRole.qualifies()).role(), "a plan routes chat to replan"),
                 () -> assertEquals(DecisionScopes.EPIC_PLANNING_ROLE,
-                        epic().chat(null, null, RoleState.QUALIFIES).role(), "an epic routes chat to decompose"),
+                        epic().chat(null, null, RoutedRole.qualifies()).role(), "an epic routes chat to decompose"),
                 () -> assertEquals(DecisionScopes.ENTRY_PLANNING_ROLE,
-                        entry().chat(null, EntryKind.PLAN, RoleState.QUALIFIES).role(),
+                        entry().chat(null, EntryKind.PLAN, RoutedRole.qualifies()).role(),
                         "a plan entry routes chat to refine"),
                 () -> assertEquals(DecisionScopes.EPIC_PLANNING_ROLE,
-                        entry().chat(null, EntryKind.EPIC, RoleState.QUALIFIES).role(),
+                        entry().chat(null, EntryKind.EPIC, RoutedRole.qualifies()).role(),
                         "an epic entry routes chat to decompose"),
                 () -> assertEquals(DecisionScopes.ROLE_UNQUALIFIED,
-                        plan().chat(null, null, RoleState.UNQUALIFIED).disabledReason(),
+                        plan().chat(null, null, new RoutedRole(RoleState.UNQUALIFIED, detail)).disabledReason(),
                         "an unqualified planning role disables chat"),
                 () -> assertEquals(DecisionScopes.ROLE_UNDEFINED,
-                        plan().chat(null, null, RoleState.UNDEFINED).disabledReason(),
+                        plan().chat(null, null, new RoutedRole(RoleState.UNDEFINED, detail)).disabledReason(),
                         "an undefined planning role disables chat"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> entry().chat(null, null, RoleState.QUALIFIES),
+                () -> assertThrows(IllegalArgumentException.class, () -> entry.chat(null, null, qualifies),
                         "a server-raised entry decision needs its entry kind"));
     }
 
     @Test
     @DisplayName("a decision's chat on a harness that takes its tool set as advice is disabled with that reason")
     void advisoryToolSetDisablesTheDecisionsChat() {
-        var asked = plan().chat("implement", null, RoleState.TOOL_SET_ADVISORY);
-        var raised = epic().chat(null, null, RoleState.TOOL_SET_ADVISORY);
+        var advisory = new RoutedRole(RoleState.TOOL_SET_ADVISORY, Generators.letterStrings(10, 30).next());
+        var asked = plan().chat("implement", null, advisory);
+        var raised = epic().chat(null, null, advisory);
 
         assertAll("The fourth closed reason reaches a decision's chat",
                 () -> assertFalse(asked.offered(), "a worker-asked decision should offer no chat"),
@@ -209,7 +218,7 @@ class DecisionScopesTest {
     }
 
     @Test
-    @DisplayName("each result of the chat's routing gives a decision's chat its role state")
+    @DisplayName("each result of the chat's routing gives a decision's chat its role state and its detail")
     void routeGivesTheRoleState() {
         var detail = Generators.nonBlankStrings().next();
 
@@ -217,20 +226,38 @@ class DecisionScopesTest {
         var withoutARole = new ChatRouting.Route.Disabled(DisabledReason.NO_PLANNING_ROLE, detail);
 
         assertAll("Every disabled reason of the routing has its role state",
-                () -> assertEquals(RoleState.QUALIFIES,
-                        RoleState.of(new ChatRouting.Route.Enabled(DecisionScopes.PLAN_PLANNING_ROLE, role, RoleForm.WARM)),
+                () -> assertEquals(RoutedRole.qualifies(),
+                        RoutedRole.of(new ChatRouting.Route.Enabled(DecisionScopes.PLAN_PLANNING_ROLE, role, RoleForm.WARM)),
                         "an enabled route qualifies"),
-                () -> assertEquals(RoleState.UNQUALIFIED,
-                        RoleState.of(new ChatRouting.Route.Disabled(DisabledReason.ROLE_UNQUALIFIED, detail)),
+                () -> assertEquals(new RoutedRole(RoleState.UNQUALIFIED, detail),
+                        RoutedRole.of(new ChatRouting.Route.Disabled(DisabledReason.ROLE_UNQUALIFIED, detail)),
                         "an unqualified route is unqualified"),
-                () -> assertEquals(RoleState.UNDEFINED,
-                        RoleState.of(new ChatRouting.Route.Disabled(DisabledReason.ROLE_UNDEFINED, detail)),
+                () -> assertEquals(new RoutedRole(RoleState.UNDEFINED, detail),
+                        RoutedRole.of(new ChatRouting.Route.Disabled(DisabledReason.ROLE_UNDEFINED, detail)),
                         "an undefined route is undefined"),
-                () -> assertEquals(RoleState.TOOL_SET_ADVISORY,
-                        RoleState.of(new ChatRouting.Route.Disabled(DisabledReason.TOOL_SET_ADVISORY, detail)),
+                () -> assertEquals(new RoutedRole(RoleState.TOOL_SET_ADVISORY, detail),
+                        RoutedRole.of(new ChatRouting.Route.Disabled(DisabledReason.TOOL_SET_ADVISORY, detail)),
                         "an advisory route is advisory"),
-                () -> assertThrows(IllegalArgumentException.class, () -> RoleState.of(withoutARole),
+                () -> assertThrows(IllegalArgumentException.class, () -> RoutedRole.of(withoutARole),
                         "a subject without a role has no role state"));
+    }
+
+    @Test
+    @DisplayName("a role that does not qualify, and a disabled chat, are never without their detail")
+    void detailBelongsToTheDisabledOffer() {
+        var text = Generators.letterStrings(10, 30).next();
+
+        assertAll("The detail stands with a disabled chat alone",
+                () -> assertThrows(IllegalArgumentException.class, () -> new RoutedRole(RoleState.UNDEFINED, null),
+                        "an undefined role should need its detail"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new RoutedRole(RoleState.UNQUALIFIED, " "),
+                        "a blank detail should be refused"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new RoutedRole(RoleState.QUALIFIES, text),
+                        "a role that qualifies should have no detail"),
+                () -> assertThrows(IllegalArgumentException.class, () -> ChatOffer.disabled(text, " "),
+                        "a disabled chat should need its detail"),
+                () -> assertThrows(IllegalArgumentException.class, () -> new ChatOffer(true, text, null, text),
+                        "an offered chat should have no detail"));
     }
 
     @Test

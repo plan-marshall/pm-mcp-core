@@ -44,6 +44,10 @@ public final class ChatRouting {
     /** The planning role of a start's plan entry. */
     public static final String REFINE = "refine";
 
+    /** The detail of {@link DisabledReason#NO_PLANNING_ROLE}, which no role and no harness explains further. */
+    public static final String NO_PLANNING_ROLE_DETAIL =
+            "the workspace decision was raised by the setup workflow and has no planning role";
+
     private final RoleResolver roles;
     private final QualificationLookup qualifications;
     private final ReadOnlyContract contract;
@@ -67,8 +71,7 @@ public final class ChatRouting {
         Objects.requireNonNull(subject, "subject");
         var roleName = planningRole(subject);
         if (roleName.isEmpty()) {
-            return new Route.Disabled(DisabledReason.NO_PLANNING_ROLE,
-                    "the workspace decision was raised by the setup workflow and has no planning role");
+            return new Route.Disabled(DisabledReason.NO_PLANNING_ROLE, NO_PLANNING_ROLE_DETAIL);
         }
         var role = roleName.get();
         var resolution = roles.resolve(role);
@@ -181,7 +184,8 @@ public final class ChatRouting {
          * The chat is offered disabled with the reason.
          *
          * @param reason the closed disabled reason
-         * @param detail the detail that names the cause
+         * @param detail the detail that names the cause, the harness where the harness is it; every offer of the chat
+         *               carries it beside the reason
          * @since 0.1
          */
         record Disabled(DisabledReason reason, String detail) implements Route {

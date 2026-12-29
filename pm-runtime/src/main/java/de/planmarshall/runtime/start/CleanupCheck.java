@@ -78,7 +78,8 @@ import de.planmarshall.runtime.config.CleanupSettings;
  * live work, a pending entry, an unread report, a read report {@code epic.ended} or {@code plan.ended} whose epic or
  * plan still has the store its end can be repeated from ({@link EndReportProof}), an archived plan with an undischarged
  * owed item, a kept item and an item of an open, postponed or deleting job. Items that become due while a job is open
- * or postponed wait for the next job.
+ * or postponed wait for the next job. A plan or epic whose deletion failed or stopped is due again until its tombstone
+ * stands alone.
  * A remind whose {@code remind_at} has passed reopens as a new job of the same items with a new report.
  * <p>
  * An open job is offered to the {@code needs_operator} summary as the kind {@code cleanup_due} through
@@ -320,44 +321,58 @@ public final class CleanupCheck implements SweepStep, NeedsOperatorSource {
         }
     }
 
-    // java:S135 does not apply: one flat scan over the archive; a tombstone, an unreadable status or a not-ended plan
-    // skips its entry.
-    @SuppressWarnings("java:S135")
     private void addArchivedPlans(List<Due> out, ProjectStore project, CleanupSettings projectSettings) {
         var archive = project.directory(ProjectStore.Directory.ARCHIVE);
         for (var directory : projectDirectories(archive)) {
             var planId = directory.getFileName().toString();
-            if (Files.exists(directory.resolve("deleted.json"), LinkOption.NOFOLLOW_LINKS)) {
-                continue;
-            }
-            var statusFile = directory.resolve("mcp").resolve("status.json");
-            var status = readStatus(statusFile);
-            if (status == null || !isEndedPlan(status) || hasUndischargedOwed(status)) {
-                continue;
-            }
-            out.add(new Due(CleanupItemKind.PLAN, new ItemRef(CleanupEvent.Kind.PLAN, planId, project.projectId()),
-                    status.title(), outcome(status), status.updatedAt(), size(directory), projectSettings.plansAfterDays()));
+            endedPlan(directory).ifPresent(end -> out.add(new Due(CleanupItemKind.PLAN,
+                    new ItemRef(CleanupEvent.Kind.PLAN, planId, project.projectId()), end.title(), end.outcome(),
+                    end.at(), size(directory), projectSettings.plansAfterDays())));
         }
     }
 
-    // java:S135 does not apply: one flat scan over the epics; a tombstone, an unreadable status or a live epic skips
-    // its entry.
-    @SuppressWarnings("java:S135")
     private void addArchivedEpics(List<Due> out, ProjectStore project, CleanupSettings projectSettings) {
         var epics = project.directory(ProjectStore.Directory.EPICS);
         for (var directory : projectDirectories(epics)) {
             var epicId = directory.getFileName().toString();
-            if (Files.exists(directory.resolve("deleted.json"), LinkOption.NOFOLLOW_LINKS)) {
-                continue;
-            }
-            var status = readStatus(directory.resolve("status.json"));
-            if (status == null || status.terminalReason() == null) {
-                continue;
-            }
-            out.add(new Due(CleanupItemKind.EPIC, new ItemRef(CleanupEvent.Kind.EPIC, epicId, project.projectId()),
-                    null, status.terminalReason(), status.updatedAt(), size(directory),
-                    projectSettings.epicsAfterDays()));
+            endedEpic(directory).ifPresent(end -> out.add(new Due(CleanupItemKind.EPIC,
+                    new ItemRef(CleanupEvent.Kind.EPIC, epicId, project.projectId()), end.title(), end.outcome(),
+                    end.at(), size(directory), projectSettings.epicsAfterDays())));
         }
+    }
+
+    /** How an archived plan or epic ended, from its status or from the tombstone of a deletion that stopped. */
+    private record End(@Nullable String title, @Nullable String outcome, Instant at) {
+    }
+
+    /**
+     * The end of an archived plan that is still to be deleted; empty behind a tombstone that stands alone, for a status
+     * that cannot be read or has not ended, and while an owed item is undischarged.
+     */
+    private static Optional<End> endedPlan(Path directory) {
+        var unfinished = ArchiveDeletion.unfinished(directory)
+                .map(tombstone -> new End(tombstone.title(), tombstone.outcome(), tombstone.endedAt()));
+        if (unfinished.isPresent()) {
+            return unfinished;
+        }
+        var status = readStatus(directory.resolve("mcp").resolve("status.json"));
+        return status == null || !isEndedPlan(status) || hasUndischargedOwed(status) ? Optional.empty()
+                : Optional.of(new End(status.title(), outcome(status), status.updatedAt()));
+    }
+
+    /**
+     * The end of an archived epic whose machine store is still to be deleted; empty behind a tombstone that stands
+     * alone, for a live epic and for a store without a readable status, as one that holds the epic's mark alone.
+     */
+    private static Optional<End> endedEpic(Path directory) {
+        var unfinished = ArchiveDeletion.unfinished(directory)
+                .map(tombstone -> new End(tombstone.title(), tombstone.terminalReason(), tombstone.endedAt()));
+        if (unfinished.isPresent()) {
+            return unfinished;
+        }
+        var status = readStatus(directory.resolve("status.json"));
+        return status == null || status.terminalReason() == null ? Optional.empty()
+                : Optional.of(new End(null, status.terminalReason(), status.updatedAt()));
     }
 
     // java:S135 does not apply: one flat scan over the project's job records; an unreadable, unsettled or log-less

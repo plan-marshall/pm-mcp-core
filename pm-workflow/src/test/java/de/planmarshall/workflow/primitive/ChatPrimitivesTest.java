@@ -142,7 +142,11 @@ class ChatPrimitivesTest {
                 () -> assertEquals(ChatOpenPrimitive.Outcome.REFUSED, refused.outcome(),
                         "an unqualified route should refuse the chat"),
                 () -> assertEquals("role_unqualified", refused.updatedFacts().get("reason"),
-                        "the refusal should carry the disabled reason code"));
+                        "the refusal should carry the disabled reason code"),
+                // The literal is the name of the fact, and the detail is the one the routing states.
+                () -> assertEquals(assertInstanceOf(ChatRouting.Route.Disabled.class, routing(null).route(subject),
+                                "an unqualified role should route disabled").detail(), refused.updatedFacts().get("detail"),
+                        "the refusal should carry the routing's detail"));
     }
 
     @Test

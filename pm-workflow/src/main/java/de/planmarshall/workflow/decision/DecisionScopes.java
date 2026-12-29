@@ -15,6 +15,7 @@ import java.util.Objects;
 import java.util.Set;
 
 
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -111,29 +112,57 @@ public class DecisionScopes {
          * The routed role qualifies, but the platform confines no job and the routed harness takes the chat's
          * read-only tool set as advice only.
          */
-        TOOL_SET_ADVISORY;
+        TOOL_SET_ADVISORY
+    }
+
+    /**
+     * What the routing of a decision's chat found: the state of the routed role and, where it does not qualify, the
+     * detail that names the cause, which the offer hands on.
+     *
+     * @param state  whether the routed role exists and qualifies
+     * @param detail the routing's detail; {@code null} for {@link RoleState#QUALIFIES} alone
+     * @since 0.1
+     */
+    public record RoutedRole(RoleState state, @Nullable String detail) {
 
         /**
-         * The role state of a routed chat: what {@link ChatRouting#route} answered for the decision's subject, so a
-         * decision's chat is disabled for the reason the routing found, a harness without resource tools included.
+         * @throws NullPointerException     if the state is {@code null}
+         * @throws IllegalArgumentException if a role that qualifies has a detail or another one has none
+         */
+        public RoutedRole {
+            Objects.requireNonNull(state, "state");
+            if (state == RoleState.QUALIFIES ? detail != null : detail == null || detail.isBlank()) {
+                throw new IllegalArgumentException("A role that does not qualify, and no other, has a detail");
+            }
+        }
+
+        /** @return a routed role that exists and qualifies */
+        public static RoutedRole qualifies() {
+            return new RoutedRole(RoleState.QUALIFIES, null);
+        }
+
+        /**
+         * The routed role of a chat: what {@link ChatRouting#route} answered for the decision's subject, so a
+         * decision's chat is disabled for the reason the routing found and with its detail, a harness without resource
+         * tools included.
          *
          * @param route the result of routing the decision's chat
-         * @return the role state the chat offer is built from
+         * @return the routed role the chat offer is built from
          * @throws NullPointerException     if the route is {@code null}
          * @throws IllegalArgumentException if the route is disabled for a subject without a planning role, which
          *                                  {@link Scope#chat} decides from the scope and not from a role state
          */
-        public static RoleState of(ChatRouting.Route route) {
+        public static RoutedRole of(ChatRouting.Route route) {
             Objects.requireNonNull(route, "route");
             return switch (route) {
-                case ChatRouting.Route.Enabled _ -> QUALIFIES;
-                case ChatRouting.Route.Disabled disabled -> switch (disabled.reason()) {
-                    case ROLE_UNQUALIFIED -> UNQUALIFIED;
-                    case ROLE_UNDEFINED -> UNDEFINED;
-                    case TOOL_SET_ADVISORY -> TOOL_SET_ADVISORY;
+                case ChatRouting.Route.Enabled _ -> qualifies();
+                case ChatRouting.Route.Disabled(var reason, var detail) -> new RoutedRole(switch (reason) {
+                    case ROLE_UNQUALIFIED -> RoleState.UNQUALIFIED;
+                    case ROLE_UNDEFINED -> RoleState.UNDEFINED;
+                    case TOOL_SET_ADVISORY -> RoleState.TOOL_SET_ADVISORY;
                     case NO_PLANNING_ROLE -> throw new IllegalArgumentException(
                             "A subject without a planning role has no role state");
-                };
+                }, detail);
             };
         }
     }
@@ -185,27 +214,31 @@ public class DecisionScopes {
     }
 
     /**
-     * Whether the decision offers a chat, with its routed role or with the closed reason it is disabled.
+     * Whether the decision offers a chat, with its routed role or with the closed reason it is disabled and its detail.
      *
      * @param offered        whether the chat is offered
      * @param role           the routed planning role when offered; {@code null} when disabled
      * @param disabledReason one of {@link #NO_PLANNING_ROLE}, {@link #ROLE_UNDEFINED}, {@link #ROLE_UNQUALIFIED}
      *                       (no qualification record, no {@code read_only} class or no resource tools on the routed
      *                       harness) or {@link #TOOL_SET_ADVISORY} when disabled; {@code null} when offered
+     * @param disabledDetail the cause in words, which names the harness where the harness is the cause, when disabled;
+     *                       {@code null} when offered
      * @since 0.1
      */
-    public record ChatOffer(boolean offered, @Nullable String role, @Nullable String disabledReason) {
+    @Builder
+    public record ChatOffer(boolean offered, @Nullable String role, @Nullable String disabledReason,
+    @Nullable String disabledDetail) {
 
         /**
-         * @throws IllegalArgumentException if an offered chat names no role or a disabled chat names no reason or a
-         *                                  reason together with a role
+         * @throws IllegalArgumentException if an offered chat names no role or a reason or a detail, or a disabled chat
+         *                                  names no reason, no detail or a role
          */
         public ChatOffer {
-            if (offered && (role == null || role.isBlank() || disabledReason != null)) {
-                throw new IllegalArgumentException("An offered chat names its role and no disabled reason");
+            if (offered && (missing(role) || disabledReason != null || disabledDetail != null)) {
+                throw new IllegalArgumentException("An offered chat names its role and no disabled reason or detail");
             }
-            if (!offered && (disabledReason == null || disabledReason.isBlank() || role != null)) {
-                throw new IllegalArgumentException("A disabled chat names its reason and no role");
+            if (!offered && (missing(disabledReason) || missing(disabledDetail) || role != null)) {
+                throw new IllegalArgumentException("A disabled chat names its reason, its detail and no role");
             }
         }
 
@@ -214,15 +247,20 @@ public class DecisionScopes {
          * @return the offered chat
          */
         public static ChatOffer offered(String role) {
-            return new ChatOffer(true, role, null);
+            return new ChatOffer(true, role, null, null);
         }
 
         /**
          * @param reason the closed reason the chat is disabled with
+         * @param detail the detail that names the cause
          * @return the disabled chat
          */
-        public static ChatOffer disabled(String reason) {
-            return new ChatOffer(false, null, reason);
+        public static ChatOffer disabled(String reason, String detail) {
+            return new ChatOffer(false, null, reason, detail);
+        }
+
+        private static boolean missing(@Nullable String text) {
+            return text == null || text.isBlank();
         }
     }
 
@@ -324,22 +362,26 @@ public class DecisionScopes {
          * @param askingRole  the role of the task that asked; {@code null} for a server-raised question
          * @param entryKind   the kind of a pending entry; {@code null} for every other scope and ignored for a
          *                    worker-asked decision
-         * @param routedRole  whether the routed role exists and qualifies
+         * @param routedRole  whether the routed role exists and qualifies, with the detail where it does not
          * @return the chat offer
          * @throws IllegalArgumentException if a server-raised entry decision names no entry kind
          */
-        public ChatOffer chat(@Nullable String askingRole, @Nullable EntryKind entryKind, RoleState routedRole) {
+        public ChatOffer chat(@Nullable String askingRole, @Nullable EntryKind entryKind, RoutedRole routedRole) {
             Objects.requireNonNull(routedRole, "routedRole");
             var role = askingRole != null ? askingRole : planningRole(entryKind);
             if (role == null) {
-                return ChatOffer.disabled(NO_PLANNING_ROLE);
+                return ChatOffer.disabled(NO_PLANNING_ROLE, ChatRouting.NO_PLANNING_ROLE_DETAIL);
             }
-            return switch (routedRole) {
-                case QUALIFIES -> ChatOffer.offered(role);
-                case UNQUALIFIED -> ChatOffer.disabled(ROLE_UNQUALIFIED);
-                case UNDEFINED -> ChatOffer.disabled(ROLE_UNDEFINED);
-                case TOOL_SET_ADVISORY -> ChatOffer.disabled(TOOL_SET_ADVISORY);
-            };
+            var detail = routedRole.detail();
+            if (detail == null) {
+                return ChatOffer.offered(role);
+            }
+            return ChatOffer.disabled(switch (routedRole.state()) {
+                case UNQUALIFIED -> ROLE_UNQUALIFIED;
+                case UNDEFINED -> ROLE_UNDEFINED;
+                case TOOL_SET_ADVISORY -> TOOL_SET_ADVISORY;
+                case QUALIFIES -> throw new IllegalStateException("A role that qualifies has no detail");
+            }, detail);
         }
 
         private @Nullable String planningRole(@Nullable EntryKind entryKind) {

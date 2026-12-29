@@ -205,8 +205,10 @@ DeclaredSurface declaredSurface, String specSection, String doneWhen, @Nullable 
 
     /**
      * The closed plan vocabulary of a row, partitioned as the specification states it (Model Work § Git-Distributed
-     * Epic Ledger): twelve statuses, each set by an act of the engine or the operator. A status no act sets is no member;
-     * {@code parked}, {@code superseded}, {@code split} and {@code resolved} left the vocabulary for that reason (ADR
+     * Epic Ledger): twelve statuses, each set by an act the specification names. The act of {@link #TRANSFERRED}, the
+     * cross-epic transfer, is not built, so no class of this repository sets that status; an act of the engine or the
+     * operator sets every other one. A status the specification names no act for is no member; {@code parked},
+     * {@code superseded}, {@code split} and {@code resolved} left the vocabulary for that reason (ADR
      * core-store/176), and a row file that carries one of them is refused like any unknown status.
      *
      * @since 0.1
@@ -234,7 +236,7 @@ DeclaredSurface declaredSurface, String specSection, String doneWhen, @Nullable 
         ABANDONED("abandoned", Partition.TERMINAL_CLOSED_UNSHIPPED),
         /** The row was withdrawn and no successor carries it. */
         RETIRED("retired", Partition.TERMINAL_CLOSED_UNSHIPPED),
-        /** The row moved to another epic's ledger. */
+        /** The row moved to another epic's ledger; no act of this repository sets it yet (ADR core-store/176). */
         TRANSFERRED("transferred", Partition.TERMINAL_CLOSED_UNSHIPPED);
 
         private final String wireName;

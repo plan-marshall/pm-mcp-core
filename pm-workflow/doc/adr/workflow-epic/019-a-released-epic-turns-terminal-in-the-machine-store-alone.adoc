@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted. Amended 2026-12-28 (PLAN-CL-118): an end repeated behind the tombstone settles nothing.
 
 == Date
 
@@ -61,6 +61,9 @@ settle that failed left an epic reported as ended that was not.
   `already_ended` and the report was lost). `PlanEndActs` does the same for every end it wrote, not only for
   `released`: the repeated end is still refused, and makes good the withdrawal, the end of the lesson claims, the archive
   and `plan.ended`.
+* Behind the tombstone of the machine store `settleTerminal` answers empty and reports nothing (amended 2026-12-28,
+  PLAN-CL-118): the daemon settles every ended epic again at each start, also one whose store the cleanup deleted. Before,
+  that repeat failed for the missing status. A store without a status and without a tombstone still fails.
 * The assembly passes a `ReportSink` to `settleTerminal`.
 
 == Source

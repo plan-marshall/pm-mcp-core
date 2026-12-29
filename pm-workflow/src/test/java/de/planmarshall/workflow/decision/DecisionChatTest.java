@@ -46,10 +46,11 @@ import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.core.store.QuestionRecord.AnswerKind;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.chat.ChatRouting;
 import de.planmarshall.workflow.chat.ChatSubject;
 import de.planmarshall.workflow.decision.DecisionChat.Ending;
 import de.planmarshall.workflow.decision.DecisionChat.Routing;
-import de.planmarshall.workflow.decision.DecisionScopes.RoleState;
+import de.planmarshall.workflow.decision.DecisionScopes.RoutedRole;
 import de.planmarshall.workflow.decision.OwnWordsInterpretation.Result;
 import de.planmarshall.workflow.decision.OwnWordsInterpretation.ResultKind;
 
@@ -165,7 +166,7 @@ class DecisionChatTest {
     @DisplayName("a waiver request offers no chat, and a question of the same scope offers one")
     void waiverRequestOffersNoChat() {
         var scope = DecisionScopes.plan(base, projectId, planId);
-        var routing = new Routing(null, null, RoleState.QUALIFIES);
+        var routing = new Routing(null, null, RoutedRole.qualifies());
 
         var waiver = DecisionChat.offer(scope, true, routing);
         var question = DecisionChat.offer(scope, false, routing);
@@ -177,6 +178,22 @@ class DecisionChatTest {
                 () -> assertTrue(question.orElseThrow().offered(), "a question should offer the chat"),
                 () -> assertEquals(REPLAN, question.orElseThrow().role(),
                         "the chat should route to the planning role"));
+    }
+
+    @Test
+    @DisplayName("a disabled chat of a decision is offered with the detail the routing found")
+    void disabledOfferCarriesTheRoutingsDetail() {
+        var detail = Generators.letterStrings(20, 40).next();
+        var route = new ChatRouting.Route.Disabled(ChatRouting.DisabledReason.ROLE_UNQUALIFIED, detail);
+
+        var offer = DecisionChat.offer(DecisionScopes.plan(base, projectId, planId), false,
+                new Routing(null, null, RoutedRole.of(route))).orElseThrow();
+
+        assertAll(
+                () -> assertFalse(offer.offered(), "an unqualified role should offer no chat"),
+                () -> assertEquals(DecisionScopes.ROLE_UNQUALIFIED, offer.disabledReason(),
+                        "the offer should keep the closed reason"),
+                () -> assertEquals(detail, offer.disabledDetail(), "the offer should carry the routing's detail"));
     }
 
     @ParameterizedTest

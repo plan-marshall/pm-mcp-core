@@ -2769,7 +2769,8 @@ Ledger]) with its partition into `live`, `terminal.shipped` and `terminal.closed
 derived fact the specification states beside the vocabulary, that `running`, `pausing` and `paused` count toward
 `parallelization_scope`. What a row waits for is derived on read and never stored, so the record carries no wait state.
 
-The vocabulary holds twelve statuses, and each is set by an act: `parked`, `superseded`, `split` and `resolved` had no
+The vocabulary holds twelve statuses, and the specification names an act for each. The act of `transferred`, the
+cross-epic transfer, is not built, so nothing here sets that status; an act sets every other one. `parked`, `superseded`, `split` and `resolved` had no
 transition, submit or operator verb and left `Status` and the schema file. A row file that carries one of them is
 refused by the schema and by `EpicQueueRowCodec` like any unknown status, without a migration, and a status comes back
 only together with the act that sets it
@@ -4961,7 +4962,7 @@ it atomically and forces the directory; `current` reads through `StoreSnapshot` 
 subject or scope. A record that moves into a plan or an epic with its pending entry never lies at a chat's own name: the
 creation lays it aside as `entry-<record name>` (`nameInCreatedScope`), because the new scope's digest covers the copy
 and a chat opened later replaces its record outside a transaction, and `movedWithEntry(scope)` reads the records laid
-aside, the entry's history
+aside, the entry's history; it gives no way to the transcript of a start's chat
 (link:../adr/core-store/177-the-chat-record-of-an-entry-is-laid-aside-in-the-scope-it-created.adoc[ADR core-store/177]).
 A repeated `closeChat` answers what the first close wrote, the retry of an unforced close included. `openOfEntry(entryId)` lists the open records of
 `pending/<entry_id>/chat`, the chat about the entry's start and the chats of its decisions, for the step that ends

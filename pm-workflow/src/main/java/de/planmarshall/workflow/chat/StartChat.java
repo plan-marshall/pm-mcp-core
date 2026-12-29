@@ -26,8 +26,8 @@ import de.planmarshall.core.store.SourceManifest.Source;
  * <p>
  * {@link #offer} states when {@code start.sources} and {@code start-epic.sources} offer the act <i>chat</i>: once at
  * least one source is stored and every source from outside the machine is screened, where a lesson derived from
- * untrusted content counts as screened and stays marked untrusted; disabled with the routing's reason while the
- * planning role does not qualify, and with the state's own guard while the sources are not yet stored and screened;
+ * untrusted content counts as screened and stays marked untrusted; disabled with the routing's reason and detail while
+ * the planning role does not qualify, and with the state's own guard while the sources are not yet stored and screened;
  * never for an entry a recipe is bound to. The chat's one change is a {@link Description}: a rewrite of a description
  * or an addition, which the called chat carries to its caller ({@code chat.carried}, exit {@code proposed}) and the
  * main workflow stores as a new source through {@code start.store-description}, with the chat and the turn of the
@@ -43,6 +43,12 @@ public class StartChat {
 
     /** The guard of a state whose entry holds a source from outside the machine that is not screened. */
     public static final String SOURCES_NOT_SCREENED = "sources_not_screened";
+
+    /** The detail of {@link #SOURCES_NOT_STORED}. */
+    static final String NOT_STORED_DETAIL = "no source of the entry is stored yet";
+
+    /** The detail of {@link #SOURCES_NOT_SCREENED}. */
+    static final String NOT_SCREENED_DETAIL = "a source from outside the machine is not screened yet";
 
     /** The greatest length of a description, in characters, as {@code start.store-description} bounds it. */
     public static final int DESCRIPTION_MAX_LENGTH = 32_768;
@@ -67,13 +73,16 @@ public class StartChat {
          *
          * @param reason the state's own guard ({@link #SOURCES_NOT_STORED}, {@link #SOURCES_NOT_SCREENED}), else the
          *               routing's closed reason by its wire name
+         * @param detail the cause in words: what the guard waits for, else the routing's detail, which names the
+         *               harness where the harness is the cause
          * @since 0.1
          */
-        record Disabled(String reason) implements Offer {
+        record Disabled(String reason, String detail) implements Offer {
 
-            /** @throws NullPointerException if the reason is {@code null} */
+            /** @throws NullPointerException if a component is {@code null} */
             public Disabled {
                 Objects.requireNonNull(reason, "reason");
+                Objects.requireNonNull(detail, "detail");
             }
         }
 
@@ -143,13 +152,14 @@ public class StartChat {
             return new Offer.None();
         }
         if (sources.sources().isEmpty()) {
-            return new Offer.Disabled(SOURCES_NOT_STORED);
+            return new Offer.Disabled(SOURCES_NOT_STORED, NOT_STORED_DETAIL);
         }
         if (sources.sources().stream().anyMatch(StartChat::unscreened)) {
-            return new Offer.Disabled(SOURCES_NOT_SCREENED);
+            return new Offer.Disabled(SOURCES_NOT_SCREENED, NOT_SCREENED_DETAIL);
         }
         return switch (route) {
-            case ChatRouting.Route.Disabled disabled -> new Offer.Disabled(disabled.reason().wireName());
+            case ChatRouting.Route.Disabled(var reason, var detail) ->
+                new Offer.Disabled(reason.wireName(), detail);
             case ChatRouting.Route.Enabled enabled -> new Offer.Enabled(enabled.role(), sources.sources().stream()
                     .anyMatch(source -> source.trust() != SourceManifest.Trust.TRUSTED));
         };

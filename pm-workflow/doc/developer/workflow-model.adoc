@@ -171,8 +171,10 @@ member the class does not read is tolerated here, because that codec reports an 
 == Chat Routing
 
 `workflow.chat.ChatRouting` reuses the same resolution: a chat subject's planning role is resolved through the project's
-`RoleResolver` and checked through the `QualificationLookup`; an undefined role disables chat with `role_undefined`, a
-role without a valid qualification record with `role_unqualified`, and a workspace decision the setup's workflow raised
+`RoleResolver` and checked through the `QualificationLookup`; an undefined role disables chat with `role_undefined`.
+`role_unqualified` has three causes, which the detail tells apart: no valid qualification record covers the role, its
+harness runs no `read_only` class, or its harness declares no resource tools. A grading run cures the first alone; the
+other two need another harness for the role. A workspace decision the setup's workflow raised
 has no planning role (`no_planning_role`). The routing asks the lookup for the form the chat is served in (`warm`,
 and `fresh` for ended work), and it disables a chat with `tool_set_advisory` where the platform confines no job and
 the harness's `read_only` tool set is not enforced (see

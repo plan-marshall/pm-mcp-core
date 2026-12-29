@@ -14,9 +14,7 @@ The specification sections named are the single statement of what each task buil
 
 . *The hosted chat as an instance of the engine* with a state of its own, beside the chat a state calls: link:../specification/state-catalogue.adoc#chat[State Catalogue § Chatting with the Planning Role: `chat`].
 . *Chat as an action* on a plan and an epic (UC-CTL-1, UC-CTL-2), an operator act of both clients: § Chatting with the Planning Role.
-. *The reason a turn is refused with*, computed at the turn, and a harness without resource tools offered no chat: § Chatting with the Planning Role, _Routing_.
 . *The end of an entry's chat* at the creation of an epic (link:start-from-clients.adoc[`start-from-clients`]): § Chatting with the Planning Role, _A start_ and _Transcript_.
-. *The chat record of a start* consistent after its move with the entry, and the tests of the transcript's place: § Chatting with the Planning Role, _Transcript_.
 
 Left out: a plan's revision from a chat (`chat-plan-revision`); the chat's narrative (`chat-narrative`); the unit's call states, the routes and the wiring (link:owed-outside.adoc[`owed-outside`]).
 
@@ -31,4 +29,4 @@ The starting set of the trace matrix of the project skill `traced-implementation
 == Done When
 
 * Watch: no item is anchored to the sections the tasks name.
-* Tests: a hosted chat opened, resumed after a restart and ended as an instance of its own, with its subject unchanged; the act refused with its reason for a subject that offers no chat; a turn refused with the reason of its routing case, a harness without resource tools among them; an open chat ended before an entry is released or becomes an epic; a chat record that moved with its start read, continued and closed at its new place.
+* Tests: a hosted chat opened, resumed after a restart and ended as an instance of its own, with its subject unchanged; the act refused with its reason for a subject that offers no chat; an open chat ended before an entry is released or becomes an epic. A chat record that moved with its start is history of the plan or the epic (ADR link:../../pm-core/doc/adr/core-store/177-the-chat-record-of-an-entry-is-laid-aside-in-the-scope-it-created.adoc[core-store/177]): no chat continues it, so no test here asks for that.

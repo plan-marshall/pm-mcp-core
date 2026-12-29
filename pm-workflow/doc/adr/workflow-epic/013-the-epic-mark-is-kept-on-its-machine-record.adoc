@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted.
+Accepted. Amended 2026-12-28 (PLAN-CL-118): an epic whose machine directory holds its mark alone is adopted.
 
 == Date
 
@@ -45,9 +45,17 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/16
   with the ledger written outside the lock, a second creation finds the letters free between the first one's record
   and its ledger. A refusal comes before the first write, and the ledger is written before the record, as the
   creation orders its stores, so a stop between the two leaves a ledger the start adopts.
+* The order is ledger, mark, status (PLAN-CL-118). A stop behind the mark leaves `epics/<epic_id>/` with
+  `identity.json` and without `status.json`. The adoption therefore asks for `status.json`, and for the tombstone
+  `deleted.json` that excludes a deleted epic, and not for the directory:
+  such an epic is adopted and keeps its mark. An adoption that asked for the directory would refuse it for ever, and
+  nothing else could make its status. This repository holds the rule in the State Catalogue; the predicate is the
+  assembly's.
 
 == Alternatives Considered
 
+* *The mark written behind the status, or both in one step*: not taken: the pair is free only under the workspace lock
+  the act holds, and the status is written under the lock of the epic, so another order needs a second lock in the act.
 * *The ledger written by the caller before the act*: not taken: a refused creation would have written a ledger, and
   the check would not cover the time between that write and the lock.
 * *The check by the records alone, without the ledger step*: not taken: the reader lists an epic by its ledger header,
@@ -69,6 +77,7 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/16
 
 == Source
 
-The pull request of PLAN-CL-97 (`.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-97-identity-marks.md`);
+The pull request of PLAN-CL-97 (`.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-97-identity-marks.md`), amended by
+those of PLAN-CL-115, PLAN-CL-116 and PLAN-CL-118;
 `doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc`;
 `doc/specification/store-schemas/04-epic-and-change-ledger.adoc`.

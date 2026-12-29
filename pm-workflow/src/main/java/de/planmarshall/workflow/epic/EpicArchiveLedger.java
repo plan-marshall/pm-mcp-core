@@ -12,6 +12,7 @@ package de.planmarshall.workflow.epic;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
@@ -92,6 +93,7 @@ public final class EpicArchiveLedger {
     private static final String HEADER_ABSENT = "header_absent";
     private static final String ALREADY_TERMINAL = "already_terminal";
     private static final String HEADER_ARGUMENT = "header";
+    private static final String TOMBSTONE = "deleted.json";
 
     private final Path base;
     private final String projectId;
@@ -305,12 +307,19 @@ public final class EpicArchiveLedger {
      * An epic whose status is terminal already keeps it, whatever ended it: a repeated settle returns the status it
      * finds. Where the epic ended with the reason of the header and the journal has no report of it, because the sink
      * failed or the process stopped behind the commit, the repeated settle reports the end.
+     * <p>
+     * Behind the tombstone of the machine store ({@code epics/<epic_id>/deleted.json}) nothing is settled and nothing
+     * reported, also where a status is left beside it: the epic ended, and the cleanup deletes its store. The tombstone
+     * is no proof that the end was reported. A machine store without a status and without a tombstone is no ended epic,
+     * and the settle fails.
      *
      * @param outcome the outcome next work selected
      * @param header  the archived epic's header
      * @param at      when the terminal transition happened
      * @param reports where {@code epic.ended} is handed over
-     * @return the epic's terminal status, or empty when the outcome is no terminal transition
+     * @return the epic's terminal status, or empty when the outcome is no terminal transition or the tombstone of the
+     *         epic's machine store stands
+     * @throws IllegalStateException if the machine store holds neither a status nor a tombstone; nothing is written
      */
     public Optional<WorkflowStatus> settleTerminal(EpicNextWork.Outcome outcome, EpicHeader header, Instant at,
             ReportSink reports) {
@@ -329,6 +338,9 @@ public final class EpicArchiveLedger {
         final boolean repeated;
         try (var lock = locks.openTransaction()) {
             lock.acquire(scope.lockKey());
+            if (Files.exists(scope.pathBase().resolve(TOMBSTONE), LinkOption.NOFOLLOW_LINKS)) {
+                return Optional.empty();
+            }
             var current = store.read().orElseThrow(() -> new IllegalStateException(
                     "The epic %s has no status document".formatted(epicId)));
             repeated = current.terminalReason() != null;

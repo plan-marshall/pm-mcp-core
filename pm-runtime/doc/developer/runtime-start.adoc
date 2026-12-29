@@ -1313,7 +1313,13 @@ the deletion leaves the item deletable without changing the figures); an archive
 is skipped `no_longer_due`, and so is one a lesson is still claimed by, because its record decides how the claim ends;
 a plan whose status says more about its lessons than its outcome does (a landing before that end, or a hand-back that
 leaves open whether its files were written) fails `store_refusal` while a lesson of the project cannot be read
-(link:../../../pm-core/doc/adr/core-store/161-one-function-ends-a-claim-by-what-the-plan-did.adoc[ADR core-store/161]). Read reports are removed through `ReportJournal.removeRead`'s journaled rewrite; an unread
+(link:../../../pm-core/doc/adr/core-store/161-one-function-ends-a-claim-by-what-the-plan-did.adoc[ADR core-store/161]).
+
+The status goes last, behind the tombstone (`ArchiveDeletion.replaceByTombstone`), so a deletion that failed or stopped
+leaves the one or the other, and the due check finds the item again by either: a plan or an epic is due until its
+tombstone stands alone, and the report of its end is kept until then
+(link:../adr/runtime-start/033-a-deletion-is-journaled-item-by-item.adoc[ADR 033]; `UnfinishedDeletionTest`). A store
+with neither, as an epic that has its mark alone, is not due. Read reports are removed through `ReportJournal.removeRead`'s journaled rewrite; an unread
 report is never removed. `PlanDeletionTest` and `EpicDeletionTest` pin the tombstones, the aggregate rows and the
 resumable cut.
 

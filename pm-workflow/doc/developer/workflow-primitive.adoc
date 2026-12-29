@@ -87,8 +87,8 @@ outcomes are `opened` and `refused`.
 |Outcome |Facts |When
 
 |`refused`
-|`reason`
-|the route is disabled; the fact is the disabled reason's wire name. Nothing is read from the subject's store and no
+|`reason`, `detail`
+|the route is disabled; the facts are the disabled reason's wire name and the routing's detail. Nothing is read from the subject's store and no
 record is written
 
 |`opened`

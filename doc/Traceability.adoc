@@ -478,6 +478,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupCheckTest.
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/CleanupEngineTest.java[CleanupEngineTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanDeletionTest.java[PlanDeletionTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/EpicDeletionTest.java[EpicDeletionTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/UnfinishedDeletionTest.java[UnfinishedDeletionTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/CleanupSettingsTest.java[CleanupSettingsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventCodecTest.java[CleanupEventCodecTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/CleanupEventSchemaParityTest.java[CleanupEventSchemaParityTest],
@@ -2245,7 +2246,7 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowCodecTest.j
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueStoreTest.java[EpicQueueStoreTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/EpicQueueRowSchemaParityTest.java[EpicQueueRowSchemaParityTest]
 
-Documentation (the closed status vocabulary of the row, twelve statuses each set by an act): link:../pm-core/doc/adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc[ADR core-store/176]
+Documentation (the closed status vocabulary of the row, twelve statuses with an act each in the specification; no act of this repository sets `transferred`): link:../pm-core/doc/adr/core-store/176-a-row-status-comes-back-together-with-the-act-that-sets-it.adoc[ADR core-store/176]
 
 Implementation (of the settings, launchability, admission, next work, epic-told and epic-row source read of PM-WF-15, the first half of PM-WATCH-DISP-37; the routes, unit text and the rest of the start transaction are owed outside): link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicSettingsSource.java[EpicSettingsSource], link:../pm-core/src/main/java/de/planmarshall/core/spi/EpicToldPort.java[EpicToldPort], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettings.java[EpicSettings], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicLaunchability.java[EpicLaunchability], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicAdmission.java[EpicAdmission], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicNextWork.java[EpicNextWork], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicPlanFollow.java[EpicPlanFollow], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRowSourceRead.java[EpicRowSourceRead]
 
@@ -9088,6 +9089,8 @@ member provenance, owner classes, sealed HMAC sidecar, findings and canonical di
 `config_hash` and `catalogues[]` of the published view, the lock `locks/catalogues.lock`, the review-bot records and
 their reader, the provider records and their reader, and the profile index of `ShippedProfiles`;
 the operator's act on a level file `CatalogueChange` with its staged pair of file and sidecar;
+the settling of that pair before `MachineConfigurationStore` reads the providers, where a complete pair waits as long as
+one of its paths holds something other than a regular file;
 the served `catalogues[]`, the routes of the operator acts and the native-binary test are owed
 outside; the domain, build-system and language-server records are the next paragraph):
 link:../pm-core/src/main/java/de/planmarshall/core/catalogue/CatalogueLoader.java[CatalogueLoader],
@@ -9104,6 +9107,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/LockKey.java[LockKey],
 link:../pm-core/src/main/java/de/planmarshall/core/findings/ReviewBotCatalogue.java[ReviewBotCatalogue],
 link:../pm-core/src/main/java/de/planmarshall/core/profile/ShippedProfiles.java[ShippedProfiles],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/ProviderCatalogue.java[ProviderCatalogue],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationStore.java[MachineConfigurationStore],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/config/Provider.java[Provider]
 
 Implementation (the in-repository share of the domain, build-system and language-server records: the domain
@@ -9150,7 +9154,8 @@ link:../pm-core/src/test/java/de/planmarshall/core/findings/ReviewBotCatalogueTe
 link:../pm-core/src/test/java/de/planmarshall/core/profile/ShippedProfilesTest.java[ShippedProfilesTest],
 link:../pm-core/src/test/java/de/planmarshall/core/config/UpstreamMcpRemovalTest.java[UpstreamMcpRemovalTest],
 link:../pm-core/src/test/java/de/planmarshall/core/store/RemovedSchemaMembersTest.java[RemovedSchemaMembersTest],
-link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ProviderCatalogueTest.java[ProviderCatalogueTest]
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ProviderCatalogueTest.java[ProviderCatalogueTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationStoreTest.java[MachineConfigurationStoreTest]
 
 Documentation: link:../pm-core/doc/developer/core-catalogue.adoc[Catalogue Mechanism Developer Guide],
 link:../pm-core/doc/adr/core-catalogue/007-a-level-file-is-written-by-one-act-as-a-staged-pair.adoc[ADR core-catalogue/007],
@@ -9163,7 +9168,8 @@ link:../pm-core/doc/adr/core-domain/008-the-descriptor-is-validated-whole-agains
 link:../pm-core/doc/developer/core-buildsystem.adoc[Build-System Records Developer Guide],
 link:../pm-core/doc/adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
 link:../pm-runtime/doc/adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR runtime-lsp/003],
-link:../pm-runtime/doc/adr/runtime-config/010-the-providers-are-catalogue-records.adoc[ADR runtime-config/010]
+link:../pm-runtime/doc/adr/runtime-config/010-the-providers-are-catalogue-records.adoc[ADR runtime-config/010],
+link:../pm-runtime/doc/adr/runtime-config/015-the-machine-configuration-is-read-under-the-lock-of-the-catalogues.adoc[ADR runtime-config/015]
 
 Implementation (the review-bot no-new-commits remedy over the shared reader, a bot
 with a `full` trigger verb answering that verb and a bot without one resolving `refused` with mode
@@ -9441,6 +9447,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerEndingTest
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerDrainParticipantTest.java[WorkerDrainParticipantTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerRecyclingTest.java[WorkerRecyclingTest] (the four triggers, the idle yield, and the hold-ended notification before the fence and the release),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartFailureGuardTest.java[StartFailureGuardTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/SupervisionPassStartFailureTest.java[SupervisionPassStartFailureTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/WorkerStartLockOrderTest.java[WorkerStartLockOrderTest] (an offer inside a queue transaction beside a start that reaches the hold),
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/HarnessStartSpacingTest.java[HarnessStartSpacingTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/worker/StartSpacingInterleavingTest.java[StartSpacingInterleavingTest] (the waiting start outside the registry monitor, the owner that alone releases the turn, the bound that hands it on, the three release sites and the throwing runner),
