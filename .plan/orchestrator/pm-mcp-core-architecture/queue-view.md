@@ -4,11 +4,11 @@
 
 ## START HERE
 
-**Resume anchor**: PLAN-AR-35 is running since 2026-12-28 (operator's word), on /land-spec. NEXT ACTION: on its landing, analyze it. Its pull request is #1333. The red verb test of main is repaired (#1331); the wider cause, tests that read the specification while the docs-only skip is on, waits for the operator's word to stage a plan (Open Defects). The second slot is free and nothing else is staged.
-UNREAD ON MAIN: #1329 put the message t3-code-ingestion-2026-12-28-001.md into the inbox of this epic; the ledger worktree does not have it until the next land and resync, so the derived inbox count is one short. It reports a defect (no Python project can be built with the shipped pyproject templates; package worktree-build-and-wait-gaps, first task) and asks for a plan. Drain it with analyze and stage that plan; it does not conflict with PLAN-AR-35, which leaves build-systems.json alone.
+**Resume anchor**: PLAN-AR-35 is running since 2026-12-28 (operator's word), on /land-spec. NEXT ACTION: on its landing, analyze it. Its pull request is #1333. The red verb test of main is repaired (#1331). PLAN-AR-36 (five deliverables: no test reads the specification) is staged and waits for PLAN-AR-35, PLAN-CL-117 and PLAN-CL-118; it must not run beside PLAN-KIT-16 or PLAN-KIT-18. Its spec is not on main yet: land the ledger before its emit.
+INBOX: t3-code-ingestion-2026-12-28-001.md waits. It reports that no Python project can be built with the shipped pyproject templates (package worktree-build-and-wait-gaps, first task) and asks for a plan. Drain it with analyze.
 OPERATOR DECISIONS: (1) accept the points under Open in closing-register.md (recommended). (2) A plan that touches two build systems gets no passing gate (Open Defects): a plan of its own before the adapter of plan-marshall-mcp is built (recommended), or accept it as a limit.
 RUNNER: every next plan is handed over as /land-spec on Fable until further notice (operator, 2026-12-22); the ledger is landed before the hand-off.
-BEFORE THE CLOSE: PLAN-AR-35 landed, the message above drained and its plan decided, both decisions; then close on the operator's word.
+BEFORE THE CLOSE: PLAN-AR-35 and PLAN-AR-36 landed, R10 changed, the message above drained and its plan decided, both decisions; then close on the operator's word.
 **Phase**: orchestrating
 **Archived**: 34 rows in queue/archive/, 34 files in plans/archive/ and 5 charters in workstreams/archive/
 **Running**:
