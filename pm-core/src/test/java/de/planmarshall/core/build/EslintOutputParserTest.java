@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The ported tests of {@link EslintOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -142,6 +143,34 @@ class EslintOutputParserTest {
                         "a cut log can have lost a failure"),
                 () -> assertFalse(EslintOutputParser.parse(ROWS + SUMMARY + ROWS.replace("/w/", "/v/") + SUMMARY, true)
                         .build().everyFailureFiled(), "two runs do not prove a cut log complete"));
+    }
+
+    // Recorded: the command lines npm 8.19.4 to 11.21.3 and npm 12.2.3 printed on 2026-12-28, whole and wrapped where
+    // the script holds a line break.
+    @ParameterizedTest(name = "[{index}]")
+    @ValueSource(strings = {
+            "\n> web@1.0.0 lint\n> eslint . && tsc --noEmit\n\n",
+            "npm notice run web@1.0.0 lint\nnpm notice run eslint . && tsc --noEmit\n",
+            "\n> web@1.0.0 lint\n> eslint .   &&\n>  tsc --noEmit\n\n",
+            "\n> web@1.0.0 lint\n> npm run eslint && npm run format:check\n\n\n> web@1.0.0 eslint\n> eslint .\n\n"})
+    @DisplayName("does not say that every failure is filed where the red ended a chain before its last command")
+    void redThatEndedItsChainLeavesTheRestOpen(String commandLines) {
+        var build = EslintOutputParser.parse(commandLines + ROWS + SUMMARY).build();
+
+        assertAll(
+                () -> assertEquals(4, build.diagnostics().size(), "the findings are filed as before"),
+                () -> assertFalse(build.everyFailureFiled(), "what the chain left out can hold a failure"));
+    }
+
+    @ParameterizedTest(name = "[{index}]")
+    @ValueSource(strings = {
+            "\n> web@1.0.0 lint\n> eslint .\n\n",
+            "\n> web@1.0.0 lint\n> tsc --noEmit && eslint .\n\n",
+            "npm notice run web@1.0.0 lint\nnpm notice run tsc --noEmit && eslint .\n"})
+    @DisplayName("says that every failure is filed where ESLint is the only or the last command")
+    void redOfTheLastLinkIsFiledCompletely(String commandLines) {
+        assertTrue(EslintOutputParser.parse(commandLines + ROWS + SUMMARY).build().everyFailureFiled(),
+                "every command before ESLint ended well");
     }
 
     @Test

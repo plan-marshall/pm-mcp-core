@@ -183,6 +183,13 @@ including a recheck on which no probe would run, a declined consent or a documen
    increments the revision under its own protocol (link:../adr/runtime-credentials/001-the-recorded-store-replaces-the-automatic-choice.adoc[ADR
    runtime-credentials/001], link:../adr/runtime-credentials/002-credentials-store-written-only-through-credential-store-choice.adoc[002])
    and takes none from a caller. A writer that mixes the two would answer a conflict that no caller can resolve.
+5. **The providers rest on a file with a lock of its own.** `MachineConfigurationStore` takes `locks/catalogues.lock` for
+   every read and every write, settles a stopped write of the provider catalogue's level file, and takes
+   `locks/machine-config.lock` after it. A caller that holds the lock of the machine configuration, or another one
+   behind that of the catalogues, does not call the store. `MachineConfigurationCodec` takes no lock: a caller that uses
+   it past the store holds the lock and settles itself
+   (link:../adr/runtime-config/015-the-machine-configuration-is-read-under-the-lock-of-the-catalogues.adoc[ADR
+   runtime-config/015]).
 
 == The Cleanup Settings
 

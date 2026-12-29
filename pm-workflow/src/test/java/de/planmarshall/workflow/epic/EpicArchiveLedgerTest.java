@@ -45,6 +45,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -55,6 +57,7 @@ import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.ReportSink;
 import de.planmarshall.core.spi.EpicArchiveLandingPort.ArchiveLanding;
 import de.planmarshall.core.spi.EpicLedgerResolverPort;
+import de.planmarshall.core.store.ArchiveTombstone;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
@@ -502,6 +505,34 @@ class EpicArchiveLedgerTest {
                     () -> assertEquals("epic.archived", resumed.orElseThrow().state(), "the epic ends in the resume"),
                     () -> assertEquals(resumed, repeated, "a repeated settle leaves the status as it is"));
             verify(reports);
+        }
+
+        @ParameterizedTest(name = "status left beside the tombstone: {0}")
+        @ValueSource(booleans = {false, true})
+        @DisplayName("a settle repeated behind the tombstone of the machine store answers empty and reports nothing")
+        void behindTheTombstoneNothingIsSettled(boolean statusLeft) throws Exception {
+            var directory = JournalScope.epic(base, projectId, epicId).pathBase();
+            var live = status();
+            if (statusLeft) {
+                writeStatus(live);
+            }
+            Files.createDirectories(directory);
+            var tombstone = ArchiveTombstone.write(
+                    ArchiveTombstone.epic(epicId, null, "completed", AT, AT, "cln-0001"));
+            Files.write(directory.resolve("deleted.json"), tombstone);
+            ReportSink untouched = createMock(ReportSink.class);
+            replay(untouched);
+
+            var settled = ledger(resolver(0, 0, 0)).settleTerminal(EpicNextWork.Outcome.ARCHIVE_LANDED,
+                    header(Lifecycle.TERMINAL, TerminalReason.COMPLETED), AT, untouched);
+
+            assertAll("the settle behind the tombstone",
+                    () -> assertTrue(settled.isEmpty(), "nothing is settled behind the tombstone"),
+                    () -> assertEquals(statusLeft, Files.exists(directory.resolve("status.json")),
+                            "no status is written or removed"),
+                    () -> assertArrayEquals(tombstone, Files.readAllBytes(directory.resolve("deleted.json")),
+                            "the tombstone stays as it was"));
+            verify(untouched);
         }
 
         @Test

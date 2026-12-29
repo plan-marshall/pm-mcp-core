@@ -1,0 +1,52 @@
+= ADR 015: The machine configuration is read under the lock of the catalogues
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+The keys of `providers` in `machine-config.json` are resolved against the effective provider catalogue
+(link:010-the-providers-are-catalogue-records.adoc[ADR 010]), whose machine level is a file with an HMAC sidecar. Since
+`CatalogueChange` writes that file, a write can run or stop between the file and its sidecar. The codec loaded the
+catalogue without a lock manager, so it read the new file beside the old sidecar: the provider was gone, and a
+`security` record reported a tampering that never happened. The order of the machine store locks puts `catalogues`
+before `machine-config` (Store Schemas § Lock-Free Snapshot Reads, Transaction Locks & Leases).
+
+== Decision
+
+`MachineConfigurationStore` takes `locks/catalogues.lock` with its own lock manager for every read and every write,
+settles the stopped writes of the provider catalogue's level file (`ProviderCatalogue.settle`), and lets the codec load
+the catalogue while the lock is held. A write takes `locks/machine-config.lock` after it, in the same transaction, so the
+lock manager checks the order. A document that does not exist is read without a lock.
+
+== Alternatives Considered
+
+* Handing the lock manager to the codec, which loads the catalogue where it meets `providers`: on a write that load would
+open a second transaction and take `catalogues` while `machine-config` is held. The lock manager checks the order within
+one transaction only, so nothing would refuse it.
+* Settling first and reading without the lock: a write that starts in between is read half done.
+* Reading the document first and the catalogue only where the document holds `providers`: it saves one uncontended lock
+and needs a second pass over the document.
+
+== Consequences
+
+* A read waits for a running change of a catalogue, which holds the lock for one small file. The wait has no bound of its
+own, as for every lock of the store, and a staged write that cannot be read or deleted fails the read, as it fails every
+load of the catalogue.
+* A caller that holds the lock of the machine configuration, or another one behind that of the catalogues, does not call
+the store. No class of this repository does: `CredentialStoreChoice` reads and writes its one member by itself.
+* The entry points of `MachineConfigurationCodec` stay without a lock, for a caller that holds it.
+
+== Source
+
+PLAN-CL-118 deliverable 5;
+link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level
+Files];
+link:../../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc[Store Schemas § Lock-Free Snapshot
+Reads, Transaction Locks & Leases].

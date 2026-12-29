@@ -820,7 +820,8 @@ public final class ShortLandingGitPrimitive
      * back to the content of the worktree's own head first, in the index, where a commit that stopped or failed
      * behind its staging leaves them, and then in the files, and the removal is asked again. The index comes first,
      * while the files still hold what the landing wrote: the unstage refuses staged content that is neither the
-     * head's nor the file's, which is somebody's and stays.
+     * head's nor the file's, which is somebody's and stays. A worktree somebody locked meanwhile is theirs: the first
+     * removal meets that lock, and nothing of the worktree is put back.
      *
      * @return the reason the worktree is still there, or empty when it is gone
      */
@@ -829,7 +830,7 @@ public final class ShortLandingGitPrimitive
         if (removed.isOk() || removed.outcome() == GitOutcome.WORKTREE_NOT_FOUND) {
             return Optional.empty();
         }
-        if (!Files.isDirectory(worktree)) {
+        if (!Files.isDirectory(worktree) || removed.outcome() == GitOutcome.WORKTREE_LOCKED) {
             return Optional.of(removed.outcome().name());
         }
         var unstaged = git.unstage(new UnstageInput(worktree, paths));

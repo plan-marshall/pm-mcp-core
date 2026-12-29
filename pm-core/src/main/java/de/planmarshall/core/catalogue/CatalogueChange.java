@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.TreeSet;
@@ -60,8 +61,13 @@ import de.planmarshall.core.store.TransactionId;
  * ({@link CatalogueDescriptor#sealedMembers()}) is named as confirmed, and nothing else is. A change that does not
  * is refused {@link Refusal#INVALID_ARGUMENTS} and names the members.</li>
  * <li>The file the change would write is read by the loader in the place of the file ({@link CatalogueLoader}), and
- * the loader refuses nothing it did not refuse before. So the change adds nothing the next read would refuse; an
- * entry of another key that was refused before stays as it is.</li>
+ * the loader refuses nothing it did not refuse before. So the change adds nothing the next read would refuse; another
+ * entry that was refused before, one without a key included, stays as it is. An entry of the key itself that was
+ * refused goes, and {@link Applied#dropped()} names the members that went with it.</li>
+ * <li>A change that unsets a member, or only switches a record on or off, names a record a level holds; else it is
+ * refused {@link Refusal#TARGET_NOT_FOUND}.</li>
+ * <li>The paths of the level file and of its sidecar hold a regular file or nothing. A directory or a symbolic link
+ * there is not replaced: the change is refused {@link Refusal#FILE_REFUSED}, also when it names the refused file.</li>
  * <li>The records the change starts from are the ones the load before it verified and parsed. The file is not read a
  * second time: one put in its place meanwhile, by a hand that holds no lock, would otherwise be written back under a
  * sidecar that verifies.</li>
@@ -89,7 +95,16 @@ public class CatalogueChange {
         /** The change itself is not allowed or not valid: {@code invalid_arguments} of the specification. */
         INVALID_ARGUMENTS,
 
-        /** The loader refuses the level file as a whole, and the change does not name it. */
+        /**
+         * The change unsets a member of a record no level holds, or only switches such a record on or off:
+         * {@code target_not_found} of the specification.
+         */
+        TARGET_NOT_FOUND,
+
+        /**
+         * The loader refuses the level file as a whole and the change does not name it, or the path of the file or of
+         * its sidecar holds something other than a regular file, which no change replaces.
+         */
         FILE_REFUSED
     }
 
@@ -141,6 +156,8 @@ public class CatalogueChange {
      * @param key                the key of the record
      * @param set                the members the change set, sorted
      * @param unset              the members the change unset, sorted
+     * @param dropped            the members of an entry of the key the loader had refused that went with that entry:
+     *                           those the record as written does not hold and the change does not unset, sorted
      * @param confirmed          the host-deciding members the operator confirmed, sorted
      * @param revisionBefore     the revision the change was based on, or {@code null} for a file that did not exist
      *                           or was refused as a whole
@@ -150,7 +167,7 @@ public class CatalogueChange {
      */
     @Builder
     public record Applied(String catalogue, CatalogueLevel level, String file, String key, List<String> set,
-    List<String> unset, List<String> confirmed, @Nullable Long revisionBefore, long revision,
+    List<String> unset, List<String> dropped, List<String> confirmed, @Nullable Long revisionBefore, long revision,
     boolean rewroteRefusedFile) implements Result {
 
         /** @throws NullPointerException if a required component is {@code null} */
@@ -161,6 +178,7 @@ public class CatalogueChange {
             Objects.requireNonNull(key, "key");
             set = List.copyOf(Objects.requireNonNull(set, "set"));
             unset = List.copyOf(Objects.requireNonNull(unset, "unset"));
+            dropped = List.copyOf(Objects.requireNonNull(dropped, "dropped"));
             confirmed = List.copyOf(Objects.requireNonNull(confirmed, "confirmed"));
         }
     }
@@ -168,17 +186,20 @@ public class CatalogueChange {
     /**
      * A change that wrote nothing.
      *
-     * @param reason   why
-     * @param detail   what is wrong, for the operator
-     * @param members  the members the refusal names, sorted; empty where it names none
-     * @param findings the findings of the loader the refusal rests on; empty where it rests on none
+     * @param reason          why
+     * @param detail          what is wrong, for the operator
+     * @param members         the members the refusal names, sorted; empty where it names none
+     * @param findings        the findings of the loader the refusal rests on; empty where it rests on none
+     * @param currentRevision the revision the level file is at, of a {@link Refusal#CONFLICT} with a file that was
+     *                        read; {@code null} for a file that is absent or refused as a whole, which has none, and
+     *                        for every other refusal
      * @since 0.1
      */
     @Builder
-    public record Refused(Refusal reason, String detail, List<String> members, List<CatalogueFinding> findings)
-            implements Result {
+    public record Refused(Refusal reason, String detail, List<String> members, List<CatalogueFinding> findings,
+    @Nullable Long currentRevision) implements Result {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /** @throws NullPointerException if a required component is {@code null} */
         public Refused {
             Objects.requireNonNull(reason, "reason");
             Objects.requireNonNull(detail, "detail");
@@ -196,6 +217,10 @@ public class CatalogueChange {
     private record Stopped(Refused refusal) implements Start {
     }
 
+    /** What became of the entry of the key: the members it could not unset, or the ones a refused entry took along. */
+    private record Changed(Set<String> notSet, Set<String> dropped) {
+    }
+
     /** What the load before the change found: the catalogue, and the records of the level's file when it was read. */
     private record Read(Catalogue catalogue, @Nullable List<JsonNode> records) {
     }
@@ -208,7 +233,7 @@ public class CatalogueChange {
      * @throws IllegalArgumentException if the catalogue carries no lock manager, or the project level is named
      *                                  without a project or with a project id that is none
      * @throws IllegalStateException    if the file needs a sidecar and the catalogue carries no integrity key, or the
-     *                                  directory of the level files is a symbolic link
+     *                                  directory of the level files is a symbolic link or no directory
      * @throws UncheckedIOException     if the level file cannot be read or written
      */
     public static Result apply(Request request) {
@@ -298,16 +323,29 @@ public class CatalogueChange {
         // the second read is of the same files: what it finds tampered the first one has reported already
         var unreported = catalogue.toBuilder().audit(CatalogueAudit.NONE).build();
         var state = before.levelFile(level).orElseThrow();
+        var pair = CatalogueLoader.pair(catalogue.base(), file);
+        var occupied = pair.occupied();
+        if (occupied.isPresent()) {
+            return Refused.builder().reason(Refusal.FILE_REFUSED)
+                    .detail("%s in the directory of %s is no regular file, and no change replaces it".formatted(
+                            occupied.get().getFileName(), CatalogueLoader.fileName(catalogue, level)))
+                    .members(List.of()).findings(onTheFile(before, level)).build();
+        }
         var start = base(request, state, file, new Read(before, read.get(level)));
         if (start instanceof Stopped(var refusal)) {
             return refusal;
         }
         var base = (Base) start;
         var records = new ArrayList<>(base.records());
-        var notSet = changeRecord(request, records, refusedEntries(before.refused(), level));
-        if (!notSet.isEmpty()) {
-            return invalid("a member to unset is not set at the %s level".formatted(level.wireName()), notSet)
-                    .orElseThrow();
+        if (needsARecord(request) && !held(before, request.key())) {
+            return Refused.builder().reason(Refusal.TARGET_NOT_FOUND)
+                    .detail("no level holds a record %s".formatted(request.key())).members(List.of())
+                    .findings(List.of()).build();
+        }
+        var changed = changeRecord(request, records, refusedEntries(before.refused(), level));
+        if (!changed.notSet().isEmpty()) {
+            return invalid("a member to unset is not set at the %s level".formatted(level.wireName()),
+                    changed.notSet()).orElseThrow();
         }
         var document = new LinkedHashMap<String, JsonNode>();
         document.put(CatalogueLoader.FORMAT_VERSION_FIELD, JsonNode.integer(CatalogueLoader.FORMAT_VERSION));
@@ -317,7 +355,7 @@ public class CatalogueChange {
         var text = CanonicalJson.write(root);
         var content = text.getBytes(StandardCharsets.UTF_8);
         var after = CatalogueLoader.loadLocked(unreported, new Candidate(level, text));
-        var newFindings = newFindings(request, before.refused(), after.refused());
+        var newFindings = newFindings(request, before, after);
         if (!newFindings.isEmpty()) {
             return Refused.builder().reason(Refusal.INVALID_ARGUMENTS)
                     .detail("the next read would refuse what the change writes").members(List.of())
@@ -330,41 +368,61 @@ public class CatalogueChange {
                     level == CatalogueLevel.PROJECT ? "of the project " + catalogue.projectId() : "of the machine"),
                     Set.of()).orElseThrow();
         }
-        if (Files.isSymbolicLink(directory)) {
-            throw new IllegalStateException("The directory of the level files is a symbolic link: " + directory);
+        if (Files.exists(directory, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IllegalStateException(
+                    "The directory of the level files is a symbolic link or no directory: " + directory);
         }
         var applied = Applied.builder().catalogue(catalogue.descriptor().catalogue()).level(level)
                 .file(CatalogueLoader.fileName(catalogue, level)).key(request.key())
-                .set(sorted(request.set().keySet())).unset(sorted(request.unset()))
+                .set(sorted(request.set().keySet())).unset(sorted(request.unset())).dropped(sorted(changed.dropped()))
                 .confirmed(sorted(request.confirmed())).revisionBefore(base.revisionBefore())
                 .revision(base.revision())
                 .rewroteRefusedFile(state.state() == CatalogueLevelFile.State.REFUSED).build();
         catalogue.audit().operator(applied);
         Files.createDirectories(directory);
-        CatalogueLoader.pair(catalogue.base(), file).write(transaction, content, sidecar.orElse(null),
+        pair.write(transaction, content, sidecar.orElse(null),
                 TransactionId.generate(request.clock()), hook);
         return applied;
+    }
+
+    /** Whether the change makes sense for a record there is alone: it unsets a member, or only switches the record. */
+    private static boolean needsARecord(Request request) {
+        return !request.unset().isEmpty() || request.set().keySet().equals(Set.of(CatalogueLoader.ENABLED_MEMBER));
+    }
+
+    /**
+     * Whether a level holds the key: in a record in force, in one switched off, or in an entry the load refused, which
+     * the operator can still take out of its file.
+     */
+    private static boolean held(Catalogue before, String key) {
+        return before.record(key).isPresent()
+                || before.switchedOff().stream().anyMatch(switchedOff -> switchedOff.key().equals(key))
+                || before.refused().stream().anyMatch(finding -> key.equals(finding.key()));
     }
 
     /** The records the change starts from and the revision it writes, or the refusal of its base. */
     private static Start base(Request request, CatalogueLevelFile state, Path file, Read read) throws IOException {
         var named = request.revision();
         if (state.state() != CatalogueLevelFile.State.REFUSED && request.rewritesRefusedFile()) {
-            return conflict("the level file is not refused, so the change does not write it again");
+            var revision = state.revisionRead();
+            return conflict("the level file is not refused, so the change does not write it again",
+                    revision.isPresent() ? revision.getAsLong() : null);
         }
         return switch (state.state()) {
             case ABSENT -> named == null ? new Base(List.of(), null, 1)
-                    : conflict("the level file went away since revision " + named);
+                    : conflict("the level file went away since revision " + named, null);
             case READ -> {
                 var current = state.revisionRead().orElseThrow();
                 if (named == null) {
-                    yield conflict("the level file appeared, at revision " + current);
+                    yield conflict("the level file appeared, at revision " + current, current);
                 }
                 if (named != current) {
-                    yield conflict("the level file is at revision %d, the change names %d".formatted(current, named));
+                    yield conflict("the level file is at revision %d, the change names %d".formatted(current, named),
+                            current);
                 }
                 if (current == Long.MAX_VALUE) {
-                    yield conflict("the level file is at the last revision there is");
+                    yield conflict("the level file is at the last revision there is", current);
                 }
                 // the records the load verified: the file is not read again, it can have changed since
                 yield new Base(Objects.requireNonNull(read.records(), "records of a read file"), current,
@@ -376,14 +434,12 @@ public class CatalogueChange {
 
     private static Start refusedFile(Request request, Path file, Catalogue before) throws IOException {
         if (!request.rewritesRefusedFile()) {
-            var findings = before.refused().stream()
-                    .filter(finding -> finding.level() == request.level() && finding.key() == null).toList();
             return new Stopped(Refused.builder().reason(Refusal.FILE_REFUSED)
                     .detail("the level file is refused and is written again only by a change that names it")
-                    .members(List.of()).findings(findings).build());
+                    .members(List.of()).findings(onTheFile(before, request.level())).build());
         }
         if (request.revision() != null) {
-            return conflict("a refused level file has no revision a change is based on");
+            return conflict("a refused level file has no revision a change is based on", null);
         }
         return new Base(List.of(), null, readableRevision(file) + 1);
     }
@@ -415,9 +471,10 @@ public class CatalogueChange {
      * An entry of the key that the load refused one by one ({@code refusedEntries} holds its index) was not in force:
      * it is removed, and nothing of it is joined.
      *
-     * @return the members to unset that the level does not set, sorted; empty when the change was made
+     * @return the members to unset that the level does not set, and the change was not made then; else the members that
+     *         went with a refused entry of the key
      */
-    private static Set<String> changeRecord(Request request, List<JsonNode> records, Set<Integer> refusedEntries) {
+    private static Changed changeRecord(Request request, List<JsonNode> records, Set<Integer> refusedEntries) {
         var descriptor = request.catalogue().descriptor();
         var entry = new LinkedHashMap<String, JsonNode>();
         var position = -1;
@@ -443,7 +500,7 @@ public class CatalogueChange {
         // a member of a refused entry is in the file and goes with its entry: to unset it is no error
         notSet.removeAll(refusedMembers);
         if (!notSet.isEmpty()) {
-            return notSet;
+            return new Changed(notSet, Set.of());
         }
         request.unset().forEach(entry::remove);
         entry.putAll(request.set());
@@ -451,7 +508,9 @@ public class CatalogueChange {
         if (entry.size() > 1) {
             records.add(position < 0 ? records.size() : Math.min(position, records.size()), JsonNode.object(entry));
         }
-        return Set.of();
+        refusedMembers.removeAll(entry.keySet());
+        refusedMembers.removeAll(request.unset());
+        return new Changed(Set.of(), refusedMembers);
     }
 
     private static void join(CatalogueDescriptor descriptor, Map<String, JsonNode> entry, JsonNode stored,
@@ -466,34 +525,55 @@ public class CatalogueChange {
 
     /** The indexes of the entries of the level's file that the load refused one by one. */
     private static Set<Integer> refusedEntries(List<CatalogueFinding> refused, CatalogueLevel level) {
-        var prefix = "/" + CatalogueLoader.RECORDS_FIELD + "/";
         var indexes = new TreeSet<Integer>();
-        for (var finding : refused) {
-            var pointer = finding.pointer();
-            if (finding.level() == level && pointer != null && pointer.startsWith(prefix)) {
-                var end = pointer.indexOf('/', prefix.length());
-                var index = pointer.substring(prefix.length(), end < 0 ? pointer.length() : end);
-                if (!index.isEmpty() && index.length() < 10 && index.chars().allMatch(Character::isDigit)) {
-                    indexes.add(Integer.valueOf(index));
-                }
-            }
-        }
+        refused.stream().filter(finding -> finding.level() == level)
+                .forEach(finding -> entryIndex(finding).ifPresent(indexes::add));
         return indexes;
+    }
+
+    /**
+     * The index of the entry a finding points at; empty where it points at none. The pointer of a file that is refused
+     * as a whole can lead into an entry too, so {@link #onTheFile(Catalogue, CatalogueFinding)} tells the two apart.
+     */
+    private static OptionalInt entryIndex(CatalogueFinding finding) {
+        var prefix = "/" + CatalogueLoader.RECORDS_FIELD + "/";
+        var pointer = finding.pointer();
+        if (pointer == null || !pointer.startsWith(prefix)) {
+            return OptionalInt.empty();
+        }
+        var end = pointer.indexOf('/', prefix.length());
+        var index = pointer.substring(prefix.length(), end < 0 ? pointer.length() : end);
+        return !index.isEmpty() && index.length() < 10 && index.chars().allMatch(Character::isDigit)
+                ? OptionalInt.of(Integer.parseInt(index)) : OptionalInt.empty();
+    }
+
+    /** The findings on the level's file as a whole. */
+    private static List<CatalogueFinding> onTheFile(Catalogue catalogue, CatalogueLevel level) {
+        return catalogue.refused().stream()
+                .filter(finding -> finding.level() == level && onTheFile(catalogue, finding)).toList();
+    }
+
+    /**
+     * Whether a finding is on the file as a whole: it points at no entry, or the load refused the file, wherever in it
+     * the JSON reader stopped.
+     */
+    private static boolean onTheFile(Catalogue catalogue, CatalogueFinding finding) {
+        return entryIndex(finding).isEmpty() || catalogue.levelFile(finding.level())
+                .filter(file -> file.state() == CatalogueLevelFile.State.REFUSED).isPresent();
     }
 
     /**
      * The findings of the candidate that the load before the change did not have. A finding on the entry the change
      * writes, or on the file as a whole, is always new: that it was refused before, for the same reason, admits
-     * nothing that is refused again.
+     * nothing that is refused again. A finding on another entry that was there before is not, also when that entry
+     * names no key.
      */
-    private static List<CatalogueFinding> newFindings(Request request, List<CatalogueFinding> before,
-            List<CatalogueFinding> after) {
-        var known = new ArrayList<>(before.stream().map(CatalogueChange::identity).toList());
+    private static List<CatalogueFinding> newFindings(Request request, Catalogue before, Catalogue after) {
+        var known = new ArrayList<>(before.refused().stream().map(CatalogueChange::identity).toList());
         var added = new ArrayList<CatalogueFinding>();
-        for (var finding : after) {
-            // a finding without a key is one on the file as a whole, which the change writes too
+        for (var finding : after.refused()) {
             var written = finding.level() == request.level()
-                    && (finding.key() == null || request.key().equals(finding.key()));
+                    && (onTheFile(after, finding) || request.key().equals(finding.key()));
             if (!known.remove(identity(finding)) || written) {
                 added.add(finding);
             }
@@ -526,8 +606,8 @@ public class CatalogueChange {
         return List.copyOf(new TreeSet<>(names));
     }
 
-    private static Stopped conflict(String detail) {
+    private static Stopped conflict(String detail, @Nullable Long currentRevision) {
         return new Stopped(Refused.builder().reason(Refusal.CONFLICT).detail(detail).members(List.of())
-                .findings(List.of()).build());
+                .findings(List.of()).currentRevision(currentRevision).build());
     }
 }

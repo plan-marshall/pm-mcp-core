@@ -857,7 +857,7 @@ class ShortLandingGitPrimitiveRecoveryTest {
             var path = unitPath();
             var content = text();
             var git = delegating(mock -> expect(mock.worktreeRemove(anyObject(), anyObject()))
-                    .andReturn(GitResult.of(GitOutcome.WORKTREE_LOCKED, "locked")).times(2));
+                    .andReturn(GitResult.of(GitOutcome.WORKTREE_LOCKED, "locked")).once());
 
             var result = over(git).prepare(unit(MAIN, path, new UnitChange.Write(content), null));
 
@@ -1657,6 +1657,31 @@ class ShortLandingGitPrimitiveRecoveryTest {
                     () -> assertTrue(Files.isDirectory(leftover), "the locked worktree stays"),
                     () -> assertEquals(Optional.of(fixture.baseHead), fixture.originHead(fixture.defaultBranch),
                             "nothing is pushed to the remote"));
+        }
+
+        @Test
+        @DisplayName("a lock somebody placed behind the first removal refuses and nothing is restored")
+        void aLockPlacedBehindTheFirstRemovalIsRefused() throws Exception {
+            var path = unitPath();
+            var edit = text();
+            var request = unit(MAIN, path, new UnitChange.Write(edit), null);
+            var leftover = leftoverOf(request);
+            Files.createDirectories(leftover.resolve(path).getParent());
+            Files.writeString(leftover.resolve(path), edit, StandardCharsets.UTF_8);
+            // the first removal finds the leftover dirty, the one of the discard meets the lock
+            var git = delegating(mock -> expect(mock.worktreeRemove(anyObject(), anyObject()))
+                    .andReturn(GitResult.of(GitOutcome.WORKTREE_DIRTY, text())).once()
+                    .andReturn(GitResult.of(GitOutcome.WORKTREE_LOCKED, text())).once());
+
+            var result = over(git).prepare(request);
+
+            assertAll("the leftover somebody locked behind the first removal",
+                    () -> assertEquals(ShortLandingGitPort.WORKTREE_FAILED, result.refusal(),
+                            "the cause is worktree_failed"),
+                    () -> assertEquals(GitOutcome.WORKTREE_LOCKED.name(), result.detail(),
+                            "the detail names the person's lock"),
+                    () -> assertEquals(edit, Files.readString(leftover.resolve(path), StandardCharsets.UTF_8),
+                            "the content of the locked worktree stays"));
         }
 
         @Test

@@ -1229,6 +1229,7 @@ public class MachineConfigurationCodec {
                 throws IOException {
             requireObject(parser, FIELD_PROVIDERS);
             var base = file.getParent();
+            // no lock manager: the store holds the lock of the catalogues and settled the level file before this pass
             var catalogue = ProviderCatalogue.load(base == null ? Path.of(".") : base, null,
                     integrityKey, null, audit);
             var defaults = new LinkedHashMap<Provider, ProviderDefault>();

@@ -320,6 +320,24 @@ class BuildOutputParserTest {
                 () -> assertEquals(SUCCEEDED, outcome(parse, 0), "a passing Jest run decides succeeded"));
     }
 
+    // Recorded: the blocks Jest 30.5.2 printed on 2026-12-28 in a passing run, for a suite that writes to the console,
+    // for an option Jest does not know and for a deprecated one.
+    @ParameterizedTest(name = "[{index}]")
+    @ValueSource(strings = {
+            "  ● Console\n\n    console.log\n      hello\n\n      at Object.log (src/a.test.js:1:30)\n\n",
+            "● Validation Warning:\n\n  Unknown option \"unknownOption\" with value true was found.\n\n",
+            "● Deprecation Warning:\n\n  Option \"testURL\" was replaced.\n\n"})
+    @DisplayName("a passing Jest run that writes to the console or warns decides succeeded")
+    void jestPassingRunWithABlockThatIsNoFailure(String block) {
+        var parse = uncut(job(JobId.Kind.BUILD, "npm:module-tests"), "PASS src/b.test.js\nPASS src/a.test.js\n" + block
+                + "Test Suites: 2 passed, 2 total\nTests:       2 passed, 2 total\n");
+
+        assertAll(
+                () -> assertEquals(0, parse.diagnostics(), "the block is no finding of the run"),
+                () -> assertFalse(parse.contradictingEvidence(), "nothing contradicts the passing summary"),
+                () -> assertEquals(SUCCEEDED, outcome(parse, 0), "the passing Jest run decides succeeded"));
+    }
+
     @Test
     @DisplayName("a passing TAP run decides succeeded")
     void tapPassingRun() {

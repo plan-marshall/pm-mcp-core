@@ -380,10 +380,13 @@ public final class WorkerEnding {
             }
             return generation.advanceTo(WorkerLifecycle.ENDING).advanceTo(WorkerLifecycle.ENDED);
         }
-        if (cause.terminalState() == WorkerState.State.LOST) {
+        // a worker lost before its first call is a start failure as the settled record states it, so a guard rebuilt
+        // from the registry counts what the live one counted
+        var lostAtTheStart = cause == EndCause.LOST && recorded != null && recorded.startFailure();
+        if (cause.terminalState() == WorkerState.State.LOST && !lostAtTheStart) {
             return generation.advanceTo(WorkerLifecycle.LOST);
         }
-        if (cause == EndCause.START_FAILURE) {
+        if (cause == EndCause.START_FAILURE || lostAtTheStart) {
             return generation.advanceTo(WorkerLifecycle.ENDING).advanceTo(WorkerLifecycle.START_FAILED);
         }
         var state = recorded != null ? recorded.state() : cause.terminalState();

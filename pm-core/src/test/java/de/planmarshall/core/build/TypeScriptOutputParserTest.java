@@ -103,6 +103,17 @@ class TypeScriptOutputParserTest extends ParsedBuildPortedTest {
                         "count lines do not prove a cut log complete"));
     }
 
+    // Contract: the command line npm prints before it runs the script.
+    @Test
+    @DisplayName("says that every failure is filed where tsc is the last command of its chain, and not before that")
+    void aChainIsReadByItsLastCommand() {
+        assertAll("the member of a TypeScript parse behind a chain",
+                () -> assertTrue(TypeScriptOutputParser.parse("\n> web@1.0.0 lint\n> eslint . && tsc --noEmit\n\n"
+                        + FIRST).everyFailureFiled(), "ESLint ended well before tsc ran"),
+                () -> assertFalse(TypeScriptOutputParser.parse("\n> web@1.0.0 lint\n> tsc --noEmit && eslint .\n\n"
+                        + FIRST).everyFailureFiled(), "ESLint did not run behind the red of tsc"));
+    }
+
     // Contract: the lines tsc and the other tools of the npm family print.
     static Stream<Arguments> unprovenLogs() {
         return Stream.of(

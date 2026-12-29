@@ -36,6 +36,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -183,6 +184,9 @@ final class SupervisorTestFixture {
     /** The role and harness of every closed-unavailable report, in order. */
     final List<String> closedUnavailable = new CopyOnWriteArrayList<>();
 
+    /** The failure the next close of a held role's tasks ends with, once; {@code null} lets it pass. */
+    final AtomicReference<RuntimeException> closeUnavailableFailure = new AtomicReference<>();
+
     /** The task, role and harness of every refused start whose task the protocol closed, in order. */
     final List<String> closedRefused = new CopyOnWriteArrayList<>();
 
@@ -197,6 +201,16 @@ final class SupervisorTestFixture {
 
     /** What a close of a refused start's task waits for after it was entered; {@code null} waits for nothing. */
     final AtomicReference<CountDownLatch> closeRefusedProceeds = new AtomicReference<>();
+
+    /** The question the last close of a refused start's task was handed, asked in its queue transaction. */
+    final AtomicReference<BooleanSupplier> closeRefusedStillOwed = new AtomicReference<>();
+
+    /** Counted down when a close of a refused start's task has asked its question; {@code null} signals nothing. */
+    final AtomicReference<CountDownLatch> closeRefusedAsked = new AtomicReference<>();
+
+    /** Runs once, in a close of a refused start's task that was answered yes and before it closes the task. */
+    final AtomicReference<Runnable> closeRefusedAnswered = new AtomicReference<>(() -> {
+    });
 
     /** The failure the next close of a refused start's task ends with, once; {@code null} lets it pass. */
     final AtomicReference<RuntimeException> closeRefusedFailure = new AtomicReference<>();
@@ -554,16 +568,23 @@ final class SupervisorTestFixture {
         }).anyTimes();
         mock.closeUnavailable(anyObject(String.class), anyObject(String.class), anyObject());
         expectLastCall().andAnswer(() -> {
+            var failure = closeUnavailableFailure.getAndSet(null);
+            if (failure != null) {
+                throw failure;
+            }
             closedUnavailable.add(getCurrentArguments()[0] + "/" + getCurrentArguments()[1]);
             return null;
         }).anyTimes();
-        mock.closeRefused(anyObject(String.class), anyObject(String.class), anyObject(String.class));
+        mock.closeRefused(anyObject(String.class), anyObject(String.class), anyObject(String.class), anyObject());
         expectLastCall().andAnswer(() -> {
+            var stillOwed = (BooleanSupplier) getCurrentArguments()[3];
+            closeRefusedStillOwed.set(stillOwed);
             var watched = watchedMonitor.get();
             closedUnderMonitor.add(watched != null && Thread.holdsLock(watched));
             var failure = closeRefusedFailure.getAndSet(null);
             var entered = closeRefusedEntered.getAndSet(null);
             var proceeds = closeRefusedProceeds.getAndSet(null);
+            var asked = closeRefusedAsked.getAndSet(null);
             if (entered != null) {
                 entered.countDown();
             }
@@ -573,7 +594,16 @@ final class SupervisorTestFixture {
             if (failure != null) {
                 throw failure;
             }
+            var owed = stillOwed.getAsBoolean();
+            if (asked != null) {
+                asked.countDown();
+            }
+            if (!owed) {
+                return null;
+            }
             var arguments = getCurrentArguments();
+            closeRefusedAnswered.getAndSet(() -> {
+            }).run();
             closedRefused.add(arguments[0] + "/" + arguments[1] + "/" + arguments[2]);
             return null;
         }).anyTimes();

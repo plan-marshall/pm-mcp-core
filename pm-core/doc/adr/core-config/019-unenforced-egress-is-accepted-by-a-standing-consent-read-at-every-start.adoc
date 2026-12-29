@@ -35,9 +35,14 @@ withdrawal: the gate of a running daemon would go on admitting workers.
   assembly reads.
 * `UnenforcedEgressAcceptance` in `de.planmarshall.core.config` reads the consent from `ConsentStore` every time it is
   asked. It is a `BooleanSupplier`, which the eligibility gate and the self-check result of `pm-runtime` take in place
-  of the boolean, so the acceptance is read at each start of a worker and of a `build` or `project_script` job, and only
-  when that start would be refused otherwise. A withdrawal therefore stops the next worker and the next job and changes
-  nothing recorded. A store that cannot be read (`StoreRefusal`, `UncheckedIOException`) counts as not accepted.
+  of the boolean. At the start of a worker the one that asks is `SelfCheckResult.refusal(needs, supplier)`, which the
+  assembly has to call there (it is owed outside this repository): the gate
+  (`ProfileWorkerEligibility`) admits every shipped profile before it looks at egress, and asks for an operator's own
+  profile alone, whose verification recorded `unenforced`. At the start of a `build` or a `project_script` job it is
+  `SelfCheckResult.buildEgressRefusal`. So the acceptance is read at each start of a worker and of a `build` or
+  `project_script` job, and only when that start would be refused otherwise. A withdrawal therefore stops the next
+  worker and the next job and changes nothing recorded. A store that cannot be read (`StoreRefusal`,
+  `UncheckedIOException`) counts as not accepted.
 * `UnenforcedEgressAcceptance.current()` returns the stored consent with its instant, channel and device. That is the
   value this repository hands to the assembly for the runtime status, which shows the acceptance for as long as it
   holds.

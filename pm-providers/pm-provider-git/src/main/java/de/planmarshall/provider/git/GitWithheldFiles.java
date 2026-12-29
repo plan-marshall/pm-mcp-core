@@ -9,6 +9,7 @@
  */
 package de.planmarshall.provider.git;
 
+import de.cuioss.git.document.core.RefusingFS;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -36,8 +37,11 @@ import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
 import org.eclipse.jgit.api.errors.JGitInternalException;
 import org.eclipse.jgit.dircache.DirCache;
+import org.eclipse.jgit.errors.ConfigInvalidException;
 import org.eclipse.jgit.errors.NoWorkTreeException;
+import org.eclipse.jgit.lib.Config;
 import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.storage.file.FileBasedConfig;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.WithheldFilesPort;
@@ -59,6 +63,12 @@ public final class GitWithheldFiles implements WithheldFilesPort {
 
     /** The name of a repository's directory in its main worktree, and of the pointer file in a linked one. */
     private static final String GIT_DIRECTORY = ".git";
+
+    /** The configuration of the common directory's own worktree, beside {@code config}: git's own layout. */
+    private static final String WORKTREE_CONFIGURATION = "config.worktree";
+
+    private static final String CORE_SECTION = "core";
+    private static final String BARE_KEY = "bare";
 
     /** The most bytes a worktree pointer is read for; a path is far shorter. */
     private static final int POINTER_LIMIT = 8192;
@@ -214,7 +224,7 @@ public final class GitWithheldFiles implements WithheldFilesPort {
         Path common;
         try (Repository repository = CommitPathRefusals.open(checkout)) {
             common = repository.getCommonDirectory().toPath();
-            if (!repository.getConfig().getBoolean("core", "bare", false)) {
+            if (!isMarkedBare(repository.getConfig(), common)) {
                 return Optional.empty();
             }
         } catch (IllegalArgumentException | JGitInternalException e) {
@@ -239,9 +249,43 @@ public final class GitWithheldFiles implements WithheldFilesPort {
     }
 
     /**
+     * Whether git takes the repository for a bare one. Where {@code extensions.worktreeConfig} is set, git reads
+     * {@code config.worktree} of the common directory after {@code config}, and its value counts:
+     * {@code git sparse-checkout set} in a linked worktree sets the extension and moves {@code core.bare} there. The
+     * library reads {@code config} alone. A repository without that file is marked by {@code config}.
+     *
+     * @throws IOException if the file is there and cannot be read
+     */
+    private static boolean isMarkedBare(Config config, Path common) throws IOException {
+        var marked = config.getBoolean(CORE_SECTION, BARE_KEY, false);
+        var file = common.resolve(WORKTREE_CONFIGURATION);
+        if (!config.getBoolean("extensions", "worktreeConfig", false) || !exists(file)) {
+            return marked;
+        }
+        // the library takes anything but a file there for a missing file
+        if (!Files.isRegularFile(file)) {
+            throw new IOException("The configuration '%s' is no regular file".formatted(file));
+        }
+        // no base and no file system of its own: the file alone is read, and no program is run for it
+        var own = new FileBasedConfig(file.toFile(), new RefusingFS());
+        try {
+            own.load();
+        } catch (IOException | ConfigInvalidException e) {
+            throw new IOException("The configuration '%s' cannot be read: %s".formatted(file, e.getMessage()), e);
+        }
+        return own.getBoolean(CORE_SECTION, BARE_KEY, marked);
+    }
+
+    /**
      * The worktree an entry of the administration names; empty for an entry that is no directory or was removed
-     * meanwhile, and for one whose pointer is gone or blank, or whose {@code .git} is no longer there. A pointer that is there and is no regular file, is longer than
-     * {@link #POINTER_LIMIT} bytes, cannot be read, is no UTF-8 text or names no path is a failure.
+     * meanwhile, and for one whose pointer is gone or blank, or whose {@code .git} is no longer there. A pointer that
+     * is there and is no regular file, is longer than {@link #POINTER_LIMIT} bytes, cannot be read, is no UTF-8 text or
+     * names no path is a failure.
+     * <p>
+     * A directory whose {@code .git} is gone can still hold a secret file. It is not listed, because without that
+     * file nothing says that the directory is a checkout of this repository, nor which rules and which index tell its
+     * ignored and tracked files apart: git itself calls such an entry prunable. The files of one inside another
+     * checkout are that checkout's and listed by its rules.
      */
     private static Optional<Path> registered(Path entry) throws IOException {
         var file = entry.resolve(POINTER_FILE);

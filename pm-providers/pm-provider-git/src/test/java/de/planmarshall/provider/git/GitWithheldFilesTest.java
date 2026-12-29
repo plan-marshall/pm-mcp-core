@@ -353,6 +353,76 @@ class GitWithheldFilesTest extends JGitOperationsFixtures {
         }
     }
 
+    /**
+     * Moves the mark to where {@code git sparse-checkout set} in a linked worktree puts it, seen with git 2.53.0 on
+     * 2026-12-28: out of {@code config} into {@code config.worktree} of the common directory, which
+     * {@code extensions.worktreeConfig} switches on. The format version stays 0.
+     */
+    private static void moveMark(Path common) throws IOException {
+        var config = common.resolve("config");
+        var lines = Files.readString(config).lines().filter(line -> !line.strip().startsWith("bare")).toList();
+        Files.writeString(config, String.join("\n", lines) + "\n[extensions]\n\tworktreeConfig = true\n");
+        Files.writeString(common.resolve("config.worktree"), "[core]\n\tbare = true\n");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"store.git", "box/.git"})
+    @DisplayName("a bare repository whose mark a sparse checkout moved to config.worktree is listed as before")
+    void listsABareRepositoryAfterASparseCheckout(String store) throws Exception {
+        var walked = repo.resolve("trees").resolve(names.next());
+        var hidden = repo.resolve("worktrees").resolve(names.next());
+        bareWith(repo.resolve(store), walked, hidden);
+        var before = listed(repo);
+        moveMark(repo.resolve(store));
+
+        assertAll(
+                () -> assertEquals(List.of("repo/trees/" + walked.getFileName() + "/.env",
+                        "repo/worktrees/" + hidden.getFileName() + "/.env"), before, "both worktrees are listed before"),
+                () -> assertEquals(before, listed(repo), "the moved mark takes no worktree away"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @ValueSource(strings = {"directory", "malformed", "denied"})
+    @DisplayName("control: a config.worktree that cannot be read is a failure that names it, never an empty list")
+    void failsOnAnUnreadableWorktreeConfiguration(String state) throws Exception {
+        var store = repo.resolve("store.git");
+        bareWith(store, repo.resolve("trees").resolve(names.next()));
+        moveMark(store);
+        var file = store.resolve("config.worktree");
+        switch (state) {
+            case "directory" -> {
+                Files.delete(file);
+                Files.createDirectory(file);
+            }
+            case "malformed" -> Files.writeString(file, "[core\n");
+            default -> Files.setPosixFilePermissions(file, Set.of());
+        }
+
+        var thrown = assertThrows(IOException.class, () -> listed(repo), "an unreadable mark fails the listing");
+
+        assertTrue(thrown.getMessage().contains("config.worktree"), "the failure names the file it could not read");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"without-extension", "overridden"})
+    @DisplayName("control: config.worktree counts as git counts it, with the extension alone and over config")
+    void readsTheMarkAsGitDoes(String state) throws Exception {
+        var store = repo.resolve("store.git");
+        bareWith(store, repo.resolve("trees").resolve(names.next()));
+        if ("overridden".equals(state)) {
+            Files.writeString(store.resolve("config"), Files.readString(store.resolve("config"))
+                    + "[extensions]\n\tworktreeConfig = true\n");
+            Files.writeString(store.resolve("config.worktree"), "[core]\n\tbare = false\n");
+        } else {
+            moveMark(store);
+            Files.writeString(store.resolve("config"),
+                    Files.readString(store.resolve("config")).replace("worktreeConfig = true", "worktreeConfig = false"));
+        }
+
+        assertThrows(IOException.class, () -> listed(repo), "a repository git calls not bare fails as before");
+    }
+
     @Test
     @DisplayName("the linked worktrees of a bare repository below the root are listed, each by its own rules")
     void listsTheWorktreesOfABareRepository() throws Exception {

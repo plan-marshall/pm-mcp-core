@@ -836,20 +836,6 @@ guarded by its pin alone. A kind whose schema is a type and its codec, without a
 file, is not in the population.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
 
-== Review-Bot Registry Record and Catalogue Level Files
-
-[#PM-WATCH-STORE-66]
-=== PM-WATCH-STORE-66: A catalogue file edited outside the operator's acts is not applied
-
-Anchor:: link:../specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level Files],
-link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-9[PM-EXT-9]
-Hazard:: A machine or project catalogue file that holds a member deciding what runs on the host or where data goes is
-edited outside the operator's acts and applied: a build runs a changed argument vector or a token reaches a new origin.
-Remaining:: `CatalogueLoaderTest.sealedFileIsVerified` refuses a sealed file without a sidecar with `catalogue_tampered`
-and one security audit record, and loads the file with its valid sidecar. Open is the case of the title: a file edited
-under the sidecar of its earlier content is refused the same way.
-Source:: design review.
-
 == Metrics Store: Where the Time Went
 
 [#PM-WATCH-STORE-70]

@@ -67,9 +67,10 @@ final class EndReportProof {
     }
 
     /**
-     * Whether the directory is there with anything but its tombstone alone, or cannot be listed. An empty directory,
-     * which a deletion leaves that stopped before it wrote the tombstone, stands: the report is kept until the
-     * cleanup has finished that deletion.
+     * Whether the directory is there with anything but its tombstone alone, or cannot be listed. A deletion takes the
+     * status last, behind the tombstone, so a directory it stopped in still holds the status, and the report is kept
+     * until the cleanup has finished that deletion. An empty directory stands as well: no tombstone says that the end
+     * is over.
      */
     private static boolean holdsAStore(Path directory) {
         if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {

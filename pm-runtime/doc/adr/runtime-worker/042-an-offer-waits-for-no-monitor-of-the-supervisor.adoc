@@ -6,6 +6,7 @@
 Accepted. Completes the lock order of
 link:024-the-start-spacing-has-an-owner-and-waits-outside-the-monitor.adoc[ADR 024], which does not name the queue lock.
 Amended 2026-12-25 (PLAN-CL-107): the clear of the guard, a close that fails, and a hold cleared while its close waits.
+Amended 2026-12-28 (PLAN-CL-118): the supervision pass counts, and the close of a refused start asks whether it is owed.
 
 == Date
 
@@ -55,9 +56,26 @@ transaction takes it.
   connects forgets it with the hold (PLAN-CL-110 deliverable 8).
 * The task of a refused `zero_tool` start is closed the same way, by `WorkerSupervisor` itself through
   `WorkerProtocol.closeRefused`: noted under the supervisor's monitor, closed after the start with no monitor held, and
-  kept for the next start when the store refuses the close (`PM_RUNTIME-186`) or the close ends with another fault. A
-  later start for the same task that succeeds forgets the owed close. `closeRefused` follows the rule of
-  `closeUnavailable`: it calls neither the guard nor the chat binding.
+  kept for the next start when the store refuses the close (`PM_RUNTIME-186`) or the close ends with another fault.
+  `closeRefused` follows the rule of `closeUnavailable`: it calls neither the guard nor the chat binding, and it asks
+  `stillOwed` inside its transaction. A later start for the same task takes the note back before it spawns the worker and
+  not after: the task stays queued until the caller of the start takes it out, so a close that got the queue lock between
+  the spawn and the registration would end the task of a running worker. A start that brings no worker puts the note
+  back, and a close that was answered no drops no note. The question and the taking back each change the state of the
+  note in one step, so one of the two gets the task: once a close was answered yes, a start for the task is declined
+  `task_closing` while that close runs. A start that was under way when the close ended the task finds no note and can
+  bring a worker that has nothing to do; its caller sees the closed task when it takes it out. The start does not wait for the close, because it holds the supervisor's
+  monitor and the close waits for the queue lock.
+* A worker that ended before its first call is counted by the supervision pass in three parts. The pass claims the end
+  under its monitor, tells the guard with no monitor held, and completes the end under its monitor again; the tasks of a
+  hold are closed last, with no monitor held, so that a task the end path offered again is closed with them. When the end
+  path asks for a successor, the hold refuses it, and that start closes the tasks itself, under the pass's monitor: this
+  is the case the rule above allows, because no holder of the queue lock waits for that monitor. The count comes before
+  the end path starts a successor, so the third failure admits no fourth worker, and before the generation is registered
+  as `START_FAILED`, so a guard built from the registry never counts it twice. A claimed end that waits for the guard is
+  left alone by every other run of the pass. A guard that throws is logged (`PM_RUNTIME-149`), is not told again, and
+  the end completes: a slot that is never released would cost more than a missing count. A fault outside the contracts
+  of the stores and the engine is passed on, and only after the end and the close of the hold's tasks.
 * A hold can be cleared while its close waits for the queue lock. `closeUnavailable` takes the question `stillHeld` and
   asks it inside its transaction, before the first task: the tasks of an opened role stay. The answer reads a concurrent
   map and no monitor.
@@ -86,6 +104,11 @@ transaction takes it.
 * *Close the tasks on a thread of its own.* Not taken: the caller could no longer rely on the tasks being closed when the
   start answers.
 
+* *Count from the end path (`WorkerEnding.exited`).* Not taken: it runs under the pass's monitor, and the count reads
+  the worker's log and appends an audit record, and every other run of the pass would wait for both.
+* *Tell the guard after the end completed.* Not taken: the successor would start before the count, and a guard built from
+  the registry in between would count the failure a second time.
+
 == Consequences
 
 * An offer no longer waits for a start of the same project that is in its launch.
@@ -97,8 +120,10 @@ transaction takes it.
 
 == Source
 
-* PLAN-CL-102 deliverable 7 (landing of PLAN-CL-79, M3); PLAN-CL-107 deliverable 3 (landing of PLAN-CL-102, M1)
+* PLAN-CL-102 deliverable 7 (landing of PLAN-CL-79, M3); PLAN-CL-107 deliverable 3 (landing of PLAN-CL-102, M1);
+  PLAN-CL-118 deliverable 1 (`PM-WATCH-DISP-81`)
 * link:../../../../doc/specification/model-work/03-supervision-and-recycling.adoc#start-failure-guard[Model Work §
   Start-Failure Guard]
 * `WorkerSupervisor.java`, `StartFailureGuard.java`, `ChatWorkerBinding.java`, `WorkerEnding.java`,
-  `WorkerStartLockOrderTest.java`, `ChatWorkerBindingTest.java`
+  `SupervisionPass.java`, `WorkerStartLockOrderTest.java`, `ChatWorkerBindingTest.java`,
+  `SupervisionPassStartFailureTest.java`

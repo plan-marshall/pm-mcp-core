@@ -24,7 +24,7 @@ import de.planmarshall.core.store.QuestionRecord;
 import de.planmarshall.workflow.chat.ChatSubject;
 import de.planmarshall.workflow.decision.DecisionScopes.ChatOffer;
 import de.planmarshall.workflow.decision.DecisionScopes.EntryKind;
-import de.planmarshall.workflow.decision.DecisionScopes.RoleState;
+import de.planmarshall.workflow.decision.DecisionScopes.RoutedRole;
 
 /**
  * The chat inside a decision (state-catalogue.adoc § Chatting with the Planning Role, Apply paths, <i>A decision</i>;
@@ -50,12 +50,12 @@ public class DecisionChat {
      *
      * @param askingRole the role of the task that asked; {@code null} for a server-raised question
      * @param entryKind  the kind of a pending entry; {@code null} for every other scope
-     * @param routedRole whether the routed role exists and qualifies
+     * @param routedRole whether the routed role exists and qualifies, with the detail where it does not
      * @since 0.1
      */
-    public record Routing(@Nullable String askingRole, @Nullable EntryKind entryKind, RoleState routedRole) {
+    public record Routing(@Nullable String askingRole, @Nullable EntryKind entryKind, RoutedRole routedRole) {
 
-        /** @throws NullPointerException if the role state is {@code null} */
+        /** @throws NullPointerException if the routed role is {@code null} */
         public Routing {
             Objects.requireNonNull(routedRole, "routedRole");
         }
@@ -120,7 +120,7 @@ public class DecisionChat {
      * @param scope         the scope the decision is asked in
      * @param waiverRequest whether the decision is a waiver request
      * @param routing       how the planning role is found
-     * @return the offer, enabled or disabled with its reason; empty where the decision offers no chat
+     * @return the offer, enabled or disabled with its reason and detail; empty where the decision offers no chat
      */
     public static Optional<ChatOffer> offer(DecisionScopes.Scope scope, boolean waiverRequest, Routing routing) {
         Objects.requireNonNull(scope, "scope");

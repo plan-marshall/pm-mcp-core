@@ -18,27 +18,43 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.stream.Stream;
+import javax.crypto.KeyGenerator;
+import javax.crypto.Mac;
+import javax.crypto.SecretKey;
+import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.catalogue.CatalogueFinding;
 import de.planmarshall.core.config.SettingsConflict;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.AtomicStoreFile;
+import de.planmarshall.core.store.EnrolmentSidecar;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.core.store.TransactionId;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.lock.FileLockManager;
 
 /**
  * The machine's provider defaults and the revision rule of {@code machine-config.json} (Store Schemas § Machine
@@ -408,6 +424,139 @@ class MachineConfigurationStoreTest {
                 () -> assertEquals(LockKey.machineConfiguration(base).lockFile(),
                         MachineConfigurationStore.file(base).lockKey().lockFile(),
                         "the store file uses the configuration lock"));
+    }
+
+    @Nested
+    @DisplayName("The provider catalogue a read rests on")
+    class ProviderLevelFile {
+
+        private static final String PROVIDER = "gitlab-work";
+
+        private SecretKey integrityKey;
+        private List<CatalogueFinding> security;
+        private TestLocks locks;
+        private MachineConfigurationStore sealed;
+
+        @BeforeEach
+        void stopAWriteBehindTheFile() throws Exception {
+            integrityKey = KeyGenerator.getInstance("HmacSHA256").generateKey();
+            security = new ArrayList<>();
+            locks = new TestLocks();
+            sealed = new MachineConfigurationStore(MachineConfigurationStore.file(base), locks, integrityKey,
+                    security::add);
+            var level = Files.createDirectories(base.resolve("catalogues")).resolve("providers.json");
+            var before = levelFile(1, "old.example.com");
+            var after = levelFile(2, "gitlab.example.com");
+            // what a write leaves that stopped between the file and its sidecar
+            Files.write(level, after);
+            Files.write(level.resolveSibling("providers.json.hmac"), sidecar(before));
+            Files.write(level.resolveSibling("providers.json.hmac.tmp."
+                    + TransactionId.generate(Clock.systemUTC()).value()), sidecar(after));
+            Files.writeString(file, """
+                    {"format_version":1,"revision":%d,"max_build_slots":%d,"lsp_idle_timeout_seconds":%d,
+                     "providers":{"%s":{"available":false,"variant":"native"}}}""".formatted(revision, maxBuildSlots,
+                    lspIdleTimeout, PROVIDER), UTF_8);
+        }
+
+        private byte[] levelFile(long levelRevision, String origin) {
+            return """
+                    {"format_version":1,"revision":%d,"records":[
+                      {"provider_id":"%s","implementation":"gitlab","cli_variant":"glab","origins":["%s"],
+                       "display_name":"GitLab Work"}]}""".formatted(levelRevision, PROVIDER, origin).getBytes(UTF_8);
+        }
+
+        private byte[] sidecar(byte[] document) throws Exception {
+            var mac = Mac.getInstance("HmacSHA256");
+            mac.init(integrityKey);
+            return new EnrolmentSidecar(StoreDigest.of(document), HexFormat.of().formatHex(mac.doFinal(document)))
+                    .write();
+        }
+
+        @Test
+        @DisplayName("is settled first, so a stopped write is neither lost nor reported as tampered")
+        void readSettlesAStoppedWrite() {
+            var read = sealed.read();
+
+            assertAll(
+                    () -> assertTrue(read.providers().of(PROVIDER).isPresent(), "the provider is found"),
+                    () -> assertTrue(read.findings().isEmpty(), "the read reports no finding"),
+                    () -> assertTrue(security.isEmpty(), "no security record is written"),
+                    () -> assertEquals(List.of(LockKey.catalogues(base)), locks.acquisitions(),
+                            "the read takes the catalogue lock alone"));
+        }
+
+        @Test
+        @DisplayName("is settled before a read of the ecosystems as well")
+        void readOfTheEcosystemsSettlesAStoppedWrite() {
+            sealed.readEcosystems();
+
+            assertAll(
+                    () -> assertTrue(security.isEmpty(), "no security record is written"),
+                    () -> assertEquals(List.of(LockKey.catalogues(base)), locks.acquisitions(),
+                            "the read takes the catalogue lock alone"));
+        }
+
+        static Stream<Arguments> writes() {
+            return Stream.<Map.Entry<String, BiConsumer<MachineConfigurationStore, Long>>>of(
+                    Map.entry("providers", (target, at) -> target.writeProviders(ProviderDefaults.none(), at)),
+                    Map.entry("documents mode", (target, at) -> target.writeDocumentsMode(DocumentsMode.DEFAULT, at)),
+                    Map.entry("cleanup", (target, at) -> target.writeCleanupDurations(CleanupDurations.defaults(),
+                            at)),
+                    Map.entry("plan defaults", (target, at) -> target.writePlanDefaults(PlanDefaults.shipped(), at)),
+                    Map.entry("transcribe", (target, at) -> target.writeTranscribe(TranscribeConfiguration.off(), at)),
+                    Map.entry("ecosystems", (target, at) -> target.writeEcosystems(Set.of(), at)))
+                    .map(write -> Arguments.of(write.getKey(), write.getValue()));
+        }
+
+        @Test
+        @DisplayName("control: the cases of the next two tests are all public writes of the store")
+        void everyWriteIsACase() {
+            var named = Stream.of(MachineConfigurationStore.class.getMethods()).map(Method::getName)
+                    .filter(name -> name.startsWith("write")).distinct().count();
+
+            assertEquals(named, writes().count(), "each public write of the store is a case");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("writes")
+        @DisplayName("is settled by a write, which never takes the catalogue lock under its own")
+        void writeTakesTheCatalogueLockFirst(String member, BiConsumer<MachineConfigurationStore, Long> write) {
+            write.accept(sealed, revision);
+
+            assertAll(
+                    () -> assertEquals(List.of(LockKey.catalogues(base), LockKey.machineConfiguration(base)),
+                            locks.acquisitions(), "each lock is taken once, in the lock order"),
+                    () -> assertTrue(security.isEmpty(), "no security record is written"),
+                    () -> assertEquals(revision + 1, sealed.read().revision(), "the document is written"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @MethodSource("writes")
+        @DisplayName("is settled by a write under the lock manager of the runtime, which refuses a wrong order")
+        void writePassesTheOrderOfTheRuntime(String member, BiConsumer<MachineConfigurationStore, Long> write) {
+            AuditSink refusals = EasyMock.createMock(AuditSink.class);
+            EasyMock.replay(refusals);
+            var target = new MachineConfigurationStore(MachineConfigurationStore.file(base),
+                    new FileLockManager(refusals), integrityKey, security::add);
+
+            write.accept(target, revision);
+
+            assertAll(
+                    () -> assertEquals(revision + 1, target.read().revision(), "the document is written"),
+                    () -> assertTrue(security.isEmpty(), "no security record is written"));
+        }
+
+        @Test
+        @DisplayName("needs no lock when there is no machine configuration to read")
+        void absentDocumentTakesNoLock() throws Exception {
+            Files.delete(file);
+
+            var read = sealed.read();
+
+            assertAll(
+                    () -> assertEquals(0L, read.revision(), "an absent document is at revision 0"),
+                    () -> assertTrue(locks.acquisitions().isEmpty(), "no lock is taken by it"));
+        }
     }
 
     @Nested

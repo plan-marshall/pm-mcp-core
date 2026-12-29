@@ -24,6 +24,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * The ported tests of {@link JestOutputParser} (PM-TEST-2): one case per plain-file fixture below
@@ -193,6 +194,170 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertEquals(TestCounts.from(2, 0, 0, null), build.testCounts(),
                         "The counts stay as the summary printed them"),
                 () -> assertFalse(build.successMarker(), "A filed diagnostic keeps the marker false"));
+    }
+
+    /** Recorded: a passing run of two suites of Jest 30.5.2 on 2026-12-28, one of which writes to the console. */
+    private static final String PASSING_WITH_CONSOLE = """
+
+            > web@1.0.0 test
+            > jest
+
+            PASS src/b.test.js
+            PASS src/a.test.js
+              ● Console
+
+                console.log
+                  hello
+
+                  at Object.log (src/a.test.js:1:30)
+
+
+            Test Suites: 2 passed, 2 total
+            Tests:       2 passed, 2 total
+            Snapshots:   0 total
+            Time:        0.511 s, estimated 1 s
+            Ran all test suites.
+            """;
+
+    /** Recorded: the two warnings Jest 30.5.2 printed on 2026-12-28 about its configuration, before the first suite. */
+    private static final String VALIDATION_WARNING = """
+            ● Validation Warning:
+
+              Unknown option "unknownOption" with value true was found.
+              This is probably a typing mistake. Fixing it will remove this message.
+
+              Configuration Documentation:
+              https://jestjs.io/docs/configuration
+
+            """;
+
+    private static final String DEPRECATION_WARNING = """
+            ● Deprecation Warning:
+
+              Option "testURL" was replaced by passing the URL via "testEnvironmentOptions.url".
+
+              Please update your configuration.
+
+              Configuration Documentation:
+              https://jestjs.io/docs/configuration
+
+            """;
+
+    @ParameterizedTest(name = "[{index}]")
+    @ValueSource(strings = {PASSING_WITH_CONSOLE, VALIDATION_WARNING + PASSING_WITH_CONSOLE,
+            DEPRECATION_WARNING + DEPRECATION_WARNING + PASSING_WITH_CONSOLE})
+    @DisplayName("files nothing for console output and warnings of a passing run, which keeps its marker")
+    void blockThatStatesNoFailureIsNotFiled(String log) {
+        var build = JestOutputParser.parse(log);
+
+        assertAll(
+                () -> assertEquals(List.of(), build.diagnostics(), "Console output and a warning are no findings"),
+                () -> assertEquals(BuildStatus.SUCCESS, build.status(), "The run printed no failure"),
+                () -> assertTrue(build.successMarker(), "The passing summary is the success marker"));
+    }
+
+    @Test
+    @DisplayName("files the failing test alone where its suite writes to the console (Jest wire format)")
+    void failingRunWithConsoleOutputStaysRedAndComplete() {
+        var build = JestOutputParser.parse(VALIDATION_WARNING + """
+                FAIL src/c.test.js
+                  ● Console
+
+                    console.warn
+                      side effect
+
+                      at Object.warn (src/c.test.js:1:29)
+
+                  ● old
+
+                    expect(received).toBe(expected) // Object.is equality
+
+                      at Object.toBe (src/c.test.js:1:75)
+
+                Test Suites: 1 failed, 1 total
+                Tests:       1 failed, 1 total
+                """);
+
+        assertAll(
+                () -> assertEquals(List.of("old"), build.diagnostics().stream().map(Diagnostic::message).toList(),
+                        "Only the failing test is filed"),
+                () -> assertEquals(BuildStatus.FAILURE, build.status(), "The status of the run is red"),
+                () -> assertTrue(build.everyFailureFiled(), "The one stated failure is filed"));
+    }
+
+    // Recorded: Jest 30.5.2 on 2026-12-28 for a failing test that is itself named Console and writes to the console.
+    @Test
+    @DisplayName("files a failing test that is named Console, and its log gives no evidence (Jest wire format)")
+    void failingTestNamedConsoleStaysFiled() {
+        var build = JestOutputParser.parse("""
+                FAIL src/c.test.js
+                  ● Console
+
+                    console.error
+                      x
+
+                      at Object.error (src/c.test.js:1:33)
+
+                  ● Console
+
+                    expect(received).toBe(expected) // Object.is equality
+
+                    Expected: 3
+                    Received: 2
+
+                      at Object.toBe (src/c.test.js:1:59)
+
+                Test Suites: 1 failed, 1 total
+                Tests:       1 failed, 1 total
+                """);
+
+        assertAll(
+                () -> assertEquals(1, build.diagnostics().size(), "The failing test is filed, its output is not"),
+                () -> assertTrue(build.diagnostics().getFirst().stackTrace().contains("Expected: 3"),
+                        "The filed block is the one of the failure"),
+                () -> assertEquals(BuildStatus.FAILURE, build.status(), "The status of the run is red"),
+                () -> assertFalse(build.everyFailureFiled(), "The title does not tell a failure from output"));
+    }
+
+    // Recorded: Jest 30.5.2 on 2026-12-28 leaves the "Error: " of a thrown error out.
+    @Test
+    @DisplayName("files a failing test named Console whose message starts as console output does (Jest wire format)")
+    void failingTestNamedConsoleWithSuchAMessageStaysFiled() {
+        var build = JestOutputParser.parse("""
+                FAIL src/c.test.js
+                  ● Console
+
+                    console.log must not be called here
+
+                      at Object.<anonymous> (src/c.test.js:1:59)
+
+                Test Suites: 1 failed, 1 total
+                Tests:       1 failed, 1 total
+                """);
+
+        assertAll(
+                () -> assertEquals(1, build.diagnostics().size(), "The failing test is filed"),
+                () -> assertFalse(build.everyFailureFiled(), "The title does not tell a failure from output"));
+    }
+
+    @Test
+    @DisplayName("files a failing test that is named as a warning is, which Jest indents (Jest wire format)")
+    void failingTestNamedAsAWarningStaysFiled() {
+        var build = JestOutputParser.parse("""
+                FAIL src/c.test.js
+                  ● Validation Warning:
+
+                    expect(received).toBe(expected) // Object.is equality
+
+                      at Object.toBe (src/c.test.js:1:59)
+
+                Test Suites: 1 failed, 1 total
+                Tests:       1 failed, 1 total
+                """);
+
+        assertAll(
+                () -> assertEquals(1, build.diagnostics().size(), "The failing test is filed"),
+                () -> assertFalse(build.everyFailureFiled(), "The title does not tell a failure from a warning"));
     }
 
     @Test

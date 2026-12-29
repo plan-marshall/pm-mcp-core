@@ -74,8 +74,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * {@link JobSettlement#of(JobRecordStore, LockManager, java.util.Map)} by the assembly, which also supplies the
  * {@link GateInputs} adapter over the job's parsed build, footprint, coverage, side state and proof sources. The step
  * asks {@link TestScopeDivergence} whether the test selection of a gate that claims tests left tests of a modified
- * module out, applies the examined-population check of {@link FootprintLabels} (for a gate that claims no tests over
- * npm modules alone or Python modules alone by the scope of the command, else by the modules the log names), the
+ * module out, applies the examined-population check of {@link FootprintLabels} (for a gate that claims no tests, run by
+ * npm over npm modules alone or by pyproject over Python modules alone, by the scope of the command, else by the modules
+ * the log names), the
  * side-state filter, the uncovered-changes join
  * and the baseline verdict engine, persists the {@code gate_facts} in the job record, and stamps exactly one row: a
  * passing whole-tree gate with complete coverage gets its fresh {@code build} row once (never twice), an all-baseline
@@ -350,7 +351,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
     private Outcome stampByFate(JobRecord job, GateInput input) {
         try {
             return switch (job.fate()) {
-                case SUCCEEDED -> stampPassing(input);
+                case SUCCEEDED -> stampPassing(job, input);
                 case FAILED -> stampRed(job, input);
                 case FAILED_UNPARSED, TIMED_OUT, CANCELLED, KILLED, INDETERMINATE, REFUSED ->
                     stampInterrupted(input, job.fate());
@@ -443,19 +444,21 @@ public final class ChangeLedgerRowStep implements SettlementStep {
      * Why the examined population withholds the row, or {@code null} where it does not. A gate that claims tests, and
      * every gate over a footprint of Maven or Gradle modules or of more than one family, is asked for the modules its
      * log names. For a gate that claims no tests over modules of the npm family alone, or of the Python family alone,
-     * the scope of the command decides ({@link FootprintLabels#isCommandScoped(Collection)}): a command without a
-     * module covers every module of the footprint, and one scoped to a module covers that module, and only where the
-     * row states that scope.
+     * the scope of the command decides where the build system of the job is the one of that family
+     * ({@link FootprintLabels#isCommandScoped(String, Collection)}): a command without a module covers every module of
+     * the footprint, and one scoped to a module covers that module, and only where the row states that scope. A command
+     * of another build system looked at no such module, so its log is asked, and one that names none withholds the row.
      */
-    private @Nullable String populationProblem(GateInput input, boolean testEvidenceRequired) {
+    private @Nullable String populationProblem(JobRecord job, GateInput input, boolean testEvidenceRequired) {
+        var buildSystem = BuildOutputParser.buildSystem(job);
         boolean byCommand = !TEST_GATES.contains(input.gateKind())
-                && FootprintLabels.isCommandScoped(input.footprintModules());
+                && FootprintLabels.isCommandScoped(buildSystem, input.footprintModules());
         var moduleScope = input.selection().moduleScope();
         if (byCommand && moduleScope != null && !input.derived().modules().equals(List.of(moduleScope))) {
             return scopeNotStated(moduleScope);
         }
         var population = byCommand
-                ? FootprintLabels.evaluateCommandScope(moduleScope, input.footprintModules())
+                ? FootprintLabels.evaluateCommandScope(buildSystem, moduleScope, input.footprintModules())
                 : populationEvaluator.evaluate(input.parsedBuild().examinedPopulation(), input.footprintModules());
         boolean testEvidence = !testEvidenceRequired || !CanonicalBuildVerb.MODULE_TESTS.wire().equals(input.gateKind())
                 || (input.parsedBuild().testCounts() instanceof TestCounts.Measured
@@ -548,12 +551,12 @@ public final class ChangeLedgerRowStep implements SettlementStep {
         return "the run was scoped to " + moduleScope + " and the modules of its row do not state that scope";
     }
 
-    private Outcome stampPassing(GateInput input) {
+    private Outcome stampPassing(JobRecord job, GateInput input) {
         var leftOut = leftOutTests(input);
         if (leftOut.isPresent()) {
             return new Outcome.Done("gate_facts persisted; gate not fresh: " + leftOut.get());
         }
-        var problem = populationProblem(input, true);
+        var problem = populationProblem(job, input, true);
         if (problem != null) {
             return new Outcome.Done("gate_facts persisted; gate not fresh: " + problem);
         }
@@ -585,7 +588,7 @@ public final class ChangeLedgerRowStep implements SettlementStep {
 
     @SuppressWarnings("java:S1181") // last-resort handler recorded in ADR 035 class (c); the baseline-red write keeps the durable proof or reports failure
     private Outcome stampRed(JobRecord job, GateInput input) {
-        var problem = leftOutTests(input).orElse(populationProblem(input, false));
+        var problem = leftOutTests(input).orElse(populationProblem(job, input, false));
         if (problem != null) {
             return stampFailedGateRow(input, "gate_facts persisted; failed build row ",
                     "; baseline attribution withheld from the ledger: " + problem);

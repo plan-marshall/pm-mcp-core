@@ -162,6 +162,9 @@ class ChangeLedgerRowStepTest {
     private Instant createdAt;
     private String gateKind;
 
+    /** Contract: the budget key of the job, whose first part names the build system that ran. */
+    private String budgetKey;
+
     @BeforeEach
     void createStores() throws Exception {
         project = "project-" + CoreGenerators.lowerCaseWords(3, 8).next();
@@ -170,6 +173,7 @@ class ChangeLedgerRowStepTest {
         job = new JobId(RuntimeGenerators.jobIds(JobId.Kind.BUILD).next());
         createdAt = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
         gateKind = "quality-gate";
+        budgetKey = "maven:verify";
         lockManager = new FileLockManager(_ -> {
         });
         records = JobRecordStore.ofProject(base, project);
@@ -190,7 +194,7 @@ class ChangeLedgerRowStepTest {
     }
 
     private JobRecord settled(Fate fate) {
-        return JobRecord.builder().jobId(job).execution(Execution.PROCESS).scope(scope).budgetKey("maven:verify")
+        return JobRecord.builder().jobId(job).execution(Execution.PROCESS).scope(scope).budgetKey(budgetKey)
                 .budgetSeconds(600)
                 .budgetDerivation(new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null))
                 .argvDigest(digest()).status(Status.ENDED).fate(fate).outcomeRow(7).confinement(Confinement.UNAVAILABLE)
@@ -2417,6 +2421,7 @@ class ChangeLedgerRowStepTest {
             """;
 
     private ChangeLedgerRowStep.GateInput npmInput(ParsedBuild parsed, ParsedBuild base) {
+        budgetKey = "npm:" + gateKind;
         return inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
                 .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
                 .baseDiagnostics(base.diagnostics()).build();
@@ -2496,6 +2501,7 @@ class ChangeLedgerRowStepTest {
 
     private ChangeLedgerRowStep.GateInput moduleTestsInput(ParsedBuild parsed, ParsedBuild base) {
         gateKind = "module-tests";
+        budgetKey = "npm:module-tests@web";
         return inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.js")))
                 .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
                 .derived(derivedOf("web")).selection(wholeTree().moduleScope("web").build())
@@ -2572,6 +2578,7 @@ class ChangeLedgerRowStepTest {
                 """;
         var baseRun = JestOutputParser.parse(log);
         var plan = JestOutputParser.parse(log.replace("5.444 s", "6.102 s"));
+        budgetKey = "npm:verify";
         var input = inputBuilder(plan).gateKind("verify")
                 .footprintModules(List.of(ModuleInput.jest("web", "slow/s.test.js")))
                 .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
@@ -2629,6 +2636,7 @@ class ChangeLedgerRowStepTest {
     @Test
     @DisplayName("a quality gate scoped to the one module its row names gets its baseline_red row")
     void scopedQualityGateTheRowStatesIsBaselineRed() {
+        budgetKey = "npm:quality-gate@web";
         var parsed = eslintRed();
         var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", null)))
                 .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
@@ -2700,6 +2708,7 @@ class ChangeLedgerRowStepTest {
     @DisplayName("a red quality gate whose command does not cover the footprint stays a failed build row")
     void qualityGateThatDoesNotCoverTheFootprintIsNoBaselineRed(String name, List<ModuleInput> footprint,
             @Nullable String moduleScope, BuildRowMembers.Derived derived, String reason) {
+        budgetKey = "npm:quality-gate";
         var parsed = eslintRed();
         var input = inputBuilder(parsed).footprintModules(footprint)
                 .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
@@ -2724,6 +2733,7 @@ class ChangeLedgerRowStepTest {
             """;
 
     private ChangeLedgerRowStep.GateInput pythonQualityGate(ParsedBuild parsed, ParsedBuild base) {
+        budgetKey = "pyproject:quality-gate";
         return inputBuilder(parsed).footprintModules(List.of(ModuleInput.pytest("lib", "tests/test_main.py")))
                 .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml")))
                 .baseDiagnostics(base.diagnostics()).build();
@@ -2774,6 +2784,7 @@ class ChangeLedgerRowStepTest {
     @Test
     @DisplayName("a passing Python quality gate scoped to a module its row does not state gets no fresh row")
     void passingScopedQualityGateWithoutItsScopeInTheRowIsNotFresh() {
+        budgetKey = "pyproject:quality-gate@lib";
         var parsed = PyprojectOutputParser.parse("All checks passed!\n");
         var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.pytest("lib", "tests/test_main.py")))
                 .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml")))
@@ -2800,6 +2811,7 @@ class ChangeLedgerRowStepTest {
             """;
 
     private ChangeLedgerRowStep.GateInput pythonInput(ParsedBuild parsed, ParsedBuild base) {
+        budgetKey = "pyproject:" + gateKind;
         return inputBuilder(parsed).footprintModules(List.of(ModuleInput.pytest("lib", "src/test_main.py")))
                 .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml")))
                 .baseDiagnostics(base.diagnostics()).build();
@@ -2865,6 +2877,181 @@ class ChangeLedgerRowStepTest {
         var outcome = settle(step(input), Fate.FAILED);
 
         assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    // Contract: the budget keys of a quality gate of each build system that is not npm, one no catalogue knows among
+    // them, each with what its tool prints for a run that ended well.
+    static Stream<Arguments> passingGatesOfOtherBuildSystems() {
+        return Stream.of(
+                Arguments.of("maven:quality-gate", passingBuild(), "population MISSING_MODULES"),
+                Arguments.of("gradle:quality-gate", GradleOutputParser.parse("""
+                        > Task :app:compileJava
+
+                        BUILD SUCCESSFUL in 4s
+                        """), "population MISSING_MODULES"),
+                Arguments.of("pyproject:quality-gate", PyprojectOutputParser.parse("All checks passed!\n"),
+                        "population UNKNOWN"),
+                Arguments.of("cargo:quality-gate", passingBuild(), "population MISSING_MODULES"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("passingGatesOfOtherBuildSystems")
+    @DisplayName("a passing quality gate of another build system is no fresh gate of a footprint of npm modules")
+    void passingGateOfAnotherBuildSystemIsNotFresh(String key, ParsedBuild parsed, String reason) {
+        budgetKey = key;
+        var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json"))).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll("a gate whose tool looked at no module of the footprint",
+                () -> assertTrue(rows().isEmpty(), "no fresh row is stamped for modules nobody looked at"),
+                () -> assertTrue(report(outcome).contains(reason), "the report names the population"));
+    }
+
+    @Test
+    @DisplayName("a red Maven quality gate that stands on the base is no baseline_red row of npm modules")
+    void redMavenGateOverNpmModulesIsNoBaselineRed() {
+        budgetKey = "maven:quality-gate";
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure))
+                .footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json"))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "population MISSING_MODULES");
+    }
+
+    @Test
+    @DisplayName("a red npm quality gate that stands on the base is no baseline_red row of Python modules")
+    void redNpmGateOverPythonModulesIsNoBaselineRed() {
+        budgetKey = "npm:quality-gate";
+        var parsed = eslintRed();
+        var input = inputBuilder(parsed).baseDiagnostics(parsed.diagnostics())
+                .footprintModules(List.of(ModuleInput.pytest("lib", "tests/test_main.py")))
+                .discoveredModules(List.of(discoveredModule("lib", "pyproject", "lib/pyproject.toml"))).build();
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, "population UNKNOWN");
+    }
+
+    // Contract: a suite header of Jest, whose first path segment is the label of the footprint module.
+    @Test
+    @DisplayName("a passing quality gate scoped to another module gets no row, also where its log names the module")
+    void passingGateScopedToAnotherModuleIsNotFresh() {
+        budgetKey = "npm:quality-gate@api";
+        var parsed = JestOutputParser.parse("PASS src/app.test.ts\nTests:       1 passed, 1 total\n");
+        var input = inputBuilder(parsed).footprintModules(List.of(ModuleInput.jest("web", "src/app.test.ts")))
+                .discoveredModules(List.of(discoveredModule("web", "npm", "web/package.json")))
+                .derived(derivedOf("api")).selection(wholeTree().moduleScope("api").build()).build();
+
+        var outcome = settle(step(input), Fate.SUCCEEDED);
+
+        assertAll("the scope of the command before the log",
+                () -> assertEquals(ExaminedPopulation.of(List.of("src")), parsed.examinedPopulation(),
+                        "the log names the label of the footprint module"),
+                () -> assertTrue(rows().isEmpty(), "the command did not cover the footprint"),
+                () -> assertTrue(report(outcome).contains("population MISSING_MODULES"),
+                        "the report names the uncovered module"));
+    }
+
+    /**
+     * Recorded: what npm 11.21.3 printed on 2026-12-28 before it ran a script that chains two tools, and the red of
+     * ESLint 10.17.0 that ended the chain, with the directory of the probe shortened.
+     */
+    private static final String STOPPED_LINT = """
+
+            > web@1.0.0 lint
+            > eslint . && tsc --noEmit
+
+
+            /home/dev/probe/packages/web/src/lint.js
+              1:7  error  'unused' is assigned a value but never used  no-unused-vars
+
+            ✖ 1 problem (1 error, 0 warnings)
+
+            """;
+
+    @Test
+    @DisplayName("an old ESLint red that kept the type check from running gets no baseline_red row")
+    void eslintRedThatEndedItsChainIsNoBaselineRed() {
+        var parsed = EslintOutputParser.parse(STOPPED_LINT).build();
+        var input = npmInput(parsed, parsed);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    // Recorded: the error TypeScript 7.1.2 printed on 2026-12-28 behind the same command line.
+    @Test
+    @DisplayName("an old red of the type check that ended the same chain gets its baseline_red row")
+    void redOfTheLastLinkIsBaselineRed() {
+        var parsed = TypeScriptOutputParser.parse("""
+
+                > web@1.0.0 lint
+                > eslint . && tsc --noEmit
+
+                src/t.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.
+                """);
+        var input = npmInput(parsed, parsed);
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    @Test
+    @DisplayName("an old Jest red that kept the type check from running gets no baseline_red row")
+    void jestRedThatEndedItsChainIsNoBaselineRed() {
+        var parsed = JestOutputParser.parse(NPM_WORKSPACE_TEST.replace("> jest\n", "> jest && tsc --noEmit\n"));
+        var input = moduleTestsInput(parsed, parsed);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertFailedRowWithoutProof(outcome, NOT_EVERY_FAILURE_FILED);
+    }
+
+    @Test
+    @DisplayName("an old Jest red behind a build that ended well gets its baseline_red row")
+    void jestRedBehindItsBuildIsBaselineRed() {
+        var parsed = JestOutputParser.parse(NPM_WORKSPACE_TEST.replace("> jest\n", """
+                > npm run build && jest
+
+
+                > web@1.0.0 build
+                > tsc --noEmit
+                """));
+        var input = moduleTestsInput(parsed, parsed);
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
+    }
+
+    /** Recorded: the block Jest 30.5.2 printed on 2026-12-28 for a suite that writes to the console. */
+    private static final String CONSOLE_BLOCK = """
+              ● Console
+
+                console.warn
+                  side effect
+
+                  at Object.warn (src/a.test.js:1:29)
+
+            """;
+
+    @Test
+    @DisplayName("the same failing test beside other console output on the plan's side gets its baseline_red row")
+    void otherConsoleOutputIsNoFailureOfThePlan() {
+        var baseRun = JestOutputParser.parse(NPM_WORKSPACE_TEST);
+        var plan = JestOutputParser.parse(NPM_WORKSPACE_TEST.replace("  ● adds\n", CONSOLE_BLOCK + "  ● adds\n"));
+        var input = moduleTestsInput(plan, baseRun);
+
+        settle(step(input), Fate.FAILED);
+
+        assertBaselineRedRow();
     }
 
     /** Contract: the module of the footprint, as the selection and the row name it. */

@@ -59,7 +59,8 @@ fresh form of the routed role qualifies. The
 disabled reasons are closed: `role_undefined` (the routed role does not exist or is invalid), `role_unqualified` (no
 valid qualification record covers the routed role, or its harness runs no `read_only` class or declares no resource
 tools, <<_the_read_only_contract>>), `no_planning_role` (the setup workflow's workspace decision) and
-`tool_set_advisory` (<<_the_read_only_contract>>).
+`tool_set_advisory` (<<_the_read_only_contract>>). Every offer hands the detail on beside the reason, so a client can
+name the harness: the `detail` fact of `chat.open`, `StartChat.Offer.Disabled` and `DecisionScopes.ChatOffer`.
 The record's subject and scope mapping lives on `ChatSubject.recordSubject()` and `recordScope()`, which feed
 `ChatRecordStore`. A register subject names its register, `Register(epicId, register)`, with the id
 `<epic_id>.<register>`: the findings and the watches of one epic are two subjects with a record each. A decision has
@@ -88,7 +89,8 @@ none, the route is enabled only for `ENFORCED`; `ADVISORY` disables the chat wit
 naming the harness. A harness that passed both and declares no resource tools disables the chat with
 `role_unqualified` as well, the detail naming the harness: the chat's worker is primed with the URIs of what its core
 does not hold, and one that cannot read them would answer from its core alone. The operator's remedy is another
-harness. A decision's chat takes the same result through `DecisionScopes.RoleState.of(route)`. The assembly
+harness. A decision's chat takes the same result, reason and detail, through `DecisionScopes.RoutedRole.of(route)`. The
+assembly
 implements the contract from the platform's `confinement` and the harness profiles (`HeadlessBlock.resourceTools`
 for the third question)
 (link:../../../doc/plans/owed-outside.adoc[Owed outside this repository]).
@@ -129,7 +131,7 @@ the separate records of an epic's two registers.
 |`chat.open`
 |`opened`, `refused`
 |`ChatOpenPrimitive` resolves the routed role through `ChatRouting`; a disabled route answers `refused` with the
-reason code as the `reason` fact, records nothing and carries no `context`. For an enabled route it reads the context
+reason code as the `reason` fact and the routing's detail as the `detail` fact, records nothing and carries no `context`. For an enabled route it reads the context
 summary of the subject (`ChatCore.summary`), mints the chat record and answers `opened` with the facts `chat_id`,
 `role` and `context` (<<_the_context_summary>>). It starts no worker and calls nothing of the runtime.
 |`chat.route`

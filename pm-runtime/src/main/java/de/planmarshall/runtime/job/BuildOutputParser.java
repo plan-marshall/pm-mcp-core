@@ -73,8 +73,19 @@ public final class BuildOutputParser implements SubprocessJobRunner.OutputParser
     }
 
     private Optional<BuildSystemRecord> buildSystemRecord(JobRecord job) {
+        return records.find(buildSystem(job));
+    }
+
+    /**
+     * The build system of a build job, read from its budget key {@code <build_system>:<verb>[@<module_id>]}. This is the
+     * one place that reads it: the parser of the job's log and the settlement of its gate ask here.
+     *
+     * @param job the record of a job, which validates the grammar of the key
+     * @return the id of the build system, which no catalogue has to know
+     */
+    static String buildSystem(JobRecord job) {
         var key = job.budgetKey();
-        return records.find(key.substring(0, key.indexOf(':')));
+        return key.substring(0, key.indexOf(':'));
     }
 
     private static Optional<BuildLogParsers.Parser> parse(BuildSystemRecord buildSystem) {

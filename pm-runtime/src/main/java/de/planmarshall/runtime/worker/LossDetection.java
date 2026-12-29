@@ -237,6 +237,14 @@ public final class LossDetection {
         return firstCallMade;
     }
 
+    /**
+     * @return whether the worker is of a role with a connection and made no call yet; never for a {@code zero_tool}
+     *         worker, which makes none by design
+     */
+    synchronized boolean awaitsFirstCall() {
+        return !firstCallMade && roleClass != RoleClass.ZERO_TOOL;
+    }
+
     /** @return whether the worker exited before its first call */
     public synchronized boolean startFailure() {
         return startFailure;
