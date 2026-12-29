@@ -26,7 +26,7 @@ corpus topics are in `pm-corpus`.
 
 | Plan | Status | Notes |
 |------|--------|-------|
-| PLAN-KIT-16-kit-task-delivery-and-plan-kit | staged | `tools[]` producer, plan kit, adopt; waits outside on PLAN-CL-87, PLAN-CL-38 (closure), and the gate on CL-41, CL-99 |
+| PLAN-KIT-16-kit-task-delivery-and-plan-kit | staged | `tools[]` producer, plan kit, adopt; waits for PLAN-SE-02; its read of a refused skill moved to PLAN-KIT-20 |
 | PLAN-KIT-17-kit-model-work-leftovers | staged | `kit-item` topic rule, machine qualification checks; waits outside on PLAN-CL-38 |
 | PLAN-KIT-19-kit-item-corpus-items | staged | placement decided 2026-12-21: `pm-corpus` here (the 2026-12-16 decision is superseded); corrects the owed-outside row |
 
