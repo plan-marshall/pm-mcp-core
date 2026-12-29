@@ -41,12 +41,16 @@ public interface InstanceComposition {
      * finalize.next-step} composes the post-run-only version of a returned plan where it is entered from {@code
      * finalize.adopt-pr} with the outcome {@code pr_not_open} (State Catalogue § {@code finalize.adopt-pr}), and for
      * no other entry. The status holds no lasting outcome of the adoption, so the port is told and does not guess.
+     * <p>
+     * An advance that resumes at a state names the transition that led there as well, from the plan's history, as long
+     * as no server event composed at that entry: a refused composition is asked for again with the entry it was
+     * refused for.
      *
      * @param stateId     the identifier of the entered state, of the unit the scope is in
      * @param leftStateId the state the transition left: the state itself, or for the return of a sub-workflow the
      *                    calling state; {@code null} where the advance enters the state without a transition (the
-     *                    start of the scope, a state the advance resumes at, the entry state of a called unit,
-     *                    the fallback state of an unwind)
+     *                    start of the scope, the entry state of a called unit, the fallback state of an unwind), or
+     *                    where it resumes at a state whose entry composed its version already
      * @param outcome     the outcome the transition was chosen by; {@code null} with {@code leftStateId}
      */
     record Entry(String stateId, @Nullable String leftStateId, @Nullable String outcome) {

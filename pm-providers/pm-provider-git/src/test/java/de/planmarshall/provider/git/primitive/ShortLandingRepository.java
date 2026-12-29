@@ -21,6 +21,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.api.MergeCommand;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.transport.RefSpec;
 
@@ -112,6 +113,26 @@ final class ShortLandingRepository {
                     .call();
             clone.push().setRemote(REMOTE_NAME).setRefSpecs(new RefSpec(commit.name() + ":" + HEADS + branch)).call();
             return commit.name();
+        }
+    }
+
+    /**
+     * Merges the base branch into a branch of the remote from the second clone, as the "Update branch" of a provider
+     * does it.
+     *
+     * @return the merge commit the remote branch points at afterwards
+     */
+    String remoteUpdatesBranch(String branch) throws IOException, GitAPIException {
+        try (var clone = Git.open(other.toFile())) {
+            clone.fetch().setRemote(REMOTE_NAME).call();
+            clone.checkout().setName("refs/remotes/" + REMOTE_NAME + "/" + branch).call();
+            var base = clone.getRepository().resolve("refs/remotes/" + REMOTE_NAME + "/" + defaultBranch);
+            clone.merge().include(base).setCommit(false).setFastForward(MergeCommand.FastForwardMode.NO_FF).call();
+            var merged = clone.commit().setMessage(message()).setSign(false)
+                    .setAuthor(author.name(), author.email()).setCommitter(committer.name(), committer.email())
+                    .call();
+            clone.push().setRemote(REMOTE_NAME).setRefSpecs(new RefSpec(merged.name() + ":" + HEADS + branch)).call();
+            return merged.name();
         }
     }
 

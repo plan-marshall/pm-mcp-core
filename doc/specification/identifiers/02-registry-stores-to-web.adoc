@@ -389,7 +389,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas, Review-Bot Registry]; the review findings and the missing evidence of a bot, remedied by the `retry` of `remediation.review-findings` link:../workflow-dsl/08-remediation-units.adoc#remediation-units[Workflow DSL, Remediation Policy Units]
 
 |[[id-analysis-provider-id]]Analysis provider identifier (`provider`)
-|`^[a-z][a-z0-9-]{0,31}$`, 1–32 (for example `sonar`): the <<id-provider-id,`provider_id`>> of a provider record whose implementation is a code analysis provider.
+|`^[a-z][a-z0-9-]{0,31}$`, 1–32 (for example `sonar`): the <<id-provider-id,`provider_id`>> of a provider record whose implementation is a code analysis provider. Never a `source` value of the findings ledger: `findings:<class>` and `findings:<provider>` share one grammar (<<id-waivable-gate>>), so the registration refuses a provider with such an id by that name.
 |build or operator (a record of the effective provider catalogue the project configures as a code analysis provider)
 |Project
 |Immutable

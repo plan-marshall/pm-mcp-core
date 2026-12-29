@@ -45,6 +45,14 @@ class FindingSourceKeyTest {
     @DisplayName("accepted")
     class Accepted {
 
+        @Test
+        @DisplayName("a review key takes any provider id, because only an analysis provider has a waiver key of its own")
+        void reviewKeyWithTheNameOfASource() {
+            var name = FindingSourceKind.REVIEW.wireName();
+
+            assertEquals(name, FindingSourceKey.review(name).provider(), "the review key keeps the provider id");
+        }
+
         @ParameterizedTest(name = "\"{0}\"")
         @ValueSource(strings = {"abc", "analysis-provider", "a1-b2", "0x9"})
         @DisplayName("an analysis key carries a provider id of the pattern")
@@ -123,6 +131,16 @@ class FindingSourceKeyTest {
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> FindingSourceKey.analysis(null),
                             "analysis key with a null provider is refused"));
+        }
+
+        @ParameterizedTest
+        @EnumSource(FindingSourceKind.class)
+        @DisplayName("an analysis key with the name of a finding source is refused")
+        void analysisUnderTheNameOfASource(FindingSourceKind named) {
+            var provider = named.wireName();
+
+            assertThrows(IllegalArgumentException.class, () -> FindingSourceKey.analysis(provider),
+                    "the name of a finding source is no provider");
         }
 
         @Test

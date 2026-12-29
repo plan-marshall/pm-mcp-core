@@ -268,8 +268,10 @@ nothing.
 A start the gate or the row read *refused* is reported with `EpicNextWork.startRefused(planId, reason, at, holds)`
 instead: the slot is given back in the same way, and `RefusedStartHolds.refused` writes `held {reason, at}` on the row
 under the epic's lock, so the next pass does not start it again. The reasons are the closed list
-`RefusedStartHolds.REASONS`, the reasons of `StartGate` and the three of the row read; `lifecycle_closed` is not among
-them and writes nothing, and neither does a reason outside the list, so those rows are offered again. A row that is held
+`RefusedStartHolds.REASONS`, the reasons of `StartGate`, `lifecycle_closed` among them, and two of the row read; the
+third, `row_unknown`, stands in `HOLDS_NOTHING`, because there is no row to write. The row read names which one is
+reported (`EpicRowSourceRead.Refused.holdReason()`); what the row waits for is its `detail`, never a reason of a hold. A
+reason outside both lists writes nothing, and the row is offered again. A row that is held
 already or is not `staged` any more is left as it is. `RefusedStartHolds.retry(planId, at)` is the operator's act `retry`
 on such a hold (link:../adr/workflow-epic/020-a-refused-start-holds-its-row-and-every-run-asks-again.adoc[ADR
 workflow-epic/020]).
@@ -280,7 +282,7 @@ workflow-epic/020]).
 lost and has to be made again (operator decision 2026-12-19). The queue rows and the landing records are the durable
 state; nothing is started twice, because a started row is no longer `staged`. Within one process a row is marked as
 reported after its report was handed over, a row that stopped waiting for an overlap and waits again is reported
-again, and an admitted row the caller neither starts nor gives back with `startFailed` stays counted as started.
+again, a row whose hold was lifted is reported launchable again, and an admitted row the caller neither starts nor gives back with `startFailed` stays counted as started.
 
 `EpicPlanFollow` (through `PlanFollow`) is the single owner of the plan-outcome-to-row-status table and of the activity
 mapping, appending one inbox record through `de.planmarshall.core.spi.EpicToldPort` for an orchestrated plan and
@@ -298,7 +300,7 @@ settings follow that fails on I/O, which the commit logs as `PM_CORE-103` and sw
 only; a row that is terminal already is left as it is.
 
 `EpicRowSourceRead` is `source-epic-row.read`: it reads the row of the entry's plan in the entry's epic, answers
-`row_unknown`, `row_not_launchable` or `spec_unreadable` (with the hold reason) creating nothing, or `bound` with the
+`row_unknown`, `row_not_launchable` or `spec_unreadable` (with `detail`, what the row waits for) creating nothing, or `bound` with the
 row's staged section and stores that section as `epic-row.md` of kind `epic_row`, with its manifest entry through
 `PendingEntryStore.replaceSources`.
 Tests: `EpicSettingsActsTest`, `EpicAdmissionTest`, `EpicNextWorkTest`, `EpicPlanFollowTest` and
@@ -354,9 +356,11 @@ these things in this order:
   re-cut's to change.
 . The hold `prerequisite_ended` of every row that relies on no plan that ended without landing any more is lifted
   (`PrerequisiteHolds`, `Result.holdsLifted`).
-. The hold of a refused start is lifted for every row whose start `Pass.startCheck` answers as no longer refused for the
-  held reason (`RefusedStartHolds`, named in `Result.holdsLifted` behind the others). A hold whose reason still stands
-  is not written, and a pass without a `startCheck` lifts none. The check is asked with the row without its hold, under
+. The hold of a refused start is lifted for every live row whose start `Pass.startCheck` answers as no longer refused
+  (`RefusedStartHolds`, named in `Result.holdsLifted` behind the others). A start that is refused for another reason of
+  the list by now keeps its row held, with the new reason (`Result.holdsRestated`), so a hold survives a release that
+  runs and is refused, although the gate asks the lifecycle first. A hold whose reason still stands and the hold of a
+  retired row are not written, and a pass without a `startCheck` lifts none. The check is asked with the row without its hold, under
   the epic's lock, and writes nothing.
 . Every row in `terminal.shipped` without a landing record is listed as `unlanded_shipped` (`Result.unlandedShipped`,
   stated also when it is empty) and gets the record `Pass.landingFacts` derives for it. A row made `merged` in step 3

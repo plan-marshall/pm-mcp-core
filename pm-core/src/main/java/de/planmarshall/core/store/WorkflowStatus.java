@@ -120,8 +120,8 @@ import de.planmarshall.core.id.RoleName;
  *                           removal; plan scopes only, {@code null} otherwise and while the plan has no worktree
  * @param remediationCause   the cause of the last remediation entered that no router has routed yet; plan scopes only,
  *                           {@code null} otherwise and once a router of Phase 5 cleared it
- * @param postRunOnly        whether the plan left its run for the post-run band without landing: it entered
- *                           {@code finalize.hand-back}, or a post-run-only instance version took force (the events
+ * @param postRunOnly        whether the plan left its run for the post-run band without landing: it took the exit
+ *                           to {@code finalize.hand-back}, or a post-run-only instance version took force (the events
  *                           {@code fallback} and {@code empty_harvest}). The engine sets it in that transaction and
  *                           never takes it back, so the status alone tells in every later state that the plan was
  *                           handed back or returned (PM-WF-24); {@code false} for every scope that is not a plan,

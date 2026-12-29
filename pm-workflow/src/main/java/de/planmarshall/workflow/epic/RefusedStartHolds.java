@@ -26,15 +26,19 @@ import de.planmarshall.core.store.LockKey;
 /**
  * The hold of a row whose start was refused (State Catalogue § Holds, kind {@code held}; Model Work § Server-Started
  * Plans): the report of the refusal writes {@code held {reason, at}} with the refusal's reason, every reconciliation
- * pass of {@code epic.next-work} that is given a start check asks whether the start is still refused for that reason
- * and lifts the hold when it is not, and the operator's act {@code retry} lifts it as well. A row that is held is not
- * admitted, so a refused start is not attempted again on every pass and never stalls without a recorded reason.
+ * pass of {@code epic.next-work} that is given a start check asks whether the start is still refused and lifts the
+ * hold when it is not, and the operator's act {@code retry} lifts it as well. A row that is held is not admitted, so a
+ * refused start is not attempted again on every pass and never stalls without a recorded reason.
  * <p>
- * A refusal is one of {@link #REASONS}: the reasons of the start gate and of the row read. {@value #LIFECYCLE_CLOSED}
- * is not among them: a start refused because the project is being released is not held, since the release can still be
- * refused, and the row is offered again. A reason outside the list is no refusal this class knows; nothing is written
- * for it either. Every other hold of a row, {@value EpicEndedPlanReaction#PREREQUISITE_ENDED} included, is none of
- * this class's and is never touched by it.
+ * A refusal is one of {@link #REASONS}: the reasons of the start gate and of the row read. {@code lifecycle_closed} is
+ * one of them, for a project that admits no start and for one that is being released: the pass after a release that was
+ * refused asks again and lifts the hold. A start refused for another reason of the list than the held one stays held,
+ * with the reason that is true now, so a hold is not lost because the gate asks the lifecycle first.
+ * {@link #HOLDS_NOTHING} names the one refusal no row can be held with. For a reason outside both lists nothing is
+ * written, and a hold ends when it is the answer.
+ * <p>
+ * Only a live row is asked about and written: a retired one keeps what it carries. Every other hold of a row,
+ * {@value EpicEndedPlanReaction#PREREQUISITE_ENDED} included, is none of this class's and is never touched by it.
  * <p>
  * Every write is made under the epic's lock.
  *
@@ -42,18 +46,21 @@ import de.planmarshall.core.store.LockKey;
  */
 public final class RefusedStartHolds {
 
-    /** The refusal of a start while the project is being released; it holds no row. */
-    public static final String LIFECYCLE_CLOSED = "lifecycle_closed";
+    /**
+     * The refusals of a start a row is held with: the reasons of {@code start.open} and of the re-check, and those of
+     * the row read but {@link #HOLDS_NOTHING}.
+     */
+    public static final Set<String> REASONS = Set.of("machine_not_onboarded", "project_not_ready",
+            "lifecycle_closed", "config_dirty", "config_invalid", "format_outdated", "format_newer", "plan_id_taken",
+            "epic_pointer_mismatch", "source_missing", "source_unscreened", "source_suspicious", "lesson_unavailable",
+            "head_not_writable", "no_local_changes", "landing_not_committing", EpicRowSourceRead.ROW_NOT_LAUNCHABLE,
+            EpicRowSourceRead.SPEC_UNREADABLE);
 
     /**
-     * The refusals of a start a row is held with: the reasons of {@code start.open} and of the re-check, without
-     * {@value #LIFECYCLE_CLOSED}, and the three of the row read.
+     * The refusals of a start that hold no row: {@code row_unknown}, because there is no row a hold could be written
+     * on.
      */
-    public static final Set<String> REASONS = Set.of("machine_not_onboarded", "project_not_ready", "config_dirty",
-            "config_invalid", "format_outdated", "format_newer", "plan_id_taken", "epic_pointer_mismatch",
-            "source_missing", "source_unscreened", "source_suspicious", "lesson_unavailable", "head_not_writable",
-            "no_local_changes", "landing_not_committing", EpicRowSourceRead.ROW_UNKNOWN,
-            EpicRowSourceRead.ROW_NOT_LAUNCHABLE, EpicRowSourceRead.SPEC_UNREADABLE);
+    public static final Set<String> HOLDS_NOTHING = Set.of(EpicRowSourceRead.ROW_UNKNOWN);
 
     private static final String PLAN_ID_ARGUMENT = "planId";
 
@@ -110,8 +117,8 @@ public final class RefusedStartHolds {
      * @param planId the row whose start was refused
      * @param reason the reason of the refusal
      * @param at     the instant of the hold
-     * @return the hold this call wrote; empty when it wrote none: for {@value #LIFECYCLE_CLOSED}, for a reason that is
-     *         not one of {@link #REASONS}, for a row that does not exist, is held already or is not {@code staged}
+     * @return the hold this call wrote; empty when it wrote none: for a reason that is not one of
+     *         {@link #REASONS}, for a row that does not exist, is held already or is not {@code staged}
      */
     public Optional<EpicQueueRow.Held> refused(String planId, String reason, Instant at) {
         Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
@@ -149,41 +156,70 @@ public final class RefusedStartHolds {
         Objects.requireNonNull(at, "at");
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
-            return !lift(queue, List.of(planId), _ -> Optional.empty(), at).isEmpty();
+            return !recheck(queue, List.of(planId), _ -> Optional.empty(), at).lifted().isEmpty();
         }
     }
 
     /**
-     * Lifts the hold of every row held for a refused start whose start is not refused for the held reason any more.
-     * A row whose start is still refused for it is not written. The caller holds the epic's lock.
+     * Asks again about every live row held for a refused start: the hold of a row whose start is refused for no reason
+     * of {@link #REASONS} any more is lifted, and one whose start is refused for another of them is written with that
+     * reason. A row whose start is still refused for the held reason is not written. The caller holds the epic's lock.
      *
      * @param queue the epic's queue
      * @param check answers whether the start of a row is still refused
      * @param at    the instant of the write
-     * @return the plans of the rows whose hold was lifted, in row order
+     * @return the plans of the rows that were written, in row order
      */
-    static List<String> lift(EpicQueueStore queue, StartCheck check, Instant at) {
-        var held = queue.list().rows().stream().filter(RefusedStartHolds::isHeldForARefusedStart)
+    static Rechecked recheck(EpicQueueStore queue, StartCheck check, Instant at) {
+        var held = queue.list().rows().stream().filter(RefusedStartHolds::isAskedAgain)
                 .map(EpicQueueRow::planId).toList();
-        return lift(queue, held, check, at);
+        return recheck(queue, held, check, at);
     }
 
-    private static List<String> lift(EpicQueueStore queue, List<String> planIds, StartCheck check, Instant at) {
+    /**
+     * The rows one re-check wrote.
+     *
+     * @param lifted   the plans of the rows whose hold was lifted
+     * @param restated the plans of the rows that are held for another reason now
+     */
+    record Rechecked(List<String> lifted, List<String> restated) {
+
+        /** Copies the lists. */
+        Rechecked {
+            lifted = List.copyOf(lifted);
+            restated = List.copyOf(restated);
+        }
+    }
+
+    private static Rechecked recheck(EpicQueueStore queue, List<String> planIds, StartCheck check, Instant at) {
         var lifted = new ArrayList<String>();
+        var restated = new ArrayList<String>();
         for (var planId : planIds) {
             queue.update(planId, stored -> {
-                if (!isHeldForARefusedStart(stored) || stands(stored, check)) {
+                if (!isAskedAgain(stored)) {
                     return stored;
                 }
-                lifted.add(planId);
-                return stored.withHeld(null, at);
+                var reason = check.refusal(stored.withHeld(null, stored.updatedAt())).filter(REASONS::contains);
+                if (reason.isEmpty()) {
+                    lifted.add(planId);
+                    return stored.withHeld(null, at);
+                }
+                if (isHeldWith(stored, reason.get())) {
+                    return stored;
+                }
+                restated.add(planId);
+                return stored.withHeld(new EpicQueueRow.Held(reason.get(), at), at);
             });
         }
-        return List.copyOf(lifted);
+        return new Rechecked(lifted, restated);
     }
 
-    private static boolean stands(EpicQueueRow row, StartCheck check) {
-        var held = Objects.requireNonNull(row.held(), "held");
-        return check.refusal(row.withHeld(null, row.updatedAt())).filter(held.reason()::equals).isPresent();
+    private static boolean isAskedAgain(EpicQueueRow row) {
+        return isHeldForARefusedStart(row) && row.status().partition() == EpicQueueRow.Partition.LIVE;
+    }
+
+    private static boolean isHeldWith(EpicQueueRow row, String reason) {
+        var held = row.held();
+        return held != null && reason.equals(held.reason());
     }
 }

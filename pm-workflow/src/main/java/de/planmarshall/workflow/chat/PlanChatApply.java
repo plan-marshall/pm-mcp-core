@@ -483,8 +483,9 @@ public class PlanChatApply {
      * the apply registers its report and the boundary the epic's notice: an action that fails with another failure
      * than an I/O failure ends the actions behind it, and the withdrawal is not to be one of those. The action
      * withdraws only once the answer says that the revision was applied; a refused revision withdraws nothing. The
-     * task is withdrawn whether the revision keeps it or removes it, so no task waits in an envelope the revision
-     * made stale.
+     * task is withdrawn whether the revision keeps it or removes it. A task whose generation was fenced or swept
+     * before the revision is queued again with its question and is not withdrawn: it can still wait for its next offer
+     * in an envelope the revision made stale.
      *
      * @return the switch the boundary sets once the revision is applied
      */

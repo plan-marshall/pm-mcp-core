@@ -341,14 +341,9 @@ public final class ArchiveFetcher {
             }
             return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.REDIRECT_REFUSED,
                     "redirect refused: " + refusal.getReason()));
-        } catch (HttpTimeoutException _) {
-            return AttemptOutcome.done(timedOut());
         } catch (IOException failure) {
-            if (elapsed(transfer.started()).compareTo(remote.limits().timeBound()) >= 0) {
-                return AttemptOutcome.done(timedOut());
-            }
-            return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
-                    "the source could not be reached: " + failure.getClass().getSimpleName()));
+            return AttemptOutcome.done(
+                    endedBy(failure, elapsed(transfer.started()), remote.limits().timeBound()));
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
@@ -357,6 +352,23 @@ public final class ArchiveFetcher {
             return AttemptOutcome.done(new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
                     "the request could not be built: " + failure.getClass().getSimpleName()));
         }
+    }
+
+    /**
+     * The refusal of a transfer that ended with a failure.
+     *
+     * @param failure   the failure that ended it
+     * @param elapsed   the time since the transfer started
+     * @param timeBound the bound of the transfer
+     * @return {@link ArchiveFetchRefusal#TIMED_OUT} for a timeout and for a failure once the bound has passed,
+     *         {@link ArchiveFetchRefusal#UNREACHABLE} for every other one
+     */
+    static Result endedBy(IOException failure, Duration elapsed, Duration timeBound) {
+        if (failure instanceof HttpTimeoutException || elapsed.compareTo(timeBound) >= 0) {
+            return timedOut();
+        }
+        return new Result.Refused(ArchiveFetchRefusal.UNREACHABLE,
+                "the source could not be reached: " + failure.getClass().getSimpleName());
     }
 
     private Result execute(Source.Remote remote, URI current, boolean firstHop, HttpHandler handler,

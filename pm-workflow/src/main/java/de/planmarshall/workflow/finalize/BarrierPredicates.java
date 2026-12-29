@@ -145,7 +145,8 @@ public class BarrierPredicates {
      *
      * @param findingId        the id of the finding
      * @param source           the source of the finding
-     * @param provider         the analysis provider of an analysis finding; {@code null} for another source
+     * @param provider         the provider the finding names: the analysis provider of an {@code analysis} finding, the
+     *                         forge of a {@code review} finding; {@code null} for another source
      * @param severity         the severity of the finding
      * @param age              the time between the filing of the finding and the evaluation
      * @param failingPredicate the failing predicate, {@value #FINDINGS_UNTRIAGED}
@@ -169,7 +170,8 @@ public class BarrierPredicates {
     }
 
     /**
-     * A finding admitted by a {@code findings:<class>} or {@code findings:<provider>} waiver.
+     * A finding admitted by a {@code findings:<class>} waiver or, for an {@code analysis} finding, by the
+     * {@code findings:<provider>} waiver of its provider.
      *
      * @param findingId the id of the finding
      * @param waiverId  the id of the waiver that admitted it

@@ -62,7 +62,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 
 A provider module implements `CodeAnalysisProvider` and the assembly registers it:
 
-* `id()` returns the provider id, which matches the provider-id pattern. It is also the `provider` of every finding of
+* `id()` returns the provider id, which matches the provider-id pattern and is not the wire name of a finding source
+  (`FindingSourceKind`): `findings:<class>` and `findings:<provider>` share one grammar, so a provider named `review`
+  would be waived with the review findings. It is also the `provider` of every finding of
   the source `analysis` the provider reports, and the provider named by the gate `analysis_gate:<id>`.
 * `status(target)` answers `analysis.status` with an `AnalysisCallResult<AnalysisResult>`, built through
   `AnalysisCallResult.status(outcome, value)`.
@@ -74,8 +76,8 @@ A provider that also files its issues in the findings ledger implements a `Findi
 `FindingSourceKey.analysis(id)` beside it (link:core-findings.adoc[`core.findings`]).
 
 Nothing is discovered on the classpath: the registry is built from the constructor arguments, and a test builds it
-with fixtures. A second provider under one id, and an id outside the pattern, are refused with
-`IllegalArgumentException`. The registry is immutable. `find(id)` answers an empty `Optional` for an unregistered id,
+with fixtures. A second provider under one id, an id outside the pattern, and an id that is the wire name of a finding
+source are refused with `IllegalArgumentException`. The registry is immutable. `find(id)` answers an empty `Optional` for an unregistered id,
 which is not a call outcome. `ids()` answers the registered ids in the order the providers were passed.
 
 == The Analysis Result and Its Codec
@@ -121,8 +123,8 @@ not those of `core.store`, on which the package must not depend.
 * *The list is copied.* `AnalysisCallResult.issues` copies the list it is given, so a later change by the provider
   cannot reach the result.
 * *Nothing in `pm-core` names a provider.* No class, package or member name of the package contains a provider name;
-  the provider identity travels in configuration and in the provider module. The rule and its single exemption are
-  stated in link:core-findings.adoc[`core.findings`].
+  the provider identity travels in configuration and in the provider module. The rule, which has no
+  exemption, is stated in link:core-findings.adoc[`core.findings`].
 * *The store is written elsewhere.* This package produces the line; writing `analysis.jsonl` belongs to the store and
   the workflow. No class of this repository writes it.
 
@@ -168,7 +170,8 @@ link:{test}/AnalysisCallResultTest.java[`AnalysisCallResultTest`]:: the accepted
 value and completeness.
 link:{test}/CodeAnalysisProviderTest.java[`CodeAnalysisProviderTest`]:: the contract through fixture implementations.
 link:{test}/CodeAnalysisProviderRegistryTest.java[`CodeAnalysisProviderRegistryTest`]:: registration by id, the
-duplicate and the malformed id, and the empty lookup.
+duplicate and the malformed id, the wire name of each finding source with the ids of the shipped providers as control,
+and the empty lookup.
 link:{test}/AnalysisResultSchemaTest.java[`AnalysisResultSchemaTest`]:: every written fixture line validated against the
 JSON schema of the analysis result record.
 link:../../src/test/java/de/planmarshall/core/guard/AnalysisBoundaryArchTest.java[`AnalysisBoundaryArchTest`]:: the

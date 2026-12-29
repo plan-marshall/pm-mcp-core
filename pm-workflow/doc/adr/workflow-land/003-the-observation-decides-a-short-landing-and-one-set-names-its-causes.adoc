@@ -42,9 +42,21 @@ landing that had ended.
   pull request has another head ends the landing as `ShortLandingWait.Refused` with the cause
   `pull_request_head_mismatch`, without a hold and without an act. Before this the wait knew only that the merge was
   refused and answered the hold with `refused_merge`. The observation still decides first, a refused push beside it
-  still holds, and every other refused merge holds as before. `exitOf` names the exit of each result and of each
-  refusal of `ShortLanding`, so no caller chooses it. `LandingFailureCause` is unchanged: the cause of a refusal is no
-  cause of the hold.
+  still holds, and every other refused merge holds as before. `exitOf` names the exit of each result of the wait and of
+  each refusal of `ShortLanding`. `LandingFailureCause` is unchanged: the cause of a refusal is no cause of the hold.
+* *What a refused landing leaves, and what the exit is for (amended 2026-12-29, `PLAN-CL-117` deliverable 5).* The end
+  of a pull request with another head stays `refused`, without a hold and without an act, and the pull request stays
+  open. That is not because nothing could follow: a landing of the same change started anew goes on with the pull
+  request where its branch still carries this change alone, as it does after the provider's "Update branch" merged the
+  base into it. `ShortLandingGitPrimitive` then reports the branch's new head, `ShortLanding` finds the open pull
+  request at that head, and the wait goes on for it. Where the branch carries anything else the new landing commits on
+  the base and the remote refuses the push, which is the hold `landing_failed` with `refused_push`: the operator closes
+  that pull request and deletes its branch before the `retry`, or keeps it and lands it as it is.
+* *`Exit` names the end and nothing here reads it.* `ShortLandingStates.ended` takes the landing out of the view for
+  every exit alike and keeps none of them, so what keeps the release of a project free is that `ended` is called, not
+  which exit it is given. `exitOf` covers the results of the wait and the refusals; for the two outcomes of
+  `ShortLanding.land` that end a landing before any wait, `Left` under `landing.files` and `Landed` under
+  `landing.main`, the caller still names `LEFT` or `LANDED` itself. A `PullRequestOpened` is no end.
 
 == Alternatives Considered
 
@@ -55,11 +67,13 @@ landing that had ended.
 * *Listing a failed landing until the operator acts.* Rejected: the release of a project lets a running landing
   finish first; a landing that waits for the operator would hold the release for an unbounded time. The hold shows it.
 * *A seventh cause of the hold for the head mismatch.* Rejected: State Catalogue § Short Landings routes
-  `await-merge` with this cause to `git-land-<kind>.refused`; a retry on a head the pull request no longer has cannot
-  succeed, so there is no act to offer and nothing for the operator to wait on.
-* *Recording a refused landing as `FAILED`.* Rejected: the release of a project waits for the in-flight view and reads
-  `FAILED` as the hold; since a landing is also refused `lifecycle_closed` (PLAN-CL-13), a refused landing left in the
-  view would hold up the very release that refused it.
+  `await-merge` with this cause to `git-land-<kind>.refused`, and nothing is lost by it: the pull request stays open,
+  and a landing started anew goes on with it where its branch still carries the change alone. A hold would add only an
+  act that starts the same landing. (Corrected 2026-12-29, `PLAN-CL-117`: this said that a retry could not succeed.)
+* *Recording a refused landing as `FAILED`.* Rejected: `FAILED` names the hold, and a refused landing shows none. It
+  would not hold up the release, which reads the view and no exit (corrected 2026-12-29, `PLAN-CL-117`).
+* *Leaving a refused landing in the view.* Rejected: the release of a project waits for the in-flight view, and since a
+  landing is also refused `lifecycle_closed` (PLAN-CL-13), it would hold up the very release that refused it.
 * *The wait reading the clock and the configuration itself.* Rejected: the decision stays a pure function the tests
   drive; the loop that owns the clock is the assembly's.
 
@@ -74,5 +88,7 @@ feed the view across a restart and the rendering of the hold are owed to the ass
 
 * plan `PLAN-CL-66-process-designer-project-placing` (pm-mcp-core-closure), deliverable 5
 * plan `PLAN-CL-113-the-code-follows-the-corpus-review` (pm-mcp-core-closure), deliverable 4 (the refused end)
+* plan `PLAN-CL-117-what-the-engine-forgets-on-the-way` (pm-mcp-core-closure), deliverable 5 (a landing started anew, the
+  meaning of the exit)
 * landing `PLAN-CL-82`, findings S8 to S11
 * State Catalogue § Short Landings and § Holds and Their Acts; requirement PM-WF-16

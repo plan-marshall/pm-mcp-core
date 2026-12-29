@@ -71,7 +71,10 @@ creates the sidecar where it is absent, but never its directory, which belongs t
 file changes neither its content nor its modification time.
 
 The process locks of the runtime, its singleton lock `locks/runtime.lock` and the start lock `locks/runtime-start.lock`,
-are held for a process, not a transaction. They have no `LockKey` and do not go through the lock manager.
+are held for a process, not a transaction. They have no `LockKey` and do not go through the lock manager. Neither do the
+four locks their owners take: those of a chat record, a chat transcript and the git metadata baseline, and that of the
+decoy manifest (link:../../../doc/specification/store-schemas/13-leases-integrity-testing.adoc#lock-free-snapshot-reads[Store
+Schemas § Lock Manager]).
 
 === Using It
 

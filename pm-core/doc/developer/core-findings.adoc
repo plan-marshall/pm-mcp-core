@@ -208,7 +208,7 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 
 * *A source of findings* implements `FindingSource`: `key()` returns its `FindingSourceKey`, and `fetch(scope)` returns
   the normalized findings of the scope in the provider's order. Every finding it returns carries the key's `source`
-  and, for `analysis`, the key's `provider`.
+  and, for `analysis` and `review`, the key's `provider`.
 * *An answer to findings* implements `FindingResponder` under the same key as the source whose findings it answers:
   `respond(finding, disposition, reason)` returns the `Transmission`; a refused transmission is a value, never
   silence and never an exception.
@@ -233,7 +233,7 @@ empty, which is not an outcome of an operation.
   without one are refused with `IllegalArgumentException`, and a `null` outcome with `NullPointerException`.
 
 * *Register under the store's key, not under a provider name.* A source is found by the `source` value the store
-  records and, for `analysis`, by the provider id. A key of its own (a provider name, a review-bot name) would fetch
+  records and, for `analysis` and `review`, by the provider id. A key of its own (a provider name, a review-bot name) would fetch
   findings under one key and store them under another.
 * *Nothing in `pm-core` names a provider.* No class of `pm-core` depends on a provider package
   `de.planmarshall.provider..`, and no class, package or member name contains `github`, `gitlab`, `sonar` or `codeql`,
@@ -258,7 +258,7 @@ which it must fail, so a rule that matches nothing is noticed.
 
 . Implement `FindingSource`, `FindingResponder` or both in the provider module, and return the provider's key from
   `key()`.
-. Make every returned finding carry the key's `source` and, for `analysis`, the key's `provider`.
+. Make every returned finding carry the key's `source` and, for `analysis` and `review`, the key's `provider`.
 . Register the instance in the registry the assembly builds, together with the provider's other contracts.
 . Add a fixture implementation and its registration case to the registry test; a duplicate key is refused, an
   unregistered key is empty and another provider's key is empty.
@@ -306,8 +306,8 @@ citing a result, a `file:line`, a URL and a malformed reference, the `FIX` trans
 reason, the `duplicate` preconditions, `rule_exception` and `generated_code` (with and without a raised head) through
 their ports, `tool_limitation`, and `ACCEPT`'s resolution by scope class and by a standing decision.
 link:../../src/test/java/de/planmarshall/core/guard/ProviderNeutralityArchTest.java[`ProviderNeutralityArchTest`]:: the
-neutrality rule on the main classes, the exemption as one constant of the test, the proof that without it the rule fails
-on exactly the two exempt constants, and the controls.
+neutrality rule on the main classes, without an exemption, and the controls, a constant named after a provider among
+them.
 link:../../src/test/java/de/planmarshall/core/guard/AnalysisBoundaryArchTest.java[`AnalysisBoundaryArchTest`]:: the
 boundary rule on `core.findings` and `core.analysis`, with control fixtures for an HTTP call, a file write and a store
 dependency.
@@ -338,7 +338,8 @@ reading optional members as absent, the strict refusals and the record's grammar
 * Decisions: link:../adr/core-findings/001-registry-keyed-by-the-store-source-vocabulary.adoc[ADR 001] the registry is
   keyed by the store's source vocabulary,
   link:../adr/core-findings/002-provider-neutrality-guard-with-one-exemption.adoc[ADR 002] the provider-neutrality
-  guard and its one exemption,
+  guard, whose one exemption
+  link:../adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc[ADR 014] removed,
   link:../adr/core-findings/003-finding-record-carries-security-and-triage-members.adoc[ADR 003] the record carries
   the security and triage members and `evidence.class` stays `none`,
   link:../adr/core-findings/004-the-disposition-seam-derives-the-resolution.adoc[ADR 004] the disposition seam derives
