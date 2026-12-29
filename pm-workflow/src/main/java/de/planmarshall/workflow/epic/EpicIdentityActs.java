@@ -60,8 +60,9 @@ import de.planmarshall.core.store.StoreRefusal;
  * the creation (State Catalogue, {@code start.create-scope} for an epic): first the ledger, then the machine store,
  * so a stop between the two leaves a ledger the start adopts and never a machine directory without one. A stop behind
  * the mark and before {@code status.json} leaves a machine directory that holds the mark alone: the start adopts that
- * epic too, because it asks for the status and not for the directory, and the epic keeps its mark. The workspace lock stands before every epic lock in the lock order, so the header's and the record's own writes on the
- * epic lock are taken inside it.
+ * epic too, because it asks for the status and not for the directory, and the epic keeps its mark. The workspace lock
+ * stands before every epic lock in the lock order, so the header's and the record's own writes on the epic lock are
+ * taken inside it.
  *
  * @since 0.1
  */

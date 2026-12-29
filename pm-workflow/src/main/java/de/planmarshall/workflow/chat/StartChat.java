@@ -26,8 +26,8 @@ import de.planmarshall.core.store.SourceManifest.Source;
  * <p>
  * {@link #offer} states when {@code start.sources} and {@code start-epic.sources} offer the act <i>chat</i>: once at
  * least one source is stored and every source from outside the machine is screened, where a lesson derived from
- * untrusted content counts as screened and stays marked untrusted; disabled with the routing's reason and detail while the
- * planning role does not qualify, and with the state's own guard while the sources are not yet stored and screened;
+ * untrusted content counts as screened and stays marked untrusted; disabled with the routing's reason and detail while
+ * the planning role does not qualify, and with the state's own guard while the sources are not yet stored and screened;
  * never for an entry a recipe is bound to. The chat's one change is a {@link Description}: a rewrite of a description
  * or an addition, which the called chat carries to its caller ({@code chat.carried}, exit {@code proposed}) and the
  * main workflow stores as a new source through {@code start.store-description}, with the chat and the turn of the

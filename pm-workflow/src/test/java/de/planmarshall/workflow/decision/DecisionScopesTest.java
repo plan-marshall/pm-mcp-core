@@ -176,6 +176,8 @@ class DecisionScopesTest {
     @DisplayName("a server-raised plan, epic or entry decision routes chat to the subject's planning role")
     void planningRolesOfTheOtherScopes() {
         var detail = Generators.letterStrings(10, 30).next();
+        var entry = entry();
+        var qualifies = RoutedRole.qualifies();
         assertAll("Each subject names its planning role",
                 () -> assertEquals(DecisionScopes.PLAN_PLANNING_ROLE,
                         plan().chat(null, null, RoutedRole.qualifies()).role(), "a plan routes chat to replan"),
@@ -193,8 +195,7 @@ class DecisionScopesTest {
                 () -> assertEquals(DecisionScopes.ROLE_UNDEFINED,
                         plan().chat(null, null, new RoutedRole(RoleState.UNDEFINED, detail)).disabledReason(),
                         "an undefined planning role disables chat"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> entry().chat(null, null, RoutedRole.qualifies()),
+                () -> assertThrows(IllegalArgumentException.class, () -> entry.chat(null, null, qualifies),
                         "a server-raised entry decision needs its entry kind"));
     }
 

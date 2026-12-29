@@ -207,7 +207,8 @@ DeclaredSurface declaredSurface, String specSection, String doneWhen, @Nullable 
      * The closed plan vocabulary of a row, partitioned as the specification states it (Model Work § Git-Distributed
      * Epic Ledger): twelve statuses, each set by an act the specification names. The act of {@link #TRANSFERRED}, the
      * cross-epic transfer, is not built, so no class of this repository sets that status; an act of the engine or the
-     * operator sets every other one. A status the specification names no act for is no member; {@code parked}, {@code superseded}, {@code split} and {@code resolved} left the vocabulary for that reason (ADR
+     * operator sets every other one. A status the specification names no act for is no member; {@code parked},
+     * {@code superseded}, {@code split} and {@code resolved} left the vocabulary for that reason (ADR
      * core-store/176), and a row file that carries one of them is refused like any unknown status.
      *
      * @since 0.1
