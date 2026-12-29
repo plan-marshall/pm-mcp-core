@@ -173,6 +173,8 @@ class NpmCommandChainTest {
                         "jest"), "the last link behind the character is read"),
                 () -> assertFalse(NpmCommandChain.leavesNothingOut(BANNER + "> " + pattern + " && tsc\n\n", "jest"),
                         "the only chain behind the character is read"),
+                () -> assertFalse(NpmCommandChain.leavesNothingOut(BANNER + "> tsc -b && jest -t 'a" + rare
+                        + BANNER.strip() + "' && tsc\n\n", "jest"), "a banner within the command hides no link"),
                 () -> assertTrue(NpmCommandChain.leavesNothingOut(BANNER + "> tsc -b && " + pattern + "\n\n", "jest"),
                         "the character itself leaves nothing out"),
                 () -> assertFalse(NpmCommandChain.leavesNothingOut("50 %" + rare + "> jest && tsc\n\n", "jest"),

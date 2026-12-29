@@ -73,18 +73,19 @@ class NpmCommandChain {
     /** What keeps output out of the log: a redirection, but not to another stream ({@code 2>&1}), or a substitution. */
     private static final Pattern HIDES_OUTPUT = Pattern.compile(">(?!&\\d)|\\$\\(|`");
 
+    /** The end of a line as npm prints it. */
+    private static final Pattern LINE_END = Pattern.compile("\\r?\\n");
+
     /**
-     * A character that ends a line for {@link NpmScriptFailure#LINE_END} and none for npm, which prints it as a part of
-     * the command. Where a line of npm starts behind it, it does end the line, as in the output of a progress bar.
+     * A line of npm, from its start to its end. A carriage return or a Unicode line end in front of it ends another
+     * line, as that of a progress bar; one behind its start is a part of the command and ends nothing.
      */
-    private static final Pattern RARE_LINE_END = Pattern.compile("(?:\\r(?!\\n)|[\\u0085\\u2028\\u2029])(?!"
-            + NpmScriptFailure.BANNER_STARTS.stream().map(Pattern::quote).collect(Collectors.joining("|")) + ")");
+    private static final Pattern NPM_LINE = Pattern.compile("(?:^|[\\r\\u0085\\u2028\\u2029])((?:"
+            + NpmScriptFailure.BANNER_STARTS.stream().map(Pattern::quote).collect(Collectors.joining("|"))
+            + ")(.*+))", Pattern.DOTALL);
 
     /** The lines npm prints for a script whose command holds no line break. */
     private static final int BANNER_AND_COMMAND = 2;
-
-    /** What stands for a rare line end within a command; it is no blank, so that no word ends there. */
-    private static final String NO_LINE_END = "\uFFFD";
 
     private static final String CROSS_ENV = "cross-env";
 
@@ -144,16 +145,16 @@ class NpmCommandChain {
     private static List<List<String>> printedBlocks(String log) {
         var blocks = new ArrayList<List<String>>();
         List<String> open = new ArrayList<>();
-        for (var line : NpmScriptFailure.LINE_END.split(RARE_LINE_END.matcher(log).replaceAll(NO_LINE_END), -1)) {
-            var printed = NpmScriptFailure.BANNER_STARTS.stream().filter(line::startsWith).findFirst()
-                    .map(start -> line.substring(start.length()));
-            boolean banner = NpmScriptFailure.isScriptBanner(line);
-            if (printed.isEmpty() || banner) {
+        for (var line : LINE_END.split(log, -1)) {
+            var printed = NPM_LINE.matcher(line);
+            boolean ofNpm = printed.find();
+            boolean banner = ofNpm && NpmScriptFailure.isScriptBanner(printed.group(1));
+            if (!ofNpm || banner) {
                 blocks.add(open);
                 open = new ArrayList<>();
             }
-            if (printed.isPresent()) {
-                open.add(banner ? "" : printed.get());
+            if (ofNpm) {
+                open.add(banner ? "" : printed.group(2));
             }
         }
         blocks.add(open);

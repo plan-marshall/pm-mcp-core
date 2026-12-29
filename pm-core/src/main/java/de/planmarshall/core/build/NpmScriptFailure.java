@@ -62,7 +62,7 @@ class NpmScriptFailure {
      * Every line end the marker of npm knows ({@link NpmTool#NPM} reads the log in multi-line mode), so no error line
      * of npm stands behind a carriage return or a Unicode line end where this class does not see it.
      */
-    static final Pattern LINE_END = Pattern.compile("\\r\\n|[\\n\\r\\u0085\\u2028\\u2029]");
+    private static final Pattern LINE_END = Pattern.compile("\\r\\n|[\\n\\r\\u0085\\u2028\\u2029]");
 
     private static final Pattern FIRST_LINE = Pattern.compile("^Lifecycle script `[^`]++` failed with error:$");
 
