@@ -70,6 +70,8 @@ public class RemediationCommit {
     /** The cause of the step-out of a tree that holds only leftovers the artifact review kept. */
     public static final String CAUSE_LEFTOVERS_KEPT = "leftovers_kept";
 
+    private static final String MESSAGE_ARGUMENT = "message";
+
     private static final Supplier<IllegalStateException> NO_STATUS = () -> new IllegalStateException(
             "The state %s has no status to read".formatted(STATE_ID));
 
@@ -121,7 +123,7 @@ public class RemediationCommit {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Input {
-            Objects.requireNonNull(message, "message");
+            Objects.requireNonNull(message, MESSAGE_ARGUMENT);
             Objects.requireNonNull(call, "call");
             changedPaths = List.copyOf(Objects.requireNonNull(changedPaths, "changedPaths"));
             Objects.requireNonNull(worktreeSha, "worktreeSha");
@@ -154,7 +156,7 @@ public class RemediationCommit {
         public KeptLeftovers {
             changes = List.copyOf(Objects.requireNonNull(changes, "changes"));
             kept = List.copyOf(Objects.requireNonNull(kept, "kept"));
-            Objects.requireNonNull(message, "message");
+            Objects.requireNonNull(message, MESSAGE_ARGUMENT);
             Objects.requireNonNull(worktreeSha, "worktreeSha");
             Objects.requireNonNull(at, "at");
         }
@@ -205,7 +207,7 @@ public class RemediationCommit {
      * @throws IllegalArgumentException if the message is blank
      */
     public static Optional<Call> call(String message, List<String> changes, List<String> leftovers) {
-        Objects.requireNonNull(message, "message");
+        Objects.requireNonNull(message, MESSAGE_ARGUMENT);
         Objects.requireNonNull(changes, "changes");
         Objects.requireNonNull(leftovers, "leftovers");
         var arguments = ChainTailCommit.callArguments(MessageMode.INTERACTIVE, message);

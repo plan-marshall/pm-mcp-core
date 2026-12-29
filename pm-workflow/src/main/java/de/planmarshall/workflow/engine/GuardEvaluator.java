@@ -44,6 +44,9 @@ import de.planmarshall.workflow.ast.ResultGuard;
  */
 public final class GuardEvaluator {
 
+    /** The guard, as the fact of the condition and as the argument name of a refused call. */
+    private static final String GUARD = "guard";
+
     private final WorkflowClock clock;
 
     /**
@@ -96,7 +99,7 @@ public final class GuardEvaluator {
      * @throws NullPointerException if an argument or a value read is {@code null}
      */
     public static GuardResult evaluate(GuardSpec guard, GuardFacts facts) {
-        var decided = evaluate(Objects.requireNonNull(guard, "guard").expr(), facts);
+        var decided = evaluate(Objects.requireNonNull(guard, GUARD).expr(), facts);
         for (var condition : guard.dependsOnConfig()) {
             decided = and(decided, Objects.requireNonNull(facts.configured(condition), condition.key()));
         }
@@ -136,7 +139,7 @@ public final class GuardEvaluator {
      * @throws NullPointerException if an argument is {@code null}
      */
     public static boolean holds(ResultGuard guard, Map<String, Object> result) {
-        Objects.requireNonNull(guard, "guard");
+        Objects.requireNonNull(guard, GUARD);
         var value = Objects.requireNonNull(result, "result").get(guard.field());
         var held = value instanceof Boolean flag ? flag : value != null;
         return held != guard.negated();
@@ -178,7 +181,7 @@ public final class GuardEvaluator {
      */
     EngineStep.ConditionRaised raise(WorkflowStatus status, String linkId, GuardSpec guard, String reason) {
         var conditionFacts = new LinkedHashMap<String, String>();
-        conditionFacts.put("guard", (render(guard.expr()) + " " + guard.clauseText()).strip());
+        conditionFacts.put(GUARD, (render(guard.expr()) + " " + guard.clauseText()).strip());
         conditionFacts.put("link", linkId);
         conditionFacts.put("reason", reason);
         return EngineStep.ConditionRaised.raise(status, EngineStep.GUARD_INDETERMINATE, conditionFacts, clock.now());
