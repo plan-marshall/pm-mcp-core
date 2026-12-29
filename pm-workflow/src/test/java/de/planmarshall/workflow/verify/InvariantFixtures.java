@@ -464,7 +464,7 @@ public final class InvariantFixtures {
      * @return the compiled invariants over the defaults, with {@link #defaultRoster()}
      */
     static CompiledInvariants invariants(Collection<WorkflowDefinition> defaults, CompiledInvariants.Subject subject) {
-        return new CompiledInvariants(registry(), defaults, defaultRoster(), subject);
+        return new CompiledInvariants(registry(), defaults, FinalizeStepDescriptor.rosterSteps(defaultRoster()), subject);
     }
 
     /**

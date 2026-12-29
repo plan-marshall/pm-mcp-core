@@ -16,7 +16,7 @@ import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.engine.RemediationCallSites;
-import de.planmarshall.workflow.engine.RemediationOutcome;
+import de.planmarshall.workflow.verify.RemediationOutcome;
 
 /**
  * Where each outcome of the call state {@code execute.remediate-build} continues: the outcomes

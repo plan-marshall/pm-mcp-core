@@ -7,7 +7,7 @@
  * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
  * the root of this repository.
  */
-package de.planmarshall.workflow.engine;
+package de.planmarshall.workflow.verify;
 
 import java.util.Arrays;
 import java.util.Map;
@@ -76,7 +76,7 @@ public enum RemediationAction {
     }
 
     /** @return the identifiers of the remediation units the table names */
-    static Set<String> units() {
+    public static Set<String> units() {
         return ADMITTED.keySet();
     }
 

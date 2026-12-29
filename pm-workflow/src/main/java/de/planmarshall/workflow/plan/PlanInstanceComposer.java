@@ -41,6 +41,7 @@ import de.planmarshall.workflow.dsl.WorkflowPrinter;
 import de.planmarshall.workflow.finalize.FinalizePipelineValidator;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.FootprintResolver;
+import de.planmarshall.workflow.finalize.PipelineViolation;
 import de.planmarshall.workflow.model.CompositionRefusal;
 import de.planmarshall.workflow.model.ModelIdentity;
 import de.planmarshall.workflow.model.RoleComposition;
@@ -162,8 +163,8 @@ public final class PlanInstanceComposer {
             List<FinalizeStepDescriptor> defaultRoster, CompositionRules rules, CompositionChecks checks, Clock clock) {
         this.context = Objects.requireNonNull(context, "context");
         this.defaultRoster = List.copyOf(defaultRoster);
-        this.invariants = new CompiledInvariants(context.registry(), defaultUnits, this.defaultRoster,
-                CompiledInvariants.Subject.COMPOSED_INSTANCE);
+        this.invariants = new CompiledInvariants(context.registry(), defaultUnits,
+                FinalizeStepDescriptor.rosterSteps(this.defaultRoster), CompiledInvariants.Subject.COMPOSED_INSTANCE);
         this.rules = Objects.requireNonNull(rules, "rules");
         this.checks = Objects.requireNonNull(checks, "checks");
         this.clock = Objects.requireNonNull(clock, "clock");
@@ -970,9 +971,10 @@ public final class PlanInstanceComposer {
                 violation.rule(), violation.message())));
         var recipeTemplate = request.template().frontmatter().type() == UnitType.RECIPE;
         var laneName = lane == null ? null : lane.wireName();
+        var pipelineFindings = PipelineViolation.findings(pipeline);
         var invariantViolations = recipeTemplate
-                ? invariants.check(unit, request.template(), catalog, result, pipeline, laneName)
-                : invariants.check(unit, catalog, result, pipeline, laneName);
+                ? invariants.check(unit, request.template(), catalog, result, pipelineFindings, laneName)
+                : invariants.check(unit, catalog, result, pipelineFindings, laneName);
         invariantViolations.stream()
                 .filter(violation -> !CompiledInvariants.reReports(violation, unit, result))
                 .forEach(violation -> found.add("%s in '%s': %s".formatted(violation.id().wireId(),

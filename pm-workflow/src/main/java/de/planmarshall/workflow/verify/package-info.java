@@ -55,6 +55,11 @@
  * <li><b>Graph</b>: {@link de.planmarshall.workflow.verify.UnitGraph} holds the successor and predecessor edges of
  * every state, built from the transitions of every behaviour and of every declared link; the verifier with its checks,
  * the fuzzer and the invariant checks share it.</li>
+ * <li><b>Shared vocabulary</b>: the package names the syntax tree and itself, and no package that calls it. What a
+ * caller and the verifier both read is defined here: {@link de.planmarshall.workflow.verify.RemediationAction} and
+ * {@link de.planmarshall.workflow.verify.RemediationOutcome}, the closed tables of the remediation units;
+ * {@link de.planmarshall.workflow.verify.RosterStep} and {@link de.planmarshall.workflow.verify.PipelineFinding},
+ * which the finalize pipeline hands to the invariants; {@link de.planmarshall.workflow.verify.LaneEntryIds}.</li>
  * </ul>
  */
 @NullMarked

@@ -81,10 +81,12 @@ window. `answerAt`, `answersAt` and `progressFrames` are pure over the start and
 `ConnectionSettings`:: The three `connection` values of a harness profile a wait needs, with the profile-validation
 bounds. `WaitSettings`:: The machine-wide progress upper bound and interval.
 `ModelCall`:: The closed set of calls a model holds open: `PM_WAIT` and `PM_BUILD`.
-`RemediationAction`:: The closed action set of the remediation units with the closed retry reasons and the per-class
-  admission table; the enum is the single definition of its wire values.
-`RemediationOutcome`:: The domain outcomes and their per-class admission table; the enum is the single definition of
-  its wire values.
+`RemediationAction` (`workflow.verify`):: The closed action set of the remediation units with the closed retry reasons
+  and the per-class admission table; the enum is the single definition of its wire values. It is a type of the
+  verifier, which stands below the engine
+  (link:../adr/workflow-verify/058-the-verifier-names-no-package-that-calls-it.adoc[ADR workflow-verify/058]).
+`RemediationOutcome` (`workflow.verify`):: The domain outcomes and their per-class admission table; the enum is the
+  single definition of its wire values.
 `RemediationOffer`:: The server's computation of the offered remedies (`offer`, `decide`), the budget check before every
   `decide` (`checkBudgets`), the conservative fallback
   (`conservative`) and the decision-log port `DecisionLog` with its `DecisionRecord`.

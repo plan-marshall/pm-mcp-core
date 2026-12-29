@@ -15,7 +15,6 @@ import java.util.Set;
 import lombok.experimental.UtilityClass;
 
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import de.planmarshall.workflow.setup.MachineOnboarding;
 import de.planmarshall.workflow.verify.EntityKindRegistry;
 import de.planmarshall.workflow.verify.InvariantId;
 import de.planmarshall.workflow.verify.VerificationRule;
@@ -82,8 +81,17 @@ public class PlanVocabulary {
     /** The fallback states of the plan phases, the only targets of {@code stepped_out} in a plan unit (Rule 6). */
     static final Set<String> PHASE_FALLBACK_STATES = Set.of("plan.return", "finalize.hand-back");
 
-    /** The resting state of the resident machine unit (Workflow DSL, Machine Scope). */
-    static final String MACHINE_RESTING_STATE = MachineOnboarding.RESTING_STATE;
+    /**
+     * The resting state of the resident machine unit (Workflow DSL, Machine Scope): the one definition of the id, which
+     * the machine onboarding of the setup package reads from here.
+     */
+    public static final String MACHINE_RESTING_STATE = "onboard.completed";
+
+    /**
+     * The wire name of the adopt lane, on which a plan adopts an existing pull request: the one definition of the
+     * name, which the lane of the plan header reads from here.
+     */
+    public static final String ADOPT_LANE = "adopt";
 
     /** The task protocol unit, the one compiled unit every model state runs once per task. */
     static final String WORKER_TASK = "worker-task";

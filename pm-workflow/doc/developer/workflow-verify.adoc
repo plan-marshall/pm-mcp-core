@@ -85,6 +85,17 @@ The order is the one in which the validator first reached each rule when the rul
 `Exemptions`:: The cases a client of the language takes out of a general rule. A general check asks it and names no state, phase or unit of a plan: a target the engine owns, a state the engine enters, the default route of `lost`, a unit whose stop points or exit paths the client judges itself, and a unit with entries that returns through no exit. `PlanExemptions` answers for the plan.
 `PlanVocabulary`:: The states, units and names of a plan the plan checks hold a unit against: the abort terminals, the states of the firing model of Rule 9, the remediation and landing units, the phase fallbacks, the machine resting state, the task protocol unit, the reserved targets.
 
+=== The Packages the Verifier Names
+
+Among the packages of the workflow engine, the main sources of `verify` and `verify.check` name `workflow.ast` and themselves, and no package that calls the verifier (link:../adr/workflow-verify/058-the-verifier-names-no-package-that-calls-it.adoc[ADR 058]). What a caller and the verifier both need is defined here:
+
+`RemediationAction`, `RemediationOutcome`:: The closed action set and the domain outcomes of the remediation units with their per-class admission tables, which the engine and the execute phase import.
+`RosterStep`, `PipelineFinding`:: A step of the default finalize roster and a violation of the finalize pipeline validator, as the compiled invariants read them. `FinalizeStepDescriptor.rosterSteps` and `PipelineViolation.findings` derive them at the caller.
+`PlanVocabulary.MACHINE_RESTING_STATE`, `PlanVocabulary.ADOPT_LANE`:: The resting state of the machine unit and the wire name of the adopt lane; `MachineOnboarding.RESTING_STATE` and `PlanInstanceHeader.Lane.ADOPT` carry these values.
+`LaneEntryIds`:: The entry ids of the lanes and the light gate.
+
+`VerifyImportsTest` reads the sources of both packages and fails for a line that names another package of the engine, an import and a qualified name in a comment alike.
+
 === Adding a Rule
 
 A new rule is a new `VerificationRule` constant, a class that implements `RuleCheck`, and its place in the list of `WorkflowValidator`. `RuleChecksTest` fails for a constant no check of its rule number reports, for a class that is in the list twice, and for a check that reports under a rule it does not declare. A check that holds for every workflow asks `Exemptions` where the plan takes a case out; it does not read `PlanVocabulary`.
@@ -647,7 +658,7 @@ of the validate answer is owed outside to `pm-mcp-clients`;
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-7[PM-WF-7]_
 
 The remediation unit invariants (`INV-REM-1` to `INV-REM-7`) use the typed vocabularies `RemediationAction` and
-`RemediationOutcome` of `workflow.engine` for the closed action set and the per-class outcome subset: a unit binding an
+`RemediationOutcome` of this package for the closed action set and the per-class outcome subset: a unit binding an
 action outside the set, offering `request_waiver` for a class without a waivable gate, or declaring a terminal outcome
 its class does not admit is refused with the unit named. The declared `actions` are compared with
 `RemediationAction.admittedBy` of the unit's class, the default unit included

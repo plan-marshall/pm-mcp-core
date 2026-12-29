@@ -957,8 +957,8 @@ vocabulary in `RemediationAction`/`RemediationOutcome`, checked by `RemediationI
 server's offered remedies and conservative fallback in `RemediationOffer` with the `DecisionLog` port; the model choice
 validation in `RemediationChoice`; the call-site defaults, effective ceiling with its source, wait-region order and
 exhausted exits in `RemediationCallSites`; and the charging of every fix attempt including a no-change fix in
-`LoopBackBudget.policyFix`; a choice is held to the offered actions, and a unit to the actions of its class): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationAction.java[RemediationAction],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOutcome.java[RemediationOutcome],
+`LoopBackBudget.policyFix`; a choice is held to the offered actions, and a unit to the actions of its class): link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationAction.java[RemediationAction],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationOutcome.java[RemediationOutcome],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOffer.java[RemediationOffer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationChoice.java[RemediationChoice],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationCallSites.java[RemediationCallSites],
@@ -7901,6 +7901,47 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProductRegistrie
 
 Documentation (the configuration value a guard names and reachability under it): link:../pm-workflow/doc/developer/workflow-verify.adoc#_rule_3_the_state_graph[Workflow Verification Developer Guide § Rule 3: The State Graph],
 link:../pm-workflow/doc/adr/workflow-verify/056-a-guard-names-the-configuration-value-it-needs.adoc[ADR workflow-verify/056]
+
+Implementation (the static verifier as a list of checks, one class for each rule and the general part of a rule apart from its plan part, each writing its findings and reading those of no other; the verifier and its checks name no package that calls them):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java[WorkflowValidator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/RuleCheck.java[RuleCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CheckContext.java[CheckContext],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/Findings.java[Findings],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/Exemptions.java[Exemptions],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanExemptions.java[PlanExemptions],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanVocabulary.java[PlanVocabulary],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/BindingCheck.java[BindingCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanBindingCheck.java[PlanBindingCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/StructureCheck.java[StructureCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanStructureCheck.java[PlanStructureCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/LeafTaskCheck.java[LeafTaskCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/OutcomeCoverageCheck.java[OutcomeCoverageCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanOutcomeCoverageCheck.java[PlanOutcomeCoverageCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/LinkFormCheck.java[LinkFormCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanLinkCheck.java[PlanLinkCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CallContractCheck.java[CallContractCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanCallContractCheck.java[PlanCallContractCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CallGraphCheck.java[CallGraphCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/GateProducerCheck.java[GateProducerCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/OutcomeClassCheck.java[OutcomeClassCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanStepCompletionCheck.java[PlanStepCompletionCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/OperatorLinksCheck.java[OperatorLinksCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CycleBoundCheck.java[CycleBoundCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanCycleCheck.java[PlanCycleCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/ReleasedStateCheck.java[ReleasedStateCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/ConfigReachabilityCheck.java[ConfigReachabilityCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RosterStep.java[RosterStep],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/PipelineFinding.java[PipelineFinding]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RuleChecksTest.java[RuleChecksTest] (every `VerificationRule` has a check of its rule number; each check alone reports only under its rules),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/VerifierGoldenTest.java[VerifierGoldenTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/UnitGoldenTest.java[UnitGoldenTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/ComposedVersionsGoldenTest.java[ComposedVersionsGoldenTest] (the golden files of every finding, byte-identical over the split),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/VerifyImportsTest.java[VerifyImportsTest] (the packages the verifier names)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_the_checks[Workflow Verification Developer Guide § The Checks],
+link:../pm-workflow/doc/adr/workflow-verify/057-one-check-class-for-each-rule-the-general-part-apart-from-the-plan-part.adoc[ADR workflow-verify/057],
+link:../pm-workflow/doc/adr/workflow-verify/058-the-verifier-names-no-package-that-calls-it.adoc[ADR workflow-verify/058]
 
 Implementation (the process designer's read and decide logic over the workflow DSL: the closed grammar clause table shared with the parser's keyword constants and the guard condition kinds the guard atoms read, the catalogue of building blocks generated from the registries, the validation of a unit with its dry-run composition, the placing and removal decisions, and the validate-answer structure): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GrammarClause.java[GrammarClause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GuardKind.java[GuardKind],
