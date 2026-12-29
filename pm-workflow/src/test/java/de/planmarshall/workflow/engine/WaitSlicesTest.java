@@ -42,6 +42,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.JobStarter;
 import de.planmarshall.core.spi.SleepSpans;
@@ -69,6 +73,7 @@ import de.planmarshall.workflow.testing.LockDoubles;
  * commits.
  */
 @EnableGeneratorController
+@EnableTestLogger
 @DisplayName("Wait slices")
 class WaitSlicesTest {
 
@@ -378,6 +383,30 @@ class WaitSlicesTest {
     @DisplayName("the fallback of a spent budget closes a condition hold, and no other condition")
     @CsvSource({"precondition_unmet, 1", "job_incomplete, 0"})
     void fallbackClosesAConditionHold(String kind, int expected) {
+        fallBackFrom(kind);
+
+        var rows = store.snapshot().waitRows();
+        assertEquals(expected, rows.size(), "only a hold of the operator leaves a row");
+        assertTrue(rows.stream().allMatch(row -> row.waitReason() == WaitReason.CONDITION_HOLD
+                && row.startedAt().equals(T0) && row.durationMs() == 90_000L), "the row spans the hold");
+    }
+
+    @Test
+    @DisplayName("the fallback is taken beside metrics that are no document, which stay as they are")
+    void fallbackBesideBrokenMetrics() throws Exception {
+        Files.createDirectories(store.store().getParent());
+        Files.writeString(store.store(), "{");
+
+        fallBackFrom("precondition_unmet");
+
+        assertEquals("execute.fallback", statuses.read().orElseThrow().state(), "the plan leaves the hold");
+        assertEquals("{", Files.readString(store.store()), "the broken file stays as it is");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                CoreLogMessages.WARN.HOLD_WAIT_UNRECORDED.resolveIdentifierString());
+    }
+
+    /** Raises the condition, lets 90 seconds pass and takes the fallback. */
+    private void fallBackFrom(String kind) {
         var fixtures = new EngineFixtures();
         var engine = engine(fixtures, plan("execute.wait", """
                 state execute.wait
@@ -395,14 +424,8 @@ class WaitSlicesTest {
         commit(transaction -> statuses.write(transaction,
                 engine.raise(statuses.read().orElseThrow(), kind, Map.of()).status()));
         fixtures.clock.tick(Duration.ofSeconds(90));
-
         commit(transaction -> engine.unwindToFallback(statuses.read().orElseThrow(), "execute.fallback", statuses,
                 transaction, history()));
-
-        var rows = store.snapshot().waitRows();
-        assertEquals(expected, rows.size(), "only a hold of the operator leaves a row");
-        assertTrue(rows.stream().allMatch(row -> row.waitReason() == WaitReason.CONDITION_HOLD
-                && row.startedAt().equals(T0) && row.durationMs() == 90_000L), "the row spans the hold");
     }
 
     @Test

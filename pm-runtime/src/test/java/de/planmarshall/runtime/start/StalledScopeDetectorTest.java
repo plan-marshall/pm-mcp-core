@@ -658,7 +658,7 @@ class StalledScopeDetectorTest {
     }
 
     @Test
-    @DisplayName("a stall ends with the progress after it, in the phase it was found in, not with the read")
+    @DisplayName("a stall ends with the progress after it, not with the read that sees it")
     void shouldEndTheStallWithTheProgress() {
         var detector = detector();
         var firstRead = overThreshold();
@@ -671,8 +671,8 @@ class StalledScopeDetectorTest {
 
         assertAll(
                 () -> assertEquals(progressAt, released.getFirst().endedAt(), "the progress must end the stall"),
-                () -> assertEquals("phase-5-execute", released.getFirst().phase(),
-                        "the stall must name the phase it was in"));
+                () -> assertEquals(lastProgress.plusSeconds(firstRead), released.getFirst().foundAt(),
+                        "the stall must name the read that found it"));
     }
 
     @Test

@@ -306,7 +306,7 @@ class IntegrityBreachRaiseTest {
         }
 
         @Test
-        @DisplayName("a second cause of a standing breach and a condition that is no hold write no row")
+        @DisplayName("a condition that is no hold writes no row when a breach replaces it")
         void noHoldNoRow() throws Exception {
             store("job_incomplete", "{}");
 

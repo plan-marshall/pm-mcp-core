@@ -108,7 +108,7 @@ class HoldReleasedReportTest {
     }
 
     private static EndedStall ended(Hold hold) {
-        return new EndedStall(hold, "phase-5-execute", hold.since().plusSeconds(3_600));
+        return new EndedStall(hold, hold.since().plusSeconds(600), hold.since().plusSeconds(3_600));
     }
 
     private Hold hold(AuditRecord.Scope scopeType) {

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 
 import de.planmarshall.core.spi.SleepSpans;
+import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PauseSlices;
@@ -96,6 +97,22 @@ public final class WaitSlices {
      */
     public List<WaitRow> rows(WaitReason reason, MetricsRow.Phase phase, Instant startedAt, Instant endedAt) {
         return PauseSlices.rows(reason, phase, startedAt, endedAt, sleepSpans.spans());
+    }
+
+    /**
+     * Closes a hold of the operator and appends its rows, unless the metrics cannot take them: a broken or edited file
+     * must not keep the plan in the hold (ADR {@code core-store/178}).
+     *
+     * @param transaction the transaction that ends the hold
+     * @param reason      the hold's reason
+     * @param phase       the phase the plan was held in, by its wire name
+     * @param since       the instant the hold opened
+     * @param endedAt     the instant it ended
+     * @return the appended rows, in time order
+     */
+    public List<WaitRow> closeHold(ScopeTransaction transaction, WaitReason reason, String phase, Instant since,
+            Instant endedAt) {
+        return HoldWaitRows.append(transaction, reason, phase, since, endedAt, sleepSpans.spans());
     }
 
     /**

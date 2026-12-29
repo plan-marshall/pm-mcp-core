@@ -57,6 +57,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord.Status;
 import de.planmarshall.core.service.AuditEvent;
@@ -81,6 +82,7 @@ import de.planmarshall.core.store.LessonSubmission;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.MessageEvent;
 import de.planmarshall.core.store.MetricsCodec;
+import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
 import de.planmarshall.core.store.PlanArchiveRecovery;
 import de.planmarshall.core.store.PlanOutcome;
@@ -438,6 +440,74 @@ class PlanEndActsTest {
         var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the plan is ended");
 
         assertEquals(List.of(), waitRows(done), "the detector writes the row of a stall that ended");
+    }
+
+    private void endsStalledSince(Instant progress) {
+        writeStatus(status(RUNNING_PHASE, null, null, null).toBuilder().createdAt(progress).phaseEnteredAt(progress)
+                .updatedAt(progress).build());
+        reports = createNiceMock(ReportSink.class);
+        replay(reports);
+    }
+
+    /** Writes a recorded stall into the metrics of the plan, as its release without progress leaves it. */
+    private MetricsStore recordStall(Instant startedAt, Duration lasted) {
+        var metrics = new MetricsStore(scope());
+        try (var lock = locks.openTransaction()) {
+            lock.acquire(scope().lockKey());
+            var write = ScopeTransaction.open(lock, scope(), events::add, CLOCK);
+            metrics.append(write, WaitRow.builder().phase(MetricsRow.Phase.fromWireName(RUNNING_PHASE).orElseThrow())
+                    .waitReason(WaitReason.STALLED).deliberate(false).durationMs(lasted.toMillis())
+                    .startedAt(startedAt).build());
+            write.commit();
+        }
+        return metrics;
+    }
+
+    @Test
+    @DisplayName("a stall whose first part is recorded gets a row for the rest of it")
+    void endContinuesARecordedStall() {
+        var progress = AT.minusSeconds(3_600);
+        endsStalledSince(progress);
+        recordStall(progress, Duration.ofSeconds(1_200));
+
+        var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the stalled plan is ended");
+
+        assertEquals(List.of(1_200_000L, 2_400_000L), waitRows(done).stream().map(WaitRow::durationMs).toList(),
+                "no part of the stall is counted twice");
+    }
+
+    @Test
+    @DisplayName("a stalled plan with edited metrics ends, keeps the edit and logs the lost rows")
+    void endBesideEditedMetrics() throws Exception {
+        var progress = AT.minusSeconds(3_600);
+        endsStalledSince(progress);
+        var metrics = recordStall(progress, Duration.ofSeconds(1_200));
+        var edited = Files.readString(metrics.store()).replace("1200000", "1100000");
+        Files.writeString(metrics.store(), edited);
+
+        var done = assertInstanceOf(Ended.Done.class, endStalled(progress), "the plan ends beside the edit");
+
+        assertEquals(edited, Files.readString(done.archiveDirectory().resolve(MetricsStore.FILE_NAME)),
+                "the edit is left for the digest check");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.END_WAITS_UNRECORDED.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("holds that cannot be read cost the row of the stall and not the end")
+    void endWithoutReadableHolds() {
+        endsStalledSince(AT.minusSeconds(3_600));
+        var failing = new PlanEndActs(base, PROJECT, locks, events::add, CLOCK, protocol, idlePort(), reports, null,
+                SleepSpans.NONE, request -> {
+                    throw new UncheckedIOException(new IOException("the holds are not readable"));
+                });
+
+        var done = assertInstanceOf(Ended.Done.class, failing.end(PLAN, REASON, ScopeEnd.Channel.CLI, null,
+                PullRequestDisposition.LEAVE_OPEN, AT), "the plan ends without the holds");
+
+        assertEquals(List.of(), waitRows(done), "the stall is not known, so it has no row");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                CoreLogMessages.WARN.HOLD_WAIT_UNRECORDED.resolveIdentifierString());
     }
 
     @Test

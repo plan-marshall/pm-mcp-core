@@ -14,7 +14,12 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.log.CoreLogMessages.WARN;
@@ -27,20 +32,25 @@ import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.PlanHistory;
+import de.planmarshall.core.store.PlanHistoryLine;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WaitReason;
+import de.planmarshall.core.store.WaitRow;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.runtime.start.StalledScopeDetector.EndedStall;
 
 /**
  * The writer of the {@code stalled} wait rows of one project (ADR {@code core-store/178}). A stall is derived on read
  * and kept in no store, so its row is written when the detector sees it end: from the last progress before the stall to
- * the progress that ended it.
+ * the first thing the plan recorded after it.
  * <p>
  * An epic has no wait rows. The end of a plan writes the row of the stall it ends, so an ended or archived plan gets
- * none here. A stall the runtime was restarted in, and that ended before the detector read it again, is known to
- * nobody and has no row; its time stays with the wait or the state it lay over.
+ * none here. A stall no read found, one that ended before the first read after a restart, and one whose plan went on
+ * and ended before the next read have no row; their time stays with the wait or the state they lay over.
  *
  * @since 0.1
  */
@@ -75,12 +85,13 @@ public final class StallWaitRows {
     }
 
     /**
-     * Writes the row of an ended stall, once: the detector announces a release again when its announcement failed, and
-     * a stall whose row is there is left alone. A plan whose stores cannot take the row loses it with a log record.
+     * Writes the row of an ended stall. The detector announces a release again when its announcement failed; the row
+     * then continues where the recorded one ended, which leaves nothing to write. A plan whose stores cannot be read
+     * loses the row with a log record, and the report of the release is written all the same.
      *
      * @param ended the ended stall
      */
-    void record(EndedStall ended) {
+    void write(EndedStall ended) {
         Objects.requireNonNull(ended, "ended");
         var hold = ended.hold();
         if (hold.scopeType() != AuditRecord.Scope.PLAN) {
@@ -98,30 +109,44 @@ public final class StallWaitRows {
                     || Files.exists(scope.journalFile(), LinkOption.NOFOLLOW_LINKS)) {
                 LOGGER.warn(WARN.HOLD_WAIT_UNRECORDED, WaitReason.STALLED.wireName(), scope.scopeId(),
                         "the journal of the plan is not closed");
-            } else if (statuses.read().filter(status -> status.activity().isPresent()).isPresent()) {
-                append(lock, scope, ended);
+                return;
             }
-        } catch (StoreRefusal | UncheckedIOException e) {
-            // the report of the release does not wait for the row
+            var status = statuses.read().filter(stored -> stored.activity().isPresent());
+            if (status.isPresent()) {
+                append(lock, scope, status.get(), ended);
+            }
+        } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal e) {
             LOGGER.warn(e, WARN.HOLD_WAIT_UNRECORDED, WaitReason.STALLED.wireName(), scope.scopeId(), e.getMessage());
         }
     }
 
-    private void append(LockTransaction lock, JournalScope scope, EndedStall ended) {
-        var rows = HoldWaitRows.of(scope, WaitReason.STALLED, ended.phase(), ended.hold().since(), ended.endedAt(),
-                sleepSpans.spans());
-        var metrics = new MetricsStore(scope);
-        if (rows.isEmpty() || isRecorded(metrics, ended)) {
-            return;
-        }
+    private void append(LockTransaction lock, JournalScope scope, WorkflowStatus status, EndedStall ended) {
+        var lines = new PlanHistory(scope).read().records();
+        var rows = new MetricsStore(scope).snapshot().waitRows();
+        var phase = lines.stream().filter(line -> !line.at().isAfter(ended.foundAt()))
+                .map(PlanHistoryLine::phase).filter(Objects::nonNull)
+                .reduce((_, later) -> later).orElse(status.phase());
         var write = ScopeTransaction.open(lock, scope, audit, clock);
-        metrics.append(write, rows);
-        write.commit();
+        var added = HoldWaitRows.append(write, WaitReason.STALLED, phase,
+                HoldWaitRows.stalledSince(rows, ended.hold().since()), endOf(ended, status, lines, rows),
+                sleepSpans.spans());
+        if (!added.isEmpty()) {
+            write.commit();
+        }
     }
 
-    /** No two stalls of a plan overlap, so a row that begins within this one is a row of this one. */
-    private static boolean isRecorded(MetricsStore metrics, EndedStall ended) {
-        return metrics.snapshot().waitRows().stream().anyMatch(row -> row.waitReason() == WaitReason.STALLED
-                && !row.startedAt().isBefore(ended.hold().since()) && row.startedAt().isBefore(ended.endedAt()));
+    /**
+     * The first thing the plan recorded after the stall was found ended it. The status names only its last progress,
+     * and between two reads of the detector a plan can work, pause and stall again.
+     */
+    private static Instant endOf(EndedStall ended, WorkflowStatus status, List<PlanHistoryLine> lines,
+            List<WaitRow> rows) {
+        return Stream.of(lines.stream().map(PlanHistoryLine::at), rows.stream().map(WaitRow::startedAt),
+                        status.pauseRecord().map(PlanPauseRecord::requestedAt).stream(),
+                        status.condition().map(WorkflowStatus.PendingCondition::raisedAt).stream())
+                .flatMap(Function.identity())
+                .filter(recorded -> recorded.isAfter(ended.foundAt()) && recorded.isBefore(ended.endedAt()))
+                .min(Comparator.naturalOrder())
+                .orElse(ended.endedAt());
     }
 }

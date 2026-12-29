@@ -26,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.queue.QueueTaskRecord;
 import de.planmarshall.core.spi.HoldIntervals.HoldInterval;
+import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.CiWaitRecord;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.PauseSlices;
@@ -207,7 +208,8 @@ final class PlanTimeReading {
                 .filter(condition -> !ended || condition.raisedAt().isBefore(end))
                 .ifPresent(condition -> waits.add(new Standing(WaitReason.CONDITION_HOLD, condition.raisedAt(),
                         new Subject(CONDITION, condition.kind()))));
-        openStall().ifPresent(stall -> waits.add(new Standing(WaitReason.STALLED, stall.openedAt(),
+        openStall().ifPresent(stall -> waits.add(new Standing(WaitReason.STALLED,
+                HoldWaitRows.stalledSince(inputs.waitRows(), stall.openedAt()),
                 new Subject(HOLD, stall.id()))));
         return List.copyOf(waits);
     }
@@ -334,6 +336,7 @@ final class PlanTimeReading {
                 named.add(WaitReason.INTEGRITY_HOLD.wireName());
             } else if (condition.awaitsOperator()) {
                 named.add(WaitReason.CONDITION_HOLD.wireName());
+                named.add(CONDITION);
             } else {
                 open.add(hold(group, condition.kind(), condition.raisedAt(), new Subject(CONDITION, condition.kind())));
             }

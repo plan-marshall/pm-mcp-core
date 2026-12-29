@@ -265,17 +265,17 @@ public final class StalledScopeDetector {
      * A stall that ended.
      *
      * @param hold    the hold that ended, as the one hold record
-     * @param phase   the phase the scope was in when the hold was found
-     * @param endedAt the instant the hold ended: the progress that ended it, or the read that found the scope held or
-     *                waiting otherwise
+     * @param foundAt the instant of the read that found the hold; the scope made no progress up to it
+     * @param endedAt the latest instant the hold can have ended at: the last progress the read that ended it saw, or
+     *                that read where the scope made none and is held or waits otherwise
      * @since 0.1
      */
-    public record EndedStall(Hold hold, String phase, Instant endedAt) {
+    public record EndedStall(Hold hold, Instant foundAt, Instant endedAt) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public EndedStall {
             Objects.requireNonNull(hold, "hold");
-            Objects.requireNonNull(phase, "phase");
+            Objects.requireNonNull(foundAt, "foundAt");
             Objects.requireNonNull(endedAt, "endedAt");
         }
     }
@@ -357,7 +357,7 @@ public final class StalledScopeDetector {
                 pendingReleases.computeIfAbsent(key, ignoredKey -> new ConcurrentLinkedQueue<>())
                         .add(previous.ended(status, now));
             }
-            return new Episode(hold, status.phase(), false);
+            return new Episode(hold, now, false);
         });
         announcePending(key);
         return new Activity(hold);
@@ -468,7 +468,7 @@ public final class StalledScopeDetector {
         }
         operator.holdOpened(episode.hold().toHold());
         stalled.computeIfPresent(key, (ignored, current) -> current == episode
-                ? new Episode(current.hold(), current.phase(), true)
+                ? new Episode(current.hold(), current.foundAt(), true)
                 : current);
     }
 
@@ -489,26 +489,26 @@ public final class StalledScopeDetector {
      * An open episode: its hold and whether its opening announcement has returned.
      *
      * @param hold      the hold of the episode
-     * @param phase     the phase the scope was in when the hold was found
+     * @param foundAt   the instant of the read that found the hold
      * @param announced whether the operator port accepted the opening announcement
      */
-    private record Episode(StalledHold hold, String phase, boolean announced) {
+    private record Episode(StalledHold hold, Instant foundAt, boolean announced) {
 
         /** @throws NullPointerException if the hold is {@code null} */
         private Episode {
             Objects.requireNonNull(hold, "hold");
-            Objects.requireNonNull(phase, "phase");
+            Objects.requireNonNull(foundAt, "foundAt");
         }
 
         /**
          * @param status the status the scope has now
          * @param now    the instant of the read
-         * @return the ended stall: it ended with the progress after it, or, where the scope made none and is held or
-         *         waits otherwise, with the read that found that
+         * @return the ended stall: it ended with the last progress at the latest, or, where the scope made none and
+         *         is held or waits otherwise, with the read that found that
          */
         private EndedStall ended(WorkflowStatus status, Instant now) {
             var progress = status.updatedAt();
-            return new EndedStall(hold.toHold(), phase, progress.isAfter(hold.idleSince()) ? progress : now);
+            return new EndedStall(hold.toHold(), foundAt, progress.isAfter(hold.idleSince()) ? progress : now);
         }
     }
 

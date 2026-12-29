@@ -28,6 +28,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.cuioss.tools.logging.CuiLogger;
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.log.CoreLogMessages;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
@@ -36,6 +37,7 @@ import de.planmarshall.core.spi.HoldIntervals;
 import de.planmarshall.core.spi.ScopeEnd;
 import de.planmarshall.core.spi.SleepSpans;
 import de.planmarshall.core.spi.WorkerEndPort;
+import de.planmarshall.core.store.HoldWaitRows;
 import de.planmarshall.core.store.JournalRecovery;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LessonClaimEnd;
@@ -359,8 +361,7 @@ public final class PlanEndActs implements ScopeEnd {
         requireChannel(channel, deviceId);
         var scope = JournalScope.plan(base, projectId, planId);
         var store = new WorkflowStatusStore(scope);
-        // read before the plan's lock: the port belongs to another module, which may take locks of its own
-        var intervals = holds.read(new HoldIntervals.ReadRequest(planId));
+        var intervals = intervalsOf(planId);
         final Confirmation confirmation;
         final PlanArchive.Outcome moved;
         try (var lock = locks.openTransaction()) {
@@ -542,9 +543,23 @@ public final class PlanEndActs implements ScopeEnd {
     }
 
     /**
+     * Reads the holds of the plan, before its lock is taken: the port belongs to another module, which may take locks of
+     * its own. Holds that cannot be read cost the row of a stall and never the end.
+     */
+    private List<HoldIntervals.HoldInterval> intervalsOf(String planId) {
+        try {
+            return holds.read(new HoldIntervals.ReadRequest(planId));
+        } catch (StoreRefusal | UncheckedIOException e) {
+            LOGGER.warn(e, CoreLogMessages.WARN.HOLD_WAIT_UNRECORDED, WaitReason.STALLED.wireName(), planId,
+                    e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
      * @return whether the plan ends while it is stalled: the cancelled hold or a hold of the port is a stall that
-     *         opened with the last progress of the stored status; a stall the plan has moved on from has ended, and
-     *         the detector writes its row
+     *         opened with the last progress of the stored status; a stall the plan has moved on from is over, and its
+     *         row is the detector's, which reads the plan before the end or never
      */
     private static boolean isStalled(WorkflowStatus status, ScopeEnd.@Nullable PlanCancel cancelled,
             List<HoldIntervals.HoldInterval> intervals) {
@@ -566,8 +581,9 @@ public final class PlanEndActs implements ScopeEnd {
      * A phase the metrics do not know gets no row.
      *
      * <p>The rows of all waits are appended in one step: a plan can be paused and held at once, and a transaction
-     * takes one replacement of the store. Metrics that cannot be read do not stop the end, since they can be the very
-     * store the integrity hold is about: the file stays as it is, the rows are not written, and the loss is logged.
+     * takes one replacement of the store. Metrics that cannot be read, or that differ from their recorded digest, do
+     * not stop the end, since they can be the very store the integrity hold is about: the file stays as it is, the
+     * rows are not written, and the loss is logged.
      */
     private void closeWaits(ScopeTransaction transaction, JournalScope scope, WorkflowStatus status, boolean stalled,
             Instant at) {
@@ -586,12 +602,22 @@ public final class PlanEndActs implements ScopeEnd {
         status.condition().filter(WorkflowStatus.PendingCondition::awaitsOperator)
                 .ifPresent(condition -> rows.addAll(waits.rows(WaitReason.CONDITION_HOLD, phase,
                         condition.raisedAt(), at)));
-        if (stalled) {
-            rows.addAll(waits.rows(WaitReason.STALLED, phase, status.updatedAt(), at));
+        if (rows.isEmpty() && !stalled) {
+            return;
         }
         try {
-            metrics.append(transaction, rows);
-        } catch (StoreRefusal | UncheckedIOException e) {
+            if (HoldWaitRows.isEdited(scope)) {
+                LOGGER.warn(WorkflowLogMessages.WARN.END_WAITS_UNRECORDED, scope.scopeId(), HoldWaitRows.EDITED);
+                return;
+            }
+            if (stalled) {
+                rows.addAll(waits.rows(WaitReason.STALLED, phase,
+                        HoldWaitRows.stalledSince(metrics.snapshot().waitRows(), status.updatedAt()), at));
+            }
+            if (!rows.isEmpty()) {
+                metrics.append(transaction, rows);
+            }
+        } catch (StoreRefusal | UncheckedIOException | JournalScope.SymbolicLinkRefusal e) {
             LOGGER.warn(e, WorkflowLogMessages.WARN.END_WAITS_UNRECORDED, scope.scopeId(), e.getMessage());
         }
     }

@@ -20,6 +20,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.function.Function;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -38,7 +39,7 @@ import de.planmarshall.core.store.MetricsRow.Phase;
 import de.planmarshall.core.store.WorkflowStatus.PendingCondition;
 
 /**
- * The rows of a hold that ended outside the engine, and which conditions are such a hold. The phase, the condition kinds
+ * The rows of a hold that ended, and which conditions are such a hold. The phase, the condition kinds
  * and the facts are the contract's literals.
  */
 @EnableGeneratorController
@@ -71,8 +72,27 @@ class HoldWaitRowsTest {
         Files.createDirectories(scope.journalFile().getParent());
     }
 
+    /** Runs the write in a transaction of the scope and commits it when it holds something. */
+    private List<WaitRow> written(JournalScope of, Function<ScopeTransaction, List<WaitRow>> write) {
+        try (var lock = new RecordingLockManager().openTransaction()) {
+            lock.acquire(of.lockKey());
+            var transaction = ScopeTransaction.open(lock, of, AuditSinkDoubles.capturing(newCapture(CaptureType.ALL)),
+                    Clock.fixed(since, ZoneOffset.UTC));
+            var rows = write.apply(transaction);
+            if (!rows.isEmpty()) {
+                transaction.commit();
+            }
+            return rows;
+        }
+    }
+
+    private List<WaitRow> added(JournalScope of, String phase, Instant endedAt, List<SleepSpan> spans) {
+        return written(of, transaction -> HoldWaitRows.append(transaction, WaitReason.STALLED, phase, since, endedAt,
+                spans));
+    }
+
     private List<WaitRow> rows(List<SleepSpan> spans) {
-        return HoldWaitRows.of(scope, WaitReason.STALLED, PHASE, since, since.plus(held), spans);
+        return added(scope, PHASE, since.plus(held), spans);
     }
 
     private void assertLossIsLogged() {
@@ -88,6 +108,7 @@ class HoldWaitRowsTest {
         assertAll("the rows of the hold",
                 () -> assertEquals(List.of(row(WaitReason.STALLED, since, held.toMillis())), rows(List.of()),
                         "the hold is one row over its whole span"),
+                () -> assertEquals(1, metrics.snapshot().waitRows().size(), "the row is in the metrics"),
                 () -> assertEquals(List.of(WaitReason.STALLED, WaitReason.ASLEEP, WaitReason.STALLED),
                         rows(List.of(slept)).stream().map(WaitRow::waitReason).toList(),
                         "the sleep is cut out of the hold"));
@@ -100,13 +121,11 @@ class HoldWaitRowsTest {
         var end = since.plus(held);
 
         assertAll("the holds without a row",
-                () -> assertEquals(List.of(), HoldWaitRows.of(epic, WaitReason.STALLED, PHASE, since, end, List.of()),
+                () -> assertEquals(List.of(), added(epic, PHASE, end, List.of()),
                         "an epic has no phase to record under"),
-                () -> assertEquals(List.of(),
-                        HoldWaitRows.of(scope, WaitReason.STALLED, "aborted", since, end, List.of()),
+                () -> assertEquals(List.of(), added(scope, "aborted", end, List.of()),
                         "the metrics do not know the phase"),
-                () -> assertEquals(List.of(),
-                        HoldWaitRows.of(scope, WaitReason.STALLED, PHASE, since, since, List.of()),
+                () -> assertEquals(List.of(), added(scope, PHASE, since, List.of()),
                         "a hold without a duration has no row"));
     }
 
@@ -122,18 +141,34 @@ class HoldWaitRowsTest {
     @Test
     @DisplayName("metrics that differ from their recorded digest give no row, and the loss is logged")
     void editedMetrics() throws Exception {
-        try (var lock = new RecordingLockManager().openTransaction()) {
-            lock.acquire(scope.lockKey());
-            var write = ScopeTransaction.open(lock, scope, AuditSinkDoubles.capturing(newCapture(CaptureType.ALL)),
-                    Clock.fixed(since, ZoneOffset.UTC));
-            metrics.append(write, row(WaitReason.CI, since, 1_000));
-            write.commit();
-        }
+        written(scope, transaction -> {
+            var recorded = List.of(row(WaitReason.CI, since, 1_000));
+            metrics.append(transaction, recorded);
+            return recorded;
+        });
         assertEquals(1, rows(List.of()).size(), "the file as it was written takes the row");
-        Files.writeString(metrics.store(), Files.readString(metrics.store()).replace("\"ci\"", "\"git\""));
+        var edited = Files.readString(metrics.store()).replace("\"ci\"", "\"git\"");
+        Files.writeString(metrics.store(), edited);
 
         assertEquals(List.of(), rows(List.of()), "an edited file is left for the digest check");
+        assertEquals(edited, Files.readString(metrics.store()), "the edited file stays as it is");
         assertLossIsLogged();
+    }
+
+    @Test
+    @DisplayName("the next row of a stall begins where its last one ended, whatever the precision of the instant")
+    void stallContinues() {
+        var precise = since.plusNanos(1_000L * Generators.integers(1, 999).next());
+        var before = row(WaitReason.STALLED, since.minusSeconds(600), 1_000);
+        var recorded = row(WaitReason.STALLED, since, 60_000);
+        var other = row(WaitReason.CI, since, 90_000);
+
+        assertAll("the begin of the next row",
+                () -> assertEquals(precise, HoldWaitRows.stalledSince(List.of(before, other), precise),
+                        "without a row the stall begins at the progress"),
+                () -> assertEquals(since.plusSeconds(60),
+                        HoldWaitRows.stalledSince(List.of(before, recorded, other), precise),
+                        "a recorded part is not counted again"));
     }
 
     @ParameterizedTest(name = "{0} {1}: {2}")

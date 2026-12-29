@@ -70,7 +70,7 @@ public final class HoldReleasedReport implements OperatorPort {
             return;
         }
         // before the report, and also for a hold an act released: the act wrote its report and no row
-        rows.record(ended);
+        rows.write(ended);
         var hold = ended.hold();
         if (HoldReleaseDedupe.consumeActReleased(projectId, hold)) {
             // the act surface already wrote the one plan.hold_released for this hold (PLAN-CL-17 D4)

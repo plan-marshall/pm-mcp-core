@@ -2198,9 +2198,10 @@ one step. The store takes the `JournalScope` of its scope and writes through `Sc
 carries task rows with their `phase` and the wait rows (a wait row always carries a phase), the epic and workspace files
 only task rows with `phase: null`, and only the workspace file the worker-idle rows of the project's warm workers
 (ADR 044, ADR 108).
-`HoldWaitRows`:: The `wait` rows of a hold that ended outside the workflow engine: the condition a breach replaces
-(`IntegrityBreachRaise.raise`) and the stall the runtime saw end. Metrics that cannot be read or that differ from their
-recorded digest get no row, and the loss is logged as `PM_CORE-109`
+`HoldWaitRows`:: `append` adds the `wait` rows of an ended hold: the condition a breach replaces
+(`IntegrityBreachRaise.raise`) or the fallback clears, and the stall the runtime saw end. Metrics that cannot be read or
+that differ from their recorded digest get no row, and the loss is logged as `PM_CORE-109`; `isEdited` is that check for
+the end of a plan. `stalledSince` answers where the next row of a stall begins
 (link:../adr/core-store/178-a-hold-of-the-operator-is-a-wait-reason-of-its-own.adoc[ADR 178]). Which condition is such a
 hold says `WorkflowStatus.PendingCondition.awaitsOperator`.
 `PauseSlices`, `SleepSpan`:: The attribution of a wait interval to its slices: every kept sleep span that overlaps the

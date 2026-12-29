@@ -1079,13 +1079,11 @@ public final class WorkflowEngine {
      * transition, so no other wait writes a row in this transaction.
      */
     private void closeConditionHold(WorkflowStatus status, ScopeTransaction transaction) {
-        var phase = MetricsRow.Phase.fromWireName(status.phase());
-        if (waits == null || status.scopeType() != JournalScopeType.PLAN || phase.isEmpty()) {
-            return;
+        if (waits != null) {
+            status.condition().filter(WorkflowStatus.PendingCondition::awaitsOperator)
+                    .ifPresent(condition -> waits.closeHold(transaction, WaitReason.CONDITION_HOLD, status.phase(),
+                            condition.raisedAt(), clock.now()));
         }
-        status.condition().filter(WorkflowStatus.PendingCondition::awaitsOperator)
-                .ifPresent(condition -> waits.close(transaction, WaitReason.CONDITION_HOLD, phase.get(),
-                        condition.raisedAt(), clock.now()));
     }
 
     private EngineStep unwindToFallback(WorkflowStatus status, Run run, String fallbackStateId) {

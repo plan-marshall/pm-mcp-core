@@ -210,10 +210,10 @@ public final class CoreLogMessages {
 
         /**
          * Logged when the wait of a hold that ended is not recorded, because a store of the plan cannot be read or the
-         * metrics differ from their recorded digest; names the wait reason, the plan and the cause. The hold ends all the same
-         * and the file stays as it is. Logged with the failure where there is one.
+         * metrics differ from their recorded digest; names the wait reason, the plan and the cause. The hold ends all
+         * the same and the file stays as it is. Logged with the failure where there is one.
          * <p>
-         * The components are {@code HoldWaitRows} and {@code StallWaitRows}.
+         * The components are {@code HoldWaitRows}, {@code StallWaitRows} and {@code PlanEndActs}.
          */
         public static final LogRecord HOLD_WAIT_UNRECORDED = LogRecordModel.builder()
                 .prefix(PREFIX)

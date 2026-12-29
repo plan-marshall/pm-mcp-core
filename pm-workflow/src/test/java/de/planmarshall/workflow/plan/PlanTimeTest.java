@@ -691,6 +691,21 @@ class PlanTimeTest {
         }
 
         @Test
+        @DisplayName("a stall that was released without progress and found again is open from the end of its row")
+        void continuedStallIsOpenFromItsRow() {
+            var status = running(CI_STATE).toBuilder().updatedAt(at(40)).build();
+            var stall = HoldInterval.builder().id("hold-2").kind("hold").openedAt(at(40)).reason("stalled").build();
+            var inputs = inputs(status, List.of(entered(1, FINALIZE, CI_STATE, 10)),
+                    List.of(row(WaitReason.STALLED, 40, 70)), 100).toBuilder().holds(List.of(stall)).build();
+
+            assertEquals(at(70), PlanTime.nowOf(inputs).orElseThrow().waits().getFirst().since(),
+                    "the recorded part is not open any more");
+            assertEquals(seconds(60), PlanTime.of(inputs).reasons().stream()
+                    .filter(time -> time.reason() == WaitReason.STALLED).findFirst().orElseThrow().time(),
+                    "no part of the stall is counted twice");
+        }
+
+        @Test
         @DisplayName("a stall the plan has moved on from, and one of an ended plan, are no open wait")
         void outlivedStallIsNoWait() {
             var stall = HoldInterval.builder().id("hold-1").kind("hold").openedAt(at(40)).reason("stalled").build();

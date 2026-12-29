@@ -233,10 +233,11 @@ for, and no transaction of its last transition — so it carries no `Correlation
 without), which a `needs_operator` summary counts on read.
 `OperatorPort`:: Where the hold is announced: `holdOpened` when an episode begins, `holdReleased` when it clears by
 itself, with the ended stall and the report `plan.hold_released`.
-`EndedStall`:: The hold that ended, the phase the scope was in when it was found, and the instant it ended: the progress
-after it, or the read that found the scope paused, held or waiting where it made none.
-`StallWaitRows`:: The writer of the `stalled` wait row of an ended stall, in a transaction of the plan. It writes the row
-once, also when the release is announced again; an epic, an ended plan and a plan that is gone get none; a plan whose
+`EndedStall`:: The hold that ended, the instant of the read that found it, and the latest instant it can have ended at:
+the last progress of the scope, or the read that found it paused, held or waiting where it made none.
+`StallWaitRows`:: The writer of the `stalled` wait row of an ended stall, in a transaction of the plan. The row ends with the first
+thing the plan recorded after the stall was found and begins where an earlier row of the same stall ended, so a release
+that is announced again adds nothing; an epic, an ended plan and a plan that is gone get none; a plan whose
 stores cannot take the row loses it with the log record `PM_CORE-109`
 (ADR link:../../../pm-core/doc/adr/core-store/178-a-hold-of-the-operator-is-a-wait-reason-of-its-own.adoc[`core-store/178`]).
 It takes the lock of the plan, so no caller of `detect` may hold that lock.

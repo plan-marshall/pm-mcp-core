@@ -30,19 +30,25 @@ was raised. A stall is derived on read by the detector and is stored nowhere.
 `precondition_unmet`, and a `footprint_violation` whose fact `kind` is `protected_path` or `baseline_dirty`. The server
 remedies every other condition by itself, so those are no wait for the operator.
 
-*Who writes the row.* The act that ends the hold, in its own transaction:
+*Who writes the row.* Whatever ends the hold. The first three do it in the transaction that ends it, the detector in one
+of its own, because nothing it does ends a stall:
 
 * `WorkflowEngine.unwindToFallback`, when the fallback clears the condition;
 * `IntegrityBreachRaise.raise`, when a breach replaces the condition: one hold ends and another begins;
 * `PlanEndActs`, when the plan ends under the condition or the stall;
 * `StallWaitRows` of `pm-runtime`, when the detector sees that the scope moved on. The row runs from the last progress
-  before the stall to the progress that ended it, not to the read that noticed it, and carries the phase the plan was
-  stalled in.
+  before the stall to the first thing the plan recorded after the read that found it: a line of the history, the start
+  of a wait, a requested pause or a raised condition. The status names only the last progress, and between two reads a
+  plan can work, pause and stall again. The row carries the phase the plan was stalled in.
 
-*A row never stops the act, and never hides an edit.* `HoldWaitRows` builds the row of the raise and of the detector.
-An append writes the whole file and records its digest anew; over an edited file that would make the edit look genuine.
+*A stall is recorded once.* A stall counts from the last progress. One that is released without progress, as by a retry
+that was rolled back, opens again at the same instant, and a release whose report failed is announced again. So every
+writer and the reading begin where the last `stalled` row since that progress ends (`HoldWaitRows.stalledSince`).
+
+*A row never stops the act, and never hides an edit.* `HoldWaitRows.append` adds the row of the fallback, the raise and
+the detector; the end of a plan, which adds the rows of all its waits in one step, makes the same check. An append writes the whole file and records its digest anew; over an edited file that would make the edit look genuine.
 So metrics that cannot be read, or that differ from their digest, get no row: the file stays as it is and the loss is
-logged (`PM_CORE-109`).
+logged (`PM_CORE-109`, at the end of a plan `PM_WORKFLOW-114`).
 
 == Alternatives Considered
 
@@ -55,8 +61,11 @@ logged (`PM_CORE-109`).
 == Consequences
 
 * The figure `work.waits` has two label values more, `kind=condition_hold` and `kind=stalled`.
-* A stall that ends while the runtime is down, or before the detector reads the plan again after a restart, has no row.
-  Its time counts for the wait or the state it lay over, as before this change.
+* A stall has no row when no read found it, when it ended while the runtime was down or before the first read after a
+  restart, and when the plan went on and ended before the next read. Its time counts for the wait or the state it lay
+  over, as before this change.
+* The stored rows of an ended plan with edited metrics no longer include the rows of a pause or an integrity hold the end
+  closes. Before, the end recorded the digest of the edited file anew.
 * The rows of a condition hold a breach replaced are not cut by the sleep of the machine, like the row of a released
   integrity hold: the raise has no port for the observed spans. The reading of a plan's time lays the spans over them.
 * The caller that clears a condition through a retry that passes is the assembly. It writes the `condition_hold` row

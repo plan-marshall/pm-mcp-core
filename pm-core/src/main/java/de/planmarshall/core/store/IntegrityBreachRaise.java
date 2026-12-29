@@ -150,23 +150,18 @@ public class IntegrityBreachRaise {
         if (raised.equals(found.get())) {
             return false;
         }
-        // read before the transaction holds anything: metrics that cannot take the row must not stop the raise
-        var rows = replacedHold(scope, found.get(), at);
         var write = ScopeTransaction.open(transaction, scope, auditSink, clock);
         store.write(write, raised);
-        if (!rows.isEmpty()) {
-            new MetricsStore(scope).append(write, rows);
-        }
+        closeReplacedHold(write, found.get(), at);
         write.commit();
         return true;
     }
 
-    /** @return the rows of the condition hold the breach replaces, which ends with the raise; empty for none */
-    private static List<WaitRow> replacedHold(JournalScope scope, WorkflowStatus status, Instant at) {
-        return status.condition().filter(PendingCondition::awaitsOperator)
-                .map(replaced -> HoldWaitRows.of(scope, WaitReason.CONDITION_HOLD, status.phase(), replaced.raisedAt(),
-                        at, List.of()))
-                .orElse(List.of());
+    /** A breach that replaces a condition hold ends it: its row runs to the raise. */
+    private static void closeReplacedHold(ScopeTransaction write, WorkflowStatus status, Instant at) {
+        status.condition().filter(PendingCondition::awaitsOperator)
+                .ifPresent(replaced -> HoldWaitRows.append(write, WaitReason.CONDITION_HOLD, status.phase(),
+                        replaced.raisedAt(), at, List.of()));
     }
 
     /**

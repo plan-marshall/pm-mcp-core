@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.easymock.CaptureType;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,7 +46,10 @@ import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.MetricsStore;
+import de.planmarshall.core.store.PlanHistory;
+import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanOutcome;
+import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.SleepSpan;
@@ -76,6 +80,7 @@ class StallWaitRowsTest {
     Path base;
 
     private Instant since;
+    private Instant foundAt;
     private Instant endedAt;
     private LockManager locks;
     private AuditSink audit;
@@ -84,6 +89,7 @@ class StallWaitRowsTest {
     @BeforeEach
     void createStores() {
         since = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+        foundAt = since.plusSeconds(700);
         endedAt = since.plusSeconds(Generators.longs(3_600, 86_400).next());
         audit = AuditSinkDoubles.capturing(newCapture(CaptureType.ALL));
         locks = new FileLockManager(audit);
@@ -95,18 +101,34 @@ class StallWaitRowsTest {
     }
 
     private void storePlan(String phase, @Nullable PlanOutcome outcome) throws IOException {
+        storePlan(phase, outcome, null);
+    }
+
+    private void storePlan(String phase, @Nullable PlanOutcome outcome, @Nullable PlanPauseRecord pause)
+            throws IOException {
         var scope = scope();
         Files.createDirectories(scope.journalFile().getParent());
         var status = WorkflowStatus.builder().scopeType(JournalScopeType.PLAN).scopeId(PLAN).phase(phase)
                 .state("execute.review").callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
-                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of()).outcome(outcome)
+                .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of()).outcome(outcome).pause(pause)
                 .createdAt(since).phaseEnteredAt(since).updatedAt(endedAt).retained(Map.of()).build();
+        commit(write -> new WorkflowStatusStore(scope).write(write, status));
+    }
+
+    private void commit(Consumer<ScopeTransaction> change) {
         try (var lock = locks.openTransaction()) {
-            lock.acquire(scope.lockKey());
-            var write = ScopeTransaction.open(lock, scope, audit, Clock.fixed(since, ZoneOffset.UTC));
-            new WorkflowStatusStore(scope).write(write, status);
+            lock.acquire(scope().lockKey());
+            var write = ScopeTransaction.open(lock, scope(), audit, Clock.fixed(since, ZoneOffset.UTC));
+            change.accept(write);
             write.commit();
         }
+    }
+
+    /** Appends the entry of the plan into a state of the phase. */
+    private void entered(long seq, String phase, Instant at) {
+        commit(write -> new PlanHistory(scope()).append(write, PlanHistoryLine.builder()
+                .formatVersion(PlanHistoryLine.FORMAT_VERSION).seq(seq).event(PlanHistoryLine.Event.ENTERED)
+                .node("execute.review").callPath(List.of()).phase(phase).instanceVersion(1).at(at).build()));
     }
 
     private StallWaitRows rows(List<SleepSpan> spans) {
@@ -117,7 +139,7 @@ class StallWaitRowsTest {
         var hold = StalledHold.builder().scopeType(type).scopeId(scopeId).state("execute.review")
                 .cause(Cause.NO_PROGRESS).idleSince(since).idleSeconds(Duration.between(since, endedAt).toSeconds())
                 .callPath(List.of()).build().toHold();
-        return new EndedStall(hold, PHASE, endedAt);
+        return new EndedStall(hold, foundAt, endedAt);
     }
 
     private EndedStall ended() {
@@ -135,12 +157,70 @@ class StallWaitRowsTest {
     void writesOneRow() throws Exception {
         // the plan has moved on: the row belongs to the phase it was stalled in
         storePlan("phase-6-finalize", null);
+        entered(1, PHASE, since);
+        entered(2, "phase-6-finalize", endedAt);
 
-        rows(List.of()).record(ended());
-        rows(List.of()).record(ended());
+        rows(List.of()).write(ended());
+        rows(List.of()).write(ended());
 
         assertEquals(List.of(row(WaitReason.STALLED, since, endedAt)), metrics.snapshot().waitRows(),
                 "the stall has exactly one row");
+    }
+
+    @Test
+    @DisplayName("the row ends with the first step after the stall, not with the last one before the read")
+    void endsWithTheFirstStep() throws Exception {
+        var resumed = foundAt.plusSeconds(60);
+        storePlan(PHASE, null);
+        entered(1, PHASE, since);
+        entered(2, PHASE, resumed);
+        entered(3, PHASE, resumed.plusSeconds(600));
+
+        rows(List.of()).write(ended());
+
+        assertEquals(List.of(row(WaitReason.STALLED, since, resumed)), metrics.snapshot().waitRows(),
+                "the work after the stall is not the operator's");
+    }
+
+    @Test
+    @DisplayName("a pause asked for under the stall ends its row")
+    void endsWithThePause() throws Exception {
+        var requested = foundAt.plusSeconds(60);
+        storePlan(PHASE, null, new PlanPauseRecord(PlanPauseRecord.AFTER_TASK, requested, requested,
+                PlanPauseRecord.CLI, null));
+
+        rows(List.of()).write(ended());
+
+        assertEquals(List.of(row(WaitReason.STALLED, since, requested)), metrics.snapshot().waitRows(),
+                "the pause is no part of the stall");
+    }
+
+    @Test
+    @DisplayName("a finer instant than the metrics keep is recognised when the release is announced again")
+    void recognisesAFinerInstant() throws Exception {
+        since = since.plusNanos(1_000L * Generators.integers(1, 999).next());
+        storePlan(PHASE, null);
+
+        rows(List.of()).write(ended());
+        rows(List.of()).write(ended());
+
+        assertEquals(1, metrics.snapshot().waitRows().size(), "the second announcement adds no row");
+    }
+
+    @Test
+    @DisplayName("a stall released without progress and found again gets a row for the rest of it")
+    void continuesARecordedStall() throws Exception {
+        storePlan(PHASE, null);
+        var last = endedAt;
+
+        endedAt = foundAt.plusSeconds(60);
+        rows(List.of()).write(ended());
+        var released = endedAt;
+        endedAt = last;
+        rows(List.of()).write(ended());
+
+        assertEquals(List.of(row(WaitReason.STALLED, since, released), row(WaitReason.STALLED, released, last)),
+                metrics.snapshot().waitRows(), "no part of the stall is lost or counted twice");
     }
 
     @Test
@@ -163,8 +243,8 @@ class StallWaitRowsTest {
         storePlan(PHASE, null);
         var slept = new SleepSpan(since.plusSeconds(600), Duration.ofSeconds(300), since.plusSeconds(900));
 
-        rows(List.of(slept)).record(ended());
-        rows(List.of()).record(ended());
+        rows(List.of(slept)).write(ended());
+        rows(List.of()).write(ended());
 
         assertEquals(List.of(row(WaitReason.STALLED, since, since.plusSeconds(600)),
                         row(WaitReason.ASLEEP, since.plusSeconds(600), since.plusSeconds(900)),
@@ -177,9 +257,9 @@ class StallWaitRowsTest {
     void writesNoRow() throws Exception {
         storePlan("aborted", PlanOutcome.ABANDONED);
 
-        rows(List.of()).record(ended());
-        rows(List.of()).record(ended(AuditRecord.Scope.EPIC, "epic-a"));
-        rows(List.of()).record(ended(AuditRecord.Scope.PLAN, "plan-gone"));
+        rows(List.of()).write(ended());
+        rows(List.of()).write(ended(AuditRecord.Scope.EPIC, "epic-a"));
+        rows(List.of()).write(ended(AuditRecord.Scope.PLAN, "plan-gone"));
 
         assertAll("the stalls without a row",
                 () -> assertEquals(List.of(), metrics.snapshot().waitRows(), "the end closed the row of its plan"),
@@ -193,7 +273,7 @@ class StallWaitRowsTest {
         storePlan(PHASE, null);
         Files.writeString(metrics.store(), "{");
 
-        rows(List.of()).record(ended());
+        rows(List.of()).write(ended());
 
         assertEquals("{", Files.readString(metrics.store()), "the broken file stays as it is");
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
@@ -206,7 +286,7 @@ class StallWaitRowsTest {
         storePlan(PHASE, null);
         Files.writeString(scope().journalFile(), "{");
 
-        assertDoesNotThrow(() -> rows(List.of()).record(ended()), "the release goes on without the row");
+        assertDoesNotThrow(() -> rows(List.of()).write(ended()), "the release goes on without the row");
 
         assertEquals(List.of(), metrics.snapshot().waitRows(), "no row is written beside an open journal");
         LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,

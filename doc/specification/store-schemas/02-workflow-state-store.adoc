@@ -144,10 +144,10 @@ is the one writer of a wait row in `pm-workflow`: a wait opens when the scope en
 leaves, the start instant is the plan history's `ENTERED` line of the state (so a wait open over a restart closes with
 its true beginning), the closing transaction appends the rows sliced by `PauseSlices` over the sleep spans the
 `SleepSpans` port reads (a sleep span inside the wait becomes an `asleep` slice and the rest keeps the wait's reason),
-and a wait still open appends none. The rows of the blocking holds are appended by whatever ends the hold, in the same
-transaction: `integrity_hold` by the hold act surface (`HoldActs`) when it releases the last integrity cause,
-`condition_hold` by the clear of the condition, the fallback of its spent budget or the breach that replaces it, and
-`stalled` by the runtime when it sees that the scope moved on, from the last progress before the stall to the progress
-that ended it. The end of a plan closes the row of each hold that is still open. Metrics that cannot be read, or that
-differ from their recorded digest, take no row of a replaced condition or of a stall: an append would record the digest
+and a wait still open appends none. The rows of the blocking holds are appended by whatever ends the hold: `integrity_hold` by the hold act surface (`HoldActs`) when it releases the last integrity cause and
+`condition_hold` by the clear of the condition, the fallback of its spent budget or the breach that replaces it, each
+in the transaction that ends the hold, and `stalled` by the runtime in a transaction of its own when it sees that the
+scope moved on, from the last progress before the stall to the first step the plan recorded after it. The end of a plan closes the row of each hold that is still open. Metrics that cannot be read, or that
+differ from their recorded digest, take no row of an ended condition hold or stall, and none at the end of a plan: an
+append would record the digest
 of an edited file anew.
