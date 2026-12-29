@@ -41,7 +41,9 @@ import org.junit.jupiter.params.provider.CsvSource;
  * {@code pm-runtime} or another provider implementation sees internals it must not, and a contract module that
  * reaches another provider module does the same; so does a code analysis adapter that reaches the CI contract
  * module, which Sonar does not depend on; {@code commonmark} or LSP4J outside {@code pm-runtime}
- * spreads its dependencies; model-facing content in a module of this repository is published with its JAR; a
+ * spreads its dependencies; the shared workflow core {@code de.cuioss:workflow-core} in the foundation, in
+ * {@code pm-runtime} or in a provider module lets a module other than the engine build on the generic half of the
+ * engine, which {@code pm-workflow} alone consumes; model-facing content in a module of this repository is published with its JAR; a
  * public repository that is asked for a coordinate of the product before the organisation registry learns the
  * coordinate and could answer (the fixture {@code central-before-registry} has its own {@code .mvn} with Maven
  * Central listed first). A guard that never fails proves nothing, hence these controls.
@@ -71,6 +73,9 @@ class BuildGuardsIT {
             "model-facing-content, prepare-package, no-model-facing-content",
             "runtime-workflow-tests, validate, runtime",
             "workflow-runtime-tests, validate, workflow",
+            "foundation-shared-engine, validate, shared-engine",
+            "runtime-shared-engine, validate, shared-engine",
+            "provider-shared-engine, validate, shared-engine",
             "central-before-registry, validate, product-coordinates-from-the-organisation-registry"})
     @DisplayName("a fixture that breaks a rule fails the build")
     void fixtureFails(String fixture, String phase, String execution, @TempDir Path temp) throws Exception {

@@ -63,11 +63,18 @@
              release yet; route A of .mvn/settings.xml (profile cuioss-snapshots) resolves it from the Central
              snapshot repository. -->
         <version.git-document-repository>0.1.0-SNAPSHOT</version.git-document-repository>
+        <!-- workflow-core of cuioss/cui-workflow, the generic half of the workflow engine that pm-workflow alone
+             stands on (ADR doc/adr/038). The library releases its reactor at one version, so this one property moves
+             the dependency and its conformance kit to the first release. It is a SNAPSHOT because the library has no
+             release yet; route A of .mvn/settings.xml (profile cuioss-snapshots) resolves it from the Central
+             snapshot repository, as it resolves git-core. -->
+        <version.cui-workflow>0.1.0-SNAPSHOT</version.cui-workflow>
         <!-- Switches of the dependency rules that hold for some modules only (see the enforcer executions) -->
         <pm.guard.foundation.skip>true</pm.guard.foundation.skip>
         <pm.guard.workflow.skip>true</pm.guard.workflow.skip>
         <pm.guard.runtime.skip>true</pm.guard.runtime.skip>
         <pm.guard.runtime-libraries.skip>false</pm.guard.runtime-libraries.skip>
+        <pm.guard.shared-engine.skip>false</pm.guard.shared-engine.skip>
         <pm.guard.provider.skip>true</pm.guard.provider.skip>
         <pm.guard.provider-contract.skip>true</pm.guard.provider-contract.skip>
         <pm.guard.provider-analysis.skip>true</pm.guard.provider-analysis.skip>
@@ -200,6 +207,20 @@
                 <groupId>de.cuioss</groupId>
                 <artifactId>git-testing</artifactId>
                 <version>${version.git-document-repository}</version>
+            </dependency>
+            <!-- The generic half of the workflow engine (graph model, text format, generic verification,
+                 interpreter) and its conformance kit, the `tests` classifier, for the test scope of pm-workflow.
+                 No other module depends on either (enforcer execution shared-engine). -->
+            <dependency>
+                <groupId>de.cuioss</groupId>
+                <artifactId>workflow-core</artifactId>
+                <version>${version.cui-workflow}</version>
+            </dependency>
+            <dependency>
+                <groupId>de.cuioss</groupId>
+                <artifactId>workflow-core</artifactId>
+                <version>${version.cui-workflow}</version>
+                <type>test-jar</type>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -347,6 +368,26 @@
                                         <exclude>org.eclipse.lsp4j:*</exclude>
                                     </excludes>
                                     <message>Only pm-runtime depends on commonmark and LSP4J.</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                    <!-- Every module but pm-workflow: the shared workflow core of cuioss/cui-workflow is the generic half
+                         of the engine, and the engine alone stands on it (ADR doc/adr/038). Switched off in its POM. -->
+                    <execution>
+                        <id>shared-engine</id>
+                        <phase>validate</phase>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <skip>${pm.guard.shared-engine.skip}</skip>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>de.cuioss:workflow-core</exclude>
+                                    </excludes>
+                                    <message>Only pm-workflow depends on the shared workflow core de.cuioss:workflow-core.</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
