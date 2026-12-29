@@ -365,4 +365,31 @@ class CountProseDetectorTest {
                     "the untouched document is the candidate");
         }
     }
+
+    @Test
+    @DisplayName("a second section with the mismatch of the base is a candidate")
+    void secondOccurrence() {
+        var once = "== A\n\nThe three flags.\n" + items(2);
+
+        assertEquals(1, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, once,
+                once + "\n== B\n\nThe three flags.\n" + items(2))))).size(), "the change wrote one of the two");
+    }
+
+    @Test
+    @DisplayName("a reference without a label leads to the list of another document")
+    void referenceWithoutALabel() {
+        var list = new ChangedContent(PATH, null, null, "[#flags]\n== Flags\n" + items(3));
+
+        assertEquals(1, detector.detect(ReviewSurface.of(List.of(list, new ChangedContent("doc/other.adoc", null, null,
+                "= Other\n\nThe two flags of <<flags.adoc#flags>> decide.\n")))).size(), "the list has three items");
+    }
+
+    @Test
+    @DisplayName("the anchor of a list stays with it when a section follows")
+    void anchorOfAListBeforeASection() {
+        var text = "== A\n\nThe three flags of <<list>> decide.\n\n== B\n\n[#list]\n* a\n* b\n\n== C\n\nText.\n";
+
+        assertEquals(1, added(text).size(), "the anchored list has two items");
+        assertEquals(1, added(text.replace("[#list]\n", "[#list]\n.Flags\n")).size(), "a caption changes nothing");
+    }
 }

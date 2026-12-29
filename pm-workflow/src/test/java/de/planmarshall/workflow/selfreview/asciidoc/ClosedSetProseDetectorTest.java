@@ -44,7 +44,8 @@ class ClosedSetProseDetectorTest {
             "The closed vocabulary has these four kinds:", "The closed set `build`, `job` decides.",
             "The four closed enum values decide.", "The list of the four kinds is closed.",
             "The closed set `Kind` has four values.", "The closed vocabulary of reasons has four members.",
-            "The closed set: `build` and `job`.", "Exactly four kinds: `build`, `job`, `commit`."})
+            "The closed set: `build` and `job`.", "The closed set: `build`, `job`, `run`.",
+            "The closed set of three values: `build`, `job`, `run`.", "Exactly four kinds: `build`, `job`, `commit`."})
     @DisplayName("another number of members is a candidate")
     void anotherNumber(String sentence) {
         assertEquals(1, detector.detect(surface(sentence)).size(), "the list has three members");
@@ -93,5 +94,21 @@ class ClosedSetProseDetectorTest {
 
         assertTrue(detector.detect(same).isEmpty(), "the change brought nothing");
         assertEquals(1, detector.seed(same).size(), "the class still has its place");
+    }
+
+    @Test
+    @DisplayName("the reason names the members that differ when the number is the same")
+    void differingMembers() {
+        var reason = detector.detect(surface("The closed set: `build`, `job`, `run`.")).getFirst().reason();
+
+        assertTrue(reason.contains("commit") && reason.contains("run"), "one is missing and one is new");
+    }
+
+    @Test
+    @DisplayName("a list whose items do not all begin with a name says nothing about other names")
+    void unknownMembers() {
+        assertTrue(detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
+                "== Kinds\n\nThe closed set: `build`, `job`.\n\n* `build`: one\n* another one\n")))).isEmpty(),
+                "the second member is not known");
     }
 }

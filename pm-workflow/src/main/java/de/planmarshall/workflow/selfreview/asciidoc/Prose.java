@@ -84,6 +84,8 @@ record Prose(List<Sentence> sentences) {
     /** Collects the wording of the current sentence. */
     private static final class Reader {
 
+        private static final String LINK = "link:";
+
         private final List<Sentence> sentences = new ArrayList<>();
         private final StringBuilder wording = new StringBuilder();
         private final List<Link> links = new ArrayList<>();
@@ -122,33 +124,38 @@ record Prose(List<Sentence> sentences) {
         /** Takes the target of a link that starts here out of the text and answers where the text goes on. */
         private int link(String text, int position) {
             if (text.startsWith("<<", position)) {
-                var end = text.indexOf(">>", position);
-                if (end > position + 2) {
-                    var content = text.substring(position + 2, end);
-                    var comma = content.indexOf(',');
-                    links.add(target(comma < 0 ? "#" + withoutHash(content) : content.substring(0, comma)));
-                    wording.append(comma < 0 ? "" : content.substring(comma + 1).strip());
-                    return end + 2;
-                }
+                return reference(text, position);
             }
-            for (var macro : List.of("xref:", "link:")) {
+            for (var macro : List.of("xref:", LINK)) {
                 if (text.startsWith(macro, position)) {
-                    var bracket = text.indexOf('[', position);
-                    var blank = text.indexOf(' ', position);
-                    if (bracket > 0 && (blank < 0 || bracket < blank)) {
-                        var target = text.substring(position + macro.length(), bracket);
-                        // only a cross reference can name an anchor without a hash
-                        links.add("link:".equals(macro) && target.indexOf('#') < 0 ? new Link(target, null)
-                                : target(target));
-                        return bracket + 1;
-                    }
+                    return macro(text, position, macro);
                 }
             }
             return position;
         }
 
-        private static String withoutHash(String anchor) {
-            return anchor.startsWith("#") ? anchor.substring(1) : anchor;
+        private int reference(String text, int position) {
+            var end = text.indexOf(">>", position);
+            if (end <= position + 2) {
+                return position;
+            }
+            var content = text.substring(position + 2, end);
+            var comma = content.indexOf(',');
+            links.add(target(comma < 0 ? content : content.substring(0, comma)));
+            wording.append(comma < 0 ? "" : content.substring(comma + 1).strip());
+            return end + 2;
+        }
+
+        private int macro(String text, int position, String macro) {
+            var bracket = text.indexOf('[', position);
+            var blank = text.indexOf(' ', position);
+            if (bracket < 0 || blank >= 0 && blank < bracket) {
+                return position;
+            }
+            var target = text.substring(position + macro.length(), bracket);
+            // only a cross reference can name an anchor without a hash
+            links.add(LINK.equals(macro) && target.indexOf('#') < 0 ? new Link(target, null) : target(target));
+            return bracket + 1;
         }
 
         private static Link target(String target) {

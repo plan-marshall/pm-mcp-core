@@ -12,7 +12,6 @@ package de.planmarshall.workflow.selfreview.asciidoc;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -25,6 +24,7 @@ import lombok.Builder;
 
 import de.planmarshall.workflow.finalize.LineRange;
 import de.planmarshall.workflow.sanity.SurfacerSelection;
+import de.planmarshall.workflow.selfreview.BaseOccurrences;
 import de.planmarshall.workflow.selfreview.ChangedContent;
 import de.planmarshall.workflow.selfreview.ReviewSurface;
 import de.planmarshall.workflow.selfreview.SurfaceCandidate;
@@ -46,16 +46,33 @@ final class Documents {
     /**
      * What a sentence contradicts, comparable between the two sides of a change.
      *
-     * @param path   the document at the head
-     * @param phrase the words that state something
-     * @param stated the stated number
-     * @param actual the sizes it does not fit
+     * @param path      the document at the head
+     * @param phrase    the words that state something
+     * @param stated    the stated number
+     * @param actual    the sizes it does not fit
+     * @param differing the members only one of the two names, when the number is the same
      */
     @Builder
-    record Mismatch(String path, String phrase, int stated, List<Integer> actual) {
+    record Mismatch(String path, String phrase, int stated, List<Integer> actual, List<String> differing) {
+
+        /** A number that does not fit; the path follows with the place. */
+        static Mismatch ofCount(String phrase, int stated, List<Integer> actual) {
+            return new Mismatch("", phrase, stated, actual, List.of());
+        }
+
+        /** Other members in the same number; the path follows with the place. */
+        static Mismatch ofMembers(String phrase, int stated, List<String> differing) {
+            return new Mismatch("", phrase, stated, List.of(stated), differing);
+        }
 
         private Mismatch at(String other) {
-            return new Mismatch(other, phrase, stated, actual);
+            return new Mismatch(other, phrase, stated, actual, differing);
+        }
+
+        private String reason() {
+            return differing.isEmpty()
+                    ? "states %d where the enumeration has %s".formatted(stated, sizes(actual))
+                    : "names other members than the enumeration: " + String.join(", ", differing);
         }
     }
 
@@ -137,21 +154,18 @@ final class Documents {
      */
     static List<SurfaceCandidate> candidates(String detector, ReviewSurface surface, Reader reader, boolean all) {
         var files = surface.files(SurfacerSelection.ASCIIDOC);
-        var atBase = new LinkedHashSet<Mismatch>();
-        if (!all) {
-            new Documents(files, ChangedContent::atBase, ChangedContent::pathAtBase).mismatches(reader)
-                    .forEach(located -> atBase.add(located.mismatch()));
-        }
+        var atBase = new BaseOccurrences<>(all ? List.<Mismatch>of()
+                : new Documents(files, ChangedContent::atBase, ChangedContent::pathAtBase).mismatches(reader).stream()
+                .map(Located::mismatch).toList());
         return new Documents(files, ChangedContent::atHead, ChangedContent::path).mismatches(reader).stream()
-                .filter(located -> surface.earlierPaths(located.mismatch().path()).stream()
-                        .noneMatch(path -> atBase.contains(located.mismatch().at(path))))
+                .filter(located -> !atBase.take(surface.earlierPaths(located.mismatch().path()),
+                        located.mismatch()::at))
                 .sorted((left, right) -> {
                     var paths = left.mismatch().path().compareTo(right.mismatch().path());
-                    return paths != 0 ? paths : Integer.compare(left.lines().first(), right.lines().first());
+                    return paths == 0 ? Integer.compare(left.lines().first(), right.lines().first()) : paths;
                 })
                 .map(located -> SurfaceCandidate.atHead(detector, located.mismatch().path(), located.lines(),
-                        located.mismatch().phrase(), "states %d where the enumeration has %s".formatted(
-                        located.mismatch().stated(), sizes(located.mismatch().actual()))))
+                        located.mismatch().phrase(), located.mismatch().reason()))
                 .toList();
     }
 
@@ -166,8 +180,7 @@ final class Documents {
                 for (var text : section.texts()) {
                     for (var sentence : text.prose().sentences()) {
                         for (var mismatch : reader.read(sentence, text, subject(path, section, text, sentence))) {
-                            found.add(new Located(new Mismatch(headPaths.getOrDefault(path, path), mismatch.phrase(),
-                                    mismatch.stated(), mismatch.actual()), sentence.lines()));
+                            found.add(new Located(mismatch.at(headPaths.getOrDefault(path, path)), sentence.lines()));
                         }
                     }
                 }

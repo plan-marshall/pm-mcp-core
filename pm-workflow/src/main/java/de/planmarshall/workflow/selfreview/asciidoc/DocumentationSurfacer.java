@@ -59,7 +59,8 @@ public final class DocumentationSurfacer implements Surfacer {
     @Override
     public String structuralLimit() {
         return "A statement about a set that is no list and no table of a handed document is not seen, "
-                + "nor is one whose words name no number.";
+                + "nor is one that names no number, except a text that calls a set closed and names two or more of its "
+                + "members in it.";
     }
 
     @Override

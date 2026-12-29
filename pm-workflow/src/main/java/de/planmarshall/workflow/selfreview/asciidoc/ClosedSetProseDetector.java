@@ -9,12 +9,14 @@
  */
 package de.planmarshall.workflow.selfreview.asciidoc;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import de.planmarshall.workflow.sanity.SurfacerSelection;
 import de.planmarshall.workflow.selfreview.Detector;
@@ -23,6 +25,7 @@ import de.planmarshall.workflow.selfreview.SurfaceCandidate;
 import de.planmarshall.workflow.selfreview.asciidoc.Documents.Mismatch;
 import de.planmarshall.workflow.selfreview.asciidoc.Documents.Subject;
 import de.planmarshall.workflow.selfreview.asciidoc.Prose.Sentence;
+import de.planmarshall.workflow.selfreview.asciidoc.ProseStructure.Enumeration;
 import de.planmarshall.workflow.selfreview.asciidoc.ProseStructure.Text;
 
 /**
@@ -170,23 +173,46 @@ public final class ClosedSetProseDetector implements Detector {
             return contradicted(sentence, stated.get(), subject);
         }
         var inline = Documents.firstMembers(sentence.wording());
-        var listed = subject.enumerations().stream()
-                .filter(enumeration -> enumeration.members().stream().anyMatch(inline::contains)).toList();
-        if (inline.size() < 2 || listed.isEmpty()
-                || listed.stream().anyMatch(enumeration -> enumeration.fits(inline.size()))) {
+        var listed = listed(inline, subject);
+        if (inline.size() < 2 || listed.isEmpty()) {
             return List.of();
         }
-        return List.of(new Mismatch("", String.join(", ", inline), inline.size(),
-                listed.stream().map(ProseStructure.Enumeration::size).toList()));
+        return listed.stream().anyMatch(enumeration -> enumeration.fits(inline.size())) ? otherMembers(inline, listed)
+                : List.of(Mismatch.ofCount(String.join(", ", inline), inline.size(),
+                listed.stream().map(Enumeration::size).toList()));
+    }
+
+    /** The lists that hold one of the members; without one the sentence is about another set. */
+    private static List<Enumeration> listed(List<String> inline, Subject subject) {
+        return subject.enumerations().stream()
+                .filter(enumeration -> enumeration.members().stream().anyMatch(inline::contains)).toList();
+    }
+
+    /** Other members than those of a list with as many; none when one of the lists has them or names not all of its. */
+    private static List<Mismatch> otherMembers(List<String> inline, List<Enumeration> listed) {
+        var differing = new ArrayList<List<String>>();
+        for (var enumeration : listed) {
+            var known = enumeration.members();
+            if (known.size() != enumeration.size() && enumeration.fits(inline.size())
+                    || known.size() == inline.size() && Set.copyOf(known).equals(Set.copyOf(inline))) {
+                return List.of();
+            }
+            if (known.size() == inline.size()) {
+                differing.add(Stream.concat(known.stream().filter(each -> !inline.contains(each)),
+                        inline.stream().filter(each -> !known.contains(each))).sorted().toList());
+            }
+        }
+        return differing.isEmpty() ? List.of()
+                : List.of(Mismatch.ofMembers(String.join(", ", inline), inline.size(), differing.getFirst()));
     }
 
     private static List<Mismatch> contradicted(Sentence sentence, Statement count, Subject subject) {
         var inline = Documents.inlineMembers(sentence.wording().substring(count.end()));
         if (inline.size() > 1) {
-            return count.value() == inline.size() ? List.of()
-                    : List.of(new Mismatch("", count.phrase(), count.value(), List.of(inline.size())));
+            return count.value() == inline.size() ? otherMembers(inline, listed(inline, subject))
+                    : List.of(Mismatch.ofCount(count.phrase(), count.value(), List.of(inline.size())));
         }
         var actual = subject.contradicts(count);
-        return actual.isEmpty() ? List.of() : List.of(new Mismatch("", count.phrase(), count.value(), actual));
+        return actual.isEmpty() ? List.of() : List.of(Mismatch.ofCount(count.phrase(), count.value(), actual));
     }
 }

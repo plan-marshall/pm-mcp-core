@@ -297,7 +297,7 @@ final class ProseStructure {
             breakListUnlessAttached();
             var anchor = ANCHOR.matcher(line);
             if (anchor.matches()) {
-                pendingIds.add(anchor.group(1) == null ? anchor.group(2) : anchor.group(1));
+                pendingIds.add(anchor.group(anchor.group(1) == null ? 2 : 1));
             } else {
                 attributes += line;
             }
@@ -311,7 +311,8 @@ final class ProseStructure {
                 return;
             }
             if (list == null) {
-                list = new ListDraft(marker, index + 1);
+                list = new ListDraft(marker, index + 1, pendingIds);
+                pendingIds.clear();
             }
             list.partial |= list.conditionEnded;
             list.last = index + 1;
@@ -347,19 +348,24 @@ final class ProseStructure {
             if (list != null) {
                 var range = new LineRange(list.first, list.last);
                 add(new Enumeration(range, list.partial ? UNKNOWN : list.size, list.partial ? UNKNOWN : list.total,
-                        List.copyOf(list.members)), list.first);
+                        List.copyOf(list.members)), list.first, list.ids);
                 list = null;
             }
             inOpenBlock = false;
             attached = false;
         }
 
-        /** Adds the enumeration and names it as the one the text right before it leads to. */
+        /** Adds an enumeration under the anchors that stand in front of it. */
         private void add(Enumeration enumeration, int first) {
+            add(enumeration, first, Set.copyOf(pendingIds));
+            pendingIds.clear();
+        }
+
+        /** Adds the enumeration and names it as the one the text right before it leads to. */
+        private void add(Enumeration enumeration, int first, Set<String> named) {
             enumerations.add(enumeration);
             blocks.add(enumeration.lines());
-            pendingIds.forEach(id -> anchored.put(id, enumeration));
-            pendingIds.clear();
+            named.forEach(id -> anchored.put(id, enumeration));
             var position = texts.size() - 1;
             while (position >= 0 && texts.get(position).lastLine() >= first) {
                 // a cell of the table itself
@@ -491,7 +497,7 @@ final class ProseStructure {
                         .map(found -> line.startsWith(" ") ? line.substring(0, line.indexOf(text)) + found : found);
             }
             for (var delimiter : List.of("::::", ":::", "::", ";;")) {
-                if (text.indexOf(delimiter) > 0 && (text.endsWith(delimiter) || text.indexOf(delimiter + " ") > 0)) {
+                if (!text.startsWith(delimiter) && (text.endsWith(delimiter) || text.contains(delimiter + " "))) {
                     return Optional.of(delimiter);
                 }
             }
@@ -551,6 +557,7 @@ final class ProseStructure {
 
         private final String marker;
         private final int first;
+        private final Set<String> ids;
         private final List<String> members = new ArrayList<>();
         private int last;
         private int size;
@@ -558,9 +565,10 @@ final class ProseStructure {
         private boolean partial;
         private boolean conditionEnded;
 
-        private ListDraft(String marker, int first) {
+        private ListDraft(String marker, int first, Set<String> ids) {
             this.marker = marker;
             this.first = first;
+            this.ids = Set.copyOf(ids);
             this.last = first;
         }
     }
@@ -573,8 +581,8 @@ final class ProseStructure {
         private final List<String> members = new ArrayList<>();
         private int filled;
         private int firstLineCells;
-        private int columns;
-        private boolean header;
+        private final int columns;
+        private final boolean header;
         private boolean seenContent;
         private boolean secondLineBlank;
         private boolean secondLine;

@@ -46,8 +46,8 @@ record Statement(Kind kind, int value, boolean definite, String phrase, int end)
     /** The words between a count and its noun, at most. */
     private static final int ADJECTIVES = 3;
 
-    private static final Set<String> DEFINITE = Set.of("the", "these", "those", "all", "its", "their", "following",
-            "exactly", "of");
+    private static final Set<String> ALL_OF_THE_SET = Set.of("the", "these", "those", "all", "its", "their",
+            "following", "exactly", "of");
 
     /** The words that end the search for the noun of a count. */
     private static final Set<String> STOP = Set.of("of", "in", "on", "at", "to", "for", "and", "or", "is", "are", "was",
@@ -129,7 +129,7 @@ record Statement(Kind kind, int value, boolean definite, String phrase, int end)
 
     private static Statement statement(Sentence sentence, Kind kind, int value, int first, int last) {
         var words = sentence.words();
-        var definite = first == 0 || precededBy(sentence, first, DEFINITE);
+        var definite = first == 0 || precededBy(sentence, first, ALL_OF_THE_SET);
         var end = words.get(last).end();
         return new Statement(kind, value, definite, sentence.wording().substring(words.get(first).start(), end), end);
     }

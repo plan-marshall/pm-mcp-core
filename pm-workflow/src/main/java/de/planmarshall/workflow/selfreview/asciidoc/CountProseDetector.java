@@ -77,12 +77,12 @@ public final class CountProseDetector implements Detector {
             var inline = Documents.inlineMembers(sentence.wording().substring(statement.end()));
             if (inline.size() > 1) {
                 if (statement.kind() == Statement.Kind.COUNT && statement.value() != inline.size()) {
-                    found.add(new Mismatch("", statement.phrase(), statement.value(), List.of(inline.size())));
+                    found.add(Mismatch.ofCount(statement.phrase(), statement.value(), List.of(inline.size())));
                 }
             } else if (subject.strong() || statement.definite()) {
                 var actual = subject.contradicts(statement);
                 if (!actual.isEmpty()) {
-                    found.add(new Mismatch("", statement.phrase(), statement.value(), actual));
+                    found.add(Mismatch.ofCount(statement.phrase(), statement.value(), actual));
                 }
             }
         }
