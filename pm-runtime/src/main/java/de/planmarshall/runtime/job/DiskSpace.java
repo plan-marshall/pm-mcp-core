@@ -162,7 +162,8 @@ public final class DiskSpace {
     /**
      * Reads every disk again and forgets the projects that are gone, for the periodic sweep.
      *
-     * @param enrolled the ids of the enrolled projects; the last reading of one without a root is kept
+     * @param enrolled the ids of the enrolled projects; the last reading of one without a root is kept, and
+     *                 with it a short disk, until the root is known
      * @param roots    the canonical root of each project whose root is known, by its id
      */
     public void readAll(Collection<String> enrolled, Map<String, Path> roots) {

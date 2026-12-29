@@ -37,7 +37,8 @@ of queued job until now, the one asked for while the runtime drains, which is ne
   more pass and goes on. A pass reads disks; one that does not answer holds up the other held jobs until it does, and no
   new start.
 * *The drain.* A draining runtime admits nothing and settles the held jobs `killed` at its exit, like the jobs asked for
-  during the drain. A withdrawn drain settles only the latter; a held job waits on.
+  during the drain; one whose cancel was accepted before gets the fate of that cancel. A job a pass is just looking at
+  is settled by that pass; when the process ends first, the recovery settles its `queued` record. A withdrawn drain settles only the latter; a held job waits on.
 
 == Alternatives Considered
 

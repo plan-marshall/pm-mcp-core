@@ -430,7 +430,11 @@ class WorkerSupervisorStartFailureTest {
     }
 
     private int launchFiles() {
-        return base.resolve("run/jobs").toFile().list().length;
+        try (var directories = Files.list(base.resolve("run/jobs"))) {
+            return directories.toList().size();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

@@ -973,10 +973,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * meantime, it is looked at again.
      *
      * @param tree   the working tree; {@code null} for a job that works in none
-     * @param record writes the first record
+     * @param enter writes the first record
      * @return what was recorded; empty for an occupied tree
      */
-    private <T> Optional<T> recordedUnlessOccupied(@Nullable Path tree, Supplier<T> record) {
+    private <T> Optional<T> recordedUnlessOccupied(@Nullable Path tree, Supplier<T> enter) {
         while (true) {
             var occupations = occupiedTrees.occupations();
             if (tree != null && occupiedTrees.occupied(tree)) {
@@ -985,7 +985,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
             admission.lock();
             try {
                 if (tree == null || occupiedTrees.occupations() == occupations) {
-                    return Optional.of(record.get());
+                    return Optional.of(enter.get());
                 }
             } finally {
                 admission.unlock();
@@ -1567,7 +1567,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @param cause why the job is cancelled
      * @return whether the job was running or queued and this call decided its end, so that the fate follows the cause;
      *         {@code false} for a job that has ended, is cancelled already or is unknown, and for a job
-     *         whose cancel door is closed
+     *         whose cancel door is closed; a queued job whose end could not be recorded is asked for again, and the
+     *         same cause is then answered {@code true} once more
      */
     @Override
     public boolean cancel(JobId jobId, CancelCause cause) {

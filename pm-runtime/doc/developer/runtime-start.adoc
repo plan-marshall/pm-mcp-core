@@ -728,7 +728,8 @@ any more.
 termination protocol and settles `killed` (row 4), and waits for each settlement at most 10 seconds beyond the longest
 termination (`TERMINATION_WAIT`), so a process that outlives its `SIGKILL` holds the drain no longer than its bound. It answers the jobs it terminated.
 `readmit()`:: Readmits jobs after a withdrawn operator drain: the runner clears admission under its admission lock
-and settles the jobs recorded `queued` during the drain as `killed` by row 4 without a signal.
+and settles the jobs recorded `queued` during the drain as `killed` by row 4 without a signal. Then it asks for a pass
+over the held jobs, on another thread.
 `close()`:: Settles every job still `queued` as `killed` by row 4, without a signal; a queued job holds no slot.
 
 Because the stop and every admission decision take one lock, a job admitted before the stop is among the running jobs
