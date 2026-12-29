@@ -48,9 +48,12 @@ public final class EffectiveConfigKeys {
     private static final ConfigValueDomain INTEGRATION_VARIANT =
             new ConfigValueDomain.Enumeration(List.of("native", "cli"));
 
-    /** The build verbs a project may name in a verification step. */
-    private static final ConfigValueDomain BUILD_VERB = new ConfigValueDomain.Enumeration(List.of("clean", "compile",
-            "test-compile", "module-tests", "integration-tests", "e2e", "coverage", "mutation", "benchmark",
+    /**
+     * The canonical build verbs of the specification, the closed set of the verification steps and of the templates of a
+     * build-system record. {@code prepare} and {@code mutation} are server-only: a worker cannot ask for them.
+     */
+    private static final ConfigValueDomain BUILD_VERB = new ConfigValueDomain.Enumeration(List.of("prepare", "clean",
+            "compile", "test-compile", "module-tests", "integration-tests", "e2e", "coverage", "mutation", "benchmark",
             "quality-gate", "arch-gate", "verify", "install", "clean-install", "package"));
 
     /** {@code machine-config.json#/$defs/cleanup_duration}: days of at least seven, or never. */

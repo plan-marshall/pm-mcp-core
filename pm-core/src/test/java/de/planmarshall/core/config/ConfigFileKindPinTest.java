@@ -180,6 +180,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * <li>{@code de/planmarshall/core/architecture/enriched.schema.json}, {@code de/planmarshall/core/config/consents.schema.json},
  * {@code de/planmarshall/core/store/chat-turn.schema.json} and the status list of
  * {@code de/planmarshall/core/store/queue-row.schema.json}: the ADR their pins below name decided the change.</li>
+ * <li>{@code de/planmarshall/core/config/config-workflow.schema.json}: adds the server-only verb {@code prepare} to
+ * {@code build_verb} in place under {@code format_version: 1} per standing rule R13, and
+ * {@code build-system-v1.schema.json} admits a template for it — decided by the amendment of 2026-12-28 of ADR
+ * {@code pm-core/doc/adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc}.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -199,7 +203,7 @@ class ConfigFileKindPinTest {
                         "18c0b966cb5eab06a3d52623c5f2683d24329949de8212d75263363c4887e6bc"));
         pins.put("de/planmarshall/core/buildsystem/build-system-v1.schema.json",
                 Pin.unversioned("a build-system record is a type plus codec, not a versioned file kind",
-                        "102cef75d40f6c9728f38a8cb95ba79a7b8c519182f5a11ec4a32d4e5bcc1b38"));
+                        "f39d5afe821867a9de40cb147bc89a0a08373cf788111a5230653e66e88ebd22"));
         pins.put("de/planmarshall/core/catalogue/server-template-v1.schema.json",
                 Pin.unversioned("a server-template record is a type plus validator, not a versioned file kind",
                         "0ac0859fada2d51cb352d6028d658fbe56160c4cb573318981951edda3228221"));
@@ -210,7 +214,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/config-project.schema.json",
                 Pin.of("1eff6bfcb36fd5e816658fe215957ab99e5bea18c05bf58a94c311bc1cfe8082"));
         pins.put("de/planmarshall/core/config/config-workflow.schema.json",
-                Pin.of("520a533714ae3262e6a55a1c748bb4c3717535bbf596e8860498c3510b47f9fc"));
+                Pin.changed("pm-core/doc/adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc",
+                        "e84db3f69f78a05716572995ef0add21f857c1c8fe8b9c458616e88b7a3c33cd"));
         pins.put("de/planmarshall/core/config/consents.schema.json",
                 Pin.changed(
                         "pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc",
