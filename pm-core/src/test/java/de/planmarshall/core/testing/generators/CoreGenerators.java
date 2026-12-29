@@ -38,6 +38,7 @@ import de.planmarshall.core.store.OwnCall;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ReportEvent;
 import de.planmarshall.core.store.ReviewDraft;
+import de.planmarshall.core.store.SelfReviewRoundRecord;
 import de.planmarshall.core.store.StepRecord;
 
 /**
@@ -51,6 +52,11 @@ import de.planmarshall.core.store.StepRecord;
  */
 @UtilityClass
 public class CoreGenerators {
+
+    /** @return a generator of reviewed delta rounds of the self-review with a finding */
+    public static TypedGenerator<SelfReviewRoundRecord> selfReviewRounds() {
+        return new SelfReviewRoundRecordGenerator();
+    }
 
     /** @return a generator of valid findings with every member set */
     public static TypedGenerator<Finding> findings() {

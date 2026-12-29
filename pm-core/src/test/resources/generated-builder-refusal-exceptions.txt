@@ -223,3 +223,4 @@ de.planmarshall.core.store.OwnCall=validated
 de.planmarshall.core.store.TaskSubmit=validated
 de.planmarshall.core.kit.BoundSkill=validated
 de.planmarshall.core.store.NarrativeLine=null
+de.planmarshall.core.store.SelfReviewRoundRecord=validated

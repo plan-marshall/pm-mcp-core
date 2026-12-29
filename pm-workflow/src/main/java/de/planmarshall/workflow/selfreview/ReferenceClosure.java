@@ -1,0 +1,111 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.selfreview;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import lombok.experimental.UtilityClass;
+
+import de.planmarshall.workflow.finalize.LineRange;
+
+/**
+ * The files of the footprint that name something that changed since the last reviewed round: a line an edit in another
+ * file made stale stands in a file the edit did not touch.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+class ReferenceClosure {
+
+    /** The name of the candidates. */
+    static final String DETECTOR = "reference_closure";
+
+    private static final Pattern WORD = Pattern.compile("[\\p{L}_$][\\p{L}\\p{N}_$]*");
+    private static final Pattern PATH = Pattern.compile("[\\p{L}\\p{N}_$./-]*[\\p{L}\\p{N}_$-]");
+    private static final int LISTED_LINES = 5;
+
+    /**
+     * @param footprint the files of the footprint at the head
+     * @param paths     the paths that changed since the last reviewed round
+     * @param symbols   the symbols whose declaration changed since
+     * @return one candidate per file that names one of them, ordered by path; the file that declares a symbol names it
+     *         by its nature and is none for it
+     */
+    static List<SurfaceCandidate> of(List<ChangedContent> footprint, Collection<String> paths,
+            Collection<DeclaredSymbol> symbols) {
+        var declaredIn = symbols.stream().collect(Collectors.groupingBy(DeclaredSymbol::name,
+                Collectors.mapping(DeclaredSymbol::path, Collectors.toSet())));
+        var candidates = new ArrayList<SurfaceCandidate>();
+        for (var file : footprint) {
+            var text = file.atHead();
+            if (text.isEmpty()) {
+                continue;
+            }
+            var named = new TreeMap<String, TreeSet<Integer>>();
+            var lines = text.get().split("\n", -1);
+            for (var index = 0; index < lines.length; index++) {
+                readSymbols(file.path(), lines[index], index + 1, declaredIn, named);
+                readPaths(file.path(), lines[index], index + 1, paths, named);
+            }
+            if (!named.isEmpty()) {
+                candidates.add(candidate(file.path(), named));
+            }
+        }
+        return candidates.stream().sorted((left, right) -> left.path().compareTo(right.path())).toList();
+    }
+
+    private static void readSymbols(String path, String line, int number,
+            Map<String, Set<String>> declaredIn, Map<String, TreeSet<Integer>> named) {
+        var word = WORD.matcher(line);
+        while (word.find()) {
+            var declaring = declaredIn.get(word.group());
+            if (declaring != null && !declaring.contains(path)) {
+                named.computeIfAbsent(word.group(), _ -> new TreeSet<>()).add(number);
+            }
+        }
+    }
+
+    private static void readPaths(String path, String line, int number, Collection<String> changed,
+            Map<String, TreeSet<Integer>> named) {
+        var token = PATH.matcher(line);
+        while (token.find()) {
+            for (var target : changed) {
+                if (!target.equals(path) && names(token.group(), target)) {
+                    named.computeIfAbsent(target, _ -> new TreeSet<>()).add(number);
+                }
+            }
+        }
+    }
+
+    /** Whether a path written in a text, relative or not, can name the target. */
+    private static boolean names(String written, String target) {
+        var name = written;
+        while (name.startsWith("./") || name.startsWith("../")) {
+            name = name.substring(name.indexOf('/') + 1);
+        }
+        return name.contains(".") && (target.equals(name) || target.endsWith("/" + name));
+    }
+
+    private static SurfaceCandidate candidate(String path, Map<String, TreeSet<Integer>> named) {
+        var first = named.values().stream().mapToInt(TreeSet::first).min().orElseThrow();
+        var reason = named.entrySet().stream().map(entry -> entry.getKey() + " in line " + entry.getValue().stream()
+                .limit(LISTED_LINES).map(String::valueOf).collect(Collectors.joining(", "))
+                + (entry.getValue().size() > LISTED_LINES ? " and later" : "")).collect(Collectors.joining("; "));
+        return SurfaceCandidate.atHead(DETECTOR, path, new LineRange(first, first), String.join(", ", named.keySet()),
+                "names what changed since the last reviewed round: " + reason);
+    }
+}
