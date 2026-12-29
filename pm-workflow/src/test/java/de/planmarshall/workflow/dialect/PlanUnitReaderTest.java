@@ -204,6 +204,30 @@ class PlanUnitReaderTest {
             }));
         }
 
+        @Test
+        @DisplayName("a reserved word as the id of a unit is refused at the word: column 10, and 15 after 'plan.'")
+        void reservedUnitIdIsRefusedAtTheWord() {
+            // The texts and the columns are the contract: the place of 'consult' in each header line.
+            var resource = "dsl/valid/plan-unit.pmwf";
+            var header = "workflow plan version 3 format 1";
+            var plain = new Mutations.Mutation(resource, header, "workflow consult version 3 format 1").text();
+            var dotted = new Mutations.Mutation(resource, header, "workflow plan.consult version 3 format 1").text();
+
+            assertAll(
+                    () -> assertEquals(10, refusalColumn(PlanUnitReader.read(resource, plain, UnitOrigin.PROJECT)),
+                            "the reader names the word"),
+                    () -> assertEquals(10, refusalColumn(WorkflowParser.parse(resource, plain, UnitOrigin.PROJECT)),
+                            "the parser names the word"),
+                    () -> assertEquals(15, refusalColumn(PlanUnitReader.read(resource, dotted, UnitOrigin.PROJECT)),
+                            "the reader names the segment"),
+                    () -> assertEquals(15, refusalColumn(WorkflowParser.parse(resource, dotted, UnitOrigin.PROJECT)),
+                            "the parser names the segment"));
+        }
+
+        private static int refusalColumn(ParseResult result) {
+            return result instanceof ParseResult.Refused(var diagnostic) ? diagnostic.column() : 0;
+        }
+
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.planmarshall.workflow.dialect.PlanUnitReaderTest#gapMutations")
         @DisplayName("the core refuses a production the dialect has no place for, which the parser reads")
