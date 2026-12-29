@@ -1,0 +1,78 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.selfreview.asciidoc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import de.planmarshall.workflow.selfreview.ChangedContent;
+import de.planmarshall.workflow.selfreview.Detector;
+import de.planmarshall.workflow.selfreview.ReviewSurface;
+import de.planmarshall.workflow.selfreview.SurfaceCandidate;
+
+/** The wordings are the contract: the detector reads English prose. */
+@DisplayName("A set called closed that has other members than its list is a candidate")
+class ClosedSetProseDetectorTest {
+
+    private static final String PATH = "doc/kinds.adoc";
+    private static final String KINDS = "\n* `build`: one\n* `job`: two\n* `commit`: three\n";
+
+    private final Detector detector = new ClosedSetProseDetector();
+
+    private static ReviewSurface surface(String sentence) {
+        return ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
+                "== Kinds\n\n" + sentence + "\n" + KINDS)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"The kinds are a closed set of four values.", "There are exactly four kinds.",
+            "The closed vocabulary has these four kinds:", "The closed set `build`, `job` decides.",
+            "The closed set: `build` and `job`.", "Exactly four kinds: `build`, `job`, `commit`."})
+    @DisplayName("another number of members is a candidate")
+    void anotherNumber(String sentence) {
+        assertEquals(1, detector.detect(surface(sentence)).size(), "the list has three members");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"The kinds are a closed set of three values.", "There are exactly three kinds.",
+            "The closed set `build`, `job`, `commit` decides.", "The closed set `red`, `green` is another one.",
+            "The closed issue names two kinds.", "The set is closed.",
+            "Exactly three kinds: `build`, `job`, `commit`."})
+    @DisplayName("the right number, another set and a sentence without a set are none")
+    void noContradiction(String sentence) {
+        assertTrue(detector.detect(surface(sentence)).isEmpty(), "nothing contradicts the list");
+    }
+
+    @Test
+    @DisplayName("one sentence is the candidate of one detector")
+    void noDoubleReport() {
+        var closed = surface("The closed set has the four kinds.");
+
+        assertEquals(List.of(ClosedSetProseDetector.DETECTOR), new DocumentationSurfacer().detectors().stream()
+                .flatMap(each -> each.detect(closed).stream()).map(SurfaceCandidate::detector).toList(),
+                "the count detector leaves the closed set alone");
+    }
+
+    @Test
+    @DisplayName("a contradiction the base had is found by seeding only")
+    void baseHadIt() {
+        var text = "== Kinds\n\nThere are exactly four kinds.\n" + KINDS;
+        var same = ReviewSurface.of(List.of(ChangedContent.unchanged(PATH, text)));
+
+        assertTrue(detector.detect(same).isEmpty(), "the change brought nothing");
+        assertEquals(1, detector.seed(same).size(), "the class still has its place");
+    }
+}
