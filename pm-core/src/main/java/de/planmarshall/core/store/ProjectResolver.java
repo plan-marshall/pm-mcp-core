@@ -45,7 +45,9 @@ import de.planmarshall.core.store.ProjectResolution.Worktree;
  * <li>The toplevel is the main checkout, or a worktree {@code <project_root>/.marshall/local/worktrees/<x>/} of a plan
  * id or of the shared epic worktree {@code _epics}; a baseline scratch worktree, written
  * {@code baseline-<plan_id>-<sha12>} and recognised by its prefix {@code baseline-} alone, so that no such directory is
- * ever taken for a plan worktree whatever follows the prefix, and any other toplevel resolve to no project.</li>
+ * ever taken for a plan worktree whatever follows the prefix, and any other toplevel resolve to no project. So does a
+ * planning tree, {@code planning-<plan_id>}: a directory of that prefix is a worktree only when the plan of that whole
+ * name recorded it as its own.</li>
  * </ol>
  * Every refusal is a {@link ProjectResolution} value. The enrolment files are read without a lock, as they are at the
  * moment of the resolution; their integrity against the sidecar is the runtime's per-use check and not decided here.
@@ -66,11 +68,16 @@ public final class ProjectResolver {
      */
     private static final String BASELINE_PREFIX = "baseline-";
 
+    /** The prefix of a planning tree, which a plan id may begin with as well. */
+    private static final String PLANNING_PREFIX = "planning-";
+
+    private final Path base;
     private final EnrolmentStore enrolments;
 
     /** @param base the base directory of the runtime, whose {@code enrolments/} the main checkout is matched in */
     public ProjectResolver(Path base) {
-        this.enrolments = new EnrolmentStore(Objects.requireNonNull(base, "base"));
+        this.base = Objects.requireNonNull(base, "base");
+        this.enrolments = new EnrolmentStore(base);
     }
 
     /**
@@ -195,7 +202,7 @@ public final class ProjectResolver {
     private record Match(boolean matches, @Nullable StoreRefusal refusal) {
     }
 
-    private static ProjectResolution classify(Path toplevel, Path mainCheckout, String projectId) {
+    private ProjectResolution classify(Path toplevel, Path mainCheckout, String projectId) {
         if (toplevel.equals(mainCheckout)) {
             return new MainCheckout(projectId);
         }
@@ -207,11 +214,27 @@ public final class ProjectResolver {
         if (name.startsWith(BASELINE_PREFIX)) {
             return new NotEnrolled(NotEnrolled.Reason.BASELINE_WORKTREE);
         }
+        if (name.startsWith(PLANNING_PREFIX) && !isRecordedWorktree(projectId, name, toplevel)) {
+            return new NotEnrolled(NotEnrolled.Reason.PLANNING_WORKTREE);
+        }
         try {
             return new Worktree(projectId, name);
         } catch (IllegalArgumentException _) {
             // A directory below the worktrees whose name is neither a plan id nor _epics holds no worktree of ours.
             return new NotEnrolled(NotEnrolled.Reason.FOREIGN_TOPLEVEL);
+        }
+    }
+
+    /**
+     * A plan whose id begins with the prefix is told from a planning tree by its record; a record that cannot be read
+     * is no evidence.
+     */
+    private boolean isRecordedWorktree(String projectId, String planId, Path toplevel) {
+        try {
+            var status = new WorkflowStatusStore(JournalScope.plan(base, projectId, planId)).read();
+            return status.isPresent() && toplevel.toString().equals(status.get().worktreePath());
+        } catch (StoreRefusal | UncheckedIOException | IllegalArgumentException _) {
+            return false;
         }
     }
 }

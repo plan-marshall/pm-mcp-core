@@ -1060,6 +1060,41 @@ directory at any depth, `build` and `dist` only as the first path segment or dir
 discovery facts, the match is case-sensitive (a file named `target` and `Target/` are recorded) and the kept paths are
 sorted before the 100-path bound.
 
+[#_the_planning_tree]
+=== The Planning Tree
+
+Until its own worktree exists, a plan reads the project in a detached worktree at its `main_sha`,
+`.marshall/local/worktrees/planning-<plan_id>` (link:../adr/core-build/025-the-planning-tree-is-decided-without-reading-the-checkout.adoc[ADR core-build/025]).
+`PlanningWorktreePlan.decide(planId, mainSha, need, observed)` is the pure decision; it takes nothing of the checkout of
+the operator, so a checkout that is behind, on another branch or edited changes nothing.
+
+[cols="2,2,1", options="header"]
+|===
+|Where the plan stands (`Need`) |The tree that was found |Action
+
+|`PLANNING` |none |`CREATE`
+|`PLANNING` |clean and at `main_sha` |`REUSE`
+|`PLANNING` |dirty, at another commit, or its commit cannot be read |`REPLACE`
+|`CHANGE_EXISTS` (the lanes `land` and `adopt`), `HAS_WORKTREE`, `ENDED` |one |`REMOVE`
+|the same |none |`NONE`
+|===
+
+`PlanningWorktrees.ready(plan, mainSha, need, worktrees)`, with the scope of the plan, observes the tree through `PlanWorktrees`, applies the
+decision and answers the path to read, or nothing for a plan that reads no planning tree. A failure of git is the
+outcome, and a dirty tree that could not be removed is never read. The caller calls it before each planning job and
+each planning read, and keeps two jobs of one plan apart.
+
+The id of a plan may itself be `planning-…`, and its worktree then has the name of another plan's planning tree. When
+the plan of that whole name recorded the directory as its worktree, or cannot be read, the directory is never touched
+(`isWorktreeOfAPlan`), and a plan that would read its planning tree there ends with `worktree_of_a_plan`.
+
+`WorktreeInit` lets the tree go when the plan gets its worktree
+(link:../../../pm-workflow/doc/developer/workflow-execute.adoc#_the_worktree_initialisation[Execute Phase Developer Guide]),
+and `PlanningTreeSweep` removes what is left
+(link:../../../pm-runtime/doc/developer/runtime-start.adoc#_the_planning_tree_sweep[Runtime Start Developer Guide]).
+`PlanningWorktreePlanTest` holds the table and the calls of the port, `PlanningTreeRepositoryTest` of `pm-provider-git`
+the four checkouts over a real repository.
+
 === Baseline Proof Sources and the Baseline Worktree Lifecycle
 
 `BaseResultSource` is the primary proof seam: it takes a check and a commit and answers the provider's CI result of

@@ -1907,6 +1907,9 @@ inside the root, a main checkout moved away from its `project_root`
 |`NotEnrolled(BASELINE_WORKTREE)` |the toplevel is a baseline scratch worktree `baseline-<plan_id>-<sha12>`: any
 name below the worktrees with the prefix `baseline-`, refused by the prefix alone, so that no copy of the plan id
 grammar decides it and no such name is ever taken for a plan worktree
+|`NotEnrolled(PLANNING_WORKTREE)` |the toplevel is a planning tree `planning-<plan_id>`: any name with the prefix
+`planning-`, unless the plan of that whole name recorded this path as its `worktree_path`; a record that cannot be read
+does not count (link:../adr/core-build/025-the-planning-tree-is-decided-without-reading-the-checkout.adoc[ADR core-build/025])
 |`NotEnrolled(FOREIGN_TOPLEVEL)` |a worktree of the project elsewhere, or below the worktrees with another name
 |`RootConflict(projectIds)` |more than one readable enrolment names the main checkout (`enrolment_root_conflict`)
 |`EnrolmentRefused(refusal)` |an enrolment file was refused or could not be read: the match cannot be shown to be

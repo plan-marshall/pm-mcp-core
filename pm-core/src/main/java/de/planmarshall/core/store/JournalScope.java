@@ -107,6 +107,19 @@ Path sidecarFile, List<Path> ownedDirectories, LockKey lockKey) {
     }
 
     /**
+     * @param otherPlanId a plan of the same project
+     * @return the scope of that plan
+     * @throws IllegalStateException if this is no scope of a plan
+     */
+    public JournalScope ofPlan(String otherPlanId) {
+        if (type != JournalScopeType.PLAN) {
+            throw new IllegalStateException("A %s scope has no plans beside it".formatted(type.wireName()));
+        }
+        var projectStore = pathBase.resolve("../..").normalize();
+        return plan(projectStore.resolve("../..").normalize(), projectStore.getFileName().toString(), otherPlanId);
+    }
+
+    /**
      * @param base      the base directory of the runtime
      * @param projectId the project
      * @param epicId    the epic

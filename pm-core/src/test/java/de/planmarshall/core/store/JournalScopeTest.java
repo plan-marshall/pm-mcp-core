@@ -64,6 +64,18 @@ class JournalScopeTest {
     class Layout {
 
         @Test
+        @DisplayName("leads to every other plan of the project, and only from a plan")
+        void otherPlan() {
+            var workspace = JournalScope.workspace(base, project);
+
+            assertAll(
+                    () -> assertEquals(JournalScope.plan(base, project, plan + "-2"),
+                            JournalScope.plan(base, project, plan).ofPlan(plan + "-2"), "it is that plan's own scope"),
+                    () -> assertThrows(IllegalStateException.class, () -> workspace.ofPlan(plan),
+                            "the workspace scope has no plans beside it"));
+        }
+
+        @Test
         @DisplayName("a plan lies at plans/<plan_id>/ with its journal and sidecar in mcp/, under the plan lock")
         void plan() {
             var pathBase = projectStore().resolve("plans").resolve(plan);

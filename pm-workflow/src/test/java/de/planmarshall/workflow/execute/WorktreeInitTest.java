@@ -19,8 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.Optional;
 
 
@@ -35,9 +37,13 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.io.IOException;
+import java.nio.file.Files;
 import de.planmarshall.core.spi.PlanWorktrees;
 import de.planmarshall.core.spi.PlanWorktrees.Outcome;
 import de.planmarshall.core.spi.PlanWorktrees.PlanWorktree;
+import de.planmarshall.core.store.WorkflowStatusCodec;
+import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.execute.WorktreeInit.Action;
 import de.planmarshall.workflow.execute.WorktreeInit.Failed;
@@ -72,12 +78,13 @@ class WorktreeInitTest {
         plan = new ReplanFixtures(base);
         worktrees = createStrictMock(PlanWorktrees.class);
         branch = "feature/" + ExecuteTestData.text();
-        baseRef = "origin/" + ExecuteTestData.text();
+        baseRef = ExecuteTestData.commit();
+        plan.update(status -> status.withMainSha(baseRef));
         worktree = new PlanWorktree(ExecuteTestData.absolutePath(), branch);
     }
 
     private WorktreeInit.Outcome run() {
-        var input = new WorktreeInit.Input(PLAN, branch, baseRef);
+        var input = new WorktreeInit.Input(PLAN, branch, new WorktreeInit.AtBase());
         return plan.committed(transaction -> WorktreeInit.run(plan.scope(), transaction, input, worktrees));
     }
 
@@ -85,14 +92,21 @@ class WorktreeInitTest {
         expect(worktrees.find(PLAN)).andReturn(new Outcome.Done<>(Optional.empty()));
         expect(worktrees.branchExists(branch)).andReturn(new Outcome.Done<>(false));
         expect(worktrees.create(PLAN, branch, baseRef)).andReturn(new Outcome.Done<>(worktree));
+        expectPlanningTreeGone();
+    }
+
+    /** Directory layout: planning-<plan id> is the planning tree of the plan. */
+    private void expectPlanningTreeGone() {
+        expect(worktrees.discardDetached("planning-" + PLAN)).andReturn(new Outcome.Done<>(true));
     }
 
     private void expectKept() {
         expect(worktrees.find(PLAN)).andReturn(new Outcome.Done<>(Optional.of(worktree)));
+        expectPlanningTreeGone();
     }
 
     @Test
-    @DisplayName("creates the branch and the worktree off the base and records worktree_path")
+    @DisplayName("creates the branch and the worktree at main_sha, records worktree_path and lets the planning tree go")
     void firstCreation() {
         expectCreation();
         replay(worktrees);
@@ -112,7 +126,7 @@ class WorktreeInitTest {
         expectCreation();
         expectKept();
         replay(worktrees);
-        var input = new WorktreeInit.Input(PLAN, branch, baseRef);
+        var input = new WorktreeInit.Input(PLAN, branch, new WorktreeInit.AtBase());
         var stopped = plan.open(AT);
         WorktreeInit.run(plan.scope(), stopped, input, worktrees);
         var recordedAtTheStop = plan.status().worktreePath();
@@ -167,6 +181,7 @@ class WorktreeInitTest {
         expect(worktrees.find(PLAN)).andReturn(new Outcome.Done<>(Optional.empty()));
         expect(worktrees.branchExists(branch)).andReturn(new Outcome.Done<>(true));
         expect(worktrees.restore(PLAN, branch)).andReturn(new Outcome.Done<>(worktree));
+        expectPlanningTreeGone();
         replay(worktrees);
 
         var ready = assertInstanceOf(Ready.class, run(), "The entry ends ready");
@@ -220,6 +235,74 @@ class WorktreeInitTest {
 
         verify(worktrees);
         assertEquals(WorktreeInit.BRANCH_MISSING, failed.reason(), "The reason is the missing branch");
+    }
+
+    @Test
+    @DisplayName("starts the branch of a land plan at its captured snapshot, which has no planning tree")
+    void landPlanStartsAtItsSnapshot() {
+        var snapshot = ExecuteTestData.commit();
+        expect(worktrees.find(PLAN)).andReturn(new Outcome.Done<>(Optional.empty()));
+        expect(worktrees.branchExists(branch)).andReturn(new Outcome.Done<>(false));
+        expect(worktrees.create(PLAN, branch, snapshot)).andReturn(new Outcome.Done<>(worktree));
+        replay(worktrees);
+
+        var outcome = plan.committed(transaction -> WorktreeInit.run(plan.scope(), transaction,
+                new WorktreeInit.Input(PLAN, branch, new WorktreeInit.AtSnapshot(snapshot)), worktrees));
+
+        verify(worktrees);
+        assertEquals(new Ready(worktree.path(), Action.CREATED), outcome, "The branch starts at the snapshot");
+    }
+
+    @Test
+    @DisplayName("a land plan without its snapshot has no start, never the base")
+    void landPlanWithoutSnapshot() {
+        assertThrows(NullPointerException.class, () -> new WorktreeInit.AtSnapshot(null),
+                "The missing snapshot is refused");
+    }
+
+    @Test
+    @DisplayName("leaves the worktree of the plan 'planning-<plan id>' alone, which has the name of the planning tree")
+    void worktreeOfANamesake() throws IOException {
+        var name = "planning-" + PLAN;
+        var store = new WorkflowStatusStore(plan.scope().ofPlan(name)).store();
+        Files.createDirectories(store.getParent());
+        Files.write(store, WorkflowStatusCodec.write(plan.status().toBuilder().scopeId(name)
+                .worktreePath("/project/.marshall/local/worktrees/" + name).build()));
+        expect(worktrees.find(PLAN)).andReturn(new Outcome.Done<>(Optional.of(worktree)));
+        replay(worktrees);
+
+        assertInstanceOf(Ready.class, run(), "The entry ends ready");
+
+        verify(worktrees);
+    }
+
+    @Test
+    @DisplayName("a planning tree that cannot be removed is logged and does not hold the plan")
+    void planningTreeStays() {
+        var reason = ExecuteTestData.text();
+        expect(worktrees.find(PLAN)).andReturn(new Outcome.Done<>(Optional.of(worktree)));
+        expect(worktrees.discardDetached("planning-" + PLAN)).andReturn(new Outcome.Failed<>(reason));
+        replay(worktrees);
+
+        var ready = assertInstanceOf(Ready.class, run(), "The entry ends ready");
+
+        assertEquals(worktree.path(), ready.worktreePath(), "The plan goes on in its worktree");
+        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                WorkflowLogMessages.WARN.PLANNING_TREE_KEPT.resolveIdentifierString());
+    }
+
+    @Test
+    @DisplayName("refuses a plan without main_sha (base_not_stamped): its branch has nowhere to start")
+    void unstampedPlanIsRefused() {
+        plan.update(status -> status.toBuilder().retained(Map.of()).build());
+        expect(worktrees.find(PLAN)).andReturn(new Outcome.Done<>(Optional.empty()));
+        expect(worktrees.branchExists(branch)).andReturn(new Outcome.Done<>(false));
+        replay(worktrees);
+
+        var failed = assertInstanceOf(Failed.class, run(), "The entry should fail");
+
+        verify(worktrees);
+        assertEquals("base_not_stamped", failed.reason(), "The reason is the missing base stamp");
     }
 
     /** The port operation that fails. */

@@ -168,6 +168,29 @@ carry no provider type.
 * `back` on a recipe binding, and `start.ready`'s `back` for a recipe without request sources, drops the recipe
   binding from the entry.
 
+[#_the_base_stamp]
+== The Base Stamp
+
+`BaseStamp` holds the base ref of a project and the stamp of `init.classify`
+(link:../adr/workflow-execute/003-the-branch-starts-at-the-commit-the-plan-was-made-on.adoc[ADR workflow-execute/003]).
+`baseRef(branch, refs)` reads `BaseRefPort` and answers `Found(commit, notFetched)` or `Unmet(reason)`:
+
+[cols="2,2", options="header"]
+|===
+|The project |The base
+
+|has no push remote |the local branch; nothing is fetched
+|has one, and the fetch works |the branch of the remote
+|has one, and the fetch fails |the commit fetched last, `notFetched`
+|has one, and nothing was ever fetched |the local branch, `notFetched`
+|has neither branch, or git cannot say |`Unmet`: the condition `precondition_unmet`
+|===
+
+It is called before the plan is locked, because it fetches. `stamp(scope, transaction, found)` writes the commit as
+`main_sha` once and answers the recorded one; a re-entered state never moves it. A base that was not fetched is said in
+`facts` as `base_not_fetched`. Every other step that compares with the base takes its commit from `baseRef` too.
+`BaseStampTest` holds the table.
+
 == The Recipe Start
 
 `RecipeStart` is the pure logic of `recipe.choose`/`recipe.parameters` and `start.recipe-create` (ADR

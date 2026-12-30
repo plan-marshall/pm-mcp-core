@@ -57,6 +57,7 @@ assembly's (link:../../../doc/plans/owed-outside.adoc[owed-outside register]).
 |`core.spi.WorktreeGitRead` (the status read), `FreshnessVerdictSource`
 |===
 
+[#_the_worktree_initialisation]
 == The Worktree Initialisation
 
 `WorktreeInit.run(scope, transaction, input, worktrees)` makes the plan's worktree and the status member
@@ -80,7 +81,7 @@ assembly's (link:../../../doc/plans/owed-outside.adoc[owed-outside register]).
 
 |no worktree, no branch
 |nothing
-|`CREATED`: `create` makes the branch off the base and the worktree, the path is recorded
+|`CREATED`: `create` makes the branch at `main_sha` and the worktree, the path is recorded
 
 |a worktree of another branch
 |anything
@@ -90,6 +91,13 @@ assembly's (link:../../../doc/plans/owed-outside.adoc[owed-outside register]).
 |a path
 |`Failed` with `plan_branch_missing`
 |===
+
+A new branch starts at the commit the plan was made on, the `main_sha` of its status, however far the base has moved
+since (`AtBase`). The branch of a `land` plan starts at its captured snapshot (`AtSnapshot`), which cannot be built
+without the commit, so a lost snapshot never becomes a branch at the base. A plan without `main_sha` ends with `base_not_stamped`
+(link:../adr/workflow-execute/003-the-branch-starts-at-the-commit-the-plan-was-made-on.adoc[ADR workflow-execute/003]).
+When the worktree is there, the run lets the planning tree of the plan go through `discardDetached`; a tree that cannot
+be removed is logged (`WorkflowLogMessages.WARN.PLANNING_TREE_KEPT`) and left to the periodic sweep.
 
 The record is written in the caller's scope transaction, which the caller commits under the plan lock. That gives the
 two crash windows their answers. A stop between the git operation and the commit leaves a worktree without a record;
@@ -112,7 +120,7 @@ Tests: `WorktreeInitTest` (EasyMock double of the port, no repository).
 `core.spi.PlanWorktrees` is declared by this package and lives in `pm-core` beside the other engine ports
 (link:../../../pm-core/doc/developer/core-spi.adoc#_the_plan_worktree_port[Service Provider Interfaces § The Plan
 Worktree Port]). `find`, `branchExists`, `create` and `restore` serve the plan's own worktree; `detachedAt(name,
-revision)` and `removeDetached(name)` serve the job-private worktree of the bisection. Every operation answers an
+revision)` and `removeDetached(name)` serve the job-private worktree of the bisection, `detached(name)` and `discardDetached(name)` the planning tree. Every operation answers an
 `Outcome`, a value or a failure with its reason. The adapter over the git provider's `worktreeAdd`, `worktreeList` and
 `worktreeRemove` is owed to the assembly; what only a real repository shows (the canonical path, a removal that never
 uses force, the working directory of the removal) is the adapter's to prove.

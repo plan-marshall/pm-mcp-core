@@ -1,0 +1,58 @@
+= ADR core-build/025: The planning tree is decided without reading the checkout
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+Before a plan has its own worktree, planning ran in the checkout of the operator. A checkout can be behind the base, on
+another branch or half edited, so the plan named files its branch does not have. The specification gives the plan a
+detached tree at its `main_sha` instead.
+
+== Decision
+
+* `PlanningWorktreePlan.decide` takes the plan, its `main_sha`, where the plan stands and the tree that was found, and
+  answers `CREATE`, `REUSE`, `REPLACE`, `REMOVE` or `NONE` for `.marshall/local/worktrees/planning-<plan_id>`. It takes
+  nothing of the checkout. A checkout that is right when a job starts can be edited while it runs, so there is no case
+  in which it is read.
+* A tree is read again only while it is clean and at `main_sha`. Any other one is removed with what it holds and created
+  again: only `read_only` workers run there, so nothing in it is anybody's work.
+* `PlanningWorktrees.ready` observes and applies over `PlanWorktrees`, which gets `detached(name)` and
+  `discardDetached(name)`. The second one removes a changed tree, which `removeDetached` refuses. It never forces git: an
+  adapter deletes the directory and clears the entry, and it refuses a tree that has a branch, is locked or holds a
+  living process.
+* `ProjectResolver` answers `PLANNING_WORKTREE` for a directory `planning-…`. A plan id may begin with `planning-` too;
+  such a directory is a plan worktree only when the plan of that whole name recorded this path as its `worktree_path`.
+  A record that cannot be read is no evidence.
+* The same record is asked before a planning tree is discarded, by `PlanningWorktrees` and by `WorktreeInit`. Git cannot
+  tell the two apart: a plan's worktree in the middle of a rebase has no branch. In doubt nothing is removed.
+
+== Alternatives Considered
+
+Reading the checkout when it is clean and at the base:: Not taken. It saves one worktree and brings back the case the tree
+exists for: an edit during the run.
+
+Forbidding plan ids that begin with `planning-`:: Not taken. Such plans can exist already, and the record decides.
+
+A port of its own, as the baseline tree has:: Not taken. `PlanWorktrees` has the detached worktrees already.
+
+== Consequences
+
+* The planning trees of a plan `x` and the worktree of a plan `planning-x` have the same path. The port refuses to remove
+  the one that has a branch, so no work is lost, but the second plan to arrive gets the failure of git and waits until
+  the first has let the path go.
+* The working directory of a planning worker, the path checks and the module discovery that read the tree, and the
+  adapter of the port are the assembly's (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+* PLAN-CL-120 deliverable 5
+* link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#planning-tree[Filesystem Layout § Planning Tree]
+* `PlanningWorktreePlan.java`, `PlanningWorktrees.java`, `PlanWorktrees.java`, `ProjectResolver.java`,
+  `PlanningWorktreePlanTest.java`, `ProjectResolverTest.java`, `PlanningTreeRepositoryTest.java`

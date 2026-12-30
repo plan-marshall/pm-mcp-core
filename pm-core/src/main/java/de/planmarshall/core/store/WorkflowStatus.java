@@ -12,6 +12,8 @@ package de.planmarshall.core.store;
 import com.fasterxml.jackson.core.JsonFactory;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
+import java.io.StringWriter;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashSet;
@@ -265,6 +267,9 @@ boolean postRunOnly) {
     /** The kinds of a footprint violation only the operator ends. */
     private static final Set<String> OPERATOR_FOOTPRINTS = Set.of("protected_path", "baseline_dirty");
     private static final JsonFactory FACTS = new JsonFactory();
+    private static final String MAIN_SHA = "main_sha";
+    private static final String FACTS_MEMBER = "facts";
+    private static final Pattern BASE_COMMIT = Pattern.compile("^[0-9a-f]{40}$");
     private static final Set<String> CONDITION_KINDS = Set.of(INTEGRITY_BREACH, FOOTPRINT_VIOLATION,
             "job_incomplete", "config_drift", "guard_indeterminate", PRECONDITION_UNMET);
     private static final Set<String> RETRY_REASONS = Set.of("flaky", "infra", "timeout");
@@ -466,6 +471,57 @@ boolean postRunOnly) {
 
     private static boolean waitedOut(ReplanRecord replan) {
         return replan.action() == ReplanRecord.Action.WAIT_FOR_PREREQUISITE && wentOn(replan);
+    }
+
+    /** @return the commit of the base the plan was made on, {@code main_sha}; empty before the base stamp */
+    public Optional<String> mainSha() {
+        return Optional.ofNullable(retained.get(MAIN_SHA)).map(raw -> raw.replace("\"", ""))
+                .filter(BASE_COMMIT.asMatchPredicate());
+    }
+
+    /**
+     * @param commit the commit of the base ref
+     * @return this status with that {@code main_sha}
+     * @throws IllegalArgumentException if the text is no commit
+     */
+    public WorkflowStatus withMainSha(String commit) {
+        if (!BASE_COMMIT.matcher(Objects.requireNonNull(commit, "commit")).matches()) {
+            throw new IllegalArgumentException("'main_sha' is a commit: " + commit);
+        }
+        var members = new LinkedHashMap<>(retained);
+        members.put(MAIN_SHA, '"' + commit + '"');
+        return toBuilder().retained(members).build();
+    }
+
+    /**
+     * @param name the name of a fact that holds
+     * @return this status with {@code true} for that name in {@code facts}, the other facts kept as they are
+     */
+    public WorkflowStatus withFact(String name) {
+        Objects.requireNonNull(name, "name");
+        var facts = new StringWriter();
+        try (var parser = FACTS.createParser(retained.getOrDefault(FACTS_MEMBER, "{}"));
+             var generator = FACTS.createGenerator(facts)) {
+            generator.writeStartObject();
+            parser.nextToken();
+            while (parser.nextToken() == JsonToken.FIELD_NAME) {
+                var kept = parser.currentName();
+                parser.nextToken();
+                if (kept.equals(name)) {
+                    parser.skipChildren();
+                } else {
+                    generator.writeFieldName(kept);
+                    generator.copyCurrentStructure(parser);
+                }
+            }
+            generator.writeBooleanField(name, true);
+            generator.writeEndObject();
+        } catch (IOException e) {
+            throw new UncheckedIOException("The facts of the status are no JSON object", e);
+        }
+        var members = new LinkedHashMap<>(retained);
+        members.put(FACTS_MEMBER, facts.toString());
+        return toBuilder().retained(members).build();
     }
 
     /**

@@ -1345,6 +1345,21 @@ var diskSpace = new DiskSpace(base, clock, DiskSpace.Reader.SYSTEM, metricsRecor
 var shortDisk = new ShortDiskStep(base, enrolledProjects, diskSpace, jobRunner::admitHeld);
 ----
 
+[#_the_planning_tree_sweep]
+== The Planning Tree Sweep
+
+`PlanningTreeSweep` (`SweepStep.Name.PLANNING_TREES`) judges every directory `planning-<plan_id>` below
+`.marshall/local/worktrees/` of a project by the record of its plan
+(link:../adr/runtime-start/038-the-sweep-removes-a-planning-tree-by-the-record-of-its-plan.adoc[ADR runtime-start/038]).
+It removes the tree of a plan that has an outcome, that has a `worktree_path`, or that has no directory below `plans/`
+any more. It keeps the tree of a live plan without a worktree, however old, and everything in doubt: a status it cannot
+read, a plan directory without one, and a directory a plan of that whole name recorded as its worktree.
+
+The removal is `PlanWorktrees.discardDetached`, so a tree with a branch, a locked one and one a process still lives in
+stay and are named in the failure of the step. The audit record `technical_residue_removed` of the kind `planning_tree`
+follows the removal and is written only for one that happened. `list` names what the next pass would remove.
+`PlanningTreeSweepTest` holds the cases.
+
 == The Residue Sweeps and the Sweep Run
 
 `SweepStep` declares two kinds of selection. `PENDING_ENTRY_RECORDS` and `FILESYSTEM_RESIDUE` select from the end of

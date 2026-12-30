@@ -617,10 +617,17 @@ the branch it has checked out; a worktree git lists as prunable, because its dir
 and `restore` clears that entry before it adds the worktree again. `branchExists(branch)` says whether the branch exists, `create(planId, branch, base)`
 makes the branch off its base with the worktree, and `restore(planId, branch)` makes the worktree again on the
 existing branch. `detachedAt(name, revision)` puts a job-private detached worktree at a commit and answers its path;
-`removeDetached(name)` removes it, never by force. Every operation answers an `Outcome`: `Done` with its value or
+`removeDetached(name)` removes it, never by force. `detached(name)` reads a detached worktree with its commit and whether
+it is clean, and `discardDetached(name)` removes one with what it holds, for a tree in which nothing is anybody's work
+(link:core-build.adoc#_the_planning_tree[Core Build § The Planning Tree]). Every operation answers an `Outcome`: `Done` with its value or
 `Failed` with a reason, never an exception. `PlanWorktree` carries the canonical absolute path of the worktree root and
 the branch. No class of this repository implements the port; its adapter over the git provider's worktree operations
 is owed to `plan-marshall-mcp`.
+
+`core.spi.BaseRefPort` reads the base of a plan for `BaseStamp` of `pm-workflow`
+(link:../../../pm-workflow/doc/developer/workflow-primitive.adoc#_the_base_stamp[Primitives Developer Guide § The Base Stamp]):
+whether there is a push remote, the fetch of one branch, and the commits of the remote-tracking and of the local branch.
+Its adapter is owed to `plan-marshall-mcp` too.
 
 [#_the_task_derivation_and_the_outline_dry_run]
 == The Task Derivation and the Outline Dry-Run

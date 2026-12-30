@@ -1847,6 +1847,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
+|The planning tree of a plan and the base ref
+|PLAN-CL-120 deliverable 5 (`PlanningWorktrees`, `BaseRefPort`, `PlanningTreeSweep`; ADR `core-build/025`, `workflow-execute/003`, `runtime-start/038`)
+|The adapter of `PlanWorktrees` answers `detached(name)`, a failure for a worktree that has a branch or in which git is in the middle of an operation, and `discardDetached(name)`: it refuses a tree with a branch, a locked one, one in the middle of a rebase or another operation of git and one `SubprocessJobRunner.occupied(Path)` names, deletes the directory without following a link and clears the entry of git, never by force. The adapter of `BaseRefPort` over the runtime's `GitOperations`: `fetch` moves the remote-tracking branch alone. `init.classify` calls `BaseStamp.baseRef` before it takes the lock of the plan and `BaseStamp.stamp` in its transaction, and raises `precondition_unmet` for `Unmet`; it calls neither for a plan that has its `main_sha`. Before each planning job and each planning read `PlanningWorktrees.ready` answers the tree, which is the working directory of the job. `execute.worktree-init` passes no base any more; `land.worktree-init` passes the captured snapshot (`WorktreeInit.AtSnapshot`), the others `AtBase`. `PlanningTreeSweep` stands in the steps of the `PeriodicSweep` with the worktrees of each project.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The keep-alive of the event streams
 |link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
 |A line on every open stream at the interval of link:../specification/timeouts/02-runtime-leases-operator-web.adoc#event-stream-keep-alive[Timeouts § Event Stream Keep-Alive].

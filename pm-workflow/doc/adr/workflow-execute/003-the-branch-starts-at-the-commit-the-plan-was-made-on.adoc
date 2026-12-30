@@ -1,0 +1,49 @@
+= ADR workflow-execute/003: The branch starts at the commit the plan was made on
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+`WorktreeInit` took the base of a new branch from its caller, and nothing kept the caller from passing the present head of
+the base. A plan and its branch then differ by whatever landed in between. The base stamp that writes `main_sha` had no
+class here.
+
+== Decision
+
+* `BaseStamp.baseRef` reads the base ref through `BaseRefPort`: the branch of the remote, fetched first, or the local
+  branch in a project without a push remote. After a failed fetch the commit fetched last counts, or the local branch
+  where none was ever fetched, and the result says so. Only a project with neither branch, or a git that cannot answer,
+  is unmet.
+* `BaseStamp.stamp` writes the commit as `main_sha` once. A re-entered state keeps the first stamp. The two are apart,
+  so that no fetch runs while the plan is locked.
+* `WorktreeInit` starts the branch at the recorded `main_sha`. Its input has no base any more. It says which start
+  is meant, the base of the plan or the captured snapshot of a `land` plan, so a snapshot that is missing is a failure
+  and never a branch at the base. A plan without a stamp ends with `base_not_stamped`.
+* Once the worktree is there, the run lets the planning tree go. A tree that cannot be removed is logged
+  (`PM_WORKFLOW-115`) and left to the periodic sweep: the plan has what it needs.
+
+== Alternatives Considered
+
+Starting at the present base:: Not taken. The integration of the base is a step of its own, with its checks; done at the
+start it would be silent.
+
+Failing the state for a tree that stays:: Not taken. Nothing reads the tree any more, and the plan would wait for a
+directory.
+
+== Consequences
+
+The adapter of `BaseRefPort` and the call of the stamp in `init.classify` are the assembly's. Every other step that
+compares with the base takes its ref from `BaseStamp.baseRef` too.
+
+== Source
+
+* PLAN-CL-120 deliverable 5
+* link:../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#base-ref[Phase Workflows § Initial Setup, Base Stamp]
+* `WorktreeInit.java`, `BaseStamp.java`, `BaseRefPort.java`, `WorktreeInitTest.java`, `BaseStampTest.java`

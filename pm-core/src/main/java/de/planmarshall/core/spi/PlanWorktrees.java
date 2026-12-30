@@ -11,6 +11,7 @@ package de.planmarshall.core.spi;
 
 import java.util.Objects;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The engine port for the git worktrees of a plan (PM-ARCH-5): the plan's own worktree at
@@ -22,7 +23,8 @@ import java.util.Optional;
  * {@code worktreeList}, {@code worktreeRemove}) belongs to the assembly. Every operation answers a value: a git
  * failure is an {@link Outcome.Failed} with its reason, never an exception, so the caller routes it like every other
  * result. No operation removes a worktree by force, and none writes below the plan's own worktree except
- * {@link #create} and {@link #restore}, which make it.
+ * {@link #create} and {@link #restore}, which make it. The detached worktrees are the product's own; the planning tree
+ * of a plan is one of them ({@code core.build.PlanningWorktrees}).
  *
  * @since 0.1
  */
@@ -84,6 +86,47 @@ public interface PlanWorktrees {
      * @return {@code true} when a worktree was removed, {@code false} when none existed
      */
     Outcome<Boolean> removeDetached(String name);
+
+    /**
+     * Reads a detached worktree of the product, such as the planning tree of a plan.
+     *
+     * @param name the name of the worktree below the worktree directory
+     * @return the worktree; empty when git lists none there, or lists one whose directory is gone; a failure for one
+     *         that has a branch, which is the worktree of a plan with that name, and for one in which git is in the
+     *         middle of a rebase, a merge or another operation, because such a worktree has no branch either
+     */
+    Outcome<Optional<DetachedWorktree>> detached(String name);
+
+    /**
+     * Removes a detached worktree with everything in it. What a job left there is nobody's work, so a change does not
+     * stop the removal, as it stops {@link #removeDetached}; still no removal of git is forced: an adapter deletes the
+     * directory, never through a symbolic link, and clears the entry afterwards. A worktree that has a branch, is
+     * locked, is in the middle of an operation of git such as a rebase, or in which a process the runtime could not end
+     * still lives is refused.
+     *
+     * @param name the name of the worktree below the worktree directory
+     * @return {@code true} when a worktree was removed, {@code false} when none existed
+     */
+    Outcome<Boolean> discardDetached(String name);
+
+    /**
+     * A worktree without a branch.
+     *
+     * @param path   the canonical absolute path of the worktree root
+     * @param commit the commit it stands at; {@code null} when that cannot be read
+     * @param clean  whether git reports no difference from the commit
+     * @since 0.1
+     */
+    record DetachedWorktree(String path, @Nullable String commit, boolean clean) {
+
+        /**
+         * @throws NullPointerException     if the path is {@code null}
+         * @throws IllegalArgumentException if the path is blank
+         */
+        public DetachedWorktree {
+            requireNonBlank(path, "path");
+        }
+    }
 
     /**
      * A plan's worktree as git lists it.
