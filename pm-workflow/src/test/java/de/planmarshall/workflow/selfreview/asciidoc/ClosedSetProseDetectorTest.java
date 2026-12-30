@@ -152,8 +152,8 @@ class ClosedSetProseDetectorTest {
     @DisplayName("a member is what stands in the first column, also below a cell over two rows")
     void spannedRows(String rows, String second, int expected) {
         assertEquals(expected, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
-                "== Kinds\n\nThe closed set: `build`, `job`.\n\n[cols=\"1,1\"]\n|===\n"
-                        + rows.formatted(second).replace("#", "\n") + "\n|===\n")))).size(),
+                        "== Kinds\n\nThe closed set: `build`, `job`.\n\n[cols=\"1,1\"]\n|===\n"
+                                + rows.formatted(second).replace("#", "\n") + "\n|===\n")))).size(),
                 "the first column holds the two members");
     }
 

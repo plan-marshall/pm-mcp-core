@@ -136,9 +136,9 @@ final class SurfaceReplay {
     boolean isUnseen(String path, int written, ReviewSurface files) {
         return files.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() == null)
                 && surface.footprint().stream().filter(file -> file.path().equals(path) && isThereLater(file, written))
-                        .anyMatch(file -> files.footprint().stream().noneMatch(other -> other.base() == null
-                                && !surface.footprintPaths().contains(other.path())
-                                && (isAlike(file.base(), other.head()) || isAlike(file.head(), other.head()))));
+                .anyMatch(file -> files.footprint().stream().noneMatch(other -> other.base() == null
+                        && !surface.footprintPaths().contains(other.path())
+                        && (isAlike(file.base(), other.head()) || isAlike(file.head(), other.head()))));
     }
 
     /** Whether a file has a text at the head or in a later version; one that was deleted for good has none. */
