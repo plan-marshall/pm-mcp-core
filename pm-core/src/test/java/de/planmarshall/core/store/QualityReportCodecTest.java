@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -305,6 +306,14 @@ class QualityReportCodecTest {
                 .versions(List.of()).build();
     }
 
+    private static ReportReviews withReviewerOfAnotherPlan(QualityReportRecord report) {
+        var reviews = Objects.requireNonNull(report.reviewRetrospective());
+        return new ReportReviews(reviews.plans(), reviews.pullRequests(), List.of(new ReportReviews.ReviewerRow("other",
+                "bot", true, ReportReviews.Participation.UNMEASURABLE, List.of(), ReportCount.unmeasurable(),
+                ReportCount.unmeasurable(), List.of())), reviews.coverage(), reviews.gateEscapes(),
+                reviews.notEscapes());
+    }
+
     static Stream<Arguments> contradictions() {
         var corpus = CoreGenerators.qualityReportRecords().corpus();
         var first = corpus.plans().getFirst();
@@ -324,6 +333,8 @@ class QualityReportCodecTest {
                         each.qualityChain().found(), each.qualityChain().unattributed(),
                         each.qualityChain().secondReadingYield(), each.qualityChain().escapeDistance(),
                         each.qualityChain().apart())).build()),
+                refused("a reviewer of another plan", each -> each.toBuilder()
+                        .reviewRetrospective(withReviewerOfAnotherPlan(each)).build()),
                 refused("a note on another plan", each -> each.toBuilder().instruments(List.of(
                         each.instruments().getFirst(), each.instruments().getLast().toBuilder().findings(List.of(
                                 new QualityReportRecord.Note("other", "admitted_not_fired", "a step"))).build()))

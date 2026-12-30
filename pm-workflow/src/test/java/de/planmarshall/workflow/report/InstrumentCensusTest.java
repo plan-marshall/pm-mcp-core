@@ -233,8 +233,8 @@ class InstrumentCensusTest {
     void unestablishedTree() {
         var merged = QualityFixtures.sha();
         var roster = new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of());
-        var unnamed = QualityFixtures.review(7, QualityFixtures.BOT, State.PARTICIPATED, null).toBuilder()
-                .headAtObservation(merged).build();
+        var unnamed = QualityFixtures.review(7, QualityFixtures.BOT,
+                ReviewParticipationRecord.State.PARTICIPATED, null).toBuilder().headAtObservation(merged).build();
 
         var report = engine().report(QualityFixtures.reviewed(plan, roster, List.of(new PullRequest(7, merged, true)),
                 unnamed));
