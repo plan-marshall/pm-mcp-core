@@ -22,6 +22,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
 
@@ -47,8 +48,9 @@ import lombok.experimental.UtilityClass;
  * {@code "doc"} as the argument after {@code ".."}), wherever it stands, and otherwise only as an argument of a call
  * that makes a path ({@code Path.of}, {@code Paths.get}, {@code resolve}, {@code resolveSibling}, {@code new File}). A
  * climbing one that ends its path is a hit too, {@code Path.of("..", "doc")}: it is a base whose rest a later call
- * adds. A comment is no code and no hit, and neither is the name a test or a parameterized test displays
- * ({@code @DisplayName}, {@code @ParameterizedTest}, {@code @RepeatedTest}).
+ * adds. A segment that names no directory ({@code ./}, an empty one) is left out before a literal is read, so
+ * {@code "../doc/./plans"} is read as {@code "../doc/plans"}. A comment is no code and no hit, and neither is the name
+ * a test or a parameterized test displays ({@code @DisplayName}, {@code @ParameterizedTest}, {@code @RepeatedTest}).
  * <p>
  * The scan reads text, not types, and these are its limits: a text block is not read; a path put together from parts
  * that are no path on their own ({@code "specif" + "ication"}, a format string, a constant that holds {@code "doc"})
@@ -70,8 +72,9 @@ public class DocumentReads {
             Set.of("specification", "plans", "implementation-watch", "Traceability.adoc");
 
     /** A literal that names one of the documents itself. */
-    private static final Pattern NAMED = Pattern.compile(
-            "(?<![A-Za-z0-9_-])doc/(specification|plans|implementation-watch|Traceability\\.adoc)(?![A-Za-z0-9_-])");
+    private static final Pattern NAMED = Pattern.compile("(?<![A-Za-z0-9_-])doc/("
+            + DOCUMENTS.stream().sorted().map(Pattern::quote).collect(Collectors.joining("|"))
+            + ")(?![A-Za-z0-9_-])");
 
     /** The annotations whose text is a displayed name and no path. */
     private static final Set<String> DISPLAY_ANNOTATIONS = Set.of("DisplayName", "ParameterizedTest", "RepeatedTest");
@@ -83,7 +86,7 @@ public class DocumentReads {
     private static final Pattern CHAINED = Pattern.compile("\\s*\\.\\s*resolve(?:Sibling)?\\s*\\(\\s*");
 
     /** A path that only climbs to {@code doc}: {@code ../doc}, {@code ../../doc} and so on. */
-    private static final Pattern CLIMB = Pattern.compile("(?:\\.{1,2}/)+doc");
+    private static final Pattern CLIMB = Pattern.compile("(?:\\.\\./)+doc");
 
     private static final String DOC = "doc";
 
@@ -334,9 +337,19 @@ public class DocumentReads {
         return index;
     }
 
-    /** @return the content between two quotes, a backslash of either spelling read as the separator {@code /} */
+    /**
+     * @return the content between two quotes as the path it names: a backslash of either spelling read as the
+     *         separator {@code /}, and without the segments that name no directory ({@code ./}, an empty one)
+     */
     private static String value(String source, int open, int close) {
-        return source.substring(open + 1, close).replace("\\\\", "/").replace('\\', '/');
+        var text = source.substring(open + 1, close).replace("\\\\", "/").replace('\\', '/');
+        while (text.contains("//")) {
+            text = text.replace("//", "/");
+        }
+        while (text.contains("/./")) {
+            text = text.replace("/./", "/");
+        }
+        return text.startsWith("./") ? text.substring(2) : text;
     }
 
     private static String simpleName(String path) {

@@ -31,7 +31,8 @@ maven-build:
   # the ADR a schema pin names, SchemaPins) and the developer guides (**/doc/developer/**: the CI operation tests of the
   # providers). Every other documentation file matches the default ignore list and skips the build: no test opens a
   # file below doc/specification, doc/plans or doc/implementation-watch, nor doc/Traceability.adoc, and the scan
-  # DocumentReads keeps it so in every module (ADR doc/adr/016, amended 2026-12-30; ADR doc/adr/015). The build and the
+  # DocumentReads fails in every module for a literal that names one as a file to open; it reads text, so a path put
+  # together otherwise is not found (ADR doc/adr/016, amended 2026-12-30; ADR doc/adr/015). The build and the
   # integration-test workflow both read this one list. .plan/, .claude/, the README/CLAUDE.md files and
   # .github/project.yml skip as before.
   paths-code-extra:

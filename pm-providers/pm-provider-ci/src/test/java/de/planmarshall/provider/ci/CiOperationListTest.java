@@ -43,8 +43,9 @@ class CiOperationListTest {
     /** One row's operation cell: the line of a table row that names an operation. */
     private static final Pattern ROW = Pattern.compile("\\|`ci\\.([a-z][a-z0-9-]*)`");
 
-    /** The link of a row to the section of the specification that names its operation. */
-    private static final Pattern SECTION_LINK = Pattern.compile("link:\\{spec\\}/[^\\[\\s]+\\.adoc");
+    /** The link of a row to the section of the specification that names its operation: a file, an anchor, a text. */
+    private static final Pattern SECTION_LINK =
+            Pattern.compile("link:\\{spec\\}/[^\\[\\s#]+\\.adoc#[^\\[\\s]+\\[[^\\]]+\\]");
 
     /** The citation of a list-only name: a specification file with the line of the prose act. */
     private static final Pattern CITATION = Pattern.compile("\\.adoc:\\d+");
@@ -182,6 +183,17 @@ class CiOperationListTest {
 
             assertEquals(List.of("unplaced"), withoutSpecificationPlace(listed),
                     "a row without its place is reported");
+        }
+
+        @Test
+        @DisplayName("a link without an anchor or without its text names no section and is reported")
+        void linkThatNamesNoSectionFails() {
+            var listed = listedOperations(
+                    row("anchorless", "built", "link:{spec}/state-catalogue/04-terminal.adoc[Whole file]")
+                            + row("incomplete", "built", "link:{spec}/state-catalogue/04-terminal.adoc#state-known"));
+
+            assertEquals(List.of("anchorless", "incomplete"), withoutSpecificationPlace(listed),
+                    "a link that names no section is reported");
         }
 
         @Test
