@@ -57,8 +57,8 @@ final class GuardMatching {
     private final List<Placed> gone = new ArrayList<>();
     private final List<Placed> added = new ArrayList<>();
 
-    /** For an added guard in or beside a block, the members of the base it answers for. */
-    private final Map<Placed, List<Member>> answered = new IdentityHashMap<>();
+    /** For an added guard in or beside a block, the identities of the members of the base it answers for. */
+    private final Map<Placed, List<String>> answered = new IdentityHashMap<>();
 
     /**
      * Matches the guards of a footprint.
@@ -83,7 +83,9 @@ final class GuardMatching {
             before.forEach(guard -> gone.add(new Placed(source, guard)));
             after.forEach(guard -> added.add(new Placed(source, guard)));
         }
-        gone.removeIf(this::moved);
+        // blocks first: a guard that answers for one stays for another member, and one that is taken does not
+        gone.removeIf(placed -> isBlock(placed.guard().member()) && moved(placed));
+        gone.removeIf(placed -> !isBlock(placed.guard().member()) && moved(placed));
         added.removeIf(answered::containsKey);
     }
 
@@ -257,12 +259,12 @@ final class GuardMatching {
         return added.stream().filter(other -> other.source() == placed.source()
                 && other.guard().member().equals(member) && same(guard, other.guard())
                 && other.guard().place().depth() <= guard.place().depth()
-                && !answered.getOrDefault(other, List.of()).contains(guard.member())).findFirst();
+                && !answered.getOrDefault(other, List.of()).contains(guard.member().identity())).findFirst();
     }
 
     private void answer(Placed placed, Member member) {
         held(placed, member).ifPresent(other -> answered.computeIfAbsent(other, _ -> new ArrayList<>())
-                .add(placed.guard().member()));
+                .add(placed.guard().member().identity()));
     }
 
     /** Whether a member runs when a block does: one that is static as it is, or a constructor for one that is not. */

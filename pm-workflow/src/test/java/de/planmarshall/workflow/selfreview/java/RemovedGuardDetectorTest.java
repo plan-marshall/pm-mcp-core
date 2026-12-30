@@ -898,6 +898,10 @@ class RemovedGuardDetectorTest {
             { try { a(); } # } Store() { try { b(); } # }     | { try { a(); } # } Store() { b(); }        | 1
             { try { a(); } # try { b(); } # }                 | Store() { try { a(); b(); } # }            | 1
             { try { a(); } # try { b(); } # }                 | Store() { try { a(); } # try { b(); } # }  | 0
+            { try { a(); } # } { try { b(); } # }             | Store() { try { a(); } # b(); }            | 1
+            { try { a(); } # } { try { b(); } # }             | Store() { try { a(); } # try { b(); } # }  | 0
+            void init() { try { a(); } # } { try { a(); } # } | Store() { try { a(); } # }                 | 0
+            { try { a(); } # } void init() { try { a(); } # } | Store() { try { a(); } # }                 | 0
             Store() { try { a(); } # } Store(int c) { try { a(); } # } | { try { a(); } # } Store() { }    | 0
             """)
     @DisplayName("a check beside a block answers once for each member it came from, and only where it is a new one")
