@@ -4148,7 +4148,7 @@ record's shape, never its digest (link:../../../pm-runtime/doc/developer/runtime
 
 `NeedsOperatorSource` in `core.service` is the port through which each store owner contributes the kinds of work that
 need the operator, each with its count and the address of the first item (Runtime & Interaction Model § What Needs the
-Operator, at a Glance); the kinds are the closed fifteen in `NeedsOperatorSource.Kind` in the specification's order.
+Operator, at a Glance); the kinds are the closed sixteen in `NeedsOperatorSource.Kind` in the specification's order.
 `EpicRegisters` of `pm-workflow` implements it for the kind `findings`; the summary composer is `PLAN-CL-24`'s.
 
 == Machine Unit Store

@@ -253,13 +253,14 @@ class UpstreamProgramPinTest {
     @DisplayName("an unchanged executable and package start, also with a directory outside the pin")
     void matchedControlsStart() throws Exception {
         var program = executable(temp.resolve("executable/server"));
-        var executableSpec = executableSpec(program, temp.resolve("outside-dir").toString());
+        var outsideDirectory = Files.createDirectories(temp.resolve("outside-dir"));
+        var executableSpec = executableSpec(program, outsideDirectory.toString());
         var executableCatalogue = UpstreamFixture.catalogue(pool.base, executableSpec);
         var executable = pool.start(executableCatalogue, executableSpec,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));
         var prefix = packageFixture(1);
         var packageSpec = packageSpec(prefix, prefix.resolve("lib/dep0.txt").toString(),
-                temp.resolve("outside-dir").toString());
+                outsideDirectory.toString());
         var packageCatalogue = UpstreamFixture.catalogue(pool.base, packageSpec);
         var packaged = pool.start(packageCatalogue, packageSpec,
                 UpstreamServerOwner.worker(UpstreamFixture.workerId()));

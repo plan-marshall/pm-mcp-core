@@ -98,7 +98,8 @@ public final class KitIntake {
 
     /**
      * Runs the intake of an item the operator adds. A server that is registered already is added again: its tool list is
-     * fetched anew, and the tools it no longer offers are dropped with the confirmation.
+     * fetched anew, and the tools it no longer offers are dropped with the confirmation. A refused registered skill or
+     * server reaches the confirmation again, which makes it `active`.
      *
      * @param request the item's name, its source and its pin
      * @return the outcome {@code refused}, or the operator's wait

@@ -26,7 +26,7 @@ import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 
 /**
- * The needs-operator port declares the closed fifteen kinds in the specification's order and validates an entry's
+ * The needs-operator port declares the closed sixteen kinds in the specification's order and validates an entry's
  * count and address. Every datum of this test — the kind list, the address shape and the counts and nulls of the
  * contract checks — is contract data, not generated.
  */

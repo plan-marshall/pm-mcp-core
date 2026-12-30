@@ -22,6 +22,7 @@ import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -138,8 +139,8 @@ class KitSkillReadTest {
                             "a changed file has the content_changed reason"),
                     () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED), recorded.status(),
                             "the entry records the refusal"),
-                    () -> assertNotEquals(item.digests(), KitLevelOne.read(KitIntakeRecorder.skillDirectory(base,
-                            itemId)).digests(), "the disk differs from the recorded digests"));
+                    () -> assertEquals("changed", assertInstanceOf(Result.Refused.class, result).report()
+                            .findings().getFirst().rule(), "the report names the changed file"));
         }
 
         @Test
@@ -309,7 +310,7 @@ class KitSkillReadTest {
             var marker = KitIntakeRecorder.inProgressMarker(base, itemId);
             try {
                 Files.createDirectories(marker.getParent());
-                Files.writeString(marker, "intake");
+                Files.writeString(marker, ProcessHandle.current().pid() + "\nintake");
                 var result = read();
 
                 assertAll(
@@ -351,6 +352,29 @@ class KitSkillReadTest {
 
         private Result readWithFixture() {
             return new KitSkillRead(base, fixture.registry, fixture.rules, BOUNDS).read(itemId).orElseThrow();
+        }
+
+        @Test
+        @DisplayName("a confirmation writes the marker before its registry write and clears it after failure")
+        void confirmationKeepsTheMarkerDuringCommit() throws Exception {
+            var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
+            Files.writeString(installed, "# " + word() + "\n");
+            readWithFixture();
+            Files.writeString(installed, skillFiles().get(KitDigests.SKILL_FILE));
+            var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
+                    intake.update(directoryRequest(itemId, directory)), "the refused item reaches the confirmation");
+            var seen = new java.util.concurrent.atomic.AtomicBoolean();
+            fixture.storeWritesBeforeTheFailure = 0;
+            fixture.nextStoreWriteFails = true;
+            fixture.beforeStoreWriteFails = () -> seen.set(KitIntakeRecorder.intakeInProgress(base, itemId));
+
+            var step = intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides));
+
+            assertAll("The intake marker",
+                    () -> assertTrue(seen.get(), "the marker is present during the commit"),
+                    () -> assertInstanceOf(KitIntakeStep.Proposed.class, step, "the failed confirmation waits"),
+                    () -> assertFalse(KitIntakeRecorder.intakeInProgress(base, itemId),
+                            "the marker is cleared after the failure"));
         }
 
         @Test

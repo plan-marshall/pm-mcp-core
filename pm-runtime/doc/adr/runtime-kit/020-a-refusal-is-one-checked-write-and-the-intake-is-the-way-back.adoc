@@ -37,8 +37,8 @@ would be lost.
 == Consequences
 
 Every refusal reason shares one checked write. A caller that refuses must pass the condition that pins what it checked
-(its digests or its template and pin). `changeStatus` keeps the status-only operator path and also bypasses the
-replacement check for `refused`.
+(its digests or its template and pin). `changeStatus` keeps the status-only operator path and refuses the status
+`refused` with an `IllegalArgumentException`, so `refuse` is the only refusal write.
 
 == Source
 

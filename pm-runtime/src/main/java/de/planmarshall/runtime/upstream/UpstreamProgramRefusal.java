@@ -12,7 +12,7 @@ package de.planmarshall.runtime.upstream;
 import de.planmarshall.core.catalogue.TemplateRef;
 
 /**
- * The port through which a {code program_unverified} refusal of a local upstream server reaches the kit registry (Job
+ * The port through which a {@code program_unverified} refusal of a local upstream server reaches the kit registry (Job
  * Runtime § Local Upstream MCP Servers): {@code runtime.upstream} knows no kit item and does not depend on
  * {@code runtime.kit}; the kit implements this port and refuses every registered item of the template and pin.
  *

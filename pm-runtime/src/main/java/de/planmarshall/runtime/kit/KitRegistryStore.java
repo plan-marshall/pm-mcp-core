@@ -29,9 +29,11 @@ import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.StoreRefusal;
 
 /**
- * The machine's kit registry, {@code kit/registry.json} under {@code locks/kit.lock} (PM-SKILL-6). Only an operator's
- * confirmed act changes it, and every change names the {@code revision} the operator saw: the first one wins, and a later
- * one against an older revision is refused with a {@link SettingsConflict} carrying the current document.
+ * The machine's kit registry, {@code kit/registry.json} under {@code locks/kit.lock} (PM-SKILL-6). An operator's
+ * confirmed act changes most of it, and a read, comparison or start that refuses an item writes the status {@code
+ * refused} through {@link #refuse}. A change that names a {@code revision} keeps the first one winning: a later one
+ * against an older revision is refused with a {@link SettingsConflict} carrying the current document; a refusal
+ * re-reads after a conflict and writes only while its predicate accepts the entry.
  * <p>
  * The store knows neither the projects nor the credentials. Who uses an item comes from {@link KitItemUsers}, and a
  * removal returns the key of the server's credential, which its caller deletes; the files of a skill are its caller's too.
@@ -152,18 +154,21 @@ public final class KitRegistryStore {
      * @param status   its new status
      * @param revision the revision the operator saw
      * @return the registry as it was written
-     * @throws KitStoreRefusal  {@code item_unknown} if the id is not registered, {@code replacement_invalid} if the
-     *                          item replaces a shipped one and would be refused
-     * @throws KitRefusal       if the item cannot have the status
-     * @throws SettingsConflict if the document holds another revision
+     * @throws KitStoreRefusal     {@code item_unknown} if the id is not registered, {@code replacement_invalid} if the
+     *                             item replaces a shipped one and would no longer fit
+     * @throws KitRefusal          if the item cannot have the status
+     * @throws SettingsConflict    if the document holds another revision
+     * @throws IllegalArgumentException if the status is {@code refused}; a refusal is written through
+     *                             {@link #refuse(String, String, Predicate)}
      */
     public KitRegistry changeStatus(String id, KitStatus status, long revision) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(status, "status");
-        return change(revision, registry -> {
-            var item = registered(registry, id).toBuilder().status(status).build();
-            return status.state() == KitStatus.State.REFUSED ? with(registry, item) : withReplacing(registry, item);
-        });
+        if (status.state() == KitStatus.State.REFUSED) {
+            throw new IllegalArgumentException("a refusal is written through refuse(id, reason, stillChecked)");
+        }
+        return change(revision, registry -> withReplacing(registry,
+                registered(registry, id).toBuilder().status(status).build()));
     }
 
     /**

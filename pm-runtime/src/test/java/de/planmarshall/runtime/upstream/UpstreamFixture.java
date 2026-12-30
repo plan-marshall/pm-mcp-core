@@ -174,7 +174,7 @@ final class UpstreamFixture {
     /**
      * @param script the fixture server path
      * @param extra  template arguments after the script path
-     * @return the template argument vector of the fixture server; the shell path is a contract of the fixture
+     * @return the template argument vector of the fixture server; the executable copy is the program
      */
     static List<String> fixtureArgv(Path script, String... extra) {
         var argv = new ArrayList<String>();

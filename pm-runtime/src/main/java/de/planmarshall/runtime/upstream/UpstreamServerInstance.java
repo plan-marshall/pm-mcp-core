@@ -525,7 +525,8 @@ public final class UpstreamServerInstance {
      * may name another process group. The instance is settled whatever the signalling primitive answers, so a fault
      * of it leaves the pool no instance that never ends.
      *
-     * @throws IllegalStateException if the kernel refused the signal and a member of the group outlives the leader
+     * @throws IllegalStateException if the kernel refused the signal and a member of the group outlives the leader, or
+     *                               when the leader itself outlived the wait after {@code SIGKILL}
      */
     void forceKill() {
         try {

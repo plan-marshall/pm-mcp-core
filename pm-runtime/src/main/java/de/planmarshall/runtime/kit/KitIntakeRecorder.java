@@ -126,10 +126,20 @@ final class KitIntakeRecorder {
     /**
      * @param base   the base directory of the runtime
      * @param itemId the item
-     * @return whether a confirmation is between its registry write and its file move for the item
+     * @return whether a live confirmation is between its registry write and its file move for the item; a marker
+     *         whose process ended (a crash) or that is unreadable is no live confirmation
      */
     static boolean intakeInProgress(Path base, String itemId) {
-        return Files.exists(inProgressMarker(base, itemId), LinkOption.NOFOLLOW_LINKS);
+        var marker = inProgressMarker(base, itemId);
+        if (!Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        try {
+            var pid = Long.parseLong(Files.readAllLines(marker).getFirst().strip());
+            return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
+        } catch (IOException | IndexOutOfBoundsException | NumberFormatException _) {
+            return false;
+        }
     }
 
     /**
@@ -250,7 +260,7 @@ final class KitIntakeRecorder {
         var marker = inProgressMarker(ports.base(), intake.request().itemId());
         try {
             Files.createDirectories(marker.getParent());
-            Files.writeString(marker, intake.intakeId());
+            Files.writeString(marker, ProcessHandle.current().pid() + "\n" + intake.intakeId());
         } catch (IOException e) {
             return refused(intake, REGISTRY_UNWRITABLE, e.getClass().getSimpleName());
         }

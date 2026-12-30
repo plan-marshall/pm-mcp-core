@@ -276,8 +276,7 @@ class KitIntakeReAddTest {
             directory = write(outside.resolve(id("a")), skillFiles());
             var waiting = proposed(intake.add(directoryRequest(itemId, directory)));
             recorded(intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides)));
-            fixture.registry.changeStatus(itemId, KitStatus.refused("content_refused"),
-                    fixture.registry.read().revision());
+            fixture.registry.refuse(itemId, "content_refused", entry -> true);
         }
 
         @Test
@@ -311,8 +310,7 @@ class KitIntakeReAddTest {
             var server = KitIntakeRequest.builder().itemId(serverId).kind(KitItemKind.SERVER).origin(KitOrigin.MACHINE)
                     .sourceKind(KitSourceKind.REMOTE).location(address).build();
             recorded(intake.confirm(proposed(intake.add(server)), fixture.confirmation(LABELS, provides)));
-            fixture.registry.changeStatus(serverId, KitStatus.refused("tools_changed"),
-                    fixture.registry.read().revision());
+            fixture.registry.refuse(serverId, "tools_changed", entry -> true);
         }
 
         @Test

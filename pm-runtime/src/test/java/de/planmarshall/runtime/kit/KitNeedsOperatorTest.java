@@ -106,8 +106,18 @@ class KitNeedsOperatorTest {
     }
 
     @Test
-    @DisplayName("an active and an update_available item count nothing")
-    void activeAndUpdateAvailableCountNothing() {
+    @DisplayName("an active item counts nothing")
+    void activeCountsNothing() {
+        add(KitItemFixtures.skill(id("a")));
+
+        var machine = contributions(KitOrigin.MACHINE, fixture.registry);
+
+        assertTrue(machine.isEmpty(), "an active item means no contribution");
+    }
+
+    @Test
+    @DisplayName("an update_available item counts nothing")
+    void updateAvailableCountsNothing() {
         var active = add(KitItemFixtures.skill(id("a")));
         var newer = new KitSource(KitSourceKind.GIT, active.source().location(), active.source().subpath(),
                 KitItemFixtures.commit(), null);
@@ -115,7 +125,7 @@ class KitNeedsOperatorTest {
 
         var machine = contributions(KitOrigin.MACHINE, fixture.registry);
 
-        assertTrue(machine.isEmpty(), "no refused item means no contribution");
+        assertTrue(machine.isEmpty(), "an update_available item means no contribution");
     }
 
     @Test

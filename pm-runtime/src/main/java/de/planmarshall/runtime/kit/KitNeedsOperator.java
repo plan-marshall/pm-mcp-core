@@ -55,7 +55,7 @@ public final class KitNeedsOperator implements NeedsOperatorSource {
         var first = refused.getFirst();
         return List.of(Entry.builder().kind(OWNED).count(refused.size())
                 .address("/api/v1/kit/items/" + first.id())
-                .since(NeedsOperatorSource.oldest(refused.stream().map(KitItemRecord::recordedAt).toList()).orElse(null))
+                .since(null)
                 .build());
     }
 }

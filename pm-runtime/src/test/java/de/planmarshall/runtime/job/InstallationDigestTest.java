@@ -14,8 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
@@ -132,6 +134,7 @@ class InstallationDigestTest {
     @DisplayName("a shared installation prefix is refused before a file is read")
     void sharedPrefix() {
         var home = Path.of(System.getProperty("user.home"));
+        var parent = home.getParent();
 
         assertAll(
                 () -> assertEquals(InstallationDigest.SHARED_PREFIX,
@@ -141,7 +144,25 @@ class InstallationDigestTest {
                         refusal(() -> InstallationDigest.packageInstallation(home)), "the home is shared"),
                 () -> assertEquals(InstallationDigest.SHARED_PREFIX,
                         refusal(() -> InstallationDigest.packageInstallation(home.resolve(".local"))),
-                        "a shared directory of the home is shared"));
+                        "a shared directory of the home is shared"),
+                () -> assertTrue(parent == null || InstallationDigest.SHARED_PREFIX.equals(
+                        refusal(() -> InstallationDigest.packageInstallation(parent))),
+                        "a directory above the home is shared"));
+    }
+
+    @Test
+    @DisplayName("a directory where a file is expected is not a regular file")
+    void directoryIsNotRegular() throws IOException {
+        var directory = Files.createDirectories(temp.resolve("directory"));
+        var file = Files.writeString(temp.resolve("file"), "content");
+
+        assertAll(
+                () -> assertEquals(InstallationDigest.NOT_REGULAR,
+                        refusal(() -> InstallationDigest.executable(directory)),
+                        "an executable path to a directory is refused"),
+                () -> assertEquals(InstallationDigest.NOT_REGULAR,
+                        refusal(() -> InstallationDigest.packageInstallation(file)),
+                        "a package prefix that is a file is refused"));
     }
 
     @Test
@@ -160,6 +181,21 @@ class InstallationDigestTest {
                             "a missing executable is refused"));
         } finally {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
+        }
+    }
+
+    @Test
+    @DisplayName("an unreadable directory is refused")
+    void unreadableDirectory() throws IOException {
+        var prefix = Files.createDirectories(temp.resolve("pkg"));
+        var directory = Files.createDirectories(prefix.resolve("sub"));
+        Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("---------"));
+        try {
+            assertEquals(InstallationDigest.UNREADABLE,
+                    refusal(() -> InstallationDigest.packageInstallation(prefix)),
+                    "an unreadable directory refuses the package");
+        } finally {
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
         }
     }
 }

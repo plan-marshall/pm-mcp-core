@@ -331,11 +331,13 @@ class KitRegistryStoreTest {
             store.replace(shipped.id(), fitting.id(), 1L);
             var otherJob = fitting.toBuilder().provides("standards:css").build();
             var refusal = refused(() -> store.update(otherJob, 2L));
-            var refusedRegistry = store.changeStatus(fitting.id(), KitStatus.refused("level_1"), 2L);
+            var written = store.refuse(fitting.id(), "level_1", entry -> entry.digests().equals(fitting.digests()));
+            var refusedRegistry = store.read();
 
             assertAll(
                     () -> assertEquals(KitStoreRefusal.Reason.REPLACEMENT_INVALID, refusal,
                             "another job is refused"),
+                    () -> assertTrue(written, "the refusal is written"),
                     () -> assertEquals(KitStatus.refused("level_1"),
                             refusedRegistry.registered().get(fitting.id()).status(), "the item is refused"),
                     () -> assertEquals(List.of(shipped.item()), refusedRegistry.available(),
@@ -417,9 +419,9 @@ class KitRegistryStoreTest {
             store.replace(shipped.id(), replacing.id(), 1L);
             var upgraded = store(shipped(shipped.id(), "standards:css"));
 
-            var refused = upgraded.changeStatus(replacing.id(), KitStatus.refused("level_1"), 2L);
+            upgraded.refuse(replacing.id(), "level_1", entry -> true);
 
-            assertEquals(1, refused.available().size(), "only the shipped item is available");
+            assertEquals(1, upgraded.read().available().size(), "only the shipped item is available");
         }
 
         @Test

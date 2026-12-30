@@ -142,9 +142,13 @@ public final class InstallationDigest {
      */
     public static Result packageInstallation(Path prefix) {
         Objects.requireNonNull(prefix, "prefix");
+        var normalized = prefix.toAbsolutePath().normalize();
+        if (isSharedPrefix(normalized)) {
+            return new Result.Refused(SHARED_PREFIX);
+        }
         Path root;
         try {
-            root = prefix.toAbsolutePath().normalize().toRealPath();
+            root = normalized.toRealPath();
         } catch (IOException _) {
             return new Result.Refused(UNREADABLE);
         }

@@ -84,7 +84,7 @@ class KitToolComparisonTest {
     @DisplayName("an added tool and a schema whose members stand in another order write nothing")
     void addedToolAndReorderedSchema() {
         var tool = KitItemFixtures.tool("navigate");
-        var reordered = tool.toBuilder().inputSchema(schema(
+        var reordered = KitTool.builder().name(tool.name()).description(tool.description()).inputSchema(schema(
                 "{\"properties\": {\"depth\": {\"maximum\": 3, \"type\": \"integer\"}}, \"type\": \"object\"}"))
                 .build();
         var added = KitItemFixtures.tool("back");
@@ -104,7 +104,8 @@ class KitToolComparisonTest {
     @DisplayName("a changed description refuses the server and names the tool in one audit record")
     void changedDescription() {
         var recorded = KitItemFixtures.tool("navigate");
-        var offered = recorded.toBuilder().description(word()).build();
+        var offered = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
+                .build();
         var server = record(recorded);
 
         var result = comparison.compare(server, List.of(offered));
@@ -125,45 +126,61 @@ class KitToolComparisonTest {
     @DisplayName("a changed input schema refuses the server")
     void changedInputSchema() {
         var recorded = KitItemFixtures.tool("navigate");
-        var offered = recorded.toBuilder().inputSchema(schema("{\"type\": \"object\", \"required\": [\"url\"]}"))
-                .build();
+        var offered = KitTool.builder().name("navigate").description(recorded.description())
+                .inputSchema(schema("{\"type\": \"object\", \"required\": [\"url\"]}")).build();
         var server = record(recorded);
 
         var result = comparison.compare(server, List.of(offered));
 
         assertAll(
                 () -> assertEquals(List.of("navigate"), result.changedTools(), "the input schema is a change"),
-                () -> assertTrue(result.refused(), "the refusal is written"));
+                () -> assertTrue(result.refused(), "the refusal is written"),
+                () -> assertEquals(KitStatus.refused(KitToolComparison.TOOLS_CHANGED),
+                        fixture.registry.read().registered().get(serverId).status(), "the server is refused"),
+                () -> assertEquals(List.of("navigate"), events.getFirst().details().get("tools"),
+                        "the record names the tool"));
     }
 
     @Test
     @DisplayName("a changed output schema refuses the server")
     void changedOutputSchema() {
-        var recorded = KitItemFixtures.tool("navigate").toBuilder().outputSchema(schema("{\"type\": \"string\"}"))
-                .build();
-        var offered = recorded.toBuilder().outputSchema(schema("{\"type\": \"integer\"}")).build();
+        var base = KitItemFixtures.tool("navigate");
+        var recorded = KitTool.builder().name("navigate").description(base.description()).inputSchema(base.inputSchema())
+                .outputSchema(schema("{\"type\": \"string\"}")).build();
+        var offered = KitTool.builder().name("navigate").description(base.description()).inputSchema(base.inputSchema())
+                .outputSchema(schema("{\"type\": \"integer\"}")).build();
         var server = record(recorded);
 
         var result = comparison.compare(server, List.of(offered));
 
         assertAll(
                 () -> assertEquals(List.of("navigate"), result.changedTools(), "the output schema is a change"),
-                () -> assertTrue(result.refused(), "the refusal is written"));
+                () -> assertTrue(result.refused(), "the refusal is written"),
+                () -> assertEquals(KitStatus.refused(KitToolComparison.TOOLS_CHANGED),
+                        fixture.registry.read().registered().get(serverId).status(), "the server is refused"),
+                () -> assertEquals(List.of("navigate"), events.getFirst().details().get("tools"),
+                        "the record names the tool"));
     }
 
     @Test
     @DisplayName("a changed annotation refuses the server")
     void changedAnnotation() {
-        var recorded = KitItemFixtures.tool("navigate").toBuilder()
+        var base = KitItemFixtures.tool("navigate");
+        var recorded = KitTool.builder().name("navigate").description(base.description()).inputSchema(base.inputSchema())
                 .annotations(schema("{\"readOnlyHint\": true}")).build();
-        var offered = recorded.toBuilder().annotations(schema("{\"readOnlyHint\": false}")).build();
+        var offered = KitTool.builder().name("navigate").description(base.description()).inputSchema(base.inputSchema())
+                .annotations(schema("{\"readOnlyHint\": false}")).build();
         var server = record(recorded);
 
         var result = comparison.compare(server, List.of(offered));
 
         assertAll(
                 () -> assertEquals(List.of("navigate"), result.changedTools(), "the annotation is a change"),
-                () -> assertTrue(result.refused(), "the refusal is written"));
+                () -> assertTrue(result.refused(), "the refusal is written"),
+                () -> assertEquals(KitStatus.refused(KitToolComparison.TOOLS_CHANGED),
+                        fixture.registry.read().registered().get(serverId).status(), "the server is refused"),
+                () -> assertEquals(List.of("navigate"), events.getFirst().details().get("tools"),
+                        "the record names the tool"));
     }
 
     @Test
@@ -184,8 +201,10 @@ class KitToolComparisonTest {
     @DisplayName("a second comparison of a refused server writes nothing more")
     void secondComparisonWritesNothing() {
         var recorded = KitItemFixtures.tool("navigate");
+        var changed = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
+                .build();
         var server = record(recorded);
-        comparison.compare(server, List.of(recorded.toBuilder().description(word()).build()));
+        comparison.compare(server, List.of(changed));
         var revision = fixture.registry.read().revision();
 
         var result = comparison.compare(server, List.of());

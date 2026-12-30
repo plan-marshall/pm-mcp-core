@@ -46,7 +46,10 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * The launcher of local upstream MCP servers (Job Runtime § Local Upstream MCP Servers; Domain Extensions § Local MCP
  * Server Templates): it takes the template reference, the kit item's recorded pin and the project, resolves the
  * effective record through the catalogue's {@link TemplateVerdict}, and refuses a template the catalogue does not hold
- * or one whose effective record is not the referenced version and recorded pin before any process is spawned.
+ * or one whose effective record is not the referenced version and recorded pin before any process is spawned. A new
+ * start also verifies the program against the template's pin before the spawn and refuses `program_unverified` on a
+ * different digest, an unreadable file, a relative or bare `argv[0]`, a shared installation prefix or a regular file
+ * named by an `argv` element after the first that lies outside the pin.
  * <p>
  * The process is started through {@link PmExecLauncher} with the record's argument vector and its own process group,
  * an environment built from the record's {@code env} allowlist only, the listed confinement of an upstream server of
@@ -261,8 +264,9 @@ public final class UpstreamServerLauncher {
      * @param project      the project whose catalogue and confinement apply
      * @param owner        the single owner of the instance
      * @return the started or reused instance
-     * @throws UpstreamRefusal  before any spawn when the template is unknown, outdated, its catalogue unreadable, or
-     *                          it names {@code egress_hosts} without {@code HTTPS_PROXY} in its {@code env} allowlist
+     * @throws UpstreamRefusal  before any spawn when the template is unknown, outdated, its catalogue unreadable, it
+     *                          names {@code egress_hosts} without {@code HTTPS_PROXY} in its {@code env} allowlist, or
+     *                          the program does not verify against the template's pin ({@code program_unverified})
      * @throws IOException      if the process cannot be started or the ignored secret files cannot be listed
      * @throws IllegalStateException if the owner is a worker that ended before the start, or the owner ended or the
      *                               runtime stopped admitting starts while the start began or its process spawned
@@ -372,8 +376,11 @@ public final class UpstreamServerLauncher {
         try {
             requireVerifiedProgram(template, reference, project, owner);
         } catch (UpstreamRefusal refusal) {
-            programRefusal.programUnverified(reference, recordedPin);
-            throw refusal;
+            try {
+                programRefusal.programUnverified(reference, recordedPin);
+            } finally {
+                throw refusal;
+            }
         }
     }
 
