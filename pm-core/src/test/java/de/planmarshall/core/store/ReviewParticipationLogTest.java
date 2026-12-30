@@ -94,10 +94,13 @@ class ReviewParticipationLogTest {
     @Test
     @DisplayName("the current record of a key is its last line, and a changed key is another record")
     void currentRecords() {
-        var asked = of(1, 1, "first", State.IN_PROGRESS);
-        var done = of(1, 1, "first", State.PARTICIPATED);
-        var others = List.of(of(1, 1, "second", State.ABSENT), of(1, 2, "first", State.REFUSED),
-                of(2, 1, "first", State.PARTICIPATED_BUT_EMPTY));
+        var number = Generators.integers(1, 999).next();
+        var round = Generators.integers(1, 9).next();
+        var bot = "a" + CoreGenerators.lowerCaseWords(3, 12).next();
+        var asked = of(number, round, bot, State.IN_PROGRESS);
+        var done = of(number, round, bot, State.PARTICIPATED);
+        var others = List.of(of(number, round, "b" + bot, State.ABSENT), of(number, round + 1, bot, State.REFUSED),
+                of(number + 1, round, bot, State.PARTICIPATED_BUT_EMPTY));
         append(asked);
         others.forEach(this::append);
         append(done);
@@ -113,7 +116,11 @@ class ReviewParticipationLogTest {
     @Test
     @DisplayName("one transaction adds what one observation says of several reviewers, in their order")
     void severalReviewers() {
-        var observed = List.of(of(1, 1, "first", State.PARTICIPATED), of(1, 1, "second", State.ABSENT));
+        var number = Generators.integers(1, 999).next();
+        var round = Generators.integers(1, 9).next();
+        var bot = "a" + CoreGenerators.lowerCaseWords(3, 12).next();
+        var observed = List.of(of(number, round, bot, State.PARTICIPATED),
+                of(number, round, "b" + bot, State.ABSENT));
 
         write(write -> log.appendAll(write, observed));
 
@@ -156,6 +163,21 @@ class ReviewParticipationLogTest {
                 () -> assertFalse(torn.complete(), "a torn tail can be a later record"),
                 () -> assertFalse(new ReviewParticipationLog.Lines(List.of(), 0L).complete(),
                         "a torn tail alone is unread as well"));
+    }
+
+    @Test
+    @DisplayName("a torn tail alone makes the log incomplete, and the log says where it begins")
+    void tornTail() throws Exception {
+        var first = CoreGenerators.reviewParticipationRecords().next();
+        append(first);
+        var end = Files.size(log.store());
+        Files.write(log.store(), "{\"format_version\":1,".getBytes(UTF_8), StandardOpenOption.APPEND);
+
+        var torn = log.read();
+
+        assertAll(() -> assertEquals(List.of(first), torn.current(), "the line before it is read"),
+                () -> assertEquals(end, torn.tornTailOffset(), "the tail begins behind the last line"),
+                () -> assertFalse(torn.complete(), "the tail can be a later record"));
     }
 
     @Test

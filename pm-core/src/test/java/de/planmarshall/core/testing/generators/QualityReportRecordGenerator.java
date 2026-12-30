@@ -120,19 +120,23 @@ public class QualityReportRecordGenerator implements TypedGenerator<QualityRepor
     }
 
     private static ReportReviews reviews(String planId) {
+        var bot = "a" + CoreGenerators.lowerCaseWords(3, 12).next();
+        var landed = Generators.integers(1, 999).next();
+        var abandoned = landed + 1;
         return ReportReviews.builder()
                 .plans(List.of(PlanRow.builder().planId(planId).deficit(Deficit.CLEAN).actionable(figure())
                         .coverage(figure()).gateVerdict(GateVerdict.SUBSTANTIATED).build()))
                 .pullRequests(List.of(
-                        PullRequestRow.builder().planId(planId).prNumber(Generators.integers(1, 999).next())
+                        PullRequestRow.builder().planId(planId).prNumber(landed)
                                 .reviewedTree(ReviewedTree.STALE).mergedHead(sha())
-                                .reviews(List.of(new Reviewed(1, "first", sha()), new Reviewed(2, "first", null)))
-                                .bypasses(List.of(new Bypass("first", BypassKind.REFUSAL_MISREAD, null),
-                                        new Bypass("second", BypassKind.UNREVIEWED_BY_WAIVER, "waiver-1"))).build(),
-                        PullRequestRow.builder().planId(planId).prNumber(1000).reviewedTree(ReviewedTree.NOT_MERGED)
-                                .reviews(List.of()).bypasses(List.of()).build()))
-                .reviewers(List.of(ReviewerRow.builder().planId(planId).botKind("first").required(true)
-                        .participation(Participation.MEASURED).pullRequests(List.of(1000)).findings(figure())
+                                .reviews(List.of(new Reviewed(1, bot, sha()), new Reviewed(2, bot, null)))
+                                .bypasses(List.of(new Bypass(bot, BypassKind.REFUSAL_MISREAD, null),
+                                        new Bypass("b" + bot, BypassKind.UNREVIEWED_BY_WAIVER,
+                                                CoreGenerators.lowerCaseWords(3, 12).next()))).build(),
+                        PullRequestRow.builder().planId(planId).prNumber(abandoned)
+                                .reviewedTree(ReviewedTree.NOT_MERGED).reviews(List.of()).bypasses(List.of()).build()))
+                .reviewers(List.of(ReviewerRow.builder().planId(planId).botKind(bot).required(true)
+                        .participation(Participation.MEASURED).pullRequests(List.of(landed)).findings(figure())
                         .falsePositives(ReportCount.unmeasurable()).contradictions(List.of("silent_with_findings"))
                         .build()))
                 .coverage(figure()).gateEscapes(ReportCount.unmeasured(2)).notEscapes(figure()).build();

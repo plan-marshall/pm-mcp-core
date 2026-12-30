@@ -35,7 +35,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.testing.generators.CoreGenerators;
-import de.planmarshall.core.testing.generators.QualityReportRecordGenerator;
 
 /**
  * The report file of a plan (PM-WF-30, PM-IMPL-2, PM-IMPL-7): written whole by every firing of its step and covered by
@@ -62,7 +61,7 @@ class QualityReportStoreTest {
 
     @BeforeEach
     void createScope() throws IOException {
-        report = new QualityReportRecordGenerator().next();
+        report = CoreGenerators.qualityReportRecords().next();
         scope = JournalScope.plan(base, PROJECT, report.plans().getFirst());
         Files.createDirectories(scope.journalFile().getParent());
         store = new QualityReportStore(scope);
@@ -105,8 +104,8 @@ class QualityReportStoreTest {
     @Test
     @DisplayName("a report of a corpus, of another plan or under another scope's lock is not written")
     void refusals() throws Exception {
-        var corpus = new QualityReportRecordGenerator().corpus();
-        var foreign = new QualityReportRecordGenerator().next();
+        var corpus = CoreGenerators.qualityReportRecords().corpus();
+        var foreign = CoreGenerators.qualityReportRecords().next();
         var other = JournalScope.plan(base, PROJECT, foreign.plans().getFirst() + "-other");
         Files.createDirectories(other.journalFile().getParent());
         try (var transaction = locks.openTransaction()) {

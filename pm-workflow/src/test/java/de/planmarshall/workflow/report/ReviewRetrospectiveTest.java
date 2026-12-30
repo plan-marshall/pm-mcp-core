@@ -176,6 +176,22 @@ class ReviewRetrospectiveTest {
     }
 
     @Test
+    @DisplayName("keeps the versions of a reviewer apart when nobody can read whether it came")
+    void versionsWithoutParticipation() {
+        var early = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(100)).build();
+        var late = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(9_000)).build();
+        var inputs = withFindings(plan, early, late).toBuilder().versions(Map.of(BOT,
+                        List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(8_000), "2"))))
+                .reviews(new QualityInputs.Reviews(ROSTER, StoreReading.missing("unreadable"),
+                        StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of())))
+                .build();
+
+        assertEquals(List.of(new ReportCount.Stratum("first@1", ReportCount.floor(1, 0)),
+                        new ReportCount.Stratum("first@2", ReportCount.floor(1, 0))),
+                section(inputs).plans().getFirst().actionable().strata(), "each version has its lower bound");
+    }
+
+    @Test
     @DisplayName("tells a review of the merged head from one of an older head")
     void reviewedTree() {
         var older = sha();
@@ -327,12 +343,15 @@ class ReviewRetrospectiveTest {
             var withoutGates = plan.toBuilder().steps(StoreReading.read(Map.of(AUTOMATIC_REVIEW,
                     steps.get(AUTOMATIC_REVIEW)))).build();
             var unread = plan.toBuilder().steps(StoreReading.missing("unreadable")).build();
+            var unstamped = withStep(plan, GATE, firing(0, sha()).headAtCompletion(null).build());
             var again = withStep(loopBack, SELF_REVIEW, firing(100, sha()).build(), looped(1_900,
                     steps.get(GATE).firings().getFirst().headAtCompletion()));
 
             assertAll(() -> assertEquals(GateVerdict.SUBSTANTIATED, verdict(plan), "all ran on one commit"),
                     () -> assertEquals(GateVerdict.TREE_UNSUBSTANTIATED, verdict(otherTree),
                             "one gate ran on another tree"),
+                    () -> assertEquals(GateVerdict.TREE_UNSUBSTANTIATED, verdict(unstamped),
+                            "one gate does not say on which tree it ran"),
                     () -> assertEquals(GateVerdict.REVIEWED_TREE_NOT_COVERED, verdict(loopBack),
                             "none ran after the loop-back"),
                     () -> assertEquals(GateVerdict.SUBSTANTIATED, verdict(again),

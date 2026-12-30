@@ -56,20 +56,25 @@ class QualityFixtures {
     static final String CODE_REVIEW = "default:code-review";
     static final String AUTOMATIC_REVIEW = "default:automatic-review";
     static final String SONAR = "default:sonar-roundtrip";
+    static final String REPORT = "default:plan-retrospective";
     static final String LATE = "default:late-audit";
     static final String BOT = "first";
     static final String OTHER_BOT = "second";
     static final Instant START = Instant.parse("2026-12-01T10:00:00Z");
     static final Instant READ = START.plusSeconds(10_000);
 
-    private static final List<String> FILING = List.of(GATE, SELF_REVIEW, CODE_REVIEW, AUTOMATIC_REVIEW, SONAR);
-
     static List<FinalizeStepDescriptor> roster() {
         return List.of(step(GATE, 10, true, "compiler", "arch_gate"), step(SELF_REVIEW, 20, true, "self_review"),
                 step(CODE_REVIEW, 30, true, "code_review", "security_audit"),
                 step("default:push", 35, false), step(AUTOMATIC_REVIEW, 40, true, "review"),
-                step(SONAR, 50, true, "analysis"), step("default:plan-retrospective", 995, false),
+                step(SONAR, 50, true, "analysis"), step(REPORT, 995, false),
                 step("default:record-metrics", 998, false), step(LATE, 999, false, "security_audit"));
+    }
+
+    /** The steps of the roster that file findings and run before the step of the report. */
+    private static List<String> filing() {
+        return roster().stream().takeWhile(step -> !REPORT.equals(step.name()))
+                .filter(step -> !step.filesFindings().isEmpty()).map(FinalizeStepDescriptor::name).toList();
     }
 
     private static FinalizeStepDescriptor step(String name, int order, boolean headDependent, String... sources) {
@@ -89,12 +94,13 @@ class QualityFixtures {
     static QualityInputs plan() {
         var head = sha();
         var steps = new HashMap<String, StepRecord>();
-        for (var index = 0; index < FILING.size(); index++) {
-            steps.put(FILING.get(index), fired(firing(index * 100L, head).build()));
+        var filing = filing();
+        for (var index = 0; index < filing.size(); index++) {
+            steps.put(filing.get(index), fired(firing(index * 100L, head).build()));
         }
         var planId = "plan-" + CoreGenerators.lowerCaseWords(3, 12).next();
         return QualityInputs.builder().planId(planId).measuredUntil(READ)
-                .instances(StoreReading.read(List.of(instance(planId, 1, START.minusSeconds(100), admitted(FILING),
+                .instances(StoreReading.read(List.of(instance(planId, 1, START.minusSeconds(100), admitted(filing),
                         List.of()))))
                 .steps(StoreReading.read(Map.copyOf(steps))).findings(StoreReading.read(List.of())).codeReadings(1)
                 .footprint(footprint(references()))
@@ -106,7 +112,9 @@ class QualityFixtures {
 
     static List<String> admitted(List<String> filing) {
         var admitted = new ArrayList<>(filing);
-        admitted.addAll(List.of("default:push", "default:plan-retrospective", "default:record-metrics", LATE));
+        var all = filing();
+        admitted.addAll(roster().stream().map(FinalizeStepDescriptor::name).filter(step -> !all.contains(step))
+                .toList());
         return admitted;
     }
 
@@ -126,7 +134,7 @@ class QualityFixtures {
         var steps = new HashMap<>(steps(plan));
         steps.keySet().removeAll(off);
         return plan.toBuilder().steps(StoreReading.read(steps)).instances(StoreReading.read(List.of(instance(
-                plan.planId(), 1, START.minusSeconds(100), admitted(FILING.stream()
+                plan.planId(), 1, START.minusSeconds(100), admitted(filing().stream()
                 .filter(step -> !off.contains(step)).toList()),
                 Arrays.stream(names).map(name -> new PrunedElement(PrunedElement.Kind.STEP, name, PruneReason.POSTURE,
                         "posture")).toList())))).build();

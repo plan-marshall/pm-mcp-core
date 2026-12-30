@@ -37,7 +37,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.ReviewParticipationRecord;
 import de.planmarshall.core.store.HarnessUsage;
 import de.planmarshall.core.store.MetricsRow;
 import de.planmarshall.core.store.QualityReportRecord;
@@ -45,6 +47,7 @@ import de.planmarshall.core.store.QualityReportRecord.Note;
 import de.planmarshall.core.store.QualityReportRecord.Status;
 import de.planmarshall.core.store.ReportCount;
 import de.planmarshall.core.store.ReportCount.ZeroReason;
+import de.planmarshall.workflow.report.QualityInputs.ProducerVersion;
 import de.planmarshall.workflow.report.QualityInputs.PullRequest;
 
 /**
@@ -123,6 +126,48 @@ class InstrumentCensusTest {
                 .usage(new QualityInputs.Usage(StoreReading.read(List.of(used)), Set.of())).build());
 
         assertEquals(without, with, "the report counts nothing its own step left");
+    }
+
+    @Test
+    @DisplayName("name the versions of what they read beside that of the engine")
+    void versionsOfTheInput() {
+        var reviewed = reviewedOnce(QualityFixtures.finding(FindingSourceKind.REVIEW)
+                .createdAt(QualityFixtures.START.plusSeconds(9_000)).build(),
+                ReviewParticipationRecord.State.PARTICIPATED).toBuilder().versions(Map.of(QualityFixtures.BOT,
+                List.of(new ProducerVersion(QualityFixtures.START, "1"),
+                        new ProducerVersion(QualityFixtures.START.plusSeconds(8_000), "2")))).build();
+
+        var report = engine().report(reviewed);
+
+        assertAll(() -> assertEquals(List.of("0.1", "first@1", "first@2"),
+                        instrument(report, "false_positives").versions(), "the review and the finding have their own"),
+                () -> assertEquals(List.of("0.1", "first@2"), instrument(report, "escape_distance").versions(),
+                        "only the finding is counted there"),
+                () -> assertTrue(instrument(report, "yield").versions()
+                        .contains("default:automatic-review@unstated+first@2"), "the step names its reviewer too"),
+                () -> assertEquals(List.of("0.1"), instrument(report, "populations").versions(),
+                        "the engine alone tells the populations"));
+    }
+
+    @Test
+    @DisplayName("withhold the rate of released findings when that of every reviewer is withheld")
+    void withheldRates() {
+        var contradicting = engine().report(reviewedOnce(QualityFixtures.finding(FindingSourceKind.REVIEW).build(),
+                ReviewParticipationRecord.State.PARTICIPATED_BUT_EMPTY));
+
+        assertAll(() -> assertEquals(Status.WITHHELD, instrument(contradicting, "false_positives").status(),
+                        "no rate is published"),
+                () -> assertEquals("contradicting_records", instrument(contradicting, "false_positives").reason(),
+                        "the reason of the rates is that of the instrument"));
+    }
+
+    /** The plan with one reviewer, one review in a state and one finding. */
+    private QualityInputs reviewedOnce(Finding finding, ReviewParticipationRecord.State state) {
+        var merged = QualityFixtures.sha();
+        return QualityFixtures.withFindings(QualityFixtures.reviewed(plan,
+                new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of()),
+                List.of(new PullRequest(1, merged, true)),
+                QualityFixtures.review(1, QualityFixtures.BOT, state, merged)), finding);
     }
 
     @ParameterizedTest(name = "{0}: {1} for {2}")

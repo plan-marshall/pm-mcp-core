@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.report;
 
 import static de.planmarshall.workflow.report.QualityFixtures.AUTOMATIC_REVIEW;
+import static de.planmarshall.workflow.report.QualityFixtures.BOT;
 import static de.planmarshall.workflow.report.QualityFixtures.CODE_REVIEW;
 import static de.planmarshall.workflow.report.QualityFixtures.GATE;
 import static de.planmarshall.workflow.report.QualityFixtures.LATE;
@@ -264,6 +265,23 @@ class QualityChainTest {
                         "the versions are not added up"),
                 () -> assertEquals(List.of(new Stratum(SELF_REVIEW + "@1.0", one(1)),
                         new Stratum(SELF_REVIEW + "@1.1", one(2))), committed.strata(), "each version stands alone"));
+    }
+
+    @Test
+    @DisplayName("never pools what two versions of a reviewer found in one step, whose own version stayed")
+    void versionsOfAReviewer() {
+        var early = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(500)).build();
+        var late = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(3_100)).build();
+        var chain = chain(withFindings(plan, early, late, late).toBuilder().versions(Map.of(BOT, List.of(
+                new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(2_000), "2")))).build());
+        var strata = List.of(new Stratum(AUTOMATIC_REVIEW + "@unstated+first@1", one(1)),
+                new Stratum(AUTOMATIC_REVIEW + "@unstated+first@2", one(2)));
+
+        assertAll(() -> assertEquals(strata, row(chain, AUTOMATIC_REVIEW).found().committed().strata(),
+                        "each version of the reviewer stands alone"),
+                () -> assertEquals(1, row(chain, AUTOMATIC_REVIEW).firings(), "the step ran once all the same"),
+                () -> assertEquals(ReportCount.VERSIONS_DIFFER, chain.found().committed().withheldReason(),
+                        "nor does the figure over all steps add them"));
     }
 
     @Test

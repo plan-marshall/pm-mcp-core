@@ -122,9 +122,11 @@ class ReportCountTest {
         void values() {
             var first = Generators.integers(1, 9).next();
             var second = Generators.integers(1, 9).next();
+            var population = Generators.integers(10, 99).next();
+            var other = Generators.integers(10, 99).next();
 
-            assertAll(() -> assertEquals(measured(first + second, 30),
-                            ReportCount.sum(List.of(measured(first, 10), measured(second, 20))),
+            assertAll(() -> assertEquals(measured(first + second, population + other),
+                            ReportCount.sum(List.of(measured(first, population), measured(second, other))),
                             "both figures are added"),
                     () -> assertEquals(ZeroReason.STARVED, ReportCount.sum(List.of(
                                     ReportCount.measured(0, 1, ZeroReason.STARVED), measured(0, 1),

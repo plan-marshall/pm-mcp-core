@@ -29,6 +29,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -40,12 +41,13 @@ import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.SuppressReason;
+import de.planmarshall.core.store.QualityReportRecord.Missing;
 import de.planmarshall.core.store.QualityReportRecord.Mode;
 import de.planmarshall.core.store.QualityReportRecord.Populations;
 import de.planmarshall.core.store.QualityReportRecord.Status;
 import de.planmarshall.core.store.ReportQualityChain.Presence;
 import de.planmarshall.core.store.ReportQualityChain.StepRow;
-import de.planmarshall.core.testing.generators.QualityReportRecordGenerator;
+import de.planmarshall.core.testing.generators.CoreGenerators;
 
 /**
  * The one shape of {@code quality-report.json} (PM-WF-30, PM-IMPL-2): what the codec writes fits the schema and reads
@@ -62,7 +64,7 @@ class QualityReportCodecTest {
 
     @BeforeEach
     void createReport() {
-        report = new QualityReportRecordGenerator().next();
+        report = CoreGenerators.qualityReportRecords().next();
     }
 
     private static String written(QualityReportRecord report) {
@@ -84,7 +86,7 @@ class QualityReportCodecTest {
     @DisplayName("the report of a plan, that of a corpus and one without reviews and usage are written and read")
     void roundTrips() {
         assertRoundTrip(report);
-        assertRoundTrip(new QualityReportRecordGenerator().corpus());
+        assertRoundTrip(CoreGenerators.qualityReportRecords().corpus());
         var missing = List.of(new QualityReportRecord.Missing(report.plans().getFirst(), "no_pull_request"));
         assertRoundTrip(report.toBuilder().reviewRetrospective(null).reviewMissing(missing).spend(null)
                 .spendMissing(missing).build());
@@ -245,6 +247,7 @@ class QualityReportCodecTest {
         var population = Integer.MAX_VALUE + Generators.longs(1L, 1_000_000L).next();
 
         assertRoundTrip(report.toBuilder().qualityChain(chainWith(ReportCount.unmeasured(population))).build());
+        assertRoundTrip(report.toBuilder().qualityChain(chainWith(ReportCount.unmeasured(Long.MAX_VALUE))).build());
     }
 
     private ReportQualityChain chainWith(ReportCount unattributed) {
@@ -309,6 +312,10 @@ class QualityReportCodecTest {
                 refused("missing reviews without a reason", each -> each.toBuilder().reviewRetrospective(null)
                         .build()),
                 refused("missing usage without a reason", each -> each.toBuilder().spend(null).build()),
+                refused("another plan without reviews", each -> each.toBuilder().reviewRetrospective(null)
+                        .reviewMissing(List.of(new Missing("other", "no_pull_request"))).build()),
+                refused("another plan without usage", each -> each.toBuilder().spend(null)
+                        .spendMissing(List.of(new Missing("other", "unreadable"))).build()),
                 refused("a census that counts too few", each -> each.toBuilder()
                         .instrumentCensus(ReportCount.unmeasurable()).build()),
                 refused("no census among the instruments", each -> each.toBuilder()
@@ -316,6 +323,26 @@ class QualityReportCodecTest {
                         .build()),
                 refused("an instrument twice", each -> each.toBuilder().instruments(List.of(
                         each.instruments().getFirst(), each.instruments().getFirst())).build()));
+    }
+
+    static Stream<Arguments> negativeNumbers() {
+        var negative = -Generators.integers(1, 1_000).next();
+        return Stream.of(
+                Arguments.of("a deliverable", (Executable) () -> new ReportFootprint.Deliverable(negative,
+                        ReportCount.unmeasurable(), List.of())),
+                Arguments.of("a round", (Executable) () -> new ReportReviews.Reviewed(negative, "bot", null)),
+                Arguments.of("a pull request", (Executable) () -> new ReportReviews.PullRequestRow("plan", negative,
+                        ReportReviews.ReviewedTree.NOT_MERGED, List.of(), null, List.of())),
+                Arguments.of("a reviewed pull request", (Executable) () -> new ReportReviews.ReviewerRow("plan",
+                        "bot", true, ReportReviews.Participation.MEASURED, List.of(1, negative),
+                        ReportCount.unmeasurable(), ReportCount.unmeasurable(), List.of())));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("negativeNumbers")
+    @DisplayName("a negative number the reader refuses cannot be written either")
+    void negativeNumber(String name, Executable row) {
+        assertThrows(IllegalArgumentException.class, row, "the number of %s is refused".formatted(name));
     }
 
     private static Arguments refused(String name, UnaryOperator<QualityReportRecord> change) {
