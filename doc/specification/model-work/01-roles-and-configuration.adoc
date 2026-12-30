@@ -12,7 +12,7 @@ link:../../Specification.adoc[Specification] » link:../model-work.adoc[Model Wo
 == Roles as Configuration Artifacts
 _See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-1[PM-WORK-1: Roles as Configuration], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-14[PM-WF-14: Task Envelopes, Model Slots & Usage per Task], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-6[PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-5[PM-SKILL-5: Skill Extensions]_
 
-Every piece of model work is a task of a role (xref:02-task-protocol.adoc[Task Protocol]). A role is one JSON artifact; the server knows no fixed role. A workflow state names a role by its name, and the one model caller (<<model-caller>>) reads the role's effective configuration (its artifact, with the harness, model, and effort of <<role-assignment>>) and acts on it. Changing or adding a role is an edit of a role set, and moving a role to another harness or model an edit of a role set or of a role assignment, never a code change.
+Every piece of model work is a task of a role (xref:02-task-protocol.adoc[Task Protocol]). A role is one JSON artifact; outside the three built-in system roles (`judge`, `steward`, and `kit-labeller`, whose exemptions and prompt bindings this specification defines), the server knows no fixed role. A workflow state names a role by its name, and the one model caller (<<model-caller>>) reads the role's effective configuration (its artifact, with the harness, model, and effort of <<role-assignment>>) and acts on it. Changing or adding a role is an edit of a role set, and moving a role to another harness or model an edit of a role set or of a role assignment, never a code change.
 
 [#role-artifact]
 === Role Artifact Schema
@@ -284,7 +284,6 @@ The release ships a *default assignment* beside the shipped set, `classpath:/rol
 [#steward-role]
 === Steward Role
 _See Requirements link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-1[PM-WORK-1: Roles as Configuration], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WORK-6[PM-WORK-6: Role Qualification], link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-1[PM-SEC-1: Two-Boundary Security Model & Untrusted Content Containment]_
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-57[PM-WATCH-DISP-57]_
 
 The shipped `read_only` role `steward` advises the operator on the machine's choices in the onboarding and the machine's settings. It reads the harness profiles of the enrolled harnesses, the models they offer, the model catalogue, the roles with their classes and the default assignment, and the qualification records of the machine's projects, all as facts of its task; it never chooses.
 
@@ -346,7 +345,7 @@ The topics of a role are defined by the `role` field of the corpus items, never 
 
 [#grading]
 === Grading
-_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-51[PM-WATCH-DISP-51], link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-57[PM-WATCH-DISP-57]_
+_Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-51[PM-WATCH-DISP-51]_
 
 `pm-operator roles qualify <role>` (<<operator-roles>>) grades the configuration of the role's effective artifact:
 
