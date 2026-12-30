@@ -1100,7 +1100,8 @@ planning re-derives its verification scope; `Done.unverified()` carries the unve
 `loopBackOutline(reason, consumed, budget)` bounds the reason to 1 to 2000 characters and refuses over the loop-back
 budget.
 
-`PlanQGateVerdict` runs the mechanical checks of `plan.qgate` and decides `clean` or `blocking` from the persisted
+`PlanQGateVerdict` (a type of `workflow.engine`, whose revision guards call it) runs the mechanical checks of
+`plan.qgate` and decides `clean` or `blocking` from the persisted
 blocking pending findings and the blocking mechanical findings, or answers `precondition_unmet` when the build map
 refuses the second derivation
 (link:../adr/workflow-plan/044-the-q-gate-files-its-mechanical-findings-through-a-filer.adoc[ADR 044]):
