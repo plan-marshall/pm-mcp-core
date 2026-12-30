@@ -26,6 +26,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -343,6 +344,18 @@ class QualityReportCodecTest {
     @DisplayName("a negative number the reader refuses cannot be written either")
     void negativeNumber(String name, Executable row) {
         assertThrows(IllegalArgumentException.class, row, "the number of %s is refused".formatted(name));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"NOT_ADMITTED, posture", "ADMITTED_NOT_FIRED, no_change", "AFTER_WINDOW,"})
+    @DisplayName("a step that did not run has no firing")
+    void firingsWithoutARun(Presence presence, @Nullable String reason) {
+        var row = StepRow.builder().planId(report.plans().getFirst()).stepId("default:self-review")
+                .presence(presence).reason(reason).versions(List.of());
+
+        assertEquals(0, row.firings(0).build().firings(), "without a firing the row is fine");
+        row.firings(Generators.integers(1, 9).next());
+        assertThrows(IllegalArgumentException.class, row::build, "a firing would mean that the step ran");
     }
 
     private static Arguments refused(String name, UnaryOperator<QualityReportRecord> change) {

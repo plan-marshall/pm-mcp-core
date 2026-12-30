@@ -172,6 +172,23 @@ class UsageSectionTest {
     }
 
     @Test
+    @DisplayName("has a lower bound per cause when the steps of another plan cannot be read")
+    void unreadSteps() {
+        var firing = firing(100, sha()).build();
+        var used = row(firing.queueTaskIds().getFirst(), Phase.PHASE_6_FINALIZE, SpendClass.SUBMITTED,
+                HarnessUsage.fromEndpoint(10L, 1L));
+        var unread = using(plan(), row(QualityFixtures.task(), Phase.PHASE_6_FINALIZE, SpendClass.SUBMITTED,
+                HarnessUsage.fromEndpoint(20L, 2L))).toBuilder().steps(StoreReading.missing("unreadable")).build();
+
+        var spend = engine().corpus(List.of(using(withStep(plan, SELF_REVIEW, firing), used), unread), READ).spend();
+
+        assertAll(() -> assertEquals(ReportCount.floor(11, 1).over(1, 2), step(spend, SELF_REVIEW).causes()
+                        .getFirst().totalTokens(), "nobody knows which step used the other tokens"),
+                () -> assertEquals(ReportCount.measured(33, 2, ZeroReason.FIRED).over(2, 2),
+                        phase(spend, Phase.PHASE_6_FINALIZE).totalTokens(), "their phase is known"));
+    }
+
+    @Test
     @DisplayName("has no findings and no causes for a step that did not run")
     void notRun() {
         var step = step(engine().report(notFired(plan, SONAR)).spend(), SONAR);

@@ -41,6 +41,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.FindingSourceKind;
@@ -175,6 +176,23 @@ class ReviewRetrospectiveTest {
                         .withheldReason(), "nor what there is to act on"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Resolution.class, names = {"REJECTED", "FIXED"})
+    @DisplayName("withholds the rate of a version whose records contradict each other, beside that of another version")
+    void contradictionOfAVersion(Resolution resolution) {
+        var early = resolved(FindingSourceKind.REVIEW, resolution).createdAt(START.plusSeconds(100)).build();
+        var late = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(9_000)).build();
+        var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true))), early, late)
+                .toBuilder().versions(Map.of(BOT, List.of(new ProducerVersion(START, "1"),
+                        new ProducerVersion(START.plusSeconds(8_000), "2")))).build();
+        var contradicting = ReportCount.withheld(1, "contradicting_records");
+
+        assertEquals(List.of(new ReportCount.Stratum("first@1", resolution == Resolution.REJECTED
+                        ? ReportCount.measured(1, 1, ZeroReason.FIRED) : contradicting),
+                        new ReportCount.Stratum("first@2", contradicting)),
+                section(inputs).reviewers().getFirst().falsePositives().strata(), "each version has its own rate");
+    }
+
     @Test
     @DisplayName("keeps the versions of a reviewer apart when nobody can read whether it came")
     void versionsWithoutParticipation() {
@@ -241,14 +259,21 @@ class ReviewRetrospectiveTest {
     }
 
     @Test
-    @DisplayName("takes a review without a commit for one of the head it was observed at")
+    @DisplayName("does not take the head a review was observed at for the commit it covers")
     void reviewWithoutCommit() {
         var unnamed = review(1, BOT, State.PARTICIPATED, null).toBuilder().headAtObservation(merged).build();
+        var older = review(1, OTHER_BOT, State.PARTICIPATED, sha());
+        var outside = new PullRequest(1, merged, false);
 
-        var row = section(ROSTER, unnamed).pullRequests().getFirst();
+        var byFinalize = section(ROSTER, unnamed, older).pullRequests().getFirst();
+        var byAPerson = section(reviewed(plan, ROSTER, List.of(outside), unnamed)).pullRequests().getFirst();
 
-        assertAll(() -> assertEquals(ReviewedTree.CURRENT, row.reviewedTree(), "the merged head was reviewed"),
-                () -> assertEquals(List.of(), row.bypasses(), "and the audit says the same"));
+        assertAll(() -> assertEquals(ReviewedTree.UNESTABLISHED, byFinalize.reviewedTree(),
+                        "one review may have seen the merged head"),
+                () -> assertEquals(List.of(), byFinalize.bypasses(), "the barrier of the merge judged that review"),
+                () -> assertEquals(ReviewedTree.UNESTABLISHED, byAPerson.reviewedTree(), "nobody knows it here either"),
+                () -> assertEquals(List.of(new Bypass(BOT, BypassKind.MERGED_OUTSIDE_FINALIZE, null)),
+                        byAPerson.bypasses(), "and no barrier judged it"));
     }
 
     @Test

@@ -218,6 +218,33 @@ class CorpusFoldTest {
     }
 
     @Test
+    @DisplayName("counts no plan as repaired that names itself")
+    void repairsItself() {
+        var itself = first.toBuilder().landing(new Landing(true, first.planId())).build();
+
+        assertEquals(ReportCount.floor(0, 2), corpus(itself, second).repairedLandings(), "no other plan names it");
+    }
+
+    @Test
+    @DisplayName("makes the figures of the reviews lower bounds when the pull requests of a plan cannot be read")
+    void unreadPullRequests() {
+        var unread = second.toBuilder().reviews(new QualityInputs.Reviews(null, StoreReading.read(List.of()),
+                StoreReading.missing("unreadable"), StoreReading.read(List.of()))).build();
+
+        var complete = corpus(first, second).reviewRetrospective();
+        var partial = corpus(first, unread).reviewRetrospective();
+
+        assertAll(() -> assertEquals(ReportCount.measured(1, 1, ZeroReason.FIRED).over(1, 1), complete.coverage(),
+                        "a plan without a pull request lacks nothing"),
+                () -> assertEquals(ReportCount.floor(1, 1).over(1, 2), partial.coverage(),
+                        "the coverage reached one of two plans"),
+                () -> assertEquals(ReportCount.floor(1, 1).over(1, 2), partial.gateEscapes(),
+                        "so did the escapes of the gates"),
+                () -> assertEquals(ReportCount.floor(0, 1).over(1, 2), partial.notEscapes(),
+                        "and a zero is none any more"));
+    }
+
+    @Test
     @DisplayName("needs a plan, and each only once")
     void refusals() {
         var engine = engine();
