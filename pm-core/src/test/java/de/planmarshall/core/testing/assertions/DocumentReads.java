@@ -175,8 +175,8 @@ public class DocumentReads {
         if (scan.violations().isEmpty()) {
             return "";
         }
-        return scan.violations().size() + " finding(s): a test opens no document of the specification (below doc:"
-                + " specification, plans, implementation-watch and Traceability.adoc), because a pull request that"
+        return scan.violations().size() + " finding(s): a test opens no document of the specification (below doc: "
+                + String.join(", ", new TreeSet<>(DOCUMENTS)) + "), because a pull request that"
                 + " changes only those skips the build (ADR"
                 + " doc/adr/016-schemas-are-files-of-the-implementing-module.adoc, Own inputs only). Hold the list or"
                 + " the value as a literal in the test and name its section in a comment; a class whose literal opens"
