@@ -257,7 +257,11 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
     private static Map<SurfaceCandidate, String> writers(Detector detector, RoundInput input) {
         var writers = new HashMap<SurfaceCandidate, String>();
         var pending = new HashMap<>(detector.removals(input.surface()));
-        var open = parts(detector, input.surface());
+        var later = parts(detector, input.surface());
+        Map<Detector.Removal, Detector.Removal> open = new LinkedHashMap<>();
+        for (var removal : later) {
+            open.put(removal, removal);
+        }
         var versions = input.versions().stream().filter(version -> detector.contentClasses()
                 .contains(SurfacerSelection.contentClassOf(version.path()))).toList();
         var replay = new SurfaceReplay(input.surface(), versions);
@@ -268,9 +272,11 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var unsure = new HashSet<SurfaceCandidate>();
         for (var written : replay.ends()) {
             var files = replay.after(written);
-            var still = stillMissing(open, parts(detector, files));
-            pending.values().removeIf(each -> !still.containsAll(each));
+            var earlier = parts(detector, files);
+            var still = stillMissing(open, earlier, later);
+            pending.values().removeIf(each -> !still.keySet().containsAll(each));
             open = still;
+            later = earlier;
             for (var candidate : pending.keySet()) {
                 if (replay.isUnseen(candidate.path(), written, files)) {
                     // nobody knows what the file held then, so only an earlier change can be named
@@ -293,20 +299,24 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
                 .sorted(Comparator.comparing(Detector.Removal::at)).toList();
     }
 
-    /** Those of some removals that were missing before too; another equal one that was missing then stands for one. */
-    private static List<Detector.Removal> stillMissing(List<Detector.Removal> open, List<Detector.Removal> missing) {
-        var others = new ArrayList<>(missing);
-        others.removeAll(open);
-        var still = new ArrayList<Detector.Removal>();
-        for (var removal : open) {
-            var equal = others.stream().filter(removal::isLike).findFirst();
-            if (missing.contains(removal)) {
-                still.add(removal);
+    /**
+     * The removals that were missing one change earlier too, each with the one that was missing then in its place:
+     * itself, or an equal one that this change wrote back while it took this one.
+     */
+    private static Map<Detector.Removal, Detector.Removal> stillMissing(Map<Detector.Removal, Detector.Removal> open,
+            List<Detector.Removal> earlier, List<Detector.Removal> later) {
+        var writtenBack = new ArrayList<>(earlier);
+        writtenBack.removeAll(later);
+        var still = new LinkedHashMap<Detector.Removal, Detector.Removal>();
+        open.forEach((removal, current) -> {
+            var equal = writtenBack.stream().filter(current::isLike).findFirst();
+            if (earlier.contains(current)) {
+                still.put(removal, current);
             } else if (equal.isPresent()) {
-                others.remove(equal.get());
-                still.add(removal);
+                writtenBack.remove(equal.get());
+                still.put(removal, equal.get());
             }
-        }
+        });
         return still;
     }
 

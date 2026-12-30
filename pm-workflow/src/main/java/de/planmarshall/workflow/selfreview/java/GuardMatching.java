@@ -55,7 +55,7 @@ final class GuardMatching {
     private record Pair(Guard left, Guard right, int likeness) {
     }
 
-    /** How many tokens on each side of a guard are its surroundings. */
+    /** How many names and values on each side of a guard are its surroundings. */
     private static final int SURROUNDINGS = 16;
 
     /** An emptiness after {@code strip}, which is a blankness. */
@@ -129,8 +129,8 @@ final class GuardMatching {
     }
 
     /**
-     * The number of names and values close to two guards that are the same, which tells equal guards of one member
-     * apart. Equal numbers leave the order to decide.
+     * How many names and values around two guards are the same in the same order, which tells equal guards of one
+     * member apart. Equal numbers leave the order of the guards to decide.
      */
     private static int likeness(SourcePair source, Guard left, Guard right) {
         var base = source.base();
@@ -142,10 +142,27 @@ final class GuardMatching {
         var after = head.body(right.member());
         var from = left.place().position();
         var to = right.place().position();
-        return Math.toIntExact(IntStream.rangeClosed(-Math.min(SURROUNDINGS, Math.min(from, to)),
-                Math.min(SURROUNDINGS, Math.min(before.size() - from, after.size() - to) - 1))
-                .filter(step -> before.get(from + step).kind() != Kind.SYMBOL
-                        && before.get(from + step).text().equals(after.get(to + step).text())).count());
+        return common(nearest(before.subList(0, from).reversed()), nearest(after.subList(0, to).reversed()))
+                + common(nearest(before.subList(from, before.size())), nearest(after.subList(to, after.size())));
+    }
+
+    private static List<String> nearest(List<Token> tokens) {
+        return tokens.stream().filter(token -> token.kind() != Kind.SYMBOL).limit(SURROUNDINGS).map(Token::text)
+                .toList();
+    }
+
+    /** The length of the longest sequence two lists have in common, whatever stands in between. */
+    private static int common(List<String> left, List<String> right) {
+        var lengths = new int[right.size() + 1];
+        for (var word : left) {
+            var shorter = 0;
+            for (var index = 0; index < right.size(); index++) {
+                var without = lengths[index + 1];
+                lengths[index + 1] = word.equals(right.get(index)) ? shorter + 1 : Math.max(without, lengths[index]);
+                shorter = without;
+            }
+        }
+        return lengths[right.size()];
     }
 
     private static boolean same(Guard left, Guard right) {
