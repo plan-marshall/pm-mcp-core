@@ -16,7 +16,15 @@
  * advance chains in one transaction: it runs {@code auto} states through their primitives, pushes a
  * {@link de.planmarshall.workflow.engine.CallStack} frame on a {@code call} and enters the sub-workflow's start state,
  * pops exactly one frame on a sub-workflow's terminal and routes the returned outcome at the calling state, and stops at
- * the first state that rests or at a terminal of the top-level unit. The result is an
+ * the first state that rests or at a terminal of the top-level unit. The engine class is the public face of that:
+ * {@link de.planmarshall.workflow.engine.StateWalk}, implemented by
+ * {@link de.planmarshall.workflow.engine.EngineWalk}, is the walk through the states, and
+ * {@link de.planmarshall.workflow.engine.StatePassage} is the one place of what a scope does between two states (its
+ * phase, its history lines, its waits, the version a server event composes).
+ * {@link de.planmarshall.workflow.engine.CallBinding} binds the inputs of a call,
+ * {@link de.planmarshall.workflow.engine.SlotFills} fills the slots,
+ * {@link de.planmarshall.workflow.engine.PlanPause} decides the operator's pause and
+ * {@link de.planmarshall.workflow.engine.PrimitiveRuns} runs a primitive as a command. The result is an
  * {@link de.planmarshall.workflow.engine.EngineStep}: the scope rests and waits for an event, the unit ended, or a
  * condition was raised on the current state. Each carries the new status, which the caller writes in the transaction of
  * the advance, so the engine keeps no state outside the status store (PM-ARCH-4).
