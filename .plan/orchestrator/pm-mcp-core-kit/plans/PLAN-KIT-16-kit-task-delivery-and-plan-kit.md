@@ -5,7 +5,7 @@ workstream: WS-06
 
 ## First Instruction
 
-Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13) are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
 
 A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
 
@@ -47,7 +47,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
 ## Standing Constraints
 
 - Workflow rules: tests first; R10; R13; R11 (`workflow-envelope`, `workflow-plan` guides and one ADR per decision; next free ADR number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double.
-- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - The closure plan PLAN-CL-38, which this plan waited for, landed as #1141 (`a552a5aea`): re-read the files it changed on `origin/main`.
 - Owed outside: the producer calling selection in Phase 4 and the task-record write (`plan-marshall-mcp`); the `kit explain` screens (`pm-mcp-clients`).
 
@@ -126,7 +126,7 @@ Give the selection a place to live: a `tools` field on the task record that the 
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-16-kit-task-delivery-and-plan-kit.md
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-16-kit-task-delivery-and-plan-kit.md
 ```
 
 ## Write-Boundary

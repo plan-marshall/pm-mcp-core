@@ -5,7 +5,7 @@ workstream: WS-08
 
 ## First Instruction
 
-Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13, R24) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10, R11, R12, R13, R24) are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
 
 ## Objective
 
@@ -45,7 +45,7 @@ The confirmation of an update stays the default. Where the operator has remember
 ## Standing Constraints
 
 - Workflow rules: tests first; R10; R13; R11 (one ADR per decision, next free number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double (EasyMock).
-- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
 - The consent takes the place of the operator's question and of no check: no condition of the intake is relaxed.
 - Owed outside: the display of `read_from` and of what a call sends in both clients and the prompt for the source of a licence (`pm-mcp-clients`; the message's author has not sent it, the operator names the epic), the units `onboard.kit-update` and `settings.kit-check-consent` with the event `kit_update_due` (the message asks that the plan which builds the units runs them through the workflow verification), the link `confirm_remember`, the start of the schedule, the adapters of the two seams, the report's detail in the local API (`plan-marshall-mcp`); the clients' share was sent to `pm-mcp-clients` by the message's author.
 - The unattended upgrade of the runtime (decision 4 of the message) is not here: `closing-register.md` of `pm-mcp-core-closure` holds it as blocked outside.
@@ -105,7 +105,7 @@ The confirmation of an update stays the default. Where the operator has remember
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-21-updates-under-a-remembered-consent.md
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-21-updates-under-a-remembered-consent.md
 ```
 
 ## Write-Boundary

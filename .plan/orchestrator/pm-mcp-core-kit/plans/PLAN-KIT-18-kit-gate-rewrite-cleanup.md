@@ -5,7 +5,7 @@ workstream: WS-07
 
 ## First Instruction
 
-Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10) and the ids `land-spec` cites are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
+Read `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` before the rest of this spec. The kit epic has no rules file of its own; the rule ids this spec cites (R10) are defined there, and those rules bind this plan. The other rules of that file do not. Note its revision and these ids in the progress file and in the landing.
 
 A "failing at `<commit>`" in a _Done when_ is met by a test seen to fail without the change; `main` has moved since that commit.
 
@@ -23,8 +23,8 @@ PLAN-KIT-04 dropped a 288-file `verify -Ppre-commit` rewrite and PLAN-KIT-05 a 2
 ## Standing Constraints
 
 - Mechanical and wide: it touches many test files, so it runs only when no other plan is in flight on the `pm-core`, `pm-workflow` or `pm-runtime` test trees (the Expected Surface below makes the disjointness gate sequence it; the closure branch it waited for landed as #1144, `0395cddc2`).
-- Build: `land-spec`, _Gates_ 1: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`. Sonar: `land-spec`, _Gates_ 5: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
-- File limit: more than 100 changed files means the split of `land-spec`, _Setup_ 1; count the gate's rewrites before the first pull request. A run that rewrites nothing opens no pull request: report that to the operator and stop.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`. Sonar: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
+- File limit: more than 100 changed files are split into parts of at most 100, each a pull request of its own from `origin/main` that passes every gate, and the landing is filed once, after the last part; count the gate's rewrites before the first pull request. A run that rewrites nothing opens no pull request: report that to the operator and stop.
 - Workflow rules: R10; no behaviour change; no dependency or POM change.
 
 ## Claim Labels
@@ -56,7 +56,7 @@ PLAN-KIT-04 dropped a 288-file `verify -Ppre-commit` rewrite and PLAN-KIT-05 a 2
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-18-kit-gate-rewrite-cleanup.md
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-kit/plans/PLAN-KIT-18-kit-gate-rewrite-cleanup.md
 ```
 
 ## Write-Boundary
