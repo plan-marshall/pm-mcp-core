@@ -18,9 +18,10 @@ The validator becomes a list of checks, and pm's own run as a rule set in the co
 
 | Plan | Status | Notes |
 |------|--------|-------|
-| PLAN-SE-04-the-validator-is-split-into-checks | staged | neutral split; needs no dependency |
-| PLAN-SE-05-the-plan-rules-run-in-the-core | staged | rule set, the known differences; P2 |
+| PLAN-SE-04-the-validator-is-split-into-checks | shipped | #1353; `landings/PLAN-SE-04.md` |
+| PLAN-SE-05-the-plan-rules-run-in-the-core | staged | the rule set: plan checks and invariants |
+| PLAN-SE-13-one-verdict-from-both-verifiers | staged | the known differences, the ids, the comparison; P2 |
 
 ## Sequencing and Surface Notes
 
-- SE-04 waits outside for PLAN-CL-117. SE-05 needs SE-01 and SE-04. Disjoint from WS-02 but for the package `dialect`, which SE-03 and SE-05 both extend.
+- SE-05 needs SE-10, SE-13 needs SE-05 and SE-12 and waits outside for cuioss/cui-workflow#74, points 1 and 2. Disjoint from WS-02 but for the package `dialect`, which both extend.
