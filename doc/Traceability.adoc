@@ -4364,6 +4364,38 @@ Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize
 
 Documentation: link:../pm-workflow/doc/developer/workflow-finalize.adoc#_the_server_owned_sections[Finalize Pipeline Developer Guide § The Server-Owned Sections]
 
+Implementation (the quality report of a plan and of a corpus: its record, codec and store, the log of the review
+participation, and the engine that derives every figure from the records it is handed. The step
+`default:plan-retrospective`, the readers of the stores and the operator command are not implemented here):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/QualityReportEngine.java[QualityReportEngine],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/QualityInputs.java[QualityInputs],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/QualityChain.java[QualityChain],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/ReviewRetrospective.java[ReviewRetrospective],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/FootprintSection.java[FootprintSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/UsageSection.java[UsageSection],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/InstrumentCensus.java[InstrumentCensus],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/CorpusFold.java[CorpusFold],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QualityReportRecord.java[QualityReportRecord],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReportCount.java[ReportCount],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QualityReportCodec.java[QualityReportCodec],
+link:../pm-core/src/main/java/de/planmarshall/core/store/QualityReportStore.java[QualityReportStore],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewParticipationLog.java[ReviewParticipationLog]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/QualityReportEngineTest.java[QualityReportEngineTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/QualityChainTest.java[QualityChainTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/ReviewRetrospectiveTest.java[ReviewRetrospectiveTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/UsageSectionTest.java[UsageSectionTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/InstrumentCensusTest.java[InstrumentCensusTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/CorpusFoldTest.java[CorpusFoldTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/QualityReportCodecTest.java[QualityReportCodecTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReportCountTest.java[ReportCountTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/QualityReportStoreTest.java[QualityReportStoreTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ReviewParticipationLogTest.java[ReviewParticipationLogTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc#_the_quality_report[Operator Reports Developer Guide § The Quality Report],
+link:../pm-workflow/doc/adr/workflow-report/003-one-engine-derives-the-quality-report-of-a-plan-and-of-a-corpus.adoc[ADR workflow-report/003],
+link:../pm-core/doc/adr/core-store/182-the-quality-report-lists-rows-and-the-figures-derived-from-them.adoc[ADR core-store/182]
+
 [#PM-WF-31]
 === PM-WF-31: Lessons
 
@@ -9100,6 +9132,15 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/JavaS
 
 Documentation: link:../pm-workflow/doc/developer/workflow-selfreview.adoc[Pre-Submission Self-Review Developer Guide],
 link:../pm-workflow/doc/adr/workflow-selfreview/001-a-surfacer-reads-values-and-its-detectors-decide-its-reach.adoc[ADR workflow-selfreview/001]
+
+Implementation (the extension point of the retrospective aspect: a domain's instrument of the quality report, which runs
+only when its domain was detected over the realized footprint. No domain registers one yet):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/RetrospectiveAspectInstrument.java[RetrospectiveAspectInstrument],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/InstrumentCensus.java[InstrumentCensus]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/report/InstrumentCensusTest.java[InstrumentCensusTest]
+
+Documentation: link:../pm-workflow/doc/developer/workflow-report.adoc#_the_quality_report[Operator Reports Developer Guide § The Quality Report]
 
 [#PM-EXT-6]
 === PM-EXT-6: Configuration Split by Owner Class (Team, Operator, Server State)

@@ -51,6 +51,34 @@ makes goes through the store that owns it.
   and its split, the coverage, and the figure per phase, per role with the harness, model and effort the role pins, per
   model and harness, per spend class and per cause class; the plan's wall time rides beside them.
 
+== The quality report
+
+`QualityReportEngine` derives the report of a plan after its landing, and that of several plans, from records the caller
+read (PM-WF-30; Phase Workflows § Post-Run Quality Report;
+link:../adr/workflow-report/003-one-engine-derives-the-quality-report-of-a-plan-and-of-a-corpus.adoc[ADR 003]). It gates
+nothing and fails for no unreadable store.
+
+* `QualityInputs` — the records of one plan. A store is a `StoreReading`: its content, or the reason there is none.
+  `versions` names the version of a step, a reviewer or an aspect with the instant it began. `presenceMissing` says why
+  nothing can be told about the steps.
+* `ReportWindow` — the finding-filing steps, derived from what the registered steps declare, and the window that ends with
+  the report's own step. `inside` leaves out what an archive holds beyond that end; the engine calls it first. `isBeforeReview` tells the gates
+  a review stands behind.
+* `QualityChain` — a row per step with its presence, the coverage, the yield, the second reading and the escape distance.
+* `StepVersion` — the version of a step with those of the reviewers that took part in it, and how figures over several of
+  them are told apart.
+* `ReviewRetrospective`, `FootprintSection`, `UsageSection` — the other sections.
+* `Instrument`, `RetrospectiveAspectInstrument`, `InstrumentCensus` — what each instrument declares, the extension point of
+  a domain, and the count of all of them.
+* `CorpusFold` — puts the examined plans into one `QualityReportRecord`.
+
+A new section adds its rows to `PlanExamination` and derives its figures from the rows of all plans, never from the
+figures of single plans, except by `ReportCount.sum` and `sumByProducer`. A new instrument is a constant of `Instrument`
+with what it proves; `InstrumentCensus` then needs its status, which the compiler asks for.
+
+The step `default:plan-retrospective`, the readers of the stores, the detection of the domains and the operator command
+`quality-report` are owed to `plan-marshall-mcp`.
+
 == How to use it
 
 The routes call `ReportService.unread` and `ReportService.page` for the list, `mark`, `markAllShown` and `open` for the

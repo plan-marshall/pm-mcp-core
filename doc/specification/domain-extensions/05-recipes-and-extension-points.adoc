@@ -59,7 +59,7 @@ The harvest and deliverable rules mirror `plan-marshall`'s recipe engine (`scrip
 == Pre-Submission Self-Review Surfacer Extension Point (`ext-self-review-*`)
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-5[PM-EXT-5: Out-of-Process Project Script Jobs & Domain Workers]_
 
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-13[PM-WATCH-EXT-13], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-15[PM-WATCH-EXT-15], link:../../../../plan-marshall-documentation/doc/implementation-watch/cross-cutting.adoc#PM-WATCH-GEN-45[PM-WATCH-GEN-45]_
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-15[PM-WATCH-EXT-15], link:../../../../plan-marshall-documentation/doc/implementation-watch/cross-cutting.adoc#PM-WATCH-GEN-45[PM-WATCH-GEN-45]_
 
 The self-review surfacer is a domain extension point, not a recipe: a domain bundle registers at most one compiled surfacer `ext-self-review-<domain_id>` (in `plan-marshall`: `pm-plugin-development:ext-self-review-plan-marshall`), declaring the content classes it covers and its detectors. During `phase-6-finalize`, the pre-submission structural self-review step (link:../phase-workflows/04-finalize-step-bands.adoc#_normative_step_catalogue_across_ordering_bands[Phase Workflows Specification, catalogue row `8`, `pre-submission-self-review`]) runs the surfacers registered for the domains of the realized change as deterministic candidate detectors over the plan's realized diff. The domains of the realized change are those `domain-detect` (link:../phase-workflows/01-planning-phases-1-2.adoc#_widen_only_domain_re_merge[Phase Workflows Specification, Widen-Only Domain Re-Merge]) finds over the realized footprint at the step, never the plan's recorded domains, so a plan whose change reached a domain its planning did not name is reviewed by that domain's surfacer. The surfacers surface high-risk patterns (unvalidated boundary inputs, asymmetric function pairs, description-vs-body mismatches, stale ordinal prose) as structured facts for model review. The example _unguarded flags_ of `plan-marshall` has no detector, because no text defines what would make a flag guarded. Two domains have a surfacer: `documentation` over `asciidoc`, with the detectors `stale_count` and `closed_set_prose`, and `java`, with `removed_guard`, `asymmetric_pair`, `restated_set`, `unvalidated_boundary_input` and `description_vs_body`; the paths of every other content class, Python and JavaScript among them, are `not_scanned`.
 
@@ -85,7 +85,6 @@ Neither `not_covered` nor `not_run` is ever recorded or rendered as `clean` or `
 
 [[retrospective-aspects]]
 == Retrospective Aspect Extension Point (`provides_retrospective_aspects`)
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-13[PM-WATCH-EXT-13]_
 
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-5[PM-EXT-5: Out-of-Process Project Script Jobs & Domain Workers]_
 

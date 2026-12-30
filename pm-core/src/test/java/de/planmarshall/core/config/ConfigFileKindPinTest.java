@@ -385,7 +385,9 @@ class ConfigFileKindPinTest {
                 Pin.unversioned("a policy counter is a type plus codec, not a versioned file kind",
                         "579dadfc50d082efea6bcc8698ac4d3567d0eae44804acf24c3de56dab6778de"));
         pins.put("de/planmarshall/core/store/quality-report.schema.json",
-                Pin.of("207700050673080ddb42ddfc4cd91c44ea7614a366062cd0ef79fedb6418c123"));
+                Pin.changed(
+                        "pm-core/doc/adr/core-store/182-the-quality-report-lists-rows-and-the-figures-derived-from-them.adoc",
+                        "211e71c2ba54b79cc5fe71caebabf3b22e81956c0918b90ef4df170ffeb43593"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
                 Pin.changed(
                         "pm-workflow/doc/adr/workflow-epic/020-a-refused-start-holds-its-row-and-every-run-asks-again.adoc",

@@ -243,4 +243,9 @@ public class CoreGenerators {
     public static GapRecordGenerator gapRecords() {
         return new GapRecordGenerator();
     }
+
+    /** @return a generator of quality reports of one plan with every section filled */
+    public static QualityReportRecordGenerator qualityReportRecords() {
+        return new QualityReportRecordGenerator();
+    }
 }

@@ -140,7 +140,7 @@ Review Participation Record): one record per `(pr_number, round, bot_kind)` with
 records, the closed enumerations `State`, `RosterClass`, `RosterProvenance` and `ShaSource`, and
 `sha_source` set exactly when `covered_commit_sha` names a commit. `ReviewParticipationCodec` writes every schema
 member in schema order and reads only the declared members and wire names; its `ReviewParticipationRecordGenerator`
-lives in the `pm-core:tests` artifact (ADR 011).
+lives in the `pm-core:tests` artifact (ADR 011). `ReviewParticipationLog` of `core-store` keeps the file.
 |===
 
 [#scope-and-key]

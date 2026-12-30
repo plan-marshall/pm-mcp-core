@@ -2195,10 +2195,10 @@ Items whose recipient repository has no package for them. The operator names the
 |`pm-mcp-clients` (the launcher `pm-exec`)
 |none
 
-|The retrospective's report engine
-|package `finalize-pipeline-and-merge`
-|The engine that builds the retrospective's report from the selected aspects; the aspect selection is in `pm-workflow`.
-|this repository (`pm-workflow`), the second part of PLAN-CL-119
+|The callers of the quality report engine
+|PLAN-CL-119 deliverables 4 and 5 (ADR `workflow-report/003`)
+|The step `default:plan-retrospective` over `QualityReportEngine`: the readers that hand `QualityInputs` as values (a store that cannot be read as `StoreReading.missing`, the versions of the steps and the reviewers, the domains detected over the realized footprint, the versions of the plan instance), the write through `QualityReportStore`, and the append of the review participation to `ReviewParticipationLog` by `automatic-review`; the operator command `quality-report` for a plan and for the corpus; and what `record-metrics` composes beyond the usage rows.
+|`plan-marshall-mcp` (`pm-mcp-server`)
 |`finalize-pipeline-and-merge`
 
 |The callers of the self-review round
