@@ -17,7 +17,7 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 ## Queue annotations
 
 - **Runner and land:** since 2026-12-30 every emit is the runbook lane again, `/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, the form `next` prints for a row with `lane: runbook`. The lane reads the spec from the ledger worktree first, so a land is no precondition of a hand-off. It stops as blocked while the script executor is older than the installed plugin. PLAN-AR-28 to PLAN-AR-36 ran with `/land-spec` (2026-12-22 to 2026-12-30). `parallelization_scope` is 2.
-- **Shipped:** PLAN-AR-01 to PLAN-AR-36, 36 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-33: #1308, PLAN-AR-34: #1313, PLAN-AR-35: #1333, PLAN-AR-36: #1358) and its record in `landings/`. **Staged:** PLAN-AR-37, PLAN-AR-38, PLAN-AR-39 and PLAN-AR-40, five deliverables each. PLAN-AR-37 and PLAN-AR-39 were emitted on 2026-12-30 to run side by side; then come PLAN-AR-38, then PLAN-AR-40. **Running:** none.
+- **Shipped:** PLAN-AR-01 to PLAN-AR-36, 36 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-33: #1308, PLAN-AR-34: #1313, PLAN-AR-35: #1333, PLAN-AR-36: #1358) and its record in `landings/`. **Staged:** PLAN-AR-38, then PLAN-AR-40, five deliverables each, not emitted. **Running:** PLAN-AR-37 and PLAN-AR-39, side by side since 2026-12-30.
 - **Against the other epics (2026-12-30):** PLAN-CL-120 has landed in full (#1351, #1359, #1365), so PLAN-AR-37 and PLAN-AR-39 wait for no plan outside this epic. PLAN-AR-38 and PLAN-AR-40 wait for PLAN-CL-122. With PLAN-CL-122, PLAN-CL-126 and PLAN-KIT-20, all three emitted on 2026-12-30, PLAN-AR-37 shares `ConfigFileKindPinTest` alone, and PLAN-AR-39 shares `ChangeLedgerRowStepTest` with PLAN-CL-122 alone. PLAN-AR-38, PLAN-AR-39 and PLAN-AR-40 share `03-parsers-and-gates.adoc` with PLAN-KIT-23, which took it over from PLAN-KIT-16 on 2026-12-30. PLAN-AR-37 does not run beside PLAN-KIT-16 or PLAN-KIT-18.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
@@ -203,9 +203,9 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 - **Tests that read the specification turned `main` red (#1328, #1335):** closed by PLAN-AR-36 (#1358, `256b12047`): no test reads it any more and a scan keeps it so.
   > ↪ Archived to history.md § "Tests that read the specification, closed by PLAN-AR-36" — settled: the plan that carried it has landed
 - **What the landing of PLAN-AR-36 left (2026-12-30)** (`landings/PLAN-AR-36.md`): the guide of the schema pins and one ADR still describe a comparison with the specification that is gone, and the scan misses two forms. Placed in PLAN-AR-39 deliverables 4 and 5.
-  [keep: open_item — PLAN-AR-39 is staged and has not landed]
+  [keep: open_item — PLAN-AR-39 runs and has not landed]
 - **What the landing of PLAN-AR-35 found and what the message on the project's commands reports (2026-12-29)** (`landings/PLAN-AR-35.md`): no Python project can be built with the shipped templates, the npm record guesses names, a package of pnpm, Yarn or Bun would be written to by npm, and a Jest suite that never ran counts as examined when it wrote to the console. Placed in PLAN-AR-37, and the Jest suite in PLAN-AR-39 deliverable 2. The gate `e2e` that is not asked for its tests is PLAN-CL-122 deliverable 4(d).
-  [keep: open_item — PLAN-AR-37 is staged and has not landed]
+  [keep: open_item — PLAN-AR-37 runs and has not landed]
 
 ## Watches
 
