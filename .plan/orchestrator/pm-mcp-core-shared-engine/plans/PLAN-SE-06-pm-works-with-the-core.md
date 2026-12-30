@@ -3,9 +3,8 @@
 epic: pm-mcp-core-shared-engine
 workstream: WS-04-the-switch
 lane: runbook
-runner: land-spec
 
-> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -48,17 +47,17 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **Runner (operator, 2026-12-30): the runbook lane** (`plan-marshall:runbook-lane`). "At outline" in this spec means before the code that builds on the point is written; "the progress note" is the lane's progress file. No deliverable is left out: where a "Done when" cannot be met as written, the lane asks the operator before the merge. The pages and the code of `cuioss/cui-workflow` are public and are read on the web at the commit this spec names, because the lane reads nothing outside this repository from the disk.
 - **What must not change (WFP-1, -3, -4, -5):** every unit reads, verifies, prints and runs the same; `status.json` and the golden files are byte-identical; `pm-core`, `pm-runtime` and the providers do not see the core.
 - **A dead end is reported and not built around.** If the core would have to know what a job, a role or a phase is, the plan stops and the decision "one core" goes back to the operator (cui-workflow ADR-0001). A missing piece of the core is asked for in `cuioss/cui-workflow` and named in the landing.
-- **Settled (Orchestrator, 2026-12-27):** one plan and not two, because a half switch leaves both models in the same callers (~75 %). If the 100-file limit of `land-spec` forces a split, the cut is behind deliverable 2.
+- **Settled (Orchestrator, 2026-12-27):** one plan and not two, because a half switch leaves both models in the same callers (~75 %). If the 100 files a review covers force a split, the cut is behind deliverable 2.
 - **Operator decisions owed (R07):** none.
 - Out of scope: the deletion; the diagrams; the file suffix.
 - Where this spec asks that a test fails without the change, the failing run is made at the merge base with `origin/main`; no old commit is built.
 - ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
-- **The 100-file limit of `land-spec` (Setup 1):** where the estimate passes it, the run plans the split before the first commit, along the deliverables, and each part is green on its own.
+- **The 100 files a review covers:** where the estimate passes them, the lane asks the operator before the first commit whether it splits the plan, along the deliverables, each part green on its own. The parts then run one after another through the lane's sections 2 to 7, each from the merged `main`; the progress file runs on, and the one landing message is filed after the last and names them all.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin beyond what a deliverable names. No `catch` of `Exception` or `RuntimeException` beyond the sites ADR 035 records.
-- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included.
+- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included. The builds of the gate run as the lane says (its section _Build gate_): a full `verify` outlasts the shell's bound on this host, so its split form is used where the bound expires. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
 - **Sonar:** issues are fixed in a pushed commit. The open-finding read at the head (issues plus security hotspots to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator before the merge.
 
 ## Claim Labels
@@ -152,7 +151,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-06-pm-works-with-the-core.md
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-06-pm-works-with-the-core.md
 ```
 
 ## Write-Boundary

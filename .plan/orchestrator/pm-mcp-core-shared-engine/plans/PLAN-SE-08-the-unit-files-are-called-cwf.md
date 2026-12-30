@@ -3,9 +3,8 @@
 epic: pm-mcp-core-shared-engine
 workstream: WS-04-the-switch
 lane: runbook
-runner: land-spec
 
-> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -45,7 +44,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **Runner (operator, 2026-12-30): the runbook lane** (`plan-marshall:runbook-lane`). "At outline" in this spec means before the code that builds on the point is written; "the progress note" is the lane's progress file. No deliverable is left out: where a "Done when" cannot be met as written, the lane asks the operator before the merge. The pages and the code of `cuioss/cui-workflow` are public and are read on the web at the commit this spec names, because the lane reads nothing outside this repository from the disk. The lane writes in this repository alone: before its last part it asks the operator who opens the pull request in `plan-marshall-documentation` that deliverable 3 names.
 - **What must not change (WFP-1, -3, -4, -5):** every unit reads, verifies, prints and runs the same; `status.json` and the golden files are byte-identical; `pm-core`, `pm-runtime` and the providers do not see the core.
 - **A dead end is reported and not built around.** If the core would have to know what a job, a role or a phase is, the plan stops and the decision "one core" goes back to the operator (cui-workflow ADR-0001). A missing piece of the core is asked for in `cuioss/cui-workflow` and named in the landing.
 - **Settled (Orchestrator, 2026-12-27):** **the rename also changes `pm-core`**: one constant, two comments and the description in the schema. `RecipeRegistry` reads the workflow of a recipe by its suffix. WFP-5 allows it since cuioss/cui-workflow#70: `pm-core` changes only where it names the suffix of a unit file and never sees the core, and the production code of `pm-runtime` and the providers does not change. **No plan is carried over:** WFP-3 asks that a running plan goes on after the upgrade, and one stored under the old names would not find its files. The assembly does not depend on `pm-workflow` yet and nothing is released, so no such plan exists (R13; ~95 %). It is last, because every plan before it would otherwise fight with 200 moved files.
@@ -53,9 +52,9 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 - Out of scope: the content of any unit; a reader of both suffixes.
 - Where this spec asks that a test fails without the change, the failing run is made at the merge base with `origin/main`; no old commit is built.
 - ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
-- **The 100-file limit of `land-spec` (Setup 1):** where the estimate passes it, the run plans the split before the first commit, along the deliverables, and each part is green on its own.
+- **The pull requests of this plan** are decided above and need no question. The lane goes through its sections 2 to 7 once for each, one after another, each from the merged `main`; the progress file runs on, and the one landing message is filed after the last and names them all. Where one would pass the 100 files a review covers, the lane asks the operator before it splits it further; each part is green on its own.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin beyond what a deliverable names. No `catch` of `Exception` or `RuntimeException` beyond the sites ADR 035 records.
-- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included.
+- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included. The builds of the gate run as the lane says (its section _Build gate_): a full `verify` outlasts the shell's bound on this host, so its split form is used where the bound expires. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
 - **Sonar:** issues are fixed in a pushed commit. The open-finding read at the head (issues plus security hotspots to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator before the merge.
 
 ## Claim Labels
@@ -164,7 +163,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-08-the-unit-files-are-called-cwf.md
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-08-the-unit-files-are-called-cwf.md
 ```
 
 ## Write-Boundary

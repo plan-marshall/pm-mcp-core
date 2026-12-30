@@ -3,9 +3,8 @@
 epic: pm-mcp-core-shared-engine
 workstream: WS-02-the-engine
 lane: runbook
-runner: land-spec
 
-> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -49,7 +48,7 @@ The plan dialect of PLAN-SE-01 takes what `workflow-core` admits since cuioss/cu
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **Runner (operator, 2026-12-30): the runbook lane** (`plan-marshall:runbook-lane`). "At outline" in this spec means before the code that builds on the point is written; "the progress note" is the lane's progress file. No deliverable is left out: where a "Done when" cannot be met as written, the lane asks the operator before the merge. The pages and the code of `cuioss/cui-workflow` are public and are read on the web at the commit this spec names, because the lane reads nothing outside this repository from the disk.
 - **What must not change (WFP-1, -3, -4, -5):** every unit reads, verifies, prints and runs the same; `status.json` and the golden files are byte-identical; `pm-core`, `pm-runtime` and the providers do not see the core. Deliverable 3 is an exception that changes only which texts are refused, deliverable 5 one that changes only which composed versions are admitted.
 - **A dead end is reported and not built around.** If the core would have to know what a job, a role or a phase is, the plan stops and the decision "one core" goes back to the operator (cui-workflow ADR-0001). A missing piece of the core is asked for in `cuioss/cui-workflow` and named in the landing.
 - **Settled (Orchestrator, 2026-12-30):** part one does not wait for PLAN-SE-02. When the snapshot of #73 is published, its pull request is red too and needs part one (~85 %). The optional flag of a parameter is answered by the dialect since #70 (~90 %, by reading): every parameter of an action is declared optional. Outcomes of a link stay unsettled in both verifiers (~80 %); not taken: that pm admits them, because it would change what the product admits without a case that needs it.
@@ -58,9 +57,9 @@ The plan dialect of PLAN-SE-01 takes what `workflow-core` admits since cuioss/cu
 - Out of scope: running a primitive, an atom or a step (PLAN-SE-03); the plan rules as checks (PLAN-SE-05); switching a loader and the one definition of the orders of `Canonical`, `Projection` and `WorkflowPrinter` (PLAN-SE-06); the record of the composed files in `PlanInstanceComposer` (PLAN-SE-03); a change of the core.
 - Where this spec asks that a test fails without the change, the failing run is made at the merge base with `origin/main`; no old commit is built.
 - ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
-- **The 100-file limit of `land-spec` (Setup 1):** where the estimate passes it, the run plans the split before the first commit, along the deliverables, and each part is green on its own.
+- **The pull requests of this plan** are decided above and need no question. The lane goes through its sections 2 to 7 once for each, one after another, each from the merged `main`; the progress file runs on, and the one landing message is filed after the last and names them all. Where one would pass the 100 files a review covers, the lane asks the operator before it splits it further; each part is green on its own.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin beyond what a deliverable names. No `catch` of `Exception` or `RuntimeException` beyond the sites ADR 035 records.
-- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included.
+- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included. The builds of the gate run as the lane says (its section _Build gate_): a full `verify` outlasts the shell's bound on this host, so its split form is used where the bound expires. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
 - **Sonar:** issues are fixed in a pushed commit. The open-finding read at the head (issues plus security hotspots to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator before the merge.
 
 ## Claim Labels
@@ -121,7 +120,7 @@ The plan dialect of PLAN-SE-01 takes what `workflow-core` admits since cuioss/cu
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-09-the-dialect-follows-the-core.md
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-09-the-dialect-follows-the-core.md
 ```
 
 ## Write-Boundary
