@@ -114,7 +114,7 @@ Source:: plan-marshall truthful-signals PLAN-TRUTH-150 D3.
 [#PM-WATCH-EXT-51]
 === PM-WATCH-EXT-51: The commands of a project run in a new worktree
 
-Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself],
+Anchor:: link:../specification/domain-extensions/08-catalogue-records.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself],
 link:../specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb[Job Runtime § Server-Only `prepare` Verb]
 Hazard:: The shipped `pyproject` templates call `-m pytest`, `-m ruff` and `-m pip`, and the only way to run them is the wrapper `pw`,
 whose argument parser refuses `-m` (exit 2, `unrecognized arguments`): no Python project can build with them. The shipped npm templates name
@@ -698,7 +698,7 @@ Source:: PLAN-AR-17 deliverable 2(b); PLAN-AR-20 deliverable 2; PLAN-AR-21 deliv
 [#PM-WATCH-EXT-52]
 === PM-WATCH-EXT-52: A local analysis scan that ended without a readable log is never a clean scan
 
-Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#sarif-reader[Job Runtime § Native SARIF Reader]
+Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#sarif-reader[Job Runtime § Native SARIF Reader], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 Hazard:: An analysis tool exits `0` both when it found nothing and when it wrote no log at all (an output path it could
 not write, a run cut by its confinement, a log left by an earlier job). An implementation that takes the exit code for
 the verdict, or reads a missing or empty log as an empty result list, passes the step for a scan nobody read. The same
@@ -713,7 +713,7 @@ Source:: ingestion of the public documentation of Semgrep (exit codes and SARIF 
 [#PM-WATCH-EXT-53]
 === PM-WATCH-EXT-53: The rule coordinate of a local analysis provider names a directory of the repository and nothing else
 
-Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#local-analysis-provider[Job Runtime § Local Code Analysis Providers]
+Anchor:: link:../specification/job-runtime/03-parsers-and-gates.adoc#local-analysis-provider[Job Runtime § Local Code Analysis Providers], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6]
 Hazard:: The tool's rule argument takes a directory, but also the name of a rule set it fetches from its vendor's
 registry (`p/<name>`, `auto`), and a URL. A team value passed through as written lets a project file make the tool
 fetch rules under another licence and send the project's URL, and a relative value such as `p/ci` is both a valid

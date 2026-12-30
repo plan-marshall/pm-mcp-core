@@ -18,7 +18,7 @@ _Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-W
 
 === Review-Bot Registry
 
-The registry is the effective catalogue `review-bots`: one record per `bot_kind`, shipped by the release or added, changed, or switched off by the operator at the machine and the project's level, never by a team file; an epic and a plan hold no level of it, and a plan narrows the optional bots it uses only through its own values (link:../workflow-dsl/09-plan-instance.adoc#plan-overrides[Workflow DSL Specification, Plan Overrides]) (link:../domain-extensions/07-catalogues.adoc#catalogue-review-bots[Domain Extensions Specification, Review Bots]). A record gates nothing until `required_bots` or `optional_bots` names it.
+The registry is the effective catalogue `review-bots`: one record per `bot_kind`, shipped by the release or added, changed, or switched off by the operator at the machine and the project's level, never by a team file; an epic and a plan hold no level of it, and a plan narrows the optional bots it uses only through its own values (link:../workflow-dsl/09-plan-instance.adoc#plan-overrides[Workflow DSL Specification, Plan Overrides]) (link:../domain-extensions/08-catalogue-records.adoc#catalogue-review-bots[Domain Extensions Specification, Review Bots]). A record gates nothing until `required_bots` or `optional_bots` names it.
 
 [cols="1,4"]
 |===

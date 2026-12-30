@@ -22,7 +22,7 @@ A job that must wait for a build slot or a worker that must wait for a model slo
 
 *Build egress*: The record of a `build` or `project_script` job names the hosts its egress proxy admitted and its `egress` value (link:../job-runtime/02-confinement-and-environment.adoc#build-egress[Job Runtime Specification, Build Egress & Build Read Set]).
 
-*Build template source*: The record of a `build` job names the source of its argument template: `enrolled` for a template of the project's enrolment, or the level of the build-system record that supplied the default template, `release` or `machine` (link:../domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions Specification, Build Systems]; link:../domain-extensions/06-configuration.adoc#enrolled-argument-templates[Enrolled Argument Templates]); both clients show it with the job.
+*Build template source*: The record of a `build` job names the source of its argument template: `enrolled` for a template of the project's enrolment, or the level of the build-system record that supplied the default template, `release` or `machine` (link:../domain-extensions/08-catalogue-records.adoc#catalogue-build-systems[Domain Extensions Specification, Build Systems]; link:../domain-extensions/06-configuration.adoc#enrolled-argument-templates[Enrolled Argument Templates]); both clients show it with the job.
 
 *Working tree*: The record of a `build` or `llm` job, and of the project script that sets a new tree up, names the root of the working tree it runs in, so that a start of the runtime knows what has happened there (link:../job-runtime/02-confinement-and-environment.adoc#tree-setup[Job Runtime Specification, What Else a New Tree Needs]).
 

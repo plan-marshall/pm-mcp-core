@@ -40,6 +40,6 @@ hosts of `pm-providers` as provider origins belong to `pm-mcp-core-providers`.
 
 == Source
 
-PLAN-CL-93 deliverable 3; link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-providers[Domain
+PLAN-CL-93 deliverable 3; link:../../../../doc/specification/domain-extensions/08-catalogue-records.adoc#catalogue-providers[Domain
 Extensions § Providers]; link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#provider-defaults[Store
 Schemas § Machine Provider Defaults].

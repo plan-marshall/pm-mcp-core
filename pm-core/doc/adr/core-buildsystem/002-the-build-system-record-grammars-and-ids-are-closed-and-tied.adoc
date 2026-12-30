@@ -66,5 +66,5 @@ valid before stays valid. Its digest is
 == Source
 
 * Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-22-catalogue-records-leftovers.md`, deliverable 3.
-* Specification: `doc/specification/domain-extensions/07-catalogues.adoc#catalogue-build-systems`,
+* Specification: `doc/specification/domain-extensions/08-catalogue-records.adoc#catalogue-build-systems`,
   `doc/specification/domain-extensions/06-configuration.adoc#enrolled-argument-templates`.
