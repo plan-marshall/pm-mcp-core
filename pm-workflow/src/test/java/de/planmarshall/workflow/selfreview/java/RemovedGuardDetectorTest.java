@@ -1040,8 +1040,11 @@ class RemovedGuardDetectorTest {
     }
 
     @ParameterizedTest(name = "{0} is left as {1}")
-    @CsvSource({"second();, second(1);", "second();, second(); more();", "'second();\nstore.write(path, text, "
-            + "UTF_8, CREATE, SYNC, DSYNC);', 'second();\nstore.write(path, text, UTF_8, CREATE, SYNC, DSYNC);'"})
+    @CsvSource(delimiter = '~', textBlock = """
+            second();                                         ~ second(1);
+            second();                                         ~ second(); more();
+            second(); write(path, text, UTF_8, CREATE, SYNC); ~ second(); write(path, text, UTF_8, CREATE, SYNC);
+            """)
     @DisplayName("of two equal guards the one that is gone is the candidate, also when the other one's text changed")
     void editInFrontOfAnEqualGuard(String second, String edited) {
         var guarded = "try {\n%s\n} catch (IOException e) {\nlog(e);\n}";

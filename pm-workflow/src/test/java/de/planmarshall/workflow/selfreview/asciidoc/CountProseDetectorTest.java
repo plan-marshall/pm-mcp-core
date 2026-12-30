@@ -349,8 +349,22 @@ class CountProseDetectorTest {
         @Test
         @DisplayName("the end of a block is not the start of one attached to the last item in it")
         void attachedTextAtTheEndOfABlock() {
-            assertTrue(added("== A\n\nThe two flags are final.\n\n====\n* a\n+\nmore text\n====\n\n"
-                    + "They are:\n\n* c\n* d\n").isEmpty(), "the second list has two items");
+            assertTrue(added("""
+                    == A
+
+                    The two flags are final.
+
+                    ====
+                    * a
+                    +
+                    more text
+                    ====
+
+                    They are:
+
+                    * c
+                    * d
+                    """).isEmpty(), "the second list has two items");
         }
 
         @ParameterizedTest(name = "{0}")

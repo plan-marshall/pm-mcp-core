@@ -666,10 +666,16 @@ class SelfReviewRoundTest {
         @Test
         @DisplayName("a condition and a call that check the same value name each its own writer")
         void equalChecksOfOneValue() {
-            var both = GUARDED.replace("Objects.requireNonNull(name);",
-                    "if (name == null || key == null) throw new Refused();\n        run();\n        "
-                            + "Objects.requireNonNull(name);");
-            var one = both.replace("if (name == null || key == null) throw new Refused();\n        ", "");
+            var both = """
+                    class A {
+                        void store(String name) {
+                            if (name == null || key == null) throw new Refused();
+                            run();
+                            Objects.requireNonNull(name);
+                        }
+                    }
+                    """;
+            var one = both.replace("        if (name == null || key == null) throw new Refused();\n", "");
             var none = one.replace("        Objects.requireNonNull(name);\n", "");
 
             assertEquals(List.of("3 TASK-1", "5 TASK-2"), writersByLine(changed("A.java", both, none),

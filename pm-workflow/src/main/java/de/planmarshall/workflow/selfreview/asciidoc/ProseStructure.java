@@ -793,9 +793,12 @@ final class ProseStructure {
         }
 
         private int rows() {
-            var rows = partial || width() == 0 ? UNKNOWN : grid().rows();
-            return rows == UNKNOWN ? UNKNOWN
-                    : Math.max(0, rows - headerRows() - (attributes.hasOption("footer") ? 1 : 0));
+            if (partial || width() == 0) {
+                return UNKNOWN;
+            }
+            var rows = grid().rows();
+            var footerRows = attributes.hasOption("footer") ? 1 : 0;
+            return rows == UNKNOWN ? UNKNOWN : Math.max(0, rows - headerRows() - footerRows);
         }
 
         /** The names the rows of data begin with; those of every row when a header or a footer cannot be told. */

@@ -50,7 +50,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             "abstract", "synchronized", "native", "strictfp", "transient", "volatile", "default", "sealed", "non");
 
     /** A backslash with what it escapes: the code of a character or another one. */
-    private static final Pattern ESCAPE = Pattern.compile("\\\\(?:u+([0-9a-fA-F]{4})|(?s:.))");
+    private static final Pattern ESCAPE = Pattern.compile("\\\\(?:u+([0-9a-fA-F]{4})|.)", Pattern.DOTALL);
 
     /** What a declaration of a type begins with, in front of its name. */
     static final Set<String> TYPE_KEYWORDS = Set.of("class", INTERFACE, "enum", "record");
