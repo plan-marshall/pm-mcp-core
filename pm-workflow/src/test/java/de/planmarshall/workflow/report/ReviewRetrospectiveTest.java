@@ -192,6 +192,19 @@ class ReviewRetrospectiveTest {
     }
 
     @Test
+    @DisplayName("has a lower bound and no empty population when nobody can read whether a reviewer came")
+    void nothingFoundWithoutParticipation() {
+        var section = section(plan.toBuilder().reviews(new QualityInputs.Reviews(ROSTER,
+                StoreReading.missing("unreadable"), StoreReading.read(List.of(new PullRequest(1, merged, true))),
+                StoreReading.read(List.of()))).build());
+
+        assertAll(() -> assertEquals(ReportCount.floor(0, 0), section.plans().getFirst().actionable(),
+                        "a review nobody read may ask for something"),
+                () -> assertEquals(ReportCount.floor(0, 0), section.reviewers().getFirst().findings(),
+                        "that holds for each reviewer too"));
+    }
+
+    @Test
     @DisplayName("tells a review of the merged head from one of an older head")
     void reviewedTree() {
         var older = sha();

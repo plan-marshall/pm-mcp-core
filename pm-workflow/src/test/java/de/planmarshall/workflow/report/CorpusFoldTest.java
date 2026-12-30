@@ -9,7 +9,9 @@
  */
 package de.planmarshall.workflow.report;
 
+import static de.planmarshall.workflow.report.QualityFixtures.AUTOMATIC_REVIEW;
 import static de.planmarshall.workflow.report.QualityFixtures.BOT;
+import static de.planmarshall.workflow.report.QualityFixtures.OTHER_BOT;
 import static de.planmarshall.workflow.report.QualityFixtures.READ;
 import static de.planmarshall.workflow.report.QualityFixtures.SELF_REVIEW;
 import static de.planmarshall.workflow.report.QualityFixtures.SONAR;
@@ -27,6 +29,7 @@ import static de.planmarshall.workflow.report.QualityFixtures.withFindings;
 import static de.planmarshall.workflow.report.QualityFixtures.withStep;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.file.Path;
@@ -54,6 +57,7 @@ import de.planmarshall.core.store.QualityReportRecord.Mode;
 import de.planmarshall.core.store.QualityReportRecord.Populations;
 import de.planmarshall.core.store.QualityReportRecord.Status;
 import de.planmarshall.core.store.ReportCount;
+import de.planmarshall.core.store.ReportCount.Stratum;
 import de.planmarshall.core.store.ReportCount.ZeroReason;
 import de.planmarshall.workflow.report.QualityInputs.Landing;
 import de.planmarshall.workflow.report.QualityInputs.ProducerVersion;
@@ -166,6 +170,38 @@ class CorpusFoldTest {
                 () -> assertEquals(List.of(1L, 1L), committed.strata().stream()
                         .filter(stratum -> stratum.version().startsWith(SELF_REVIEW))
                         .map(stratum -> stratum.count().value()).toList(), "each version has its own figure"));
+    }
+
+    @Test
+    @DisplayName("keeps the figure of a review step whole while no reviewer that took part changed between the plans")
+    void reviewersWithoutPart() {
+        var other = withFindings(plan(), resolved(FindingSourceKind.REVIEW, Resolution.FIXED).build(),
+                resolved(FindingSourceKind.REVIEW, Resolution.FIXED).botKind(OTHER_BOT).build());
+
+        var committed = corpus(reviewers(first, "1", "1"), reviewers(second, "1", "2"), reviewers(other, "1", "3"))
+                .qualityChain().found().committed();
+
+        assertAll(() -> assertNull(committed.withheldReason(), "nobody made records in two versions"),
+                () -> assertEquals(4, committed.value(), "the findings of all plans are added up"));
+    }
+
+    @Test
+    @DisplayName("never pools what two versions of a reviewer found in different plans")
+    void versionsOfAReviewer() {
+        var newer = withFindings(plan(), resolved(FindingSourceKind.REVIEW, Resolution.FIXED).build());
+
+        var committed = corpus(reviewers(first, "1", "1"), reviewers(second, "1", "1"), reviewers(newer, "2", "1"))
+                .qualityChain().found().committed();
+
+        assertEquals(List.of(AUTOMATIC_REVIEW + "@unstated", AUTOMATIC_REVIEW + "@unstated+first@1",
+                        AUTOMATIC_REVIEW + "@unstated+first@2"), committed.strata().stream().map(Stratum::version)
+                        .filter(version -> version.startsWith(AUTOMATIC_REVIEW)).toList(),
+                "each names the reviewers that took part");
+    }
+
+    private static QualityInputs reviewers(QualityInputs plan, String version, String otherVersion) {
+        return plan.toBuilder().versions(Map.of(BOT, List.of(new ProducerVersion(START, version)), OTHER_BOT,
+                List.of(new ProducerVersion(START, otherVersion)))).build();
     }
 
     private static QualityInputs with(QualityInputs plan, String version) {

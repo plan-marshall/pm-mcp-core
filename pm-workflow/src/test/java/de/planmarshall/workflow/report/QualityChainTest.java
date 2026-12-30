@@ -14,6 +14,7 @@ import static de.planmarshall.workflow.report.QualityFixtures.BOT;
 import static de.planmarshall.workflow.report.QualityFixtures.CODE_REVIEW;
 import static de.planmarshall.workflow.report.QualityFixtures.GATE;
 import static de.planmarshall.workflow.report.QualityFixtures.LATE;
+import static de.planmarshall.workflow.report.QualityFixtures.OTHER_BOT;
 import static de.planmarshall.workflow.report.QualityFixtures.SELF_REVIEW;
 import static de.planmarshall.workflow.report.QualityFixtures.SONAR;
 import static de.planmarshall.workflow.report.QualityFixtures.START;
@@ -51,6 +52,7 @@ import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingPhase;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.findings.ReviewParticipationRecord;
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.ReportCount;
 import de.planmarshall.core.store.ReportCount.State;
@@ -282,6 +284,40 @@ class QualityChainTest {
                 () -> assertEquals(1, row(chain, AUTOMATIC_REVIEW).firings(), "the step ran once all the same"),
                 () -> assertEquals(ReportCount.VERSIONS_DIFFER, chain.found().committed().withheldReason(),
                         "nor does the figure over all steps add them"));
+    }
+
+    @Test
+    @DisplayName("counts a silent review of an older version of the reviewer as a population of its own")
+    void versionOfASilentReview() {
+        var reviewed = QualityFixtures.reviewed(plan, null, List.of(), QualityFixtures.review(1, BOT,
+                ReviewParticipationRecord.State.PARTICIPATED_BUT_EMPTY, sha()));
+        var late = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(9_000)).build();
+
+        var chain = chain(withFindings(reviewed, late).toBuilder().versions(Map.of(BOT, List.of(
+                new ProducerVersion(START, "9"), new ProducerVersion(START.plusSeconds(8_000), "10")))).build());
+
+        assertAll(() -> assertEquals(ReportCount.VERSIONS_DIFFER, row(chain, AUTOMATIC_REVIEW).found().committed()
+                        .withheldReason(), "the silent review is not pooled with it"),
+                () -> assertEquals(List.of("unstated+first@9", "unstated+first@10"),
+                        row(chain, AUTOMATIC_REVIEW).versions(), "the versions stand in their order"));
+    }
+
+    @Test
+    @DisplayName("keeps a figure whole when no reviewer that took part in the step changed")
+    void reviewersWithoutPart() {
+        var beforeTheStep = finding(FindingSourceKind.REVIEW).botKind(OTHER_BOT).createdAt(START.plusSeconds(100))
+                .build();
+        var comment = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(500)).build();
+        var ofAPerson = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).botKind(null)
+                .createdAt(START.plusSeconds(3_100)).build();
+        var changed = List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(2_000), "2"));
+
+        var row = row(chain(withFindings(plan, beforeTheStep, comment, ofAPerson).toBuilder()
+                .versions(Map.of(BOT, changed, OTHER_BOT, changed)).build()), AUTOMATIC_REVIEW);
+
+        assertAll(() -> assertEquals(one(2), row.found().committed(), "the comments of both are one figure"),
+                () -> assertEquals(List.of("unstated+first@1"), row.versions(),
+                        "only the reviewer that commented is named"));
     }
 
     @Test

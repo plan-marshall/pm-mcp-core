@@ -150,7 +150,7 @@ class InstrumentCensusTest {
     }
 
     @Test
-    @DisplayName("withhold the rate of released findings when that of every reviewer is withheld")
+    @DisplayName("withhold the rate of released findings when none of a reviewer is published")
     void withheldRates() {
         var contradicting = engine().report(reviewedOnce(QualityFixtures.finding(FindingSourceKind.REVIEW).build(),
                 ReviewParticipationRecord.State.PARTICIPATED_BUT_EMPTY));
@@ -161,11 +161,11 @@ class InstrumentCensusTest {
                         "the reason of the rates is that of the instrument"));
     }
 
-    /** The plan with one reviewer, one review in a state and one finding. */
+    /** The plan with one review in a state, one finding, and a second reviewer that never came. */
     private QualityInputs reviewedOnce(Finding finding, ReviewParticipationRecord.State state) {
         var merged = QualityFixtures.sha();
         return QualityFixtures.withFindings(QualityFixtures.reviewed(plan,
-                new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of()),
+                new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of(QualityFixtures.OTHER_BOT)),
                 List.of(new PullRequest(1, merged, true)),
                 QualityFixtures.review(1, QualityFixtures.BOT, state, merged)), finding);
     }
