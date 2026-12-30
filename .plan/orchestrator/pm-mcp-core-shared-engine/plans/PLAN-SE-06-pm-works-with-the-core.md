@@ -44,7 +44,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
-**Done when:** every test of `pm-workflow` is green, and no assertion is weakened; the golden files of PLAN-SE-02 and PLAN-SE-04 are met; a test finds no import of the old parser, printer, general checks and interpreter outside their own packages and `diagram`; the stored plans of deliverable 5 go on with the status the old interpreter would have written; `pm-core`, `pm-runtime` and the providers are unchanged.
+**Done when:** every test of `pm-workflow` is green, and no assertion is weakened; the golden files of PLAN-SE-02 and PLAN-SE-04 are met; a test finds no import of the old parser, printer, general checks and interpreter outside their own packages and `diagram` (it names classes, not packages, because the general and the plan checks share `verify.check`, and the old interpreter and `WorkflowEngine` share `engine`); the stored plans of deliverable 5 go on with the status the old interpreter would have written; `pm-core`, `pm-runtime` and the providers are unchanged.
 
 ## Standing Constraints
 
@@ -64,10 +64,11 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: 49 main classes outside the five packages import `workflow.ast`.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep "import de.planmarshall.workflow.ast" at 8e6ef3ce8
+  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep -l import de.planmarshall.workflow.ast outside the five packages: 49 at 256b12047
 - OBSERVED: The digest of a sub-unit is taken of its text, so a text that prints differently would change the header of an instance.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: PlanInstanceStore: mcp/units/<digest>.pmwf; SubUnitText
-- HYPOTHESIS: the tests that build a `WorkflowDefinition` by hand can take a unit from its text instead; count them at outline (164 test classes name a type of the old packages).
+  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: UnitResolver.java:285-295, UnitValidation.java:648; PlanInstanceStore.java:110,148
+- HYPOTHESIS: the tests that build a `WorkflowDefinition` by hand can take a unit from its text instead; count them at outline (164 test classes named a type of the old packages at `c433e025b`, and more do now).
+  - verdict: unverifiable | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: a count and a trial at the outline settle it
 
 ## Expected Surface
 
@@ -104,6 +105,12 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanFacts.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/LanePhases.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/DiffSummary.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/BoundArgument.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRequest.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/HeaderJson.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/HeaderSchemaCheck.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/ProcessNode.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/plan/UnitReference.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatUnitContract.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/chat/NarrativeLines.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/question/QuestionContinuation.java`
@@ -118,12 +125,13 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/LandingMessage.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/input/InputValidator.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/EngineWalk.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanDeclarations.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/EntityAddressResolver.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/CompiledInvariants.java`
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/dialect/`
-- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/`
 - OBSERVED: `pm-workflow/doc/developer/workflow-unit.adoc`
 - OBSERVED: `pm-workflow/doc/developer/workflow-plan.adoc`
 - OBSERVED: `pm-workflow/doc/developer/workflow-engine.adoc`
@@ -134,7 +142,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-03, PLAN-SE-05
-- Waits outside this epic: PLAN-KIT-16 of `pm-mcp-core-kit` lands before or starts after: both change `plan/` and the instance header.
+- Waits outside this epic: cuioss/cui-workflow#70, through PLAN-SE-03 and PLAN-SE-05. PLAN-KIT-16 of `pm-mcp-core-kit` lands before or starts after: both change `plan/` and the instance header.
 - Overlaps: broad: it is emitted when no other plan of any epic runs in `pm-workflow`.
 
 ## Hand-Off Command

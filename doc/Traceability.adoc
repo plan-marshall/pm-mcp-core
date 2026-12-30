@@ -8331,6 +8331,30 @@ link:../pm-workflow/doc/adr/workflow-plan/017-per-lane-rework-fixture.adoc[workf
 link:../pm-workflow/doc/developer/workflow-diagram.adoc#instance-forms[Workflow Diagrams Developer Guide § Instance forms],
 link:../pm-core/doc/developer/core-spi.adoc#_the_contract_of_a_primitive[Developer Guide § The Contract of a Primitive], link:../pm-core/doc/developer/core-spi.adoc#_the_registry[Developer Guide § The Registry]
 
+Implementation (the workflow language as a dialect of the shared workflow core `de.cuioss:workflow-core`, reading only and used by no caller of the product yet: the words, options, clauses, step kinds, guard atoms and declared actions of the dialect; the reader that returns the result of the parser through a projection of the core's unit onto the tree of a unit, with the refusal rule of the product kept outwards; the printing in the order of the grammar; and the generic rules of the core over units of the product; running a step or an action on the core is not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanDialect.java[PlanDialect],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanWords.java[PlanWords],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanClause.java[PlanClause],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanStepKind.java[PlanStepKind],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanAtom.java[PlanAtom],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PrimitiveAction.java[PrimitiveAction],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanRules.java[PlanRules],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanUnitReader.java[PlanUnitReader],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanUnitVerifier.java[PlanUnitVerifier]
+
+Verification (the workflow language as a dialect of the shared workflow core): link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanUnitReaderTest.java[PlanUnitReaderTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanDialectTest.java[PlanDialectTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanWordsTest.java[PlanWordsTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/PlanUnitVerifierTest.java[PlanUnitVerifierTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/CoreTypesStayInTheDialectTest.java[CoreTypesStayInTheDialectTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/dialect/GrammarProductionsHaveAPlaceTest.java[GrammarProductionsHaveAPlaceTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedUnitsGenericRulesTest.java[ComposedUnitsGenericRulesTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/PrimitiveActionTest.java[PrimitiveActionTest]
+
+Documentation (the workflow language as a dialect of the shared workflow core): link:../pm-workflow/doc/developer/workflow-dialect.adoc[Plan Dialect Developer Guide],
+link:../pm-workflow/doc/developer/workflow-dialect.adoc#gaps[§ Productions without a Place],
+link:../pm-workflow/doc/adr/workflow-dialect/001-the-plan-dialect-reads-through-a-projection.adoc[ADR workflow-dialect/001],
+link:adr/038-pm-workflow-stands-on-the-shared-workflow-core.adoc[ADR 038]
+
 [#PM-IMPL-6]
 === PM-IMPL-6: Native Build Output Parsers & Fallback Diagnostics
 

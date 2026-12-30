@@ -1367,3 +1367,10 @@ Relocated from epic.md § Open Defects on 2026-12-29 (cleanup); closed by #1333.
 
 - **PLAN-AR-33 landing, three majors and the false sentences of two landings (2026-12-28)** (`landings/PLAN-AR-33.md`, `landings/PLAN-AR-34.md`): a green gate of another build system is recorded as fresh for npm modules, a chain of commands that stopped passes as the base's red, and a passing Jest run with console output is read as a failure. Placed in PLAN-AR-35 deliverables 1 to 4. Close when that plan lands.
   [keep: open_item — PLAN-AR-35 is staged and has not landed]
+
+## Tests that read the specification, closed by PLAN-AR-36
+
+Relocated from epic.md § Open Defects on 2026-12-30 (cleanup); closed by #1358.
+
+- **`main` fails a test for every code pull request since #1328 (reported by the run of PLAN-AR-35, 2026-12-28; confirmed by reading at `2f9682511`, not run):** #1328 added the server-only verb `prepare` to the table of `doc/specification/job-runtime/02-confinement-and-environment.adoc`; `EffectiveConfigKeys.BUILD_VERB` does not hold it, and `BuildSystemRecordValidatorTest.canonicalVerbsAreTheSpecificationList` (PLAN-AR-26, #1150) compares the two. The docs-only skip left #1328 unbuilt, so `main` reads green. The cause is wider: the skip rests on "no test reads a specification any more" (`.github/project.yml`, ADR `doc/adr/016` _Own inputs only_), and about 18 test classes read one again. Repaired by #1331 (merge `e2f091888`, 2026-12-29), by the operator's decision with the verb in the code; its merge-queue build passed. A full build of all modules before it had this one failure alone (reported by the run of PLAN-AR-35). Running the verb stays with the package `worktree-build-and-wait-gaps`. It happened again on 2026-12-29: #1335 changed a table of Store Schemas 05 and `TimeGroupSpecificationTest` failed until #1337. The wider cause is placed in PLAN-AR-36 by the operator's decision of 2026-12-29: the tests stop reading the specification, and a guard keeps it so. Close when that plan lands; standing rule R10 is changed then.
+  [keep: open_item — PLAN-AR-36 is staged and has not landed]

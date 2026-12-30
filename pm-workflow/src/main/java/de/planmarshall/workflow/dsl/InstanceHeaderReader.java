@@ -52,7 +52,7 @@ import de.planmarshall.workflow.ast.InstanceInputs;
  * {@link IOException} is mapped to that refusal and never rethrown.
  */
 @UtilityClass
-final class InstanceHeaderReader {
+public final class InstanceHeaderReader {
 
     private static final String FIELD_PLAN_ID = "plan_id";
     private static final String FIELD_VERSION = "version";
@@ -90,7 +90,7 @@ final class InstanceHeaderReader {
      * @throws HeaderRefusal if the line is no JSON object, names a member of an object twice, or lacks or mistypes a
      *                       required member
      */
-    static InstanceHeader read(String json) {
+    public static InstanceHeader read(String json) {
         try (var parser = JSON.createParser(json)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 throw new HeaderRefusal("the instance header is not a JSON object", tokenColumn(parser));
@@ -320,7 +320,7 @@ final class InstanceHeaderReader {
      * present, is the 1-based column of the JSON text the defect lies at. A structural defect of an object as a whole,
      * such as a missing member, has no column.
      */
-    static final class HeaderRefusal extends IllegalArgumentException {
+    public static final class HeaderRefusal extends IllegalArgumentException {
 
         @Serial
         private static final long serialVersionUID = 1L;
@@ -352,7 +352,7 @@ final class InstanceHeaderReader {
          *
          * @return the 1-based column, or empty when the defect concerns an object as a whole
          */
-        OptionalInt column() {
+        public OptionalInt column() {
             return column >= 1 ? OptionalInt.of(column) : OptionalInt.empty();
         }
     }
