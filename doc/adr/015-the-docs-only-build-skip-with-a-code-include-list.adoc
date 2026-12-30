@@ -3,7 +3,8 @@
 
 == Status
 
-Accepted; the `**/doc/**` entry of its include list is superseded by link:016-schemas-are-files-of-the-implementing-module.adoc[ADR 016]
+Accepted; the `**/doc/**` entry of its include list is superseded by link:016-schemas-are-files-of-the-implementing-module.adoc[ADR 016];
+amended 2026-12-30 (PLAN-AR-36: the entries `**/doc/adr/**` and `**/doc/developer/**`)
 
 == Date
 
@@ -69,6 +70,20 @@ needs its path in the list.
 
 This pull request changes `doc/adr/`, so its own build runs under the new setting. That a
 specification-only pull request builds can only be observed by the next such pull request.
+
+== Amendment of 2026-12-30: The ADRs and the Developer Guides Count as Code
+
+`maven-build.paths-code-extra` also names `**/doc/adr/**` and `**/doc/developer/**`, beside `doc/log-messages/*.adoc`
+and `**/src/**`. Tests read both trees and keep doing so: the ADRs are read by `CatchAuditAdrTest`,
+`SvgSanitiserAllowListParityTest`, `AdrNumberUniquenessTest`, `AdrLinkTargetsTest` and, for the ADR a schema pin names,
+`SchemaPins`; the developer guides by the CI operation tests of the providers. A pull request that changes only an ADR
+or a guide therefore builds again. The build and the integration-test workflow both read the one list.
+
+The measured cost, on the first-parent history of `main` from 2026-11-28 to 2026-12-29: of 663 merges, 312 changed
+code, 309 the ledger or skills alone, 31 specification or package documents alone, and 11 had an ADR or a guide among
+their documents and no code. The two entries cost about eleven builds a month; the 31 merges of specification and
+package documents keep skipping, which the amendment of ADR
+link:016-schemas-are-files-of-the-implementing-module.adoc[016] of the same day makes safe.
 
 == Source
 
