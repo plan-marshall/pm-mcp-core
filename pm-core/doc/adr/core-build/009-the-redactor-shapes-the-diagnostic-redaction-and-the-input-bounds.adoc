@@ -194,6 +194,27 @@ those secrets filled up, and what either leaves open is open. It ends before the
 because a secret can be glued to it. A second pass over masked text uncovers nothing; where a quote has no close on its
 line it can mask more than the first.
 
+=== The filled text keeps the line ends of a key block
+
+`redactGrowing` reads the text as it is and a filled copy in which the shapes the passes before the quoted values mask
+(a key block, an authorization header, a bearer value, the secret of a URL) are replaced by filler, so a quote or a
+label they take away opens and closes no credential of its own (`openSpans`, `withoutMaskedBefore`). The filled copy
+keeps the line ends of the key blocks it fills (PLAN-CL-126): a masked key block keeps its line ends (see _A masked
+value keeps its line ends_ below), and the rule of a flag value (`opener.group("flag") != null && lineEnds <= 1`) reads
+the line ends of the text. Until PLAN-CL-126 the key block's line ends were filled too, so a flag value that is open in
+the text (more than one line end up to its closing quote, with a word character behind it) looked closed in the filled
+copy; the scan then stepped past the whole value and did not test an open credential nested inside it. The text of seed
+`1911197469004562200` of `growingTextOfAnyPartsIsStable` shows the effect:
+`--password "a token='-----BEGIN PRIVATE KEY----------BEGIN '\r\n\r\n-----END PRIVATE KEY-----"Authorization: a', `
+keeps the quoted `token='` value open past the key block (its first closing quote lies inside the masked block, its
+real close is the `'` behind `a`), so the redactor masks from behind `token='` across both line ends; `openSpans` did
+not report it open and a growing answer announced `"Authorization: ` before it was taken back. With the filled copy
+keeping the line ends, the scan reads the flag as open, reaches the nested `token='` opener and holds the answer back
+from before it; `redactText` is unchanged. The smallest text with the same cause is
+`--otp "otp='-----BEGIN PRIVATE KEY-----'\n\n-----END PRIVATE KEY-----\"x ' `; both are fixed cases in
+`SecretRedactorTest`, beside one that shows the value a growing text used to announce (`otp='` holding a secret) is
+never shown. The cost stays one pass per kind.
+
 === A masked value keeps its line ends
 
 The redactor hides values and never a line (PLAN-CL-114). Until then the mask of a quoted value over several lines, of
@@ -491,6 +512,9 @@ line cut was corrected to name the input size as its bound.
 * Amended by: PLAN-V2-151 (`secret-redactor-hardening-2`): the key-block scan before the label passes, the linear URL
   scan, the escaped-JSON separator, the reduced invisible set, the file and stack-trace redaction, and the redaction of
   every job-log read-out (ADR `core-build/010`).
+* Amended by: PLAN-CL-126 (`what the clients wait for`): the filled copy of the growing text keeps the line ends of a
+  key block, so an open credential nested behind an open flag value is seen and the growing text takes nothing back;
+  the smallest fixed text and the secret it used to announce are in `SecretRedactorTest`.
 * Specification: link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_native_build_output_parsers[Job Runtime § Native Build Output Parsers];
   link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_unparseable_output_fallback_failed_unparsed[Job Runtime § Unparseable Output Fallback];
   link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_native_coverage_report_parsers[Job Runtime § Native Coverage Report Parsers]

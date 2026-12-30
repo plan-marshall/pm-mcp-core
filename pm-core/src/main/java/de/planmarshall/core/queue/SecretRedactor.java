@@ -723,7 +723,7 @@ public class SecretRedactor {
         var filled = new StringBuilder(text);
         for (var block : keyBlocks) {
             var end = Math.min(block.end(), text.length());
-            filled.replace(block.start(), end, filler(end - block.start()));
+            fillKeepingLineEnds(filled, text, block.start(), end);
         }
         var masked = filledUp(AUTH_HEADER, 4, filled.toString());
         masked = filledUp(BEARER, 2, masked);
@@ -731,6 +731,20 @@ public class SecretRedactor {
             masked = redactUrlUserInformation(masked, separator, secret -> filler(secret.length()));
         }
         return masked;
+    }
+
+    /**
+     * Fills a span with the last character of {@link #REDACTED} like {@link #filler}, but keeps its line ends, as
+     * {@link #appendMasked} keeps them when the key block is masked: the quoted-value forms of the filled text must see
+     * the same line structure as the redacted text, or a flag value closed past a masked block reads as closed (its
+     * {@code lineEnds <= 1} rule) and the scan stops behind an open credential nested in it.
+     */
+    private static void fillKeepingLineEnds(StringBuilder filled, String text, int from, int to) {
+        var last = REDACTED.charAt(REDACTED.length() - 1);
+        for (var index = from; index < to; index++) {
+            var character = text.charAt(index);
+            filled.setCharAt(index, character == '\n' || character == '\r' ? character : last);
+        }
     }
 
     private static String filledUp(Pattern pattern, int secret, String text) {

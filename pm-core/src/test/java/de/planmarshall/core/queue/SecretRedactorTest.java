@@ -462,6 +462,34 @@ class SecretRedactorTest {
         assertEquals(redactValue(text), lastStableAnswer(text), "the last answer is the whole masked text");
     }
 
+    /**
+     * The two fixed texts of PLAN-CL-126 deliverable 1: the text of seed {@code 1911197469004562200} and the smallest
+     * one with the same cause, a flag that is open in the text and closed once the key block is filled.
+     */
+    @ParameterizedTest(name = "text {index}")
+    @ValueSource(strings = {
+            "--password \"a token='-----BEGIN PRIVATE KEY----------BEGIN '\r\n\r\n"
+                    + "-----END PRIVATE KEY-----\"Authorization: a', ",
+            "--otp \"otp='-----BEGIN PRIVATE KEY-----'\n\n-----END PRIVATE KEY-----\"x ' "})
+    @DisplayName("the growing answers of the fixed texts never take back what they showed (specified texts)")
+    void fixedGrowingTextsGoOn(String text) {
+        assertEquals(redactValue(text), lastStableAnswer(text), "the last answer is the whole masked text");
+    }
+
+    @Test
+    @DisplayName("a growing text announces no character of a value the whole text masks (specified text)")
+    void growingTextNeverShowsTheValueTheWholeTextMasks() {
+        var secret = "hunter2secret";
+        var text = "--otp \"otp='-----BEGIN PRIVATE KEY-----'\n\n-----END PRIVATE KEY-----\"x " + secret + " ' ";
+
+        for (var end = 1; end <= text.length(); end++) {
+            var position = end;
+            var answered = SecretRedactor.redactGrowing(text.substring(0, position));
+            assertFalse(answered.contains(secret), () -> "the value is announced at " + position + ": " + answered);
+        }
+        assertFalse(redactValue(text).contains(secret), "the whole text masks the value");
+    }
+
     @ParameterizedTest(name = "a text that starts with {0}")
     @ValueSource(strings = {"password=\"", "password=\"a token='", "--password \"a token='", "token='a --password \"",
             "Authorization: Token token=\""})
