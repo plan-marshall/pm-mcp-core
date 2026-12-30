@@ -28,9 +28,10 @@ This workstream closes what the worker and the job runtime of `pm-runtime` still
 | PLAN-CL-102-transcribe-real-program-and-withheld-files | shipped | The local speech program with its model file, language and a check on recorded speech, silence as an empty answer, and the ignored secret files listed for the launcher at every worker start; no dependency. |
 | PLAN-CL-120-a-new-tree-a-short-disk-and-a-process-that-stays | running | Added 2026-12-29 (package `worktree-build-and-wait-gaps`): the kill settle bound, the short disk, `prepare`, `tree_setup`, the planning tree; no dependency |
 | PLAN-CL-121-waits-that-know-their-limit | staged | Added 2026-12-29 (the same package): the CI start window, the rate limit by text, the usage-limit hold, the report marked unread, the leftovers of PLAN-CL-117 and PLAN-CL-118, what the reviews of December say about waits; after PLAN-CL-120 and PLAN-SE-02 |
-| PLAN-CL-122-the-code-follows-the-reviews-of-december | staged | Added 2026-12-29 (the document reviews #1305 to #1339 and documentation #292 to #305): the end of an epic, `expected_overrides`, `judge_no_verdict`, three closed lists; after PLAN-CL-120 and PLAN-SE-04 |
+| PLAN-CL-122-the-code-follows-the-reviews-of-december | staged | Added 2026-12-29 (the document reviews #1305 to #1339 and documentation #292 to #305): the end of an epic, `expected_overrides`, `judge_no_verdict`, three closed lists, the reasons of a disabled act, one form for a provider; after PLAN-CL-120 |
 | PLAN-CL-123-no-worker-can-replace-a-program | staged | Added 2026-12-30 (#1356): the programs a harness keeps, the refusal of a write set that holds one, the stages `paths` and `isolation`, two checks of the self-check; after PLAN-CL-120 |
 | PLAN-CL-125-a-code-analysis-that-runs-before-the-push | staged | Added 2026-12-30 (#1356): the SARIF reader, the local provider record, the package pin, the job and the step `default:local-analysis`; after PLAN-CL-120 and PLAN-KIT-20 |
+| PLAN-CL-126-what-the-clients-wait-for-and-a-text-that-grows | staged | Added 2026-12-30 (#1366 and the messages beside it): the redactor of a growing text, several activities per line, the body of an answer, the list of a drain, the register for documentation #314; after PLAN-CL-120 |
 
 ## Sequencing and Surface Notes
 

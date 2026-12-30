@@ -28,7 +28,7 @@ Reading, verifying and running are switched to the core, and every reader of a u
 
 One pull request unless a deliverable or the file limit says otherwise, one commit per deliverable. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
-1. **The loaders and the instance store read and print with the dialect (tests unchanged).** `unit`, `PlanInstanceStore`, `ComposedUnit`, `PlanInstanceComposer`, `PlanInstanceVersions` and `ReplanDeclarations`. A refusal keeps pm's rule id, place and log message; a stored instance text is byte-identical, so its digest is too. PLAN-SE-01 left differences outside its test units, and each gets a case here: `declare a=[]` and spaced bounds print with the blanks of the text and not of `WorkflowPrinter`; a no-break space or a character of private use in a description or a comment is refused by the core and read by pm (either pm takes the stricter rule, said in the specification, or the core is asked); `do setup . proceed ()` is read where pm refuses it; the column of a refusal of the projection is the start of the construct, and a text with two defects may be refused for the later one (guide, _Places_). The gaps of cuioss/cui-workflow#73 are closed before a loader switches, the two answers to an older and a newer format among them. What `Projection` refuses and the core does not (order and number of the clauses, the form of a guard, reserved words) stays as a rule of the dialect. The order of the frontmatter (`Canonical` beside `WorkflowPrinter`) and that of the clauses (`Canonical` and `Projection`) become one definition each, as PLAN-SE-01 promised its reviewer.
+1. **The loaders and the instance store read and print with the dialect (tests unchanged).** `unit`, `PlanInstanceStore`, `ComposedUnit`, `PlanInstanceComposer`, `PlanInstanceVersions` and `ReplanDeclarations`. A refusal keeps pm's rule id, place and log message; a stored instance text is byte-identical, so its digest is too. PLAN-SE-09 closes the blanks of the printed text and the characters only the core refuses; this plan reads its landing for what is left. Two differences of PLAN-SE-01 get a case here: `do setup . proceed ()` is read where pm refuses it; the column of a refusal of the projection is the start of the construct, and a text with two defects may be refused for the later one (guide, _Places_). The gaps of cuioss/cui-workflow#73 are closed by PLAN-SE-09. A unit of another format is a finding of the dialect with one rule id for an older and one for a newer format; the loader gives the two answers of `UnitValidation` from them. What `Projection` refuses and the core does not (order and number of the clauses, the form of a guard, reserved words) stays as a rule of the dialect. The order of the frontmatter (`Canonical` beside `WorkflowPrinter`) and that of the clauses (`Canonical` and `Projection`) become one definition each, as PLAN-SE-01 promised its reviewer.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **The composition works on the core's model.** Pruning, the rules of the composition, the landing steps and the units of an instance read and build units of the core. The composed text of each lane and variant is byte-identical.
@@ -37,7 +37,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 3. **The other readers of a unit read the core's model.** The process tree, its states and events, waits, time line and counters of `plan`; `ChatUnitContract` and `NarrativeLines`; `QuestionContinuation`; the units of `decision`; `RoleUse` and `ModelCaller` of `model`; `LandingMessage`; `InputValidator`. One typed reader in `dialect`, built on `Steps` and `Clauses` of PLAN-SE-01, answers what they ask of a step or a clause (the job, the roles, the question class, the completed step), so that no caller takes tokens apart.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-4. **Verification is one pass of the core, and the checks read its model.** `CoreTypesStayInTheDialectTest` ends with deliverable 2, because the readers name the core from there on; the guard of the build that keeps the core inside `pm-workflow` stays. Every caller of `WorkflowValidator` uses the verifier with pm's rule set. The plan checks and the invariants lose the projection.
+4. **Verification is one pass of the core, and the checks read its model.** `CoreTypesStayInTheDialectTest` ends with deliverable 2, because the readers name the core from there on; the guard of the build that keeps the core inside `pm-workflow` stays. Every caller of `WorkflowValidator` uses the verifier with pm's rule set. The plan checks and the invariants lose the projection. `WorkflowStructure` (`verify`) reads the old tree too and moves with them; it names the line of each entry, which the core does not hold (cuioss/cui-workflow#74 point 6).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 5. **The engine runs on the core.** The interpreter of PLAN-SE-03 is the one in force, and the public methods, events and steps of `WorkflowEngine` stay. A plan stored by the old interpreter in the middle of a run, one for each way to stand still (waiting, paused, with a condition, held at a call), goes on with the new one.
@@ -63,10 +63,10 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 
 ## Claim Labels
 
-- OBSERVED: 49 main classes outside the five packages and `dialect` import `workflow.ast`.
-  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep at f6eb2576a: 49 without dialect, 55 with it
+- OBSERVED: 48 main classes outside the five packages and `dialect` import `workflow.ast`.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: git grep at 614279637: 48 without dialect, 54 with it
 - OBSERVED: The digest of a sub-unit is taken of its text, so a text that prints differently would change the header of an instance.
-  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: UnitResolver.java:285-295, UnitValidation.java:648; PlanInstanceStore.java:110,148; file unchanged from 256b12047 to f6eb2576a
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: UnitResolver.java:285-295; PlanInstanceStore.java:110,148; UnitValidation.java changed in two import lines alone since f6eb2576a
 - HYPOTHESIS: the tests that build a `WorkflowDefinition` by hand can take a unit from its text instead; count them at outline (164 test classes named a type of the old packages at `c433e025b`, and more do now).
   - verdict: unverifiable | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: a count and a trial at the outline settle it; five test classes build the tree by hand
 
@@ -125,6 +125,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/LandingMessage.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/input/InputValidator.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/VersionUnits.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/EngineWalk.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanDeclarations.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/EntityAddressResolver.java`
@@ -143,8 +144,9 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-SE-03, PLAN-SE-05
+- Depends on: PLAN-SE-03, PLAN-SE-05, PLAN-SE-09
 - Waits outside this epic: cuioss/cui-workflow#70 and #73, through PLAN-SE-03 and PLAN-SE-05. PLAN-KIT-16 of `pm-mcp-core-kit` lands before or starts after: both change `plan/` and the instance header.
+- PLAN-SE-03 moves `VerificationContext` from `unit` to `verify`; the units of a version are read through `engine/VersionUnits`, of which `plan/InstanceUnits` is an empty extension since #1361.
 - Overlaps: broad: it is emitted when no other plan of any epic runs in `pm-workflow`.
 
 ## Hand-Off Command

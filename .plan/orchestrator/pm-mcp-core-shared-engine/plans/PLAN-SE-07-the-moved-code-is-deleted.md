@@ -168,7 +168,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-06
-- Waits outside this epic: none.
+- Waits outside this epic: none that blocks. PLAN-CL-121 of `pm-mcp-core-closure`, deliverable 5 (c), shows `depends_on_config` in the Mermaid diagram; the diagram of the core draws no clause (cuioss/cui-workflow#74, _Smaller_). If it has landed and the core has no way for it, the Mermaid text of a unit without a phase stays pm's, and deliverable 1 says so.
 - Overlaps: the specification of the workflow DSL with any plan that changes the grammar.
 
 ## Hand-Off Command
