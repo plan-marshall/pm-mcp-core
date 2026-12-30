@@ -4,7 +4,7 @@ epic: pm-mcp-core-closure
 workstream: WS-11-worker-and-job-runtime
 lane: runbook
 
-> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to eight deliverables (R22 item 3).
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to six deliverables (R22 item 3).
 
 ## First Instruction: Read The Standing Rules
 
@@ -133,7 +133,7 @@ A harness keeps programs it starts itself in places a worker may write today: `c
 
 - Depends on: none
 - Waits outside this epic: none. The epic `ui-improvements-3` of pm-mcp-clients waits for this plan: its profiles take the two members and lose the write entries `~/.cache/opencode` and `~/.local/share/claude` only after it has landed.
-- Overlaps: Job Runtime 02 and `runtime-job.adoc` with PLAN-CL-124; `HeadlessBlock`, its test, the profile schema and `WorkerSupervisor` with PLAN-CL-121, so not beside it: one after the other, in either order; the pins with PLAN-CL-122, PLAN-CL-124 and PLAN-CL-125; the profile schema and its validator with PLAN-CL-126, so one after the other; `host-tools.schema.json` with PLAN-CL-125.
+- Overlaps: Job Runtime 02 and `runtime-job.adoc` with PLAN-CL-124 and PLAN-CL-127; `HeadlessBlock`, its test, the profile schema and `WorkerSupervisor` with PLAN-CL-121, so not beside it: one after the other, in either order; the pins with PLAN-CL-122, PLAN-CL-124 and PLAN-CL-125; the profile schema and its validator with PLAN-CL-126, so one after the other; `host-tools.schema.json` with PLAN-CL-125.
 
 ## Hand-Off Command
 

@@ -32,6 +32,11 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-30 — **At most six deliverables per plan, a soft cap, and the staged plans are cut again** (operator: "for the runbook, consider deccomposing the plans again, saying at most 6 deliverables (sof-cap). If necessary create additional plan"; `standing-rules.md` R22, revision s8).
+  - **PLAN-CL-121** (was eight) holds six: the two waits of a forge, the usage limit, the unread report, and its largest deliverable in two (the open waits; a wait nobody recorded). The one point on `CompositeWaitEvaluator` moved to deliverable 1, which changes that class.
+  - **PLAN-CL-124** (was six) holds four, the mutation step alone. It has room for the leftovers of PLAN-CL-119 at the finalize steps.
+  - **PLAN-CL-127** is new (WS-11, five deliverables) and the ONE leftover plan: what PLAN-CL-120 left at the planning tree (from PLAN-CL-121 D8) and at a tree its script sets up (from PLAN-CL-124 D5), `npm ci` in the operator's checkout (from PLAN-CL-124 D6), what PLAN-CL-117 and PLAN-CL-118 left (from PLAN-CL-121 D5 and D6).
+  - PLAN-CL-122 and PLAN-CL-125 hold six, PLAN-CL-123 and PLAN-CL-126 five; they stay. PLAN-CL-121 no longer touches the engine and `SubprocessJobRunner`, so it can run beside PLAN-CL-124 and beside PLAN-SE-03 and PLAN-SE-06; that limit is PLAN-CL-127's now.
 - 2026-12-30 — **The runner is the runbook lane again** (operator: "from now on, emit runbook-lanes again"); it ends the use of `land-spec` that began on 2026-12-22. The six staged specs (PLAN-CL-121 to PLAN-CL-126) are adapted: header, runner clause, Sonar and build clauses, hand-off command. That no deliverable is left out without the operator's answer, and that a run dismisses no Sonar finding by itself, stay. PLAN-CL-119 runs with `land-spec` and keeps it.
 - 2026-12-30 — **The tracker for a released lesson is a setting of the machine** (operator, answer "1, but make it a configuration" in handle-open): `https://github.com/plan-marshall/plan-marshall-mcp/issues` is the official default, the machine configuration can name another one, and the runtime answers the address in force with each release. Built by PLAN-CL-125 D6 (six deliverables now); the member in `pm-api` and the display are the clients' part, registered by that plan.
 - 2026-12-30 — **The operator's own checkout keeps its `node_modules`** (operator, answer "1" in handle-open): the runner prepares the checkout only when `node_modules` is missing or does not fit the lockfile. A link set there by hand stays; a damaged `node_modules` that still fits is not noticed. Built by PLAN-CL-124 D6 (six deliverables now), beside D5 on the same classes.
@@ -268,18 +273,20 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
 
 - **Carried by PLAN-CL-119** (five deliverables, running): the self-review step (D1 to D3, merged as #1341) and the quality report (D4, D5, open as #1369). The epic is not closed before it. (history.md:4625-4626)
   [keep: open_item — closes when PLAN-CL-119 lands]
-- **Carried by PLAN-CL-121** (eight, staged): waits that know their limit, the report marked unread, what PLAN-CL-117 and PLAN-CL-118 left, what the reviewed documents say about waits (D7), and what PLAN-CL-120 left at the planning tree (D8). It is full. (history.md:4627-4628)
+- **Carried by PLAN-CL-121** (six, staged): waits that know their limit, the report marked unread, and what the reviewed documents say about waits (D1 (e), D5, D6). (history.md:4627-4628)
   [keep: open_item — closes when PLAN-CL-121 lands]
 - **Carried by PLAN-CL-122** (six, staged): the closed lists and names that differ between code and documents (D1 to D4), the reasons of a disabled act (D5; the clients wait for it), one form for a provider id (D6). (history.md:4629-4630)
   [keep: open_item — closes when PLAN-CL-122 lands]
 - **Carried by PLAN-CL-123** (five, staged): a worker may write a directory that holds a program the harness runs; the decoy of the isolation stage; two checks of the self-check. The clients wait for it (`PM-WATCH-CLIENT-26`, `PM-WATCH-JOB-45`). (history.md:4631-4632)
   [keep: open_item — closes when PLAN-CL-123 lands]
-- **Carried by PLAN-CL-124** (six, staged): the mutation step in the form of the tool (`PM-WATCH-PHASE-135`, `PM-WATCH-PHASE-138`), and what PLAN-CL-120 left at a tree its script sets up (D5: a failed setup that counts as work, a set-aside tree whose secrets become readable). It is the place for the leftovers of PLAN-CL-119. (history.md:4633-4634)
+- **Carried by PLAN-CL-124** (four, staged): the mutation step in the form of the tool (`PM-WATCH-PHASE-135`, `PM-WATCH-PHASE-138`). It has room for two leftovers of PLAN-CL-119. (history.md:4633-4634)
   [keep: open_item — closes when PLAN-CL-124 lands]
 - **Carried by PLAN-CL-125** (six, staged): the setting for the tracker of a released lesson (D6), the local code analysis with the SARIF reader and the package pin of a host tool (`PM-WATCH-EXT-52`, `PM-WATCH-EXT-53`). (history.md:4635-4636)
   [keep: open_item — closes when PLAN-CL-125 lands]
 - **Carried by PLAN-CL-126** (five, staged): `SecretRedactor.redactGrowing` takes back what it answered for one text, a possible leak (D1); several activities of one line (D2) and the body of an answer (D3), for which the clients wait; the list of a drain; a log test that fails by chance. (history.md:4637-4638)
   [keep: open_item — closes when PLAN-CL-126 lands]
+- **Carried by PLAN-CL-127** (five, staged; the ONE leftover plan): what PLAN-CL-120 left at the planning tree (D1) and at a tree its script sets up (D2: a failed setup that counts as work, a set-aside tree whose secrets become readable), `npm ci` in the operator's checkout (D3), what PLAN-CL-117 (D4) and PLAN-CL-118 (D5) left.
+  [keep: open_item — closes when PLAN-CL-127 lands]
 - **Sent to `pm-mcp-core-kit`:** the schemas of an upstream server's tools are checked for their length alone; carried by PLAN-KIT-16 deliverable 8, nothing is left for this epic. (history.md:4639-4640)
   [keep: owed_outside — `pm-mcp-core-kit`, PLAN-KIT-16 D8]
 - **Owed outside and registered** in `owed-outside.adoc`: the callers of PLAN-CL-93, -15, -52, -57, -73 and -74, the calibration of PLAN-CL-38, and the wiring of PLAN-CL-120. (history.md:4641-4642)
@@ -295,8 +302,8 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
   [keep: owed_outside — pm-mcp-clients, the resource tools of three harnesses]
 - **The address of the vendor's tracker: decided** on 2026-12-30 (see Decisions): the address of the terminal client is the official default, and the machine configuration can change it. Carried by PLAN-CL-125 D6. (history.md:4652-4652)
   [keep: open_item — closes when PLAN-CL-125 lands]
-- **`npm ci` in the operator's own checkout: decided** on 2026-12-30 (see Decisions): the checkout is prepared only when `node_modules` is missing or does not fit the lockfile. Carried by PLAN-CL-124 D6. (history.md:4653-4654)
-  [keep: open_item — closes when PLAN-CL-124 lands]
+- **`npm ci` in the operator's own checkout: decided** on 2026-12-30 (see Decisions): the checkout is prepared only when `node_modules` is missing or does not fit the lockfile. Carried by PLAN-CL-127 D3. (history.md:4653-4654)
+  [keep: open_item — closes when PLAN-CL-127 lands]
 - **Settled or carried by a plan:** the decoys, the points of the predecessor and of the first closure wave, the JGit override, the knowledge search and the questions of PLAN-V2-52. (history.md:4655-4656)
   > ↪ Archived to history.md § "Watches" — decided or landed
 
