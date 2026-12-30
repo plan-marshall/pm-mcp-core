@@ -1,0 +1,62 @@
+= ADR 008: An unset names the lower value, and a refusal says whether it is rewritable
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-31
+
+== Context
+
+The Runtime Model's catalogue acts (link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-operator-acts[Domain Extensions § Operator Acts]; `02-local-api-resources.adoc#catalogue-bodies` in `plan-marshall-documentation`) specify two things the engine did not answer. A project-level unset of a host-deciding member carries `expected_overrides`, the
+shadowed lower-level value the operator saw, compared under `locks/catalogues.lock` so a concurrent machine write
+cannot activate an unseen value. A refused level file is answered `catalogue_file_refused` with its `findings[]` and a
+`rewritable` value: false where a directory or a symbolic link stands at the path of the file or of its sidecar, true
+where a change may write the file again.
+
+`CatalogueChange.Request` had no member for the values the operator saw, so the runtime could not compare them, and
+`CatalogueChange.Refused` told a file that can be written again from an occupied path in its text alone. A level
+without a file whose sidecar path is occupied read `absent` while its change was refused `FILE_REFUSED` without a
+finding, so the read and the refusal disagreed.
+
+== Decision
+
+. `CatalogueChange.Request.expectedOverrides` carries, for a project-level unset of a host-deciding member, the value
+  of the level below the operator saw, or `null` when there is none. A change at the machine level and a member that
+  decides nothing need no entry.
+. The expected values are compared under the lock, after the lower level is read there. A difference is refused
+  `CONFLICT` naming the mismatched members in `members`, and nothing is written. A missing entry and an entry for a
+  member the change does not unset are refused `INVALID_ARGUMENTS`.
+. No refusal, log line or audit record shows a value: the conflict detail names no value, and `members` carries the
+  member names alone.
+. `CatalogueChange.Refused` carries `rewritable`: false for an occupied path or any other refusal, true for a refused
+  file whose paths are free. Every `FILE_REFUSED` refusal carries the findings of the file.
+. A catalogue level whose file path or sidecar path holds something other than a regular file reads `refused` with a
+  finding and not `absent`; this holds also where the level has no file and its sidecar path is occupied.
+
+== Alternatives Considered
+
+* Comparing the expected values before the lock: rejected, because the lower level can change between the read and the
+  write, which is the race the comparison exists to close.
+* Returning the differing values in the refusal: rejected, because no refusal, log line or audit record shows a value.
+* Treating a change that names no expected value at all as a wildcard: rejected, because a missing entry is an invalid
+  argument and the operator's view is the record the client returns.
+* Letting a refused file answer `rewritable` in its text only: rejected, because the Runtime Model carries the value
+  and the clients decide from it whether to offer the rewrite act.
+
+== Consequences
+
+* A client that unsets a host-deciding member at the project level must send `expectedOverrides`; a missing one is
+  `INVALID_ARGUMENTS`.
+* A refusal for a changed lower value names the members and writes nothing, so the client can re-read the published
+  view and present the new value to the operator.
+* A level whose file or sidecar path is occupied now reads `refused` with a finding; the check that found the path free
+  and the read now agree.
+* The route mapping and the rendering of `rewritable` are the assembly's (`doc/plans/owed-outside.adoc`).
+
+== Source
+
+PLAN-CL-122 deliverable 2; `plan-marshall-documentation` #309 (`catalogue-bodies`); link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-operator-acts[Domain Extensions § Operator Acts]; link:../../../../doc/specification/store-schemas/12-machine-stores.adoc#catalogue-files[Store Schemas § Catalogue Level Files].

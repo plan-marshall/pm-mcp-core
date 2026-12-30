@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,6 +61,11 @@ import de.planmarshall.core.store.TransactionId;
  * <li>Every member the change sets or unsets that decides what runs on the host or where data goes
  * ({@link CatalogueDescriptor#sealedMembers()}) is named as confirmed, and nothing else is. A change that does not
  * is refused {@link Refusal#INVALID_ARGUMENTS} and names the members.</li>
+ * <li>A project-level change that unsets a host-deciding member carries {@code expectedOverrides}: per such member
+ * the value of the level below the operator saw, or none ({@code null}). It is compared under the lock, after the
+ * lower level is read there; a difference is refused {@link Refusal#CONFLICT} naming the members, and nothing is
+ * written. A missing entry and an entry for a member the change does not unset are refused
+ * {@link Refusal#INVALID_ARGUMENTS}. No refusal, log line or audit record shows a value.</li>
  * <li>The file the change would write is read by the loader in the place of the file ({@link CatalogueLoader}), and
  * the loader refuses nothing it did not refuse before. So the change adds nothing the next read would refuse; another
  * entry that was refused before, one without a key included, stays as it is. An entry of the key itself that was
@@ -67,7 +73,9 @@ import de.planmarshall.core.store.TransactionId;
  * <li>A change that unsets a member, or only switches a record on or off, names a record a level holds; else it is
  * refused {@link Refusal#TARGET_NOT_FOUND}.</li>
  * <li>The paths of the level file and of its sidecar hold a regular file or nothing. A directory or a symbolic link
- * there is not replaced: the change is refused {@link Refusal#FILE_REFUSED}, also when it names the refused file.</li>
+ * there is not replaced: the change is refused {@link Refusal#FILE_REFUSED} with {@code rewritable} false, also when
+ * it names the refused file. The refusal always carries the findings of the file; a refused file with free paths is
+ * {@code rewritable} true.</li>
  * <li>The records the change starts from are the ones the load before it verified and parsed. The file is not read a
  * second time: one put in its place meanwhile, by a hand that holds no lock, would otherwise be written back under a
  * sidecar that verifies.</li>
@@ -121,6 +129,8 @@ public class CatalogueChange {
      * @param unset               the members to unset
      * @param confirmed           the names of the host-deciding members the operator confirmed, those the change
      *                            sets and those it unsets
+     * @param expectedOverrides   for a project-level unset of a host-deciding member, the value of the level below
+     *                            the operator saw, or {@code null} when there is none; empty otherwise
      * @param rewritesRefusedFile whether the change names a level file the loader refuses as a whole, to write it
      *                            again
      * @param clock               the clock of the transaction id
@@ -129,7 +139,7 @@ public class CatalogueChange {
     @Builder
     public record Request(CatalogueRequest catalogue, CatalogueLevel level, String key, @Nullable Long revision,
     @Nullable Map<String, JsonNode> set, @Nullable Set<String> unset, @Nullable Set<String> confirmed,
-    boolean rewritesRefusedFile, Clock clock) {
+    @Nullable Map<String, @Nullable JsonNode> expectedOverrides, boolean rewritesRefusedFile, Clock clock) {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Request {
@@ -139,6 +149,14 @@ public class CatalogueChange {
             set = set == null ? Map.of() : Map.copyOf(set);
             unset = unset == null ? Set.of() : Set.copyOf(unset);
             confirmed = confirmed == null ? Set.of() : Set.copyOf(confirmed);
+            if (expectedOverrides == null || expectedOverrides.isEmpty()) {
+                expectedOverrides = Map.of();
+            } else {
+                var normalized = new LinkedHashMap<String, JsonNode>();
+                expectedOverrides.forEach((member, value) -> normalized.put(Objects.requireNonNull(member, "member"),
+                        value == null ? JsonNode.nullValue() : value));
+                expectedOverrides = Collections.unmodifiableMap(normalized);
+            }
             Objects.requireNonNull(clock, "clock");
         }
     }
@@ -189,7 +207,10 @@ public class CatalogueChange {
      * @param reason          why
      * @param detail          what is wrong, for the operator
      * @param members         the members the refusal names, sorted; empty where it names none
-     * @param findings        the findings of the loader the refusal rests on; empty where it rests on none
+     * @param findings        the findings of the loader the refusal rests on; empty where it rests on none; a
+     *                        {@link Refusal#FILE_REFUSED} always carries the findings of the file
+     * @param rewritable      whether the refused file can be written again by a change that names it; false for
+     *                        every refusal but a refused file with free paths
      * @param currentRevision the revision the level file is at, of a {@link Refusal#CONFLICT} with a file that was
      *                        read; {@code null} for a file that is absent or refused as a whole, which has none, and
      *                        for every other refusal
@@ -197,7 +218,7 @@ public class CatalogueChange {
      */
     @Builder
     public record Refused(Refusal reason, String detail, List<String> members, List<CatalogueFinding> findings,
-    @Nullable Long currentRevision) implements Result {
+    boolean rewritable, @Nullable Long currentRevision) implements Result {
 
         /** @throws NullPointerException if a required component is {@code null} */
         public Refused {
@@ -309,6 +330,25 @@ public class CatalogueChange {
         if (!overConfirmed.isEmpty()) {
             return invalid("a confirmed member is no host-deciding member the change sets or unsets", overConfirmed);
         }
+        var requiredOverrides = new TreeSet<String>();
+        if (level == CatalogueLevel.PROJECT) {
+            requiredOverrides.addAll(request.unset());
+            requiredOverrides.retainAll(descriptor.sealedMembers());
+        }
+        var missingOverrides = new TreeSet<>(requiredOverrides);
+        missingOverrides.removeAll(request.expectedOverrides().keySet());
+        if (!missingOverrides.isEmpty()) {
+            return invalid(
+                    "an expected value of the level below is not named for a host-deciding member the change unsets",
+                    missingOverrides);
+        }
+        var surplusOverrides = new TreeSet<>(request.expectedOverrides().keySet());
+        surplusOverrides.removeAll(requiredOverrides);
+        if (!surplusOverrides.isEmpty()) {
+            return invalid(
+                    "an expected value of the level below names a member the change does not unset at the project level",
+                    surplusOverrides);
+        }
         return Optional.empty();
     }
 
@@ -329,7 +369,7 @@ public class CatalogueChange {
             return Refused.builder().reason(Refusal.FILE_REFUSED)
                     .detail("%s in the directory of %s is no regular file, and no change replaces it".formatted(
                             occupied.get().getFileName(), CatalogueLoader.fileName(catalogue, level)))
-                    .members(List.of()).findings(onTheFile(before, level)).build();
+                    .members(List.of()).findings(onTheFile(before, level)).rewritable(false).build();
         }
         var start = base(request, state, file, new Read(before, read.get(level)));
         if (start instanceof Stopped(var refusal)) {
@@ -340,12 +380,16 @@ public class CatalogueChange {
         if (needsARecord(request) && !held(before, request.key())) {
             return Refused.builder().reason(Refusal.TARGET_NOT_FOUND)
                     .detail("no level holds a record %s".formatted(request.key())).members(List.of())
-                    .findings(List.of()).build();
+                    .findings(List.of()).rewritable(false).build();
         }
         var changed = changeRecord(request, records, refusedEntries(before.refused(), level));
         if (!changed.notSet().isEmpty()) {
             return invalid("a member to unset is not set at the %s level".formatted(level.wireName()),
                     changed.notSet()).orElseThrow();
+        }
+        var overrideConflict = expectedOverrideConflict(request, before);
+        if (overrideConflict != null) {
+            return overrideConflict;
         }
         var document = new LinkedHashMap<String, JsonNode>();
         document.put(CatalogueLoader.FORMAT_VERSION_FIELD, JsonNode.integer(CatalogueLoader.FORMAT_VERSION));
@@ -359,7 +403,7 @@ public class CatalogueChange {
         if (!newFindings.isEmpty()) {
             return Refused.builder().reason(Refusal.INVALID_ARGUMENTS)
                     .detail("the next read would refuse what the change writes").members(List.of())
-                    .findings(newFindings).build();
+                    .findings(newFindings).rewritable(false).build();
         }
         var sidecar = sidecar(catalogue, root, content);
         var directory = Objects.requireNonNull(file.getParent(), "directory");
@@ -436,7 +480,7 @@ public class CatalogueChange {
         if (!request.rewritesRefusedFile()) {
             return new Stopped(Refused.builder().reason(Refusal.FILE_REFUSED)
                     .detail("the level file is refused and is written again only by a change that names it")
-                    .members(List.of()).findings(onTheFile(before, request.level())).build());
+                    .members(List.of()).findings(onTheFile(before, request.level())).rewritable(true).build());
         }
         if (request.revision() != null) {
             return conflict("a refused level file has no revision a change is based on", null);
@@ -599,7 +643,7 @@ public class CatalogueChange {
 
     private static Optional<Result> invalid(String detail, Set<String> members) {
         return Optional.of(Refused.builder().reason(Refusal.INVALID_ARGUMENTS).detail(detail)
-                .members(sorted(members)).findings(List.of()).build());
+                .members(sorted(members)).findings(List.of()).rewritable(false).build());
     }
 
     private static List<String> sorted(Set<String> names) {
@@ -608,6 +652,39 @@ public class CatalogueChange {
 
     private static Stopped conflict(String detail, @Nullable Long currentRevision) {
         return new Stopped(Refused.builder().reason(Refusal.CONFLICT).detail(detail).members(List.of())
-                .findings(List.of()).currentRevision(currentRevision).build());
+                .findings(List.of()).rewritable(false).currentRevision(currentRevision).build());
+    }
+
+    private static @Nullable Refused expectedOverrideConflict(Request request, Catalogue before) {
+        if (request.expectedOverrides().isEmpty()) {
+            return null;
+        }
+        var mismatched = new TreeSet<String>();
+        for (var expected : request.expectedOverrides().entrySet()) {
+            var value = expected.getValue() == null ? JsonNode.nullValue() : expected.getValue();
+            if (!value.equals(lowerLevelValue(before, request.key(), expected.getKey()))) {
+                mismatched.add(expected.getKey());
+            }
+        }
+        if (mismatched.isEmpty()) {
+            return null;
+        }
+        return Refused.builder().reason(Refusal.CONFLICT)
+                .detail("the value of the level below changed since the operator saw it")
+                .members(sorted(mismatched)).findings(List.of()).rewritable(false).build();
+    }
+
+    /** The effective value of the level below the project, or none ({@code null} value) when no level sets it. */
+    private static JsonNode lowerLevelValue(Catalogue before, String key, String member) {
+        var record = before.record(key).or(() -> before.switchedOff().stream()
+                .filter(candidate -> candidate.key().equals(key)).findFirst());
+        if (record.isEmpty()) {
+            return JsonNode.nullValue();
+        }
+        var effective = record.get();
+        if (effective.memberLevels().get(member) == CatalogueLevel.PROJECT) {
+            return effective.overrides(member).orElse(JsonNode.nullValue());
+        }
+        return effective.members().getOrDefault(member, JsonNode.nullValue());
     }
 }
