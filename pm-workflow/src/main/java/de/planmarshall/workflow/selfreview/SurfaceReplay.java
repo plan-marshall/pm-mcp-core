@@ -65,30 +65,38 @@ final class SurfaceReplay {
 
     /**
      * The first version of the change that moved a file. Where another file stood under its new path, an edit there
-     * says nothing, and the move is the change that wrote both paths. Several changes can have done that; then it is
-     * the only one that shows the move, and without one nobody knows when the files changed places.
+     * says nothing, and the move is the only change that shows it. When none does, or several do, nobody knows when
+     * the files changed places.
      */
     private OptionalInt moveOf(String path, String before) {
-        var both = IntStream.range(0, versions.size()).filter(index -> index == 0 || !isOneChange(index - 1, index))
-                .filter(start -> writes(start, path) && writes(start, before)).toArray();
         var isTaken = surface.footprint().stream().anyMatch(file -> path.equals(file.basePath()));
-        if (!isTaken || both.length == 0) {
+        if (!isTaken) {
             return firstWrite(path, before);
         }
-        var moving = both.length == 1 ? both
-                : IntStream.of(both).filter(start -> shows(start, path, before)).toArray();
-        isKnown &= moving.length == 1;
-        return IntStream.of(moving).findFirst();
+        var moving = IntStream.range(0, versions.size()).filter(index -> index == 0 || !isOneChange(index - 1, index))
+                .filter(start -> shows(start, path, before)).toArray();
+        if (moving.length == 1) {
+            return OptionalInt.of(moving[0]);
+        }
+        isKnown &= versions.stream().map(FileVersion::path).noneMatch(each -> each.equals(path) || each.equals(before));
+        return OptionalInt.empty();
     }
 
-    /** Whether a change shows that it moved a file: it left one path empty, or the text of one under the other. */
+    /**
+     * Whether a change shows that a file left its old path: it left nothing there, or it wrote both paths and left the
+     * new one empty or the text of one under the other.
+     */
     private boolean shows(int start, String path, String before) {
         var end = IntStream.range(start, versions.size()).filter(index -> isOneChange(start, index)).max()
                 .orElse(start) + 1;
+        if (textAt(start, before).isEmpty()) {
+            // a file that was gone before does not leave its path once more
+            return false;
+        }
         var atPath = textAt(end, path);
         var atBefore = textAt(end, before);
-        return atPath.isEmpty() || atBefore.isEmpty() || had(start, end, before, atPath.get())
-                || had(start, end, path, atBefore.get());
+        return atBefore.isEmpty() || writes(start, path) && writes(start, before) && (atPath.isEmpty()
+                || had(start, end, before, atPath.get()) || had(start, end, path, atBefore.get()));
     }
 
     /** Whether a path had a text right before a change or in its course. */
@@ -111,6 +119,16 @@ final class SurfaceReplay {
     /** @return whether the versions tell when each file moved; without that no writer can be named */
     boolean isKnown() {
         return isKnown;
+    }
+
+    /**
+     * @param path  the path of a file at the head
+     * @param files the files as some change left them
+     * @return whether the file lay under neither of its paths then, though the head has it; its text is not known there
+     */
+    boolean isElsewhere(String path, ReviewSurface files) {
+        return surface.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() != null)
+                && files.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() == null);
     }
 
     /** Whether the change that begins at a version wrote a path. */

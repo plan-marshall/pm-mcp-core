@@ -75,10 +75,12 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
   footprint is rebuilt as each handed version left it, because a guard can move to another file before it is deleted
   there; the versions of a file that is gone again and those under the old path of a renamed one belong to it. Where a
   new file took the old path, its versions begin with the change that made the move. Where another file stood under the
-  new path before, that is the change that wrote both paths. When several did, it is the only one of them that shows the
-  move, because it left one path empty or the text of one under the other; without such a change nobody knows when the
-  files changed places, and no removal of the round has a writer. A candidate of several lines names
-  the one whose change completed it. Without such versions it is `not_derived`; no writer is guessed.
+  new path before, that is the only change that shows the move: it left the old path empty, or wrote both paths and left
+  the new one empty or the text of one under the other. A change that wrote both paths and shows none of this moved
+  nothing. Without such a change, or with several, nobody knows when the files changed places, and no removal of the
+  round has a writer. While a file lies under neither of its paths, its text is not followed: a guard that was there
+  before and is missing after it has no writer. A candidate of several lines names the one whose change completed it.
+  Without such versions it is `not_derived`; no writer is guessed.
 
 == Alternatives Considered
 

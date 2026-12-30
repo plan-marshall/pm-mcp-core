@@ -264,19 +264,27 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
             // a guard can have moved through each of the files, so no writer is certain
             return writers;
         }
+        var unsure = new HashSet<SurfaceCandidate>();
         for (var written : replay.ends()) {
-            var missing = detector.detect(replay.after(written));
-            pending.removeIf(candidate -> missing.stream().noneMatch(each -> each.path().equals(candidate.path())
-                    && each.removed().equals(candidate.removed())));
+            var files = replay.after(written);
+            var missing = detector.detect(files);
+            pending.removeIf(candidate -> !replay.isElsewhere(candidate.path(), files) && missing.stream()
+                    .noneMatch(each -> each.path().equals(candidate.path())
+                            && each.removed().equals(candidate.removed())));
             for (var candidate : pending) {
-                if (written == 0) {
+                if (replay.isElsewhere(candidate.path(), files)) {
+                    // who wrote it there is not followed, so only an earlier change can be named
+                    unsure.add(candidate);
+                } else if (written == 0) {
                     // missing before the first change: a file whose texts were not handed lost it
                     writers.remove(candidate);
                 } else {
                     writers.put(candidate, versions.get(written - 1).writer());
+                    unsure.remove(candidate);
                 }
             }
         }
+        writers.keySet().removeAll(unsure);
         return writers;
     }
 

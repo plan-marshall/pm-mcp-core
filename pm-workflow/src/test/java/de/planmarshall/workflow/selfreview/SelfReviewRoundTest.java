@@ -559,14 +559,14 @@ class SelfReviewRoundTest {
             var kept = new FileVersion("tmp.java", "TASK-3", UNGUARDED);
             var last = new FileVersion("B.java", "TASK-6", UNGUARDED);
 
-            assertEquals("TASK-2", removedBy(files, first,
+            assertAll(() -> assertEquals("TASK-2", removedBy(files, first,
                     new FileVersion("A.java", "TASK-1", GUARDED.replace("write(name)", "write(name, 1)")), removal,
                     away, kept, new FileVersion("B.java", "TASK-4", null), new FileVersion("A.java", "TASK-4", other),
-                    new FileVersion("tmp.java", "TASK-6", null), last), "the edit of both files moved nothing");
-            assertEquals("TASK-2", removedBy(files, first, removal, away, kept,
-                    new FileVersion("B.java", "TASK-4", null), new FileVersion("tmp2.java", "TASK-4", other),
-                    new FileVersion("tmp2.java", "TASK-5", null), new FileVersion("A.java", "TASK-5", other),
-                    new FileVersion("tmp.java", "TASK-6", null), last), "no change wrote both paths");
+                    new FileVersion("tmp.java", "TASK-6", null), last), "the edit of both files moved nothing"),
+                    () -> assertEquals("TASK-2", removedBy(files, first, removal, away, kept,
+                            new FileVersion("B.java", "TASK-4", null), new FileVersion("tmp2.java", "TASK-4", other),
+                            new FileVersion("tmp2.java", "TASK-5", null), new FileVersion("A.java", "TASK-5", other),
+                            new FileVersion("tmp.java", "TASK-6", null), last), "no change wrote both paths"));
         }
 
         @Test
@@ -576,9 +576,10 @@ class SelfReviewRoundTest {
                     new ChangedContent("A.java", "B.java", "class Old { }", "class Other { }"));
             var edited = new FileVersion("A.java", "TASK-1", UNGUARDED.replace("write(name)", "write(name, 1)"));
 
-            assertNull(removedBy(files, new FileVersion("B.java", "TASK-1", "class Old { int a; }"), edited),
-                    "the versions do not tell of the move");
-            assertNull(removedBy(files, edited), "one edited file tells of no move either");
+            assertAll(() -> assertNull(removedBy(files,
+                    new FileVersion("B.java", "TASK-1", "class Old { int a; }"), edited),
+                    "the versions do not tell of the move"),
+                    () -> assertNull(removedBy(files, edited), "one edited file tells of no move either"));
         }
 
         @Test
@@ -589,14 +590,23 @@ class SelfReviewRoundTest {
             var edited = new FileVersion("tmp/A.java", "TASK-3", UNGUARDED);
             var left = new FileVersion("tmp/A.java", "TASK-4", null);
 
-            assertNull(removedBy(renamed, away, new FileVersion("tmp/A.java", "TASK-2", GUARDED), edited, left,
-                    new FileVersion("new/A.java", "TASK-4", UNGUARDED)), "nobody follows the text to that path");
-            assertEquals("TASK-1", removedBy(renamed, new FileVersion("old/A.java", "TASK-1", UNGUARDED), away,
-                    new FileVersion("tmp/A.java", "TASK-2", UNGUARDED), left,
-                    new FileVersion("new/A.java", "TASK-4", UNGUARDED)), "the guard was gone before the moves");
-            assertEquals("TASK-5", removedBy(renamed, away, new FileVersion("tmp/A.java", "TASK-2", GUARDED), left,
-                    new FileVersion("new/A.java", "TASK-4", GUARDED),
-                    new FileVersion("new/A.java", "TASK-5", UNGUARDED)), "the guard went after the moves");
+            var second = "Objects.requireNonNull(name);\n        Objects.checkIndex(0, name.length());";
+            var two = new ChangedContent("new/A.java", "old/A.java",
+                    GUARDED.replace("Objects.requireNonNull(name);", second), GUARDED);
+
+            assertAll(() -> assertNull(removedBy(renamed, away, new FileVersion("tmp/A.java", "TASK-2", GUARDED),
+                    edited, left, new FileVersion("new/A.java", "TASK-4", UNGUARDED)),
+                    "nobody follows the text to that path"),
+                    () -> assertEquals("TASK-1", removedBy(renamed,
+                            new FileVersion("old/A.java", "TASK-1", UNGUARDED), away,
+                            new FileVersion("tmp/A.java", "TASK-2", UNGUARDED), left,
+                            new FileVersion("new/A.java", "TASK-4", UNGUARDED)), "the guard was gone before the moves"),
+                    () -> assertEquals("TASK-5", removedBy(renamed, away,
+                            new FileVersion("tmp/A.java", "TASK-2", GUARDED), left,
+                            new FileVersion("new/A.java", "TASK-4", GUARDED),
+                            new FileVersion("new/A.java", "TASK-5", UNGUARDED)), "the guard went after the moves"),
+                    () -> assertNull(removedBy(two, away, new FileVersion("tmp/A.java", "TASK-2", GUARDED), left,
+                            new FileVersion("new/A.java", "TASK-4", GUARDED)), "one of two guards went on the way"));
         }
 
         @Test
