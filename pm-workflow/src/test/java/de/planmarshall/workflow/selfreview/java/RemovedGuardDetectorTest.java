@@ -470,6 +470,17 @@ class RemovedGuardDetectorTest {
         }
 
         @Test
+        @DisplayName("a constructor of the extended type hides the one above it, whatever number of arguments it takes")
+        void constructorWithAnyArguments() {
+            var root = "class Root {\nRoot(String id) {\n}\n}\n";
+            var middle = "class Middle extends Root {\nMiddle(String id, Object... rest) {\nsuper(id);\n" + CHECK
+                    + "}\n}\n";
+            var store = "Store(String name) {\nsuper(name);\nObjects.requireNonNull(name);\n}";
+
+            assertEquals(0, besideTypes(store, root + middle), "the nearest constructor still checks");
+        }
+
+        @Test
         @DisplayName("an object of the extended type is made by its own constructor")
         void objectOfTheExtendedType() {
             var middle = """
@@ -786,6 +797,7 @@ class RemovedGuardDetectorTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({"checks.of(name);, 1", "checks.<String>of(name);, 1", "'checks.<Map<String, int[]>>of(name);', 1",
+            "checks.<@Tag(1 > 0) String>of(name);, 1", "checks.<@Tag(1 < 2) String>of(name);, 1",
             "of(name);, 0", "this.<String>of(name);, 0"})
     @DisplayName("a call with type arguments is made on what stands in front of them")
     void explicitTypeArguments(String call, int expected) {
@@ -806,7 +818,7 @@ class RemovedGuardDetectorTest {
 
     @ParameterizedTest(name = "{0} to {1}")
     @CsvSource({"static, '', 1", "'', static, 1", "static, static, 0", "'', '', 0", "static, Store(), 1",
-            "'', Store(), 0", "static, static void load(), 0"})
+            "'', Store(), 0", "static, static void load(), 1", "'', static void load(), 1"})
     @DisplayName("a check that moved between the class and its objects is a removed one")
     void initializer(String before, String after, int expected) {
         var block = "static String name;\n%s {\nObjects.requireNonNull(name);\n}";
@@ -825,8 +837,59 @@ class RemovedGuardDetectorTest {
     }
 
     private static String blockOrHelper(String head) {
-        var member = "static String name;\n%s {\nObjects.requireNonNull(name);\n}".formatted(head);
+        var member = withCheck(head);
         return head.endsWith("check()") ? member + "\nStore() {\ncheck();\n}" : member;
+    }
+
+    private static String withCheck(String head) {
+        return String.join("\n", "static String name;", head + " {", "Objects.requireNonNull(name);", "}");
+    }
+
+    @ParameterizedTest(name = "{0} called by {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            static | static { check(); }                              | 0
+            static | static int size = check();                       | 0
+            static | static { if (on) check(); }                      | 1
+            static | { check(); }                                     | 1
+            static | Store() { check(); }                             | 1
+            static | static void put() { check(); }                   | 1
+            ''     | { check(); }                                     | 0
+            ''     | int size = check();                              | 0
+            ''     | static { check(); }                              | 1
+            ''     | Store() { check(); } Store(int a) { this(); }    | 0
+            ''     | Store() { check(); } Store(int a) { }            | 1
+            ''     | Store() { if (on) check(); }                     | 1
+            ''     | void put() { check(); }                          | 1
+            """)
+    @DisplayName("a check that left a block for a method still runs only where each run of the block calls it")
+    void helperOfABlock(String block, String caller, int expected) {
+        assertEquals(expected, changed(type(withCheck(block)), type(withCheck("static void check()") + "\n" + caller))
+                .size(), "the method runs when it is called");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', textBlock = """
+            Store() { check(); }                       | 0
+            Store() { check(); } void put() { check(); } | 1
+            void put() { check(); }                    | 1
+            """)
+    @DisplayName("a check that left a method for a block is gone for the other callers of the method")
+    void blockOfAHelper(String caller, int expected) {
+        var rest = caller.replace("check();", "");
+
+        assertEquals(expected, changed(type(withCheck("void check()") + "\n" + caller),
+                type(withCheck("") + "\n" + rest)).size(), "the block runs with the constructor alone");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"this.name, this.name, 0", "this.name, this.key, 1", "name, key, 0", "name(name), name(key), 0",
+            "name(name), key(key), 1", "a ? b : name, a ? b : key, 0"})
+    @DisplayName("a parameter that got another name renames no field and no method of its old name")
+    void renamedParameter(String before, String after, int expected) {
+        var body = "void put(String %s) {\nObjects.requireNonNull(%s);\n}";
+
+        assertEquals(expected, changed(type(body.formatted("name", before)), type(body.formatted("key", after)))
+                .size(), "only the parameter has another name");
     }
 
     @ParameterizedTest(name = "{0}")

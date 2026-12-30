@@ -379,11 +379,13 @@ class SelfReviewRoundTest {
         @Test
         @DisplayName("a place that is new and of the named class once")
         void newAndSeeded() {
-            var round = open(target(RestatedSetDetector.DETECTOR, changed("A.java", GUARDED, UNGUARDED),
-                    changed("b.adoc", null, "= B\n")));
+            var set = "class A { Object a = Set.of(\"a\", \"b\"); }";
+            var round = open(target(RestatedSetDetector.DETECTOR, changed("A.java", null, set),
+                    changed("Kind.java", null, "enum Kind { a, b }")));
 
-            assertEquals(round.candidates().size(), Set.copyOf(round.candidates().stream()
-                    .map(RoundCandidate::candidate).toList()).size(), "no candidate stands there twice");
+            assertEquals(List.of(Origin.DETECTED), round.candidates().stream()
+                    .filter(each -> each.candidate().detector().equals(RestatedSetDetector.DETECTOR))
+                    .map(RoundCandidate::origin).toList(), "seeding the class adds no second one");
         }
 
         @Test
@@ -512,6 +514,20 @@ class SelfReviewRoundTest {
             assertEquals("TASK-2", removedBy(files, new FileVersion("B.java", "TASK-1", other),
                     new FileVersion("A.java", "TASK-2", UNGUARDED), new FileVersion("A.java", "TASK-3", other),
                     new FileVersion("B.java", "TASK-3", UNGUARDED)), "the edit of the other file moved nothing");
+        }
+
+        @Test
+        @DisplayName("two files that changed places over a third path name the one who removed the guard before")
+        void swappedOverAThirdPath() {
+            var other = "class Other { }";
+            var files = List.of(new ChangedContent("B.java", "A.java", GUARDED, UNGUARDED),
+                    new ChangedContent("A.java", "B.java", other, other));
+
+            assertEquals("TASK-2", removedBy(files, new FileVersion("B.java", "TASK-1", null),
+                    new FileVersion("tmp.java", "TASK-1", other), new FileVersion("A.java", "TASK-2", UNGUARDED),
+                    new FileVersion("A.java", "TASK-3", null), new FileVersion("B.java", "TASK-3", UNGUARDED),
+                    new FileVersion("tmp.java", "TASK-4", null), new FileVersion("A.java", "TASK-4", other)),
+                    "the moves before and after left the guard alone");
         }
 
         @Test

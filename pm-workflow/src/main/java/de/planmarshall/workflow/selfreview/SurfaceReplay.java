@@ -139,7 +139,8 @@ final class SurfaceReplay {
     private boolean isOf(ChangedContent file, int index) {
         var path = versions.get(index).path();
         var move = moves.get(path);
-        var isMovedAway = move != null && versions.get(index).text() == null && isOneChange(move, index);
+        var isMovedAway = move != null && index >= move && versions.get(index).text() == null
+                && isOneChange(move, index);
         if (path.equals(file.path())) {
             return move == null || index >= move && !isMovedAway;
         }

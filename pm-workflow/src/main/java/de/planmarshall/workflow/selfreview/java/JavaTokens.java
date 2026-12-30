@@ -25,9 +25,10 @@ import lombok.Builder;
  *
  * @param code     the tokens of the code in the order of the text
  * @param comments the comments in the order of the text
+ * @param places   for each comment the number of tokens of the code in front of it
  * @since 0.1
  */
-public record JavaTokens(List<Token> code, List<Token> comments) {
+public record JavaTokens(List<Token> code, List<Token> comments, List<Integer> places) {
 
     /** What a token is. */
     public enum Kind {
@@ -94,6 +95,7 @@ public record JavaTokens(List<Token> code, List<Token> comments) {
     public JavaTokens {
         code = List.copyOf(Objects.requireNonNull(code, "code"));
         comments = List.copyOf(Objects.requireNonNull(comments, "comments"));
+        places = List.copyOf(Objects.requireNonNull(places, "places"));
     }
 
     /**
@@ -110,6 +112,7 @@ public record JavaTokens(List<Token> code, List<Token> comments) {
         private final String text;
         private final List<Token> code = new ArrayList<>();
         private final List<Token> comments = new ArrayList<>();
+        private final List<Integer> places = new ArrayList<>();
         private int index;
         private int line = 1;
 
@@ -136,14 +139,20 @@ public record JavaTokens(List<Token> code, List<Token> comments) {
                     take(Kind.SYMBOL, index + 1);
                 }
             }
-            return new JavaTokens(code, comments);
+            return new JavaTokens(code, comments, places);
         }
 
         private void take(Kind kind, int end) {
             var start = index;
             var firstLine = line;
             advance(end - index);
-            (kind == Kind.COMMENT ? comments : code).add(new Token(kind, text.substring(start, end), firstLine, line));
+            var token = new Token(kind, text.substring(start, end), firstLine, line);
+            if (kind == Kind.COMMENT) {
+                comments.add(token);
+                places.add(code.size());
+            } else {
+                code.add(token);
+            }
         }
 
         private void advance(int characters) {

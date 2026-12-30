@@ -10,8 +10,10 @@
 package de.planmarshall.workflow.selfreview.java;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -80,23 +82,26 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             return name.substring(name.lastIndexOf('.') + 1);
         }
 
-        /** @return the simple names of the types it extends or implements, without their type arguments */
+        /** @return the simple names of the types it extends or implements, without their arguments */
         Set<String> supertypes() {
             var names = new HashSet<String>();
-            var depth = 0;
             var listed = false;
-            var words = head.split(" ");
-            for (var index = 0; index < words.length; index++) {
-                var word = words[index];
-                if ("<".equals(word)) {
-                    depth++;
-                } else if (">".equals(word)) {
-                    depth--;
-                } else if (depth == 0) {
-                    listed = Set.of("extends", "implements").contains(word) || listed && !"permits".equals(word);
-                    if (listed && (index + 1 == words.length || !".".equals(words[index + 1]))) {
-                        names.add(word);
+            var tokens = JavaTokens.of(head).code();
+            var index = 0;
+            while (index < tokens.size()) {
+                var token = tokens.get(index);
+                if (token.is("<")) {
+                    index = behindTypeParameters(tokens, index);
+                } else if (token.is("(")) {
+                    index = closing(tokens, index) + 1;
+                } else if (token.is("@")) {
+                    index = nameOfAnnotation(tokens, index) + 1;
+                } else {
+                    listed = token.is("extends") || token.is("implements") || listed && !token.is("permits");
+                    if (listed && (index + 1 == tokens.size() || !tokens.get(index + 1).is("."))) {
+                        names.add(token.text());
                     }
+                    index++;
                 }
             }
             return names;
@@ -325,6 +330,31 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         return index + 1;
     }
 
+    /** The position of the simple name of an annotation that starts at a position. */
+    private static int nameOfAnnotation(List<Token> tokens, int at) {
+        var name = at + 1;
+        while (name + 2 < tokens.size() && tokens.get(name + 1).is(".")) {
+            name += 2;
+        }
+        return name;
+    }
+
+    /** The position behind the type parameters or arguments that start at a position; the position itself without. */
+    private static int behindTypeParameters(List<Token> tokens, int position) {
+        var depth = 0;
+        var next = position;
+        while (next < tokens.size() && (depth > 0 || tokens.get(next).is("<"))) {
+            if (tokens.get(next).is("<")) {
+                depth++;
+            } else if (tokens.get(next).is(">")) {
+                depth--;
+            }
+            // the arguments of an annotation can hold a comparison
+            next = tokens.get(next).is("(") ? closing(tokens, next) + 1 : next + 1;
+        }
+        return next;
+    }
+
     /**
      * @param tokens some tokens
      * @param open   the position of an opening bracket
@@ -345,7 +375,8 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
      */
     static int openingOfTypeArguments(List<Token> tokens, int close) {
         var depth = 0;
-        for (var index = close; index > 0; index--) {
+        var index = close;
+        while (index > 0) {
             if (tokens.get(index).is(">")) {
                 depth++;
             } else if (tokens.get(index).is("<")) {
@@ -354,6 +385,8 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             if (depth == 0) {
                 return index;
             }
+            // the arguments of an annotation can hold a comparison
+            index = tokens.get(index).is(")") ? opening(tokens, index) - 1 : index - 1;
         }
         return 0;
     }
@@ -421,14 +454,19 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
     private static final class Reader {
 
         private final List<Token> code;
-        private final List<Token> comments;
+        private final Map<Integer, String> javadocs = new HashMap<>();
         private final List<Type> types = new ArrayList<>();
         private final List<Member> members = new ArrayList<>();
         private int index;
 
         private Reader(JavaTokens tokens) {
             this.code = tokens.code();
-            this.comments = tokens.comments();
+            for (var index = 0; index < tokens.comments().size(); index++) {
+                var comment = tokens.comments().get(index).text();
+                if (comment.startsWith("/**")) {
+                    javadocs.put(tokens.places().get(index), comment);
+                }
+            }
         }
 
         /** Reads the declarations up to a position, of the text itself or of the body of a type. */
@@ -459,7 +497,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
         /** Reads the annotations and modifiers in front of a declaration. */
         private Header readHeader() {
-            var header = new Header(index, commentBefore(index).orElse(null));
+            var header = new Header(index, javadocs.get(index));
             while (index < code.size()) {
                 var token = code.get(index);
                 if (token.is("@") && index + 1 < code.size() && !code.get(index + 1).is(INTERFACE)) {
@@ -483,25 +521,13 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         }
 
         private String readAnnotation() {
-            index++;
+            index = nameOfAnnotation(code, index);
             var name = code.get(index).text();
             index++;
-            while (index + 1 < code.size() && code.get(index).is(".")) {
-                name = code.get(index + 1).text();
-                index += 2;
-            }
             if (index < code.size() && code.get(index).is("(")) {
                 index = closing(code, index) + 1;
             }
             return name;
-        }
-
-        /** The Javadoc right before a token: a comment behind the token before it, with only comments between. */
-        private Optional<String> commentBefore(int position) {
-            var limit = position < code.size() ? code.get(position).line() : Integer.MAX_VALUE;
-            var from = position == 0 ? 0 : code.get(position - 1).lastLine();
-            return comments.stream().filter(comment -> comment.line() >= from && comment.lastLine() <= limit
-                    && comment.text().startsWith("/**")).map(Token::text).reduce((_, later) -> later);
         }
 
         private Optional<String> typeKeyword() {
@@ -529,7 +555,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var open = index;
             while (open < end && !code.get(open).is("{")) {
                 if (code.get(open).is("(")) {
-                    header.components = parameters(inner(code, open));
+                    if (!isOfAnnotation(code, open)) {
+                        header.components = parameters(inner(code, open));
+                    }
                     open = closing(code, open);
                 }
                 open++;
@@ -596,15 +624,8 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             if (owner.isInterface() && !header.modifiers.contains("private")) {
                 header.modifiers.add(PUBLIC);
             }
-            var parenthesis = -1;
-            var position = index;
-            while (position < end && !endsDeclaration(code.get(position))) {
-                if (code.get(position).is("(") && parenthesis < 0) {
-                    parenthesis = position;
-                    position = closing(code, position);
-                }
-                position++;
-            }
+            var position = endOfDeclaration(end);
+            var parenthesis = openingOfParameters(position);
             if (isField(position, end, parenthesis >= 0)) {
                 readFields(type, end, header, owner);
                 return;
@@ -631,30 +652,35 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             return isEnd ? !hasParenthesis && position > index : code.get(position).is("=");
         }
 
-        private static boolean endsDeclaration(Token token) {
-            return token.is("=") || token.is(";") || token.is("{");
+        /** The position of what ends a declaration that starts here: the body, the initial value or the semicolon. */
+        private int endOfDeclaration(int end) {
+            var position = index;
+            while (position < end && !Set.of("=", ";", "{").contains(code.get(position).text())) {
+                position = code.get(position).is("(") ? closing(code, position) + 1 : position + 1;
+            }
+            return position;
+        }
+
+        /** The position of the bracket that opens the parameters of a declaration; negative without one. */
+        private int openingOfParameters(int end) {
+            var position = index;
+            while (position < end) {
+                if (!code.get(position).is("(")) {
+                    position++;
+                } else if (isOfAnnotation(code, position)) {
+                    position = closing(code, position) + 1;
+                } else {
+                    return position;
+                }
+            }
+            return -1;
         }
 
         private void readExecutable(String type, Header header, int parenthesis, Extent body) {
             var name = code.get(parenthesis - 1).text();
-            var constructs = parenthesis - 1 == behindTypeParameters(index) && ("." + type).endsWith("." + name);
+            var constructs = parenthesis - 1 == behindTypeParameters(code, index) && ("." + type).endsWith("." + name);
             header.parameters = parameters(inner(code, parenthesis));
             add(header, type, name, constructs ? MemberKind.CONSTRUCTOR : MemberKind.METHOD, body);
-        }
-
-        /** The position behind the type parameters a declaration starts with. */
-        private int behindTypeParameters(int position) {
-            var depth = 0;
-            var next = position;
-            while (next < code.size() && (depth > 0 || code.get(next).is("<"))) {
-                if (code.get(next).is("<")) {
-                    depth++;
-                } else if (code.get(next).is(">")) {
-                    depth--;
-                }
-                next++;
-            }
-            return next;
         }
 
         /** The fields of one declaration, which share what stands in front of the first name. */
@@ -692,7 +718,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             while (next + 2 < code.size() && code.get(next + 1).is(".")) {
                 next += 2;
             }
-            return behindTypeParameters(next + 1);
+            return behindTypeParameters(code, next + 1);
         }
 
         /** The place of the name in front of a position, before the dimensions that can follow it. */
@@ -739,28 +765,34 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         private static Optional<Parameter> parameter(List<Token> tokens) {
             var type = new StringBuilder();
             var demanded = false;
+            var depth = 0;
             var position = 0;
             var name = nameBefore(tokens, tokens.size());
+            if (tokens.size() < 2 || tokens.get(name).is("this")) {
+                // no caller hands over the receiver
+                return Optional.empty();
+            }
             while (position < name) {
                 var token = tokens.get(position);
                 if (token.is("@")) {
-                    position++;
-                    while (position + 2 < tokens.size() && tokens.get(position + 1).is(".")) {
-                        position += 2;
-                    }
-                    demanded |= Set.of("NonNull", "NotNull", "NotBlank", "NotEmpty", "Valid")
+                    position = nameOfAnnotation(tokens, position);
+                    demanded |= depth == 0 && Set.of("NonNull", "NotNull", "NotBlank", "NotEmpty", "Valid")
                             .contains(tokens.get(position).text());
                     if (position + 1 < tokens.size() && tokens.get(position + 1).is("(")) {
                         position = closing(tokens, position + 1);
                     }
                 } else if (!token.is(FINAL)) {
+                    depth += switch (token.text()) {
+                        case "<" -> 1;
+                        case ">" -> -1;
+                        default -> 0;
+                    };
                     type.append(token.text());
                 }
                 position++;
             }
             tokens.stream().skip(name + 1L).map(Token::text).forEach(type::append);
-            return tokens.size() < 2 ? Optional.empty()
-                    : Optional.of(new Parameter(type.toString(), tokens.get(name).text(), demanded));
+            return Optional.of(new Parameter(type.toString(), tokens.get(name).text(), demanded));
         }
     }
 

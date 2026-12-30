@@ -18,6 +18,7 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.workflow.selfreview.ChangedContent;
@@ -70,6 +71,16 @@ class StaleDescriptionDetectorTest {
     void noDescription(String javadoc) {
         assertTrue(changed(type(javadoc, "return a;"), type(javadoc, "return a + 1;")).isEmpty(),
                 "there is nothing to go stale");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"1, 1", "2, 0"})
+    @DisplayName("a Javadoc on the line of two methods describes the one behind it")
+    void twoMethodsOnOneLine(String changed, int expected) {
+        var text = "class A { " + DOC + " int first() { return 1; } int second() { return 2; } }";
+
+        assertEquals(expected, changed(text, text.replace("return " + changed, "return 3")).size(),
+                "only the first method has a description");
     }
 
     @Test

@@ -102,8 +102,6 @@ class GuardConstructs {
     private static final Set<String> ESCAPES = Set.of("quoteReplacement", "encodeForHtml", "redact", "sanitize",
             "sanitise");
 
-    private static final Set<String> CONSTANT_TIME = Set.of("constantTimeEquals", "constantTimeAreEqual");
-
     private static final Set<String> TESTS = Set.of("Test", "ParameterizedTest", "RepeatedTest", "TestFactory",
             "TestTemplate");
     private static final String DISABLED = "Disabled";
@@ -243,7 +241,8 @@ class GuardConstructs {
                 add(GuardKind.ARGUMENT_CHECK, text(inner), strength, index, lines(index, close));
             } else if (ARGUMENT_CHECKS.contains(name) && !arguments.isEmpty()) {
                 add(GuardKind.ARGUMENT_CHECK, first, strength, index, lines(index, close));
-            } else if (CONSTANT_TIME.contains(name) || "isEqual".equals(name) && isCallOf(receiver, "MessageDigest")) {
+            } else if (GuardStrength.isConstantTime(name)
+                    && (!GuardStrength.IS_EQUAL.equals(name) || isCallOf(receiver, "MessageDigest"))) {
                 add(GuardKind.CONSTANT_TIME_COMPARE, text(inner), strength, index, lines(index, close));
             } else if (CONTAINMENT.contains(name) || "verify".equals(name) && verifies(receiver)) {
                 add(GuardKind.CONTAINMENT_OR_SIGNATURE, withoutNormalizing(receiver) + " " + first, strength,

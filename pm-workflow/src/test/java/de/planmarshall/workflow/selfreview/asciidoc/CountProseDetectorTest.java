@@ -12,6 +12,7 @@ package de.planmarshall.workflow.selfreview.asciidoc;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -230,6 +231,26 @@ class CountProseDetectorTest {
                     """).isEmpty(), "the list has two items");
         }
 
+        @Test
+        @DisplayName("an open block that is attached to nothing ends the list in front of it")
+        void openBlockBehindAList() {
+            assertTrue(added("""
+                    == A
+
+                    The two flags:
+
+                    * a
+                    * b
+                    --
+                    The three flags:
+
+                    * c
+                    * d
+                    * e
+                    --
+                    """).isEmpty(), "each sentence fits its own list");
+        }
+
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"ifdef::x[]\n* a\nendif::[]\n* b\n* c\n", "* a\nifdef::x[]\n* b\nendif::[]\n* c\n"})
         @DisplayName("a list of which a condition holds a part has no known size")
@@ -342,6 +363,26 @@ class CountProseDetectorTest {
         void generatedIds(String title, String id) {
             assertEquals(1, added("== Use\n\nRead <<" + id + ",the eight flags>>.\n\n== " + title + "\n" + items(9))
                     .size(), "the linked section has nine items");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                _flags   | == Flags~8~== Flags~9               | 0
+                _flags_2 | == Flags~8~== Flags~9               | 1
+                _flags_3 | == Flags~8~== Flags~8~== Flags~9    | 1
+                _flags   | [#own]~== Flags~9~== Flags~8        | 0
+                own      | [#own]~== Flags~9~== Flags~8        | 1
+                _flags   | [#_flags]~== Kinds~8~== Flags~9     | 0
+                _flags_2 | [#_flags]~== Kinds~8~== Flags~9     | 1
+                """)
+        @DisplayName("sections of one title are told apart by the number behind their id")
+        void repeatedTitles(String id, String sections, int expected) {
+            var text = Arrays.stream(sections.split("~"))
+                    .map(part -> part.length() == 1 ? items(Integer.parseInt(part)) : part + "\n")
+                    .collect(Collectors.joining());
+
+            assertEquals(expected, added("= Flags\n\n== Use\n\nRead <<" + id + ",the eight flags>>.\n\n" + text)
+                    .size(), "one of the sections has nine items");
         }
 
         @Test

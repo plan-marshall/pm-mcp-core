@@ -52,7 +52,7 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
     private static final String CONTAINS = "contains";
     private static final String MATCHES = "matches";
     private static final String NOT_NULL = "notNull";
-    private static final String IS_EQUAL = "isEqual";
+    static final String IS_EQUAL = "isEqual";
     private static final String CONSTANT_TIME_EQUALS = "constantTimeEquals";
     private static final String CONSTANT_TIME_ARE_EQUAL = "constantTimeAreEqual";
 
@@ -262,7 +262,15 @@ record GuardStrength(String form, boolean negated, List<String> operands) {
             // an expression and a text are not the same operand, so the one never takes the place of the other
             return false;
         }
-        return isStrongerForm(other) || CONSTANT_TIME.contains(form) && CONSTANT_TIME.contains(other.form);
+        return isStrongerForm(other) || isConstantTime(form) && isConstantTime(other.form);
+    }
+
+    /**
+     * @param form the name of a call
+     * @return whether a compare of that name takes the same time whatever it compares
+     */
+    static boolean isConstantTime(String form) {
+        return CONSTANT_TIME.contains(form);
     }
 
     /** @return the forms the list names as weaker in the place of this one */

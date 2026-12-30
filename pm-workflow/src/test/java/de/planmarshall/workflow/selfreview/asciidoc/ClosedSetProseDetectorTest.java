@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 
@@ -106,6 +107,19 @@ class ClosedSetProseDetectorTest {
         var reason = detector.detect(surface("The closed set: `build`, `job`, `run`.")).getFirst().reason();
 
         assertTrue(reason.contains("commit") && reason.contains("run"), "one is missing and one is new");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"k10, 0", "other, 1"})
+    @DisplayName("an item behind a number of two digits is a member like any other")
+    void numberOfTwoDigits(String last, int expected) {
+        var nine = IntStream.rangeClosed(1, 9).mapToObj(number -> "`k" + number + "`").toList();
+        var items = IntStream.rangeClosed(1, 10).mapToObj(number -> number + ". `k" + number + "`\n")
+                .collect(Collectors.joining());
+
+        assertEquals(expected, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
+                "== Kinds\n\nThe closed set: " + String.join(", ", nine) + ", `" + last + "`.\n\n" + items))))
+                .size(), "the list has the ten names");
     }
 
     @ParameterizedTest(name = "{0}")

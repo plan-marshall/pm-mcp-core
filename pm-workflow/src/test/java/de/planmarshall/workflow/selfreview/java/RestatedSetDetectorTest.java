@@ -73,6 +73,16 @@ class RestatedSetDetectorTest {
                 "the second place restates the first");
     }
 
+    @ParameterizedTest(name = "\"{0}\"")
+    @ValueSource(strings = {" ", "\n"})
+    @DisplayName("a second constant with the members of the first is a candidate, also on one line")
+    void twoConstants(String between) {
+        var constants = "class Names { static final Set<String> A = Set.of(\"a\", \"b\");" + between
+                + "static final Set<String> B = Set.of(\"a\", \"b\"); }";
+
+        assertEquals(1, added(KIND, constants).size(), "the later one restates the earlier one");
+    }
+
     @Test
     @DisplayName("a restatement in a file that moved is none")
     void movedFile() {

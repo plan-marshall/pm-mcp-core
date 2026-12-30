@@ -250,7 +250,10 @@ final class ProseStructure {
 
         private void readOpenBlock() {
             endParagraph();
-            if (list == null || !attached) {
+            if (!attached) {
+                endList();
+            }
+            if (list == null) {
                 return;
             }
             inOpenBlock = !inOpenBlock;
@@ -318,7 +321,9 @@ final class ProseStructure {
             list.partial |= list.conditionEnded;
             list.last = index + 1;
             list.total++;
-            var text = marker.endsWith("::") || marker.endsWith(";;") ? line : line.substring(marker.length()).strip();
+            var isTerm = marker.endsWith("::") || marker.endsWith(";;");
+            // the marker is the normalized one, and the one of the line can be longer
+            var text = isTerm ? line : line.strip().substring(line.strip().indexOf(' ')).strip();
             if (marker.equals(list.marker)) {
                 list.size++;
                 leadingCode(text).ifPresent(list.members::add);
@@ -442,7 +447,10 @@ final class ProseStructure {
                 inline = inline.substring(inline.indexOf("]]") + 2).strip();
             }
             title = inline;
-            ids.add(generatedId(title));
+            if (named.isEmpty() && (level > 1 || sections.size() > 1)) {
+                // neither a section with an id of its own nor the title of the document gets a generated one
+                ids.add(freeId(generatedId(title)));
+            }
             sectionStart = index + 1;
             texts.add(new Draft(Place.HEADING, List.of(new Line(title, index + 1))));
         }
@@ -507,6 +515,20 @@ final class ProseStructure {
                 }
             }
             return Optional.empty();
+        }
+
+        /** The id, or with the first number from 2 behind it that no section or block in front of it has. */
+        private String freeId(String id) {
+            var free = id;
+            for (var number = 2; isTaken(free); number++) {
+                free = id + "_" + number;
+            }
+            return free;
+        }
+
+        private boolean isTaken(String id) {
+            return ids.contains(id) || anchored.containsKey(id)
+                    || sections.stream().anyMatch(section -> section.ids().contains(id));
         }
 
         private static String generatedId(String title) {

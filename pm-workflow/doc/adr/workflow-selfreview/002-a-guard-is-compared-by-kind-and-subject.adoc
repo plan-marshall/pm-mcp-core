@@ -25,26 +25,31 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 * A guard of the base is found again when a guard of the head has the same construct, by its kind and the call that
   makes it, and the same subject in the same member. Two methods of one name are told apart by their parameters. Each
   guard of the head answers for one of the base.
-* These are none: a guard under the new name of its parameter; one that an equal or a stronger one of the closed list of
-  pairs (`GuardStrength`) replaced; one that moved within the footprint into a member its old place calls, into every
-  member that calls its old place, or with its member to another file or to another name.
+* These are none: a guard under the new name of its parameter, where a field or a method of that name keeps its own;
+  one that an equal or a stronger one of the closed list of pairs (`GuardStrength`) replaced; one that moved within
+  the footprint into a member its old place calls, into every member that calls its old place, or with its member to
+  another file or to another name.
 * A member of another name is the old one only when it is new and has the old body, or when a caller of the old one now
   calls it.
 * A block runs with the class when it is `static` and with each object otherwise. The two are different members, and a
-  guard that changed from one to the other is a removed one. Only a static member takes the place of a `static` block;
-  a block that runs with each object can become a method the constructor calls, a static one too. Several blocks of one
-  kind are one member, because they all run.
+  guard that changed from one to the other is a removed one. Several blocks of one kind are one member, because they all
+  run.
+* A block and a method take the place of one another only where the method runs as the block does. A block or the
+  initial value of a field of the same kind calls it in no branch or, for a block that runs with each object, every
+  constructor does that calls no other one of its type. A method that another method calls too leaves that caller
+  without its guard when it becomes a block. A call through a second method is not followed.
 * A guard at another place counts only where it is reached as the old one was (`CodePlace`). In a called member, the
   call and the guard lie together in no more branches than the old guard did. In a caller, the guard stands in front of
   the call and in no branch the call is not in; a `catch` has the call in its `try`. A branch is what need not run: the
   statement behind an `if`, an `else` or the head of a loop, an arm of a `switch`, a `catch`, a lambda and the body of
   an anonymous class. Returns in front of a call are not read, and a `catch` counts for a lambda made in its `try` even
   where the lambda runs later.
-* Where a call can mean several members of the footprint, each of them needs the guard; a member without a body does not
-  count. Of a member and the one it overrides, the call means the nearest to the type it is made on, and `super(...)`
-  means the constructor of the nearest type. A member overrides one with a type parameter when a type of the hierarchy
-  names its own type in front of its body, as `extends Repo<User>` does for `put(User)`. What extends what is read from
-  the version the call stands in (`Hierarchy`), the base or the head.
+* Where a call can mean several members of the footprint, each of them needs the guard; a member without a body does
+  not count. Of a member and the one it overrides, the call means the nearest to the type it is made on, and
+  `super(...)` means a constructor of the nearest type that has one, whatever number of arguments it takes. A member
+  overrides one with a type parameter when a type of the hierarchy names its own type in front of its body, as
+  `extends Repo<User>` does for `put(User)`. What extends what is read from the version the call stands in
+  (`Hierarchy`), the base or the head.
 * A call counts for a member only when what it is made on fits (`MemberCalls`): the type itself, or a name the file
   declares with that type, one it extends or one that extends it. The declaration is the nearest one in front of the
   call whose block is still open, else a field. Where the file does not say the type, as for `var`,
@@ -83,8 +88,9 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 
 == Source
 
-* `RemovedGuardDetector`, `GuardMatching`, `GuardStrength`, `MemberCalls`, `Hierarchy`, `CodePlace` and `GuardConstructs`
-  of `de.planmarshall.workflow.selfreview.java`; `SurfaceReplay` of `de.planmarshall.workflow.selfreview`
+* `RemovedGuardDetector`, `GuardMatching`, `GuardStrength`, `MemberCalls`, `Hierarchy`, `CodePlace` and
+  `GuardConstructs` of `de.planmarshall.workflow.selfreview.java`; `SurfaceReplay` of
+  `de.planmarshall.workflow.selfreview`
 * link:../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain
   Extensions § Pre-Submission Self-Review Surfacer Extension Point], Removed Guards
 * link:../workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR workflow-finalize/008]

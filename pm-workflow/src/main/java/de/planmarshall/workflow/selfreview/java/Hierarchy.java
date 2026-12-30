@@ -59,8 +59,8 @@ final class Hierarchy {
     }
 
     /** @return whether two types are one, or one of them extends the other */
-    boolean isRelated(String type, String other) {
-        return type.equals(other) || isExtending(type, other) || isExtending(other, type);
+    boolean isRelated(String left, String right) {
+        return left.equals(right) || isExtending(left, right) || isExtending(right, left);
     }
 
     /** @return whether the declaration of a type or of one it extends names a word */

@@ -233,10 +233,40 @@ class JavaSourceTest {
             boolean a = MIN < MAX, b = x > y;                  | FIELD a, FIELD b
             <T> A(T value) { }                                 | CONSTRUCTOR A
             <T extends List<T>> void a(T value) { }            | METHOD a
+            <@Tag(1 > 0) T> A(T value) { }                     | CONSTRUCTOR A
+            List<@Tag("x") String> a(String value) { }         | METHOD a
+            List<@a.Tag("x") String> a;                        | FIELD a
+            Map<@Tag(1 < 2) String, String> a, b;              | FIELD a, FIELD b
             """)
     @DisplayName("each declarator is a member, and type parameters do not hide a constructor")
     void declarators(String declaration, String expected) {
         assertEquals(List.of(expected.split(", ")), keys(declaration), "every name is one member");
+    }
+
+    @Test
+    @DisplayName("an annotation counts for the parameter it stands at, and the receiver is no parameter")
+    void annotatedParameters() {
+        var text = """
+                class A { class B {
+                void a(@Tag(1 > 0) B this, List<@NotNull String> b, @NotNull List<String> c, @Tag(1 > 0) int d) { }
+                B(A A.this, @NonNull String e) { }
+                } }""";
+
+        assertEquals(List.of(List.of(new Parameter("List<String>", "b", false),
+                        new Parameter("List<String>", "c", true), new Parameter("int", "d", false)),
+                List.of(new Parameter("String", "e", true))),
+                JavaSource.of(text).members().stream().map(Member::parameters).toList(),
+                "a caller hands over all but the receiver");
+    }
+
+    @Test
+    @DisplayName("the arguments of an annotation in the head of a type are no part of it")
+    void annotatedHead() {
+        var source = JavaSource.of("record A<@Tag(1 > 0) T>(String a) implements @Tag(\"x\") B, C { A { } }");
+
+        assertEquals(Set.of("B", "C"), source.types().getFirst().supertypes(), "both types are found");
+        assertEquals(List.of(new Parameter("String", "a", false)), source.members().getFirst().parameters(),
+                "the component stands in the first brackets");
     }
 
     @Test

@@ -183,7 +183,8 @@ final class MemberCalls {
 
     /**
      * Whether another member stands between the type a call is made on and the called one. Of the constructors only the
-     * one {@code super(...)} calls is looked for up the hierarchy; every other call names its type.
+     * one {@code super(...)} calls is looked for up the hierarchy, where a type with a constructor hides those above;
+     * every other call names its type.
      */
     private boolean hides(Site site, Member other, Member called) {
         var type = simple(other.type());
@@ -191,7 +192,7 @@ final class MemberCalls {
         return other.isExecutable() && other.hasBody() && other.kind() == called.kind()
                 && types.isExtending(type, simple(called.type()))
                 && (called.kind() == MemberKind.CONSTRUCTOR
-                ? site.body().get(site.index()).is(SUPER) && other.parameters().size() == called.parameters().size()
+                ? site.body().get(site.index()).is(SUPER)
                 : overrides(other, called, types))
                 && madeOn(site).stream().anyMatch(made -> made.equals(type) || types.isExtending(made, type));
     }
