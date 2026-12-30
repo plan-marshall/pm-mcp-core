@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,14 @@ class RecordDefaultTemplatesTest {
                         "An undeclared verb has no default template"),
                 () -> assertTrue(TEMPLATES.template(BuildSystem.NPM, "verify").isPresent(),
                         "The npm record declares its verify template"));
+    }
+
+    @Test
+    @DisplayName("npm alone has a template that prepares a tree")
+    void npmAlonePreparesATree() {
+        assertEquals(List.of(BuildSystem.NPM), Arrays.stream(BuildSystem.values())
+                        .filter(buildSystem -> TEMPLATES.template(buildSystem, TreePreparation.VERB).isPresent()).toList(),
+                "the others keep no dependencies inside the tree");
     }
 
     @Test

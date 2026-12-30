@@ -1,0 +1,73 @@
+= ADR runtime-job/042: A process that outlives SIGKILL frees its job and occupies its tree
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+After its kill sequence the runner waited for the end of the job's process without a bound. A process in an
+uninterruptible system call (a hung network mount, a failing disk) does not end by `SIGKILL`: its job stayed
+`running`, held its slot and held a drain for the whole timeout, and the budget could not help, because it had
+expired already. Settling such a job without its process is safe only when nothing else meets what the process still
+writes.
+
+== Decision
+
+* *The bound.* `TerminationProtocol.KILL_SETTLE` is 10 seconds, compiled. The runner waits that long for the leader's
+  exit and, after a `SIGKILL`, within the same bound for the last member of the group. A signal the kernel refused is
+  followed by one probe of the group, since no `SIGKILL` reached it. A job that ends by itself is waited for as before.
+* *The settlement.* A job whose process gave no exit is settled with the evidence `NotObserved`: its termination decides
+  the fate as always, and the record holds no exit code, no signal and no child wall time.
+* *The occupied tree.* `OccupiedTrees` holds the working tree of the job with the group id and the start instant of its
+  leader. The tree is noted before the settlement, so no job can start between the two. A start that looked at the tree
+  before the note looks again before it is recorded. Under the admission lock it compares the number of occupations and
+  does not read the tree for it, since a directory that does not answer would stop every start there. A job, a probe and a worker in
+  the tree, and a `git worktree` operation that removes, moves or creates it from elsewhere, is refused `tree_occupied`;
+  `SubprocessJobRunner.occupied(Path)` answers a removal in the same process. A removal whose target the parser cannot
+  place is refused while any tree of the project is occupied.
+* *The end of the occupation.* Every question probes the whole group. It ends when no member answers, or when the
+  process of that id started at another instant: the kernel gives no id away while a group has it, so the old group is
+  gone.
+* *The waits behind it.* `TerminationProtocol.LONGEST_TERMINATION` adds up the attempts before the group exists, the
+  grace period and the bound. The drain, the stage worker and the speech call wait 10 seconds longer than that.
+* *A worker leaves no record.* Its task stays queued and the supervisor asks again at each pass, so a record per
+  question would fill the store. The start is declined with `WorkerStartRefusal.TREE_OCCUPIED`, and the start-failure
+  guard does not count it. A probe of an occupied checkout is refused without a record as well.
+
+== Alternatives Considered
+
+Keep the job running and free its slot alone:: Not taken. The drain and every wait would still hang on the job.
+
+Write the occupied trees to the store:: Not taken. The group is gone after a reboot, and the note would need a check of
+its own at every start. What a restart loses is stated below.
+
+Probe the leader alone:: Not taken. A descendant that is left writes into the tree as well.
+
+== Consequences
+
+A restart of the runtime forgets the occupied trees. The recovery terminates the group of every job it finds `running`,
+but the job of a surviving group is settled already, so the recovery does not see it: after a restart a job can start in
+a tree the old process still lives in. The audit record `process_survived` with `pid` and `process_started_at` is then
+the only trace.
+
+A killed process nobody reaps still counts as a member of its group. Where the runtime runs in a container whose first
+process reaps no orphans, a killed descendant occupies the tree until the runtime ends; such a container needs an init
+that reaps.
+
+The bound holds for job groups only. The waits for a language server and for the probes of an upstream server are as they
+were.
+
+== Source
+
+* PLAN-CL-120 deliverable 1
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#kill-settle[Job Runtime § A Process That
+  Outlives SIGKILL]; link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#kill-settle-bound[Timeouts &
+  Budgets § Kill Settle Bound]
+* `TerminationProtocol.java`, `OccupiedTrees.java`, `SubprocessJobRunner.java`, `WorkerSupervisor.java`,
+  `KillSettleTest.java`, `OccupiedTreesTest.java`

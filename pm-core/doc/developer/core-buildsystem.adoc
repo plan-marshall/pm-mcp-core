@@ -49,8 +49,8 @@ module-argument group and `{module}` only inside the group; a canonical template
 flag (`-D`, `-f`, `-s`, `--file`, `--settings`, `--init-script`) is refused. The `canonical_templates` keys are
 checked against `BuildSystemRecordValidator.CANONICAL_VERBS`, which is `EffectiveConfigKeys.buildVerbs()` — the
 effective configuration's closed build-verb set, one source for both. It holds the server-only verbs `prepare` and
-`mutation` too; no shipped record has a template for `prepare`, and nothing runs it yet (ADR `core-buildsystem/002`,
-amendment of 2026-12-28). The template maps keep `TreeMap` key order
+`mutation` too. The runtime runs `prepare` itself, before the first build of a tree; of the shipped records npm's alone
+has a template for it, and a project cannot list it for its deliverables (ADR `core-config/020`). The template maps keep `TreeMap` key order
 behind an unmodifiable view, so a rendering never depends on `Map.copyOf` iteration order.
 
 |`BuildSystemRecords` |Loads and validates the shipped catalogue (`compiled()`), finds an enabled record by id, and

@@ -93,7 +93,9 @@ public interface NeedsOperatorSource {
         /** A bundle drift needs the operator. */
         BUNDLE_DRIFT("bundle_drift"),
         /** Cleanup is due. */
-        CLEANUP_DUE("cleanup_due");
+        CLEANUP_DUE("cleanup_due"),
+        /** The disk of the machine store or of a project is short of space. */
+        DISK_SHORT("disk_short");
 
         private final String wireName;
 

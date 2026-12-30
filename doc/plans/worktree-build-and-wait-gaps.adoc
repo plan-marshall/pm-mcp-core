@@ -12,14 +12,11 @@ Status, milestone and dependencies:: in the link:README.adoc#packages[index], th
 
 The specification section named is the single statement of what the task builds. The first task is a defect of what is built: no Python project can build with the shipped commands.
 
-. *The commands a project names itself*: `command_names` in the record, its schema and validator, the lookup in the descriptor, the npm and pyproject records without a guessed name, the templates of standalone packages (`build.package_templates` of the enrolment) and the refusal of another package manager: link:../specification/domain-extensions/07-catalogues.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself].
-. *`prepare`*: the verb, its due check per tree, its log read as that of `install` (`BuildLogParsers` knows `install` and `clean-install` alone), its failure: link:../specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb[Job Runtime § Server-Only `prepare` Verb].
+. *The commands a project names itself*: `command_names` in the record, its schema and validator, the lookup in the descriptor, the npm and pyproject records without a guessed name, the templates of standalone packages (`build.package_templates` of the enrolment) with their `prepare`, the wait of a language server for `prepare` and the refusal of another package manager: link:../specification/domain-extensions/07-catalogues.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself].
 . *`tree_setup`*: the worker kind in `ProjectEnrolment.WorkerKind` and its codec, the run after `prepare`, its write set, the check of the tree by git, the tree created anew after a failure: link:../specification/job-runtime/02-confinement-and-environment.adoc#tree-setup[Job Runtime § What Else a New Tree Needs].
 . *The planning tree*, the base ref with and without a remote (the stamp, `sync-baseline`, the baseline worktree), and the branch at `main_sha`: link:../specification/filesystem-layout/01-repository-workspace.adoc#planning-tree[Filesystem Layout § Planning Tree].
 . *The CI start window*: link:../specification/timeouts/01-job-budgets-and-waits.adoc#ci-start-window[Timeouts § CI Start Window].
 . *A rate limit told by its text alone*: link:../specification/timeouts/03-retention-harness-config.adoc#provider-rate-limit-reset[Timeouts § Provider Rate-Limit Reset Instant].
-. *The kill settle bound* and the occupied tree: link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#kill-settle[Job Runtime § A Process That Outlives SIGKILL].
-. *A short disk*: the read before a start, the queue, the metric, the admission by the sweep: link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#disk-short[Job Runtime § A Short Disk].
 . *A usage limit of the harness*: the profile member with its schema, the hold with its probe, and an attempt end in the task queue that spends no re-offer: link:../specification/model-work/03-supervision-and-recycling.adoc#usage-limit-hold[Model Work § Usage-Limit Hold].
 . *A report unread again*: the event `unread` in the schema, the codec and the fold of the report journal: link:../specification/store-schemas/12-machine-stores.adoc#report-journal[Store Schemas § Report Journal].
 
@@ -30,9 +27,9 @@ Owed outside, to the assembly: link:owed-outside.adoc[`owed-outside`], the rows 
 The starting set of the trace matrix of the project skill `traced-implementation` (link:../../../plan-marshall-documentation/doc/developer/project-setup.adoc#_planning_the_work[Planning the Work]).
 
 * Requirements: link:../../../plan-marshall-documentation/doc/requirements/06-execution.adoc#PM-EXEC-1[PM-EXEC-1]; link:../../../plan-marshall-documentation/doc/requirements/06-execution.adoc#PM-EXEC-4[PM-EXEC-4]; link:../../../plan-marshall-documentation/doc/requirements/01-architecture.adoc#PM-ARCH-5[PM-ARCH-5]; link:../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-8[PM-WF-8]; link:../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-9[PM-WF-9]
-* Watch: link:../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51[PM-WATCH-EXT-51]; link:../implementation-watch/filesystem-layout.adoc#PM-WATCH-FS-7[PM-WATCH-FS-7]; link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-137[PM-WATCH-PHASE-137]; link:../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-55[PM-WATCH-JOB-55]; link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-91[PM-WATCH-DISP-91]
+* Watch: link:../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51[PM-WATCH-EXT-51]; link:../implementation-watch/filesystem-layout.adoc#PM-WATCH-FS-7[PM-WATCH-FS-7]; link:../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-137[PM-WATCH-PHASE-137]; link:../implementation-watch/model-work.adoc#PM-WATCH-DISP-91[PM-WATCH-DISP-91]
 * Reason: link:../../../plan-marshall-documentation/doc/articles/t3-code-life-t3code-topics.adoc#functions[T3 Code, Topic by Topic]
 
 == Done When
 
-* Tests: the guards of the five watch items; a disk reported short holds a build and a worker, lets a removal run, and the sweep admits both when it has space again; a `403` with a missing permission stays one.
+* Tests: the guards of the four watch items; a `403` with a missing permission stays one.

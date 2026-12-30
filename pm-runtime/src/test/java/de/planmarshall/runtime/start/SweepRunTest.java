@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.start;
 
+import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
@@ -20,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,8 +47,10 @@ import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.PendingEntryStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.runtime.job.DiskSpace;
 import de.planmarshall.runtime.lock.FileLockManager;
 import de.planmarshall.runtime.lock.StaleLeaseSweep.EmptyPopulation;
+import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
 import de.planmarshall.runtime.metrics.MachineStoreSize;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
 
@@ -73,9 +77,14 @@ class SweepRunTest {
     private String projectId;
     private FileLockManager locks;
     private Clock clock;
+    private DiskSpace.Reader disk;
 
     @BeforeEach
-    void create() {
+    void create() throws IOException {
+        // the space of the machine the test runs on decides nothing
+        disk = createMock(DiskSpace.Reader.class);
+        expect(disk.read(anyObject(Path.class))).andStubReturn(new DiskSpace.Reading("disk", 500L << 30, 1000L << 30));
+        replay(disk);
         projectId = CoreGenerators.lowerCaseWords(3, 12).next();
         locks = new FileLockManager(events::add);
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
@@ -100,6 +109,8 @@ class SweepRunTest {
             case RETIRED_LESSON_BODIES -> new RetiredLessonBodiesSweep(base, locks, events::add, clock, retention);
             case CLEANUP_CHECK -> new CleanupCheck(base, locks, events::add, clock,
                     (kind, from, subject, body, detail) -> null);
+            case SHORT_DISK -> new ShortDiskStep(base, EnrolledProjects.NONE,
+                    new DiskSpace(base, clock, disk, FreeDiskSpaceSink.NONE), List::of);
         };
     }
 
@@ -124,7 +135,7 @@ class SweepRunTest {
         assertAll(
                 () -> assertEquals(NOW, listing.at(), "the listing carries the instant it would run at"),
                 () -> assertEquals(Arrays.stream(SweepStep.Name.values())
-                                .filter(name -> name != SweepStep.Name.CLEANUP_CHECK)
+                                .filter(name -> !name.ofTheMachine())
                                 .map(Enum::name).toList(),
                         listing.steps().stream().map(step -> step.step().name()).toList(),
                         "the listing names every residue-lister step"),

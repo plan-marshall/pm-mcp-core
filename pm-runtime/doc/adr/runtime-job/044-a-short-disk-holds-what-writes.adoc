@@ -1,0 +1,55 @@
+= ADR runtime-job/044: A short disk holds what writes, and never what frees space
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+A build or a new worktree on a full disk fails half way and leaves a tree nobody can use. The stores of the runtime lie
+on a disk as well, and a store that cannot be written stops every plan.
+
+== Decision
+
+* *What is read.* `DiskSpace` reads the usable space of the file store (`FileStore.getUsableSpace`, what an unprivileged
+  process may still write) of the project's root and of the machine store. A job is held while either is short.
+* *The bounds belong to the disk.* Short is below the smaller of 5 GiB and 5 %; the state ends at the smaller of 8 GiB and
+  8 %. The state is kept per disk, told by its device number, so two projects on one disk are held and admitted together.
+* *What is held.* A `build` job, a `project_script` job, `git worktree add` and a worker. A removal, a cleanup and every
+  other git operation run, because they free space or are small and end something that has begun.
+* *An unreadable space holds nothing.* A failed reading and a file store without a size say nothing about the disk. The
+  job starts, and the figure `runtime.disk.free` reads `unavailable`.
+* *A worker leaves no record.* It is refused `disk_short`, the supervisor puts the start off, and the next pass asks again,
+  as for an occupied tree (link:042-a-process-that-outlives-sigkill-occupies-its-tree.adoc[ADR 042]).
+* *A step of the sweep.* `ShortDiskStep` runs once per pass for the machine, reads every disk and then admits. It is the
+  source of the need `disk_short`. The constructors of `PeriodicSweep` stay as they are.
+
+== Alternatives Considered
+
+One bound without a gap:: Not taken. A disk at the bound would switch with every temporary file.
+
+Hold every job:: Not taken. The jobs that free the space would wait for it.
+
+== Consequences
+
+The check comes before the start. A job that fills the disk while it runs fails as before.
+
+The size of a disk is no label and no figure of its own; `DiskSpace.last()` gives it with the free space and the instant
+for the resource that shows the figure.
+
+A worktree the runtime creates in its own process passes no job runner. Whoever creates one asks `DiskSpace.isShort`
+first; `owed-outside.adoc` names the places.
+
+== Source
+
+* PLAN-CL-120 deliverable 2
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#disk-short[Job Runtime § A Short Disk];
+  link:../../../../doc/specification/timeouts/01-job-budgets-and-waits.adoc#disk-short-bounds[Timeouts & Budgets § Short
+  Disk Bounds]
+* `DiskSpace.java`, `ShortDiskStep.java`, `SubprocessJobRunner.java`, `DiskSpaceTest.java`, `ShortDiskStepTest.java`,
+  `HeldJobTest.java`, `WorkerJobTest.java`
