@@ -97,8 +97,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 } else if (token.is("@")) {
                     index = nameOfAnnotation(tokens, index) + 1;
                 } else {
-                    listed = token.is("extends") || token.is("implements") || listed && !token.is("permits");
-                    if (listed && (index + 1 == tokens.size() || !tokens.get(index + 1).is("."))) {
+                    var isKeyword = Set.of("extends", "implements", "permits").contains(token.text());
+                    listed = isKeyword ? !token.is("permits") : listed;
+                    if (listed && !isKeyword && token.kind() == Kind.IDENTIFIER && !isAt(tokens, index + 1, ".")) {
                         names.add(token.text());
                     }
                     index++;
@@ -333,10 +334,16 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
     /** The position of the simple name of an annotation that starts at a position. */
     private static int nameOfAnnotation(List<Token> tokens, int at) {
         var name = at + 1;
-        while (name + 2 < tokens.size() && tokens.get(name + 1).is(".")) {
+        // the dots of a variable number of arguments can stand behind it
+        while (isAt(tokens, name + 1, ".") && name + 2 < tokens.size()
+                && tokens.get(name + 2).kind() == Kind.IDENTIFIER) {
             name += 2;
         }
         return name;
+    }
+
+    private static boolean isAt(List<Token> tokens, int position, String symbol) {
+        return position < tokens.size() && tokens.get(position).is(symbol);
     }
 
     /** The position behind the type parameters or arguments that start at a position; the position itself without. */
@@ -461,10 +468,10 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
         private Reader(JavaTokens tokens) {
             this.code = tokens.code();
-            for (var index = 0; index < tokens.comments().size(); index++) {
-                var comment = tokens.comments().get(index).text();
+            for (var each = 0; each < tokens.comments().size(); each++) {
+                var comment = tokens.comments().get(each).text();
                 if (comment.startsWith("/**")) {
-                    javadocs.put(tokens.places().get(index), comment);
+                    javadocs.put(tokens.places().get(each), comment);
                 }
             }
         }

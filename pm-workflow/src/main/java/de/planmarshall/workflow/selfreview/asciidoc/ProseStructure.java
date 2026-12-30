@@ -41,8 +41,9 @@ final class ProseStructure {
 
     private static final Pattern HEADING = Pattern.compile("={1,6} +\\S.*");
     private static final Pattern BULLET = Pattern.compile("(\\*{1,5}|-|\\.{1,5}|\\d{1,3}\\.|<\\.>|<\\d{1,2}>) +\\S.*");
-    private static final Pattern ANCHOR = Pattern.compile(
-            "\\[(?:\\[([^\\],]+)(?:,[^\\]]*)?\\]|#([^\\],.%]+)(?:[,.%][^\\]]*)?)\\]");
+    private static final Pattern ANCHOR = Pattern.compile("\\[\\[([^\\],]+)(?:,[^\\]]*)?\\]\\]");
+    private static final Pattern SHORT_ID = Pattern.compile("\\[[^\\],=\"#]*#([^\\],.%#]+).*");
+    private static final Pattern NAMED_ID = Pattern.compile("[\\[,] *id=\"?([^\",\\]]+)");
     private static final Pattern COLUMN_REPEAT = Pattern.compile("(\\d{1,3})\\*.*");
     private static final Pattern NOT_IN_ID = Pattern.compile("[^\\p{L}\\p{N}_ .-]+");
     private static final Pattern ID_SEPARATOR = Pattern.compile("[_ .-]+");
@@ -262,7 +263,7 @@ final class ProseStructure {
 
         private void readText(String line) {
             if (line.startsWith("//")) {
-                if (afterBlank) {
+                if (afterBlank && !attached) {
                     // a comment between two lists keeps them apart
                     endList();
                 }
@@ -301,9 +302,16 @@ final class ProseStructure {
             breakListUnlessAttached();
             var anchor = ANCHOR.matcher(line);
             if (anchor.matches()) {
-                pendingIds.add(anchor.group(anchor.group(1) == null ? 2 : 1));
-            } else {
-                attributes += line;
+                pendingIds.add(anchor.group(1));
+                return;
+            }
+            attributes += line;
+            var shortId = SHORT_ID.matcher(line);
+            var namedId = NAMED_ID.matcher(line);
+            if (shortId.matches()) {
+                pendingIds.add(shortId.group(1));
+            } else if (namedId.find()) {
+                pendingIds.add(namedId.group(1));
             }
         }
 
@@ -435,11 +443,17 @@ final class ProseStructure {
         }
 
         private void startSection(String line) {
-            var named = Set.copyOf(pendingIds);
+            var named = new HashSet<>(pendingIds);
             pendingIds.clear();
             endSection(Math.max(1, index));
             level = line.indexOf(' ');
             title = line.substring(level).strip();
+            var behind = title.lastIndexOf(" [[");
+            var trailing = ANCHOR.matcher(title.substring(behind + 1));
+            if (behind > 0 && trailing.matches()) {
+                named.add(trailing.group(1));
+                title = title.substring(0, behind).strip();
+            }
             ids = new HashSet<>(named);
             var inline = title;
             while (inline.startsWith("[[") && inline.contains("]]")) {

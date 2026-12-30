@@ -50,6 +50,7 @@ class RemovedGuardDetectorTest {
 
     private static final String PATH = "src/main/java/a/Store.java";
     private static final String OTHER = "src/main/java/a/Checks.java";
+    private static final String CHECK_NAME = "Objects.requireNonNull(name);";
 
     private final RemovedGuardDetector detector = new RemovedGuardDetector();
 
@@ -867,6 +868,52 @@ class RemovedGuardDetectorTest {
                 .size(), "the method runs when it is called");
     }
 
+    @ParameterizedTest(name = "{0} to {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            { # }                       | Store() { # } Store(int a) { # }             | 0
+            { # }                       | Store() { # } Store(int a) { }               | 1
+            { # }                       | Store() { # } Store(int a) { if (on) { # } } | 1
+            { # }                       | Store(int a) { # }                           | 0
+            { # }                       | Store(String name) { # }                     | 1
+            { # } Store() { }           | Store() { # }                                | 0
+            { # } { run(); } Store() { } | { run(); } Store() { # }                    | 0
+            { # }                       | String own = name(); String name() { # }     | 0
+            { # } Store() { }           | Store() { of(name); } void of(T b) { Objects.requireNonNull(b); } | 0
+            Store() { # } Store(int a) { # } | { # } Store() { } Store(int a) { }      | 0
+            Store() { # }               | static { # } Store() { }                     | 1
+            Store(String name) { # }    | { # } Store(String name) { }                 | 1
+            void put() { # }            | { # } void put() { }                         | 1
+            """)
+    @DisplayName("a check that changed places between a block and the constructors runs for each object or is removed")
+    void blockAndConstructors(String before, String after, int expected) {
+        var field = "String name; boolean on;\n";
+
+        assertEquals(expected, changed(type(field + before.replace("#", CHECK_NAME)),
+                type(field + after.replace("#", CHECK_NAME))).size(), "the check runs for each object or it is gone");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"Other() { Store.check(); }", "static { Store.check(); }", "int size = Store.check();"})
+    @DisplayName("a check that left a method for a block is gone for the callers in another type")
+    void blockOfAHelperOfAnotherType(String caller) {
+        var store = type("Store() { check(); }\nstatic int check() {\n" + CHECK_NAME + "\nreturn 1;\n}");
+        var other = "class Other {\n" + caller + "\n}\n";
+
+        assertEquals(1, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, store,
+                        type("{\n" + CHECK_NAME + "\n}\nStore() { }")),
+                new ChangedContent(OTHER, null, other, "class Other {\n}\n")))).size(),
+                "the block does not run for the other type");
+    }
+
+    @Test
+    @DisplayName("a method that calls itself can become a block")
+    void blockOfARecursiveHelper() {
+        var check = "void check() {\n" + CHECK_NAME + "\nif (on) check();\n}";
+
+        assertTrue(changed(type(check + "\nStore() { check(); }"), type("{\n" + CHECK_NAME + "\n}\nStore() { }"))
+                .isEmpty(), "the constructor alone had called it");
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', textBlock = """
             Store() { check(); }                       | 0
@@ -883,8 +930,10 @@ class RemovedGuardDetectorTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({"this.name, this.name, 0", "this.name, this.key, 1", "name, key, 0", "name(name), name(key), 0",
-            "name(name), key(key), 1", "a ? b : name, a ? b : key, 0"})
-    @DisplayName("a parameter that got another name renames no field and no method of its old name")
+            "name(name), key(key), 1", "a ? b : name, a ? b : key, 0",
+            "name.get(\"no name here\"), key.get(\"no name here\"), 0",
+            "name.get(\"no name here\"), key.get(\"no key here\"), 1"})
+    @DisplayName("a parameter that got another name renames no field, no method and no text of its old name")
     void renamedParameter(String before, String after, int expected) {
         var body = "void put(String %s) {\nObjects.requireNonNull(%s);\n}";
 

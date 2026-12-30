@@ -136,19 +136,24 @@ final class GuardMatching {
     }
 
     private static String renamed(String subject, List<String> names, List<String> replacements) {
-        var words = subject.split(" ", -1);
-        return IntStream.range(0, words.length).mapToObj(index -> {
-            var position = names.indexOf(words[index]);
-            return position >= 0 && position < replacements.size() && isVariable(words, index)
-                    ? replacements.get(position) : words[index];
+        var tokens = JavaTokens.of(subject).code();
+        if (tokens.isEmpty()) {
+            return subject;
+        }
+        var text = IntStream.range(0, tokens.size()).mapToObj(index -> {
+            var position = names.indexOf(tokens.get(index).text());
+            return position >= 0 && position < replacements.size() && isVariable(tokens, index)
+                    ? replacements.get(position) : tokens.get(index).text();
         }).collect(Collectors.joining(" "));
+        // a guard without a receiver or an argument has a blank in its place
+        return (subject.startsWith(" ") ? " " : "") + text + (subject.endsWith(" ") ? " " : "");
     }
 
     /** Whether a name is that of a variable: no member behind a dot or {@code ::}, and no method that is called. */
-    private static boolean isVariable(String[] words, int index) {
-        var isMember = index > 0 && ".".equals(words[index - 1])
-                || index > 1 && ":".equals(words[index - 1]) && ":".equals(words[index - 2]);
-        return !isMember && (index + 1 == words.length || !"(".equals(words[index + 1]));
+    private static boolean isVariable(List<Token> tokens, int index) {
+        var isMember = index > 0 && tokens.get(index - 1).is(".")
+                || index > 1 && tokens.get(index - 1).is(":") && tokens.get(index - 2).is(":");
+        return !isMember && (index + 1 == tokens.size() || !tokens.get(index + 1).is("("));
     }
 
     /**
@@ -158,6 +163,9 @@ final class GuardMatching {
      */
     private boolean moved(Placed placed) {
         var guard = placed.guard();
+        if (isBlock(guard.member()) ? isRunAsTheBlock(placed) : isInBlock(placed)) {
+            return true;
+        }
         var stays = placed.source().atHead(guard.member());
         if (stays.isEmpty()) {
             return take(added.stream().filter(other -> becameMember(placed, other)).toList())
@@ -168,78 +176,96 @@ final class GuardMatching {
 
     /**
      * Whether a member is the old one at another place: a new one of its name in another type, or a new one of another
-     * name that has the old body or is called where the old one was. Nothing calls a block, so what takes its place
-     * runs with the type, as what it takes the place of did. Equal guards alone say nothing.
+     * name that has the old body or is called where the old one was. Nothing calls a block, so it is none of the second
+     * kind. Equal guards alone say nothing.
      */
     private boolean becameMember(Placed placed, Placed other) {
         var guard = placed.guard();
         var member = other.guard().member();
-        if (!other.source().isNew(member) || !runAlike(guard.member(), member)) {
+        if (!other.source().isNew(member)) {
             return false;
         }
         if (member.name().equals(guard.member().name())) {
             return same(guard, other.guard());
         }
-        return (guard.kind() == GuardKind.TEST_METHOD || sameAfterRename(guard, other.guard()))
-                && takesPlace(placed, other);
+        return !isBlock(member) && !isBlock(guard.member())
+                && (guard.kind() == GuardKind.TEST_METHOD || sameAfterRename(guard, other.guard()))
+                && (hasBodyOf(placed, other) || isCalledInstead(guard.member(), member));
     }
 
-    private boolean takesPlace(Placed placed, Placed other) {
+    /**
+     * Whether what runs each time a block did has its guard or calls a member with it: another block or an initial
+     * value of the type, or each constructor that calls no other one of the type.
+     */
+    private boolean isRunAsTheBlock(Placed placed) {
+        var block = placed.guard().member();
+        var own = placed.source().headMembers().stream().filter(each -> each.type().equals(block.type())).toList();
+        var constructors = own.stream().filter(each -> runsWith(each, block) && each.isExecutable()
+                && !callsOwnConstructor(placed.source(), each)).toList();
+        return own.stream().filter(each -> runsWith(each, block) && !each.isExecutable())
+                .anyMatch(each -> isGuardedIn(placed, each))
+                || !constructors.isEmpty() && constructors.stream().allMatch(each -> isGuardedIn(placed, each));
+    }
+
+    /** Whether a member at the head has a guard or calls one with it. A parameter of a name in it is another value. */
+    private boolean isGuardedIn(Placed placed, Member member) {
+        return isFreeOf(placed.guard().subject(), member) && (holds(placed, member) || inCalled(placed, member));
+    }
+
+    /**
+     * Whether a block of the type at the head has the guard, and runs whenever the old place did: that one ran with the
+     * type itself, or nothing but what runs with it called it.
+     */
+    private boolean isInBlock(Placed placed) {
         var old = placed.guard().member();
-        var member = other.guard().member();
-        if (old.kind() != MemberKind.INITIALIZER && member.kind() != MemberKind.INITIALIZER) {
-            return hasBodyOf(placed, other) || isCalledInstead(old, member);
-        }
-        var runs = old.kind() == MemberKind.INITIALIZER ? runsWith(old, placed.source().head(), member)
-                : runsWith(member, other.source().base(), old) && !isCalledByMethod(old);
-        return runs && other.guard().place().depth() <= placed.guard().place().depth();
+        return isFreeOf(placed.guard().subject(), old) && placed.source().headMembers().stream()
+                .filter(each -> isBlock(each) && each.type().equals(old.type()) && holds(placed, each))
+                .anyMatch(block -> runsWith(old, block) || isCalledOnlyBeside(placed, block));
     }
 
-    /**
-     * Whether a member runs each time a block of a type does: a block or the initial value of a field calls it, or each
-     * constructor that calls no other one of its type. A call in a branch need not run.
-     */
-    private boolean runsWith(Member block, @Nullable JavaSource side, Member member) {
-        if (side == null) {
-            return false;
-        }
-        var own = side.members().stream().filter(each -> each.type().equals(block.type())).toList();
-        var constructors = own.stream().filter(each -> each.kind() == MemberKind.CONSTRUCTOR
-                && !callsOwnConstructor(side.body(each))).toList();
-        return own.stream().filter(each -> !each.isExecutable() && isStatic(each) == isStatic(block))
-                .anyMatch(each -> alwaysCalls(side, each, member))
-                || !isStatic(block) && !constructors.isEmpty() && constructors.stream()
-                .allMatch(each -> each.equals(member) || alwaysCalls(side, each, member));
+    private boolean isCalledOnlyBeside(Placed placed, Member block) {
+        var callers = helpers.stream().flatMap(source -> source.baseMembers().stream()
+                .filter(caller -> isCalledBy(placed, source, caller))
+                .map(caller -> source == placed.source() && caller.type().equals(block.type())
+                        && runsWith(caller, block))).toList();
+        return !callers.isEmpty() && callers.stream().allMatch(Boolean::booleanValue);
     }
 
-    private boolean alwaysCalls(JavaSource side, Member caller, Member called) {
-        return memberCalls.of(called, side, caller).stream().anyMatch(call -> call.place().depth() == 0);
+    private boolean isCalledBy(Placed placed, SourcePair source, Member caller) {
+        var base = source.base();
+        return base != null && !calls(placed, source, base, caller).isEmpty();
     }
 
-    private static boolean callsOwnConstructor(List<Token> body) {
-        return IntStream.range(1, body.size())
-                .anyMatch(index -> body.get(index).is("(") && body.get(index - 1).is("this"));
+    private boolean holds(Placed placed, Member member) {
+        return guardsAtHead(placed.source()).stream().anyMatch(other -> other.member().equals(member)
+                && same(placed.guard(), other) && other.place().depth() <= placed.guard().place().depth());
     }
 
-    private boolean isCalledByMethod(Member member) {
-        return helpers.stream().anyMatch(source -> source.baseMembers().stream()
-                .anyMatch(caller -> caller.kind() == MemberKind.METHOD && calls(member, source.base(), caller)));
+    /** Whether a member runs when a block does: one that is static as it is, or a constructor for one that is not. */
+    private static boolean runsWith(Member member, Member block) {
+        return member.isExecutable() ? member.kind() == MemberKind.CONSTRUCTOR && !isStatic(block)
+                : isStatic(member) == isStatic(block);
     }
 
-    /**
-     * Whether one member can take the place of the other: only a static one that of a block that runs with the class. A
-     * block that runs with each object can become a static method the constructor calls, and the other way round.
-     */
-    private static boolean runAlike(Member old, Member other) {
-        return (!isClassBlock(old) || isStatic(other)) && (!isClassBlock(other) || isStatic(old));
-    }
-
-    private static boolean isClassBlock(Member member) {
-        return member.kind() == MemberKind.INITIALIZER && isStatic(member);
+    private static boolean isBlock(Member member) {
+        return member.kind() == MemberKind.INITIALIZER;
     }
 
     private static boolean isStatic(Member member) {
         return member.modifiers().contains(JavaSource.STATIC);
+    }
+
+    private static boolean callsOwnConstructor(SourcePair source, Member constructor) {
+        var head = source.head();
+        var body = head == null ? List.<Token>of() : head.body(constructor);
+        return IntStream.range(1, body.size())
+                .anyMatch(index -> body.get(index).is("(") && body.get(index - 1).is("this"));
+    }
+
+    /** Whether no parameter of a member has the name of a variable in a subject. */
+    private static boolean isFreeOf(String subject, Member member) {
+        var without = member.parameters().stream().map(_ -> "").toList();
+        return renamed(subject, names(member), without).equals(renamed(subject, List.of(), List.of()));
     }
 
     private static boolean hasBodyOf(Placed placed, Placed other) {

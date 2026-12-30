@@ -250,11 +250,12 @@ class JavaSourceTest {
                 class A { class B {
                 void a(@Tag(1 > 0) B this, List<@NotNull String> b, @NotNull List<String> c, @Tag(1 > 0) int d) { }
                 B(A A.this, @NonNull String e) { }
+                void a(String @a.NonNull ... f) { }
                 } }""";
 
         assertEquals(List.of(List.of(new Parameter("List<String>", "b", false),
                         new Parameter("List<String>", "c", true), new Parameter("int", "d", false)),
-                List.of(new Parameter("String", "e", true))),
+                List.of(new Parameter("String", "e", true)), List.of(new Parameter("String...", "f", true))),
                 JavaSource.of(text).members().stream().map(Member::parameters).toList(),
                 "a caller hands over all but the receiver");
     }

@@ -34,10 +34,12 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 * A block runs with the class when it is `static` and with each object otherwise. The two are different members, and a
   guard that changed from one to the other is a removed one. Several blocks of one kind are one member, because they all
   run.
-* A block and a method take the place of one another only where the method runs as the block does. A block or the
-  initial value of a field of the same kind calls it in no branch or, for a block that runs with each object, every
-  constructor does that calls no other one of its type. A method that another method calls too leaves that caller
-  without its guard when it becomes a block. A call through a second method is not followed.
+* Nothing calls a block, so a guard that left one or came to one is held against what runs with it: the blocks and the
+  initial values of the fields of its type that are `static` as it is and, for a block that runs with each object, the
+  constructors. A guard that left a block is found again in one of them, or in a member it calls in no more branches;
+  of the constructors, each one that calls no other of its type needs it. A guard that came to a block is the old one
+  when its old place ran with the block, or when nothing but what runs with the block had called it. A parameter with
+  a name of the guard is another value. A call through a second member is not followed.
 * A guard at another place counts only where it is reached as the old one was (`CodePlace`). In a called member, the
   call and the guard lie together in no more branches than the old guard did. In a caller, the guard stands in front of
   the call and in no branch the call is not in; a `catch` has the call in its `try`. A branch is what need not run: the

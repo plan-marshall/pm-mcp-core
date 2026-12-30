@@ -182,6 +182,17 @@ class CountProseDetectorTest {
                     + footer + "|===\n").isEmpty(), "two rows stand below the header");
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"[#own,cols=\"1,1\",options=\"header\"]", "[id=own,cols=\"1,1\",opts=header]",
+                "[#own%header,cols=\"1,1\"]", "[[own]]\n[%header,cols=\"1,1\"]"})
+        @DisplayName("a table with an id of its own keeps its other attributes")
+        void idAndOptions(String attributes) {
+            var table = "\n== B\n\n" + attributes + "\n|===\n|Name |Text\n|a |b\n|c |d\n|===\n";
+
+            assertTrue(added("== A\n\nThe two rows of <<own>>.\n" + table).isEmpty(), "two rows below the header");
+            assertEquals(1, added("== A\n\nThe three rows of <<own>>.\n" + table).size(), "the id leads to the table");
+        }
+
         @Test
         @DisplayName("a term with a double colon in it is an item, and a comment line between two lists parts them")
         void termsAndPartedLists() {
@@ -226,6 +237,26 @@ class CountProseDetectorTest {
                     text
 
                     * inner
+                    --
+                    * b
+                    """).isEmpty(), "the list has two items");
+        }
+
+        @Test
+        @DisplayName("a comment in an open block attached to an item leaves the list as it is")
+        void commentInAnOpenBlock() {
+            assertTrue(added("""
+                    == A
+
+                    The two flags:
+
+                    * a
+                    +
+                    --
+                    text
+
+                    // note
+                    more
                     --
                     * b
                     """).isEmpty(), "the list has two items");
@@ -374,6 +405,13 @@ class CountProseDetectorTest {
                 own      | [#own]~== Flags~9~== Flags~8        | 1
                 _flags   | [#_flags]~== Kinds~8~== Flags~9     | 0
                 _flags_2 | [#_flags]~== Kinds~8~== Flags~9     | 1
+                _flags   | [id=own]~== Flags~9~== Flags~8      | 0
+                own      | [id=own]~== Flags~9~== Flags~8      | 1
+                own      | [id="own",role=x]~== Flags~9        | 1
+                _flags   | [.role#own]~== Flags~9~== Flags~8   | 0
+                own      | [.role#own.other]~== Flags~9        | 1
+                _flags   | == Flags [[own]]~9~== Flags~8       | 0
+                own      | == Flags [[own]]~9~== Flags~8       | 1
                 """)
         @DisplayName("sections of one title are told apart by the number behind their id")
         void repeatedTitles(String id, String sections, int expected) {
