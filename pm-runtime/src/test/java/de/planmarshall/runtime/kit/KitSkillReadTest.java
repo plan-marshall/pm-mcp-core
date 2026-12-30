@@ -1,0 +1,363 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.kit;
+
+import static de.planmarshall.runtime.kit.KitIntakeFixture.directoryRequest;
+import static de.planmarshall.runtime.kit.KitIntakeFixture.skillFiles;
+import static de.planmarshall.runtime.kit.KitIntakeFixture.write;
+import static de.planmarshall.runtime.kit.KitItemFixtures.QUARKUS_LABELS;
+import static de.planmarshall.runtime.kit.KitItemFixtures.id;
+import static de.planmarshall.runtime.kit.KitItemFixtures.word;
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.runtime.kit.KitIntakePorts.SkillRules;
+import de.planmarshall.runtime.kit.KitSkillRead.Result;
+
+/**
+ * The read of a registered skill (Kits § The Machine Registry; Kits § Intake): a file changed, missing or added, or
+ * content level 1 refuses, refuses the read and writes the status {@code refused}; an unchanged skill is served and the
+ * revision stays; a concurrent writer's entry and the intake window leave the entry as it was rendered.
+ */
+@EnableGeneratorController
+@DisplayName("Kit registered skill read")
+class KitSkillReadTest {
+
+    private static final KitIntakePorts.ToolBounds BOUNDS = new KitIntakePorts.ToolBounds(256, 2048);
+
+    @TempDir
+    Path base;
+
+    @TempDir
+    Path outside;
+
+    private KitIntakeFixture fixture;
+    private final String itemId = id("sk");
+    private final String provides = "standards:" + word();
+
+    @BeforeEach
+    void createFixture() {
+        fixture = new KitIntakeFixture(base);
+        primeRulesAccepting();
+    }
+
+    private void primeRulesAccepting() {
+        expect(fixture.rules.check(anyString(), anyObject()))
+                .andReturn(new SkillRules.Reading(java.util.List.of(), word(), java.util.List.of())).anyTimes();
+        replay(fixture.rules);
+    }
+
+    private KitItemRecord install(Map<String, String> files) {
+        var directory = KitIntakeRecorder.skillDirectory(base, itemId);
+        write(directory, files);
+        var digests = KitLevelOne.read(directory).digests();
+        var item = KitItemFixtures.skill(itemId).toBuilder().digests(digests).build();
+        return fixture.registry.add(item, fixture.registry.read().revision()).registered().get(itemId);
+    }
+
+    private KitSkillRead reader() {
+        return new KitSkillRead(base, fixture.registry, fixture.rules, BOUNDS);
+    }
+
+    private Result read() {
+        return reader().read(itemId).orElseThrow();
+    }
+
+    private static String refusalReason(Result result) {
+        return assertInstanceOf(Result.Refused.class, result, "the read should be refused").reason();
+    }
+
+    @Nested
+    @DisplayName("The files on disk")
+    class FilesOnDisk {
+
+        @Test
+        @DisplayName("an unchanged skill is served and the revision stays")
+        void unchangedServed() {
+            var item = install(skillFiles());
+            var revision = fixture.registry.read().revision();
+
+            var result = read();
+
+            assertAll(
+                    () -> assertEquals(item, assertInstanceOf(Result.Served.class, result, "the skill is served").item(),
+                            "the served skill is the recorded item"),
+                    () -> assertEquals(revision, fixture.registry.read().revision(), "the revision stays"));
+        }
+
+        @Test
+        @DisplayName("a changed file refuses the read and leaves the entry refused")
+        void changedFile() throws IOException {
+            var item = install(skillFiles());
+            var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
+            Files.writeString(installed, "# " + word() + "\n");
+
+            var result = read();
+            var recorded = fixture.registry.read().registered().get(itemId);
+
+            assertAll(
+                    () -> assertEquals(KitLevelOneReport.CONTENT_CHANGED, refusalReason(result),
+                            "a changed file has the content_changed reason"),
+                    () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED), recorded.status(),
+                            "the entry records the refusal"),
+                    () -> assertFalse(item.digests().equals(KitLevelOne.read(KitIntakeRecorder.skillDirectory(base,
+                            itemId)).digests()), "the disk differs from the recorded digests"));
+        }
+
+        @Test
+        @DisplayName("a missing file refuses the read and leaves the entry refused")
+        void missingFile() throws IOException {
+            var files = new LinkedHashMap<>(skillFiles());
+            install(files);
+            var supporting = files.keySet().stream().filter(name -> !KitDigests.SKILL_FILE.equals(name))
+                    .findFirst().orElseThrow();
+            Files.delete(KitIntakeRecorder.skillDirectory(base, itemId).resolve(supporting));
+
+            var result = read();
+
+            assertAll(
+                    () -> assertEquals(KitLevelOneReport.CONTENT_CHANGED, refusalReason(result),
+                            "a missing file counts as changed"),
+                    () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
+                            fixture.registry.read().registered().get(itemId).status(), "the entry is refused"));
+        }
+
+        @Test
+        @DisplayName("a missing directory counts as changed and refuses the entry")
+        void missingDirectory() {
+            install(skillFiles());
+            KitIntakeRecorder.delete(KitIntakeRecorder.skillDirectory(base, itemId));
+
+            var result = read();
+
+            assertAll(
+                    () -> assertEquals(KitLevelOneReport.CONTENT_CHANGED, refusalReason(result),
+                            "a missing directory counts as changed"),
+                    () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
+                            fixture.registry.read().registered().get(itemId).status(), "the entry is refused"));
+        }
+
+        @Test
+        @DisplayName("an added file refuses the read and leaves the entry refused")
+        void addedFile() throws IOException {
+            install(skillFiles());
+            Files.writeString(KitIntakeRecorder.skillDirectory(base, itemId).resolve(word() + ".md"),
+                    "# " + word() + "\n");
+
+            var result = read();
+
+            assertAll(
+                    () -> assertEquals(KitLevelOneReport.CONTENT_CHANGED, refusalReason(result),
+                            "an added file has the content_changed reason"),
+                    () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
+                            fixture.registry.read().registered().get(itemId).status(), "the entry is refused"));
+        }
+
+        @Test
+        @DisplayName("content level 1 refuses refuses the read with the reason of level 1")
+        void contentRefusedByLevelOne() throws IOException {
+            install(skillFiles());
+            Files.writeString(KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE),
+                    "<script>" + word() + "</script>\n");
+
+            var result = read();
+
+            assertAll(
+                    () -> assertEquals(KitLevelOneReport.CONTENT_REFUSED, refusalReason(result),
+                            "the level 1 reason is reported"),
+                    () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_REFUSED),
+                            fixture.registry.read().registered().get(itemId).status(), "the entry is refused"));
+        }
+
+        @Test
+        @DisplayName("an unreadable directory refuses the read and writes no status")
+        void unreadableDirectory() throws IOException {
+            install(skillFiles());
+            var directory = KitIntakeRecorder.skillDirectory(base, itemId);
+            var revision = fixture.registry.read().revision();
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("---------"));
+            try {
+                var result = read();
+
+                assertAll(
+                        () -> assertEquals(KitLevelOneReport.FILE_UNREADABLE, refusalReason(result),
+                                "an unreadable directory is refused"),
+                        () -> assertEquals(revision, fixture.registry.read().revision(),
+                                "no status is written") ,
+                        () -> assertEquals(KitStatus.active(),
+                                fixture.registry.read().registered().get(itemId).status(), "the entry stays active"));
+            } finally {
+                Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("A refusal and its entry")
+    class RefusalAndEntry {
+
+        @Test
+        @DisplayName("a second read of a refused item writes nothing")
+        void secondReadWritesNothing() throws IOException {
+            install(skillFiles());
+            Files.writeString(KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE),
+                    "# " + word() + "\n");
+            read();
+            var revision = fixture.registry.read().revision();
+            var before = Files.readAllBytes(base.resolve("kit/registry.json"));
+
+            var result = read();
+
+            assertAll(
+                    () -> assertInstanceOf(Result.Refused.class, result, "the read still refuses"),
+                    () -> assertEquals(revision, fixture.registry.read().revision(),
+                            "a second read leaves the revision"),
+                    () -> assertTrue(java.util.Arrays.equals(before,
+                            Files.readAllBytes(base.resolve("kit/registry.json"))),
+                            "a second read leaves the document"));
+        }
+
+        @Test
+        @DisplayName("the refusal loses the pin of an update_available item")
+        void refusalLosesTheNewPin() throws IOException {
+            var item = install(skillFiles());
+            var newer = new KitSource(KitSourceKind.GIT, item.source().location(), item.source().subpath(),
+                    KitItemFixtures.commit(), null);
+            fixture.registry.changeStatus(itemId, KitStatus.updateAvailable(newer), fixture.registry.read().revision());
+            Files.writeString(KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE),
+                    "# " + word() + "\n");
+
+            read();
+
+            var status = fixture.registry.read().registered().get(itemId).status();
+            assertAll(
+                    () -> assertEquals(KitStatus.State.REFUSED, status.state(), "the status is refused"),
+                    () -> assertTrue(status.newSource() == null, "the update pin is gone"));
+        }
+
+        @Test
+        @DisplayName("a concurrent change of the entry keeps the other writer's entry")
+        void concurrentEntryKept() throws IOException {
+            var item = install(skillFiles());
+            var changedDigests = new LinkedHashMap<>(item.digests());
+            changedDigests.put(KitDigests.SKILL_FILE, KitVerdictCache.digest(("# " + word() + "\n").getBytes(UTF_8)));
+            var other = item.toBuilder().digests(changedDigests).build();
+            Files.writeString(KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE),
+                    "# " + word() + "\n");
+            var rules = org.easymock.EasyMock.createMock(SkillRules.class);
+            expect(rules.check(anyString(), anyObject())).andAnswer(() -> {
+                fixture.registry.update(other, fixture.registry.read().revision());
+                return new SkillRules.Reading(java.util.List.of(), word(), java.util.List.of());
+            });
+            replay(rules);
+
+            var result = new KitSkillRead(base, fixture.registry, rules, BOUNDS).read(itemId).orElseThrow();
+
+            assertAll(
+                    () -> assertInstanceOf(Result.Refused.class, result, "the read still refuses"),
+                    () -> assertEquals(other, fixture.registry.read().registered().get(itemId),
+                            "the other writer's entry stands"));
+        }
+
+        @Test
+        @DisplayName("a read in the intake window refuses the read and leaves the entry as the intake recorded it")
+        void intakeWindowWritesNothing() {
+            var item = install(skillFiles());
+            var updatedDigests = new LinkedHashMap<>(item.digests());
+            updatedDigests.put(KitDigests.SKILL_FILE,
+                    KitVerdictCache.digest(("# " + word() + "\n").getBytes(UTF_8)));
+            var updated = item.toBuilder().digests(updatedDigests).build();
+            var revision = fixture.registry.update(updated, fixture.registry.read().revision()).revision();
+            var marker = KitIntakeRecorder.inProgressMarker(base, itemId);
+            try {
+                Files.createDirectories(marker.getParent());
+                Files.writeString(marker, "intake");
+                var result = read();
+
+                assertAll(
+                        () -> assertInstanceOf(Result.Refused.class, result, "the read refuses in the window"),
+                        () -> assertEquals(revision, fixture.registry.read().revision(),
+                                "the intake's revision stands"),
+                        () -> assertEquals(updated, fixture.registry.read().registered().get(itemId),
+                                "the entry stays as the intake recorded it"));
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            } finally {
+                try {
+                    Files.deleteIfExists(marker);
+                } catch (IOException _) {
+                    // the test's temp directory is removed by JUnit
+                }
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("The way back through the intake")
+    class WayBack {
+
+        private KitIntake intake;
+        private Path directory;
+
+        @BeforeEach
+        void startIntake() {
+            fixture = new KitIntakeFixture(base);
+            fixture.rulesAccept().screenerClean().labellerSilent();
+            intake = fixture.start();
+            directory = write(outside.resolve(id("a")), skillFiles());
+            var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
+                    intake.add(directoryRequest(itemId, directory)), "the skill waits for confirmation");
+            assertInstanceOf(KitIntakeStep.Recorded.class,
+                    intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides)), "the skill is recorded");
+        }
+
+        private Result readWithFixture() {
+            return new KitSkillRead(base, fixture.registry, fixture.rules, BOUNDS).read(itemId).orElseThrow();
+        }
+
+        @Test
+        @DisplayName("kit update makes a refused item active again, also after its files were restored by hand")
+        void updateMakesActiveAgain() throws IOException {
+            var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
+            Files.writeString(installed, "# " + word() + "\n");
+            readWithFixture();
+            Files.writeString(installed, skillFiles().get(KitDigests.SKILL_FILE));
+
+            var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
+                    intake.update(directoryRequest(itemId, directory)), "the refused item reaches the confirmation");
+            var item = assertInstanceOf(KitIntakeStep.Recorded.class,
+                    intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides)),
+                    "the confirmation records the item").item();
+
+            assertEquals(KitStatus.active(), item.status(), "the confirmation makes the item active");
+        }
+    }
+}
