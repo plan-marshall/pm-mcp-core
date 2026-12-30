@@ -1,0 +1,290 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.upstream;
+
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.catalogue.Catalogue;
+import de.planmarshall.core.catalogue.ServerTemplate;
+import de.planmarshall.runtime.job.InstallationDigest;
+
+/**
+ * The verification of a local upstream MCP server's program against its template pin before every start (Job Runtime
+ * § Local Upstream MCP Servers; Domain Extensions § Local MCP Server Templates; PM-WATCH-JOB-52): a changed executable, a
+ * changed, added or retargeted package file, a bare {@code argv[0]}, a shared prefix and a script outside the pin are
+ * refused {@code program_unverified} before any spawn, told to the item refusal port; an unchanged executable and package
+ * start.
+ */
+@EnableGeneratorController
+@Timeout(value = 120, unit = TimeUnit.SECONDS)
+@EnabledOnOs({OS.LINUX, OS.MAC})
+@DisplayName("Upstream server program pin verification")
+class UpstreamProgramPinTest {
+
+    @TempDir
+    Path temp;
+
+    private UpstreamFixture.Pool pool;
+
+    @BeforeEach
+    void setUp() throws IOException {
+        pool = new UpstreamFixture.Pool(temp);
+    }
+
+    @AfterEach
+    void tearDown() {
+        if (pool != null) {
+            pool.close();
+        }
+    }
+
+    private static Path executable(Path file) throws IOException {
+        Files.createDirectories(file.getParent());
+        Files.write(file, Files.readAllBytes(UpstreamFixture.fixtureServer()));
+        Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rwx------"));
+        return file;
+    }
+
+    private static InstallationDigest.Result.Digest packageDigest(Path prefix) {
+        return assertInstanceOf(InstallationDigest.Result.Digest.class,
+                InstallationDigest.packageInstallation(prefix), "the fixture package can be digested");
+    }
+
+    private Path packageFixture(int dependencies) throws IOException {
+        var prefix = Files.createDirectories(temp.resolve("pkg-" + UpstreamFixture.templateId()));
+        executable(prefix.resolve("bin/srv"));
+        Files.createDirectories(prefix.resolve("lib"));
+        for (var index = 0; index < dependencies; index++) {
+            Files.writeString(prefix.resolve("lib/dep" + index + ".txt"), "dependency " + index);
+        }
+        return prefix;
+    }
+
+    private UpstreamFixture.TemplateSpec packageSpec(Path prefix, String... arguments) {
+        var argv = new ArrayList<String>();
+        argv.add(prefix.resolve("bin/srv").toString());
+        argv.addAll(List.of(arguments));
+        return UpstreamFixture.templateWithPin(UpstreamFixture.templateId(), UpstreamFixture.version(), argv,
+                List.of(), List.of(), ServerTemplate.State.PER_WORKER,
+                new ServerTemplate.PackagePin("package", "srv", "1.0.0", packageDigest(prefix).sha256()));
+    }
+
+    private UpstreamFixture.TemplateSpec executableSpec(Path program, String... arguments) {
+        var argv = new ArrayList<String>();
+        argv.add(program.toString());
+        argv.addAll(List.of(arguments));
+        return UpstreamFixture.template(UpstreamFixture.templateId(), UpstreamFixture.version(), argv, List.of(),
+                List.of(), ServerTemplate.State.PER_WORKER);
+    }
+
+    private UpstreamRefusal refused(Catalogue catalogue, UpstreamFixture.TemplateSpec spec) {
+        var port = createMock(UpstreamProgramRefusal.class);
+        port.programUnverified(spec.reference(), UpstreamFixture.pin(catalogue));
+        expectLastCall().once();
+        replay(port);
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+
+        var refusal = assertThrows(UpstreamRefusal.class,
+                () -> pool.launcher(catalogue, port).start(spec.reference(), UpstreamFixture.pin(catalogue),
+                        pool.enrolment, owner),
+                "the program is refused before the spawn");
+
+        verify(port);
+        assertAll("The program_unverified refusal",
+                () -> assertEquals(UpstreamRefusal.Reason.PROGRAM_UNVERIFIED, refusal.reason(),
+                        "the refusal reason is program_unverified"),
+                () -> assertEquals("program_unverified", refusal.code(), "the refusal code is program_unverified"),
+                () -> assertEquals(spec.reference(), refusal.template(), "the refusal names the template"),
+                () -> assertTrue(UpstreamFixture.launches(pool.argsLog).isEmpty(), "no process was started"));
+        return refusal;
+    }
+
+    @Test
+    @DisplayName("a changed executable is refused before the spawn")
+    void changedExecutable() throws IOException {
+        var program = executable(temp.resolve("executable/server"));
+        var spec = executableSpec(program);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        Files.writeString(program, "#!/bin/sh\necho changed\n");
+
+        refused(catalogue, spec);
+    }
+
+    @Test
+    @DisplayName("a package with a changed dependency file is refused before the spawn")
+    void changedDependency() throws IOException {
+        var prefix = packageFixture(1);
+        var spec = packageSpec(prefix);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        Files.writeString(prefix.resolve("lib/dep0.txt"), "changed dependency");
+
+        refused(catalogue, spec);
+    }
+
+    @Test
+    @DisplayName("a package with a file added is refused before the spawn")
+    void addedFile() throws IOException {
+        var prefix = packageFixture(1);
+        var spec = packageSpec(prefix);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        Files.writeString(prefix.resolve("lib/added.txt"), "added");
+
+        refused(catalogue, spec);
+    }
+
+    @Test
+    @DisplayName("a package with a link retargeted is refused before the spawn")
+    void retargetedLink() throws IOException {
+        var prefix = packageFixture(2);
+        var link = Files.createSymbolicLink(prefix.resolve("lib/link"), Path.of("dep0.txt"));
+        var spec = packageSpec(prefix);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        Files.delete(link);
+        Files.createSymbolicLink(prefix.resolve("lib/link"), Path.of("dep1.txt"));
+
+        refused(catalogue, spec);
+    }
+
+    @Test
+    @DisplayName("a bare name as argv[0] is refused before the spawn")
+    void bareName() {
+        var spec = UpstreamFixture.templateWithPin(UpstreamFixture.templateId(), UpstreamFixture.version(),
+                List.of("sh"), List.of(), List.of(), ServerTemplate.State.PER_WORKER,
+                new ServerTemplate.PackagePin("executable", "sh", null, UpstreamFixture.digest()));
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+
+        refused(catalogue, spec);
+    }
+
+    @Test
+    @DisplayName("a package below a shared system directory is refused before a file is read")
+    void sharedPrefix() {
+        var spec = UpstreamFixture.templateWithPin(UpstreamFixture.templateId(), UpstreamFixture.version(),
+                List.of("/usr/bin/env"), List.of(), List.of(), ServerTemplate.State.PER_WORKER,
+                new ServerTemplate.PackagePin("package", "env", "1.0.0", UpstreamFixture.digest()));
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+
+        var refusal = refused(catalogue, spec);
+
+        assertTrue(refusal.getMessage().contains("directory of its own"), "the message says how to install it");
+    }
+
+    @Test
+    @DisplayName("an unreadable file of a package is refused before the spawn")
+    void unreadableFile() throws IOException {
+        var prefix = packageFixture(0);
+        var dependency = Files.writeString(prefix.resolve("lib/dep.txt"), "dependency");
+        var spec = packageSpec(prefix);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        Files.setPosixFilePermissions(dependency, PosixFilePermissions.fromString("---------"));
+        try {
+            refused(catalogue, spec);
+        } finally {
+            Files.setPosixFilePermissions(dependency, PosixFilePermissions.fromString("rw-------"));
+        }
+    }
+
+    @Test
+    @DisplayName("a script named outside the pin is refused for an executable, absolute and relative")
+    void scriptOutsideExecutablePin() throws IOException {
+        var program = executable(temp.resolve("executable/server"));
+        var absolute = executable(temp.resolve("outside/script.sh"));
+        var relativeName = "script-" + UpstreamFixture.templateId() + ".sh";
+        executable(pool.projectRoot.resolve(relativeName));
+        var absoluteSpec = executableSpec(program, absolute.toString());
+        var relativeSpec = executableSpec(program, relativeName);
+
+        refused(UpstreamFixture.catalogue(pool.base, absoluteSpec), absoluteSpec);
+        refused(UpstreamFixture.catalogue(pool.base, relativeSpec), relativeSpec);
+    }
+
+    @Test
+    @DisplayName("a script named outside the pin is refused for a package, absolute and relative")
+    void scriptOutsidePackagePin() throws IOException {
+        var prefix = packageFixture(0);
+        var absolute = executable(temp.resolve("outside/script.sh"));
+        var relativeName = "script-" + UpstreamFixture.templateId() + ".sh";
+        executable(pool.projectRoot.resolve(relativeName));
+        var absoluteSpec = packageSpec(prefix, absolute.toString());
+        var relativeSpec = packageSpec(prefix, relativeName);
+
+        var refusal = refused(UpstreamFixture.catalogue(pool.base, absoluteSpec), absoluteSpec);
+        refused(UpstreamFixture.catalogue(pool.base, relativeSpec), relativeSpec);
+        assertTrue(refusal.getMessage().contains("start script of its installation"),
+                "the message says to use the start script");
+    }
+
+    @Test
+    @DisplayName("an unchanged executable and package start, also with a directory outside the pin")
+    void matchedControlsStart() throws Exception {
+        var program = executable(temp.resolve("executable/server"));
+        var executableSpec = executableSpec(program, temp.resolve("outside-dir").toString());
+        var executableCatalogue = UpstreamFixture.catalogue(pool.base, executableSpec);
+        var executable = pool.start(executableCatalogue, executableSpec,
+                UpstreamServerOwner.worker(UpstreamFixture.workerId()));
+        var prefix = packageFixture(1);
+        var packageSpec = packageSpec(prefix, prefix.resolve("lib/dep0.txt").toString(),
+                temp.resolve("outside-dir").toString());
+        var packageCatalogue = UpstreamFixture.catalogue(pool.base, packageSpec);
+        var packaged = pool.start(packageCatalogue, packageSpec,
+                UpstreamServerOwner.worker(UpstreamFixture.workerId()));
+
+        assertAll("The matched controls start",
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, executable.state(),
+                        "the unchanged executable starts"),
+                () -> assertEquals(UpstreamServerInstance.State.RUNNING, packaged.state(),
+                        "the unchanged package starts"));
+    }
+
+    @Test
+    @DisplayName("a template the catalogue does not hold is refused template_unknown and tells no refusal port")
+    void unknownTemplate() {
+        var held = executableSpec(executable(temp.resolve("executable/server")));
+        var catalogue = UpstreamFixture.catalogue(pool.base, held);
+        var unknown = de.planmarshall.core.catalogue.TemplateRef.parse(
+                UpstreamFixture.templateId() + "@" + UpstreamFixture.version());
+        var port = createMock(UpstreamProgramRefusal.class);
+        replay(port);
+
+        var refusal = assertThrows(UpstreamRefusal.class,
+                () -> pool.launcher(catalogue, port).start(unknown, UpstreamFixture.pin(catalogue), pool.enrolment,
+                        UpstreamServerOwner.worker(UpstreamFixture.workerId())),
+                "the unknown template is refused");
+
+        verify(port);
+        assertEquals(UpstreamRefusal.Reason.TEMPLATE_UNKNOWN, refusal.reason(),
+                "the refusal is template_unknown");
+    }
+}

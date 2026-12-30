@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -49,6 +50,7 @@ import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.Catalogue;
 import de.planmarshall.core.catalogue.CatalogueAudit;
@@ -64,6 +66,7 @@ import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.job.FakePmExec;
+import de.planmarshall.runtime.job.InstallationDigest;
 import de.planmarshall.runtime.job.JobConfinementComposer;
 import de.planmarshall.runtime.job.JobEnvironmentComposer;
 import de.planmarshall.runtime.job.PmExecLauncher;
@@ -130,11 +133,33 @@ final class UpstreamFixture {
      * @param state       the lifetime state
      */
     record TemplateSpec(String id, String version, List<String> argv, List<String> env, List<String> egressHosts,
-    ServerTemplate.State state) {
+    ServerTemplate.State state, ServerTemplate.@Nullable PackagePin packagePin) {
 
         TemplateRef reference() {
             return TemplateRef.parse(id + "@" + version);
         }
+    }
+
+    private static final Map<Path, Path> EXECUTABLE_COPIES = new ConcurrentHashMap<>();
+
+    /**
+     * @param script the fixture script
+     * @return an executable copy of it whose file the template's executable pin can match
+     */
+    static Path executableCopy(Path script) {
+        return EXECUTABLE_COPIES.computeIfAbsent(script.toAbsolutePath().normalize(), source -> {
+            try {
+                var directory = Files.createTempDirectory("pm-upstream-fixture-");
+                directory.toFile().deleteOnExit();
+                var target = directory.resolve("mcp-server");
+                Files.copy(source, target);
+                Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwx------"));
+                target.toFile().deleteOnExit();
+                return target;
+            } catch (IOException e) {
+                throw new UncheckedIOException("The fixture server copy cannot be written", e);
+            }
+        });
     }
 
     /** @return the fixture MCP server resource path */
@@ -154,8 +179,7 @@ final class UpstreamFixture {
      */
     static List<String> fixtureArgv(Path script, String... extra) {
         var argv = new ArrayList<String>();
-        argv.add("/bin/sh");
-        argv.add(script.toString());
+        argv.add(executableCopy(script).toString());
         argv.addAll(List.of(extra));
         return List.copyOf(argv);
     }
@@ -263,7 +287,23 @@ final class UpstreamFixture {
      */
     static TemplateSpec template(String id, String version, List<String> argv, List<String> env,
             List<String> egressHosts, ServerTemplate.State state) {
-        return new TemplateSpec(id, version, List.copyOf(argv), List.copyOf(env), List.copyOf(egressHosts), state);
+        return new TemplateSpec(id, version, List.copyOf(argv), List.copyOf(env), List.copyOf(egressHosts), state, null);
+    }
+
+    /**
+     * @param id          the template_id
+     * @param version     the record version
+     * @param argv        the launch arguments
+     * @param env         the environment allowlist
+     * @param egressHosts the egress hosts
+     * @param state       the lifetime state
+     * @param packagePin  the package pin the record carries
+     * @return the template spec
+     */
+    static TemplateSpec templateWithPin(String id, String version, List<String> argv, List<String> env,
+            List<String> egressHosts, ServerTemplate.State state, ServerTemplate.PackagePin packagePin) {
+        return new TemplateSpec(id, version, List.copyOf(argv), List.copyOf(env), List.copyOf(egressHosts), state,
+                packagePin);
     }
 
     /**
@@ -273,9 +313,24 @@ final class UpstreamFixture {
      */
     static Catalogue catalogue(Path base, TemplateSpec spec) {
         var packageMembers = new LinkedHashMap<String, JsonNode>();
-        packageMembers.put("kind", JsonNode.string("executable"));
-        packageMembers.put("name", JsonNode.string(RuntimeGenerators.shortWords().next()));
-        packageMembers.put("sha256", JsonNode.string(digest()));
+        if (spec.packagePin() != null) {
+            var pin = spec.packagePin();
+            packageMembers.put("kind", JsonNode.string(pin.kind()));
+            packageMembers.put("name", JsonNode.string(pin.name()));
+            if (pin.version() != null) {
+                packageMembers.put("version", JsonNode.string(pin.version()));
+            }
+            packageMembers.put("sha256", JsonNode.string(pin.sha256()));
+        } else {
+            var program = Path.of(spec.argv().getFirst());
+            var computed = InstallationDigest.executable(program);
+            if (!(computed instanceof InstallationDigest.Result.Digest result)) {
+                throw new IllegalStateException("The fixture executable cannot be digested: " + program);
+            }
+            packageMembers.put("kind", JsonNode.string("executable"));
+            packageMembers.put("name", JsonNode.string(RuntimeGenerators.shortWords().next()));
+            packageMembers.put("sha256", JsonNode.string(result.sha256()));
+        }
         var recordMembers = new LinkedHashMap<String, JsonNode>();
         recordMembers.put("template_id", JsonNode.string(spec.id()));
         recordMembers.put("version", JsonNode.string(spec.version()));
@@ -593,6 +648,16 @@ final class UpstreamFixture {
                 WorkerEgressProxy.TunnelConnector connector) {
             return new UpstreamServerLauncher(launcher, confinement, environment, registry, termination, clock, clock,
                     audit, project -> catalogue, resolver, connector);
+        }
+
+        /**
+         * @param catalogue     the effective catalogue to answer
+         * @param programRefusal the port told about an unverified program
+         * @return a launcher over this pool's collaborators with that port
+         */
+        UpstreamServerLauncher launcher(Catalogue catalogue, UpstreamProgramRefusal programRefusal) {
+            return new UpstreamServerLauncher(launcher, confinement, environment, registry, termination, clock, clock,
+                    audit, project -> catalogue, programRefusal);
         }
 
         /**
