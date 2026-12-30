@@ -24,11 +24,12 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
 
 ## Provenance
 
+- Deliverable 6: the operator's decision of 2026-12-30 (`epic.md`, Decisions) on the address of the vendor's tracker, a question left by the analysis of the specification changes.
 - The message `tools-and-sandboxes-ingestion-2026-12-29-001` (pm-mcp-core #1356) on the specifications of pm-mcp-core #1355 (`c3bae9e28`) and plan-marshall-documentation #312 (`a8c512d`). Each point was compared with the code at `a2d7967d9` on 2026-12-30. It carries point 5, whose epic that message leaves open. The second message, `tools-and-sandboxes-ingestion-2026-12-29-002` (#1357), names this epic and lists the same parts; its order (the reader and the pin first, the record before the job and the step) is kept, and its markers stand in PLAN-CL-124. The requirements are `PM-EXEC-6` and, for the pin, `PM-EXEC-1`, with a Milestone 10 item of the roadmap; the watches are `PM-WATCH-EXT-52` and `PM-WATCH-EXT-53`.
 
 ## Deliverables
 
-5 deliverables, one commit per concern, in this order.
+6 deliverables, one commit per concern, in this order.
 
 1. **One reader for every SARIF log (tests first; `PM-WATCH-EXT-52`).** (a) Verify first: re-read Job Runtime 03 (_Native SARIF Reader_), `CoverageReportStream`, `StructuralLimits`, `Finding`, and how the adapter for GitHub's code scanning maps a severity. (b) In `core.build` a pure reader of a SARIF 2.1.0 log gives the mapped results with the counts it left out, or a refusal that names the format. (c) Rule, place, severity, message and the material of the duplicate key are read as the table says; the line itself is read later, in deliverable 5. (d) A log that is missing, empty, cut, older than the job, of another version, over its bound, with a run that failed, with a result without a rule or a place outside the worktree is refused, and one refused run refuses all. (e) Fixes, code flows, help and embedded source are skipped and never held.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security, pm-documents:ref-asciidoc
@@ -46,13 +47,19 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
-**Done when:** (1) each fixture of `PM-WATCH-EXT-52` is a refusal and none an empty list; a log with two runs, a suppressed and an absent result, and each row of the severity table reads as stated; (2) the shipped record loads and each broken template is refused at its pointer; each fixture of `PM-WATCH-EXT-53` is refused before a job starts, and an existing directory `p/ci` is handed over as its absolute path; (3) a package with a changed dependency, an added file and a retargeted link is refused before the start, an unchanged one starts, a tool that is one file is checked as before; (4) the composed vector and the write, read and egress sets are compared with those of a build job of the same project, one with an open network included; a list that exceeds one vector gives several jobs and one failed job fails the step; a footprint of deletions starts none; (5) with a provider configured the instance holds the step at its place in every lane, a project with code scanning alone keeps the roundtrip; a finding on an old line does not fail the step, one on a new line does; a second run files nothing twice; an end without a log is `undecidable` and never `passed`.
+6. **The tracker for a released lesson is a setting of the machine (operator decision of 2026-12-30; tests first).** (a) Verify first: re-read Store Schemas 10 (_Upstream Release_) and 12 (_Machine Configuration Store_), `UpstreamRelease`, `MachineConfigurationCodec` and `MachineConfigurationStore`, `EffectiveConfigKeys`, and ADR `core-store/138`. (b) `machine-config.json` gets the key `lessons.upstream_tracker`; its compiled default is `https://github.com/plan-marshall/plan-marshall-mcp/issues`. (c) A value is an HTTPS address with a host and without user information, query, fragment, whitespace or control characters; a path is allowed. Another value is refused when it is set and when the file is read. Unsetting the key brings the default back. (d) A release that succeeds answers with the address in force beside the issue body; a refused one and one already promoted answer without it. The runtime still calls no tracker: the address is text for the operator. (e) Statements: Store Schemas 10 names the setting and its default where it says "the vendor's tracker"; Store Schemas 12 lists the key. (f) `owed-outside.adoc`: the member `tracker` of `LessonReleaseResult` in `pm-api`, the terminal client that shows it in place of its constant `TRACKER`, the caller in `plan-marshall-mcp` that hands the setting over, and the key in the machine settings of the clients.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:** (1) each fixture of `PM-WATCH-EXT-52` is a refusal and none an empty list; a log with two runs, a suppressed and an absent result, and each row of the severity table reads as stated; (2) the shipped record loads and each broken template is refused at its pointer; each fixture of `PM-WATCH-EXT-53` is refused before a job starts, and an existing directory `p/ci` is handed over as its absolute path; (3) a package with a changed dependency, an added file and a retargeted link is refused before the start, an unchanged one starts, a tool that is one file is checked as before; (4) the composed vector and the write, read and egress sets are compared with those of a build job of the same project, one with an open network included; a list that exceeds one vector gives several jobs and one failed job fails the step; a footprint of deletions starts none; (5) with a provider configured the instance holds the step at its place in every lane, a project with code scanning alone keeps the roundtrip; a finding on an old line does not fail the step, one on a new line does; a second run files nothing twice; an end without a log is `undecidable` and never `passed`; (6) a file without the key gives the default, a set value is written, read again and answered by the next release, and an unset one gives the default again; each wrong form is refused when it is set and when the file is read; every other key of the file survives the write; a refused release answers no address.
 
 ## Standing Constraints
 
 - **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
 - **Settled (Orchestrator, 2026-12-30):** this epic takes the work: the providers epic is closed, and message `-002` names this one. The rule on `default:analysis-roundtrip` asks for Sonar alone today, although the code scanning provider has landed; the specification sentence this plan implements names all three remote ones, so it is put right here (~85 %). The digest of a package is not built a second time; that is why PLAN-KIT-20 comes first (~88 %). The network stays closed also with `build_network: open`, because the specification says so without an exception (~95 %). No registry rule pack: the documentation keeps that question open and blocks nothing with it (~95 %).
+- **Decided by the operator (2026-12-30) for deliverable 6:** the address `https://github.com/plan-marshall/plan-marshall-mcp/issues` is the official one, and it is a configuration.
+- **Settled for deliverable 6 (Orchestrator, 2026-12-30):** the setting belongs to the machine and has no level of a project, because the lesson is about plan-marshall and not about the project (~85 %). The name `lessons.upstream_tracker` is provisional; the outline may choose one that fits the names of Store Schemas 12 better (~75 %).
 - **Operator decisions owed (R07):** none.
 - Out of scope: a rule shipped with the release, a rule pack fetched from a registry, a run of a real Semgrep in the build of this repository, the unit text, routes and display (`plan-marshall-mcp`, `pm-mcp-clients`).
 - **A real run:** the confinement of the shipped record stays provisional in the specification until a confined run was seen. It needs the operator's machine with the tool enrolled; the landing names it as open and nobody claims it.
@@ -79,6 +86,12 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
   - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: job-record.schema.json:71
 - HYPOTHESIS: the settlement of a job can hand the reader the file below the job's directory before that directory is removed.
   - verdict: unverifiable | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: read at the outline
+- OBSERVED: No specification names the tracker; Store Schemas 10 says "the vendor's tracker", and the machine configuration has no key for lessons.
+  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-closure/handle-open | rescoped: n/a | evidence: store-schemas/10:84; machine-config.schema.json, properties
+- OBSERVED: `UpstreamRelease.Released` answers the issue body and no address; nothing in the main sources of this repository calls `release` yet.
+  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-closure/handle-open | rescoped: n/a | evidence: UpstreamRelease.java:202; no caller in pm-*/src/main
+- OBSERVED: The terminal client holds the address as a constant.
+  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-closure/handle-open | rescoped: n/a | evidence: pm-mcp-clients LessonSourceCommand.java:54
 
 ## Expected Surface
 
@@ -124,6 +137,18 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
 - `pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanSettings.java`
 - HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/execute/LocalAnalysisStep.java`
 - HYPOTHESIS: `pm-workflow/src/test/java/de/planmarshall/workflow/execute/LocalAnalysisStepTest.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationCodec.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/config/MachineConfigurationStore.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationCodecTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationStoreTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/config/MachineConfigurationSchemaParityTest.java`
+- `pm-runtime/src/main/resources/de/planmarshall/runtime/config/machine-config.schema.json`
+- `pm-core/src/test/resources/de/planmarshall/core/config/machine-config-reference.schema.json`
+- `pm-core/src/main/java/de/planmarshall/core/store/UpstreamRelease.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/UpstreamReleaseTest.java`
+- `pm-core/doc/adr/core-store/138-the-operator-acts-on-a-lesson-rebaseline-retire-unreadable-release-stale.adoc`
+- `doc/specification/store-schemas/10-job-and-lesson-records.adoc`
+- `doc/specification/store-schemas/12-machine-stores.adoc`
 - `pm-core/doc/developer/core-build.adoc`
 - `pm-core/doc/developer/core-analysis.adoc`
 - `pm-core/doc/developer/core-config.adoc`
@@ -139,7 +164,7 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
 
 - Depends on: none
 - Waits outside this epic: the landing of PLAN-KIT-20 of `pm-mcp-core-kit`, whose deliverable 4 builds the digest of an installation that deliverable 3 uses.
-- Overlaps: `EnrolmentCodec`, the form of a provider id and `analysis-result.schema.json` with PLAN-CL-122, better after it; the enrolment, `ArgumentCheck` and the pins with PLAN-CL-124, so one after the other; `host-tools.schema.json` with PLAN-CL-123; `ArgumentCheck` with PLAN-AR-37 and PLAN-AR-38; `PlanFacts` with PLAN-SE-06 of `pm-mcp-core-shared-engine`.
+- Overlaps: `EnrolmentCodec`, the form of a provider id and `analysis-result.schema.json` with PLAN-CL-122, better after it; the enrolment, `ArgumentCheck` and the pins with PLAN-CL-124, so one after the other; `host-tools.schema.json` with PLAN-CL-123; `ArgumentCheck` with PLAN-AR-37 and PLAN-AR-38; `PlanFacts` with PLAN-SE-06 of `pm-mcp-core-shared-engine`; Store Schemas 12 with PLAN-CL-121; the pins of `pm-runtime` with PLAN-CL-123 and PLAN-CL-126.
 
 ## Hand-Off Command
 
