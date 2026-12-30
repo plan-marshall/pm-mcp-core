@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -113,7 +114,7 @@ public final class KitSkillRead {
             files = KitLevelOne.read(directory);
         } catch (IOException | UncheckedIOException _) {
             return Optional.of(new Result.Refused(KitLevelOneReport.FILE_UNREADABLE,
-                    new KitLevelOneReport(java.util.List.of(new KitLevelOneReport.Finding(id,
+                    new KitLevelOneReport(List.of(new KitLevelOneReport.Finding(id,
                             KitLevelOneReport.FILE_UNREADABLE, "directory", null)))));
         }
         var checked = levelOne.check(id, files);

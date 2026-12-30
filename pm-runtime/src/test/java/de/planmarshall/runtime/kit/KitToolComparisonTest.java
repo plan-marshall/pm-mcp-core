@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -60,7 +61,7 @@ class KitToolComparisonTest {
     }
 
     private static JsonValue.JsonObject schema(String json) {
-        return (JsonValue.JsonObject) JsonValue.parse(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return (JsonValue.JsonObject) JsonValue.parse(json.getBytes(StandardCharsets.UTF_8));
     }
 
     @Test

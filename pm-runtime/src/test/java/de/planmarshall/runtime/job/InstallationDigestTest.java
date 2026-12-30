@@ -16,13 +16,13 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -48,18 +48,18 @@ class InstallationDigestTest {
         }
     }
 
-    private static String digest(java.util.function.Supplier<InstallationDigest.Result> result) {
+    private static String digest(Supplier<InstallationDigest.Result> result) {
         return assertInstanceOf(InstallationDigest.Result.Digest.class, result.get(), "the digest is computed")
                 .sha256();
     }
 
-    private static String refusal(java.util.function.Supplier<InstallationDigest.Result> result) {
+    private static String refusal(Supplier<InstallationDigest.Result> result) {
         return assertInstanceOf(InstallationDigest.Result.Refused.class, result.get(), "the digest is refused").reason();
     }
 
     @Test
     @DisplayName("an executable is the file behind its path with a symbolic link resolved")
-    void executable() throws IOException {
+    void executable() throws Exception {
         var target = Files.writeString(temp.resolve("server"), "#!/bin/sh\necho hello\n");
         var link = Files.createSymbolicLink(temp.resolve("server-link"), target);
 
@@ -73,7 +73,7 @@ class InstallationDigestTest {
 
     @Test
     @DisplayName("a package is the listing of every file and link in the byte order of its relative paths")
-    void packageListing() throws IOException {
+    void packageListing() throws Exception {
         var prefix = Files.createDirectories(temp.resolve("pkg"));
         Files.writeString(prefix.resolve("a.txt"), "alpha");
         Files.createDirectories(prefix.resolve("bin"));
@@ -90,7 +90,7 @@ class InstallationDigestTest {
 
     @Test
     @DisplayName("a changed dependency, an added file and a retargeted link each change the digest")
-    void packageChanges() throws IOException {
+    void packageChanges() throws Exception {
         var prefix = Files.createDirectories(temp.resolve("pkg"));
         Files.createDirectories(prefix.resolve("lib"));
         Files.writeString(prefix.resolve("lib/dep.txt"), "one");
@@ -117,7 +117,7 @@ class InstallationDigestTest {
 
     @Test
     @DisplayName("a link is never followed and a changing target file leaves the digest")
-    void linkIsNeverFollowed() throws IOException {
+    void linkIsNeverFollowed() throws Exception {
         var prefix = Files.createDirectories(temp.resolve("pkg"));
         var outside = Files.writeString(temp.resolve("outside.txt"), "one");
         Files.createSymbolicLink(prefix.resolve("link"), outside);
@@ -146,7 +146,7 @@ class InstallationDigestTest {
 
     @Test
     @DisplayName("an unreadable file and a missing file are refused")
-    void unreadableFile() throws IOException {
+    void unreadableFile() throws Exception {
         var prefix = Files.createDirectories(temp.resolve("pkg"));
         var file = Files.writeString(prefix.resolve("dep.txt"), "secret");
         Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("---------"));

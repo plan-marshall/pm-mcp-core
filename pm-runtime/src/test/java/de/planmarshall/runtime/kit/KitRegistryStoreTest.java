@@ -23,6 +23,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -389,7 +390,7 @@ class KitRegistryStoreTest {
                     () -> assertTrue(written, "the refusal is written"),
                     () -> assertEquals(KitStatus.refused("content_refused"),
                             store.read().registered().get(item.id()).status(), "the status is refused alone"),
-                    () -> assertTrue(store.read().registered().get(item.id()).status().newSource() == null,
+                    () -> assertNull(store.read().registered().get(item.id()).status().newSource(),
                             "the new pin is gone"));
         }
 

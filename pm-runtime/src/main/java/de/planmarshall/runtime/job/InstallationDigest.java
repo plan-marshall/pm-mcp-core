@@ -11,6 +11,7 @@ package de.planmarshall.runtime.job;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
+import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.SeekableByteChannel;
@@ -64,11 +65,11 @@ public final class InstallationDigest {
     /** The most entries a package installation walk visits. */
     static final int MAX_ENTRIES = 100_000;
 
-    private static final String[] SYSTEM_PREFIXES = { "/", "/bin", "/sbin", "/lib", "/lib64", "/usr", "/usr/local",
-            "/etc", "/opt", "/var", "/tmp", "/dev", "/run" };
+    private static final String[] SYSTEM_PREFIXES = {"/", "/bin", "/sbin", "/lib", "/lib64", "/usr", "/usr/local",
+            "/etc", "/opt", "/var", "/tmp", "/dev", "/run"};
 
-    private static final String[] HOME_SHARED = { ".local", ".local/bin", ".local/sbin", ".local/share",
-            ".local/lib", ".cargo", ".rustup", ".nvm", ".pyenv", ".npm-global" };
+    private static final String[] HOME_SHARED = {".local", ".local/bin", ".local/sbin", ".local/share",
+            ".local/lib", ".cargo", ".rustup", ".nvm", ".pyenv", ".npm-global"};
 
     /**
      * What the computation answered.
@@ -235,7 +236,7 @@ public final class InstallationDigest {
             if (!bounded()) {
                 return FileVisitResult.TERMINATE;
             }
-            var relative = root.relativize(file).toString().replace(java.io.File.separatorChar, '/');
+            var relative = root.relativize(file).toString().replace(File.separatorChar, '/');
             if (attributes.isSymbolicLink()) {
                 try {
                     var target = Files.readSymbolicLink(file).toString();
@@ -278,7 +279,7 @@ public final class InstallationDigest {
     private static String fileSha256(Path file) throws IOException {
         var digest = newSha256();
         try (SeekableByteChannel channel = Files.newByteChannel(file, Set.of(StandardOpenOption.READ,
-                LinkOption.NOFOLLOW_LINKS))) {
+                     LinkOption.NOFOLLOW_LINKS))) {
             var buffer = ByteBuffer.allocate(64 * 1024);
             while (channel.read(buffer) >= 0) {
                 buffer.flip();

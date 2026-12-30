@@ -38,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.catalogue.Catalogue;
 import de.planmarshall.core.catalogue.ServerTemplate;
+import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.runtime.job.InstallationDigest;
 
 /**
@@ -133,7 +134,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a changed executable is refused before the spawn")
-    void changedExecutable() throws IOException {
+    void changedExecutable() throws Exception {
         var program = executable(temp.resolve("executable/server"));
         var spec = executableSpec(program);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
@@ -144,7 +145,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a package with a changed dependency file is refused before the spawn")
-    void changedDependency() throws IOException {
+    void changedDependency() throws Exception {
         var prefix = packageFixture(1);
         var spec = packageSpec(prefix);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
@@ -155,7 +156,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a package with a file added is refused before the spawn")
-    void addedFile() throws IOException {
+    void addedFile() throws Exception {
         var prefix = packageFixture(1);
         var spec = packageSpec(prefix);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
@@ -166,7 +167,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a package with a link retargeted is refused before the spawn")
-    void retargetedLink() throws IOException {
+    void retargetedLink() throws Exception {
         var prefix = packageFixture(2);
         var link = Files.createSymbolicLink(prefix.resolve("lib/link"), Path.of("dep0.txt"));
         var spec = packageSpec(prefix);
@@ -205,7 +206,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("an unreadable file of a package is refused before the spawn")
-    void unreadableFile() throws IOException {
+    void unreadableFile() throws Exception {
         var prefix = packageFixture(0);
         var dependency = Files.writeString(prefix.resolve("lib/dep.txt"), "dependency");
         var spec = packageSpec(prefix);
@@ -220,7 +221,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a script named outside the pin is refused for an executable, absolute and relative")
-    void scriptOutsideExecutablePin() throws IOException {
+    void scriptOutsideExecutablePin() throws Exception {
         var program = executable(temp.resolve("executable/server"));
         var absolute = executable(temp.resolve("outside/script.sh"));
         var relativeName = "script-" + UpstreamFixture.templateId() + ".sh";
@@ -234,7 +235,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a script named outside the pin is refused for a package, absolute and relative")
-    void scriptOutsidePackagePin() throws IOException {
+    void scriptOutsidePackagePin() throws Exception {
         var prefix = packageFixture(0);
         var absolute = executable(temp.resolve("outside/script.sh"));
         var relativeName = "script-" + UpstreamFixture.templateId() + ".sh";
@@ -272,10 +273,10 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a template the catalogue does not hold is refused template_unknown and tells no refusal port")
-    void unknownTemplate() throws IOException {
+    void unknownTemplate() throws Exception {
         var held = executableSpec(executable(temp.resolve("executable/server")));
         var catalogue = UpstreamFixture.catalogue(pool.base, held);
-        var unknown = de.planmarshall.core.catalogue.TemplateRef.parse(
+        var unknown = TemplateRef.parse(
                 UpstreamFixture.templateId() + "@" + UpstreamFixture.version());
         UpstreamProgramRefusal port = createMock(UpstreamProgramRefusal.class);
         replay(port);

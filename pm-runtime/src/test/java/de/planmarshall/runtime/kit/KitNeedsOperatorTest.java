@@ -12,6 +12,7 @@ package de.planmarshall.runtime.kit;
 import static de.planmarshall.runtime.kit.KitItemFixtures.id;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -22,7 +23,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import de.planmarshall.core.service.NeedsOperatorSource;
 import de.planmarshall.core.service.NeedsOperatorSource.Entry;
 import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 
@@ -84,7 +84,7 @@ class KitNeedsOperatorTest {
                 () -> assertEquals(1, contributions.size(), "one entry is contributed"),
                 () -> assertEquals(Kind.KIT_REFUSED, contributions.getFirst().kind(), "the kind is kit_refused"),
                 () -> assertEquals(3L, contributions.getFirst().count(), "the three reasons count together"),
-                () -> assertTrue(!contributions.getFirst().address().isBlank(), "the entry has an address"),
+                () -> assertFalse(contributions.getFirst().address().isBlank(), "the entry has an address"),
                 () -> assertEquals(List.of(Kind.KIT_REFUSED), source(KitOrigin.MACHINE).ownedKinds(),
                         "the source owns kit_refused"));
     }
