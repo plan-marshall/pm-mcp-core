@@ -33,8 +33,8 @@ public sealed interface CompositionResult extends VersionOutcome<CompositionResu
 
     @Override
     default Optional<VersionOutcome.Declined> refusedBecause() {
-        return this instanceof Refused refused
-                ? Optional.of(new VersionOutcome.Declined(refused.refusal().wireName(), refused.violations()))
+        return this instanceof Refused(var refusal, var violations)
+                ? Optional.of(new VersionOutcome.Declined(refusal.wireName(), violations))
                 : Optional.empty();
     }
 

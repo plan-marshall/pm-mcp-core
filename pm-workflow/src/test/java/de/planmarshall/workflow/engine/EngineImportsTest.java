@@ -76,15 +76,15 @@ class EngineImportsTest {
     void findsAPlantedImport() {
         assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.PlanInstance"),
                 callerImports("Planted.java", """
-                        package de.planmarshall.workflow.engine;
-
-                        import java.util.Collection;
-import java.util.List;
-
-                        import de.planmarshall.core.store.WorkflowStatus;
-                        import de.planmarshall.workflow.ast.StateNode;
-                        import de.planmarshall.workflow.plan.PlanInstance;
-                        """), "the import of the plan package is found");
+                                                package de.planmarshall.workflow.engine;
+                        
+                                                import java.util.Collection;
+                        import java.util.List;
+                        
+                                                import de.planmarshall.core.store.WorkflowStatus;
+                                                import de.planmarshall.workflow.ast.StateNode;
+                                                import de.planmarshall.workflow.plan.PlanInstance;
+                                                """), "the import of the plan package is found");
         assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.PlanInstanceHeader.Lane"),
                 callerImports("Planted.java", "import static de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;"),
                 "a static import of a caller is found");
@@ -105,8 +105,8 @@ import java.util.List;
                 /** {@link de.planmarshall.workflow.verify.WorkflowValidator} of de.planmarshall.workflow.dsl. */
                 """).isEmpty(), "allowed packages pass, also as wildcard and in a comment");
         assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.InstanceComposition.Entry",
-                "Planted.java de.planmarshall.workflow.plan.PlanInstance",
-                "Planted.java de.planmarshall.workflow.chat.PlanChatApply"),
+                        "Planted.java de.planmarshall.workflow.plan.PlanInstance",
+                        "Planted.java de.planmarshall.workflow.chat.PlanChatApply"),
                 callerImports("Planted.java", """
                         /** See {@link de.planmarshall.workflow.plan.InstanceComposition.Entry}. */
                         class Planted {
@@ -143,7 +143,7 @@ import java.util.List;
 
     @Test
     @DisplayName("no package below the engine names one above it")
-    void thePackagesBelowNameNoneAbove() throws IOException {
+    void thePackagesBelowNameNoneAbove() throws Exception {
         var allowed = BELOW.stream().map(below -> MODULE + below).toList();
         var above = new TreeSet<String>();
         for (var below : BELOW) {
@@ -164,7 +164,7 @@ import java.util.List;
                         import de.planmarshall.workflow.plan.*;
                         """, allowed), "a planted name of the engine or of the plan is found");
         assertTrue(ALLOWED.stream().map(name -> name.substring(MODULE.length()))
-                .allMatch(name -> "engine".equals(name) || BELOW.contains(name)),
+                        .allMatch(name -> "engine".equals(name) || BELOW.contains(name)),
                 "the engine may use only packages below it");
     }
 

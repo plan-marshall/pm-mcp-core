@@ -46,8 +46,8 @@ import de.planmarshall.core.store.SourceManifest;
 import de.planmarshall.core.store.WaiverRecord;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.Phase;
-import de.planmarshall.workflow.finalize.PullRequestObservation;
 import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.finalize.PullRequestObservation;
 import de.planmarshall.workflow.plan.CompositionRecord;
 
 /**
