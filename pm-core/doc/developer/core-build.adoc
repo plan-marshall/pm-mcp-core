@@ -1255,6 +1255,7 @@ are not read. The parser decides that itself (`NpmTool.readsTheWholeRun`), by th
 with, so the answer does not depend on who calls it. npm is a tool of the family, so a log with its own `npm error` lines
 or with the summary of an install is `false` as well, and so is one with the lines of a Prettier check.
 
+[[the-chain-rule]]
 A second tool that never ran leaves no marker. A script that chains commands (`eslint . && tsc --noEmit`) stops at the
 first one that fails, so an ESLint red says nothing about the type check behind it. `NpmTool.readsTheWholeRun` therefore
 also reads the command lines npm prints before it runs a script (`NpmCommandChain`):
@@ -1326,7 +1327,8 @@ failure the base explains is taken for the base's.
 * *A command that never ran and that no line names.* `npm --silent` prints no command line, npm 12 prints none with a
   log level below `notice` (`--loglevel=warn`), and neither does a chain in the command of a Python project, so a chain
   there is not seen. A script that stops at its first failure without a chain shows none either: a `pretest` or `prelint`
-  script that failed, `run-s` of `npm-run-all`, a shell script the command starts, and a stop in the shell's other words
+  script that failed, and likewise a `posttest` or `postlint` script (the `post…` scripts of npm run around the called
+  script without a chain line of their own), `run-s` of `npm-run-all`, a shell script the command starts, and a stop in the shell's other words
   (`jest || exit 1; tsc --noEmit`, `set -e; jest; tsc --noEmit`). npm 12 prints the same command line once only, so where
   two workspaces have the same chain the second one is not seen.
 * *A link that runs the tool under another name.* In `react-scripts test && jest -c e2e.js` the last link names Jest and
