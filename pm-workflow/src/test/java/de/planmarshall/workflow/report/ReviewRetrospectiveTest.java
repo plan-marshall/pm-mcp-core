@@ -241,7 +241,7 @@ class ReviewRetrospectiveTest {
     @DisplayName("looks for the next review of a finding in the pull request the finding names")
     void nextReviewOfThePullRequest(int emptyRequest, long emptyAt, int otherRequest, boolean isContradicting) {
         var found = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(1_990))
-                .providerRef(new Finding.ProviderRef(1, null, null, null, null)).build();
+                .providerRef(ofRequest(1)).build();
         var empty = review(emptyRequest, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder()
                 .observedAt(START.plusSeconds(emptyAt)).build();
         var other = review(otherRequest, BOT, State.PARTICIPATED, merged).toBuilder()
@@ -253,6 +253,29 @@ class ReviewRetrospectiveTest {
 
         assertEquals(isContradicting ? List.of("empty_review_with_findings") : List.of(),
                 section(inputs).reviewers().getFirst().contradictions(), "only its own pull request counts");
+    }
+
+    @ParameterizedTest(name = "a finding of #{0}: {1}")
+    @CsvSource({"2, empty_review_with_findings", "3, findings_without_review"})
+    @DisplayName("compares a finding with the reviews of its own pull request alone")
+    void contradictionOfAPullRequest(int request, String code) {
+        var requests = List.of(new PullRequest(1, merged, true), new PullRequest(2, merged, true),
+                new PullRequest(3, merged, true));
+        var fitting = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).providerRef(ofRequest(1)).build();
+        var contradicting = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).providerRef(ofRequest(request))
+                .build();
+
+        var reviewer = section(withFindings(reviewed(plan, ROSTER, requests,
+                review(1, BOT, State.PARTICIPATED, merged), review(2, BOT, State.PARTICIPATED_BUT_EMPTY, merged)),
+                fitting, contradicting)).reviewers().getFirst();
+
+        assertAll(() -> assertEquals(List.of(code), reviewer.contradictions(), "the other review explains nothing"),
+                () -> assertEquals("contradicting_records", reviewer.falsePositives().withheldReason(),
+                        "and the zero is not published"));
+    }
+
+    private static Finding.ProviderRef ofRequest(int number) {
+        return new Finding.ProviderRef(number, null, null, null, null);
     }
 
     @Test
