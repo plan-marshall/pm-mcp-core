@@ -72,7 +72,7 @@ A step, an atom and an action are declared, not run: `enter`, `on`, `evaluate` a
 
 Every production of the link:{spec}/workflow-dsl/01-grammar.adoc[grammar] has its place below, in the order of the
 grammar. "Text format of the core" means that the core reads the production without a word of the dialect.
-`GrammarProductionsHaveAPlaceTest` fails when a production has no row.
+`GrammarProductionsHaveAPlaceTest` holds the productions as a list and fails when one has no row.
 
 [cols="2,3,4"]
 |===
