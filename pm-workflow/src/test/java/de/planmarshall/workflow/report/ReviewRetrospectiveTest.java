@@ -45,6 +45,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.findings.ReviewParticipationRecord;
@@ -233,6 +234,25 @@ class ReviewRetrospectiveTest {
         assertAll(() -> assertEquals(List.of(), reviewer.contradictions(), "the finding belongs to the later review"),
                 () -> assertEquals(ReportCount.measured(0, 1, ZeroReason.FIRED).over(1, 1), reviewer.falsePositives(),
                         "so the rate of its version is known"));
+    }
+
+    @ParameterizedTest(name = "empty review of #{0} after {1} seconds, the other one of #{2}: {3}")
+    @CsvSource({"1, 1000, 2, true", "2, 1995, 1, false"})
+    @DisplayName("looks for the next review of a finding in the pull request the finding names")
+    void nextReviewOfThePullRequest(int emptyRequest, long emptyAt, int otherRequest, boolean isContradicting) {
+        var found = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(1_990))
+                .providerRef(new Finding.ProviderRef(1, null, null, null, null)).build();
+        var empty = review(emptyRequest, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder()
+                .observedAt(START.plusSeconds(emptyAt)).build();
+        var other = review(otherRequest, BOT, State.PARTICIPATED, merged).toBuilder()
+                .observedAt(START.plusSeconds(2_010)).build();
+        var requests = List.of(new PullRequest(1, merged, true), new PullRequest(2, merged, true));
+        var inputs = withFindings(reviewed(plan, ROSTER, requests, empty, other), found).toBuilder()
+                .versions(Map.of(BOT, List.of(new ProducerVersion(START, "1"),
+                        new ProducerVersion(START.plusSeconds(2_000), "2")))).build();
+
+        assertEquals(isContradicting ? List.of("empty_review_with_findings") : List.of(),
+                section(inputs).reviewers().getFirst().contradictions(), "only its own pull request counts");
     }
 
     @Test
