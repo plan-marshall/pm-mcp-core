@@ -1010,6 +1010,17 @@ class RemovedGuardDetectorTest {
                 .size(), "only the parameter has another name");
     }
 
+    @Test
+    @DisplayName("of two equal guards the first one stays when the text beside it is another one")
+    void editBesideAnEqualGuard() {
+        var guarded = "try {\n%s();\n} catch (IOException e) {\nlog(e);\n}";
+        var both = type("void f() {\n" + guarded.formatted("first") + "\n" + guarded.formatted("second") + "\n}");
+        var candidates = changed(both, type("void f() {\n" + guarded.formatted("third") + "\n}"));
+
+        assertEquals(List.of(both.lines().toList().lastIndexOf("} catch (IOException e) {") + 1),
+                candidates.stream().map(each -> each.lines().first()).toList(), "the second one is gone");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"first", "second"})
     @DisplayName("of two equal guards of one method the one that is gone is the candidate")

@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
@@ -674,6 +675,24 @@ class SelfReviewRoundTest {
             assertEquals(List.of("3 TASK-1", "5 TASK-2"), writersByLine(changed("A.java", both, none),
                     new FileVersion("A.java", "TASK-1", one), new FileVersion("A.java", "TASK-2", none)),
                     "each guard went with its own change");
+        }
+
+        @Test
+        @DisplayName("a change that moves the last of two equal guards removed none")
+        void movedEqualGuard() {
+            var check = "Objects.requireNonNull(name);\n";
+            var body = "class A {\nvoid f(String name) {\n%srun();\n%ssave();\n}\n}\n";
+            var both = body.formatted(check, check);
+            var first = new FileVersion("A.java", "TASK-1", body.formatted("", check));
+            var moved = body.formatted(check, "");
+            var none = body.formatted("", "");
+
+            assertAll(() -> assertEquals("TASK-1", removedBy(changed("A.java", both, moved), first,
+                    new FileVersion("A.java", "TASK-2", moved)), "the second change has as many guards"),
+                    () -> assertEquals(Set.of("TASK-1", "TASK-3"), candidates(List.of(changed("A.java", both, none)),
+                            first, new FileVersion("A.java", "TASK-2", moved),
+                            new FileVersion("A.java", "TASK-3", none)).stream().map(RoundCandidate::removedBy)
+                            .collect(Collectors.toSet()), "the two changes that removed a guard"));
         }
 
         private List<String> writersByLine(ChangedContent file, FileVersion... versions) {
