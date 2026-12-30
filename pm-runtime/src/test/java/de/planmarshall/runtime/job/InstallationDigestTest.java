@@ -25,6 +25,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
@@ -154,7 +155,7 @@ class InstallationDigestTest {
 
     @Test
     @DisplayName("a directory where a file is expected is not a regular file")
-    void directoryIsNotRegular() throws IOException {
+    void directoryIsNotRegular() throws Exception {
         var directory = Files.createDirectories(temp.resolve("directory"));
         var file = Files.writeString(temp.resolve("file"), "content");
 
@@ -197,10 +198,10 @@ class InstallationDigestTest {
         try {
             mkfifo = new ProcessBuilder("mkfifo", fifo.toString()).inheritIO().start();
         } catch (IOException e) {
-            org.junit.jupiter.api.Assumptions.assumeTrue(false, "mkfifo is not available");
+            Assumptions.assumeTrue(false, "mkfifo is not available");
             return;
         }
-        org.junit.jupiter.api.Assumptions.assumeTrue(mkfifo.waitFor() == 0, "mkfifo creates the special file");
+        Assumptions.assumeTrue(mkfifo.waitFor() == 0, "mkfifo creates the special file");
 
         assertEquals(InstallationDigest.SPECIAL_FILE,
                 refusal(() -> InstallationDigest.packageInstallation(prefix)),
@@ -209,7 +210,7 @@ class InstallationDigestTest {
 
     @Test
     @DisplayName("a walk above its entry bound is refused")
-    void boundsExceeded() throws IOException {
+    void boundsExceeded() throws Exception {
         var prefix = Files.createDirectories(temp.resolve("pkg"));
         Files.writeString(prefix.resolve("a.txt"), "a");
         Files.writeString(prefix.resolve("b.txt"), "b");
@@ -221,7 +222,7 @@ class InstallationDigestTest {
 
     @Test
     @DisplayName("an unreadable directory is refused")
-    void unreadableDirectory() throws IOException {
+    void unreadableDirectory() throws Exception {
         var prefix = Files.createDirectories(temp.resolve("pkg"));
         var directory = Files.createDirectories(prefix.resolve("sub"));
         Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("---------"));

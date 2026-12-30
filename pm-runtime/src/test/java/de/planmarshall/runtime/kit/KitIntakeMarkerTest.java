@@ -50,7 +50,7 @@ class KitIntakeMarkerTest {
 
     @Test
     @DisplayName("a marker of the current process is live")
-    void currentProcessIsLive() throws IOException {
+    void currentProcessIsLive() throws Exception {
         writeMarker(liveContent());
 
         assertTrue(KitIntakeRecorder.intakeInProgress(base, ITEM), "the live pid is an intake in progress");
@@ -58,7 +58,7 @@ class KitIntakeMarkerTest {
 
     @Test
     @DisplayName("a marker of an ended process, another start instant, an empty marker and a missing marker are not live")
-    void staleAndEmptyAreNotLive() throws IOException {
+    void staleAndEmptyAreNotLive() throws Exception {
         writeMarker("999999999\n-\nintake");
         var ended = KitIntakeRecorder.intakeInProgress(base, ITEM);
         writeMarker(ProcessHandle.current().pid() + "\n1970-01-01T00:00:00Z\nintake");

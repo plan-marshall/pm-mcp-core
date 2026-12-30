@@ -24,7 +24,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,6 +37,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -414,7 +414,7 @@ class KitSkillReadTest {
             Files.writeString(installed, skillFiles().get(KitDigests.SKILL_FILE));
             var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
                     intake.update(directoryRequest(itemId, directory)), "the refused item reaches the confirmation");
-            var seen = new java.util.concurrent.atomic.AtomicBoolean();
+            var seen = new AtomicBoolean();
             fixture.storeWritesBeforeTheFailure = 0;
             fixture.nextStoreWriteFails = true;
             fixture.beforeStoreWriteFails = () -> seen.set(KitIntakeRecorder.intakeInProgress(base, itemId));

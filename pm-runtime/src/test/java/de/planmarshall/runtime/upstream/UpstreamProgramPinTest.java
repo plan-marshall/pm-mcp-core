@@ -227,7 +227,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a package below the home, above the home and below ~/.local is refused before the spawn")
-    void sharedHomePrefixesRefused() throws IOException {
+    void sharedHomePrefixesRefused() throws Exception {
         var previousHome = System.getProperty("user.home");
         // Contract: InstallationDigest reads the user.home system property for the home shared prefixes
         var home = Files.createDirectories(temp.resolve("fake-home/owner"));
@@ -262,7 +262,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a failing refusal port leaves the primary program refusal and keeps its fault")
-    void failingRefusalPortKeepsPrimaryRefusal() throws IOException {
+    void failingRefusalPortKeepsPrimaryRefusal() throws Exception {
         var prefix = packageFixture(0);
         var spec = packageSpec(prefix);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
@@ -357,7 +357,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a program refusal marks the registered item of the template and pin refused")
-    void refusalMarksRegisteredItemRefused() throws IOException {
+    void refusalMarksRegisteredItemRefused() throws Exception {
         var prefix = packageFixture(0);
         var spec = packageSpec(prefix);
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);

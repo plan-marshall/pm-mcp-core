@@ -378,7 +378,9 @@ public final class UpstreamServerLauncher {
         } catch (UpstreamRefusal refusal) {
             try {
                 programRefusal.programUnverified(reference, recordedPin);
-            } catch (RuntimeException failure) {
+            }
+            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+            catch (RuntimeException failure) {
                 refusal.addSuppressed(failure);
             }
             throw refusal;
