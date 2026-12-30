@@ -206,7 +206,7 @@ public class DocumentReads {
             return Optional.of("names doc/" + named.group(1));
         }
         var base = value.endsWith("/") ? value.substring(0, value.length() - 1) : value;
-        var bare = base.equals(DOC);
+        var bare = DOC.equals(base);
         if (!bare && !base.endsWith("/" + DOC)) {
             return Optional.empty();
         }

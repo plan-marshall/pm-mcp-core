@@ -12,11 +12,12 @@ package de.planmarshall.provider.github.testing;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.Map;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Test;
 
 import de.planmarshall.core.testing.assertions.AssertionMessages;
 import de.planmarshall.core.testing.assertions.DocumentReads;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
 
 /**
  * Guards the rule that no test of this module opens a document of the specification: nothing below
