@@ -2,10 +2,10 @@
   "id": "PLAN-AR-36",
   "slug": "no-test-reads-the-specification",
   "workstream": "WS-06-recorded-red-leftovers",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "ar-36-no-test-reads-the-specification",
+  "pr": "1358",
+  "landing": "landings/PLAN-AR-36.md",
   "seq": 36
 }
