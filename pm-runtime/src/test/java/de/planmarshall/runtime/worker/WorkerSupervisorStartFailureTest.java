@@ -171,7 +171,7 @@ class WorkerSupervisorStartFailureTest {
 
     @Test
     @DisplayName("a worker the runner refuses without a record of it leaves no launch files")
-    void refusedLaunchLeavesNoFiles() throws Exception {
+    void refusedLaunchLeavesNoFiles() {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
         fixture.refuseStart = true;
         fixture.refusalReason = RuntimeGenerators.words().next();

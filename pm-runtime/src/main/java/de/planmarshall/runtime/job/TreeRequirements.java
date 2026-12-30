@@ -25,7 +25,6 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.spi.TreeRenewalPort.Span;
 import de.planmarshall.core.spi.TreeStatusPort;
-import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment;

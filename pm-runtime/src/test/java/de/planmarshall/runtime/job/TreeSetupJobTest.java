@@ -935,13 +935,13 @@ class TreeSetupJobTest {
         var waiting = store().read(git).orElseThrow().status();
         var beside = started(start(JobId.Kind.GIT, "git:status", fixture.root,
                 new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
-        var free = store().read(beside).orElseThrow().status();
+        var inCheckout = store().read(beside).orElseThrow().status();
         Files.delete(fixture.beside.resolve("hold"));
         settled(build);
 
         assertAll(
                 () -> assertEquals(Status.QUEUED, waiting, "the git job waits for the script"),
-                () -> assertNotEquals(Status.QUEUED, free, "one that stays in the checkout does not wait"),
+                () -> assertNotEquals(Status.QUEUED, inCheckout, "one that stays in the checkout does not wait"),
                 () -> assertEquals(Status.ENDED, settled(git).status(), "it runs after the script"));
     }
 
