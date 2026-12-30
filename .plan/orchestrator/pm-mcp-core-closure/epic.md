@@ -32,6 +32,7 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-30 — **The operator's own checkout keeps its `node_modules`** (operator, answer "1" in handle-open): the runner prepares the checkout only when `node_modules` is missing or does not fit the lockfile. A link set there by hand stays; a damaged `node_modules` that still fits is not noticed. Built by PLAN-CL-124 D6 (six deliverables now), beside D5 on the same classes.
 - 2026-12-30 — **PLAN-CL-120 has landed and is analyzed** (operator: "analyze, cleanup, condense, handle-open, land"; #1351, #1359, #1365; `landings/PLAN-CL-120.md`). All five deliverables are built; no blocker and no major in what runs today. Eight findings and seven false statements are placed in two staged plans, none in a new one:
   - **PLAN-CL-121 D8** (eight deliverables now): the start of a plan that a split left behind, the report of a removed planning tree, the baseline of the git metadata, and what the texts say about the base ref. It is the same package, whose row it can close.
   - **PLAN-CL-124 D5** (five): a failed setup that counts as work, a set-aside tree whose secrets become readable, a tree older than its script, one look at the file system under a lock, and the statements beside them.
@@ -271,7 +272,7 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
   [keep: open_item — closes when PLAN-CL-122 lands]
 - **Carried by PLAN-CL-123** (five, staged): a worker may write a directory that holds a program the harness runs; the decoy of the isolation stage; two checks of the self-check. The clients wait for it (`PM-WATCH-CLIENT-26`, `PM-WATCH-JOB-45`). (history.md:4631-4632)
   [keep: open_item — closes when PLAN-CL-123 lands]
-- **Carried by PLAN-CL-124** (five, staged): the mutation step in the form of the tool (`PM-WATCH-PHASE-135`, `PM-WATCH-PHASE-138`), and what PLAN-CL-120 left at a tree its script sets up (D5: a failed setup that counts as work, a set-aside tree whose secrets become readable). It is the place for the leftovers of PLAN-CL-119. (history.md:4633-4634)
+- **Carried by PLAN-CL-124** (six, staged): the mutation step in the form of the tool (`PM-WATCH-PHASE-135`, `PM-WATCH-PHASE-138`), and what PLAN-CL-120 left at a tree its script sets up (D5: a failed setup that counts as work, a set-aside tree whose secrets become readable). It is the place for the leftovers of PLAN-CL-119. (history.md:4633-4634)
   [keep: open_item — closes when PLAN-CL-124 lands]
 - **Carried by PLAN-CL-125** (five, staged): the local code analysis with the SARIF reader and the package pin of a host tool (`PM-WATCH-EXT-52`, `PM-WATCH-EXT-53`). (history.md:4635-4636)
   [keep: open_item — closes when PLAN-CL-125 lands]
@@ -291,7 +292,8 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
 - **Clients' epics `ui-improvements-2` and `-3`** (in pm-mcp-clients): every answer is given. Only the measurement of the resource tools of `claude`, `codex` and `antigravity` is left, registered in `owed-outside.adoc`. (history.md:4650-4651)
   [keep: owed_outside — pm-mcp-clients, the resource tools of three harnesses]
 - **Operator decision owed: the address of the vendor's tracker**, where the operator files a released lesson. It holds no plan. The terminal client has `https://github.com/plan-marshall/plan-marshall-mcp/issues` as a constant and no document names one. Recommended: that address, stated in Store Schemas 10 and carried by the answer of a release (60 %; an installation outside the organisation may have no access to that repository). (history.md:4652-4652)
-- **Operator decision owed: `npm ci` in the operator's own checkout.** The runner prepares the checkout like every tree before its first `build` job, once per start of the runtime; `npm ci` deletes `node_modules` and installs it anew. It holds no plan. (history.md:4653-4654)
+- **`npm ci` in the operator's own checkout: decided** on 2026-12-30 (see Decisions): the checkout is prepared only when `node_modules` is missing or does not fit the lockfile. Carried by PLAN-CL-124 D6. (history.md:4653-4654)
+  [keep: open_item — closes when PLAN-CL-124 lands]
 - **Settled or carried by a plan:** the decoys, the points of the predecessor and of the first closure wave, the JGit override, the knowledge search and the questions of PLAN-V2-52. (history.md:4655-4656)
   > ↪ Archived to history.md § "Watches" — decided or landed
 
