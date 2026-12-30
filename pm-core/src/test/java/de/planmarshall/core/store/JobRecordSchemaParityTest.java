@@ -190,6 +190,9 @@ class JobRecordSchemaParityTest {
                 () -> assertEquals("null", typeOf(
                         SchemaResource.object(SchemaResource.object(allOf.get(6)).get("then")), "egress"),
                         "a ci, git, probe or speech job carries no egress value"),
+                () -> assertEquals("null", typeOf(
+                        SchemaResource.object(SchemaResource.object(allOf.get(6)).get("then")), "tree"),
+                        "a ci, git, probe or speech job names no tree"),
                 () -> assertEquals("process", constOf(probe, "then", "execution"), "a probe job runs as a process"),
                 () -> assertEquals(Set.of("machine", "entry"), enumAt(probeThen, "scope", "type"),
                         "a probe job is scoped to the machine or an entry"),

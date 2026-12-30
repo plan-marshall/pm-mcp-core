@@ -109,7 +109,7 @@ To support repository-specific automation (`finalize-step-*` skills that ship ex
 │  • Owns workflow state machine, step ordering, gating, and locks        │
 │  • Verifies script path, interpreter hash, and SHA-256 against enrolment│
 │  • Serializes closed JSON input payload; spawns isolated process group  │
-│  • Validates stdout against strict output JSON Schema                   │
+│  • Validates the answer in the job log against the output JSON Schema   │
 │  • Persists findings/facts into the per-project machine store atomically│
 └───────────────────┬─────────────────────────────────▲───────────────────┘
                     │ stdin: ProjectScriptInput JSON  │ stdout: ProjectScriptOutput JSON
@@ -141,6 +141,8 @@ include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/job/proj
 ----
 
 ==== Standard Output Payload (`stdout`)
+
+A script writes its answer to its standard output and may print other lines before it. The daemon reads the answer from the job log, which holds the standard error as well, so the payload is the last line of either stream that starts with `{`, on one line: after its answer a script writes no such line to its standard error. Of a log above 16 MiB only the end is read, and an answer that does not fit in it is none.
 
 The schema of the payload is the file `project-script-output-v1.schema.json` in `pm-runtime/src/main/resources/de/planmarshall/runtime/job/`, beside the project-script codec of `de.planmarshall.runtime.job`:
 

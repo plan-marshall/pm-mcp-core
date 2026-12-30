@@ -1,0 +1,94 @@
+= ADR runtime-job/046: A project script sets a new tree up
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+Some projects need more in a new working tree than the packages of a build tool: generated sources or a fixture the build
+reads. That is a program of the project and not of the runtime. It runs before anybody looks at the tree, so what it
+leaves there would be committed by the plan as if somebody had meant it.
+
+== Decision
+
+* *A worker kind like the others.* `tree_setup` with the target `tree` is enrolled and pinned as every project script; a
+  project has at most one. A caller that asks for it is refused `verb_not_supported`: the runtime alone starts it.
+* *When it runs.* It is a step of the preparation of a tree
+  (link:045-the-runner-prepares-a-tree-before-its-first-build.adoc[ADR 045]). The first build and the first worker of a
+  tree wait for it. The `prepare` of every build system the project enrolled runs before it, one step at a time.
+* *Only in the worktrees of the product.* These lie directly below `.marshall/local/worktrees/`. A name that begins with
+  an underscore is shared (the worktree of the epics) and is left out, as are the checkout and a worktree the operator
+  added elsewhere: a failure would delete it.
+* *Once per tree.* The job records of the project say whether it succeeded in the tree
+  (link:../../../../pm-core/doc/adr/core-store/180-the-job-record-names-the-tree-of-its-job.adoc[ADR core-store/180]).
+  Records older than the tree at that path do not count.
+* *Never where somebody worked.* A tree in which a build or a worker had a process, or which git reports as different from
+  its commit, is left as it is (WARN `PM_RUNTIME-194` for the second). A script enrolled during a plan therefore runs in
+  the trees created after it. A record that cannot be read and was written since the tree was created may be of such a
+  job, so it counts as one; when the script had failed there, the tree is not deleted and the start is refused
+  `tree_not_read`.
+* *Asked again before it runs.* A tree found due is compared with what git said of it at every start and once more right
+  before the script starts, because somebody may have begun to work there while a job waited. The script then does not
+  run, and what waited for it goes on without it. An installation of the
+  runner changes the tree too; what it leaves is read when it ends.
+* *Alone in the tree.* The script waits for every job that works there, and no job starts there while it runs: git could
+  not tell whose change it found. The same holds for the installations before it.
+* *What it writes.* Its tree, the temporary directory and the enrolled `write_paths`. An entry that holds the checkout or
+  lies in it outside the tree is left out, and so is a temporary directory that holds the project. The git metadata is
+  read-only. The checkout stays readable, as for a build.
+* *Git judges the run.* `TreeSetupCheck` asks a port of `pm-core` (`TreeStatusPort`) before and after the run. A changed
+  tracked file, a new one git does not ignore, or an ignored one whose name marks a secret ends the run `failed` by
+  row 9, and the log of the job names each file.
+* *What it answers.* The answer is the last line of the output that starts with `{`. It keeps to
+  `project-script-output-v1` or counts as none. A success needs the answer and the exit code 0.
+* *A foreign signal is a failure.* A run that a signal of somebody else ended is `failed` by row 10: the script did not
+  finish. A cancel, a timeout or a drain of the runtime keeps its own fate.
+* *Fail closed.* When git cannot report the tree, or no adapter is wired, no build and no worker starts there; the refusal
+  is `tree_not_read` (WARN `PM_RUNTIME-192`).
+
+The input names the worker kind, so the enumeration of `project-script-input-v1.schema.json` gets `tree_setup`. The
+format version stays 1; the digest of the changed schema is
+`3efa45d2ef8bb4587d5b9155f3d8a22ceaff4b0d5e33f5aa7e207dc51b712c22`.
+
+== Alternatives Considered
+
+A step of the workflow:: Not taken, for the reason of ADR 045: a baseline or planning tree has no phase.
+
+Accepting files git does not ignore:: Not taken. Whoever commits next would take them along.
+
+Running it in a tree that is under way:: Not taken. A failure removes the tree, and with it the work of somebody.
+
+== Consequences
+
+A worker that waits for the preparation of its tree is put off (`tree_preparing`) and asked for again. When the
+preparation fails, the next start of a worker there is refused once with the output of the job, which counts as a start
+failure of the role.
+
+A secret in a directory git ignores as a whole is not found, because git does not list its files.
+
+Another ignored file somebody put into a new tree does not keep the script from running. When the script fails, a tree
+with a file that was there before `prepare` began is moved aside
+(link:047-a-tree-a-script-left-half-set-up-is-created-anew.adoc[ADR 047]).
+
+While the script or the `prepare` before it runs, a file the operator edits in the tree counts as a file of the script.
+A changed tracked file, or a new one git does not ignore, written during the script fails the run; an ignored one does
+not, and an edit made during `prepare` is taken for what `prepare` left. When the run fails, the file goes with the
+tree. The runtime can hold off its own jobs, not an editor. A git job that names its tree by `--work-tree` or
+`--git-dir` is not held off either; one that moves there with `-C` is.
+
+After a restart between `prepare` and the script, a `prepare` that left files git does not ignore keeps the script from
+running: the tree differs from its commit.
+
+== Source
+
+* PLAN-CL-120 deliverable 4
+* link:../../../../doc/specification/job-runtime/02-confinement-and-environment.adoc#tree-setup[Job Runtime § What Else a
+  New Tree Needs]
+* `TreeSetup.java`, `TreeRequirements.java`, `TreeSetupCheck.java`, `ProjectScriptPayload.java`,
+  `JobConfinementComposer.java`, `SubprocessJobRunner.java`, `TreeSetupJobTest.java`, `ProjectScriptPayloadTest.java`

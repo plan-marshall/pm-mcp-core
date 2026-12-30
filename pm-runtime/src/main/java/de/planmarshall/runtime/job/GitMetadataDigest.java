@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.job;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -131,9 +132,10 @@ public final class GitMetadataDigest {
         // a skipped worktree record is no part of the digest: the tree it names goes unread. A record whose target was
         // removed before `git worktree prune` is a recorded, tolerated state (the product creates and removes item
         // worktrees, and the advance drops the removed worktree's parts); a record that cannot be read stays
-        // fail-closed in every case rather than only when no git directory resolves
+        // fail-closed in every case rather than only when no git directory resolves. The one exception is the record of a
+        // tree that is being created anew, which git writes and deletes file by file
         for (var skipped : paths.skipped()) {
-            if (!GitMetadataPaths.TARGET_MISSING.equals(skipped.reason())) {
+            if (!GitMetadataPaths.TARGET_MISSING.equals(skipped.reason()) && !isBeingRenewed(root, skipped.path())) {
                 failures.add(name(root, skipped.path()));
             }
         }
@@ -153,6 +155,21 @@ public final class GitMetadataDigest {
         digestAdministrations(inclusion, gitDirectory);
         failClosed(parts, failures);
         return parts;
+    }
+
+    /**
+     * @param pointer the {@code gitdir} file of a worktree record
+     * @return whether it belongs to a tree whose renewal has begun and is not over: its note is written before the first
+     *         change and deleted after the last ({@link de.planmarshall.core.spi.TreeRenewalPort})
+     */
+    private static boolean isBeingRenewed(Path root, Path pointer) {
+        var trees = root.resolve(OccupiedTrees.WORKTREES);
+        try (var notes = Files.list(trees.resolveSibling("renewals"))) {
+            return notes.anyMatch(note -> TreePreparation.isEntryOf(pointer.getParent(),
+                    trees.resolve(note.getFileName())));
+        } catch (IOException | UncheckedIOException _) {
+            return false;
+        }
     }
 
     /**

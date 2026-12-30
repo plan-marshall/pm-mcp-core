@@ -11,6 +11,7 @@ package de.planmarshall.runtime.job;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -21,9 +22,15 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JobId;
@@ -31,11 +38,13 @@ import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
+import de.planmarshall.core.store.ProjectEnrolment.ProjectScript;
 
 /**
- * Which working trees have the dependencies their build system keeps inside them (PM-EXEC-4). A new worktree holds only
- * what git tracks, so npm finds no {@code node_modules} there: before the first build of such a build system in a tree,
- * and again once the descriptor or the lockfile changed, the runner runs the verb {@value #VERB} as a job of its own.
+ * What is done in a working tree before a job starts there (PM-EXEC-4). A new worktree holds only what git tracks, so
+ * npm finds no {@code node_modules} there: before the first build of such a build system in a tree, and again once the
+ * descriptor or the lockfile changed, the runner runs the verb {@value #VERB} as a job of its own. The project script
+ * that sets a new tree up follows, and a tree it failed in is created anew ({@link Step}).
  * <p>
  * What a tree was prepared for is held in memory, so a start of the runtime prepares each tree once more. A tree that
  * was removed and created again at the same path is another tree.
@@ -57,43 +66,75 @@ final class TreePreparation {
     private static final Argv NPM_LOCKED = Argv.of("ci");
     private static final Argv NPM_UNLOCKED = Argv.of("install", "--no-package-lock");
 
-    private final Map<Package, Contents> prepared = new HashMap<>();
-    private final Map<Package, Run> active = new HashMap<>();
-    private final Map<JobId, Run> byJob = new HashMap<>();
+    /** What the link file of a linked worktree begins with. */
+    private static final String GITDIR = "gitdir:";
 
-    /** The package at the root of a tree. */
-    private record Package(Path tree, BuildSystem buildSystem) {
+    private final TreeSetup setup;
+    private final Map<Place, Need> prepared = new HashMap<>();
+    private final Map<Place, Run> active = new HashMap<>();
+    private final Map<JobId, Run> byJob = new HashMap<>();
+    private final Map<Path, Run> failedForWorker = new HashMap<>();
+    private long renewals;
+
+    /** One thing that is done in a tree. */
+    sealed interface Step {
+
+        /** The dependencies of a build system are installed; the job has the verb {@value TreePreparation#VERB}. */
+        record Install(BuildSystem buildSystem) implements Step {
+
+            /** @return the budget key of the job */
+            String budgetKey() {
+                return buildSystem.wireName() + ":" + VERB;
+            }
+        }
+
+        /** The project script that sets a new tree up runs. */
+        record Setup(String scriptId, ProjectScript script) implements Step {
+
+            /** @return the budget key of the job */
+            String budgetKey() {
+                return "project_script:" + scriptId;
+            }
+        }
+
+        /** The tree is removed and created again; no job does it. */
+        record Renewal() implements Step {
+        }
     }
 
-    /** What a preparation installed from: the tree itself and its descriptor and lockfiles. */
-    private record Contents(String tree, List<FileDigest.Result> inputs) {
+    /** A step in a tree. */
+    private record Place(Path tree, Step step) {
     }
 
     /**
-     * What a build needs before it starts.
+     * What a job needs before it starts.
      *
-     * @param tree        the canonical root of its working tree
-     * @param buildSystem its build system
-     * @param contents    the tree and its files as they are now
+     * @param tree     the canonical root of its working tree
+     * @param step     what is done there
+     * @param identity the tree as it is now
+     * @param inputs   the files by which the step is due again
      */
-    record Need(Path tree, BuildSystem buildSystem, Contents contents) {
+    @Builder
+    record Need(Path tree, Step step, String identity, List<FileDigest.Result> inputs) {
 
-        private Package key() {
-            return new Package(tree, buildSystem);
-        }
-
-        /** @return the budget key of the job that prepares the tree */
-        String budgetKey() {
-            return buildSystem.wireName() + ":" + VERB;
+        private Place place() {
+            return new Place(tree, step);
         }
     }
 
-    /** One run of the verb, which the jobs that need it wait for. */
+    /** @param setup the state of the trees a project script sets up */
+    TreePreparation(TreeSetup setup) {
+        this.setup = Objects.requireNonNull(setup, "setup");
+    }
+
+    /** One run of a step, which the jobs that need it wait for. */
     static final class Run {
 
         private final Need need;
+        private final CompletableFuture<Boolean> over = new CompletableFuture<>();
         private final AtomicReference<@Nullable JobRecord> ended = new AtomicReference<>();
         private final AtomicReference<@Nullable String> refusal = new AtomicReference<>();
+        private final AtomicBoolean forWorker = new AtomicBoolean();
 
         private Run(Need need) {
             this.need = need;
@@ -108,10 +149,15 @@ final class TreePreparation {
             return Optional.ofNullable(ended.get()).filter(job -> job.fate() != Fate.SUCCEEDED);
         }
 
-        /** @return whether the run succeeded in the tree the need names and for its build system */
+        /** @return whether the run succeeded with the step the need names, in the same tree */
         boolean prepared(Need asked) {
             return Optional.ofNullable(ended.get()).filter(job -> job.fate() == Fate.SUCCEEDED).isPresent()
-                    && need.key().equals(asked.key()) && need.contents().tree().equals(asked.contents().tree());
+                    && need.place().equals(asked.place()) && need.identity().equals(asked.identity());
+        }
+
+        /** @return completes when the run has ended, however it did */
+        CompletableFuture<Boolean> over() {
+            return over;
         }
 
         /** @return why the run was refused before it had a process */
@@ -121,10 +167,10 @@ final class TreePreparation {
     }
 
     /**
-     * That a build waits.
+     * That a job waits.
      *
      * @param run   the run it waits for
-     * @param due   whether the build needs that run itself; another build only stays out of its way
+     * @param due   whether the job needs that run itself; another one only stays out of its way
      * @param fresh whether the run is new and the caller starts it
      */
     record Wait(Run run, boolean due, boolean fresh) {
@@ -140,7 +186,7 @@ final class TreePreparation {
         var inputs = inputsOf(buildSystem).stream()
                 .map(name -> FileDigest.of(tree, name)).toList();
         return inputs.stream().allMatch(FileDigest.Absent.class::isInstance) ? Optional.empty()
-                : identityOf(tree).map(identity -> new Need(tree, buildSystem, new Contents(identity, inputs)));
+                : identityOf(tree).map(identity -> new Need(tree, new Step.Install(buildSystem), identity, inputs));
     }
 
     /** @return the descriptors and lockfiles at the root of a tree by which a preparation is due again */
@@ -160,15 +206,62 @@ final class TreePreparation {
      * @throws UncheckedIOException if the tree cannot be read
      */
     static Optional<String> identityOf(Path tree) {
+        return attributesOf(tree).map(attributes -> attributes.fileKey() + "@" + addedAt(tree)
+                .or(() -> recordedCreation(attributes.creationTime(), attributes.lastModifiedTime()))
+                .or(() -> repositoryCreation(tree.resolve(GitMetadataPaths.GIT)))
+                .map(Instant::toString).orElse("unknown"));
+    }
+
+    /**
+     * @param tree the root of a working tree
+     * @return when git added the linked worktree; empty for a directory that is none
+     * @throws UncheckedIOException if the tree cannot be read
+     */
+    static Optional<Instant> addedAt(Path tree) {
+        var link = attributesOf(tree.resolve(GitMetadataPaths.GIT)).filter(BasicFileAttributes::isRegularFile);
+        return attributesOf(tree).flatMap(directory -> link.map(file ->
+                createdAt(directory.creationTime(), file.lastModifiedTime())));
+    }
+
+    /**
+     * @param tree the directory of a linked working tree
+     * @return whether it is no complete one: it has no link file, or an empty one, or git has not finished adding it and
+     *         holds it locked with the reason {@code initializing} until its files are there
+     */
+    static boolean isIncomplete(Path tree) {
+        var link = content(tree.resolve(GitMetadataPaths.GIT)).filter(text -> text.startsWith(GITDIR));
+        return link.isEmpty() || content(tree.resolve(link.get().substring(GITDIR.length()).strip()).resolve("locked"))
+                .filter("initializing"::equals).isPresent();
+    }
+
+    /**
+     * Whether a directory below {@code .git/worktrees/} is the one of a tree that is not complete. Git names it like the
+     * tree and appends a number when that name is taken. An entry that is gone, or that does not say yet whose it is,
+     * counts by its name; every other one by the link file it names.
+     *
+     * @param entry the directory, which need not exist
+     * @param tree  the root of the tree
+     * @return whether it belongs to the tree
+     */
+    static boolean isEntryOf(Path entry, Path tree) {
+        var number = entry.getFileName().toString();
+        var name = tree.getFileName().toString();
+        if (!number.startsWith(name) || !number.substring(name.length()).chars().allMatch(Character::isDigit)) {
+            return false;
+        }
+        return content(entry.resolve("gitdir")).filter(link -> !link.isEmpty())
+                .map(link -> entry.resolve(link).normalize().equals(tree.resolve(GitMetadataPaths.GIT))).orElse(true);
+    }
+
+    private static Optional<String> content(Path file) {
+        return attributesOf(file).filter(BasicFileAttributes::isRegularFile)
+                .flatMap(_ -> GitMetadataDigest.openNoFollow(file, GitMetadataDigest.MAX_INPUT_BYTES))
+                .map(bytes -> new String(bytes, StandardCharsets.UTF_8).strip());
+    }
+
+    private static Optional<BasicFileAttributes> attributesOf(Path path) {
         try {
-            var attributes = Files.readAttributes(tree, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            var link = tree.resolve(GitMetadataPaths.GIT);
-            var created = Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS)
-                    ? Optional.of(createdAt(attributes.creationTime(),
-                    Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS)))
-                    : recordedCreation(attributes.creationTime(), attributes.lastModifiedTime())
-                    .or(() -> repositoryCreation(link));
-            return Optional.of(attributes.fileKey() + "@" + created.map(Instant::toString).orElse("unknown"));
+            return Optional.of(Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS));
         } catch (NoSuchFileException _) {
             return Optional.empty();
         } catch (IOException e) {
@@ -197,14 +290,7 @@ final class TreePreparation {
      * @return the last change of that file; empty for a repository without one
      */
     private static Optional<Instant> repositoryCreation(Path repository) {
-        try {
-            return Optional.of(Files.getLastModifiedTime(repository.resolve("description"), LinkOption.NOFOLLOW_LINKS)
-                    .toInstant());
-        } catch (NoSuchFileException _) {
-            return Optional.empty();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return attributesOf(repository.resolve("description")).map(file -> file.lastModifiedTime().toInstant());
     }
 
     /**
@@ -240,38 +326,114 @@ final class TreePreparation {
     }
 
     /**
-     * Decides whether a build of a tree starts now.
+     * Decides whether a job of a tree starts now. The steps are done one after another, in the order of the needs.
      *
-     * @param tree the canonical root of its working tree
-     * @param need what the build needs; {@code null} for a build system without the verb
+     * @param tree  the canonical root of its working tree
+     * @param needs what the job needs, in the order it is done
      * @return what it waits for; empty when it starts
      */
-    synchronized Optional<Wait> before(Path tree, @Nullable Need need) {
-        if (need != null) {
-            var run = active.get(need.key());
-            if (run != null) {
-                return Optional.of(new Wait(run, true, false));
-            }
-            if (!need.contents().equals(prepared.get(need.key()))) {
-                var fresh = new Run(need);
-                active.put(need.key(), fresh);
-                return Optional.of(new Wait(fresh, true, true));
-            }
+    synchronized Optional<Wait> before(Path tree, List<Need> needs) {
+        var next = needs.stream().filter(need -> !isDone(need, needs)).findFirst();
+        var due = next.map(need -> active.get(need.place()));
+        if (due.isPresent()) {
+            return due.map(run -> new Wait(run, true, false));
         }
-        return active.values().stream().filter(run -> run.need().tree().equals(tree)).findFirst()
-                .map(run -> new Wait(run, false, false));
+        // one step at a time: another one that runs in the tree is waited for first
+        var other = active.values().stream().filter(run -> run.need().tree().equals(tree)).findFirst();
+        if (other.isPresent() || next.isEmpty()) {
+            return other.map(run -> new Wait(run, false, false));
+        }
+        var fresh = new Run(next.get());
+        active.put(next.get().place(), fresh);
+        return Optional.of(new Wait(fresh, true, true));
+    }
+
+    /**
+     * While a new tree is set up, an installation is done once: one that rewrites its own descriptor or lockfile would
+     * otherwise be due again before the script, without end.
+     */
+    private boolean isDone(Need need, List<Need> needs) {
+        var done = prepared.get(need.place());
+        return need.equals(done) || done != null && done.identity().equals(need.identity())
+                && needs.getLast().step() instanceof Step.Setup;
+    }
+
+    /**
+     * Decides whether a worker starts now. No record of the worker waits for a run, so the run keeps in mind that a worker
+     * needs it: when it fails, the next start of a worker in the tree learns it ({@link #failureForWorker(Path)}).
+     */
+    synchronized Optional<Wait> beforeWorker(Path tree, List<Need> needs) {
+        var wait = before(tree, needs);
+        wait.filter(Wait::due).ifPresent(due -> due.run().forWorker.set(true));
+        return wait;
+    }
+
+    /**
+     * @return the run that failed since a worker asked for it; it is answered once, so the start after it tries again.
+     *         A failure in a tree that was created anew since says nothing about the one that is there now.
+     */
+    Optional<Run> failureForWorker(Path tree) {
+        Optional<Run> failed;
+        synchronized (this) {
+            failed = Optional.ofNullable(failedForWorker.remove(tree));
+        }
+        return failed.filter(run -> run.need().step() instanceof Step.Renewal
+                || identityOf(tree).filter(run.need().identity()::equals).isPresent());
+    }
+
+    /** @return whether a step is done in the tree at this moment, or waits for its turn there */
+    synchronized boolean isActiveIn(Path tree) {
+        return active.keySet().stream().anyMatch(place -> place.tree().equals(tree));
+    }
+
+    /** @return the tree a job installs dependencies in */
+    synchronized Optional<Need> installedBy(JobId jobId) {
+        return Optional.ofNullable(byJob.get(jobId)).map(Run::need).filter(need -> need.step() instanceof Step.Install);
+    }
+
+    /** @return whether nobody else may work in the tree: it is created anew, or its script runs there */
+    synchronized boolean isTaken(Path tree) {
+        return active.keySet().stream().anyMatch(place -> place.tree().equals(tree)
+                && !(place.step() instanceof Step.Install));
+    }
+
+    /** @return the trees that are being created anew */
+    synchronized Set<Path> renewing() {
+        return active.keySet().stream().filter(place -> place.step() instanceof Step.Renewal).map(Place::tree)
+                .collect(Collectors.toUnmodifiableSet());
+    }
+
+    /** @return the renewal of the tree around a directory; for a relative one, which may lie in any tree, any renewal */
+    synchronized Optional<Run> renewalAround(Path directory) {
+        return active.values().stream().filter(run -> run.need().step() instanceof Step.Renewal
+                && (!directory.isAbsolute() || directory.startsWith(run.need().tree()))).findFirst();
+    }
+
+    /** @return how many renewals have ended, so that a caller sees whether one did in the meantime */
+    synchronized long renewals() {
+        return renewals;
     }
 
     /** Forgets the trees that are gone. It reads the disks, so it holds no lock while it does. */
     void forgetGoneTrees() {
-        List<Package> known;
+        List<Place> known;
         synchronized (this) {
             known = List.copyOf(prepared.keySet());
         }
-        var gone = known.stream().filter(entry -> !Files.isDirectory(entry.tree(), LinkOption.NOFOLLOW_LINKS)).toList();
+        var places = known.stream().filter(place -> isGone(place.tree())).toList();
         synchronized (this) {
-            gone.forEach(prepared::remove);
+            places.forEach(prepared::remove);
+            places.stream().map(Place::tree).forEach(failedForWorker::remove);
         }
+        setup.trees().forEach((tree, identity) -> {
+            if (isGone(tree)) {
+                setup.forget(tree, identity);
+            }
+        });
+    }
+
+    private static boolean isGone(Path tree) {
+        return !Files.isDirectory(tree, LinkOption.NOFOLLOW_LINKS);
     }
 
     /** Names the job that carries out a run. */
@@ -293,35 +455,79 @@ final class TreePreparation {
      */
     synchronized void settled(JobRecord job, boolean abandoned) {
         var run = byJob.remove(job.jobId());
-        if (run == null || !active.remove(run.need().key(), run)) {
+        if (run == null || !active.remove(run.need().place(), run)) {
             return;
         }
-        if (job.fate() == Fate.SUCCEEDED) {
-            prepared.put(run.need().key(), run.need().contents());
-            run.ended.set(job);
-        } else if (!abandoned && !(job.fate() == Fate.KILLED && job.spawnedAt() == null)) {
-            run.ended.set(job);
+        var succeeded = job.fate() == Fate.SUCCEEDED;
+        if (succeeded) {
+            prepared.put(run.need().place(), run.need());
+            failedForWorker.remove(run.need().tree());
         }
+        if (run.need().step() instanceof Step.Setup) {
+            if (succeeded) {
+                setup.succeeded(run.need().tree(), run.need().identity());
+            } else if (TreeSetup.hadProcess(job)) {
+                setup.failed(run.need().tree(), run.need().identity());
+            }
+        }
+        if (succeeded || !abandoned && !(job.fate() == Fate.KILLED && job.spawnedAt() == null)
+                && !isLeftAlone(run.need(), job)) {
+            if (job.fate() == Fate.REFUSED) {
+                run.refusal.set(job.refusalReason());
+            } else {
+                run.ended.set(job);
+            }
+        }
+        over(run);
     }
 
-    /** Ends a run whose job was refused. */
+    /** Whether a script was not started because somebody has begun to work in the tree: that is no failure of it. */
+    private boolean isLeftAlone(Need need, JobRecord job) {
+        return need.step() instanceof Step.Setup && !TreeSetup.hadProcess(job)
+                && !setup.isDue(need.tree(), need.identity());
+    }
+
+    /** Ends a run that was refused: its job, or the renewal of the tree. */
     synchronized void refused(Run run, String reason) {
-        if (active.remove(run.need().key(), run)) {
+        if (active.remove(run.need().place(), run)) {
             run.refusal.set(reason);
+            finished(run);
         }
     }
 
-    /** Gives up the run of a job whose fate could not be recorded. */
+    /** Gives up the run of a job whose fate could not be recorded; a script may have run in its tree. */
     synchronized void abandon(JobId jobId) {
         var run = byJob.get(jobId);
         if (run != null) {
+            if (run.need().step() instanceof Step.Setup) {
+                setup.failed(run.need().tree(), run.need().identity());
+            }
             abandon(run);
         }
     }
 
-    /** Gives up a run that has no settled job; the jobs that wait for it get a new one. */
+    /**
+     * Gives up a run that has no settled job; the jobs that wait for it get a new one. A renewal ends so as well, because
+     * the tree is another one afterwards and the jobs are examined again.
+     */
     synchronized void abandon(Run run) {
         byJob.values().remove(run);
-        active.remove(run.need().key(), run);
+        if (active.remove(run.need().place(), run)) {
+            finished(run);
+        }
+    }
+
+    private void finished(Run run) {
+        if (run.need().step() instanceof Step.Renewal) {
+            renewals++;
+        }
+        over(run);
+    }
+
+    private void over(Run run) {
+        if (run.forWorker.get() && (run.failure().isPresent() || run.refusal().isPresent())) {
+            failedForWorker.put(run.need().tree(), run);
+        }
+        run.over.complete(true);
     }
 }

@@ -55,12 +55,12 @@ final class PreparationBudget {
 
     /**
      * @param enrolment the verified enrolment of the project
-     * @param need      what is prepared
+     * @param install   what is prepared
      * @return the budget of the job
      */
-    JobBudget of(ProjectEnrolment enrolment, TreePreparation.Need need) {
-        var key = need.budgetKey();
-        var floor = need.buildSystem() == BuildSystem.PYPROJECT ? PYPROJECT_FLOOR_SECONDS : FLOOR_SECONDS;
+    JobBudget of(ProjectEnrolment enrolment, TreePreparation.Step.Install install) {
+        var key = install.budgetKey();
+        var floor = install.buildSystem() == BuildSystem.PYPROJECT ? PYPROJECT_FLOOR_SECONDS : FLOOR_SECONDS;
         var operator = enrolment.commandBudgets().get(key);
         var budget = timings(enrolment.projectId(), key)
                 .map(known -> WorkerBudget.allocate(floor, known.escalationSeconds(), operator, known))

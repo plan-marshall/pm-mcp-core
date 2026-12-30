@@ -1841,6 +1841,12 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
+|The git of the trees a script sets up
+|PLAN-CL-120 deliverable 4 (`TreeStatusPort`, `TreeRenewalPort`; ADR `runtime-job/046`, `runtime-job/047`)
+|`GitTreeStatus` and `GitTreeRenewal` of `pm-provider-git` over the runtime's `GitOperations`, handed to `SubprocessJobRunner.builder().treeStatus(…).treeRenewal(…)`. In a project that enrolled a `tree_setup` script, no build and no worker starts without `treeStatus` in a worktree the product created (`tree_not_read`); without `treeRenewal` none starts there in one the script still has to set up or failed in, while one that is set up admits them. The enrolment dialogue offers the worker kind `tree_setup` with the target `tree`, at most once per project. Every removal of a worktree that does not run as a job asks `SubprocessJobRunner.occupied(Path)`, which also answers `true` while the tree is created anew.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
 |The keep-alive of the event streams
 |link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
 |A line on every open stream at the interval of link:../specification/timeouts/02-runtime-leases-operator-web.adoc#event-stream-keep-alive[Timeouts § Event Stream Keep-Alive].

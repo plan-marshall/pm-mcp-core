@@ -58,6 +58,8 @@ Every repository checkout of an enrolled project contains a `.marshall/` directo
 │       │       ├── .git                 # Git worktree pointer file
 │       │       └── <repo-source-files>  # The branch's checkout, including its git-tracked .marshall/
 │       │
+│       ├── renewals/<name>              # Branch and commit of a worktree while it is created anew after a failed setup
+│       ├── set-aside/<name>-<time>/     # A worktree that was moved aside, because it may hold somebody's work
 │       └── temp/                        # Disposable temporary files of the runtime and its jobs
 ----
 

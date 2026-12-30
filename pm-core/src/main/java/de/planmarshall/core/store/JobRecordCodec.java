@@ -103,6 +103,7 @@ public class JobRecordCodec {
     private static final String CLAMPED_VALUES = "clamped_values";
     private static final String GATE_FACTS = "gate_facts";
     private static final String TEMPLATE_SOURCE = "template_source";
+    private static final String TREE = "tree";
 
     private static final String TYPE = "type";
     private static final String ID = "id";
@@ -122,7 +123,7 @@ public class JobRecordCodec {
             GIT_METADATA,
             OUTCOME_ROW,
             REFUSAL_REASON, CANCEL_BEFORE_GROUP, SELF_REPORT_CONTRADICTION, CLAMPED_VALUES, GATE_FACTS,
-            TEMPLATE_SOURCE);
+            TEMPLATE_SOURCE, TREE);
 
     /** The members of the scope, in the order of the schema. */
     static final List<String> SCOPE_MEMBERS = List.of(TYPE, ID);
@@ -184,6 +185,7 @@ public class JobRecordCodec {
             writeRaw(generator, GATE_FACTS, job.gateFacts());
             writeNullable(generator, TEMPLATE_SOURCE,
                     job.templateSource() == null ? null : job.templateSource().wireName());
+            writeNullable(generator, TREE, job.tree());
             generator.writeEndObject();
         } catch (IOException e) {
             throw new UncheckedIOException("Job record cannot be written", e);
@@ -256,6 +258,7 @@ public class JobRecordCodec {
                 case GATE_FACTS -> job.gateFacts(rawObjectOrNull(parser, document, field).orElse(null));
                 case TEMPLATE_SOURCE -> job.templateSource(
                         isNull(parser) ? null : closed(parser, field, TemplateSource::fromWireName));
+                case TREE -> job.tree(nullableString(parser, field).orElse(null));
                 default -> throw undeclared(field);
             }
         }

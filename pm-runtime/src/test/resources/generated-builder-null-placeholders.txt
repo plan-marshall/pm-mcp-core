@@ -19,3 +19,5 @@ de.planmarshall.runtime.verify.StageRun=retainedWorkspace has no placeholder and
 de.planmarshall.runtime.start.StoreResidueSweep$Row=line and storePath have no placeholder and null is accepted
 de.planmarshall.runtime.workspace.AccessGrantCheck$Question=entryId has no placeholder and null is accepted beside a plan id
 de.planmarshall.runtime.job.SubprocessJobRunner$Examined$Declined=enrolment has no placeholder and null is accepted for a job no enrolment answered
+de.planmarshall.runtime.job.ProjectScriptPayload$Input=jobId has no placeholder and null is accepted
+de.planmarshall.runtime.job.SubprocessJobRunner$Asker=jobId has no placeholder and null is accepted

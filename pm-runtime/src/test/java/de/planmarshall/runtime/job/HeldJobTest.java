@@ -10,8 +10,11 @@
 package de.planmarshall.runtime.job;
 
 import static org.easymock.EasyMock.anyObject;
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.makeThreadSafe;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -19,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -39,8 +43,10 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +57,7 @@ import org.junit.jupiter.api.condition.OS;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
@@ -62,6 +69,7 @@ import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.runtime.job.JobEvidence.ParseResult;
+import de.planmarshall.runtime.job.SubprocessJobRunner.Supervision;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
@@ -102,6 +110,8 @@ class HeldJobTest {
     private final AtomicReference<Long> free = new AtomicReference<>(SHORT);
     private final AtomicReference<Runnable> onRead = new AtomicReference<>(() -> {
     });
+    private final List<FutureTask<?>> passes = new CopyOnWriteArrayList<>();
+    private final AtomicReference<Runnable> onceHeld = new AtomicReference<>();
     private final AtomicReference<Runnable> onTransaction = new AtomicReference<>(() -> {
     });
     private DiskSpace space;
@@ -132,8 +142,39 @@ class HeldJobTest {
                 .environment((job, jobId) -> ENVIRONMENT).probeEnvironment((candidate, jobId) -> ENVIRONMENT)
                 .parser((job, output, cut) -> new ParseResult(output.contains("done"), 0, false, null, null))
                 .primitives(request -> Optional.empty())
-                .diskSpace(space)
+                .diskSpace(space).supervision(threads())
                 .build();
+    }
+
+    /** The threads of the runner; the test keeps the passes that a start asks for, so that it can wait for their end. */
+    private Supervision threads() {
+        Supervision supervision = createMock(Supervision.class);
+        supervision.start(anyString(), anyObject(), anyObject());
+        expectLastCall().andAnswer(() -> {
+            var arguments = getCurrentArguments();
+            var name = (String) arguments[0];
+            @SuppressWarnings("unchecked")
+            var onFailure = (Consumer<Throwable>) arguments[1];
+            var task = (Runnable) arguments[2];
+            if ("admit-held".equals(name)) {
+                var pass = new FutureTask<>(task, null);
+                passes.add(pass);
+                Supervision.VIRTUAL_THREADS.start(name, onFailure, pass);
+            } else {
+                Supervision.VIRTUAL_THREADS.start(name, onFailure, task);
+            }
+            return null;
+        }).anyTimes();
+        makeThreadSafe(supervision, false);
+        replay(supervision);
+        return supervision;
+    }
+
+    /** Waits for the passes the starts so far have asked for: while one runs, a further call admits nothing itself. */
+    private void passesEnd() throws Exception {
+        for (var pass : passes) {
+            pass.get(SETTLE_TIMEOUT.toSeconds(), TimeUnit.SECONDS);
+        }
     }
 
     /** The locks of the fixture; a test sets what happens when the runner opens its next transaction. */
@@ -142,11 +183,32 @@ class HeldJobTest {
         expect(locks.openTransaction()).andAnswer(() -> {
             onTransaction.getAndSet(() -> {
             }).run();
-            return fixture.locks.openTransaction();
+            var transaction = fixture.locks.openTransaction();
+            return onceHeld.get() == null ? transaction : watched(transaction);
         }).anyTimes();
         makeThreadSafe(locks, false);
         replay(locks);
         return locks;
+    }
+
+    /** A transaction at whose end a test does something once it has recorded a held job. */
+    private LockTransaction watched(LockTransaction transaction) {
+        LockTransaction watched = createMock(LockTransaction.class);
+        watched.acquire(anyObject());
+        expectLastCall().andDelegateTo(transaction).anyTimes();
+        expect(watched.holds(anyObject())).andDelegateTo(transaction).anyTimes();
+        watched.close();
+        expectLastCall().andAnswer(() -> {
+            transaction.close();
+            if (JobRecordStore.ofProject(fixture.base, fixture.project).records().stream()
+                    .anyMatch(job -> job.status() == Status.QUEUED)) {
+                Optional.ofNullable(onceHeld.getAndSet(null)).ifPresent(Runnable::run);
+            }
+            return null;
+        }).anyTimes();
+        makeThreadSafe(watched, false);
+        replay(watched);
+        return watched;
     }
 
     @AfterEach
@@ -209,9 +271,10 @@ class HeldJobTest {
 
     @Test
     @DisplayName("the held jobs are admitted in their order once 8 GiB are free, and not between the bounds")
-    void admittedWithSpace() {
+    void admittedWithSpace() throws Exception {
         var first = build();
         var second = build();
+        passesEnd();
 
         free.set(BETWEEN);
         var between = runner.admitHeld();
@@ -313,6 +376,36 @@ class HeldJobTest {
     }
 
     @Test
+    @DisplayName("a build whose start fails after its record was written is not held, so that a second attempt runs alone")
+    void startFailsAtItsEnd() {
+        onceHeld.set(() -> {
+            throw new UncheckedIOException(new IOException("the lock file is gone"));
+        });
+
+        assertThrows(UncheckedIOException.class, this::build, "the start reports the fault");
+
+        assertNull(onceHeld.get(), "the fault came after the record");
+        assertEquals(List.of(), runner.heldJobs(), "nobody starts the build later");
+    }
+
+    @Test
+    @DisplayName("a pass that begins while a job is being recorded as held finds that job")
+    void passDuringTheEntry() {
+        var pass = new FutureTask<>(runner::admitHeld);
+        onceHeld.set(() -> {
+            free.set(ENOUGH);
+            var passing = Thread.ofPlatform().start(pass);
+            while (!pass.isDone() && passing.getState() != Thread.State.WAITING) {
+                Thread.onSpinWait();
+            }
+        });
+
+        var held = build();
+
+        assertEquals(Fate.SUCCEEDED, settled(held).fate(), "the job runs without a further pass");
+    }
+
+    @Test
     @DisplayName("a held job that is cancelled settles by its cause, without a process")
     void cancelledWhileHeld() {
         var held = build();
@@ -327,6 +420,25 @@ class HeldJobTest {
                 () -> assertEquals(Fate.CANCELLED, settled.fate(), "the cause decides the fate"),
                 () -> assertNull(settled.spawnedAt(), "no process was started"),
                 () -> assertTrue(admitted.isEmpty(), "a cancelled job is not admitted"));
+    }
+
+    @Test
+    @DisplayName("a pass during a drain looks at no held job, so none is refused that a withdrawal would admit")
+    void untouchedDuringTheDrain() throws Exception {
+        var held = build();
+        var program = fixture.tools.get(HostToolName.GIT);
+        Files.writeString(program, GIT_SCRIPT + "# changed");
+        free.set(ENOUGH);
+        runner.stopAdmitting();
+
+        runner.admitHeld();
+        var whileDraining = runner.heldJobs().size();
+        Files.writeString(program, GIT_SCRIPT);
+        runner.readmit();
+
+        assertAll(
+                () -> assertEquals(1, whileDraining, "the job is held on while the runtime drains"),
+                () -> assertEquals(Fate.SUCCEEDED, settled(held).fate(), "it runs once the drain is withdrawn"));
     }
 
     @Test
@@ -373,6 +485,7 @@ class HeldJobTest {
     void failingAdmission() throws Exception {
         var broken = build();
         var next = build();
+        passesEnd();
         var file = JobRecordStore.ofProject(fixture.base, fixture.project).recordPath(broken);
         var content = Files.readString(file);
         Files.writeString(file, "{");
