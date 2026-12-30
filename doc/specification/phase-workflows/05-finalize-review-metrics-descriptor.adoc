@@ -115,12 +115,12 @@ _Implementation watch: link:../../../../plan-marshall-documentation/doc/implemen
 
 [#migration-trigger-evaluation]
 === Migration Trigger Evaluation (`PM-MIG-5`)
-_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-97[PM-WATCH-PHASE-97], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-98[PM-WATCH-PHASE-98], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-103[PM-WATCH-PHASE-103]_
+_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-97[PM-WATCH-PHASE-97], link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-98[PM-WATCH-PHASE-98]_
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-MIG-5[PM-MIG-5: Quantitative Triggers & Project Release]_
 
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-MIG-4[PM-MIG-4: Stage Exit Criteria & Lifecycle Gate]_
 
-The server evaluates each population-based trigger of `PM-MIG-5` over the persisted records of the evaluated stage or project, never over model-reported figures. Each trigger evaluates to `breached`, `clear`, or `indeterminate`: `indeterminate` when its population is below the trigger's minimum or a side of the comparison is unmeasured (a `plan-marshall` baseline that is not a published measured population included), otherwise `breached` when its rule holds and `clear` when it does not. The minimum populations are one compiled constant table, the last column of the table below, never a setting.
+The server evaluates each population-based trigger of `PM-MIG-5` over the persisted records of the evaluated stage or project, never over model-reported figures. Each trigger evaluates to `breached`, `clear`, `indeterminate`, or `not_applicable`: `not_applicable` when the evaluated stage cannot produce the job or plan kind the trigger measures (such as build overhead in Stages 3 and 4a, which run no builds; does not gate stage exit), `indeterminate` when the stage can produce that kind but its population is below the trigger's minimum or a side of the comparison is unmeasured (a `plan-marshall` baseline that is not a published measured population included), otherwise `breached` when its rule holds and `clear` when it does not. The minimum populations are one compiled constant table, the last column of the table below, never a setting.
 
 [cols="2,3,3,1"]
 |===
