@@ -364,31 +364,32 @@ class ReviewRetrospective {
         var found = new TreeMap<String, Set<String>>();
         for (var finding : findings) {
             var version = inputs.versionAt(bot, finding.createdAt());
-            var ofVersion = reviews.stream().filter(review -> inputs.versionAt(bot, reviewedAt(review))
-                    .equals(version)).toList();
-            contradiction(finding, reviews, ofVersion)
-                    .ifPresent(code -> found.computeIfAbsent(version, _ -> new TreeSet<>()).add(code));
+            var own = reviewsOf(finding, reviews);
+            var ofVersion = own.stream().filter(review -> inputs.versionAt(bot, reviewedAt(review)).equals(version))
+                    .toList();
+            if (own.isEmpty()) {
+                found.computeIfAbsent(version, _ -> new TreeSet<>()).add("findings_without_review");
+            } else if (isAllEmpty(own) || isAllEmpty(ofVersion) && !isFollowedByAFullReview(finding, own)) {
+                found.computeIfAbsent(version, _ -> new TreeSet<>()).add("empty_review_with_findings");
+            }
         }
         return found;
     }
 
     /**
-     * What does not fit between a finding and the review it belongs to. A finding that names its pull request is
-     * compared with the reviews of that one alone. Without a name an empty review says nothing while another one can
-     * have made the finding: only when all reviews were empty, or all of the version that made it.
+     * The reviews that can have made a finding: those of the commit it names, else those of the pull request it names,
+     * else all of its reviewer.
      */
-    private static Optional<String> contradiction(Finding finding, List<ReviewParticipationRecord> reviews,
-            List<ReviewParticipationRecord> ofVersion) {
+    private static List<ReviewParticipationRecord> reviewsOf(Finding finding,
+            List<ReviewParticipationRecord> reviews) {
         var ref = finding.providerRef();
         var request = ref == null ? null : ref.prNumber();
-        var own = request == null ? reviews
+        var ofRequest = request == null ? reviews
                 : reviews.stream().filter(review -> Objects.equals(review.prNumber(), request)).toList();
-        if (own.isEmpty()) {
-            return Optional.of("findings_without_review");
-        }
-        return request != null || isAllEmpty(own) || isAllEmpty(ofVersion)
-                ? reviewOf(finding, own).filter(review -> review.state() == State.PARTICIPATED_BUT_EMPTY)
-                .map(_ -> "empty_review_with_findings") : Optional.empty();
+        var commit = finding.reviewedCommitSha();
+        var ofCommit = commit == null ? ofRequest
+                : ofRequest.stream().filter(review -> commit.equals(review.coveredCommitSha())).toList();
+        return ofCommit.isEmpty() ? ofRequest : ofCommit;
     }
 
     private static boolean isAllEmpty(List<ReviewParticipationRecord> reviews) {
@@ -396,12 +397,11 @@ class ReviewRetrospective {
                 && reviews.stream().allMatch(review -> review.state() == State.PARTICIPATED_BUT_EMPTY);
     }
 
-    /** The review that made a finding: the next one observed, whatever its version, else the last one. */
-    private static Optional<ReviewParticipationRecord> reviewOf(Finding finding,
-            List<ReviewParticipationRecord> reviews) {
-        var byTime = Comparator.comparing(ReviewParticipationRecord::observedAt);
-        return reviews.stream().filter(review -> !review.observedAt().isBefore(finding.createdAt())).min(byTime)
-                .or(() -> reviews.stream().max(byTime));
+    /** Whether the next review observed after a finding was not empty: it made the finding, whatever its version. */
+    private static boolean isFollowedByAFullReview(Finding finding, List<ReviewParticipationRecord> reviews) {
+        return reviews.stream().filter(review -> !review.observedAt().isBefore(finding.createdAt()))
+                .min(Comparator.comparing(ReviewParticipationRecord::observedAt))
+                .filter(next -> next.state() != State.PARTICIPATED_BUT_EMPTY).isPresent();
     }
 
     /** The findings of each reviewer a condition holds for over all its findings, per version of the reviewer. */
