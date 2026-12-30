@@ -1,0 +1,541 @@
+= Plan Dialect (`workflow.dialect`) Developer Guide
+:spec: ../../../doc/specification
+:toc:
+:toclevels: 3
+:nofooter:
+
+:docs: ../../../../plan-marshall-documentation/doc
+
+== Purpose
+_Requirements: link:{docs}/requirements/14-implementation.adoc#PM-IMPL-5[PM-IMPL-5]_
+
+Package `de.planmarshall.workflow.dialect` states the workflow language of the product as a dialect of the shared
+workflow core `de.cuioss:workflow-core` (link:../../../doc/adr/038-pm-workflow-stands-on-the-shared-workflow-core.adoc[ADR 038]).
+The core reads, prints and verifies a unit text for any dialect; the dialect names the words, clauses, step kinds,
+guard atoms and actions of one language. With the plan dialect the core reads every unit of the test resources;
+the productions it has no place for are listed under xref:#gaps[Productions without a Place].
+
+The package reads only. No caller of the product uses it: the parser, printer and verifier of the product
+(link:workflow-dsl.adoc[Workflow DSL], link:workflow-verify.adoc[Workflow Verify]) stay in force beside it. It is the
+only package of the product that names a type of the core; `CoreTypesStayInTheDialectTest` holds that.
+
+== The Parts of the Dialect
+
+`PlanDialect.create()` builds the dialect that reads; `PlanDialect.create(VerificationContext)` adds what the
+registries of the product declare. The core refuses no part of either.
+
+[cols="1,2,3"]
+|===
+|Part |Class |Content
+
+|Words
+|`PlanWords.words()`
+|The scopes of `WorkflowScope`, the unit types of `UnitType`, the relations of `LinkRelation` with their default
+forms, the outcome class `stepped_out`, the frontmatter keys, the input types `commit_message`, `path` and
+`list<path>`, the parameter types `secret` and `schema`, the placeholder `entity`, and the reserved keywords of
+`ReservedKeywords` that the core does not reserve itself.
+
+|Options
+|`PlanWords.options()`
+|Call depth 5 (`WorkflowStatus.MAX_CALL_DEPTH`), chain limit 1,000 (the limit of `WorkflowEngine`, written here a
+second time because the engine keeps it to its package), the size bounds of `UnitLimits`, and `step_out` switched on.
+
+|Clauses
+|`PlanClause`
+|`derived_from`, `instance`, `result`, `declare`, `decide`, `skill`, `facts`, `fills`, `completes`,
+`depends_on_config` and `consult`, each with its place and its decoder in `Clauses`. A clause written wrong is a
+finding of the dialect at the token the parser of the product names.
+
+|Step kinds
+|`PlanStepKind`
+|`job`, `job llm`, `composite_job` and `question`, decoded by `Steps`. With the registries a step declares its
+outcomes: those of its primitive, those of the return evaluation of its entity kind with `lost`, or those of its
+question class. It declares the event the engine of the product awaits there: `job_settled` for a job,
+`task_settled` for a model job, what its primitive awaits for a composite job, and `question_answer` for a question.
+
+|Guard atoms
+|`PlanAtom`
+|The keyword guards of `GuardKind` (`in_worktree`, `has_open_findings` and `all_tasks_completed`), each its own
+alias; `result` with the dotted argument
+`field`; and, with the registries, one atom per registered primitive for `predicate:<primitive>`.
+
+|Actions
+|`PrimitiveAction`
+|With the registries, one action per registered `Primitive`, read once from the `PrimitiveRegistry`: its free
+parameters (`@FreeParam`), its outcomes and whether it bounds a cycle.
+|===
+
+A step, an atom and an action are declared, not run: `enter`, `on`, `evaluate` and `run` throw
+`UnsupportedOperationException`.
+
+== The Place of Every Grammar Production
+
+Every production of the link:{spec}/workflow-dsl/01-grammar.adoc[grammar] has its place below, in the order of the
+grammar. "Text format of the core" means that the core reads the production without a word of the dialect.
+`GrammarProductionsHaveAPlaceTest` holds the productions as a list and fails when one has no row.
+
+[cols="2,3,4"]
+|===
+|Production |Part of the dialect |How it is read
+
+|`workflow_file`
+|Text format of the core
+|The core reads the order of the parts; `Projection` holds the order the product adds (one `instance` line, `result` first).
+
+|`workflow_header`
+|Text format of the core; clause `derived_from` (`PlanClause.DERIVED_FROM`, header line)
+|The core reads id, version and format; a format other than 1 has no place (gap 4).
+
+|`scope_decl`
+|Word: scope (`PlanWords`)
+|Every `WorkflowScope`; a terminal state is optional, only `subworkflow` is called.
+
+|`subworkflow_decl`
+|Word: scope `subworkflow`; clause `result`
+|`Projection` admits `result` only here, first and once.
+
+|`result_decl`
+|Clause `result` (`PlanClause.RESULT`, header)
+|Decoded by `Clauses.result`.
+
+|`declare_decl`
+|Clause `declare` (`PlanClause.DECLARE`, header)
+|Decoded by `Clauses.declare`; `Projection` refuses a name declared twice.
+
+|`decide_decl`
+|Clause `decide` (`PlanClause.DECIDE`, header)
+|Decoded by `Clauses.decide`; `Projection` refuses a kind declared twice.
+
+|`quorum_args`
+|Clause `decide`
+|Read by `Clauses.decide`.
+
+|`decision_kind`
+|Clause `decide`
+|The kinds of `DecisionDeclaration.DECISION_KINDS`.
+
+|`start_decl`
+|Text format of the core
+|`Unit.start`.
+
+|`entry_decl`
+|Text format of the core
+|`Unit.entries`; the place of the keyword is read from the text.
+
+|`entry_name`
+|Text format of the core
+|A reserved word as the name has no place (gap 1).
+
+|`migrate_decl`
+|Text format of the core
+|`Unit.migrations`.
+
+|`state_decl`
+|Text format of the core
+|`State`.
+
+|`terminal_decl`
+|Text format of the core
+|`StateBody.Terminal`.
+
+|`outcome_class`
+|Core classes; word: outcome class `stepped_out`
+|The five classes of the core and the one of the dialect.
+
+|`skill_clause`
+|Clause `skill` (`PlanClause.SKILL`, state)
+|`Projection` holds the order `skill`, `facts`, `fills` and each once.
+
+|`facts_clause`
+|Clause `facts` (`PlanClause.FACTS`, state)
+|As `skill_clause`.
+
+|`fills_clause`
+|Clause `fills` (`PlanClause.FILLS`, state)
+|As `skill_clause`.
+
+|`state_body`
+|Text format of the core; step kinds
+|`auto`, `call` and links are the core's; `job`, `composite_job` and `question` are step kinds.
+
+|`auto_clause`
+|Text format of the core; action (`PrimitiveAction`)
+|`StateBody.Auto`; `Projection` requires `<domain>.<name>` without arguments.
+
+|`job_clause`
+|Step kinds `job`, `job llm`, `composite_job` (`PlanStepKind`)
+|Decoded by `Steps.job` and `Steps.modelJob`.
+
+|`consult_clause`
+|Clause `consult` (`PlanClause.CONSULT`, step)
+|Read with its `job llm` step by `Steps.modelJob`.
+
+|`entity_kind`
+|Step kind `job llm`
+|A token of the step.
+
+|`role_name`
+|Step kind `job llm`; clauses `consult`, `decide`
+|`TokenCursor.roleName`.
+
+|`call_clause`
+|Text format of the core
+|`StateBody.Call`; the place of the call is read from the text.
+
+|`call_arg_list`
+|Text format of the core
+|`StateBody.Call.args`.
+
+|`call_arg`
+|Text format of the core
+|`Projection` refuses a reserved word as the name.
+
+|`call_value`
+|Text format of the core; clause `declare`
+|`ArgValue`; `Projection` admits an enum value, an integer, a list of enum values and `slot.<name>`.
+
+|`slot_ref`
+|Text format of the core
+|`ArgValue.Reference`, which `Projection` requires to be `slot.<name>`.
+
+|`input_type`
+|Core types; words: input types `commit_message`, `path`, `list<path>`
+|`text[…]` has no place (gap 2). The typed frontmatter comes from `UnitFrontmatterReader`.
+
+|`question_clause`
+|Step kind `question` (`PlanStepKind`)
+|Decoded by `Steps.question`.
+
+|`question_class`
+|Step kind `question`
+|The closed list of `QuestionRecord.QuestionClass`.
+
+|`link_clause`
+|Text format of the core
+|`Act`.
+
+|`relation`
+|Word: relation (`PlanWords`)
+|Every `LinkRelation` with its default form.
+
+|`link_form`
+|Text format of the core
+|`Form`.
+
+|`link_id_pattern`
+|Text format of the core
+|A reserved word as the id or its suffix has no place (gap 1).
+
+|`entity_placeholder`
+|Word: placeholder `entity`
+|Another placeholder has no place (gap 5).
+
+|`param_list`
+|Text format of the core
+|`Act.parameters`.
+
+|`param_decl`
+|Text format of the core
+|The place of the name is read from the text.
+
+|`type_spec`
+|Core types; words: parameter types `secret`, `schema`
+|`ParameterType`.
+
+|`scalar_type`
+|Core types; word: parameter type `secret`
+|`Projection` reads the range of a `secret` and refuses `list<secret>`.
+
+|`enum_type`
+|Core type
+|`ParameterType.EnumType`.
+
+|`schema_ref`
+|Word: parameter type `schema`; clause `result`
+|`ParameterType.OfDialect("schema", name)`.
+
+|`schema_name`
+|Word: parameter type `schema`; clause `result`
+|Checked by `Projection` and `Clauses.result`.
+
+|`int_range`
+|Core type
+|`Bounds`.
+
+|`guard_clause`
+|Text format of the core; clause `depends_on_config` (`PlanClause.DEPENDS_ON_CONFIG`, guard)
+|`Projection` admits the clause once, on the guard of a link.
+
+|`config_condition`
+|Clause `depends_on_config`
+|Decoded by `Clauses.dependsOnConfig`.
+
+|`config_value`
+|Clause `depends_on_config`
+|`TokenCursor.configValue`.
+
+|`guard_expr`
+|Text format of the core
+|`Guard.Or`; folded to the binary tree of the product.
+
+|`guard_term`
+|Text format of the core
+|`Guard.And`; folded as `guard_expr`.
+
+|`guard_factor`
+|Text format of the core
+|`Guard.Not`; parentheses are not kept, so `Canonical` prints without those the product drops.
+
+|`guard_atom`
+|Atoms `in_worktree`, `has_open_findings`, `all_tasks_completed` and `predicate:<primitive>` (`PlanAtom`)
+|Each keyword atom is its own alias.
+
+|`link_action`
+|Text format of the core; action (`PrimitiveAction`)
+|`Act.action`; as `auto_clause`.
+
+|`outcome_transition`
+|Text format of the core
+|`Route`.
+
+|`result_guard`
+|Atom `result` with the dotted argument `field` (`PlanAtom`)
+|`Projection` admits it on a route alone, optionally negated, without parentheses.
+
+|`completes_clause`
+|Clause `completes` (`PlanClause.COMPLETES`, route)
+|Decoded by `Clauses.completes`.
+
+|`step_completion`
+|Clause `completes`
+|The closed list of `StepCompletionStatus`.
+
+|`step_id`
+|Clause `completes`
+|Two segments.
+
+|`step_segment`
+|Clause `completes`
+|`TokenCursor.segment`.
+
+|`config_key`
+|Clause `depends_on_config`
+|`TokenCursor.configKey`.
+
+|`state_id`
+|Text format of the core
+|`Projection` refuses a reserved word as a segment.
+
+|`primitive_id`
+|Text format of the core; clauses and step kinds
+|`TokenCursor.primitiveId` in a clause or a step; `Projection` for an action and a predicate.
+
+|`skill_path`
+|Clause `skill`
+|Read by `Clauses.skill`.
+
+|`outcome_id`
+|Text format of the core
+|A name of the core.
+
+|`action_id`
+|Text format of the core
+|The id of an `Act`.
+
+|`identifier`
+|Text format of the core; `TokenCursor`
+|The reserved words of the product are `Words.reserved` (see gap 1).
+
+|`param_name`
+|Text format of the core; `TokenCursor`
+|`TokenCursor.paramName`.
+
+|`enum_value`
+|Text format of the core; `TokenCursor`
+|`TokenCursor.enumValue`.
+
+|`positive_int`
+|Text format of the core; `TokenCursor`
+|`TokenCursor.positiveInt`.
+
+|`positive_int_or_zero`
+|Text format of the core; `TokenCursor`
+|`TokenCursor.intValue`.
+
+|`letter`
+|Text format of the core
+|Lexer of the core.
+
+|`lowercase_alpha`
+|Text format of the core
+|Lexer of the core.
+
+|`uppercase_alpha`
+|Text format of the core
+|Lexer of the core.
+
+|`digit`
+|Text format of the core
+|Lexer of the core.
+
+|`nonzero_digit`
+|Text format of the core
+|Lexer of the core.
+
+|`any_char_except_nl`
+|Text format of the core
+|The rest of a comment.
+
+|`EOL`
+|Text format of the core
+|A `#` opens a comment, except on the `instance` line, which is a verbatim clause.
+
+|===
+
+The grammar names two productions that are defined elsewhere. `instance_decl`
+(link:{spec}/workflow-dsl/09-plan-instance.adoc[Plan Instance]) is the clause `instance` (`PlanClause.INSTANCE`), a
+verbatim clause above the scope, whose JSON `InstanceHeaderReader` reads. `frontmatter` is read by the core for its
+own fields; the typed frontmatter of the tree is the one `UnitFrontmatterReader` reads, the one owner of its rules.
+
+[#gaps]
+=== Productions without a Place
+
+Five productions have no place in a dialect of the core today. They are reported as
+https://github.com/cuioss/cui-workflow/issues/73[cuioss/cui-workflow#73] and not built around; no unit of the test
+resources writes one, except the first, as named there. `PlanUnitReaderTest` pins each: the parser of the product
+reads the line, the core refuses it.
+
+[cols="1,3,2"]
+|===
+|Gap |Production |Rule of the core
+
+|1
+|A reserved word as the id of a link, as its suffix or as the name of an entry (`link next consult:review ()`). The
+product admits it there. One unit of the test resources writes `consult` as a link id, so the dialect leaves
+`consult` out of the reserved words of the core, and `Projection` refuses it wherever the product does.
+|`dsl.reserved-word`
+
+|2
+|`input_type: text[low..high]`: `text` is a keyword of the core and no type of an input.
+|`dsl.unknown-word`
+
+|3
+|A list as an `input_default` (`input_default: [origin]`): the frontmatter of the core admits no value that starts
+with a bracket.
+|`dsl.frontmatter`
+
+|4
+|A format other than 1 on the header line: the parser of the product reads the number, and `UnitValidation` answers
+an older and a newer format differently.
+|`dsl.format-version`
+
+|5
+|A placeholder other than `<entity>` in the id of a link: the parser of the product admits any identifier.
+|`dsl.unknown-word`
+|===
+
+== Reading a Unit
+
+`PlanUnitReader.read(resource, text, origin)` returns what `WorkflowParser.parse` returns, a `ParseResult`:
+
+. `UnitFrontmatterReader` decides the frontmatter. Its refusal is the result, and its typed frontmatter goes into
+  the tree.
+. The core parses the text with the dialect. Of its findings the first in the text is the refusal.
+. `Projection` turns the `Unit` of the core into the `WorkflowDefinition` of the product, and decides what the core
+  leaves to the dialect: order and number of the clauses, the form of a guard on a route and on a link, the form of
+  an action id and of a reference, and a reserved word in a position the core does not check.
+
+The projection is a bridge. It lasts until the callers of the product take the unit of the core.
+
+=== Rules
+
+A finding of the dialect carries the id `plan.<rule>`, the refusal rule of the product in lower case with hyphens
+(`plan.duplicate-id`). Outwards a refusal keeps the refusal rule of the product; `PlanRules.refusalRule` maps the
+ids of the core:
+
+[cols="2,1"]
+|===
+|Rule of the core |`RefusalRule`
+
+|`dsl.size`, `dsl.frontmatter`
+|`FRONTMATTER`
+
+|`dsl.structure`, `dsl.format-version`, `dsl.unknown-word`, `dsl.clause-place`, `dsl.atom-alias`
+|`STRUCTURE`
+
+|`dsl.missing-scope`; `dsl.clause-place` for a clause above the scope clause; a second `instance` line
+|`MISSING_SCOPE`
+
+|`dsl.reserved-word`
+|`RESERVED_KEYWORD`
+
+|`dsl.duplicate-id`
+|`DUPLICATE_ID`
+|===
+
+=== Places
+
+For every unit of the test resources the reader names the line and the column the parser names. For a text outside
+them two limits hold while the bridge stands:
+
+* A text with one defect is refused by the same rule on the same line. The column is the parser's wherever the core
+  or a decoder of the dialect refuses, and the start of the construct (the atom, the action, the call) where
+  `Projection` refuses, because the unit of the core keeps one place per construct.
+* A text with two defects can be refused for the later one. The parser stops at the first defect in the text; the
+  reader names the first finding of the core, and `Projection` decides only a text the core read. A name declared
+  twice above a state written wrong is refused for the state.
+
+Where the core keeps no place, or reads two texts alike, `Projection` reads the text again: the name of a link
+parameter, the keyword of an entry binding, the lines of `start` and of a call, a reserved word within a line,
+parentheses around a route guard, and an empty pair of parentheses after an action or an atom, which the core reads
+as no argument and the product refuses.
+
+== Printing a Unit
+
+`PlanUnitReader.print` prints with `UnitPrinter` of the core. The core prints a unit as it was read, and
+`WorkflowPrinter` prints it in the order of the grammar, so `Canonical` first sorts the frontmatter fields by the
+field table of the product, the header clauses into `result`, `declare`, `decide`, and joins a guard whose first
+term is a guard of the same operator, because the tree of the product keeps no parentheses there. The printed text
+then equals the text of `WorkflowPrinter` for every unit of the test resources.
+
+== The Generic Rules over the Units of the Product
+
+`PlanUnitVerifier.verify` reads units with the dialect of the registries and holds them against the generic rules of
+the core. The verifier of the product stays the one that admits a unit; the findings show where the two differ. Over
+the default units of the test resources (`unit-fixtures/defaults`), which the verifier of the product admits, the
+generic rules find:
+
+* `verify.graph`: the exits `completed`, `handed_back` and `returned` of `finalize` have the names of states.
+* `verify.outcomes`: the outcomes `loop_back` and `request_waiver` of the `job llm` state of
+  `remediation.merge-conflict` have no route.
+
+Over the version `PlanInstanceComposer` composes of them for each lane, the first finding stays in every lane, and
+the land lane adds `verify.calls` on four phases: the call of `remediation.qgate-findings` writes a value for the
+input `actions` that is not of its type, after composition pruned the actions of that lane.
+
+== Tests
+
+[cols="2,3"]
+|===
+|Test |What it holds
+
+|`PlanUnitReaderTest`
+|For every unit below `src/test/resources` that is not below `dsl/malformed`, listed from the directories: the
+reader builds the tree of the parser, places included, and prints the text of the printer. For each malformed unit:
+both refuse it at the same place, by the same rule, with the rule of the core beside it. For each line of
+`Mutations`: both agree, or the line is a gap. Without one clause the comparison fails.
+
+|`PlanDialectTest`, `PlanWordsTest`, `PrimitiveActionTest`
+|The parts of the dialect.
+
+|`PlanUnitVerifierTest`, `ComposedUnitsGenericRulesTest`
+|The findings of the generic rules.
+
+|`CoreTypesStayInTheDialectTest`, `GrammarProductionsHaveAPlaceTest`
+|No main class outside the package names the core; every grammar production has its row in this guide.
+|===
+
+== Decisions
+
+* link:../adr/workflow-dialect/001-the-plan-dialect-reads-through-a-projection.adoc[ADR 001: The Plan Dialect Reads
+  through a Projection onto the Tree of the Product]

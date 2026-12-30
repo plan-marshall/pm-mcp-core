@@ -1,0 +1,60 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.dialect;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+// The findings are the contract: each names a rule of the shared core, a default unit of the test resources and a
+// place in it.
+@DisplayName("The generic rules of the shared core over the default units")
+class PlanUnitVerifierTest {
+
+    private static final String DEFAULTS = "unit-fixtures/defaults/";
+
+    @Test
+    @DisplayName("find, in the default units the product admits, an exit named as a state and two unrouted outcomes")
+    void findingsOverTheDefaultUnits() {
+        var sources = new LinkedHashMap<String, String>();
+        UnitFiles.readable().stream().filter(resource -> resource.startsWith(DEFAULTS))
+                .forEach(resource -> sources.put(resource.substring(DEFAULTS.length()), UnitFiles.read(resource)));
+        assertFalse(sources.isEmpty(), "the directory holds the default units");
+
+        var findings = PlanUnitVerifier.verify(sources, PlanDialectTest.context()).stream()
+                .map(finding -> "%s %s %d:%d".formatted(finding.rule(), finding.resource(), finding.line(),
+                        finding.column()))
+                .toList();
+
+        assertEquals(List.of("verify.graph finalize.pmwf 10:1", "verify.graph finalize.pmwf 11:1",
+                        "verify.graph finalize.pmwf 12:1", "verify.outcomes remediation-merge-conflict.pmwf 43:5",
+                        "verify.outcomes remediation-merge-conflict.pmwf 43:5"), findings,
+                "the findings of the generic rules");
+    }
+
+    @Test
+    @DisplayName("report a text the core does not read as the finding of its parser")
+    void unreadTextIsAFinding() {
+        var resource = UnitFiles.MALFORMED + "/missing-scope.pmwf";
+        var sources = new LinkedHashMap<String, String>();
+        sources.put(resource, UnitFiles.read(resource));
+
+        var findings = PlanUnitVerifier.verify(sources, PlanDialectTest.context());
+
+        assertEquals(List.of("dsl.missing-scope"), findings.stream().map(PlanUnitVerifier.CoreFinding::rule).toList(),
+                "the parser's finding is reported");
+    }
+}

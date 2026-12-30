@@ -78,6 +78,11 @@ Six modules publish their test scope as a `tests`-classified test JAR, built by 
   modules.
 - `archunit-junit5` (test) is authorised for the architecture guard `OutboundCallsArchTest` of `pm-runtime` (ADR
   `doc/adr/023`). Its use in `pm-core` is a fact of the build, not an authorisation to add it elsewhere.
+- `de.cuioss:workflow-core` (compile) and its `tests`-classified test JAR, the conformance kit (test), in `pm-workflow`
+  alone: the generic half of the workflow engine, the open-source module `workflow-core` of `cuioss/cui-workflow`
+  (decided by the user; ADR `doc/adr/038`). Its version is the property `version.cui-workflow` of the root POM, a
+  `SNAPSHOT` until the library has a release, resolved from the Central snapshot repository by the profile
+  `cuioss-snapshots` of `.mvn/settings.xml`.
 
 ## Dependency Rules (enforced by the build)
 
@@ -87,6 +92,8 @@ them with a fixture project below `src/guard-controls`:
 - No module depends on Quarkus, CDI, Vert.x or an MCP library, nor on `pm-mcp-server` or a client binary module.
 - `pm-core` depends on `pm-api` alone among the modules of the product, and never on JGit or `cui-http`.
 - `pm-workflow` depends on `pm-core` alone among the modules of the product, and never on JGit or `cui-http`.
+- Only `pm-workflow` depends on the shared workflow core `de.cuioss:workflow-core`; the build refuses it in every other
+  module.
 - A provider module depends on `pm-core`, on `pm-provider-http` for the shared HTTP base and on `pm-provider-ci` for
   the CI contract; the contract modules `pm-provider-git` and `pm-provider-http` on no other provider module; a code
   analysis adapter (`pm-provider-sonar`) on the shared HTTP base alone among the provider modules.

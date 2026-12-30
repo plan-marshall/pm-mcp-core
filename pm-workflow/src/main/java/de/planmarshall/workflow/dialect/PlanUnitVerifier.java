@@ -1,0 +1,75 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.dialect;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+
+import de.cuioss.workflow.dsl.Parsed;
+import de.cuioss.workflow.dsl.UnitParser;
+import de.cuioss.workflow.model.Unit;
+import de.cuioss.workflow.spi.Finding;
+import de.cuioss.workflow.verify.Verifier;
+import de.planmarshall.workflow.unit.VerificationContext;
+
+/**
+ * Holds workflow units against the generic rules of the shared core, with the plan dialect (PM-IMPL-5): the graph
+ * rules every workflow obeys, whatever its dialect.
+ * <p>
+ * The verifier of the product stays the one that decides whether a unit is admitted; no caller of the product uses
+ * this class yet. It shows where the generic rules and the rules of the product differ on the same units, before
+ * the verifier of the product moves onto the core.
+ *
+ * @since 0.1
+ */
+@UtilityClass
+public class PlanUnitVerifier {
+
+    /**
+     * A finding of the core, in the words of the product.
+     *
+     * @param rule     the rule id of the core or of the dialect
+     * @param resource the name of the unit text
+     * @param line     the 1-based line, or 0 where the finding names none
+     * @param column   the 1-based column, or 0 where the finding names none
+     * @param message  what is wrong
+     */
+    @Builder
+    public record CoreFinding(String rule, String resource, int line, int column, String message) {
+    }
+
+    /**
+     * Verifies units together: each is read with the dialect of the given registries, and the units that are read
+     * are held against the generic rules, with the calls between them.
+     *
+     * @param sources the text of each unit by the name of its resource
+     * @param context the registries of the product
+     * @return the findings of reading and of verifying, in the order the core gives them; empty when none
+     */
+    public static List<CoreFinding> verify(Map<String, String> sources, VerificationContext context) {
+        var dialect = PlanDialect.create(context);
+        var findings = new ArrayList<Finding>();
+        var units = new ArrayList<Unit>();
+        sources.forEach((resource, source) -> {
+            switch (UnitParser.parse(resource, source, dialect)) {
+                case Parsed.Refused(var refused) -> findings.addAll(refused);
+                case Parsed.Ready ready -> units.add(ready.unit());
+            }
+        });
+        findings.addAll(Verifier.verify(units, dialect).findings());
+        return findings.stream().map(finding -> new CoreFinding(finding.rule(), finding.resource(), finding.line(),
+                finding.column(), finding.message())).toList();
+    }
+}
