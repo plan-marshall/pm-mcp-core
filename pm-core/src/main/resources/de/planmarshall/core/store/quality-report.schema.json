@@ -3,87 +3,665 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/quality-report.json",
   "title": "QualityReport",
   "type": "object",
-  "required": ["format_version", "mode", "plans", "computed_at", "engine_version", "instruments"],
+  "required": [
+    "format_version",
+    "mode",
+    "plans",
+    "computed_at",
+    "engine_version",
+    "populations",
+    "repaired_landings",
+    "quality_chain",
+    "review_retrospective",
+    "review_missing",
+    "footprint",
+    "spend",
+    "spend_missing",
+    "instruments",
+    "instrument_census"
+  ],
   "additionalProperties": false,
   "$defs": {
     "count": {
       "type": "object",
-      "description": "Every published count names its population.",
-      "required": ["population"],
+      "description": "One published figure with the population it was counted over. Only a measured figure and a lower bound have a value, and a zero names its reason.",
+      "required": [
+        "value",
+        "population",
+        "state",
+        "withheld_reason",
+        "zero_reason",
+        "stores_reached",
+        "stores_expected",
+        "strata"
+      ],
       "additionalProperties": false,
       "properties": {
-        "value": { "type": ["integer", "number"], "description": "Omitted when the population is empty or the figure is withheld or unmeasured." },
+        "value": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Null when the population is empty or the figure is withheld, unmeasured or a lower bound of zero."
+        },
         "population": { "type": "integer", "minimum": 0 },
-        "state": { "type": "string", "enum": ["measured", "withheld", "unmeasured", "unmeasurable", "floor"], "default": "measured" },
-        "withheld_reason": { "type": ["string", "null"] },
-        "zero_reason": { "type": ["string", "null"], "enum": ["structural", "starved", "gated", "no_count", "disciplinary", "no_block", "fired", null] }
+        "state": {
+          "type": "string",
+          "enum": ["measured", "withheld", "unmeasured", "unmeasurable", "floor"],
+          "description": "unmeasurable: the population is empty; floor: a part of the population could not be read."
+        },
+        "withheld_reason": {
+          "type": ["string", "null"],
+          "description": "Set exactly for a withheld figure; instrument_versions_differ when two versions of one producer made the records."
+        },
+        "zero_reason": {
+          "type": ["string", "null"],
+          "enum": ["structural", "starved", "gated", "no_count", "disciplinary", "no_block", "fired", null],
+          "description": "Set exactly for the value 0."
+        },
+        "stores_reached": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Stores that were read; null for a figure of one store."
+        },
+        "stores_expected": {
+          "type": ["integer", "null"],
+          "minimum": 0,
+          "description": "Stores that should have been read; set together with stores_reached. With fewer reached than expected the figure is a floor."
+        },
+        "strata": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["version", "count"],
+            "additionalProperties": false,
+            "properties": {
+              "version": { "type": "string", "minLength": 1, "description": "The producer and its version." },
+              "count": { "$ref": "#/$defs/count" }
+            }
+          },
+          "description": "The figure per version of the producer, for a figure withheld because the versions differ; empty otherwise."
+        }
+      }
+    },
+    "yield": {
+      "type": "object",
+      "description": "What steps found; the population of each figure is the firings the findings come from.",
+      "required": [
+        "by_resolution",
+        "by_source",
+        "by_severity",
+        "by_suppress_reason",
+        "scored",
+        "recorded_decisions",
+        "committed",
+        "released"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "by_resolution": {
+          "type": "object",
+          "required": ["pending", "fixed", "suppressed", "accepted", "taken_into_account", "rejected"],
+          "additionalProperties": false,
+          "properties": {
+            "pending": { "$ref": "#/$defs/count" },
+            "fixed": { "$ref": "#/$defs/count" },
+            "suppressed": { "$ref": "#/$defs/count" },
+            "accepted": { "$ref": "#/$defs/count" },
+            "taken_into_account": { "$ref": "#/$defs/count" },
+            "rejected": { "$ref": "#/$defs/count" }
+          }
+        },
+        "by_source": {
+          "type": "object",
+          "required": [
+            "analysis",
+            "review",
+            "ci",
+            "self_review",
+            "arch_gate",
+            "compiler",
+            "qgate",
+            "security_audit",
+            "code_review",
+            "mutation"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "analysis": { "$ref": "#/$defs/count" },
+            "review": { "$ref": "#/$defs/count" },
+            "ci": { "$ref": "#/$defs/count" },
+            "self_review": { "$ref": "#/$defs/count" },
+            "arch_gate": { "$ref": "#/$defs/count" },
+            "compiler": { "$ref": "#/$defs/count" },
+            "qgate": { "$ref": "#/$defs/count" },
+            "security_audit": { "$ref": "#/$defs/count" },
+            "code_review": { "$ref": "#/$defs/count" },
+            "mutation": { "$ref": "#/$defs/count" }
+          }
+        },
+        "by_severity": {
+          "type": "object",
+          "required": ["blocker", "critical", "major", "minor", "info"],
+          "additionalProperties": false,
+          "properties": {
+            "blocker": { "$ref": "#/$defs/count" },
+            "critical": { "$ref": "#/$defs/count" },
+            "major": { "$ref": "#/$defs/count" },
+            "minor": { "$ref": "#/$defs/count" },
+            "info": { "$ref": "#/$defs/count" }
+          }
+        },
+        "by_suppress_reason": {
+          "type": "object",
+          "required": ["claim_refuted", "duplicate", "rule_exception", "generated_code", "tool_limitation"],
+          "additionalProperties": false,
+          "properties": {
+            "claim_refuted": { "$ref": "#/$defs/count" },
+            "duplicate": { "$ref": "#/$defs/count" },
+            "rule_exception": { "$ref": "#/$defs/count" },
+            "generated_code": { "$ref": "#/$defs/count" },
+            "tool_limitation": { "$ref": "#/$defs/count" }
+          }
+        },
+        "scored": { "$ref": "#/$defs/count", "description": "Findings that were fixed or rejected." },
+        "recorded_decisions": { "$ref": "#/$defs/count", "description": "Findings that were accepted, taken into account or suppressed." },
+        "committed": { "$ref": "#/$defs/count", "description": "Findings that were fixed, accepted or taken into account." },
+        "released": { "$ref": "#/$defs/count", "description": "Findings that were rejected or suppressed." }
+      }
+    },
+    "difference": {
+      "type": "object",
+      "description": "What two sets of files do not share.",
+      "required": ["first_only", "second_only"],
+      "additionalProperties": false,
+      "properties": {
+        "first_only": { "type": "array", "items": { "type": "string" } },
+        "second_only": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "missing": {
+      "type": "object",
+      "description": "A plan without the section, and why.",
+      "required": ["plan_id", "reason"],
+      "additionalProperties": false,
+      "properties": { "plan_id": { "type": "string" }, "reason": { "type": "string", "minLength": 1 } }
+    },
+    "reviews": {
+      "type": "object",
+      "required": ["plans", "pull_requests", "reviewers", "coverage", "gate_escapes", "not_escapes"],
+      "additionalProperties": false,
+      "properties": {
+        "plans": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["plan_id", "review_deficit", "actionable", "coverage", "gate_verdict"],
+            "additionalProperties": false,
+            "properties": {
+              "plan_id": { "type": "string" },
+              "review_deficit": {
+                "type": "string",
+                "enum": ["unassessable", "vacuous", "unestablished", "required_absent", "clean"],
+                "description": "The first that holds, in this order."
+              },
+              "actionable": { "$ref": "#/$defs/count" },
+              "coverage": {
+                "$ref": "#/$defs/count",
+                "description": "The reviewers of the roster that reviewed, over the roster."
+              },
+              "gate_verdict": {
+                "type": "string",
+                "enum": ["substantiated", "gate_tree_unsubstantiated", "gates_did_not_cover_reviewed_tree", "no_gate_ran"]
+              }
+            }
+          }
+        },
+        "pull_requests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["plan_id", "pr_number", "reviewed_tree", "reviews", "merged_head_sha", "bypasses"],
+            "additionalProperties": false,
+            "properties": {
+              "plan_id": { "type": "string" },
+              "pr_number": { "type": "integer", "minimum": 0 },
+              "reviewed_tree": { "type": "string", "enum": ["current", "reviewed_tree_stale", "unestablished", "not_merged"] },
+              "reviews": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["round", "bot_kind", "reviewed_commit_sha"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "round": { "type": "integer", "minimum": 0 },
+                    "bot_kind": { "type": "string" },
+                    "reviewed_commit_sha": {
+                      "type": ["string", "null"],
+                      "description": "Null when no evidence names the commit."
+                    }
+                  }
+                },
+                "description": "What each review of each round saw; no commit is made up for the rounds as a whole."
+              },
+              "merged_head_sha": { "type": ["string", "null"], "description": "Null when the pull request was not merged." },
+              "bypasses": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["bot_kind", "kind", "waiver_id"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "bot_kind": { "type": "string" },
+                    "kind": {
+                      "type": "string",
+                      "enum": ["barrier_skipped", "refusal_misread", "merged_outside_finalize", "unreviewed_by_waiver"]
+                    },
+                    "waiver_id": {
+                      "type": ["string", "null"],
+                      "description": "The consumed waiver, set exactly for unreviewed_by_waiver."
+                    }
+                  }
+                },
+                "description": "The required reviewers without a review of the merged head."
+              }
+            }
+          }
+        },
+        "reviewers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "plan_id",
+              "bot_kind",
+              "required",
+              "participation",
+              "pull_requests",
+              "findings",
+              "false_positives",
+              "contradictions"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "plan_id": { "type": "string" },
+              "bot_kind": { "type": "string" },
+              "required": { "type": "boolean" },
+              "participation": { "type": "string", "enum": ["measured", "reviewed_silent", "unmeasurable"] },
+              "pull_requests": {
+                "type": "array",
+                "items": { "type": "integer", "minimum": 0 },
+                "description": "The pull requests the reviewer reviewed."
+              },
+              "findings": { "$ref": "#/$defs/count" },
+              "false_positives": { "$ref": "#/$defs/count" },
+              "contradictions": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "description": "One row per plan and reviewer of its enabled roster."
+        },
+        "coverage": { "$ref": "#/$defs/count" },
+        "gate_escapes": {
+          "$ref": "#/$defs/count",
+          "description": "The findings of roster reviewers that were not released, over all their findings: an upper bound of what an earlier gate could see. Withheld when no gate saw the reviewed tree."
+        },
+        "not_escapes": { "$ref": "#/$defs/count" }
+      }
+    },
+    "spend": {
+      "type": "object",
+      "required": ["measured_until", "excluded_steps", "per_phase", "per_spend_class", "per_step"],
+      "additionalProperties": false,
+      "properties": {
+        "measured_until": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Instant the report's step fired, or the records were read when it did not; in corpus mode the latest of them."
+        },
+        "excluded_steps": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Steps outside the window: the report's own step and every later step of the plan instance in force."
+        },
+        "per_phase": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["usage_population", "phase", "total_tokens", "tokens_in", "tokens_out", "boundary"],
+            "additionalProperties": false,
+            "properties": {
+              "usage_population": {
+                "type": "string",
+                "enum": ["model_job", "model_task"],
+                "description": "Whose usage the rows count; the two are never added."
+              },
+              "phase": {
+                "type": "string",
+                "enum": [
+                  "phase-1-init",
+                  "phase-2-refine",
+                  "phase-3-outline",
+                  "phase-4-plan",
+                  "phase-5-execute",
+                  "phase-sanity-check",
+                  "phase-6-finalize"
+                ]
+              },
+              "total_tokens": { "$ref": "#/$defs/count" },
+              "tokens_in": { "$ref": "#/$defs/count" },
+              "tokens_out": { "$ref": "#/$defs/count" },
+              "boundary": { "type": "string", "enum": ["closed", "re_entered", "provisional"] }
+            }
+          }
+        },
+        "per_spend_class": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["usage_population", "spend_class", "outcome", "total_tokens"],
+            "additionalProperties": false,
+            "properties": {
+              "usage_population": {
+                "type": "string",
+                "enum": ["model_job", "model_task"],
+                "description": "Whose usage the rows count; the two are never added."
+              },
+              "spend_class": { "type": "string", "enum": ["submitted", "findings_only", "no_product", "unmeasured"] },
+              "outcome": { "type": "string", "enum": ["submitted", "asked", "infeasible", "lost"] },
+              "total_tokens": { "$ref": "#/$defs/count" }
+            }
+          }
+        },
+        "per_step": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["step_id", "committed", "causes"],
+            "additionalProperties": false,
+            "properties": {
+              "step_id": {"type": "string", "pattern": "^(default|project):[a-z][a-z0-9-]{0,63}$"},
+              "committed": {
+                "oneOf": [{"$ref": "#/$defs/count"}, {"type": "null"}],
+                "description": "The committed findings of the step, beside its tokens and not divided by them; null when it did not run."
+              },
+              "causes": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["usage_population", "cause", "total_tokens"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "usage_population": {
+                      "type": "string",
+                      "enum": ["model_job", "model_task"],
+                      "description": "Whose usage the rows count; the two are never added."
+                    },
+                    "cause": { "type": "string", "enum": ["first", "loop_back", "failure", "error", "input_changed"] },
+                    "total_tokens": { "$ref": "#/$defs/count" }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
     "mode": { "type": "string", "enum": ["plan", "corpus"] },
-    "plans": { "type": "array", "items": { "type": "string" }, "minItems": 1, "description": "plan_id values the report covers (one in plan mode)." },
+    "plans": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "plan_id values the report covers (one in plan mode)."
+    },
     "computed_at": { "type": "string", "format": "date-time" },
     "engine_version": { "type": "string", "description": "Runtime release version (PM-DIST-1) of the engine that computed the report." },
     "populations": {
       "type": "object",
-      "description": "Corpus mode: plans per population; plans without a plan instance form the separately sized indeterminate population.",
-      "additionalProperties": { "type": "array", "items": { "type": "string" } }
+      "description": "The plans per population, never mixed.",
+      "required": ["with_plan_instance", "indeterminate"],
+      "additionalProperties": false,
+      "properties": {
+        "with_plan_instance": { "type": "array", "items": { "type": "string" } },
+        "indeterminate": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "The plans without a plan instance that would say which steps were admitted."
+        }
+      }
     },
-    "repaired_landings": { "$ref": "#/$defs/count", "description": "Corpus mode: landed plans a later plan names in repairs (numerator) over the plans that landed (denominator); a lower bound." },
+    "repaired_landings": {
+      "oneOf": [{"$ref": "#/$defs/count"}, {"type": "null"}],
+      "description": "Corpus mode: landed plans another plan names in repairs over the plans that landed; a lower bound. Null in plan mode."
+    },
     "quality_chain": {
       "type": "object",
+      "description": "The finding-filing steps as one filter chain. Coverage and yield stand beside each other and have no common score.",
+      "required": ["steps", "coverage", "admitted", "yield", "unattributed", "second_reading_yield", "escape_distance", "apart"],
+      "additionalProperties": false,
       "properties": {
         "steps": {
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["step_id", "presence"],
+            "required": [
+              "plan_id",
+              "step_id",
+              "presence",
+              "reason",
+              "firings",
+              "assurance_verdict",
+              "structural_limit",
+              "versions",
+              "yield"
+            ],
+            "additionalProperties": false,
             "properties": {
-              "step_id": { "type": "string", "pattern": "^(default|project):[a-z][a-z0-9-]{0,63}$" },
-              "presence": { "type": "string", "enum": ["not_admitted", "admitted_not_fired", "fired", "fired_but_refused", "after_window", "indeterminate"] },
-              "assurance_verdict": { "type": ["string", "null"], "enum": ["checked", "degraded", "not_reached", "never_performed", "attempted_over_empty_scope", "unadjudicated", null] },
-              "structural_limit": { "type": ["string", "null"], "description": "The step's declared cannotReach class, reported apart from degraded." },
-              "yield": { "type": "object", "description": "Per resolution, source and severity: one $defs/count per enum member." }
+              "plan_id": { "type": "string" },
+              "step_id": {"type": "string", "pattern": "^(default|project):[a-z][a-z0-9-]{0,63}$"},
+              "presence": {
+                "type": "string",
+                "enum": [
+                  "not_admitted",
+                  "admitted_not_fired",
+                  "fired",
+                  "fired_but_refused",
+                  "after_window",
+                  "indeterminate"
+                ]
+              },
+              "reason": {
+                "type": ["string", "null"],
+                "description": "Why the step was not admitted, or why an admitted step did not run when its record says so; null for every other presence."
+              },
+              "firings": { "type": "integer", "minimum": 0 },
+              "assurance_verdict": {
+                "type": ["string", "null"],
+                "enum": [
+                  "checked",
+                  "degraded",
+                  "not_reached",
+                  "never_performed",
+                  "attempted_over_empty_scope",
+                  "unadjudicated",
+                  null
+                ]
+              },
+              "structural_limit": {
+                "type": ["string", "null"],
+                "description": "The step's declared cannotReach class, reported apart from degraded."
+              },
+              "versions": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "The versions the step had, in their order."
+              },
+              "yield": {
+                "oneOf": [{"$ref": "#/$defs/yield"}, {"type": "null"}],
+                "description": "Null for a step that did not run."
+              }
             }
+          },
+          "description": "One row per plan and finding-filing step of the roster."
+        },
+        "coverage": {
+          "$ref": "#/$defs/count",
+          "description": "The steps that fired, over every finding-filing step in the window, admitted or not."
+        },
+        "admitted": { "$ref": "#/$defs/count", "description": "The steps the plan instances admitted, over the same population." },
+        "yield": { "$ref": "#/$defs/yield" },
+        "unattributed": { "$ref": "#/$defs/count", "description": "Findings no step of the roster can be named for." },
+        "second_reading_yield": {
+          "$ref": "#/$defs/count",
+          "description": "Committed findings of the second code reading that no finding of the first duplicates, over all committed findings of the two readings; withheld where the plan ran one reading."
+        },
+        "escape_distance": {
+          "type": "object",
+          "description": "Every finding by the stage that caught it, the cheapest first, over the findings of all stages.",
+          "required": ["build", "self_review", "automatic_review", "human"],
+          "additionalProperties": false,
+          "properties": {
+            "build": { "$ref": "#/$defs/count" },
+            "self_review": { "$ref": "#/$defs/count" },
+            "automatic_review": { "$ref": "#/$defs/count" },
+            "human": { "$ref": "#/$defs/count" }
           }
         },
-        "coverage": { "$ref": "#/$defs/count" },
-        "second_reading_yield": { "description": "Committed findings of the second code reading that no finding of the first duplicates, over all committed findings of the two readings (Phase Workflows Specification, second-code-reading); withheld where the plan ran one reading." },
-        "escape_distance": { "type": "object", "description": "Per detecting stage (build, self_review, automatic_review, human): one $defs/count." }
+        "apart": {
+          "type": "object",
+          "description": "Every finding of the sources that have no place in the order of the stages, over all findings.",
+          "required": ["analysis", "qgate", "security_audit", "code_review"],
+          "additionalProperties": false,
+          "properties": {
+            "analysis": { "$ref": "#/$defs/count" },
+            "qgate": { "$ref": "#/$defs/count" },
+            "security_audit": { "$ref": "#/$defs/count" },
+            "code_review": { "$ref": "#/$defs/count" }
+          }
+        }
       }
     },
-    "review_retrospective": { "type": ["object", "null"], "description": "Null when the plan has no pull request (with the reason in instruments)." },
-    "footprint": { "type": "object", "description": "Three-way reconciliation results." },
+    "review_retrospective": {
+      "oneOf": [{"$ref": "#/$defs/reviews"}, {"type": "null"}],
+      "description": "Null when no plan of the report has a pull request."
+    },
+    "review_missing": { "type": "array", "items": { "$ref": "#/$defs/missing" }, "description": "The plans without a review section." },
+    "footprint": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "plan_id",
+          "state",
+          "cause",
+          "declared_vs_derived",
+          "declared_vs_realized",
+          "derived_vs_realized",
+          "modify_shortfall",
+          "untouched_conditional",
+          "untouched_read_only",
+          "coverage",
+          "unplanned",
+          "quality_gate_autofix_paths",
+          "deliverables"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "plan_id": { "type": "string" },
+          "state": {
+            "type": "string",
+            "minLength": 1,
+            "description": "measured, change_ledger_unread for a measured capture whose changes nobody can attribute, or why the realized footprint was not captured."
+          },
+          "cause": { "type": ["string", "null"] },
+          "declared_vs_derived": { "oneOf": [{ "$ref": "#/$defs/difference" }, { "type": "null" }] },
+          "declared_vs_realized": { "oneOf": [{ "$ref": "#/$defs/difference" }, { "type": "null" }] },
+          "derived_vs_realized": { "oneOf": [{ "$ref": "#/$defs/difference" }, { "type": "null" }] },
+          "modify_shortfall": { "type": "array", "items": { "type": "string" } },
+          "untouched_conditional": { "type": "array", "items": { "type": "string" } },
+          "untouched_read_only": { "type": "array", "items": { "type": "string" } },
+          "coverage": { "$ref": "#/$defs/count" },
+          "unplanned": { "type": "array", "items": { "type": "string" } },
+          "quality_gate_autofix_paths": { "type": "array", "items": { "type": "string" } },
+          "deliverables": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["deliverable", "coverage", "modify_shortfall"],
+              "additionalProperties": false,
+              "properties": {
+                "deliverable": { "type": "integer", "minimum": 0 },
+                "coverage": { "$ref": "#/$defs/count" },
+                "modify_shortfall": { "type": "array", "items": { "type": "string" } }
+              }
+            }
+          }
+        }
+      },
+      "description": "One three-way reconciliation per plan."
+    },
     "spend": {
-      "type": ["object", "null"],
-      "description": "The tokens used, read from the metrics snapshot, by phase, spend class, and step; null in corpus mode for plans whose metrics are unreadable (counted as floor).",
-      "required": ["measured_until", "excluded_steps"],
-      "properties": {
-        "measured_until": { "type": "string", "format": "date-time", "description": "Instant of the snapshot (plan mode) or the latest snapshot instant folded (corpus mode)." },
-        "excluded_steps": { "type": "array", "items": { "type": "string" }, "description": "Steps outside the window: the report's own step and every later step of the plan instance in force." },
-        "per_phase": { "type": "object", "description": "Per phase: total_tokens with tokens_in and tokens_out as $defs/count, with population stamp and boundary (closed, re_entered, provisional)." },
-        "per_spend_class": { "type": "object", "description": "Per spend class (submitted, findings_only, no_product, unmeasured) and termination status: one $defs/count." },
-        "per_step": { "type": "object", "description": "Per finding-filing step and firing cause: one $defs/count." }
-      }
+      "oneOf": [{"$ref": "#/$defs/spend"}, {"type": "null"}],
+      "description": "The tokens used, read from the usage rows, by phase, spend class, and step. Null when no plan has readable rows."
     },
+    "spend_missing": { "type": "array", "items": { "$ref": "#/$defs/missing" }, "description": "The plans without readable usage rows." },
     "instruments": {
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["instrument", "gates_merge", "proves", "falsifiable_preconditions", "self_included"],
+        "required": [
+          "instrument",
+          "versions",
+          "gates_merge",
+          "proves",
+          "falsifiable_preconditions",
+          "self_included",
+          "self_included_reason",
+          "status",
+          "reason",
+          "findings"
+        ],
         "additionalProperties": false,
         "properties": {
-          "instrument": { "type": "string" },
+          "instrument": { "type": "string", "minLength": 1 },
+          "versions": {
+            "type": "array",
+            "items": { "type": "string" },
+            "minItems": 1,
+            "description": "The versions of what produced its input and its verdict."
+          },
           "gates_merge": { "type": "boolean", "const": false },
           "proves": { "type": "string" },
           "falsifiable_preconditions": { "type": "array", "items": { "type": "string" } },
           "self_included": { "type": "boolean" },
-          "self_included_reason": { "type": ["string", "null"] },
-          "status": { "type": "string", "enum": ["measured", "unmeasured", "withheld"] }
+          "self_included_reason": {
+            "type": ["string", "null"],
+            "description": "Set exactly when the instrument is outside its own population."
+          },
+          "status": { "type": "string", "enum": ["measured", "withheld", "unmeasured"] },
+          "reason": { "type": ["string", "null"], "description": "Why the instrument did not measure; null when it did." },
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["plan_id", "code", "detail"],
+              "additionalProperties": false,
+              "properties": {
+                "plan_id": { "type": "string" },
+                "code": { "type": "string", "minLength": 1 },
+                "detail": { "type": "string" }
+              }
+            }
+          }
         }
-      }
+      },
+      "minItems": 1,
+      "description": "Every instrument of the report, the census of the instruments among them."
+    },
+    "instrument_census": {
+      "$ref": "#/$defs/count",
+      "description": "The instruments that measured, over all instruments, the census itself included."
     }
   }
 }

@@ -1,0 +1,52 @@
+= ADR 182: The Quality Report Lists Rows and the Figures Derived From Them
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+`quality-report.json` (PM-WF-30) had a schema and no writer. The schema had no place for the version and the findings of
+an instrument, for the stores a figure was read from, or for the reason a plan has no review section. The report of a
+corpus has the same schema as that of a plan and has to equal it for one plan.
+
+== Decision
+
+* The document holds the rows of its plans, one per step, pull request, reviewer and footprint with the plan's id, and
+  the figures derived from them. More plans add rows and change no shape. A pull request lists what each review of each
+  round saw, and no commit stands for all of them.
+* A figure is a `ReportCount`: a value with its population and one of the states `measured`, `withheld`, `unmeasured`,
+  `unmeasurable` and `floor`. Its constructor refuses a zero without a reason, a value over an empty population and a
+  measured figure over a store that was not read (`stores_reached` below `stores_expected`).
+* Figures of two versions of one producer are never added: the sum is withheld as `instrument_versions_differ`, and its
+  `strata` hold one figure per producer and version.
+* A plan without a pull request, or whose usage cannot be read, is named in `missing` with its reason; the section is
+  `null` only when no plan has it.
+* Every object of the schema is closed and requires all its members. The schema stays version 1, because nothing wrote a
+  document of it before. Its new digest is `32208866f5c1ac8e76d2a36fb6536e24b9fab68cdb1b8de10d83f86b886d2bc3`.
+* The store replaces the whole document in the caller's transaction, so the digest sidecar covers it. A report of a
+  corpus or of another plan is refused: it is answered, not kept.
+
+== Alternatives Considered
+
+* A figure as a number with a separate list of the unmeasured ones: not taken, because a reader that skips the list takes
+  an unread store for a zero.
+* A schema of its own for the corpus: not taken, because the two would drift apart.
+* Version 2: not taken, because no document of version 1 exists.
+
+== Consequences
+
+* A reader finds out from the figure alone whether it can be compared.
+* A figure that is added to the report needs a population, and a reason for its zero.
+
+== Source
+
+* `pm-core/src/main/java/de/planmarshall/core/store/QualityReportRecord.java`, `ReportCount.java`,
+  `QualityReportCodec.java`, `QualityReportStore.java`
+* link:../../../../doc/specification/store-schemas/05-metrics-and-quality-report.adoc#quality-report[Store Schemas §
+  Quality Report Record]

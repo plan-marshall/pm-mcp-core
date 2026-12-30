@@ -1713,6 +1713,15 @@ its site. The record refuses a round whose parts contradict each other.
 `SelfReviewRoundCodec`:: Reads and writes one line strictly (`self-review-round.schema.json`,
 link:{spec}/store-schemas/03-findings-and-review-records.adoc#self-review-round[Store Schemas § Self-Review Round
 Record]).
+`QualityReportRecord`, `ReportCount`, `QualityReportCodec`, `QualityReportStore`:: `plans/<plan_id>/quality-report.json`,
+the report of the quality report engine. The sections are `ReportQualityChain`, `ReportReviews`, `ReportFootprint` and
+`ReportSpend`, and every figure is a `ReportCount` whose constructor refuses a zero without a reason. The codec writes and
+requires every member of `quality-report.schema.json`. `replace(transaction, report)` writes the whole document and refuses
+the report of a corpus or of another plan
+(link:../adr/core-store/182-the-quality-report-lists-rows-and-the-figures-derived-from-them.adoc[ADR 182]).
+`ReviewParticipationLog`:: `plans/<plan_id>/review-participation.jsonl`. `append(transaction, participation)` adds a line,
+`appendAll` those of one observation in one transaction, and `read().current()` answers the last readable record of each pull request, round and bot; `complete()` says whether a
+later one can be missing.
 `SelfReviewRoundLog`:: `plans/<plan_id>/self-review-rounds.jsonl`; only a plan has one. `append(transaction, round)` adds
 one line as an append target to the plan's transaction. `Lines.selfReview()` is the member `self_review` of the landing
 facts: the outcome of the last round, and `not_run` when there is none or the last line is refused or torn. An earlier
