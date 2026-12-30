@@ -80,11 +80,11 @@ The document reviews between 2026-12-27 and 2026-12-29 changed or sharpened the 
 - OBSERVED: `RoleGrader` refuses a check without a verdict with `judge_unfit` and does not store it.
   - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: RoleGrader.java:225, :139; model-work/01:369
 - OBSERVED: `WorkflowStatus` and `status.schema.json` admit `[bcgp]-` for the three job references, and the kinds of `active_jobs` hold no probe.
-  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkflowStatus.java:248-254; status.schema.json:471, :525; identifiers/01:224
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkflowStatus.java:250-252; status.schema.json:471, :525; identifiers/01:224
 - OBSERVED: `EnrolmentCodec` reads eleven removed glyph names as no glyph.
   - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: EnrolmentCodec.java:112, :457
 - OBSERVED: `BuildLogParsers.TEST_VERBS` holds `test` and not `e2e`, and `ChangeLedgerRowStep` decides by it which gate is asked for its tests.
-  - verdict: corroborated | checked_at: 42d35319c | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: BuildLogParsers.java:89; ChangeLedgerRowStep.java:115, :454, :536
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: BuildLogParsers.java:89; ChangeLedgerRowStep.java:115, :454, :536
 - HYPOTHESIS: no gate carries the verb `test`; confirm at the gate kinds and `CanonicalBuildVerb`.
   - verdict: unverifiable | checked_at: 42d35319c | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: the enum still holds TEST (CanonicalBuildVerb.java:33); read at outline
 - OBSERVED: an ended epic refuses with `act_not_available` in every caller of `EpicActGuard`, and `epic_ended` and `project_released` are no refusal anywhere.
@@ -177,7 +177,7 @@ The document reviews between 2026-12-27 and 2026-12-29 changed or sharpened the 
 
 - Depends on: none
 - Waits outside this epic: none. PLAN-SE-04 of `pm-mcp-core-shared-engine` has landed (#1353, `729a6150d`), and this spec was read again at `8bb222261`: the rule stands in `PlanStructureCheck`, its findings in the golden files. The clients' epic `ui-improvements-3` waits for deliverable 5.
-- Overlaps: `WorkflowStatus` with its schema and the pins of `pm-core` with PLAN-CL-121 (which adds a typed read there), so not beside it without the operator's word; `BuildLogParsers`, `EnrolmentCodec`, the pins and their guides with the running PLAN-CL-120, so it starts after that has landed; the pins, `core-store.adoc` and the registers with PLAN-CL-119; `EngineFixtures` alone with PLAN-SE-02 of `pm-mcp-core-shared-engine`, which holds nothing back; the pins with PLAN-CL-123 to PLAN-CL-126; `analysis-result.schema.json` and the project's `code_analysis` with PLAN-CL-125.
+- Overlaps: `WorkflowStatus` with its schema and the pins of `pm-core` with PLAN-CL-121 (which adds a typed read there), so not beside it without the operator's word; the pins, `core-store.adoc` and the registers with PLAN-CL-119; `EngineFixtures` alone with PLAN-SE-02 of `pm-mcp-core-shared-engine`, which holds nothing back; the pins with PLAN-CL-123 to PLAN-CL-126; `analysis-result.schema.json` and the project's `code_analysis` with PLAN-CL-125.
 
 ## Hand-Off Command
 
