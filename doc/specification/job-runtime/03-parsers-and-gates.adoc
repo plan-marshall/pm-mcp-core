@@ -57,6 +57,102 @@ A report is read as a stream, never whole, within the compiled caps of link:../t
 A repeated counter is refused, so a later value never overrides an earlier one: a JaCoCo report that carries a counter type twice at the report root or twice within one class, an LCOV record that carries one of the counter lines `LF`, `LH`, `BRF`, `BRH`, `FNF` or `FNH` twice, and an Istanbul summary that carries a key twice in one object. A report file that cannot be read is refused naming its file name, never its directory. A refusal echoes at most 256 characters of report content after its format prefix, so a hostile long type name, counter value or file name is cut in the reason. A limit above the range of the quantity it sizes is refused by name when the module loads, never narrowed by overflow, and an XML report is read by a factory that also allows no protocol for an external DTD or schema where the implementation accepts it, the JDK's built-in StAX implementation being the supported one (link:../../../pm-core/doc/adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR `core-build/009`]).
 
 
+[#mutation-report-parsers]
+=== Native Mutation Report Parsers
+_Implementation watch: link:../../implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-138[PM-WATCH-PHASE-138]_
+
+The mutation step reads the report its template names (xref:02-confinement-and-environment.adoc#mutation-verb[Server-only `mutation` verb]) through the parser the build-system record names as `mutation_parser` (link:../domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions Specification, Build Systems]). Two implementations are compiled: `pit-xml`, PIT's XML report, which locates a mutant by class and line, and `mutation-report-json`, the JSON mutation report several mutation tools write (Stryker for JavaScript, .NET and Scala among them), which locates a mutant by file and line range and names the tests that cover it. Both yield one result model (link:../phase-workflows/03-q-gate-and-execute.adoc#mutation-step[Phase Workflows Specification, Mutation Step]):
+
+[cols="2,2,3",options="header"]
+|===
+|In the report |Result |Rule
+
+|A mutant whose tests ran and passed
+|`surviving_mutant`, `reason: survived`
+|Its file, line and mutator, and the class where the report names one.
+
+|A mutant no test covers
+|`surviving_mutant`, `reason: no_coverage`
+|Never counted as killed and never left out: a change no test reaches is the weakest case, not a neutral one.
+
+|A mutant that timed out
+|`not_mutated: timed_out`
+|Never counted as killed, although the tool's own score counts it so.
+
+|A mutant the tool ignored
+|`not_mutated: excluded`
+|Names the setting or the comment the report gives as the reason; without one, the status alone.
+
+|A mutant that did not compile or failed at run time, or a memory error of its run
+|`not_mutated: no_viable_mutant`
+|For the unit of changed code it belongs to, where no other mutant of that unit ran to an outcome.
+
+|A mutant without an outcome
+|none
+|A report that holds one is incomplete and is refused.
+|===
+
+The step reads the report whatever the job's exit code: the job's exit tells only whether the tool ran. A job that ended without a report, a report that cannot be read, is cut, is older than the job's start, or holds a status the parser does not know is `failed_unparsed` naming the format, never a run without survivors. The report is read as a stream within the compiled caps of the coverage reports (link:../timeouts/03-retention-harness-config.adoc#coverage-limits[Timeouts & Budgets Specification, Coverage Report Limits]), an XML report with DTD support off as there (<<_native_coverage_report_parsers>>), and source text a report embeds per file is skipped, never loaded.
+
+[#sarif-reader]
+=== Native SARIF Reader
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty]_
+
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-52[PM-WATCH-EXT-52]_
+
+A local code analysis provider (<<local-analysis-provider>>) writes its results as a SARIF 2.1.0 log into its job directory, and one compiled reader of `core.build` maps every such log into findings, so that a further tool is a catalogue record and never a parser. The reader returns the mapped results or a refusal that names the format, never an empty list for a log it could not read.
+
+[cols="1,3"]
+|===
+|Finding member |Read from the log
+
+|`rule_id`
+|The result's `ruleId`, else its `rule.id`. A result with neither is refused.
+
+|`file_path`, `line`
+|The first entry of `locations` with a `physicalLocation`: its `artifactLocation.uri`, resolved against the run's `originalUriBaseIds` and made relative to the worktree root, and `region.startLine`. A result without a physical location is unlocated (`null` for both). A location that resolves outside the worktree root refuses the log.
+
+|`severity`
+|The table below.
+
+|`summary`
+|Composed by the server from the rule id and the location; no text of the tool.
+
+|`body`
+|The result's `message.text`, external text: it passes the ingestion validator (<<ingestion-validator>>) and the screening batch before a model reads it, like every analysis message (<<evidence-gathering>>).
+
+|`provider_ref.issue_key`
+|The duplicate key: the SHA-256, in lower-case hex, of the rule id, the file path, and the digest of the redacted text of the located line — the line's text with every registry value and provider-shaped token replaced, as the sanity check's markers redact a line (link:../phase-workflows/09-sanity-check.adoc#sanity-step-markers[Phase Workflows Specification, `markers`]) — one component per line. Equal keys of one log are told apart by their occurrence. The settlement step reads the line from the worktree; the reader stays a pure function of the log. A re-run that yields a key the plan's ledger already holds files no second finding.
+|===
+
+The severity follows the map of the code scanning adapter, the security severity first and the level only without one (link:../phase-workflows/05-finalize-review-metrics-descriptor.adoc#code-scanning-provider[Phase Workflows Specification, Code Scanning Alerts]): the rule's `properties.security-severity`, a number from `0.0` to `10.0`, where the rule carries one, else the result's `level`, else the rule's `defaultConfiguration.level`. A result with neither, with `none`, or with a value outside the table is `info`, never a guess upward.
+
+[cols="2,2,1"]
+|===
+|`security-severity` |`level` |`severity`
+
+|`9.0` to `10.0`
+|—
+|`critical`
+
+|`7.0` to below `9.0`
+|`error`
+|`major`
+
+|`4.0` to below `7.0`
+|`warning`
+|`minor`
+
+|below `4.0`
+|`note`
+|`info`
+|===
+
+* *Left out*: a result with a non-empty `suppressions` array and a result with `baselineState: absent` are no findings; the job facts count them, and the comment that suppresses a result in the source is an item of the sanity check where the plan added it (link:../phase-workflows/09-sanity-check.adoc#sanity-step-markers[`markers`]).
+* *Not read*: `fixes`, `codeFlows`, the taxonomies and the rule's help text are skipped and never stored: a tool's proposed fix is untrusted text and is never applied, and a finding names its rule by `rule_id` alone. Source text a log embeds (`snippet`, `artifacts[].contents`) is skipped, never loaded.
+* *Never clean by default*: a job that ended without a log, a log that cannot be read, is cut, is older than the job's start, declares another `version` than `2.1.0`, or whose run reports `invocations[].executionSuccessful: false` is `failed_unparsed` naming the format, never a run without results. A log with several `runs` is read whole, and one refused run refuses the log.
+* *Bounds*: the log is read as a stream within the compiled caps of the coverage reports (link:../timeouts/03-retention-harness-config.adoc#coverage-limits[Timeouts & Budgets Specification, Coverage Report Limits]); a log larger than its cap is refused naming the cap, and a refusal echoes at most 256 characters of the log.
+
 [#changed-uncovered]
 === Changed Lines without Coverage
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty]_
@@ -173,9 +269,27 @@ A worker can reproduce licensed code it has seen without saying so, and no other
 
 * *Off unless the operator enables it, per project*: the provider runs only for a project whose operator file `local-config.json` holds `integrations.provenance` (link:../store-schemas/08-project-configuration-local.adoc[Store Schemas Specification, Project Configuration (Local)]): the service's HTTPS `url` and its `credential_key`, `null` for a service on the operator's own network that takes no credential. The operator act that writes it shows what leaves the machine (the added lines of every plan of the project, with their file paths) and to which origin, and records `consented_at`. No team file and no machine default can enable it, because the decision to send a repository's code to a service is the operator's for each project.
 * *What is sent*: the lines the plan's branch adds against its merge base, per file, never an unchanged file, a deleted line, or a file outside the plan's footprint. The request goes only to the configured origin, through the outbound HTTPS stack, with the credential of its key (link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc[Credentials & Enrolment Specification, Audit & Outbound HTTPS]).
-* *When*: once per pushed `HEAD` of the plan branch, as one constituent of `finalize.concurrent-wait` with target kind `commit`; it needs no CI and no pull request, but a pushed `HEAD`: a local-only plan pushes none and runs no code analysis provider, this one included. A result is current only for its `HEAD`.
+* *When*: once per pushed `HEAD` of the plan branch, as one constituent of `finalize.concurrent-wait` with target kind `commit`; it needs no CI and no pull request, but a pushed `HEAD`: a local-only plan pushes none and runs no remote code analysis provider, this one included, while a local one runs for it too (<<local-analysis-provider>>). A result is current only for its `HEAD`.
 * *Result*: the provider has no quality gate. Every match becomes one finding of source `analysis` and provider `provenance`, kind `issue`, with the file, the added line range, the matched share in percent, the component and its version, the licences the service names, and the service's URL for the match; the analysis result record's `status` is `findings` when one match exists, `passed` when none, and `undecidable` when the service refused, failed, or answered outside its schema (rate limit, quota, timeout). The service's text is external text: it passes the ingestion validator and the screening batch like every analysis message (<<evidence-gathering>>).
 * *Remediation*: `findings` and `undecidable` call `remediation.analysis` like every provider: `retry` asks again, `fix` rewrites the matched lines in the branch, and `request_waiver` asks the operator, who may waive `findings:provenance` for the plan with a reason.
+
+[#local-analysis-provider]
+=== Local Code Analysis Providers
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXEC-6[PM-EXEC-6: Adaptive Build Timeouts, Coverage Parsing & Gate Honesty]_
+
+_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-52[PM-WATCH-EXT-52], link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-53[PM-WATCH-EXT-53]_
+
+A finding of an analysis tool that reaches the plan only after the push costs a commit, a CI run and a remediation round. A *local* code analysis provider is a code analysis provider behind the code-analysis contract that the server runs itself, on the plan's worktree, as a confined job without a credential and without the network; no model decides whether it runs. The release ships the record `semgrep` (link:../domain-extensions/07-catalogues.adoc#catalogue-local-analysis[Domain Extensions Specification, Local Analysis Providers]).
+
+* *Configured by the team*: the provider runs for a project whose `project.json` holds `integrations.<provider_id>.rules`, the directory of the project's own rule files as a path relative to the repository root, and whose enrolment or machine holds the record's host tool. The value is a directory inside the repository and nothing else: an absolute path, a `..` segment, a URL, and a path that does not name a directory of the worktree after its symbolic links are resolved inside the worktree root are refused when the configuration is read and again at every job start (`analysis_rules_invalid`), and the server renders the directory into the argument vector as its absolute path, so that no value is read by the tool as the name of a rule set it would fetch. No rule is shipped with the release and none is fetched.
+* *When*: as the step `default:local-analysis` of the end-of-phase verification of every lane (link:../phase-workflows/03-q-gate-and-execute.adoc#local-analysis-step[Phase Workflows Specification, Local Analysis Step]), a local-only plan included, since the step needs no remote.
+* *What is scanned*: the files of the realized footprint that exist in the worktree, never a deleted path and never the whole tree. A footprint without such a file starts no job, and the step records that scope decision and passes.
+* *The job*: a `build` job (budget key `analysis:<provider_id>`, learned and escalated like a build verb's; it takes a build slot) in the plan's worktree. The server composes the argument vector from the record's template and three values of its own: the rule directory, the output file below the job directory, and the target files; no worker and no tool call supplies an argument. A target list beyond the compiled bound of an argument vector runs as several jobs of the step, which passes only when every one of them did. The host tool is the enrolled one under its pin (link:../store-schemas/12-machine-stores.adoc#host-tool-pin[Store Schemas Specification, What a Host Tool's Pin Covers]).
+* *Confinement*: the confinement of a build job of the project (xref:02-confinement-and-environment.adoc#build-egress[Build Egress & Build Read Set]) with three differences: its egress proxy admits no host, whatever the enrolment's `egress_hosts` and `build_network` say; its read set leaves out the `build_credential_files`; and it writes only below its job directory, where the record's `environment` also points the tool's settings and cache files, the worktree being read-only for it _(provisional until a confined run of the shipped record is verified with it)_.
+* *Reading the result*: the record's `ran_exit_codes` name the exit codes at which the tool ran to its end, whatever it found. At one of them the server reads the output file with the SARIF reader (<<sarif-reader>>). Every other end is no result: another exit code or a signal is the transport outcome `provider_unavailable`, and a log the reader refuses, a missing one included, is `malformed_response`; the failure names the exit code. A `timed_out` job is a no-verdict outcome like every job. None of them is read as a run without results.
+* *Findings*: every mapped result is a finding of source `analysis` and the provider's id. Its `blocking` follows the producer's declared class (link:../store-schemas/03-findings-and-review-records.adoc#_findings_ledger_record_findings_jsonl[Store Schemas Specification, Immutable Severity, Mutable Blocking]): a result located on a line the plan added or changed (the job's `changed_lines`, <<changed-uncovered>>) and an unlocated result are plan-caused and blocking, whatever their severity; a result on another line of a scanned file was there before the plan and is filed non-blocking, so that it is visible and never charged to the plan. No scan of the base is run for it.
+* *Status and remedy*: the provider has no quality gate. Its `analysis.status` is `findings` with at least one blocking finding, `passed` with none, and `undecidable` for an end without a result. It is recorded as one analysis result record of target `commit` with the worktree's `HEAD` (link:../store-schemas/03-findings-and-review-records.adoc#analysis-result[Store Schemas Specification, Analysis Result Record]) and is current only for the `worktree_sha` its job read (<<worktree-sha>>). `findings` and `undecidable` fail the step, and the sweep enters the build remediation with one failure envelope of class `build` per blocking finding (kind `quality_gate`, its source the provider id, its message the finding's `summary`) or one of kind `unparsed` for an end without a result (<<evidence-gathering>>); the tool's own text reaches a worker only as the finding's screened `body`.
+* *Not a wait of finalize*: a local provider is no constituent of `default:analysis-roundtrip` and contributes nothing to `analysis_status`; its findings are fixed before the push.
 
 [#ingestion-validator]
 === Ingestion Validator (Level 1, `PM-SEC-1`)
