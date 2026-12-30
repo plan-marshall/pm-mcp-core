@@ -219,7 +219,7 @@ final class ProseStructure {
                 afterBlank = true;
                 return;
             }
-            if (isVerbatim(line)) {
+            if (isVerbatim(line) || OPEN_BLOCK.equals(line) && attributes.isVerbatim()) {
                 breakListUnlessAttached();
                 skipVerbatim(line);
             } else if (isTable(line)) {
@@ -256,6 +256,7 @@ final class ProseStructure {
         private void readCompound(String delimiter) {
             var isAttached = isAttachedHere();
             endParagraph();
+            attributes = BlockAttributes.NONE;
             if (openBlock != null) {
                 // a block inside the attached one is a part of it
                 attached = !delimiter.equals(openBlock);
@@ -277,6 +278,9 @@ final class ProseStructure {
             }
             if ("+".equals(line)) {
                 endParagraph();
+                if (list != null) {
+                    list.needsText = false;
+                }
                 attached = true;
                 return;
             }
@@ -285,17 +289,51 @@ final class ProseStructure {
             } else if (isCaption(line) && paragraph.isEmpty()) {
                 breakListUnlessAttached();
                 texts.add(new Draft(Place.CAPTION, List.of(new Line(line.substring(1), index + 1))));
+            } else if (isShownAsWritten(line)) {
+                skipAsWritten();
             } else {
                 marker(line).ifPresentOrElse(marker -> readItem(line, marker), () -> readPlain(line));
             }
         }
 
+        /** Whether a text begins here that states nothing: one of a verbatim style, or an indented one without any. */
+        private boolean isShownAsWritten(String line) {
+            var isIndented = line.startsWith(" ") || line.startsWith("\t");
+            return paragraph.isEmpty() && (attributes.isVerbatim() || isIndented && attributes.style().isEmpty()
+                    && marker(line).isEmpty() && !isTextOfATerm());
+        }
+
+        /** Whether the item is a term without a text so far, which takes the next one also behind a blank line. */
+        private boolean isTextOfATerm() {
+            return list != null && list.needsText;
+        }
+
+        /** Reads over a text to its end. Behind an item, also without a {@code +}, it is a part of the item. */
+        private void skipAsWritten() {
+            while (index + 1 < lines.length && !endsText(lines[index + 1].stripTrailing())) {
+                index++;
+            }
+            if (list != null) {
+                list.last = index + 1;
+            }
+            attributes = BlockAttributes.NONE;
+            pendingIds.clear();
+            attached = openBlock != null;
+        }
+
+        private boolean endsText(String line) {
+            return line.isBlank() || "+".equals(line) || line.startsWith("[") && line.endsWith("]") || isVerbatim(line)
+                    || isTable(line) || isCompound(line)
+                    || list != null && isOfTerm(list.marker) && marker(line).filter(list.marker::equals).isPresent();
+        }
+
         private void readPlain(String line) {
-            if (list != null && afterBlank && !attached) {
+            if (list != null && afterBlank && !attached && !list.needsText) {
                 endList();
             }
             if (list != null) {
                 list.last = index + 1;
+                list.needsText = false;
             }
             paragraph.add(new Line(line, index + 1));
             attributes = BlockAttributes.NONE;
@@ -334,7 +372,8 @@ final class ProseStructure {
             list.partial |= list.conditionEnded;
             list.last = index + 1;
             list.total++;
-            var isTerm = marker.endsWith("::") || marker.endsWith(";;");
+            var isTerm = isOfTerm(marker);
+            list.needsText = isTerm && line.endsWith(marker);
             // the marker is the normalized one, and the one of the line can be longer
             var text = isTerm ? line : line.strip().substring(line.strip().indexOf(' ')).strip();
             if (marker.equals(list.marker)) {
@@ -542,6 +581,11 @@ final class ProseStructure {
             return Optional.empty();
         }
 
+        /** Whether the marker is the delimiter behind a term. */
+        private static boolean isOfTerm(String marker) {
+            return marker.endsWith("::") || marker.endsWith(";;");
+        }
+
         /** The id, or with the first number from 2 behind it that no section or block in front of it has. */
         private String freeId(String id) {
             var free = id;
@@ -616,6 +660,8 @@ final class ProseStructure {
         private int total;
         private boolean partial;
         private boolean conditionEnded;
+        /** Whether the last item is a term that has no text yet. */
+        private boolean needsText;
 
         private ListDraft(String marker, int first, Set<String> ids) {
             this.marker = marker;
@@ -769,6 +815,11 @@ final class ProseStructure {
             var value = attributes.value("cols");
             if (value.isEmpty()) {
                 return 0;
+            }
+            var plain = number(value.replace(" ", ""));
+            if (plain > 1) {
+                // that many equal columns
+                return plain;
             }
             var columns = 0;
             for (var column : value.split("[,;]", -1)) {

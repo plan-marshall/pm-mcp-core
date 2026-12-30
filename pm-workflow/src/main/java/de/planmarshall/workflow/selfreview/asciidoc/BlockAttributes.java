@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -32,6 +33,10 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
 
     private static final String OPTIONS = "options";
     private static final Pattern NAME = Pattern.compile("[\\w-]+");
+    /** The styles of a text or an open block that is shown as written or not at all. */
+    private static final Set<String> VERBATIM_STYLES = Set.of("literal", "listing", "source", "pass", "stem",
+            "comment");
+    private static final Pattern STYLE = Pattern.compile("[^.#%]*");
     private static final Pattern SHORTHAND = Pattern.compile("([.#%])([^.#%]+)");
 
     /** @throws NullPointerException if a component or an element is {@code null} */
@@ -67,6 +72,17 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
     /** @return the id, the short one first; empty without one */
     Optional<String> id() {
         return shorthand("#").stream().findFirst().or(() -> Optional.of(value("id"))).filter(id -> !id.isEmpty());
+    }
+
+    /** @return the style of the block, the last one named; empty without one */
+    String style() {
+        return shorthands.stream().map(part -> STYLE.matcher(part).results().findFirst().orElseThrow().group())
+                .filter(style -> !style.isBlank()).reduce("", (earlier, later) -> later);
+    }
+
+    /** @return whether the style keeps the text of the block out of the prose */
+    boolean isVerbatim() {
+        return VERBATIM_STYLES.contains(style());
     }
 
     /**

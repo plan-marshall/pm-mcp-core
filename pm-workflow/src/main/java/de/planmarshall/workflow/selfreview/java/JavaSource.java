@@ -623,7 +623,8 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             if (index < code.size() && code.get(index).is("(")) {
                 builtAt.add(index);
                 var close = closing(code, index);
-                wireName = code.subList(index, close).stream().filter(token -> token.kind() == Kind.TEXT)
+                wireName = code.subList(index, close).stream()
+                        .filter(token -> token.kind() == Kind.TEXT && token.text().startsWith("\""))
                         .map(token -> value(token.text())).findFirst().orElse(name);
                 arguments = GuardConstructs.text(code.subList(index, close + 1));
                 index = close + 1;

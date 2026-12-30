@@ -90,10 +90,14 @@ public final class RemovedGuardDetector implements Detector {
         return groups;
     }
 
-    /** A guard with its place at the base, because a line and also a method can hold two of one kind and subject. */
+    /**
+     * A guard with its place at the base, because a line and also a method can hold two of one kind and subject. Two of
+     * different forms are not equal, but for a constant-time compare, which is one construct whatever its name.
+     */
     private static Removal removal(Placed placed) {
         var guard = placed.guard();
-        return new Removal(placed.source().path(), "%s %s in %s".formatted(guard.kind(), guard.subject(),
+        var form = guard.kind() == GuardKind.CONSTANT_TIME_COMPARE ? "" : guard.strength().form();
+        return new Removal(placed.source().path(), "%s %s %s in %s".formatted(guard.kind(), form, guard.subject(),
                 guard.member().identity()), guard.member().bodyFrom() + guard.place().position());
     }
 

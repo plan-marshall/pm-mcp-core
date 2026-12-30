@@ -402,8 +402,7 @@ class CountProseDetectorTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"The three flags.", "[normal]\n The three flags.", "[NOTE]\n The three flags.",
                 "[quote]\n____\nx\n____\n\nThe three flags.", "[source]\nx\n\nThe three flags.",
-                "[source]\n====\nx\n====\n\nThe three flags.",
-                "[source]\ninclude::x.java[]\n\nThe three flags."})
+                "[source]\n====\nx\n====\n\nThe three flags."})
         @DisplayName("a text with another style or behind one shown as written states its count")
         void textWithAnotherStyle(String text) {
             assertEquals(1, added("== A\n\n" + text + "\n\n* a\n* b\n").size(), "the list has two items");

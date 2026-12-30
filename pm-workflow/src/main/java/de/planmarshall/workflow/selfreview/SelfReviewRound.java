@@ -257,6 +257,9 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
     private static Map<SurfaceCandidate, String> writers(Detector detector, RoundInput input) {
         var writers = new HashMap<SurfaceCandidate, String>();
         var pending = new HashMap<>(detector.removals(input.surface()));
+        if (pending.isEmpty()) {
+            return writers;
+        }
         var later = parts(detector, input.surface());
         Map<Detector.Removal, Detector.Removal> open = new LinkedHashMap<>();
         for (var removal : later) {
@@ -275,6 +278,9 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
             var earlier = parts(detector, files);
             var still = stillMissing(open, earlier, later);
             pending.values().removeIf(each -> !still.keySet().containsAll(each));
+            if (pending.isEmpty()) {
+                break;
+            }
             open = still;
             later = earlier;
             for (var candidate : pending.keySet()) {
