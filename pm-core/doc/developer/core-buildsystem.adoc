@@ -6,7 +6,7 @@
 
 |===
 |Module |`pm-core`
-|Specification |link:../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions § Catalogues as Data, Build Systems],
+|Specification |link:../../../doc/specification/domain-extensions/08-catalogue-records.adoc#catalogue-build-systems[Domain Extensions § Catalogues as Data, Build Systems],
 link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery]
 |Decisions |link:../adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
 link:../adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc[ADR core-buildsystem/002],

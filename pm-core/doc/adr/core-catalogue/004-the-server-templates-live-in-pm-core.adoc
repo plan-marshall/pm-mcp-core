@@ -50,5 +50,5 @@ are owed to `plan-marshall/plan-marshall-mcp`.
 
 == Source
 
-PLAN-KIT-01 deliverable 1; link:../../../../doc/specification/domain-extensions/07-catalogues.adoc#catalogue-server-templates[Domain
+PLAN-KIT-01 deliverable 1; link:../../../../doc/specification/domain-extensions/08-catalogue-records.adoc#catalogue-server-templates[Domain
 Extensions § Local MCP Server Templates]; PLAN-KIT-01 Standing Constraints.
