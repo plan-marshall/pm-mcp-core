@@ -76,14 +76,14 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.createDirectories(tree.getParent());
         planned = names.next();
         renewal = new GitTreeRenewal(git);
-        began = Instant.now();
+        began = start();
     }
 
     private Worktree add(@Nullable String branchName) {
         var added = git.worktreeAdd(GitOperations.WorktreeAddInput.builder().root(repo).path(tree).branch(branchName)
                 .createBranch(branchName != null).startPoint(HEAD).build());
         assertTrue(added.isOk(), "the linked worktree is added");
-        began = Instant.now();
+        began = start();
         return listed();
     }
 
@@ -209,6 +209,13 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
                         "nothing is kept of a finished renewal"));
     }
 
+    /** The start of a job: its first file is later by the clock of the files, since a process is launched in between. */
+    private static Instant start() {
+        var start = Instant.now();
+        pass(start);
+        return start;
+    }
+
     /** Waits until the clock of the file system is past an instant. */
     private static void pass(Instant instant) {
         while (System.currentTimeMillis() < instant.toEpochMilli() + 50) {
@@ -284,7 +291,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         var content = text();
         Files.writeString(Files.createDirectories(tree.resolve("generated")).resolve("local.properties"), content);
         pass(Instant.now());
-        began = Instant.now();
+        began = start();
         Files.writeString(tree.resolve("generated/output.txt"), text());
 
         renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
@@ -292,6 +299,24 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         assertNewTree();
         assertEquals(content, Files.readString(aside.getFirst().resolve("generated/local.properties")),
                 "the file of before is in the copy");
+    }
+
+    @Test
+    @DisplayName("a tree with an ignored file from a few milliseconds before the setup began is moved aside")
+    void ignoredFileFromRightBefore() throws Exception {
+        add(planned);
+        var content = text();
+        var file = Files.createDirectories(tree.resolve("generated")).resolve("local.properties");
+        Files.writeString(file, content);
+        began = ((FileTime) Files.getAttribute(file, "unix:ctime")).toInstant().plusMillis(5);
+        pass(began);
+        Files.writeString(tree.resolve("generated/output.txt"), text());
+
+        renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
+
+        assertNewTree();
+        assertEquals(content, Files.readString(aside.getFirst().resolve("generated/local.properties")),
+                "the file from right before is in the copy");
     }
 
     @Test
@@ -305,7 +330,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         var content = text();
         Files.writeString(generated.resolve("local.properties"), content);
         pass(Instant.now());
-        var started = Instant.now();
+        var started = start();
         Files.writeString(generated.resolve("output.txt"), text());
 
         renewal.renew(repo, tree, List.of(new Span(began, installed), new Span(started, Instant.now())), aside::add);
@@ -323,7 +348,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         Files.writeString(generated.resolve("installed.txt"), text());
         var installed = Instant.now();
         pass(installed);
-        var started = Instant.now();
+        var started = start();
         Files.writeString(generated.resolve("output.txt"), text());
 
         renewal.renew(repo, tree, List.of(new Span(began, installed), new Span(started, Instant.now())), aside::add);
@@ -346,7 +371,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
                 .directory(tree.toFile()).inheritIO().start();
         assertEquals(0, process.waitFor(), "git keeps the flag in its index");
         pass(Instant.now());
-        began = Instant.now();
+        began = start();
         var content = Files.readString(file);
 
         renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
@@ -378,7 +403,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
             assertTrue(builder.commit(), "the index names the submodule");
         }
         pass(Instant.now());
-        began = Instant.now();
+        began = start();
 
         renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
 
@@ -397,7 +422,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
                 .directory(tree.toFile()).inheritIO().start();
         assertEquals(0, process.waitFor(), "the shell wrote the file");
         pass(Instant.now());
-        began = Instant.now();
+        began = start();
 
         renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
 

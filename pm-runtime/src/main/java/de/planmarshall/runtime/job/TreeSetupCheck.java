@@ -99,13 +99,12 @@ final class TreeSetupCheck {
     }
 
     /**
-     * @param log      the log of the job
-     * @param output   its output
+     * @param output   the output of the job
      * @param exitCode its exit code
      * @return what the answer of the script says; a status that contradicts the exit code is no success
      */
-    static ParseResult parse(Path log, String output, int exitCode) {
-        return ProjectScriptPayload.read(log, output).map(answer -> {
+    static ParseResult parse(String output, int exitCode) {
+        return ProjectScriptPayload.read(output).map(answer -> {
             var contradicts = answer.status() == Status.SUCCEEDED && exitCode != 0
                     || answer.status() == Status.FAILED && exitCode == 0;
             return ParseResult.builder().successMarker(answer.status() == Status.SUCCEEDED)

@@ -88,7 +88,9 @@ second hard link, or an ignored file a tool outside the runtime wrote before the
 a tree aside that holds nobody's work. A renewal that is stopped after the move leaves the tree, or the rest of it,
 there without a message. After a `git submodule update --init` in the tree, by the script too, no attempt goes on until
 the operator has removed the tree with git; the refusal says so. A file of somebody counts as theirs when the script or
-an installation wrote it, or changed only its inode, as a `chmod -R` does; so does one somebody wrote while they ran. A
+an installation wrote it, or changed only its inode, as a `chmod -R` does; so does one somebody wrote while they ran, or
+in the few milliseconds after their end by which the time of a file can lie before the clock. Before their start there is
+no such margin: the start is noted before the process exists, and a file with an earlier time counts as somebody's. A
 clock that was set back after the script and has passed its end again by the time of the renewal cannot be noticed: what
 somebody changed in that time counts as the script's.
 

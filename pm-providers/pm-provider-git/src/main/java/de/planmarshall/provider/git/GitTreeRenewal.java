@@ -23,7 +23,6 @@ import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -75,9 +74,6 @@ public final class GitTreeRenewal implements TreeRenewalPort {
     /** What git keeps in the administration directory of a worktree while an operation of somebody is under way. */
     private static final List<String> OPERATIONS = List.of("rebase-merge", "rebase-apply", "MERGE_HEAD",
             "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "sequencer");
-
-    /** How far the time of a file can lie before the clock: the kernel moves the one it writes to the disk in steps. */
-    private static final Duration CLOCK_STEP = Duration.ofMillis(20);
 
     private final GitOperations git;
 
@@ -199,7 +195,7 @@ public final class GitTreeRenewal implements TreeRenewalPort {
 
     private static boolean isWrittenIn(Path file, List<Span> written) throws IOException {
         for (var span : written) {
-            if (isChangedAfter(file, span.from().minus(CLOCK_STEP)) && !isChangedAfter(file, span.until())) {
+            if (isChangedAfter(file, span.from()) && !isChangedAfter(file, span.until())) {
                 return true;
             }
         }

@@ -323,6 +323,24 @@ class JobConfinementComposerTest {
             assertThrows(IllegalArgumentException.class, () -> confinement(paths, TMP),
                     "a write path of the store is refused");
         }
+
+        @Test
+        @DisplayName("is refused a checkout that holds the store of the runtime or lies in a protected tree")
+        void checkoutOverlapsStore() {
+            var home = Path.of(System.getProperty("user.home"));
+            for (var checkout : List.of(base.getParent(), base, base.resolve("checkout"),
+                    home.resolve(".plan-marshall/checkout"))) {
+                var enrolment = ConfinementFixture.enrolment(checkout, null, List.of(), Map.of(), List.of());
+                var job = new JobId(jobIds(JobId.Kind.PROJECT_SCRIPT).next());
+                var composer = composer();
+                var worktree = checkout.resolve(".marshall/local/worktrees/plan");
+
+                var refusal = assertThrows(IllegalArgumentException.class,
+                        () -> composer.forTreeSetup(enrolment, job, worktree), "the checkout is refused");
+
+                assertTrue(refusal.getMessage().contains("project_root"), "the refusal names the checkout");
+            }
+        }
     }
 
     @Nested

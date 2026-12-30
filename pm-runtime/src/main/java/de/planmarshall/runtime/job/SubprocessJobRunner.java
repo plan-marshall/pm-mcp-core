@@ -3587,7 +3587,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         }
         var output = complete.reading().jobOutput();
         return job.setup == null ? parser.parse(current, output, complete.cut())
-                : TreeSetupCheck.parse(job.store.logPath(current.jobId()), output, exitValue);
+                : TreeSetupCheck.parse(output, exitValue);
     }
 
     /**

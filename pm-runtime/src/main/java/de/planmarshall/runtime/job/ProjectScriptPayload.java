@@ -15,7 +15,6 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -28,7 +27,6 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
-import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StrictJson;
 
 /**
@@ -143,16 +141,21 @@ class ProjectScriptPayload {
     }
 
     /**
-     * @param log    the log of the job, named by a refusal
      * @param output the output of the script
      * @return its answer; empty when it gave none or one that does not keep to the schema
      */
-    static Optional<Output> read(Path log, String output) {
-        var answer = output.lines().filter(line -> line.startsWith("{")).reduce((_, last) -> last);
-        try {
-            return answer.map(line -> StrictJson.read(log, line.getBytes(StandardCharsets.UTF_8), FORMAT_VERSION,
-                    ProjectScriptPayload::document));
-        } catch (StoreRefusal _) {
+    static Optional<Output> read(String output) {
+        return output.lines().filter(line -> line.startsWith("{")).reduce((_, last) -> last)
+                .flatMap(ProjectScriptPayload::answer);
+    }
+
+    /** The version is no matter of {@link StrictJson#read}, which takes 1 alone where the schema takes 1.0 as well. */
+    private static Optional<Output> answer(String line) {
+        try (var parser = StrictJson.factory().createParser(line)) {
+            parser.nextToken();
+            var answer = document(parser);
+            return parser.nextToken() == null ? Optional.of(answer) : Optional.empty();
+        } catch (StrictJson.Malformed | IOException _) {
             return Optional.empty();
         }
     }
@@ -165,7 +168,7 @@ class ProjectScriptPayload {
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = StrictJson.nextField(parser, seen);
             switch (field) {
-                case VERSION_MEMBER -> parser.skipChildren();
+                case VERSION_MEMBER -> requireVersion(parser);
                 case STATUS -> status = Status.of(StrictJson.string(parser, field));
                 case SUMMARY -> summary = text(parser, field, MAX_SUMMARY);
                 case FACTS -> {
@@ -216,6 +219,13 @@ class ProjectScriptPayload {
         // the schema takes 1.0 for an integer as well, and sets no upper bound
         if (token != JsonToken.VALUE_NULL && !(token.isNumeric() && isPositiveInteger(parser.getDecimalValue()))) {
             throw StrictJson.unreadable("'%s' is an integer from 1".formatted(field));
+        }
+    }
+
+    private static void requireVersion(JsonParser parser) throws IOException {
+        if (!parser.currentToken().isNumeric()
+                || parser.getDecimalValue().compareTo(BigDecimal.valueOf(FORMAT_VERSION)) != 0) {
+            throw StrictJson.unreadable("'%s' is %d".formatted(VERSION_MEMBER, FORMAT_VERSION));
         }
     }
 

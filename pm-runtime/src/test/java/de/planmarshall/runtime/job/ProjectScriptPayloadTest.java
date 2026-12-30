@@ -50,7 +50,6 @@ class ProjectScriptPayloadTest {
 
     private static final String INPUT = "de/planmarshall/runtime/job/project-script-input-v1.schema.json";
     private static final String OUTPUT = "de/planmarshall/runtime/job/project-script-output-v1.schema.json";
-    private static final Path LOG = Path.of("job.log");
 
     private String summary;
 
@@ -139,7 +138,7 @@ class ProjectScriptPayloadTest {
                 + "\"column\":null,\"rule_id\":\"r\"}";
         var output = "{not an answer\n" + answer("failed", "") + "\ntext\n" + answer("succeeded", finding) + "\nbye\n";
 
-        assertEquals(Optional.of(new Output(Status.SUCCEEDED, summary, 1)), ProjectScriptPayload.read(LOG, output),
+        assertEquals(Optional.of(new Output(Status.SUCCEEDED, summary, 1)), ProjectScriptPayload.read(output),
                 "the last object line is read with its finding");
     }
 
@@ -161,7 +160,7 @@ class ProjectScriptPayloadTest {
                     + "[{\"category\":\"c\",\"severity\":\"info\",\"message\":\"m\",\"more\":0}]}"})
     @DisplayName("an output without a line that keeps to the schema holds no answer")
     void noAnswer(String output) {
-        assertEquals(Optional.empty(), ProjectScriptPayload.read(LOG, output), "nothing is taken for an answer");
+        assertEquals(Optional.empty(), ProjectScriptPayload.read(output), "nothing is taken for an answer");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -171,7 +170,33 @@ class ProjectScriptPayloadTest {
         var finding = "{\"category\":\"c\",\"severity\":\"info\",\"message\":\"m\",\"line\":" + line + "}";
 
         assertEquals(Optional.of(new Output(Status.SUCCEEDED, summary, 1)),
-                ProjectScriptPayload.read(LOG, answer("succeeded", finding)), "the position keeps to the schema");
+                ProjectScriptPayload.read(answer("succeeded", finding)), "the position keeps to the schema");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"1.0", "1e0", "10e-1"})
+    @DisplayName("the format version is every number the schema takes for 1")
+    void versionAsNumber(String version) {
+        var output = answer("succeeded", "").replace("\"format_version\":1", "\"format_version\":" + version);
+
+        assertEquals(Optional.of(new Output(Status.SUCCEEDED, summary, 0)), ProjectScriptPayload.read(output),
+                "the version keeps to the schema");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"1.5", "0", "\"1\"", "null", "true", "1,\"format_version\":1"})
+    @DisplayName("another format version, a second one and one that is no number make no answer")
+    void otherVersion(String version) {
+        var output = answer("succeeded", "").replace("\"format_version\":1", "\"format_version\":" + version);
+
+        assertEquals(Optional.empty(), ProjectScriptPayload.read(output), "the version is refused");
+    }
+
+    @Test
+    @DisplayName("text behind the answer on its line makes no answer")
+    void textBehindTheAnswer() {
+        assertEquals(Optional.empty(), ProjectScriptPayload.read(answer("succeeded", "") + " {}"),
+                "the line holds more than the answer");
     }
 
     @ParameterizedTest(name = "{0}")
@@ -180,7 +205,7 @@ class ProjectScriptPayloadTest {
     void noPosition(String line) {
         var finding = "{\"category\":\"c\",\"severity\":\"info\",\"message\":\"m\",\"line\":" + line + "}";
 
-        assertEquals(Optional.empty(), ProjectScriptPayload.read(LOG, answer("succeeded", finding)),
+        assertEquals(Optional.empty(), ProjectScriptPayload.read(answer("succeeded", finding)),
                 "the position is refused");
     }
 
@@ -190,7 +215,7 @@ class ProjectScriptPayloadTest {
         summary = "\uD83D\uDE00".repeat(ProjectScriptPayload.MAX_SUMMARY);
 
         assertEquals(Optional.of(new Output(Status.SUCCEEDED, summary, 0)),
-                ProjectScriptPayload.read(LOG, answer("succeeded", "")), "a summary at its bound is read");
+                ProjectScriptPayload.read(answer("succeeded", "")), "a summary at its bound is read");
     }
 
     @Test
@@ -198,7 +223,7 @@ class ProjectScriptPayloadTest {
     void longSummary() {
         summary = "s".repeat(ProjectScriptPayload.MAX_SUMMARY + 1);
 
-        assertEquals(Optional.empty(), ProjectScriptPayload.read(LOG, answer("succeeded", "")),
+        assertEquals(Optional.empty(), ProjectScriptPayload.read(answer("succeeded", "")),
                 "a summary beyond its bound is refused");
     }
 
@@ -206,10 +231,10 @@ class ProjectScriptPayloadTest {
     @DisplayName("a status that contradicts the exit code is recorded and no success")
     void contradiction() {
         var code = Generators.integers(1, 120).next();
-        var claimed = TreeSetupCheck.parse(LOG, answer("succeeded", ""), code);
-        var denied = TreeSetupCheck.parse(LOG, answer("failed", ""), 0);
-        var agreed = TreeSetupCheck.parse(LOG, answer("succeeded", ""), 0);
-        var none = TreeSetupCheck.parse(LOG, summary, 0);
+        var claimed = TreeSetupCheck.parse(answer("succeeded", ""), code);
+        var denied = TreeSetupCheck.parse(answer("failed", ""), 0);
+        var agreed = TreeSetupCheck.parse(answer("succeeded", ""), 0);
+        var none = TreeSetupCheck.parse(summary, 0);
 
         assertAll(
                 () -> assertEquals(new SelfReportContradiction("succeeded", (long) code, "exit code " + code),
