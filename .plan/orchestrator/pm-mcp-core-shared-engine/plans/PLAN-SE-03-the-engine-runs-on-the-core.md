@@ -37,14 +37,14 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 3. **The step kinds enter and take their events (tests first, P1).** `job` parks its job or routes `refused` at once, `job llm` parks its tasks, `question` waits; the events job settled, tasks settled, question resolved and time elapsed give the outcomes of today, the implicit route of `lost` included.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-4. **The adapter goes one state at a time and does pm's work in between (tests first).** The hold of the dialect answers yes at every state, so each call of the core ends at the next state, and the adapter calls `resume` until the plan rests, ends or is stopped. Between two calls it runs the type of PLAN-SE-02: history, phase, revision window (`RevisionWindow.left` included, at the state that calls the hand-back too), a version composed at the entry with a new runtime for its units, for which the composition is told the state left and its outcome (`InstanceComposition.Entry`), and it hands the next call a fresh subject. It counts the chain itself. The core cannot see three things, so the adapter checks them before it calls, each with a test: the pending condition before `resume` and before `advance`; the pause before `resume` and before `advance`, there after the check that the state accepts the event; the call that pm refuses, before `resume` at a state that calls and again at each attempt. After a stop that answers an event the event was not taken and is sent again; the instance and the effects of `Step.Held` are both stored. A test also shows `step_out`, the fallback of a spent condition budget, and a plan that is held and goes on after a restart.
+4. **The adapter goes one state at a time and does pm's work in between (tests first).** The hold of the dialect answers yes at every state, so each call of the core ends at the next state, and the adapter calls `resume` until the plan rests, ends or is stopped. The seam is the package-private interface `StateWalk` of PLAN-SE-02, which `EngineWalk` implements and `WorkflowEngine.walk` builds; the adapter is a second implementation of it and stands in the package `engine`, because `StatePassage`, `Frames`, `Advance` and `UnitsInForce` are package-private there. ADR workflow-engine/043 says what an interpreter owes that takes the place of `EngineWalk`. Between two calls the adapter runs `StatePassage` (`left`, `entered`, `resumed`): history, phase, revision window (`RevisionWindow.left` included, at the state that calls the hand-back too), a version composed at the entry with a new runtime for its units, for which the composition is told the state left and its outcome (`InstanceComposition.Entry`), and it hands the next call a fresh subject. It counts the chain itself. The core cannot see four things, so the adapter checks them before it calls, each with a test: the pending condition before `resume` and before `advance`; the pause before `resume` and before `advance`, there after the check that the state accepts the event; the call that pm refuses, before `resume` at a state that calls and again at each attempt; the clause `depends_on_config` of a guard (#1332), which the core keeps as an opaque `Clause` and never evaluates. pm takes each entry of the clause as one more operand of an `and` with the expression (`GuardEvaluator.evaluate`): a guard that does not hold refuses the act, one that could not be evaluated raises `guard_indeterminate` before a slot is filled or a primitive runs, and an engine without guard facts refuses a link that has the clause (`OperatorLinks.undecidedGuard`). After a stop that answers an event the event was not taken and is sent again; the instance and the effects of `Step.Held` are both stored. A test also shows `step_out`, the fallback of a spent condition budget, and a plan that is held and goes on after a restart.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 5. **One suite, two interpreters, and an answer to cui-workflow.** The fixtures that build an engine take the interpreter as a parameter; every test of `engine` and `scenario` runs on both, and the golden files of PLAN-SE-02 are met by both. The guide says how the two differ inside. The landing states for P1, P3 and P4 what was shown: whether the step-kind contract has to grow, whether the result guard fits the guarded route, whether the data beside the frames holds, whether going one state at a time and the three checks are enough. The orchestrator carries it to `cui-workflow`.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: module-tester
 
-**Done when:** (1) the round trip is byte-identical for every status of the suite; (2) to (4) the new cases fail without the adapter, and each of the three checks has a test that fails when the check is taken out; (5) every test of `engine` and `scenario` is green on both interpreters, the golden files are byte-identical, and no `status.json` differs in one byte; no class of `pm-core`, `pm-runtime` or a provider is changed.
+**Done when:** (1) the round trip is byte-identical for every status of the suite; (2) to (4) the new cases fail without the adapter, and each of the four checks has a test that fails when the check is taken out; (5) every test of `engine` and `scenario` is green on both interpreters, the golden files are byte-identical, and no `status.json` differs in one byte; no class of `pm-core`, `pm-runtime` or a provider is changed.
 
 ## Standing Constraints
 
@@ -64,22 +64,28 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: A composed version may leave an outcome without a route: the prune record settles it, and `WorkflowValidator.verify(definition, settledByPrune)` admits it.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: InstancePruner.settledOutcomes; PlanInstanceComposer:963; WorkflowValidator.coverOutcomes
+  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: InstancePruner.java:136,164; PlanInstanceComposer.java:961-964; now verify/check/OutcomeCoverageCheck.java:80
 - OBSERVED: The core refuses each outcome of an action that a state does not route, and an action does not know the routes of its state.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 OutcomesCheck.java, Action.java
+  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@280eeb8 OutcomesCheck.java:33-38, Action.java:87; workflow-core unchanged since 915b681
 - OBSERVED: `StateHold.holdsAt` gets the subject as it was when the step began, and is asked at every state a step enters except the one `resume` goes on from.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 StateHold.java, Runtime.java resume
+  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@280eeb8 StateHold.java:24-46; unchanged since 915b681
 - OBSERVED: A step of the core returns the instance and the effects, and no list of the states it passed.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 Step.java
+  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@280eeb8 Step.java:45-131; unchanged since 915b681
 - OBSERVED: `Runtime.of` takes a fixed set of verified units.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@915b681 Runtime.java
+  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@280eeb8 Runtime.java:63; unchanged since 915b681
 - OBSERVED: pm writes ENTERED, LEFT, CALLED and RETURNED lines within one advance, LEFT with the outcome and the reason.
-  - verdict: corroborated | checked_at: c433e025b | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: WorkflowEngine.java record, leave, call, returnFromFrame at 8e6ef3ce8
+  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: moved to StatePassage.java: LEFT 147, CALLED 163, ENTERED 185, RETURNED 344
 - HYPOTHESIS: the units of pm pass the generic rules of the core, so that a `Runtime` can be made of them; PLAN-SE-01 deliverable 5 lists the findings. A refusal that a rule of pm cannot take back is asked of the core.
+  - verdict: unverifiable | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: needs the dialect of PLAN-SE-01, which has not landed; its deliverable 5 lists the findings
 
 ## Expected Surface
 
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/StateWalk.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/EngineWalk.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/StatePassage.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineImportsTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/DefaultUnitsAdvanceGoldenTest.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineFixtures.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/CommandDispatchFixtures.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/ReasonFixtures.java`
@@ -102,6 +108,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 
 - Depends on: PLAN-SE-01, PLAN-SE-02
 - Waits outside this epic: **the answer of `cui-workflow` to the pruned outcome (cuioss/cui-workflow#70, point 1; point 2 there asks whether the hold at every state is a supported use).** The core has to admit an outcome that its client declares settled (for example as an argument of the verifier, or by a part of the dialect that sees the state), because only verified units run and a rule of a client cannot take a finding back. Without it no composed version with a pruned target runs on the core. The orchestrator checks at the emit that the version in use has the answer.
+- Read again at `256b12047` (2026-12-30), with part 1 of PLAN-SE-02 (#1354) on `main`. To be read once more when PLAN-SE-01 and part 2 of PLAN-SE-02 have landed: part 2 moves types of the composition into `engine` and settles what `EngineImportsTest` allows.
 - Overlaps: none known; every plan that changes `WorkflowEngine` after PLAN-SE-02.
 
 ## Hand-Off Command

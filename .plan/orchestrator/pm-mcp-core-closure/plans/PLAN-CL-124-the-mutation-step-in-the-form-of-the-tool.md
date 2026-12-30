@@ -1,0 +1,147 @@
+# PLAN-CL-124: The mutation step in the form of the build tool
+
+epic: pm-mcp-core-closure
+workstream: WS-09-finalize-and-merge
+lane: runbook
+runner: land-spec
+
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to eight deliverables (R22 item 3).
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file names, and repeat the revision and the rule ids in your landing message.
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R18, R19, R20, R24. (R10: every claim is proved by a test that fails first.)
+
+Plan parameters:
+
+- R06 developer documentation: `workflow-finalize.adoc` and `workflow-sanity.adoc` of `pm-workflow/doc/developer/`; `core-build.adoc` and `core-buildsystem.adoc` of `pm-core/doc/developer/`; `runtime-job.adoc`. ADRs: amend `workflow-finalize/006`; one in `core-build` for the report model and its two parsers; one in `core-buildsystem` for the changed record and the placeholders of a mutation template.
+- **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
+
+## Objective
+
+The mutation step is built for Java and PIT alone: it asks with class names and knows a mutant by class and line. The specification now asks with changed files and line ranges and lets the build system's template and parser speak the language of the tool. This plan changes the request and the result, builds the rendering and the two report parsers, and ships the first template.
+
+## Provenance
+
+- The message `tools-and-sandboxes-ingestion-2026-12-29-001` (pm-mcp-core #1356) on the specifications of pm-mcp-core #1355 (`c3bae9e28`) and plan-marshall-documentation #312 (`a8c512d`). Each point was compared with the code at `a2d7967d9` on 2026-12-30. It carries point 4. The message asks to look again at PLAN-CL-52 deliverable 3 and PLAN-CL-96 deliverable 3 before their emit: both have landed (#1038, #1098), so their rows in `owed-outside.adoc` are changed here. The watches are `PM-WATCH-PHASE-135` and `PM-WATCH-PHASE-138`.
+
+## Deliverables
+
+4 deliverables, one commit per concern, in this order.
+
+1. **The step asks with changed lines and answers with files (tests first, R10; `PM-WATCH-PHASE-135`).** (a) Verify first: re-read Phase Workflows 03 (_Mutation Step_) and 05 (_Pull-Request Body Sections_), Store Schemas 03 (_Finding Type_), `MutationStep`, `SurvivingMutant`, `SurvivingMutantsSection`, `ChangedLineSet`, ADR `workflow-finalize/006`. (b) The argument `changes` replaces `classes`: the sorted entries `<path>:<start>-<end>`, comma-separated; a path that is not printable ASCII or holds a comma or a colon, and a value over the bound of the port, are `not_derived` with the reason, and no job starts. (c) A surviving mutant has its file, line and mutator, the class where the report names one, and `reason`: `survived` or `no_coverage`. (d) What no mutant judged is told by the unit the report locates: a changed range where it gives line ranges, with no language server asked, and a changed method where it gives class and line. A range without a mutant is `no_mutant`. (e) An excluded mutant may name a comment or the status alone. (f) The findings carry `file_path`; the section of the pull request shows file and reason.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+2. **A record names its parser and a template takes the changes (tests first, R10).** (a) Verify first: re-read Domain Extensions 06 (_Change Group of a `mutation` Template_) and 07 (_Build Systems_), Job Runtime 02 (_Server-only `mutation` verb_), `BuildSystemRecord` with validator, codec and schema, `ProjectEnrolment.Argv` with its codec, `EnrolmentPolicy`, `ArgumentCheck`. (b) The member `mutation_parser` with the ids `pit-xml` and `mutation-report-json`; a record with a `mutation` template and none is refused. (c) A template of `mutation` holds exactly one change group with exactly one of `{changed_classes}`, `{changed_ranges}` and `{changed_files}`; every other template holds none. One set of rules serves the record, the enrolment and the job. (d) The job renders the group from `changes` and the build map: a class name comes from the path below its source root. What cannot be rendered starts no job. (e) Such a template may also name `{job_dir}` and `{workers}`, which the server fills with the job's own directory and the number of processors the job may use; the specification gets the sentence. (f) `pm_build.command` and a worker cannot ask for the verb.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security, pm-documents:ref-asciidoc
+   - Persona: implementer
+3. **Two parsers, one result (tests first, R10; `PM-WATCH-PHASE-138`).** (a) Verify first: re-read Job Runtime 03 (_Native Mutation Report Parsers_, _Native Coverage Report Parsers_), `CoverageReportStream`, `CoverageXmlReader`, `StructuralLimits`, `CoverageParsers` as the pattern of a registry. (b) In `core.build` the parsers `pit-xml` and `mutation-report-json` read the report as a stream within the bounds of the coverage reports, XML without a DTD, and skip embedded source text. (c) The table of the specification decides each status; a timed-out mutant is no killed one. (d) A report that is missing, cut, older than the start of the job, or holds an unknown status or a mutant without an outcome is refused with the name of the format. (e) The report is read whatever the exit code; the exit alone never decides. (f) The result becomes the `MutationRun` of deliverable 1 through one conversion here.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java:java-security, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. **The Maven template, the four markers and the registers (tests first, R10).** (a) Verify first: the options of PIT's Maven plugin in its own documentation, `MarkersStep`, Phase Workflows 09 (_`markers`_). (b) The shipped Maven record gets a `mutation` template that settles what the specification lists: no threshold, no failure without a mutant, no reuse of an earlier run, the workers, the XML report below the job's directory. npm, pyproject and Gradle get none, because the call has a name only the project knows; the project enrols one. (c) The marker list gets `nosemgrep` with its short form `nosem` as one item, `Stryker disable`, `@DoNotMutate`, `@CoverageIgnore` and `pragma: no mutate`. (d) `owed-outside.adoc`: the rows on the template and the parser of the mutation step go; those on the changed members, the caller and the binding name `changes`, the file and the reason. (e) The two watches say what is built.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:** (1) a change of two files gives one argument in order, a path with a comma or an umlaut and a list over the bound start nothing; a survivor without coverage is filed with its reason, a changed range without a mutant is `no_mutant` with no member derived; the class name grammar is asked where classes are rendered and nowhere else; (2) each wrong template is refused at the record and at the enrolment by the same rule: no group, two groups, two placeholders, a change group in `verify`, a new placeholder in another verb; the three forms render from one change list, a file outside every source root starts no job when classes are asked; a worker's request for `mutation` is refused; (3) per parser, with a report recorded from a real run and named by its tool version: a red exit with a full report files its survivors, a red exit without one, an old, a cut and an unknown one are refused and never "all killed", a run without mutants is `no_mutant`; a DTD is refused and the source text is not held; (4) the Maven vector of a two-class change is compared element by element; each new marker is an item, `nosemgrep` is one and not two, and an accepted one is none.
+
+## Standing Constraints
+
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
+- **Settled (Orchestrator, 2026-12-30):** `{job_dir}` and `{workers}` are added to a mutation template alone. The specification wants the report below the job's own directory and the workers from the job's allowance, but admits no placeholder that could say either; the local analysis of the same change has `{job_dir}` for the same need (~78 %). Only Maven gets a shipped template: its plugin is called by its coordinates, every other call rests on a name of the project (~75 %). The parsers and their result model stand in `core.build` beside the coverage parsers, because `pm-runtime` may not use `pm-workflow` and the job facts need them (~82 %). `nosem` is matched as a word (~80 %).
+- **Operator decisions owed (R07):** none.
+- Out of scope: the derivation of changed methods over `pm_lsp`, the calling unit and the binding of the ledger (`plan-marshall-mcp`, registered); a mutation tool as a dependency or plugin of this build.
+- **Recorded reports:** the fixtures are reports of real runs of PIT and of Stryker over a small project made for it outside this repository, with the tool's version beside them. Where a run is not possible on the machine, the fixture is built from the tool's published format, says so, and the landing names it. No build of this repository downloads or runs such a tool.
+- **A schema that changes under its version:** its pin becomes `Pin.changed(adr, digest)` in the `ConfigFileKindPinTest` of its module, and that ADR names the new digest; no line of `schema-first-digests.txt` changes (`CLAUDE.md`, Code Standards). A new schema adds its line.
+- ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number, and look at the open pull requests for one that takes it.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin. No `catch` of `Exception` or `RuntimeException` in production code beyond the sites ADR 035 records; a cited line that moves is derived again. No test writes below the real home of the machine it runs on, and no test reads a file below `doc/` (PLAN-AR-36 of `pm-mcp-core-architecture` removes the ones that do).
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Claim Labels
+
+- OBSERVED: `MutationStep` hands over the argument `classes`, a list of Java binary names.
+  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: MutationStep.java:84, startRequest
+- OBSERVED: `SurvivingMutant` has a class, a line and a mutator, and no file and no reason.
+  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: SurvivingMutant.java:23
+- OBSERVED: A mutation finding is filed without `file_path`.
+  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: MutationStep.java building(), :836
+- OBSERVED: `BuildSystemRecord` has no mutation parser, and no shipped record has a `mutation` template, though the schema admits the verb.
+  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: BuildSystemRecord.java:47; build-systems.json; build-system-v1.schema.json:89
+- OBSERVED: A template knows literals and the module group; every placeholder but `{module}` is refused at three places, each with a check of its own.
+  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: BuildSystemRecordValidator.java:361-376; EnrolmentPolicy.java:137-152; ArgumentCheck.java:187-200
+- OBSERVED: The specification asks for a report below the job's directory and workers from the job's allowance, and its closed set of placeholders has neither.
+  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: job-runtime/02:382; domain-extensions/06 mutation-change-group
+- OBSERVED: `MarkersStep.MARKERS` holds none of the new markers.
+  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: MarkersStep.java:46-49
+- OBSERVED: PLAN-CL-52 and PLAN-CL-96 have landed; the message takes them for staged.
+  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: queue/archive/PLAN-CL-52.json, PLAN-CL-96.json; #1038, #1098
+- HYPOTHESIS: the job's own directory and its processor allowance are known where `ArgumentCheck` renders a template.
+  - verdict: unverifiable | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: no processor allowance is computed in the main sources; read at the outline
+
+## Expected Surface
+
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/MutationStep.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/MutationStepTest.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SurvivingMutant.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/SurvivingMutantsSection.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/finalize/SurvivingMutantsSectionTest.java`
+- HYPOTHESIS: `pm-workflow/src/test/resources/generated-builder-refusal-exceptions.txt`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/sanity/MarkersStep.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/sanity/MarkersStepTest.java`
+- `pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecord.java`
+- `pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidator.java`
+- `pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecords.java`
+- `pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidatorTest.java`
+- `pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordsParityTest.java`
+- `pm-core/src/main/resources/de/planmarshall/core/buildsystem/build-system-v1.schema.json`
+- `pm-core/src/main/resources/catalogues/build-systems.json`
+- `pm-core/src/test/java/de/planmarshall/core/config/ConfigFileKindPinTest.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/ProjectEnrolment.java`
+- `pm-core/src/main/java/de/planmarshall/core/store/EnrolmentCodec.java`
+- `pm-core/src/test/java/de/planmarshall/core/store/EnrolmentCodecTest.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/EnrolmentPolicy.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentPolicyTest.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/ArgumentCheck.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/ArgumentCheckTest.java`
+- HYPOTHESIS: `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobRequest.java`
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/build/MutationReport.java`
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/build/MutationReportParsers.java`
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/build/PitReportParser.java`
+- HYPOTHESIS: `pm-core/src/main/java/de/planmarshall/core/build/MutationReportJsonParser.java`
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/build/PitReportParserTest.java`
+- HYPOTHESIS: `pm-core/src/test/java/de/planmarshall/core/build/MutationReportJsonParserTest.java`
+- `pm-core/doc/developer/core-build.adoc`
+- `pm-core/doc/developer/core-buildsystem.adoc`
+- `pm-runtime/doc/developer/runtime-job.adoc`
+- `pm-workflow/doc/developer/workflow-finalize.adoc`
+- `pm-workflow/doc/developer/workflow-sanity.adoc`
+- `pm-workflow/doc/adr/workflow-finalize/006-the-mutation-step-is-non-blocking-and-files-through-the-seam.adoc`
+- `doc/specification/domain-extensions/06-configuration.adoc`
+- `doc/specification/job-runtime/02-confinement-and-environment.adoc`
+- `doc/implementation-watch/phase-workflows.adoc`
+- `doc/plans/owed-outside.adoc`
+- `doc/Traceability.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: none
+- Waits outside this epic: none by content.
+- Overlaps: `ArgumentCheck`, `EnrolmentPolicy`, the shipped build systems and their guides with the running PLAN-CL-120, so it starts after that has landed; `BuildSystemRecord` with validator, schema and catalogue and `ArgumentCheck` with PLAN-AR-37 of `pm-mcp-core-architecture`, and `ArgumentCheck` with `EnrolmentPolicy` with PLAN-AR-38: not beside either, the later one reads the record again; `EnrolmentCodec` and the pins with PLAN-CL-122; the pins with PLAN-CL-121, PLAN-CL-123 and PLAN-CL-125; `workflow-finalize.adoc` and the registers with the running PLAN-CL-119.
+
+## Hand-Off Command
+
+```text
+/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-124-the-mutation-step-in-the-form-of-the-tool.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

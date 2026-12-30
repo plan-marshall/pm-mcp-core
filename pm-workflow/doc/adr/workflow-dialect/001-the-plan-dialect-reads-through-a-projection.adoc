@@ -1,0 +1,84 @@
+= ADR 001: The Plan Dialect Reads through a Projection onto the Tree of the Product
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+`pm-workflow` stands on the shared workflow core `de.cuioss:workflow-core`
+(link:../../../../doc/adr/038-pm-workflow-stands-on-the-shared-workflow-core.adoc[ADR 038]). The core reads a unit
+text into its own model (`Unit`) for a dialect that names the words, clauses, step kinds, guard atoms and actions of
+one language. The product has a parser, a printer, a verifier, a composer and an engine that all take its own tree,
+`WorkflowDefinition`, and their results (`status.json`, the golden files) must stay byte-identical while the product
+moves onto the core plan by plan (PLAN-SE-01 to PLAN-SE-06).
+
+The first step has to show that the core can read every unit of the product, without a caller changing. That needs
+an answer to four questions: how the result of the core is compared with the result of the parser, where the rules
+live that the core leaves to a dialect, what a rule is called outwards, and what happens to a production the core
+has no place for.
+
+== Decision
+
+* The package `de.planmarshall.workflow.dialect` is the only one that names a type of the core.
+  `CoreTypesStayInTheDialectTest` scans the main sources for it.
+* The dialect is built in two forms. `PlanDialect.create()` reads and needs no registry; the core looks up no action
+  and no predicate while it parses. `PlanDialect.create(VerificationContext)` adds one `PrimitiveAction` and one
+  predicate atom per registered primitive, read once from the `PrimitiveRegistry`, and the outcomes of the steps. The
+  type of the dialect is `Dialect<Object, Object>` until the engine runs on the core: a step, an atom and an action
+  are declared and refuse to run.
+* `Projection` turns a `Unit` into a `WorkflowDefinition`, and `PlanUnitReader` returns the `ParseResult` of the
+  parser. The comparison is then one `equals` on the tree of the product, places included, over every unit of the
+  test resources. The projection is a bridge and is removed when the last caller takes the unit of the core.
+* One decoder per clause and step (`Clauses`, `Steps`) is used twice: by the check the core calls while it parses,
+  where its refusal becomes a finding, and by the projection, where its value becomes a node of the tree. The decoders
+  follow the parser of the product token by token, so the refusal of one clause or step names the same token.
+* What no single clause can decide lies in the projection: the order and number of the clauses, the form of a guard
+  on a route and on a link, the form of an action id and of a reference, and a reserved word in a position the core
+  does not check.
+* The frontmatter is decided by `UnitFrontmatterReader`, and its typed value goes into the tree. The core reads the
+  frontmatter as well, for its own fields; the dialect does not rebuild the typed frontmatter from them.
+* A finding of the dialect is named `plan.<rule>` after the `RefusalRule` of the product. Outwards a refusal keeps
+  the `RefusalRule`: `PlanRules` maps the rule ids of the core, so no caller sees a rule id of the core.
+* The core prints a unit as it was read, the printer of the product in the order of the grammar. `Canonical` brings
+  a unit into that order before the core prints it; the text is then the one `WorkflowPrinter` writes.
+* A production the core has no place for is reported to `cuioss/cui-workflow` and pinned in a test as a difference;
+  it is not built around. Five are known
+  (link:../../developer/workflow-dialect.adoc#gaps[Productions without a Place]). The one exception is the word
+  `consult`, which a unit of the test resources writes as the id of a link: the dialect leaves it out of the reserved
+  words it hands the core and refuses it itself wherever the product does.
+
+== Alternatives Considered
+
+* *Compare the model of the core with the tree of the product by a comparator, without a projection.* It needs a
+  second description of what equal means, node by node, and proves nothing about the callers, which take the tree.
+  The projection is that description, and it is also what the later plans need to move one caller at a time.
+* *Let the checks of the clauses carry every rule.* A check sees one clause. That a name is declared twice, that
+  `skill` stands above `facts`, or that `result` is admitted in a sub-workflow alone, needs the unit.
+* *Build one dialect, always with the registries.* Reading would then need a registry, which the parser of the
+  product does not, and the comparison would depend on which primitives a test registers.
+* *Rebuild the typed frontmatter from the fields of the core.* The field rules of the product (the icon, the caps of
+  a range, the place of a description) would exist twice. They stay in their one reader.
+* *Work around the five productions in the dialect*, for example by rewriting the text before the core reads it. The
+  places of every finding would move, and the core would never learn that a second consumer needs them.
+
+== Consequences
+
+* A text is read twice while the bridge stands, once by `UnitFrontmatterReader` and once by the core. No caller of
+  the product pays for it, because none uses the reader yet.
+* Where `Projection` refuses a text outside the test resources, the column of the refusal is the start of the
+  construct, because the model of the core keeps one place per construct. The rule and the line are the parser's for
+  a text with one defect. What the core does not keep is read from the text again.
+* The parser stops at the first defect of a text. The reader names the first finding of the core and lets the
+  projection decide only a text the core read, so a text with two defects can be refused for the later one. The
+  comparison of the test resources does not depend on it, and the order ends with the bridge.
+* The generic rules of the core find more in the default units than the verifier of the product
+  (link:../../developer/workflow-dialect.adoc[Plan Dialect Developer Guide], _The Generic Rules over the Units of the
+  Product_). They are findings for the plan that moves the verifier, not refusals today.
+* `InstanceHeaderReader` and its `read` are public, because the clause `instance` of the dialect reads the header
+  from another package.

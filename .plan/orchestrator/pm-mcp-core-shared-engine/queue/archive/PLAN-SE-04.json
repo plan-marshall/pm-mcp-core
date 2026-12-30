@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-SE-04",
+  "slug": "the-validator-is-split-into-checks",
+  "workstream": "WS-03",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "se-04-the-validator-is-split-into-checks",
+  "pr": "1353",
+  "landing": "landings/PLAN-SE-04.md",
+  "seq": 4
+}
