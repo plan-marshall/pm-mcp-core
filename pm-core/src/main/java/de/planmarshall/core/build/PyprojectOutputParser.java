@@ -34,8 +34,10 @@ import org.jspecify.annotations.Nullable;
  * its own content marker and combines the results: mypy ({@code path:line: error: message}), whose category is the
  * first match of the original's Python pattern table (a type error by default, an import failure for an import message,
  * and a lint or test-failure category for a message that table places so), ruff
- * ({@code path:line:column: CODE message}) as {@link Category#LINT_ERROR}, and pytest's {@code FAILED} and
- * {@code ERROR} short-summary lines as {@link Category#TEST_FAILURE} and {@link Category#TEST_COLLECTION_ERROR}.
+ * ({@code path:line:column: CODE message} in its concise format and the {@code CODE message} title with the
+ * {@code --> path:line:column} location of its default full format) as {@link Category#LINT_ERROR}, and pytest's
+ * {@code FAILED} and {@code ERROR} short-summary lines as {@link Category#TEST_FAILURE} and
+ * {@link Category#TEST_COLLECTION_ERROR}.
  * <p>
  * The pytest parse follows the original: a block under the {@code FAILURES} or {@code ERRORS} banner supplies the
  * location (the deepest {@code path.py:NN} frame of its traceback, ahead of any captured-output section) and, for a
@@ -91,6 +93,13 @@ public class PyprojectOutputParser {
     private static final Pattern MYPY_DETECT = Pattern.compile("\\.pyi?:\\d+(?::\\d+)?: error:");
 
     private static final Pattern RUFF_DETECT = Pattern.compile("\\.py:\\d+:\\d+: [A-Z]+\\d+");
+
+    private static final Pattern RUFF_FULL_DETECT =
+            Pattern.compile("^\\s*-->\\s+.+\\.py:\\d+:\\d+\\s*$", Pattern.MULTILINE);
+
+    private static final Pattern RUFF_FULL_LOCATION = Pattern.compile("^\\s*-->\\s+(.+\\.py):(\\d+):(\\d+)\\s*$");
+
+    private static final Pattern RUFF_FULL_TITLE = Pattern.compile("^([A-Z]+\\d+) (.+)$");
 
     @SuppressWarnings("java:S8786") // ported pattern; the fixtures pin its behaviour, a rewrite risks a silent change
     private static final Pattern MYPY = Pattern.compile("^(.+\\.pyi?):(\\d+)(?::\\d+)?: error: (.+)$");
@@ -354,7 +363,7 @@ public class PyprojectOutputParser {
             mypy = mypyDiagnostics(lines);
             examined.addAll(mypyModules(lines));
         }
-        if (RUFF_DETECT.matcher(bounded).find()) {
+        if (RUFF_DETECT.matcher(bounded).find() || RUFF_FULL_DETECT.matcher(bounded).find()) {
             ruff = ruffDiagnostics(lines);
             examined.addAll(ruffModules(lines));
         }
@@ -398,6 +407,10 @@ public class PyprojectOutputParser {
             Matcher matcher = RUFF.matcher(line);
             if (matcher.matches()) {
                 modules.add(SkippedTest.moduleOf(matcher.group(1)));
+            }
+            Matcher full = RUFF_FULL_LOCATION.matcher(line);
+            if (full.matches()) {
+                modules.add(SkippedTest.moduleOf(full.group(1)));
             }
         }
         return modules;
@@ -592,7 +605,28 @@ public class PyprojectOutputParser {
                         .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
             }
         }
+        addFullRuffDiagnostics(lines, diagnostics, seen);
         return diagnostics;
+    }
+
+    private static void addFullRuffDiagnostics(List<String> lines, List<Diagnostic> diagnostics, Set<String> seen) {
+        for (int index = 1; index < lines.size(); index++) {
+            Matcher location = RUFF_FULL_LOCATION.matcher(lines.get(index));
+            if (!location.matches()) {
+                continue;
+            }
+            String title = lines.get(index - 1).strip();
+            if (!RUFF_FULL_TITLE.matcher(title).matches()) {
+                continue;
+            }
+            Integer number = integer(location.group(2));
+            if (number != null) {
+                add(diagnostics, seen, Diagnostic.builder().file(location.group(1)).line(number)
+                        .column(integer(location.group(3)))
+                        .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
+                        .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
+            }
+        }
     }
 
     /**

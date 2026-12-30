@@ -143,7 +143,7 @@ class BuildSystemRecordsParityTest {
                 "Gradle omits the integration-tests default");
     }
 
-    // Contract: the arguments of the shipped Python quality gate; the parser reads the concise format of ruff alone.
+    // Contract: the arguments of the shipped Python quality gate.
     @Test
     @DisplayName("the pyproject quality gate asks ruff for the format the parser reads")
     void pyprojectQualityGateAsksForTheConciseFormat() {
