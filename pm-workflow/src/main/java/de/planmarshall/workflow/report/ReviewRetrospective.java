@@ -12,15 +12,15 @@ package de.planmarshall.workflow.report;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
@@ -64,7 +64,6 @@ class ReviewRetrospective {
     /** The reason of a rate whose records contradict each other. */
     static final String CONTRADICTING = "contradicting_records";
 
-    private static final String EMPTY_WITH_FINDINGS = "empty_review_with_findings";
     private static final String WAIVED_GATE = "review_evidence";
     private static final Set<State> REVIEWED = Set.of(State.PARTICIPATED, State.PARTICIPATED_BUT_EMPTY,
             State.PARTICIPATED_STALE);
@@ -314,11 +313,10 @@ class ReviewRetrospective {
         var reviews = reviews(bot, inputs);
         var findings = findings(bot, inputs);
         var versions = versions(bot, reviews, findings, inputs);
-        var ofAll = contradictions(reviews, findings, inputs);
-        var ofVersions = versions.stream().filter(version -> isEmptyWithFindings(bot, version, inputs))
-                .collect(Collectors.toSet());
-        var contradictions = Stream.concat(ofAll.stream(), ofVersions.stream().map(_ -> EMPTY_WITH_FINDINGS))
-                .distinct().toList();
+        var isRead = inputs.findings().content() != null && inputs.reviews().participation().content() != null;
+        Map<String, Set<String>> ofFindings = isRead ? contradictions(bot, reviews, findings, inputs) : Map.of();
+        var isUnfounded = isRead && findings.isEmpty()
+                && reviews.stream().anyMatch(review -> review.state() == State.PARTICIPATED);
         var participated = findings.isEmpty() ? Participation.REVIEWED_SILENT : Participation.MEASURED;
         return ReviewerRow.builder().planId(inputs.planId()).botKind(bot)
                 .required(Objects.requireNonNull(inputs.reviews().roster()).required().contains(bot))
@@ -328,8 +326,11 @@ class ReviewRetrospective {
                 .findings(total(versions.stream()
                         .map(version -> new Share(bot, version, found(bot, version, reviews, findings, inputs)))
                         .toList(), inputs))
-                .falsePositives(falsePositives(bot, ofAll.isEmpty() ? ofVersions : versions, inputs))
-                .contradictions(contradictions).build();
+                .falsePositives(isUnfounded ? ReportCount.withheld(0, CONTRADICTING).over(1, 1)
+                        : falsePositives(bot, ofFindings.keySet(), inputs))
+                .contradictions(isUnfounded ? List.of("review_without_findings")
+                        : ofFindings.values().stream().flatMap(Set::stream).distinct().sorted().toList())
+                .build();
     }
 
     private static Set<String> versions(String bot, List<ReviewParticipationRecord> reviews, List<Finding> findings,
@@ -354,55 +355,53 @@ class ReviewRetrospective {
                         || !Objects.equals(share.count().value(), 0L) ? share
                         : new Share(bot, share.version(), ReportCount.withheld(share.count().population(),
                         CONTRADICTING))).toList();
-        var rate = shares.isEmpty() && !contradicting.isEmpty() ? ReportCount.withheld(0, CONTRADICTING)
-                : ReportCount.sumByProducer(shares);
-        return rate.over(inputs.findings().content() == null ? 0 : 1, 1);
+        return ReportCount.sumByProducer(shares).over(inputs.findings().content() == null ? 0 : 1, 1);
+    }
+
+    /** What does not fit between the findings of a reviewer and its reviews, per version that made the finding. */
+    private static Map<String, Set<String>> contradictions(String bot, List<ReviewParticipationRecord> reviews,
+            List<Finding> findings, QualityInputs inputs) {
+        var found = new TreeMap<String, Set<String>>();
+        for (var finding : findings) {
+            var version = inputs.versionAt(bot, finding.createdAt());
+            var ofVersion = reviews.stream().filter(review -> inputs.versionAt(bot, reviewedAt(review))
+                    .equals(version)).toList();
+            contradiction(finding, reviews, ofVersion)
+                    .ifPresent(code -> found.computeIfAbsent(version, _ -> new TreeSet<>()).add(code));
+        }
+        return found;
     }
 
     /**
-     * Whether a version of a reviewer has findings although all its reviews were empty. This is the one contradiction
-     * looked for in each version: a finding is older than the observation of its review, so a change of the version
-     * between them leaves a finding without a review in the one and a review without a finding in the other. For the
-     * same reason a finding does not count when the next review that was observed, of whatever version, was not empty.
+     * What does not fit between a finding and the review it belongs to. A finding that names its pull request is
+     * compared with the reviews of that one alone. Without a name an empty review says nothing while another one can
+     * have made the finding: only when all reviews were empty, or all of the version that made it.
      */
-    private static boolean isEmptyWithFindings(String bot, String version, QualityInputs inputs) {
-        Predicate<Instant> isOfVersion = at -> inputs.versionAt(bot, at).equals(version);
-        var reviews = reviews(bot, inputs);
-        var states = reviews.stream().filter(review -> isOfVersion.test(reviewedAt(review)))
-                .map(ReviewParticipationRecord::state).collect(Collectors.toSet());
-        return states.equals(Set.of(State.PARTICIPATED_BUT_EMPTY))
-                && findings(bot, inputs).stream().filter(finding -> isOfVersion.test(finding.createdAt()))
-                .anyMatch(finding -> isNextEmpty(finding, reviews));
-    }
-
-    /** Whether the next review after a finding was empty; of its pull request, when the finding names one. */
-    private static boolean isNextEmpty(Finding finding, List<ReviewParticipationRecord> reviews) {
+    private static Optional<String> contradiction(Finding finding, List<ReviewParticipationRecord> reviews,
+            List<ReviewParticipationRecord> ofVersion) {
         var ref = finding.providerRef();
         var request = ref == null ? null : ref.prNumber();
-        return reviews.stream().filter(review -> request == null || review.prNumber() == request)
-                .filter(review -> !review.observedAt().isBefore(finding.createdAt()))
-                .min(Comparator.comparing(ReviewParticipationRecord::observedAt))
-                .map(next -> next.state() == State.PARTICIPATED_BUT_EMPTY).orElse(true);
+        var own = request == null ? reviews
+                : reviews.stream().filter(review -> Objects.equals(review.prNumber(), request)).toList();
+        if (own.isEmpty()) {
+            return Optional.of("findings_without_review");
+        }
+        return request != null || isAllEmpty(own) || isAllEmpty(ofVersion)
+                ? reviewOf(finding, own).filter(review -> review.state() == State.PARTICIPATED_BUT_EMPTY)
+                .map(_ -> "empty_review_with_findings") : Optional.empty();
     }
 
-    /** Where the participation of a reviewer and its findings say different things. */
-    private static List<String> contradictions(List<ReviewParticipationRecord> reviews, List<Finding> findings,
-            QualityInputs inputs) {
-        var found = new ArrayList<String>();
-        if (inputs.findings().content() == null || inputs.reviews().participation().content() == null) {
-            return found;
-        }
-        var states = new HashSet<>(reviews.stream().map(ReviewParticipationRecord::state).toList());
-        if (states.isEmpty() && !findings.isEmpty()) {
-            found.add("findings_without_review");
-        }
-        if (states.equals(Set.of(State.PARTICIPATED_BUT_EMPTY)) && !findings.isEmpty()) {
-            found.add(EMPTY_WITH_FINDINGS);
-        }
-        if (states.contains(State.PARTICIPATED) && findings.isEmpty()) {
-            found.add("review_without_findings");
-        }
-        return found;
+    private static boolean isAllEmpty(List<ReviewParticipationRecord> reviews) {
+        return !reviews.isEmpty()
+                && reviews.stream().allMatch(review -> review.state() == State.PARTICIPATED_BUT_EMPTY);
+    }
+
+    /** The review that made a finding: the next one observed, whatever its version, else the last one. */
+    private static Optional<ReviewParticipationRecord> reviewOf(Finding finding,
+            List<ReviewParticipationRecord> reviews) {
+        var byTime = Comparator.comparing(ReviewParticipationRecord::observedAt);
+        return reviews.stream().filter(review -> !review.observedAt().isBefore(finding.createdAt())).min(byTime)
+                .or(() -> reviews.stream().max(byTime));
     }
 
     /** The findings of each reviewer a condition holds for over all its findings, per version of the reviewer. */
