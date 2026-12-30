@@ -2688,12 +2688,9 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         if (tree == null) {
             return Optional.empty();
         }
-        if (start.preparation() != null) {
-            // what a git job changes beside the script, or beside an installation before it, would be taken for theirs;
-            // a worker builds in its own tree
-            var alone = start.preparation().need().step() instanceof TreePreparation.Step.Setup || treeSetup.isDue(tree);
-            return running.values().stream().anyMatch(job -> alone ? job.worksIn(tree) : job.buildsIn(tree))
-                    ? Optional.of(new Hold(TREE_BUILDING, null)) : Optional.empty();
+        var run = start.preparation();
+        if (run != null) {
+            return isTreeFreeFor(run, tree) ? Optional.empty() : Optional.of(new Hold(TREE_BUILDING, null));
         }
         if (site.renewals() != preparation.renewals()) {
             // what was read of the tree belongs to the one before
@@ -2706,6 +2703,16 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var due = site.needs().due(treeSetup).stream()
                 .filter(need -> waiting == null || !waiting.isPreparedFor(need)).toList();
         return preparation.before(tree, due).map(awaited -> new Hold(TREE_PREPARING, awaited));
+    }
+
+    /** Whether no job runs in a tree that a preparation cannot run beside. */
+    private boolean isTreeFreeFor(TreePreparation.Run run, Path tree) {
+        // what a git job changes beside the script, or beside an installation before it, would be taken for theirs;
+        // a worker builds in its own tree
+        if (run.need().step() instanceof TreePreparation.Step.Setup || treeSetup.isDue(tree)) {
+            return running.values().stream().noneMatch(job -> job.worksIn(tree));
+        }
+        return running.values().stream().noneMatch(job -> job.buildsIn(tree));
     }
 
     /** @return the held job, with the run the caller starts when the job is the first to need it */

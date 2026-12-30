@@ -560,7 +560,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("it never runs in the checkout")
-    void notInCheckout() throws Exception {
+    void notInCheckout() {
         assertTrue(fixture.root.resolve(JobEnrolmentFixture.MVNW).toFile().setExecutable(true),
                 "the wrapper of the checkout is executable");
         var build = settled(build(fixture.root));

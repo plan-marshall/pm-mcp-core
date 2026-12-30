@@ -611,7 +611,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a worktree the product did not create for a plan is never deleted")
-    void foreignTrees() throws Exception {
+    void foreignTrees() {
         for (var foreign : List.of(repo.resolve(names.next()), repo.resolve(".marshall/local/worktrees/_epics"))) {
             tree = foreign;
             add(null);

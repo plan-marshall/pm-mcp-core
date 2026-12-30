@@ -78,9 +78,9 @@ class CatchAuditAdrTest {
         var adr = Files.readString(root.resolve(Path.of("doc", "adr", ADR_FILE)), StandardCharsets.UTF_8);
 
         assertAll("the restored audit sites",
-                () -> assertTrue(adr.contains("SubprocessJobRunner.java:3144 auditSurvivor` | NECESSARY by contract text"),
+                () -> assertTrue(adr.contains("SubprocessJobRunner.java:3151 auditSurvivor` | NECESSARY by contract text"),
                         "the survivor audit row is NECESSARY by contract text"),
-                () -> assertTrue(adr.contains("SubprocessJobRunner.java:3700 reportChange` | NECESSARY by contract text"),
+                () -> assertTrue(adr.contains("SubprocessJobRunner.java:3707 reportChange` | NECESSARY by contract text"),
                         "the change report row is NECESSARY by contract text"),
                 () -> assertFalse(adr.contains("narrowed to `UncheckedIOException"), "no audit site stays narrowed"));
     }
