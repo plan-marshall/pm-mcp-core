@@ -10,6 +10,7 @@
 package de.planmarshall.workflow.selfreview.java;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,6 +51,10 @@ final class GuardMatching {
     record Placed(SourcePair source, Guard guard) {
     }
 
+    /** A guard of the base with one of the head that can be it. */
+    private record Pair(Guard left, Guard right, int likeness) {
+    }
+
     /** An emptiness after {@code strip}, which is a blankness. */
     private static final String STRIPPED_EMPTY = ". strip ( ) . isEmpty (";
 
@@ -79,9 +84,9 @@ final class GuardMatching {
                     .collect(Collectors.toMap(Member::from, source::atHead));
             BiPredicate<Guard, Guard> inMember = (left, right) -> corresponding.get(left.member().from())
                     .contains(right.member());
-            match(before, after, inMember.and(GuardMatching::same));
-            match(before, after, inMember.and(GuardMatching::sameAfterRename));
-            match(before, after, inMember.and(GuardMatching::replaced));
+            match(source, before, after, inMember.and(GuardMatching::same));
+            match(source, before, after, inMember.and(GuardMatching::sameAfterRename));
+            match(source, before, after, inMember.and(GuardMatching::replaced));
             before.forEach(guard -> gone.add(new Placed(source, guard)));
             after.forEach(guard -> added.add(new Placed(source, guard)));
         }
@@ -106,12 +111,36 @@ final class GuardMatching {
         return head == null ? List.of() : atHead.computeIfAbsent(source, _ -> GuardConstructs.of(head));
     }
 
-    private static void match(List<Guard> before, List<Guard> after, BiPredicate<Guard, Guard> matches) {
-        before.removeIf(guard -> {
-            var found = after.stream().filter(other -> matches.test(guard, other)).findFirst();
-            found.ifPresent(after::remove);
-            return found.isPresent();
-        });
+    /** Pairs the guards of the two sides, those first whose surroundings are the most alike. */
+    private static void match(SourcePair source, List<Guard> before, List<Guard> after,
+            BiPredicate<Guard, Guard> matches) {
+        var pairs = before.stream().flatMap(left -> after.stream().filter(right -> matches.test(left, right))
+                .map(right -> new Pair(left, right, likeness(source, left, right))))
+                .sorted(Comparator.comparingInt(Pair::likeness).reversed()).toList();
+        for (var pair : pairs) {
+            if (before.contains(pair.left()) && after.contains(pair.right())) {
+                before.remove(pair.left());
+                after.remove(pair.right());
+            }
+        }
+    }
+
+    /** The number of tokens around two guards that are the same, which tells equal guards of one member apart. */
+    private static int likeness(SourcePair source, Guard left, Guard right) {
+        var base = source.base();
+        var head = source.head();
+        if (base == null || head == null) {
+            return 0;
+        }
+        var before = base.body(left.member());
+        var after = head.body(right.member());
+        var from = left.place().position();
+        var to = right.place().position();
+        var ahead = IntStream.range(0, Math.min(before.size() - from, after.size() - to))
+                .takeWhile(step -> before.get(from + step).text().equals(after.get(to + step).text())).count();
+        var behind = IntStream.range(1, Math.min(from, to) + 1)
+                .takeWhile(step -> before.get(from - step).text().equals(after.get(to - step).text())).count();
+        return Math.toIntExact(ahead + behind);
     }
 
     private static boolean same(Guard left, Guard right) {

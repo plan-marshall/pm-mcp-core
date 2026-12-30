@@ -113,9 +113,15 @@ public final class RestatedSetDetector implements Detector {
         var missing = new TreeSet<>(restated.declared());
         missing.removeAll(restated.literal());
         difference.addAll(missing);
-        var drift = difference.isEmpty() ? "" : " and differs in " + String.join(", ", difference);
+        var drift = difference.isEmpty() ? "" : " and differs in " + readable(String.join(", ", difference));
         return SurfaceCandidate.atHead(DETECTOR, restated.path(), located.literal().lines(), located.literal().text(),
                 "the literals restate " + restated.name() + drift);
+    }
+
+    /** The text with the code of each control character in its place. */
+    private static String readable(String text) {
+        return text.chars().mapToObj(character -> Character.isISOControl(character)
+                ? "\\u%04x".formatted(character) : Character.toString(character)).collect(Collectors.joining());
     }
 
     private static List<Located> restated(List<SourcePair> sources, Function<SourcePair, @Nullable JavaSource> side) {

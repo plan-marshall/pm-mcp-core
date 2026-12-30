@@ -30,9 +30,9 @@ import de.planmarshall.workflow.finalize.LineRange;
 
 /**
  * The sections, texts, lists and tables of one AsciiDoc document, as far as the prose detectors need them. The reader
- * goes line by line: a verbatim block holds no text, a compound block holds texts and lists of its own, and a table
- * whose cells do not fill its rows, like a list or a table of which another file holds a part, has no known size, so no
- * statement is held against it.
+ * goes line by line: a verbatim block holds no text, a compound block holds texts and lists of its own, except
+ * that the lists in one attached to a list item are not read, and a table whose cells do not fill its rows, like a list
+ * or a table of which another file holds a part, has no known size, so no statement is held against it.
  *
  * @since 0.1
  */
@@ -254,12 +254,13 @@ final class ProseStructure {
 
         /** A block that is attached to no item ends the list, where it begins and where it ends. */
         private void readCompound(String delimiter) {
+            var isAttached = isAttachedHere();
             endParagraph();
             if (openBlock != null) {
                 // a block inside the attached one is a part of it
                 attached = !delimiter.equals(openBlock);
                 openBlock = attached ? openBlock : null;
-            } else if (attached && list != null) {
+            } else if (isAttached && list != null) {
                 openBlock = delimiter;
             } else {
                 endList();
@@ -352,9 +353,15 @@ final class ProseStructure {
             }
         }
 
+        /** Whether a block at this line belongs to the item: behind the {@code +}, not behind a text attached by it. */
+        private boolean isAttachedHere() {
+            return openBlock != null || attached && paragraph.isEmpty();
+        }
+
         private void breakListUnlessAttached() {
+            var isAttached = isAttachedHere();
             endParagraph();
-            if (list != null && attached) {
+            if (list != null && isAttached) {
                 list.last = index + 1;
             } else {
                 endList();
@@ -670,6 +677,7 @@ final class ProseStructure {
         private final int columns;
         private final boolean header;
         private boolean seenContent;
+        private boolean blankInFront;
         private boolean secondLineBlank;
         private boolean secondLine;
         private boolean partial;
@@ -682,6 +690,7 @@ final class ProseStructure {
 
         private void add(String line, int number) {
             if (line.isBlank()) {
+                blankInFront |= !seenContent;
                 secondLineBlank |= secondLine;
                 secondLine = false;
                 return;
@@ -774,7 +783,8 @@ final class ProseStructure {
         }
 
         private int headerRows() {
-            var isImplicit = secondLineBlank && firstLineCells == width() && !attributes.hasOption("noheader");
+            var isImplicit = secondLineBlank && !blankInFront && firstLineCells == width()
+                    && !attributes.hasOption("noheader");
             return header || isImplicit ? 1 : 0;
         }
 

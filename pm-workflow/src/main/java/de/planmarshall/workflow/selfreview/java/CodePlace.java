@@ -44,7 +44,7 @@ record CodePlace(int position, List<Integer> branches) {
     private static final Set<String> WITH_SCOPE = Set.of(IF, WHILE, FOR, TRY, CATCH);
     private static final Set<String> BEFORE_ARM = Set.of(";", ":", "}");
     /** What can stand in front of a type in a body, beside annotations. */
-    private static final Set<String> BEFORE_TYPE = Set.of("final", "abstract", "static", "strictfp");
+    private static final Set<String> BEFORE_TYPE = Set.of("final", "abstract", "strictfp");
     private static final Set<String> WITH_HEAD = Set.of(IF, FOR, WHILE, "switch", "synchronized");
 
     /** @throws NullPointerException if the branches are {@code null} */
