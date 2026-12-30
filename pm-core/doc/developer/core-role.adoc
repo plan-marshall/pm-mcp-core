@@ -194,8 +194,8 @@ tools an artifact names it keeps a `pm_` tool only if it is in `READ_ONLY_TOOLS`
 is on the closed list `READING_HARNESS_TOOLS`, the file-reading and search tools by their names on the supported
 harnesses. The list is the names the placeholders `read_file`, `search_code` and `find_files` render to
 (link:../../../doc/specification/harness-profiles/02-placeholders.adoc[Harness Profiles, Placeholders]), and
-`ReadOnlyToolsTest` holds it against that table; a harness that gets a new reading tool gets a new entry there and
-here. A name that is not on the list is dropped. The validation of a `read_only` role's own artifact does *not* use
+`ReadOnlyToolsTest` holds it against the names of that table, a literal in the test; a harness that gets a new reading
+tool gets a new entry there, in the test and here. A name that is not on the list is dropped. The validation of a `read_only` role's own artifact does *not* use
 the list: `check` bounds the `pm_` tools of the class and forbids `FORBIDDEN_TOOLS`, and accepts every other harness
 tool name, so a `read_only` role may still name a writing harness tool, which the harness's own read-only mode and
 the confinement hold. That is registered in link:../../../doc/plans/owed-outside.adoc[the owed-outside register];

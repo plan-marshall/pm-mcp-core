@@ -9,15 +9,10 @@
  */
 package de.planmarshall.core.role;
 
-import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
@@ -38,11 +33,19 @@ import org.junit.jupiter.params.provider.MethodSource;
 @DisplayName("The tools of a chat's worker")
 class ReadOnlyToolsTest {
 
-    private static final Path PLACEHOLDERS = Path.of("../doc/specification/harness-profiles/02-placeholders.adoc");
+    /** The reading tool of the fourth harness, which a tool set names by this exact name. */
+    private static final String READ_FILE = "read_file";
 
-    /** The rows of the placeholder table whose tools read or search; the names are the specification's. */
-    private static final Set<String> READING_ROWS = Set.of("|`{{tool:read_file}}`", "|`{{tool:search_code}}`",
-            "|`{{tool:find_files}}`");
+    /**
+     * The reading and search tools of the four harnesses, the contract: the rows {@code read_file},
+     * {@code search_code} and {@code find_files} of the placeholder table, Harness Profiles § Normative Placeholder
+     * Syntax &amp; Resolution Table ({@code doc/specification/harness-profiles/02-placeholders.adoc}), one line per
+     * row.
+     */
+    private static final Set<String> SPECIFIED_READING_TOOLS = Set.of(
+            "Read", "read", "view_file", READ_FILE,
+            "Grep", "grep", "grep_search", "grep_files",
+            "Glob", "glob", "find_by_name", "list_dir");
 
     static Stream<Arguments> toolSets() {
         var unknown = "tool" + Generators.letterStrings(6, 12).next();
@@ -54,7 +57,7 @@ class ReadOnlyToolsTest {
                 Arguments.of("a harness tool the list does not know is dropped",
                         List.of("read", unknown, "glob"), List.of("read", "glob")),
                 Arguments.of("a name that differs from a listed one in case only is dropped",
-                        List.of("READ_FILE", "read_file", "GLOB"), List.of("read_file")),
+                        List.of("READ_FILE", READ_FILE, "GLOB"), List.of(READ_FILE)),
                 Arguments.of("a name with an argument pattern is no listed name",
                         List.of("Read(**)", "Bash(cat:*)", "Grep"), List.of("Grep")),
                 Arguments.of("the PM-MCP tools of the class read_only stay and a writer's pm_build goes",
@@ -73,19 +76,8 @@ class ReadOnlyToolsTest {
 
     @Test
     @DisplayName("the closed list is the reading and search rows of the placeholder table")
-    void listIsTheSpecificationsReadingRows() throws Exception {
-        var lines = Files.readAllLines(PLACEHOLDERS, StandardCharsets.UTF_8);
-        var named = new ArrayList<String>();
-        for (var index = 0; index < lines.size(); index++) {
-            if (READING_ROWS.contains(lines.get(index))) {
-                // The four cells below a placeholder are its names on the four harnesses.
-                lines.subList(index + 1, index + 5).forEach(cell -> named.add(cell.substring(2, cell.length() - 1)));
-            }
-        }
-
-        assertAll(
-                () -> assertEquals(12, named.size(), "three rows of four harnesses should be read"),
-                () -> assertEquals(new TreeSet<>(named), new TreeSet<>(RoleValidation.READING_HARNESS_TOOLS),
-                        "the code and the table should name one set"));
+    void listIsTheSpecificationsReadingRows() {
+        assertEquals(new TreeSet<>(SPECIFIED_READING_TOOLS), new TreeSet<>(RoleValidation.READING_HARNESS_TOOLS),
+                "the code should name the table's reading tools");
     }
 }

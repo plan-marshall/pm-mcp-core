@@ -112,7 +112,7 @@ per-project binding of a `project-script` log parser and the level merge are not
 == Testing
 
 * `BuildSystemRecordValidatorTest` — the accepted fixture, `project-script` and a null coverage parser, the stable
-  template key order, the canonical verbs tied to the specification's canonical build verb table read by path, and a
+  template key order, the canonical verbs tied to the specification's canonical build verb table held as a literal, and a
   refusing fixture per rule (unknown
   member, missing required member, malformed id and served domain, reserved file-tree ids, duplicate globs in one
   record and across records, a glob with a path separator, a canonical template carrying a forbidden free flag with a

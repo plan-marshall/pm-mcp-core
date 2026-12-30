@@ -9,57 +9,31 @@
  */
 package de.planmarshall.core.config;
 
-import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
-import java.util.Locale;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The metrics event interval pinned to the specification (Timeouts &amp; Budgets Specification § Metrics Event Interval):
- * at most one event per second. The specification's path and the row that states the value are contracts of this test.
+ * The metrics event interval (Timeouts &amp; Budgets Specification § Metrics Event Interval): at most one event per
+ * second.
  */
 @DisplayName("Metrics event interval")
 class MetricsEventIntervalTest {
 
-    private static final Path SPECIFICATION = Path.of("../doc/specification/timeouts/02-runtime-leases-operator-web.adoc");
-
-    private static String intervalRow() throws IOException {
-        var lines = Files.readAllLines(SPECIFICATION, StandardCharsets.UTF_8);
-        for (var index = 0; index < lines.size(); index++) {
-            if (lines.get(index).contains("[[metrics-event-interval]]")) {
-                return String.join(" ", lines.subList(index, Math.min(lines.size(), index + 4)));
-            }
-        }
-        throw new IllegalStateException("the specification declares no metrics event interval");
-    }
+    /**
+     * The interval, the contract: the row {@code metrics-event-interval} of Timeouts &amp; Budgets
+     * ({@code doc/specification/timeouts/02-runtime-leases-operator-web.adoc}), at most one event per second.
+     */
+    private static final Duration SPECIFIED_INTERVAL = Duration.ofSeconds(1);
 
     @Test
     @DisplayName("is one second, the value the specification states")
-    void oneSecond() throws Exception {
-        var row = intervalRow().toLowerCase(Locale.ROOT);
-
-        assertAll(
-                () -> assertEquals(1, MetricsEventInterval.INTERVAL.toSeconds(),
-                        "the metrics event interval should be one second"),
-                () -> assertTrue(row.contains("per second"),
-                        "the specification should state one event per second"),
-                () -> assertTrue(row.contains("system.metrics"),
-                        "the specification's row should name the system.metrics event"));
-    }
-
-    @Test
-    @DisplayName("is the compiled constant the specification calls fixed")
-    void fixedConstant() throws Exception {
-        assertTrue(intervalRow().contains("fixed (compiled constant)"),
-                "the specification should make the interval fixed");
+    void oneSecond() {
+        assertEquals(SPECIFIED_INTERVAL, MetricsEventInterval.INTERVAL,
+                "the metrics event interval should be one second");
     }
 
     @Test

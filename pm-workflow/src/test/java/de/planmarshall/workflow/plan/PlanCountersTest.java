@@ -16,17 +16,12 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
-import java.util.regex.Pattern;
-import java.util.stream.IntStream;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -230,20 +225,12 @@ class PlanCountersTest {
     }
 
     @Test
-    @DisplayName("the compiled re-offer budget is the value Timeouts 04 fixes for every task")
-    void reOfferBudgetIsTheValueOfTheSpecification() throws Exception {
-        // the row "Re-offer budget" of the specification is the contract: "`3` re-offers per task", "fixed"
-        var lines = Files.readAllLines(Path.of("../doc/specification/timeouts/04-supervision-and-remediation.adoc"),
-                StandardCharsets.UTF_8);
-        var anchor = IntStream.range(0, lines.size())
-                .filter(index -> lines.get(index).contains("[[task-reoffer-budget]]")).findFirst().orElseThrow();
-        var value = Pattern.compile("^\\|`(\\d+)` re-offers per task").matcher(lines.get(anchor + 1));
-
-        assertAll(
-                () -> assertTrue(value.find(), "the specification states the re-offers per task"),
-                () -> assertEquals(Integer.toString(WaitRequest.RE_OFFER_BUDGET), value.group(1),
-                        "the constant is the value of the specification"),
-                () -> assertEquals("|fixed", lines.get(anchor + 2), "the specification makes the budget fixed"));
+    @DisplayName("the compiled re-offer budget is the 3 re-offers fixed for every task; the value is the contract")
+    void reOfferBudgetIsTheFixedValue() {
+        // contract: the row "Re-offer budget" (anchor task-reoffer-budget) of
+        // doc/specification/timeouts/04-supervision-and-remediation.adoc § Worker Supervision & Recycling: "`3`
+        // re-offers per task", "fixed"
+        assertEquals(3, WaitRequest.RE_OFFER_BUDGET, "the constant is the fixed re-offer budget");
     }
 
     @Test

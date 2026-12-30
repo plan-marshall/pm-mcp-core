@@ -833,7 +833,8 @@ the pinned population equals the kinds the module's readers serve, so a new kind
 Remaining:: `ConfigFileKindPinTest` of `pm-core`, `pm-workflow` and `pm-runtime` pins every schema file of its module and
 refuses the digest of a versioned schema changed in place unless an ADR names it. A schema without a `format_version` is
 guarded by its pin alone. A kind whose schema is a type and its codec, without a schema
-file, is not in the population.
+file, is not in the population. No test reads the table of the configuration file kinds: a kind the table names before
+its schema file exists is checked by no test, and the pull request that adds the schema file adds its pin.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
 
 == Metrics Store: Where the Time Went
@@ -853,7 +854,7 @@ away, the answer names that reason under `unmeasured`.
 Source:: PLAN-CL-111, deliverables 2 and 5.
 Remaining:: `PlanTime` and `TimeGroup` of `de.planmarshall.workflow.plan` are pinned by `PlanTimeTest` (the unrecorded CI
 wait is named and is no runtime), `CatalogueWaitsTest` (the named states are states of the catalogue) and
-`TimeGroupSpecificationTest` (the table and the code). Open is the assembly's half: the writers of `ci`, `merge_queue`,
+`TimeGroupTest` (the table, held as a literal, and the code). Open is the assembly's half: the writers of `ci`, `merge_queue`,
 `merge_mutex`, `provider_rate_limit`, `prerequisite` and `review_bot_window`, and beside these six reasons the writers
 of the builds of the composite states `execute.verify-sweep`, `land.verify-sweep` and
 `finalize.pre-push-quality-gate` and of the gathering of a remediation, for which the engine records no row

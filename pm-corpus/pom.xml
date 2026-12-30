@@ -25,6 +25,13 @@
             <artifactId>pm-core</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- The scan for a test that opens a document of the specification (DocumentReads, ADR 012): test scope -->
+        <dependency>
+            <groupId>de.planmarshall</groupId>
+            <artifactId>pm-core</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>

@@ -670,8 +670,8 @@ waits for an unknown reason and never for none.
 
 === Extending It
 
-* A new `WaitReason` needs its group in `TimeGroup` and in the table of the specification; `PlanTimeTest` and
-  `TimeGroupSpecificationTest` fail until it has both.
+* A new `WaitReason` needs its group in `TimeGroup` and in the table of the specification; `PlanTimeTest` fails until
+  it has its group, and `TimeGroupTest`, which holds the table as a literal, until the literal names it.
 * A new job state of the catalogue whose primitive does not tell its wait needs its entry in `CatalogueWaits.STATES`; without it its time is unmeasured under
   the name of the node.
 
@@ -688,7 +688,7 @@ waits for an unknown reason and never for none.
 * A condition or a hold that ended leaves no interval in the answer.
 
 `PlanTimeTest` covers the cases above and proves the sum over generated intervals; `CatalogueWaitsTest` covers the lookup
-and holds the named states to the state catalogue. The decision is
+and pins the ids of the named states as a literal. The decision is
 link:../adr/workflow-plan/047-where-the-time-of-a-plan-went-is-one-computed-answer.adoc[ADR 047].
 
 == The Composed Set of Files
@@ -907,7 +907,7 @@ condition budget), or from the
 reported cap is the active call's binding from the status call stack; when no call is active or the active call binds
 none, the counter is reported uncapped with its reason. The re-offers of a running task always carry their cap, the
 fixed budget of 3 for every task (Timeouts & Budgets § _Re-offer budget_): `WaitRequest.RE_OFFER_BUDGET` is the one
-compiled constant, `PlanCountersTest` holds it against the value of the specification, and a caller of a method that
+compiled constant, `PlanCountersTest` pins its value as a literal, and a caller of a method that
 takes the budget as an argument must pass this constant, because the method accepts any budget that is not negative:
 `TaskProtocol.wait` (`WaitRequest.reOfferBudget`),
 `TaskProtocol.report`, `TaskProtocol.offTrack`, `TaskProtocol.agentStarted`, `EnvelopeReturn.reOfferDecision` and the
