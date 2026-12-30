@@ -30,8 +30,8 @@ The run claims 5 of 5. All five are built.
 
 ## Follow-Ups
 
-- Findings 1, 2, 5 to 7 and false statements 3 to 6: **PLAN-CL-121 D8**.
-- Findings 3 and 4, the script of an older tree (8) and false statements 1, 2 and 7: **PLAN-CL-124 D5**.
+- Findings 1, 2, 5 to 7 and false statements 3 to 6: **PLAN-CL-127 D1** (until the cut of 2026-12-30 PLAN-CL-121 D8).
+- Findings 3 and 4, the script of an older tree (8) and false statements 1, 2 and 7: **PLAN-CL-127 D2** (until the cut of 2026-12-30 PLAN-CL-124 D5).
 - Minors: `closing-register.md`.
 - A question to the operator: `npm ci` in the operator's own checkout (`epic.md`, Watches).
 
@@ -64,7 +64,7 @@ The run claims 5 of 5. All five are built.
 
 ## Minors
 
-1. A recovery that ends a live group settles the job without the bounded wait and without noting the tree as occupied (`JobRecoveryStep.java:387`); PLAN-CL-124 D5 states it in ADR 042.
+1. A recovery that ends a live group settles the job without the bounded wait and without noting the tree as occupied (`JobRecoveryStep.java:387`); PLAN-CL-127 D2 states it in ADR 042.
 2. A held job whose admission was written while the closing of its transaction threw stays waiting until a cancel or a restart.
 3. The log of a preparation another scope began is not found for the copy; the build then fails without diagnostics.
 4. A stage of the verification is refused on a short disk or an occupied tree and not asked again (`StageWorkerJobs.java:128`).
