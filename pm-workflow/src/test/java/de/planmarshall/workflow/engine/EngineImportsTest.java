@@ -18,10 +18,11 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.Matcher;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
 
@@ -30,18 +31,17 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The guard of the direction of the engine's dependencies: of the packages of this module, a class of
- * {@code workflow.engine} imports only its own package, {@code workflow.ast} and the packages below the engine, which
- * are {@code workflow.dsl}, {@code workflow.input}, {@code workflow.finalize} and {@code workflow.verify}. A package is below the engine as
- * long as it imports none above it, and this test holds each of them to that: with {@code workflow.sanity}, which
- * {@code workflow.finalize} uses, they import only {@code workflow.ast} and one another.
+ * {@code workflow.engine} names only its own package, {@code workflow.ast} and the packages below the engine, which
+ * are {@code workflow.dsl}, {@code workflow.input}, {@code workflow.finalize} and {@code workflow.verify}. A package is
+ * below the engine as long as it names none above it, and this test holds each of them to that: with
+ * {@code workflow.sanity}, which {@code workflow.finalize} uses, they name only {@code workflow.ast} and one another.
  * <p>
- * The scan reads the import lines of every source file of the package and compares the imports of another package of
- * the module with {@code src/test/resources/engine-caller-imports.txt}, the imports that reach back into a caller of
- * the engine as they stand. An import that is not in that file fails the test, so a removed import does not come back
- * unnoticed: a line added to the file is a change of its own that a reviewer reads, as with the other scans of this
- * repository, and the file is meant to lose lines only. The types of the walk of an advance are held to more by this
- * test itself: none of them may have a line in the file. A wildcard import counts as an import of its package. The
- * package names and the file names are the contract of this test.
+ * The scan reads every qualified name of this module in every source file of the package, wherever it stands: in an
+ * import of any form, in code and in a comment. A name of a package the engine may not use is compared with
+ * {@code src/test/resources/engine-caller-imports.txt}, which is empty: a name that is not in that file fails the test,
+ * and a line added to the file is a change of its own that a reviewer reads, as with the other scans of this
+ * repository. No type of the walk of an advance may have a line in the file. What the scan cannot see is a type used
+ * through an import of another module. The package names and the file names are the contract of this test.
  */
 @DisplayName("Imports of the engine package")
 class EngineImportsTest {
@@ -68,7 +68,8 @@ class EngineImportsTest {
             "EngineParts.java", "CallStack.java", "GuardEvaluator.java", "EngineStep.java", "EngineEvent.java",
             "RestingWait.java");
 
-    private static final Pattern IMPORT = Pattern.compile("^import\\s+(?:static\\s+)?((?:\\w+\\.)*(?:\\w+|\\*))\\s*;");
+    /** A qualified name of this module: a package, a type, a member or a wildcard. */
+    private static final Pattern NAME = Pattern.compile("\\bde\\.planmarshall\\.workflow\\.[\\w.]*[\\w*]");
 
     @Test
     @DisplayName("an import of a caller's package is found, an import of the allowed packages is not")
@@ -77,7 +78,8 @@ class EngineImportsTest {
                 callerImports("Planted.java", """
                         package de.planmarshall.workflow.engine;
 
-                        import java.util.List;
+                        import java.util.Collection;
+import java.util.List;
 
                         import de.planmarshall.core.store.WorkflowStatus;
                         import de.planmarshall.workflow.ast.StateNode;
@@ -100,8 +102,19 @@ class EngineImportsTest {
                 import de.planmarshall.workflow.engine.WorkflowEngine.Ports;
                 import de.planmarshall.workflow.ast.*;
                 import static de.planmarshall.workflow.engine.WorkflowEngine.*;
-                // import de.planmarshall.workflow.plan.PlanInstance;
-                """).isEmpty(), "allowed packages, their wildcards and a comment pass");
+                /** {@link de.planmarshall.workflow.verify.WorkflowValidator} of de.planmarshall.workflow.dsl. */
+                """).isEmpty(), "allowed packages pass, also as wildcard and in a comment");
+        assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.InstanceComposition.Entry",
+                "Planted.java de.planmarshall.workflow.plan.PlanInstance",
+                "Planted.java de.planmarshall.workflow.chat.PlanChatApply"),
+                callerImports("Planted.java", """
+                        /** See {@link de.planmarshall.workflow.plan.InstanceComposition.Entry}. */
+                        class Planted {
+                            de.planmarshall.workflow.plan.PlanInstance instance;
+                              import
+                                de.planmarshall.workflow.chat.PlanChatApply;
+                        }
+                        """), "a name in a comment, in code and in a split import is found");
     }
 
     @Test
@@ -129,30 +142,42 @@ class EngineImportsTest {
     }
 
     @Test
-    @DisplayName("no package below the engine imports one above it")
-    void thePackagesBelowImportNoneAbove() throws IOException {
+    @DisplayName("no package below the engine names one above it")
+    void thePackagesBelowNameNoneAbove() throws IOException {
+        var allowed = BELOW.stream().map(below -> MODULE + below).toList();
         var above = new TreeSet<String>();
         for (var below : BELOW) {
             try (var files = Files.walk(MAIN.resolve(below))) {
                 for (var file : files.filter(file -> file.getFileName().toString().endsWith(".java")).toList()) {
-                    Files.readString(file).lines().map(IMPORT::matcher).filter(Matcher::find)
-                            .map(matcher -> matcher.group(1)).filter(imported -> imported.startsWith(MODULE))
-                            .filter(imported -> BELOW.stream().noneMatch(name -> imported.startsWith(MODULE + name
-                                    + ".")))
-                            .forEach(imported -> above.add(below + "/" + file.getFileName() + " " + imported));
+                    names(Files.readString(file), allowed).forEach(named -> above.add(MAIN.relativize(file) + " "
+                            + named));
                 }
             }
         }
 
-        assertEquals(Set.of(), above, "a package below the engine imports none above");
-        assertTrue(ALLOWED.stream().map(allowed -> allowed.substring(MODULE.length()))
-                .allMatch(allowed -> "engine".equals(allowed) || BELOW.contains(allowed)),
+        assertEquals(Set.of(), above, "a package below the engine names none above");
+        assertEquals(List.of("de.planmarshall.workflow.engine.WorkflowEngine", "de.planmarshall.workflow.plan.*"),
+                names("""
+                        import de.planmarshall.workflow.ast.StateNode;
+                        import de.planmarshall.workflow.sanity.SanityFinding;
+                        import de.planmarshall.workflow.engine.WorkflowEngine;
+                        import de.planmarshall.workflow.plan.*;
+                        """, allowed), "a planted name of the engine or of the plan is found");
+        assertTrue(ALLOWED.stream().map(name -> name.substring(MODULE.length()))
+                .allMatch(name -> "engine".equals(name) || BELOW.contains(name)),
                 "the engine may use only packages below it");
+    }
+
+    /** The qualified names of this module in a source that lie in none of the allowed packages, in their order. */
+    private static List<String> names(String source, Collection<String> allowed) {
+        return NAME.matcher(source).results().map(MatchResult::group)
+                .filter(named -> allowed.stream().noneMatch(name -> named.equals(name) || named.startsWith(name + ".")))
+                .distinct().toList();
     }
 
     private static Set<String> scan() throws IOException {
         var found = new TreeSet<String>();
-        try (var files = Files.list(SOURCES)) {
+        try (var files = Files.walk(SOURCES)) {
             files.filter(file -> file.getFileName().toString().endsWith(".java")).forEach(file -> {
                 try {
                     found.addAll(callerImports(file.getFileName().toString(), Files.readString(file)));
@@ -166,11 +191,7 @@ class EngineImportsTest {
 
     /** The imports of one source that name a package of this module the engine may not use, as baseline entries. */
     private static List<String> callerImports(String fileName, String source) {
-        return source.lines().map(IMPORT::matcher).filter(Matcher::find)
-                .map(matcher -> matcher.group(1))
-                .filter(imported -> imported.startsWith(MODULE))
-                .filter(imported -> ALLOWED.stream().noneMatch(allowed -> imported.startsWith(allowed + ".")))
-                .map(imported -> fileName + " " + imported).toList();
+        return names(source, ALLOWED).stream().map(named -> fileName + " " + named).toList();
     }
 
     private static Set<String> baseline() throws IOException {

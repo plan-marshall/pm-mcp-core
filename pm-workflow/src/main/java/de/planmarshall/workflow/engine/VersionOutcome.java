@@ -21,7 +21,7 @@ import java.util.Optional;
  * result type. The engine asks only what it acts on: the number and the event of a composed version, which it puts in
  * force, and the reason and the violations of a refusal, which it reports as the facts of a condition.
  *
- * @param <C> the composed version as its composer hands it back, which the engine passes on unread
+ * @param <C> the composed version as its composer hands it back, of which the engine reads the number and the event and hands the rest back to its composition
  * @since 0.1
  */
 public interface VersionOutcome<C extends VersionOutcome.Version> {
@@ -30,7 +30,7 @@ public interface VersionOutcome<C extends VersionOutcome.Version> {
     Optional<C> composedVersion();
 
     /** @return why no version was composed; empty for a composed version */
-    Optional<Refusal> refusedBecause();
+    Optional<Declined> refusedBecause();
 
     /**
      * A composed version as the engine reads it.
@@ -53,10 +53,10 @@ public interface VersionOutcome<C extends VersionOutcome.Version> {
      * @param violations what the refused version violated; empty where the refusal names none
      * @since 0.1
      */
-    record Refusal(String reason, List<String> violations) {
+    record Declined(String reason, List<String> violations) {
 
         /** @throws NullPointerException if the reason or the violations are {@code null} */
-        public Refusal {
+        public Declined {
             Objects.requireNonNull(reason, "reason");
             violations = List.copyOf(violations);
         }

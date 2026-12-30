@@ -248,6 +248,15 @@ recorded again only with `-Dplanmarshall.engine.golden.regenerate=true`, for a c
 === Composition Events and the Version in Force
 _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1]_
 
+The engine names no type of `workflow.plan`
+(link:../adr/workflow-engine/044-the-engine-names-no-package-that-names-it.adoc[ADR 044]). What it asks of a composition
+it declares itself: `VersionComposition` (the server event a state composes, `compose`, `unitsOf`, `recordOutcome`),
+`VersionOutcome` (the composed version with its number and event, or why none was composed) and `VersionUnits` (the
+units of a version in force). The plan implements them as `InstanceComposition`, `CompositionResult` and
+`InstanceUnits`, the names the rest of this section uses. In the same way `BoundUnit` is what the re-planning reads of
+a bound sub-unit (`UnitReference`) and `PlanLane` what it reads of the plan's lane (`PlanInstanceHeader.Lane`).
+`CompositionEvent`, `InstancePosition` and `PlanQGateVerdict` are types of the engine.
+
 A mounted `InstanceComposition` makes the plan compose versions (Workflow DSL § Versions & Composition Events,
 link:../adr/workflow-engine/016-the-composition-runs-in-the-entering-transactions.adoc[ADR 016]):
 

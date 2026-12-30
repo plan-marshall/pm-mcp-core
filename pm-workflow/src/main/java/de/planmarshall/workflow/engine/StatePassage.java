@@ -589,7 +589,7 @@ final class StatePassage {
         note(PlanHistoryLine.Event.INSTANCE, Phase.PLAN_UNIT, composed.event().wireName(), null, frames.stack());
     }
 
-    private static Map<String, String> refusalFacts(CompositionEvent event, VersionOutcome.Refusal refused) {
+    private static Map<String, String> refusalFacts(CompositionEvent event, VersionOutcome.Declined refused) {
         var facts = new LinkedHashMap<String, String>();
         facts.put("event", event.wireName());
         facts.put(FACT_REASON, refused.reason());
