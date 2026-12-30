@@ -193,6 +193,7 @@ class QualityFixtures {
                 .security(source == FindingSourceKind.SECURITY_AUDIT ? generated.security() : null)
                 .disposition(null).suppressReason(null).resolution(Resolution.PENDING).carriedTo(null)
                 .botKind(source == FindingSourceKind.REVIEW ? BOT : null).reading(null).providerRef(null)
+                .reviewedCommitSha(null)
                 .createdAt(START.plusSeconds(5_000));
     }
 

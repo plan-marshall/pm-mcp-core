@@ -200,11 +200,12 @@ class ReviewRetrospectiveTest {
     @DisplayName("finds the version of a reviewer that has findings although all its reviews were empty")
     void emptyReviewOfAVersion(long observed) {
         var early = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(100)).build();
-        var late = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(9_000)).build();
-        var empty = review(1, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder()
+        var late = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(9_000)).providerRef(ofRequest(2))
+                .build();
+        var empty = review(2, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder()
                 .observedAt(START.plusSeconds(observed)).build();
-        var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true)),
-                review(1, BOT, State.PARTICIPATED, sha()), empty), early, late).toBuilder().versions(Map.of(BOT,
+        var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true),
+                        new PullRequest(2, merged, true)), review(1, BOT, State.PARTICIPATED, sha()), empty), early, late).toBuilder().versions(Map.of(BOT,
                 List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(8_000), "2")))).build();
 
         var reviewer = section(inputs).reviewers().getFirst();
@@ -291,6 +292,24 @@ class ReviewRetrospectiveTest {
 
         assertEquals(isContradicting ? List.of("empty_review_with_findings") : List.of(), reviewer.contradictions(),
                 "a finding, its fix and a clean round fit");
+    }
+
+    @ParameterizedTest(name = "another commit: {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("says nothing of a finding that a review can have made which is not on record or was not empty")
+    void nothingToSay(boolean isOfAnotherCommit) {
+        var empty = review(1, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder().round(2)
+                .observedAt(START.plusSeconds(2_000)).build();
+        var full = review(1, BOT, State.PARTICIPATED, sha()).toBuilder().observedAt(START.plusSeconds(1_000)).build();
+        var found = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(1_600))
+                .providerRef(ofRequest(1)).reviewedCommitSha(isOfAnotherCommit ? sha() : null).build();
+        var requests = List.of(new PullRequest(1, merged, true));
+        var inputs = withFindings(isOfAnotherCommit ? reviewed(plan, ROSTER, requests, empty)
+                : reviewed(plan, ROSTER, requests, full, empty), found).toBuilder().versions(Map.of(BOT,
+                List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(1_500), "2")))).build();
+
+        assertEquals(List.of(), section(inputs).reviewers().getFirst().contradictions(),
+                "an earlier review explains the finding");
     }
 
     private static Finding.ProviderRef ofRequest(int number) {
