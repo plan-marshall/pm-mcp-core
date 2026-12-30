@@ -78,7 +78,12 @@ class KitSkillReadTest {
     private KitItemRecord install(Map<String, String> files) {
         var directory = KitIntakeRecorder.skillDirectory(base, itemId);
         write(directory, files);
-        var digests = KitLevelOne.read(directory).digests();
+        Map<String, String> digests;
+        try {
+            digests = KitLevelOne.read(directory).digests();
+        } catch (IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
         var item = KitItemFixtures.skill(itemId).toBuilder().digests(digests).build();
         return fixture.registry.add(item, fixture.registry.read().revision()).registered().get(itemId);
     }
@@ -272,7 +277,7 @@ class KitSkillReadTest {
             var other = item.toBuilder().digests(changedDigests).build();
             Files.writeString(KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE),
                     "# " + word() + "\n");
-            var rules = org.easymock.EasyMock.createMock(SkillRules.class);
+            SkillRules rules = org.easymock.EasyMock.createMock(SkillRules.class);
             expect(rules.check(anyString(), anyObject())).andAnswer(() -> {
                 fixture.registry.update(other, fixture.registry.read().revision());
                 return new SkillRules.Reading(java.util.List.of(), word(), java.util.List.of());

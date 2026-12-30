@@ -12,6 +12,7 @@ package de.planmarshall.runtime.kit;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
@@ -111,6 +112,24 @@ final class KitIntakeRecorder {
     /** @return the directory of a registered skill's files */
     static Path skillDirectory(Path base, String itemId) {
         return base.resolve(SKILLS).resolve(itemId);
+    }
+
+    /**
+     * @param base   the base directory of the runtime
+     * @param itemId the item
+     * @return the marker a confirmation writes before its registry write and clears after moving the files
+     */
+    static Path inProgressMarker(Path base, String itemId) {
+        return base.resolve("kit").resolve("intake-in-progress").resolve(itemId);
+    }
+
+    /**
+     * @param base   the base directory of the runtime
+     * @param itemId the item
+     * @return whether a confirmation is between its registry write and its file move for the item
+     */
+    static boolean intakeInProgress(Path base, String itemId) {
+        return Files.exists(inProgressMarker(base, itemId), LinkOption.NOFOLLOW_LINKS);
     }
 
     /**
@@ -228,6 +247,21 @@ final class KitIntakeRecorder {
      * have changed it since.
      */
     private KitIntakeStep commit(KitIntakeCase intake, KitConfirmation confirmation, Staged staged) {
+        var marker = inProgressMarker(ports.base(), intake.request().itemId());
+        try {
+            Files.createDirectories(marker.getParent());
+            Files.writeString(marker, intake.intakeId());
+        } catch (IOException e) {
+            return refused(intake, REGISTRY_UNWRITABLE, e.getClass().getSimpleName());
+        }
+        try {
+            return commitWithMarker(intake, confirmation, staged);
+        } finally {
+            tidy(marker);
+        }
+    }
+
+    private KitIntakeStep commitWithMarker(KitIntakeCase intake, KitConfirmation confirmation, Staged staged) {
         var found = ports.registry().read();
         var previous = found.registered().get(intake.request().itemId());
         var item = item(intake, confirmation, previous);
