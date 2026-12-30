@@ -1,0 +1,88 @@
+= ADR 043: The Walk of an Advance Is Separated from What a Plan Does Between Two States
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+`WorkflowEngine` held the whole of an advance in one inner class of about 1,200 lines, `Run`: the loop over the states,
+the route by an outcome, the call stack, and beside them everything a plan keeps about its own run, such as the phase,
+the history lines, the waits, the revision window, the pause and the composition of an instance version. The two were
+interleaved statement by statement: entering a state set the phase, cleared the bindings, asked the revision window,
+wrote a history line and composed a version, and a return through a frame did part of that again.
+
+The shared core of the workflow engine (epic `pm-mcp-core-shared-engine`) brings an interpreter of its own. It takes
+the loop, the call stack and the evaluation of guards; the plan keeps the rest. Nothing in the code said where one
+ends and the other begins, so the interpreter could not be exchanged without reading every line of `Run`.
+
+== Decision
+
+The split follows what an interpreter does and what the plan keeps, not the size of a class.
+
+* `StateWalk`, implemented by `EngineWalk`, is the walk: the loop over the states that do not rest, the route by an
+  outcome with its result guard, the call, the return through a frame, the step-out and the fallback. It owns the call
+  stack (`Frames`) and reads the units in force (`UnitsInForce`).
+* `StatePassage` is the one place of what the plan does between two states. It has two calls, `entered(node)` and
+  `left(node, outcome, reason, transition)`, and what they write is written nowhere else: the phase, the cleared
+  bindings, the retry counts, the revision window, the history lines, the closed wait and the composed version.
+* Three changes of the status are no passage and stay with the walk: the slots a call consumes, the binding of a state
+  that parks, and the stamp of a pause that holds. An interpreter that replaces the walk has to make them as well.
+* The composition of an operator event and the hold of a condition the fallback clears move no state.
+  `WorkflowEngine` asks `StatePassage` for them without a walk.
+* `StatePassage` is not told a call, a return or an unwinding. It reads the call stack at each of its two calls and
+  compares it with the stack of the call before: a frame more at an entry is a call, a frame less at a leave is a
+  return, and frames less at an entry are an unwinding. The walk therefore tells states only, which is what an
+  interpreter that knows nothing of a plan can tell.
+* The order within one transition is the order `Run` had. It is stated in the Javadoc of `StatePassage` and in the
+  developer guide, and no step moved.
+* The binding of the inputs of a call (`CallBinding`), the slots (`SlotFills`) and the pause (`PlanPause`) are one
+  class each. `PrimitiveRuns` runs a primitive as a command, `OperatorLinks` holds an act to its link and its guard,
+  `Routing` selects a transition, `ScopePhase` derives the phase.
+* `WorkflowEngine` keeps every public method with its signature and builds one `Advance` per operation.
+* Before the split, `DefaultUnitsAdvanceGoldenTest` recorded the order of an advance of each of the 18 default units
+  into golden files: the step, the settlements, the bytes of `status.json` and the history lines of every advance.
+  The files were recorded on the code before the split and hold byte for byte behind it.
+
+== Alternatives Considered
+
+* *One call per kind of change* (state entered, state left, frame pushed, frame popped, stack unwound): explicit, but
+  the walk then tells the plan about frames, and a second interpreter has to make five calls in the right order
+  instead of two.
+* *Splitting by size*, with `Run` cut into parts of equal length: every part would still hold both kinds of
+  statement.
+* *Moving the statements of a transition into the status store*: the store would then know the phases of a plan and
+  the composition of a version, which belong to the workflow module.
+
+== Consequences
+
+* No behaviour changes: `status.json`, every history line and every public signature are as before.
+* The interpreter that replaces the walk has to make the two calls of `StatePassage`, to keep `Frames` current and
+  to make the three changes named above. Beside the two calls of a transition it owes `StatePassage` the calls of an
+  advance's own life: `resumed(node)` where the advance resumes at a state, which reads the transition that led there
+  from the history so that a refused composition is asked for again; `composeStart()` for the version of the scope's
+  start; `finished()` at every stop, which writes the status of the advance and its history lines into the
+  transaction; and `ended(status, outcome)` at a terminal of the top unit.
+* The golden files are the comparison for that interpreter; they hold neither a composition nor a raised condition
+  nor a filled slot, which the other tests of the package cover.
+* `StatePassage` depends on the walk calling it for every state, in order. A walk that changed the stack twice
+  between two calls, by a call and a return or by two returns, would be read wrong; the walk enters or leaves a state
+  between any two changes of the stack, and the golden files cover a return that is followed by a call.
+* A test that reached the private record of a history line by its class name follows the record into
+  `StatePassage` (`WorkflowEngineRecordsTest`).
+* The types of the walk import nothing of the packages that call the engine. `StatePassage` and `UnitsInForce` name
+  the composition types of `workflow.plan`, and `CallBinding` and `SlotFills` the validator of `workflow.input`, as
+  `WorkflowEngine` did. `EngineImportsTest` holds both: the imports that reach back are recorded as they stand and may
+  only fall, and a type of the walk has none. The second part of the plan turns the recorded ones around.
+
+== Source
+
+Plan `PLAN-SE-02-the-interpreter-is-separated` (epic `pm-mcp-core-shared-engine`), deliverables 2, 3 and 4;
+link:../../developer/workflow-engine.adoc#_the_parts_of_an_advance[Workflow Engine Developer Guide § The Parts of an Advance];
+link:003-call-stack-in-one-transaction.adoc[ADR 003] (call, chain and return in one atomic write);
+link:042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc[ADR 042] (the revision window).

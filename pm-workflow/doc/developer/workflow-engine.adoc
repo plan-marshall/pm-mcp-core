@@ -40,6 +40,13 @@ project the stamp is keyed by; the engine stamps at `initialStatus`, `composeOpe
 caller's transaction commits, and refuses a null project rather than keying a stamp the detector cannot match
 (link:../../../pm-core/doc/developer/core-service.adoc#_the_progress_awake_clock[`core.service` § The Progress Awake
 Clock]).
+`StateWalk`, `EngineWalk`:: The walk of one advance, package-private: the loop over the states that do not rest, the
+route by an outcome, the call and the return through a frame, the step-out and the fallback. `WorkflowEngine` holds no
+step of an advance itself; each of its operations builds one `Advance` and asks the walk
+(<<_the_parts_of_an_advance>>).
+`StatePassage`:: What a scope does between two states, package-private, with the two calls `entered` and `left`: the
+phase and its instant, the cleared bindings, the revision window, the history lines, the closed wait, and the version
+a server event composes at the entry.
 `InputBindingContext`:: The port of the bind: the worktree root a path is confined against, the scope's staging set of
 paths, and the configuration value by key (for an `input_fallback`). The engine keeps no filesystem and no
 configuration of its own; the assembly supplies the port, and an engine without one binds only the literal values
@@ -162,6 +169,82 @@ The engine returns the new status with `updated_at` from the `WorkflowClock`. Th
 the caller's `ScopeTransaction`, so the state change and the other writes of the transaction are one journaled write;
 a status the advance did not change is not written again.
 
+=== The Parts of an Advance
+
+`WorkflowEngine` is the public face of the interpreter. One advance is made of package-private parts, split along
+what an interpreter of any state machine does and what a plan keeps about its own run
+(link:../adr/workflow-engine/043-the-walk-of-an-advance-is-separated-from-what-a-plan-does-between-two-states.adoc[ADR 043]):
+
+[cols="1,3"]
+|===
+|Type |Holds
+
+|`Advance` |The state every part of one advance shares: the status it changes, the transaction and the plan's history
+it writes into, its cause (`Provenance`), its correlation id and the settlements of the primitives it ran.
+|`StateWalk`, `EngineWalk` |The walk: the loop over the states that do not rest (`from`, `behave`), the route by an
+outcome, the call (`call`), the return through a frame (`returnThroughFrame`), the step-out and the fallback, and the
+parking of a job or task state. The walk owns the call stack and tells `StatePassage` every state it enters and
+leaves.
+|`Frames` |The call stack of the advance and, per frame, the result record the primitives of its sub-workflow
+returned in this advance.
+|`UnitsInForce` |The units the advance runs: those of the instance version in force, else the verified units of the
+engine; a version the advance composes replaces them.
+|`Routing` |The one transition of an outcome whose result guard holds, and the reads of a unit the walk needs.
+|`PrimitiveRuns` |One primitive run as a `Command`, its settlement, and the route of its outcome or the condition its
+reason raises.
+|`CallBinding` |The binding of the inputs of a call with its refusals; it changes neither the status nor the stack.
+|`SlotFills` |The slot a task submission or an operator act fills.
+|`OperatorLinks` |The link an operator's act names, its parameters, and its guard, which is asked before anything is
+written.
+|`PlanPause` |Whether the operator's pause holds the plan at a state, and the instant the hold is reached at.
+|`ScopePhase` |The phase of a scope, derived from where it stands.
+|`StatePassage` |What the scope does between two states.
+|`EngineParts` |What the engine was built with and every advance shares: the units, the primitives, the binder and
+the ports.
+|===
+
+`StatePassage` has two calls, and what they write (the phase, the cleared bindings, the retry counts, the revision
+window, the history lines, the closed wait and the composed version) is written nowhere else. It reads the call stack
+at each call and compares it with the stack of the call before, so a call, a return and an unwinding need no call of
+their own. Three changes of the status are no passage and stay with the walk: the slots a call consumes, the binding of
+a state that parks, and the stamp of a pause that holds. `PrimitiveRuns` makes the call `left` for the state whose
+primitive it ran. `composeOperatorEvent` and the fallback's `closeConditionHold` move no state; `WorkflowEngine` asks
+`StatePassage` for them without a walk.
+
+Beside the two calls of a transition, a walk owes `StatePassage` the calls of an advance's own life: `resumed(node)`
+where the advance resumes at a state, `composeStart()` for the version of the scope's start, `finished()` at every
+stop, which writes the status of the advance and its history lines into the transaction, and `ended(status, outcome)`
+at a terminal of the top unit. `flushed()` is the same writing for the composition of an operator event.
+
+`left(node, outcome, reason, transition)`, in this order:
+
+. where the walk popped a frame since the call before, the return through it: the phase of the calling state and its
+  instant, the call stack, the dropped retry counts of every state of the left sub-workflow, and the history line
+  `returned`;
+. the state and the outcome are kept for the entry they lead to (`InstanceComposition.Entry`);
+. the wait the state rested in is closed in the transaction of the advance (<<_wait_attribution>>);
+. the history line `left`, with the outcome and the reason;
+. where the outcome selected a transition, the revision window: the transition that lands the plan's work records its
+  landing step and lets a queued revision lapse (<<_the_window_of_a_revision>>).
+
+`entered(node)`, in this order:
+
+. where the walk pushed a frame since the call before, the history line `called`, written with the stack and the phase
+  of the calling state; where it unwound the stack, the dropped retry counts of every unwound sub-workflow;
+. the state is current: its phase and the instant of the phase, the call stack, and the cleared job and task bindings
+  of the state left;
+. the revision window: the hand-back is left for good, any other state keeps a queued revision or lets it lapse;
+. the history line `entered`;
+. the server event whose target the state is composes its version (<<_composition_events_and_the_version_in_force>>);
+. where no composition was refused, a state that leads to the hand-back leaves the run.
+
+A refused composition is returned to the walk, which raises `precondition_unmet`; the pause is asked after the entry,
+and the behaviour of the state runs last. That order is the one `WorkflowEngine` had before the split, and
+`DefaultUnitsAdvanceGoldenTest` holds it: for each of the 18 default units it runs the unit with a manual clock and
+seeded ids and compares, advance by advance, the step, the settlements, the bytes of `status.json` and the appended
+history lines with `src/test/resources/engine/golden/<unit id>.txt`. The files were recorded before the split and are
+recorded again only with `-Dplanmarshall.engine.golden.regenerate=true`, for a change that is meant to change them.
+
 === Composition Events and the Version in Force
 _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1]_
 
@@ -174,7 +257,7 @@ link:../adr/workflow-engine/016-the-composition-runs-in-the-entering-transaction
   every plan enters, as `finalize.next-step`, composes for one way in alone), the composition reads the position of the advance, and the version takes force immediately, so the rest of the
   chain selects from it. A refused composition raises `precondition_unmet` on the composing transition with the
   refusal's reason as its facts, and the version in force stays. The next advance, once the condition is cleared, enters
-  the same state with the same entry and composes again: `Run.resumeEntry` reads the state left and its outcome from the
+  the same state with the same entry and composes again: `StatePassage.resumed` reads the state left and its outcome from the
   last `left` line of the plan's history. The `instance` line behind an entry names the event its version was composed
   by, so an entry that composed is not composed twice, and a version the operator composed between the refusal and the
   next advance hides nothing. A second server event in one advance is refused the same way, because the first version is
@@ -224,7 +307,7 @@ outcome by result guards (Rule 6), so the fault is reachable only through a defe
 _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:{docs}/Requirements.adoc#PM-WF-6[PM-WF-6]_
 
 The result of a primitive may carry a reason beside its outcome (link:{spec}/workflow-dsl/05-primitives.adoc#outcomes-and-reasons[Workflow DSL § Outcomes and Reasons]).
-`Run.runPrimitive` reads it at one point, after the outcome check, and returns a `PrimitiveRun`: the target of the
+`PrimitiveRuns.run` reads it at one point, after the outcome check, and returns a `PrimitiveRun`: the target of the
 transition, or the condition to raise instead of it. Each statement below names the group or the method of
 `ReasonConditionTest` that proves it, or the other test class where one does; the one statement no test can observe
 says so and names the code that establishes it.
@@ -269,8 +352,8 @@ says so and names the code that establishes it.
   condition is set (`refusesAnInvalidConditionKind`). A reason mapped to `precondition_unmet` raises that kind like one
   mapped to `footprint_violation` (`raisesPreconditionUnmet`).
 * *Not observable by a test*: a raise merges no fact of the result into the frame's result record. This is established
-  by reading the code, not by a test: in `Run.runPrimitive` of `WorkflowEngine` the raise returns
-  `PrimitiveRun.Raised` before the merge `results.peek().putAll(result.updatedFacts())`, and the raise ends the advance,
+  by reading the code, not by a test: in `PrimitiveRuns.run` the raise returns
+  `PrimitiveRun.Raised` before the merge `frames.merge(result.updatedFacts())`, and the raise ends the advance,
   so the result records of the run, which live only for one advance, are never read again; no outcome of the engine can
   tell a merged record from an unmerged one. A test that asserted the invariant would pass on either order, so none is
   written and the item that asked for one is named as not delivered in the landing.
@@ -282,7 +365,7 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:{docs}/R
 Implements link:{dsl}/05-primitives.adoc#command-and-settlement[Workflow DSL § The Command and its Settlement]. Each
 statement names the test that proves it.
 
-* *The dispatch through the value*: `Run.runPrimitive` keeps the `ParameterBinder` as it is, wraps the record it returns
+* *The dispatch through the value*: `PrimitiveRuns.run` keeps the `ParameterBinder` as it is, wraps the record it returns
   into a `Command` with a fresh `CommandId` drawn from `Ports.ids`, the run's `CorrelationId`, the primitive id, the
   provenance and the clock's instant, and runs the primitive with `command.input()`, the same instance the binder
   returned. `WorkflowExecutionContext`, the registry, the transition selection and the merge of the facts are
@@ -301,8 +384,8 @@ statement names the test that proves it.
   triggers are exactly the four entry points and one per permitted subclass of `EngineEvent`
   (`shouldNameEveryTriggerOfEntryPointsAndEvents`, which derives the expectation from
   `EngineEvent.class.getPermittedSubclasses()`). `composeOperatorEvent` and `restingWait` run no primitive and carry no
-  provenance; `runPrimitive` refuses a run without one, so a primitive never runs without a cause. This last statement
-  is established by the code, `Objects.requireNonNull(provenance, "provenance")` in `Run.runPrimitive`, because no
+  provenance; `PrimitiveRuns.run` refuses a run without one, so a primitive never runs without a cause. This last statement
+  is established by the code, `advance.provenance().orElseThrow(...)` in `PrimitiveRuns.run`, which throws a `NullPointerException` named `provenance`, because no
   public operation reaches a primitive from those two runs.
 * *One correlation per advance*: every command of one advance carries the run's correlation id, the one its pushed
   frames carry, and every command its own command id (`shouldCarryTheFrameCorrelation`: the command of a called unit
@@ -485,7 +568,7 @@ or no entry named while the callee binds none or several, is the internal fault 
 _Requirements: link:{docs}/requirements/02-workflow.adoc#PM-WF-16[PM-WF-16]_
 
 A call resolves the whole interface of its callee before it pushes the frame: every declared input gets its value, its
-provenance is recorded, and the value is validated. It happens in `WorkflowEngine.call` and nowhere else
+provenance is recorded, and the value is validated. It happens in `CallBinding.bind`, which `EngineWalk.call` asks, and nowhere else
 (link:../adr/workflow-engine/018-the-bind-lives-in-the-call.adoc[ADR workflow-engine/018]).
 
 * *The order of resolution*: the value bound at the call site; else the `input_fallback` configuration value through
@@ -498,8 +581,8 @@ provenance is recorded, and the value is validated. It happens in `WorkflowEngin
 * *The provenance*: `arg_sources` of the frame records, per input, one of `literal`, `config`, `default`, `task_submit`
   or `operator_answer`, with the submitting entity or the act as `source_ref` where the source has one. A value that came from
   a filled slot names `task_submit` or `operator_answer`, never `literal`.
-* *The identity of the frame*: `call` draws one `command_id` for the call from `Ports.ids` and takes the `correlation_id`
-  of the current `Run`, which the engine mints once per advance. Both are `core.id` records written and read by
+* *The identity of the frame*: `CallBinding.bind` draws one `command_id` for the call from `Ports.ids` and takes the `correlation_id`
+  of the current `Advance`, which the engine mints once per advance. Both are `core.id` records written and read by
   `WorkflowStatusCodec` (link:../../../pm-core/doc/adr/core-store/078-a-call-frame-is-a-command-and-carries-its-identity.adoc[ADR
   core-store/078], link:../../../pm-core/doc/developer/core-store.adoc#_the_frame_identity_and_the_provenance_of_its_arguments[Scope
   Stores § The Frame's Identity and the Provenance of Its Arguments]).
@@ -526,7 +609,7 @@ between the two.
 === A Secret Parameter
 
 A free parameter of the type `secret` (link:workflow-dsl.adoc#_the_parameter_type_secret[Workflow DSL Developer Guide §
-The Parameter Type `secret`]) is the one whose value the engine checks itself: `WorkflowEngine.linkOf` compares the
+The Parameter Type `secret`]) is the one whose value the engine checks itself: `OperatorLinks.linkOf` compares the
 submitted value with the declared length range (`requireSecretFits`, counted in code points) before the binder, a slot
 or the primitive receives it, and refuses with an `IllegalArgumentException` that names the link, the parameter and the
 range, never the value. `EngineEvent.OperatorAct.toString` prints the names of the parameters without their values,
@@ -567,7 +650,7 @@ shows with a generated value that a refused one appears in no refusal, log line,
 
 _Requirements: link:{docs}/Requirements.adoc#PM-WF-16[PM-WF-16], link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]_
 
-A phase is never declared: it is the phase sub-workflow on the scope's call stack. `phaseOf` resolves it in this order:
+A phase is never declared: it is the phase sub-workflow on the scope's call stack. `ScopePhase.of` resolves it in this order:
 the phase unit on the stack, the phase unit of the current unit (`Phase.ofUnit`), the plan unit's call state
 `phases.<name>` (`Phase.ofCallState`), and the prefix of a flat unit's state identifier. A scope that carries none, such
 as a workspace or an epic unit, records none. An ended status whose phase already matches is returned unchanged, so a
@@ -1578,9 +1661,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5]_
 
 A resting kind is a new `StateBehavior` of the AST, which the verifier has to know first. In the engine:
 
-. map it to its `AwaitedEvent` in `awaitedEventOf` and list it in `restingWait`;
-. park it in `Run.chain`: bind what it waits for in the status, through a port of `core.spi` if something outside the
-  store has to be started, and clear the binding in `Run.enter`, which every leaving transition passes;
+. map it to its `AwaitedEvent` in `EngineParts.awaitedEventOf` and list it in `EngineWalk.restingWait`;
+. park it in `EngineWalk.behave`: bind what it waits for in the status, through a port of `core.spi` if something outside the
+  store has to be started, and clear the binding in `StatePassage.entered`, which every leaving transition passes;
 . route it in `advance(status, event)` and decide in `advance(status)` when a stored binding means it is parked;
 . extend `EngineEventTest` and `EngineResumeTest` with a fixture state of the new kind.
 
@@ -1609,6 +1692,11 @@ are not allowed as any segment of a state, unit or primitive id.
 |===
 |Test |Guards
 
+|`DefaultUnitsAdvanceGoldenTest` |The order of an advance of each of the 18 default units: the step, the settlements,
+the bytes of `status.json` and the history lines of every advance, compared with a golden file per unit
+|`EngineImportsTest` |The import lines of the package: of the packages of the module the engine may use `workflow.ast`
+and its own; the imports that reach back into a caller are the lines of `engine-caller-imports.txt`, which may only
+lose lines, and no type of the walk has one
 |`WorkflowEngineTest` |Every kind of end, auto-chaining in one advance, refusal of an unverified unit, internal faults,
 retry counts dropped on a frame pop and kept within the frame, exactly one transition per outcome of every fixture unit
 |`SubWorkflowExecutionTest` |Frame push with bound arguments and `pushed_at`, a call through a named entry entering the
@@ -1760,6 +1848,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
   engine clears a queued revision in the write of the transition that leaves its window.
 * link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]: a wait for a prerequisite
   that closes a cycle of waiting plans is rejected `prerequisite_cycle`.
+* link:../adr/workflow-engine/043-the-walk-of-an-advance-is-separated-from-what-a-plan-does-between-two-states.adoc[ADR 043]:
+  the walk of an advance is a type of its own, and what a plan does between two states has one place.
 
 The task envelope's entity unit (`envelope.task.active`, `envelope.task.awaiting_answer`, `envelope.completed`) and
 its return evaluation live in `workflow.envelope` as pure values over the plan-task records; the engine does not
