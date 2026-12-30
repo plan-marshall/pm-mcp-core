@@ -194,6 +194,27 @@ class ReviewRetrospectiveTest {
     }
 
     @Test
+    @DisplayName("finds the version of a reviewer that has findings although all its reviews were empty")
+    void emptyReviewOfAVersion() {
+        var early = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(100)).build();
+        var late = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(9_000)).build();
+        var empty = review(1, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder()
+                .observedAt(START.plusSeconds(9_500)).build();
+        var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true)),
+                review(1, BOT, State.PARTICIPATED, sha()), empty), early, late).toBuilder().versions(Map.of(BOT,
+                List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(8_000), "2")))).build();
+
+        var reviewer = section(inputs).reviewers().getFirst();
+
+        assertAll(() -> assertEquals(List.of("empty_review_with_findings"), reviewer.contradictions(),
+                        "the second version contradicts itself"),
+                () -> assertEquals(List.of(
+                        new ReportCount.Stratum("first@1", ReportCount.measured(0, 1, ZeroReason.FIRED)),
+                        new ReportCount.Stratum("first@2", ReportCount.withheld(1, "contradicting_records"))),
+                        reviewer.falsePositives().strata(), "and the first one keeps its rate"));
+    }
+
+    @Test
     @DisplayName("keeps the versions of a reviewer apart when nobody can read whether it came")
     void versionsWithoutParticipation() {
         var early = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(100)).build();
@@ -274,6 +295,19 @@ class ReviewRetrospectiveTest {
                 () -> assertEquals(ReviewedTree.UNESTABLISHED, byAPerson.reviewedTree(), "nobody knows it here either"),
                 () -> assertEquals(List.of(new Bypass(BOT, BypassKind.MERGED_OUTSIDE_FINALIZE, null)),
                         byAPerson.bypasses(), "and no barrier judged it"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"PARTICIPATED, false", "PARTICIPATED_STALE, true"})
+    @DisplayName("calls the tree stale beside a review without a commit that cannot have seen the merged head")
+    void reviewWithoutCommitOfAnOlderHead(State state, boolean isSeenAtMerged) {
+        var older = sha();
+        var named = review(1, BOT, State.PARTICIPATED, older);
+        var unnamed = review(1, OTHER_BOT, state, null).toBuilder().headAtObservation(isSeenAtMerged ? merged : older)
+                .build();
+
+        assertEquals(ReviewedTree.STALE, section(ROSTER, named, unnamed).pullRequests().getFirst().reviewedTree(),
+                "no review can have covered the merged head");
     }
 
     @Test

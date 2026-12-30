@@ -174,6 +174,7 @@ class InstrumentCensusTest {
     @CsvSource({"bypass_audit, WITHHELD, unestablished", "gate_escapes, WITHHELD, unestablished",
             "false_positives, WITHHELD, unestablished", "gate_escapes, WITHHELD, no_gate_ran",
             "usage, UNMEASURED, no_steps", "presence, UNMEASURED, no_steps",
+            "escape_distance, UNMEASURED, no_steps",
             "footprint, UNMEASURED, change_ledger_unread"})
     @DisplayName("name the store or the verdict that keeps them from measuring")
     void lacks(String name, Status status, String reason) {
@@ -225,6 +226,22 @@ class InstrumentCensusTest {
                 () -> assertEquals(Status.WITHHELD, instrument(engine().report(plan), "second_reading").status(),
                         "one reading withholds the second"),
                 () -> assertEquals(Status.MEASURED, instrument(unread, "census").status(), "the census always counts"));
+    }
+
+    @Test
+    @DisplayName("name a merged pull request of which nobody knows whether its head was reviewed")
+    void unestablishedTree() {
+        var merged = QualityFixtures.sha();
+        var roster = new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of());
+        var unnamed = QualityFixtures.review(7, QualityFixtures.BOT, State.PARTICIPATED, null).toBuilder()
+                .headAtObservation(merged).build();
+
+        var report = engine().report(QualityFixtures.reviewed(plan, roster, List.of(new PullRequest(7, merged, true)),
+                unnamed));
+
+        assertEquals(List.of(new Note(plan.planId(), "unestablished",
+                        "#7: no review is known to cover %s".formatted(merged))),
+                instrument(report, "reviewed_tree").findings(), "a missing answer is no clean one");
     }
 
     @Test

@@ -245,6 +245,17 @@ class CorpusFoldTest {
     }
 
     @Test
+    @DisplayName("counts the plan without a roster among those whose reviews were read")
+    void storesOfTheCoverage() {
+        var withoutRoster = QualityFixtures.reviewed(first, null, List.of(new PullRequest(1, sha(), true)));
+        var unread = second.toBuilder().reviews(new QualityInputs.Reviews(null, StoreReading.read(List.of()),
+                StoreReading.missing("unreadable"), StoreReading.read(List.of()))).build();
+
+        assertEquals(ReportCount.withheld(0, "unestablished").over(1, 2),
+                corpus(withoutRoster, unread).reviewRetrospective().coverage(), "one of the two plans was read");
+    }
+
+    @Test
     @DisplayName("needs a plan, and each only once")
     void refusals() {
         var engine = engine();

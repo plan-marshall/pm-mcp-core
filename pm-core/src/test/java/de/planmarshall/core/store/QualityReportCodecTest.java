@@ -300,8 +300,34 @@ class QualityReportCodecTest {
         assertThrows(IllegalArgumentException.class, uncompared::build, "the capture itself was compared");
     }
 
+    private static StepRow stepOfAnotherPlan() {
+        return StepRow.builder().planId("other").stepId("default:self-review").presence(Presence.AFTER_WINDOW)
+                .versions(List.of()).build();
+    }
+
     static Stream<Arguments> contradictions() {
+        var corpus = CoreGenerators.qualityReportRecords().corpus();
+        var first = corpus.plans().getFirst();
+        var unreadable = corpus.spendMissing().getFirst();
         return Stream.<Arguments>of(
+                refused("reviews missing for a plan that has them", each -> corpus.toBuilder()
+                        .reviewMissing(List.of(new Missing(first, "no_pull_request"))).build()),
+                refused("a plan without reviews and without a reason", each -> corpus.toBuilder()
+                        .reviewMissing(List.of()).build()),
+                refused("usage missing twice for a plan", each -> corpus.toBuilder()
+                        .spendMissing(List.of(unreadable, unreadable)).build()),
+                refused("a plan without a footprint", each -> each.toBuilder().footprint(List.of()).build()),
+                refused("a footprint twice", each -> each.toBuilder().footprint(List.of(
+                        each.footprint().getFirst(), each.footprint().getFirst())).build()),
+                refused("a step of another plan", each -> each.toBuilder().qualityChain(new ReportQualityChain(
+                        List.of(stepOfAnotherPlan()), each.qualityChain().coverage(), each.qualityChain().admitted(),
+                        each.qualityChain().found(), each.qualityChain().unattributed(),
+                        each.qualityChain().secondReadingYield(), each.qualityChain().escapeDistance(),
+                        each.qualityChain().apart())).build()),
+                refused("a note on another plan", each -> each.toBuilder().instruments(List.of(
+                        each.instruments().getFirst(), each.instruments().getLast().toBuilder().findings(List.of(
+                                new QualityReportRecord.Note("other", "admitted_not_fired", "a step"))).build()))
+                        .build()),
                 refused("no plan", each -> each.toBuilder().plans(List.of()).build()),
                 refused("a plan twice", each -> each.toBuilder().mode(Mode.CORPUS)
                         .repairedLandings(ReportCount.unmeasurable())
