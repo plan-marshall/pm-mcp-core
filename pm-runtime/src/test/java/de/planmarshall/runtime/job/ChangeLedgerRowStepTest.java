@@ -2477,6 +2477,45 @@ class ChangeLedgerRowStepTest {
     }
 
     /**
+     * Contract: the log the landing analysis of PLAN-AR-35 names (L3-1), of a FAIL suite whose console output stands in
+     * front of a suite that failed to run. The probe with Jest 30.5.2 printed console output before the FAIL header
+     * instead, so this block shape is a unit fixture of the parser rather than a recording.
+     */
+    private static final String CONSOLE_BEFORE_SUITE_FAILURE = """
+            FAIL src/a.test.js
+              ● Console
+
+                console.log
+                  hello
+
+                  at Object.log (src/a.test.js:1:9)
+
+              ● Test suite failed to run
+
+                Cannot find module './missing'
+
+                  at Object.<anonymous> (src/a.test.js:3:1)
+
+            Test Suites: 1 failed, 1 total
+            Tests:       0 total
+            """;
+
+    @Test
+    @DisplayName("console output before a suite that failed to run gives a failed row, not a baseline_red one")
+    void consoleBeforeSuiteFailureIsNoBaselineRed() {
+        var baseRun = JestOutputParser.parse(CONSOLE_BEFORE_SUITE_FAILURE);
+        var plan = JestOutputParser.parse(CONSOLE_BEFORE_SUITE_FAILURE);
+        var input = moduleTestsInput(plan, baseRun);
+
+        var outcome = settle(step(input), Fate.FAILED);
+
+        assertAll("the suite that failed to run",
+                () -> assertEquals(ExaminedPopulation.Unknown.INSTANCE, plan.examinedPopulation(),
+                        "the console output is no executed test"),
+                () -> assertFailedRowWithoutProof(outcome, "population UNKNOWN"));
+    }
+
+    /**
      * Recorded: the log of {@code npm test --workspace web} of npm 11.21.3 with Jest 30.5.2 on 2026-12-27, without the
      * source Jest prints below a failure and with the directory of the probe shortened.
      */

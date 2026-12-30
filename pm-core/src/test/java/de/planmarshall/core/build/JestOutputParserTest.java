@@ -316,7 +316,9 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertTrue(build.diagnostics().getFirst().stackTrace().contains("Expected: 3"),
                         "The filed block is the one of the failure"),
                 () -> assertEquals(BuildStatus.FAILURE, build.status(), "The status of the run is red"),
-                () -> assertFalse(build.everyFailureFiled(), "The title does not tell a failure from output"));
+                () -> assertFalse(build.everyFailureFiled(), "The title does not tell a failure from output"),
+                () -> assertEquals(ExaminedPopulation.of(List.of("src")), build.examinedPopulation(),
+                        "The failing test named Console counts as executed"));
     }
 
     // Recorded: Jest 30.5.2 on 2026-12-28 leaves the "Error: " of a thrown error out.
@@ -476,6 +478,57 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
                         FAIL src/title.test.js
                           ● Suite › must contain at least one test
 
+                        Tests:       1 failed, 1 total
+                        """, ExaminedPopulation.of(List.of("src"))),
+                Arguments.of("console output before a suite that failed to run names no module", """
+                        FAIL src/console.test.js
+                          ● Console
+
+                            console.log
+                              hello
+
+                              at Object.log (src/console.test.js:1:9)
+
+                          ● Test suite failed to run
+
+                            Cannot find module './missing'
+
+                              at Object.<anonymous> (src/console.test.js:3:1)
+
+                        Test Suites: 1 failed, 1 total
+                        Tests:       0 total
+                        """, ExaminedPopulation.Unknown.INSTANCE),
+                Arguments.of("a configuration warning before a suite that failed to run names no module", """
+                        FAIL src/warn.test.js
+                        ● Validation Warning:
+
+                          Unknown option "unknownOption".
+
+                          ● Test suite failed to run
+
+                            Cannot find module './missing'
+
+                              at Object.<anonymous> (src/warn.test.js:3:1)
+
+                        Test Suites: 1 failed, 1 total
+                        Tests:       0 total
+                        """, ExaminedPopulation.Unknown.INSTANCE),
+                Arguments.of("a real failing test beside console output keeps its module", """
+                        FAIL src/real.test.js
+                          ● Console
+
+                            console.log
+                              hello
+
+                              at Object.log (src/real.test.js:1:9)
+
+                          ● real
+
+                            expect(received).toBe(expected)
+
+                              at Object.<anonymous> (src/real.test.js:4:9)
+
+                        Test Suites: 1 failed, 1 total
                         Tests:       1 failed, 1 total
                         """, ExaminedPopulation.of(List.of("src"))));
     }

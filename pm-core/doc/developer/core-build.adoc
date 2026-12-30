@@ -356,7 +356,9 @@ link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-
   alone, `console.log`) and a warning about the configuration (`● Validation Warning:`, `● Deprecation Warning:`, which stand at
   the start of their line, where Jest indents the title of a failing test). Jest prints the console block of a passing
   suite too when a run has several suites (recorded with Jest 30.5.2), so such a run keeps the status `SUCCESS` and its
-  success marker, and a red is compared with the base without what its tests wrote.
+  success marker, and a red is compared with the base without what its tests wrote. The examined population reads the
+  same rule (`JestFailureEvidence.isOutput`): an output block is no executed test, so a `FAIL` suite whose only other
+  block is `Test suite failed to run` names no module, while a failing test that is itself named `Console` stays one.
 * *TAP* — each `not ok N - <name>` line is a `TEST_FAILURE`; the YAML block that follows supplies `error`, `location` and
   `stack`, and without a block the test's own name is the message. The `# tests` / `# pass` / `# fail` / `# skipped`
   block supplies the counts. The plan is checked per run: a run starts at every line that starts with `TAP version`, and
@@ -720,7 +722,8 @@ lines and non-`SKIPPED` reactor summary rows when the log carries compiler or su
 names may carry punctuation and packaging lines are skipped), Gradle's executed `compile…`, `test`, and `…Test` tasks
 (excluding `NO-SOURCE`, `SKIPPED`, and `clean…` tasks, keeping multi-segment paths such as `a:core` and `b:core`
 distinct, with `-x test` runs certifying compilation only), Jest's `PASS` headers and `FAIL` headers that actually
-executed tests (excluding `Test suite failed to run` and empty-suite crashes), and pyproject's mypy, ruff, and pytest
+executed tests (excluding `Test suite failed to run`, empty-suite crashes and output blocks such as `● Console` and the
+warnings), and pyproject's mypy, ruff, and pytest
 paths (including verbose `PASSED` and per-file progress lines, derived via `SkippedTest.moduleOf` so `tests/unit/` yields
 `tests` and `packages/a` beside `packages/b` share `packages`). A quiet/summary-only pytest run (`4 passed in 0.09s`,
 emitting no file paths) can never pass `PopulationCheck` because `pytest` prints no paths and leaves `ExaminedPopulation`
