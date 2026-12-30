@@ -32,9 +32,10 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 
 ## Queue annotations
 
-- The order is one chain with two arms: SE-01, then the engine (SE-02, SE-03) and the verifier (SE-04, SE-05), then SE-06, SE-07, SE-08 (history.md:36-36).
+- The order is one chain with two arms: SE-01, then SE-09, the engine (SE-02, SE-03) and the verifier (SE-04, SE-05), then SE-06, SE-07, SE-08 (history.md:36-36).
 - **No plan is emitted before cuioss/cui-workflow#70 and #73 have landed** (operator, 2026-12-30). PLAN-SE-01 has landed (#1352, `landings/PLAN-SE-01.md`), PLAN-SE-04 too (#1353, `landings/PLAN-SE-04.md`). Until PLAN-SE-06 the product runs on pm's own engine (history.md:37-38).
 - PLAN-SE-02 — part 1 landed on 2026-12-30 (#1354, `0bb583327`): the split of the engine, the golden files and `EngineImportsTest`. Part 2, which turns the imports around, is pull request 1361; the row stays `running` until it lands.
+- PLAN-SE-09 — the first to start when #70 and #73 have landed and the snapshot is published. Its part one makes the builds of the repository green again and waits for nothing else; part two comes before PLAN-SE-03 and PLAN-SE-05.
 - PLAN-SE-03 — the plan that can end the move: it shows P1, P3 and P4. If the core would have to know a job, the decision "one core" goes back to the operator (history.md:39-39).
 - PLAN-SE-06 — broad; no other plan of any epic runs in `pm-workflow` beside it. PLAN-KIT-16 lands before it or starts after it (history.md:40-40).
 - PLAN-SE-08 — mechanical, several pull requests because of the 100-file limit, the documents in one of their own; last (history.md:41-41).
@@ -60,13 +61,16 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 - 2026-12-30 — **The hold at every state is settled** (handle-open 3, 95 %): `cui-workflow` answered that it is a supported use, with a test there. Point 3 of #70 is a deliverable there.
 - 2026-12-30 — **The unstable `BuildLogBoundsTest` belongs to `pm-mcp-core-closure`** (handle-open 5, 95 %): a flaw of the test's data in `pm-core`, sent as `shared-engine-se-01-2026-12-30`.
 - 2026-12-30 — **Operator: the case of the call is written to cuioss/cui-workflow#70** (handle-open 1). Posted as a comment while #70 is being built, before a pull request exists there.
+- 2026-12-30 — **Operator: PLAN-SE-09 is staged before PLAN-SE-03** (handle-open 2, "1"). It adapts the dialect to #70 and #73 and closes F2, F4 and F6 of `landings/PLAN-SE-01.md`; it starts after both issues have landed. F1, a parameter written `text?`, it only pins: pm admits `text` and `text?` for one action, an action has one declaration, so the core has to give way (~90 %, by reading). Not taken: a pinned snapshot before #73 merges.
 
 ## Open Defects
 
 - **The decided design of cuioss/cui-workflow#70 leaves one case out: a call whose route was pruned.** The argument for settled outcomes serves `verify.outcomes`; `verify.calls` stays as it is. In the lane LAND the rule `land-lane` prunes `finalize.allocate-remediation`, the calls `finalize.remediate-*` route `fix_requested` there (`state-catalogue/04`), and the called unit still ends with it, so the core refuses the composed `phase-6-finalize` and no plan of that lane runs. Read, not run; no fixture has such a call. It blocks the lane in PLAN-SE-03, -05 and -06. Written there on 2026-12-30 with the operator's word (issuecomment-8223387025): `CallsCheck` is asked to honour the same argument. Open until the merged form of #70 has an answer for the call.
   [keep: open_item — asked for at cui-workflow#70 on 2026-12-30]
-- **The new snapshot of #73 turns a test of `main` red.** `version.cui-workflow` is a `SNAPSHOT` that each build fetches anew (`.mvn/settings.xml`, `updatePolicy` `always`), and `Mutations.GAPS` pins nine lines the core refuses; #73 admits six of them without a change here (`entry state`, `link next state`, `detour:state`, three lists as a default). From its publication `PlanUnitReaderTest` fails in every pull request of the repository. Whether a small plan in front of PLAN-SE-03 takes this, with F1 to F6 of `landings/PLAN-SE-01.md`, is the operator's word (handle-open 2).
-  [keep: open_item — asked of the operator on 2026-12-30]
+- **The new snapshot of #73 turns a test of `main` red.** `version.cui-workflow` is a `SNAPSHOT` that each build fetches anew (`.mvn/settings.xml`, `updatePolicy` `always`), and `Mutations.GAPS` pins nine lines the core refuses; #73 admits six of them without a change here (`entry state`, `link next state`, `detour:state`, three lists as a default). From its publication `PlanUnitReaderTest` fails in every pull request of the repository. PLAN-SE-09, part one, takes it as the first plan after the wait; part 2 of PLAN-SE-02 (#1361) cannot merge in between, if it is still open then.
+  [keep: open_item — PLAN-SE-09 part one closes it]
+- **The core refuses a unit whose act declares a parameter `text?`** (F1). `BindingCheck.act` compares the optional flag, pm compares name, type and bounds. A unit pm admits does not run then (PLAN-SE-03, PLAN-SE-05). No declaration of the dialect fits both forms, so it is a matter of `cui-workflow`; neither #70 nor #73 has it. Whether it is written there is the operator's word.
+  [keep: open_item — owed to cui-workflow, not asked there yet]
 
 ## Watches
 

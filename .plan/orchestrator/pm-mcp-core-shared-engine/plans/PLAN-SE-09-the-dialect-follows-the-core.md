@@ -1,0 +1,115 @@
+# PLAN-SE-09: The dialect follows the core
+
+epic: pm-mcp-core-shared-engine
+workstream: WS-02-the-engine
+lane: runbook
+runner: land-spec
+
+> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` completely (from the root of the `pm-mcp-core` checkout). This epic has no rules file of its own. The rules named here bind this plan as if they were written below; say in your first progress note that you read them, with the revision the file names, and repeat both in your landing message.
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R14, R15, R18, R19, R20, R24.
+
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `915b681` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `915b681` and changes a point, report it before you build on it.
+
+Plan parameters:
+
+- R06 developer documentation: `workflow-dialect.adoc`; ADRs in `pm-workflow/doc/adr/workflow-dialect/`, and in `pm-workflow/doc/adr/workflow-dsl/` for deliverable 3. No log message is added.
+- **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
+- **Read the merged form of cuioss/cui-workflow#70 and #73 first**, code and pages, and say in the progress note where it differs from what this spec says of it. The spec was written from the outlines, before a pull request existed.
+
+## Objective
+
+The plan dialect of PLAN-SE-01 takes what `workflow-core` admits since cuioss/cui-workflow#70 and #73, so that the builds of this repository are green on the published snapshot. It then closes the differences between the dialect and the product that PLAN-SE-01 left and that PLAN-SE-03, -05 and -06 would meet. No caller of the product uses the dialect yet; only deliverable 3 changes what the product admits.
+
+## Deliverables
+
+**Two pull requests.** Part one is deliverable 1 alone. It merges first and as soon as it is green, because every other pull request of this repository is red until then. Part two is deliverables 2 to 4. One commit per deliverable. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
+
+1. **The dialect takes the productions #73 admits (part one).** `Mutations.GAPS` pins nine altered lines the core refused; `PlanUnitReaderTest` fails for each the new snapshot reads. (a) A reserved word as the id of a link, as its suffix and as the name of an entry is free in the core: `PlanWords.RESERVED_OUTSIDE_LINK_IDS` goes, `consult` is handed to the core as reserved like the others, and `Projection` keeps refusing a reserved word where the product does and the core does not. (b) `text` is registered as a type of an input; its bounds are those `UnitFrontmatterReader` checks. (c) A bracketed list as `input_default` needs no code. (d) A unit of another format: the dialect gives a finding of its own (`OtherFormat` in the outline of #73), one rule id for an older and one for a newer format, so that PLAN-SE-06 can keep the two answers `UnitValidation` gives. The core refuses such a unit in any case, while `WorkflowParser` reads it: this one difference stays, is pinned as such and is named in the guide. (e) The placeholder of a link id is admitted by a predicate, for the identifiers `WorkflowParser` admits. The other eight lines move to the lines both parsers read. The guide (_Productions without a Place_ and the rows that point to it), ADR workflow-dialect/001 and the row of the register of owed work say what is left.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+2. **The dialect prints the blanks of the product (tests first).** The core keeps the distance the tokens of a clause had in the text, `WorkflowPrinter` writes the canonical one: `declare wait_after=[]` and bounds written with blanks come out differently, and another text is another digest. `Canonical` gives the tokens the canonical distance before the core prints them. The altered lines of `Mutations` that both parsers read are printed by both and compared, so the next difference shows; one that is found and not closed here is named in the landing.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: implementer
+3. **pm and the core refuse the same characters (tests first).** The core refuses a space other than the blank (a no-break space), a character of private use, one that is not assigned and half a surrogate pair, in the frontmatter and in a comment. pm refuses only control and format characters and the two separators. pm takes the rule of the core: `UnitFrontmatterReader` and `WorkflowLexer` refuse the same kinds, comments included, with pm's rule id and the place of the character. The specification (_Admitted characters_) and ADR workflow-dsl/007 say so. No unit in the repository holds such a character; the run repeats that search over the units of `plan-marshall-mcp`. The core checks the `instance` line too, whose JSON pm writes: the run shows that no value of a header can hold such a character, or reports the one that can before it changes the reader. A project unit that holds one is refused from then on, with a message that names the character.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. **Every fixture composition is held against the core, with what its prune records settle (tests first).** `PlanUnitVerifier.verify` takes the settled outcomes by unit and state and hands them to the argument #70 adds. `ComposedUnitsGenericRulesTest` runs over the five compositions of `ComposedVersionsGoldenTest`, each lane and posture, and one with the merge left to the operator, where it composes one of them at one posture today; the settled outcomes of the plan unit are found as `ComposedVersionsGoldenTest.settled` finds them. It pins every finding that is left, and the landing sorts them by the plan that takes them: PLAN-SE-03 (an outcome of a `job` or `composite_job` without a route, the settled outcomes of a composed file), PLAN-SE-05 (`actions = [retry]` in the lane LAND), or cui-workflow (a call whose route was pruned; the flag of a parameter written `text?`). `every-construct.pmwf`, which has such a parameter, gets its row in `PlanUnitVerifierTest` with the verdict of the version in use.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
+   - Persona: module-tester
+
+**Done when:** (1) the full `verify` is green on the published snapshot that has #70 and #73; eight of the nine lines give the same tree in both parsers, the line with format 2 gives the finding of the dialect for a newer format and a line with format 0 that for an older one, and no name in the code or the guide speaks of a gap that is closed; (2) the printed texts are equal for every line both parsers read, and the new cases fail without the change of `Canonical`; (3) for each kind of character one case in a description and one in a comment is refused by both parsers at the same place, and every unit of the test resources is still read; (4) every composition is verified in every lane and posture, no finding of `verify.outcomes` is left for a state that runs an action and whose record settles it, and the test fails when the settled outcomes are not handed over.
+
+## Standing Constraints
+
+- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **What must not change (WFP-1, -3, -4, -5):** every unit reads, verifies, prints and runs the same; `status.json` and the golden files are byte-identical; `pm-core`, `pm-runtime` and the providers do not see the core. Deliverable 3 is the one exception, and it changes only which texts are refused.
+- **A dead end is reported and not built around.** If the core would have to know what a job, a role or a phase is, the plan stops and the decision "one core" goes back to the operator (cui-workflow ADR-0001). A missing piece of the core is asked for in `cuioss/cui-workflow` and named in the landing.
+- **Settled (Orchestrator, 2026-12-30):** part one does not wait for PLAN-SE-02. When the snapshot of #73 is published, its pull request is red too and needs part one (~85 %). The optional flag of a parameter is not built around in the dialect: pm admits `text` in one unit and `text?` in another for the same action, and an action has one declaration, so no declaration of the dialect fits both (~90 %, by reading).
+- **Operator decisions owed (R07):** whether pm takes the stricter rule on characters (deliverable 3), or the deliverable is dropped and the core is asked to admit them. The spec is written for the stricter rule.
+- Out of scope: running a primitive, an atom or a step (PLAN-SE-03); the plan rules as checks (PLAN-SE-05); switching a loader and the one definition of the orders of `Canonical`, `Projection` and `WorkflowPrinter` (PLAN-SE-06); the record of the composed files in `PlanInstanceComposer` (PLAN-SE-03); a change of the core.
+- Where this spec asks that a test fails without the change, the failing run is made at the merge base with `origin/main`; no old commit is built.
+- ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
+- **The 100-file limit of `land-spec` (Setup 1):** where the estimate passes it, the run plans the split before the first commit, along the deliverables, and each part is green on its own.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin beyond what a deliverable names. No `catch` of `Exception` or `RuntimeException` beyond the sites ADR 035 records.
+- Build: `verify -Ppre-commit` (its rewrites reviewed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green, the full `verify` at the head included.
+- **Sonar:** issues are fixed in a pushed commit. The open-finding read at the head (issues plus security hotspots to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator before the merge.
+
+## Claim Labels
+
+- OBSERVED: `Mutations.GAPS` pins nine lines, and `PlanUnitReaderTest.gapIsRefusedByTheCore` asserts for each that the core refuses it by the rule named.
+  - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/handle-open | rescoped: n/a | evidence: Mutations.java:52-61; PlanUnitReaderTest.java:232-244
+- OBSERVED: `version.cui-workflow` is `0.1.0-SNAPSHOT`, which each build looks up anew, so the publication of a new snapshot changes the result of a build without a commit here.
+  - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/handle-open | rescoped: n/a | evidence: pom.xml:71; .mvn/settings.xml updatePolicy always
+- OBSERVED: The printer of the core writes a blank between two tokens only where the text had one; `Canonical` sorts fields and clauses and leaves the tokens as they are.
+  - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/handle-open | rescoped: n/a | evidence: cui-workflow@280eeb8 UnitPrinter.java:266; Canonical.java, no token is changed
+- OBSERVED: `BindingCheck.act` of the core compares the declared parameters of an act and of its action as sets of records, the optional flag included; `verify.check.BindingCheck` of pm compares name, type and bounds.
+  - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/handle-open | rescoped: n/a | evidence: cui-workflow@280eeb8 BindingCheck.java:101; verify/check/BindingCheck.java:148-205
+- OBSERVED: `UnitFrontmatterReader` refuses control, format, line separator and paragraph separator characters; the core refuses also a space other than the blank, private use, surrogates and unassigned characters.
+  - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/handle-open | rescoped: n/a | evidence: UnitFrontmatterReader.java:1055-1064; cui-workflow@280eeb8 Characters.java:40
+- OBSERVED: `ComposedUnitsGenericRulesTest` composes the merged fixture alone, at one posture; `ComposedVersionsGoldenTest` knows five compositions and every posture.
+  - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/handle-open | rescoped: n/a | evidence: ComposedUnitsGenericRulesTest.java:44-55; ComposedVersionsGoldenTest.java:58-71
+- HYPOTHESIS: The merged form of #73 has the shape of its outline of 2026-12-30: `Dialect.Builder.otherFormat`, a predicate for placeholders, `text` admitted by `Dialect.Builder.build`. Confirm at `cuioss/cui-workflow`, `workflow-core`, package `spi` (verify-at-outline).
+- HYPOTHESIS: The merged form of #70 has an overload of `Verifier.verify` that takes the settled outcomes by unit and state. Confirm at `Verifier` of `workflow-core` (verify-at-outline).
+
+## Expected Surface
+
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/dialect/`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/dialect/`
+- OBSERVED: `pm-workflow/doc/developer/workflow-dialect.adoc`
+- OBSERVED: `pm-workflow/doc/adr/workflow-dialect/001-the-plan-dialect-reads-through-a-projection.adoc`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/dsl/UnitFrontmatterReader.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowLexer.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/dsl/UnitFrontmatterReaderTest.java`
+- OBSERVED: `pm-workflow/doc/adr/workflow-dsl/007-refused-characters-and-frontmatter-bounds.adoc`
+- OBSERVED: `doc/specification/workflow-dsl/01-grammar.adoc`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedUnitsGenericRulesTest.java`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedVersionsGoldenTest.java`
+- OBSERVED: `doc/plans/owed-outside.adoc`
+- `doc/Traceability.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: PLAN-SE-01
+- Waits outside this epic: **cuioss/cui-workflow#70 and #73 have landed and their snapshot is published** (operator, 2026-12-30). Then this plan is the first to start. Part one needs #73 alone: if #70 is much later, the orchestrator asks the operator whether part one starts before it.
+- Part two changes `ComposedUnitsGenericRulesTest` and `ComposedVersionsGoldenTest`, whose imports part 2 of PLAN-SE-02 (#1361) changes. If that has not landed when part two starts, part two takes it in with a merge of `main` before its own.
+- Before PLAN-SE-03 and PLAN-SE-05, which change the package `dialect` too.
+
+## Hand-Off Command
+
+```text
+/land-spec .plan/orchestrator/pm-mcp-core-shared-engine/plans/PLAN-SE-09-the-dialect-follows-the-core.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests, and the pull request in another repository that a deliverable names. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

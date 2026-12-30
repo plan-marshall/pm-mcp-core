@@ -95,7 +95,8 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-SE-01, PLAN-SE-04
+- Depends on: PLAN-SE-01, PLAN-SE-04, PLAN-SE-09
+- PLAN-SE-09 comes first: it hands the settled outcomes of a verification to the core and pins the findings of every fixture composition; its landing names those that are this plan's.
 - Waits outside this epic: cuioss/cui-workflow#70 and #73, as for PLAN-SE-03 (both in implementation since 2026-12-30): deliverable 2 needs the argument for settled outcomes, and an answer for the call, which the decided design leaves out.
 - Read again at `f6eb2576a` (2026-12-30), with PLAN-SE-04 (#1353) and PLAN-SE-01 (#1352) on `main`. To be read once more when the two issues have landed.
 - Overlaps: the package `dialect` with PLAN-SE-03; the two run one after the other.
