@@ -683,8 +683,8 @@ The validator's closed id sets are tied to an independent definition: `DOMAIN_VE
 `domain_verbs` description (`DomainDescriptorSchemaParityTest.domainVerbsAreTheSchemaDescriptionList`),
 `BUILD_SYSTEMS` and `EDGE_RESOLVERS` to the shipped catalogues plus the file-tree systems, and the reserved file-tree
 ids `none`, `documentation` and `marshall-plugin` (`BuildSystemRecordValidator.RESERVED_IDS`) together with the
-catalogue ids to `BUILD_SYSTEMS`. The canonical build verbs are tied to the specification's canonical build verb table
-read by path (`BuildSystemRecordValidatorTest.canonicalVerbsAreTheSpecificationList`). The arch-gate engine ids have
+catalogue ids to `BUILD_SYSTEMS`. The canonical build verbs are tied to the specification's canonical build verb table,
+which the test holds as a literal (`BuildSystemRecordValidatorTest.canonicalVerbsAreTheSpecificationList`). The arch-gate engine ids have
 one definition, the compiled `ArchGateEngine` enum the validator derives its map and its `ARCH_GATE_ENGINES` set from;
 no second literal copy is tied to it.
 

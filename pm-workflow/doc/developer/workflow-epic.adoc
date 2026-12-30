@@ -731,8 +731,8 @@ and nothing is written or announced. An accepted change calls the `IdentityMarkA
 `IdentityMarkEvent.EPIC_MARK_CHANGED` (`epic.mark_changed`), the epic id, the previous mark (`null` at the start) and the
 new one, whole, after the write.
 
-Tests: `EpicIdentityActsTest`; `IdentityMarkSpecificationTest` holds the specification to the act, refusal and event
-names. Design decisions
+Tests: `EpicIdentityActsTest`, which also pins the name of the act as a literal; the names of the events are pinned by
+`IdentityMarkEventTest` and the code of the refusal by `IdentityMarkRulesTest`, both of `pm-core`. Design decisions
 link:../adr/workflow-epic/013-the-epic-mark-is-kept-on-its-machine-record.adoc[ADR workflow-epic/013] and
 link:../../../pm-core/doc/adr/core-store/165-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR
 core-store/165].

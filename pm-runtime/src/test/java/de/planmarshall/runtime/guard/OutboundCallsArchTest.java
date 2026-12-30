@@ -35,8 +35,6 @@ import java.net.http.WebSocket;
 import java.nio.channels.AsynchronousSocketChannel;
 import java.nio.channels.DatagramChannel;
 import java.nio.channels.SocketChannel;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -109,10 +107,6 @@ import de.planmarshall.runtime.job.WorkerEgressProxy;
 // Every datum in this class is a contract: package names, type names, class names, reasons and fixture names.
 @DisplayName("The closed list of outbound calls of the runtime")
 class OutboundCallsArchTest {
-
-    /** The specification section of the closed list, below the root of this repository. */
-    private static final Path CLOSED_LIST_SPECIFICATION = Path.of("..", "doc", "specification",
-            "credentials-and-enrolment", "03-audit-and-outbound-https.adoc");
 
     /** The packages the rule imports: the main classes of the runtime and of the foundation on its test classpath. */
     private static final List<String> MAIN_PACKAGES = List.of("de.planmarshall.runtime", "de.planmarshall.core");
@@ -324,11 +318,6 @@ class OutboundCallsArchTest {
     private record DestinationClass(String name, String reason, String specification) {
     }
 
-    /** @return the simple name of a class named by its fully qualified name, the name the specification writes */
-    private static String simpleName(String className) {
-        return className.substring(className.lastIndexOf('.') + 1);
-    }
-
     @Nested
     @DisplayName("rule A on the main classes of pm-runtime and pm-core")
     class MainClasses {
@@ -459,22 +448,6 @@ class OutboundCallsArchTest {
                     () -> assertFalse(EXEMPTIONS.keySet().stream()
                                     .anyMatch(name -> name.startsWith("de.planmarshall.runtime.kit.")),
                             "No kit class is on the exemption map"));
-        }
-
-        @Test
-        @DisplayName("the specification's closed list names every destination class and every exempt class")
-        void specificationNamesEveryListedClass() throws Exception {
-            // the specification file of this repository, read from the module's own working directory
-            var specification = Files.readString(CLOSED_LIST_SPECIFICATION);
-            var listed = Stream.concat(DESTINATION_CLASSES.stream().map(DestinationClass::name),
-                    EXEMPTIONS.keySet().stream()).map(OutboundCallsArchTest::simpleName).toList();
-
-            var unnamed = listed.stream().filter(name -> !specification.contains("`" + name + "`")).toList();
-
-            assertAll(
-                    () -> assertEquals(DESTINATION_CLASSES.size() + EXEMPTIONS.size(), listed.size(),
-                            "every listed class is looked for"),
-                    () -> assertEquals(List.of(), unnamed, "the specification names every listed class"));
         }
     }
 

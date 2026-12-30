@@ -22,10 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.TreeSet;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -49,8 +46,6 @@ public class SchemaPins {
     /** The directory of the repository's root as a module's test sees it. */
     public static final Path REPOSITORY = Path.of("..");
 
-    private static final Path KINDS = Path.of("doc", "specification", "domain-extensions", "06-configuration.adoc");
-    private static final String KINDS_ANCHOR = "[#config-file-kinds]";
     private static final Pattern FORMAT_VERSION = Pattern.compile(
             "\"format_version\"\\s*:\\s*\\{[^}]*?\"const\"\\s*:\\s*(\\d+)", Pattern.DOTALL);
     private static final Pattern FIRST_DIGEST = Pattern.compile("(\\S+\\.schema\\.json) (\\d+) ([0-9a-f]{64})");
@@ -125,36 +120,6 @@ public class SchemaPins {
                     .ifPresent(finding -> findings.add(path + ": " + finding));
         });
         return List.copyOf(findings);
-    }
-
-    /**
-     * @param module     the module whose schema files are asked for, such as {@code pm-core}
-     * @param repository the root of the repository
-     * @return the schema files of the module the table of configuration file kinds names, below the resource root
-     */
-    public static Set<String> kindsOfTheTable(String module, Path repository) {
-        var text = read(repository.resolve(KINDS));
-        var start = text.indexOf(KINDS_ANCHOR);
-        if (start < 0) {
-            throw new IllegalStateException("The specification has no section " + KINDS_ANCHOR);
-        }
-        var end = text.indexOf("\n[#", start + KINDS_ANCHOR.length());
-        return named(module, end < 0 ? text.substring(start) : text.substring(start, end));
-    }
-
-    /**
-     * @param module     the module whose schema files are asked for
-     * @param repository the root of the repository
-     * @return the schema files of the module any specification document names, below the resource root
-     */
-    public static Set<String> kindsOfTheSpecification(String module, Path repository) {
-        try (var documents = Files.walk(repository.resolve("doc").resolve("specification"))) {
-            return documents.filter(path -> path.toString().endsWith(".adoc"))
-                    .flatMap(path -> named(module, read(path)).stream())
-                    .collect(Collectors.toCollection(TreeSet::new));
-        } catch (IOException e) {
-            throw new UncheckedIOException("The specification documents should be readable", e);
-        }
     }
 
     /**
@@ -241,13 +206,6 @@ public class SchemaPins {
             throw new UncheckedIOException("The schema resources should be readable", e);
         }
         return present;
-    }
-
-    private static Set<String> named(String module, String text) {
-        var pattern = Pattern.compile("(?<![\\w-])" + Pattern.quote(module + "/src/main/resources/")
-                + "([\\w./-]+\\.schema\\.json)");
-        return pattern.matcher(text).results().map(result -> result.group(1))
-                .collect(Collectors.toCollection(TreeSet::new));
     }
 
     private static String read(Path file) {
