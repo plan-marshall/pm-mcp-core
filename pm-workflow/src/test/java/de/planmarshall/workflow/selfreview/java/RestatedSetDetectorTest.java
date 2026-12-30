@@ -122,6 +122,15 @@ class RestatedSetDetectorTest {
     }
 
     @Test
+    @DisplayName("a value that differs in a control character is named so that it can be read")
+    void controlCharacterInTheReason() {
+        var ends = "enum End { LF(\"\\n\"), CRLF(\"\\r\\n\"), CR(\"\\r\"); }";
+
+        assertTrue(added(ends, user("ok(Set.of(\"\\n\", \"\\r\\n\"));")).getFirst().reason()
+                .endsWith("differs in \\u000d"), "the reason holds no raw character");
+    }
+
+    @Test
     @DisplayName("a literal set beside the constant that holds it is a candidate, the constant itself is none")
     void besideConstant() {
         var candidates = added(CONSTANT, user("ok(List.of(\"b\", \"a\"));"));

@@ -1011,6 +1011,21 @@ class RemovedGuardDetectorTest {
     }
 
     @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"first", "second"})
+    @DisplayName("of two equal guards of one method the one that is gone is the candidate")
+    void oneOfTwoEqualGuards(String unguarded) {
+        var guard = "} catch (IOException e) {";
+        var body = "try {\n%s();\n" + guard + "\nlog(e);\n}";
+        var both = method(body.formatted("first") + "\n" + body.formatted("second"));
+        var lines = both.lines().toList();
+        var candidates = changed(both, both.replace(body.formatted(unguarded), unguarded + "();"));
+
+        assertAll(() -> assertEquals(1, candidates.size(), "the other one is still there"),
+                () -> assertEquals("first".equals(unguarded) ? lines.indexOf(guard) + 1 : lines.lastIndexOf(guard) + 1,
+                        candidates.getFirst().lines().first(), "the lines are those of the guard"));
+    }
+
+    @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"{ reject: throw new Refused(); }", "reject: throw new Refused();",
             "{ stop(); outer: inner: throw new Refused(); }", "{ { throw new Refused(); } }",
             "{ reject: { stop(); throw new Refused(); } }"})
@@ -1021,7 +1036,7 @@ class RemovedGuardDetectorTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"record Why(String text) { }", "final class Why { }", "abstract static class Why { }",
+    @ValueSource(strings = {"record Why(String text) { }", "final class Why { }", "abstract class Why { }",
             "@Deprecated class Why { }", "@SuppressWarnings({\"a\", \"b\"}) final @java.lang.Deprecated class Why { }",
             "record Why(@OneOf({\"a\"}) String text) { }", "enum Why { A }"})
     @DisplayName("a condition that throws behind a type declared in its branch is a guard")

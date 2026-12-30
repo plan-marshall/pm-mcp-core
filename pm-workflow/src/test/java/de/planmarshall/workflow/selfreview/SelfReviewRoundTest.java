@@ -644,6 +644,44 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("two equal guards of one method name each its own writer")
+        void equalGuardsOfOneMethod() {
+            var both = """
+                    class A {
+                        void f() {
+                            try { first(); } catch (IOException e) { log(e); }
+                            try { second(); } catch (IOException e) { log(e); }
+                        }
+                    }
+                    """;
+            var one = both.replace("try { first(); } catch (IOException e) { log(e); }", "first();");
+            var none = one.replace("try { second(); } catch (IOException e) { log(e); }", "second();");
+
+            assertEquals(List.of("3 TASK-1", "4 TASK-2"), writersByLine(changed("A.java", both, none),
+                    new FileVersion("A.java", "TASK-1", one), new FileVersion("A.java", "TASK-2", none)),
+                    "each guard went with its own change");
+        }
+
+        @Test
+        @DisplayName("a condition and a call that check the same value name each its own writer")
+        void equalChecksOfOneValue() {
+            var both = GUARDED.replace("Objects.requireNonNull(name);",
+                    "if (name == null || key == null) throw new Refused();\n        run();\n        "
+                            + "Objects.requireNonNull(name);");
+            var one = both.replace("if (name == null || key == null) throw new Refused();\n        ", "");
+            var none = one.replace("        Objects.requireNonNull(name);\n", "");
+
+            assertEquals(List.of("3 TASK-1", "5 TASK-2"), writersByLine(changed("A.java", both, none),
+                    new FileVersion("A.java", "TASK-1", one), new FileVersion("A.java", "TASK-2", none)),
+                    "each guard went with its own change");
+        }
+
+        private List<String> writersByLine(ChangedContent file, FileVersion... versions) {
+            return candidates(List.of(file), versions).stream()
+                    .map(each -> each.candidate().lines().first() + " " + each.removedBy()).sorted().toList();
+        }
+
+        @Test
         @DisplayName("guards of two methods on one line name each its own writer")
         void guardsOfTwoMethodsOnOneLine() {
             var first = "void a(String x) { Objects.requireNonNull(x); }";

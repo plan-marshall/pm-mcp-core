@@ -329,8 +329,28 @@ class CountProseDetectorTest {
         @Test
         @DisplayName("a list in a compound block ends with the block")
         void listInACompoundBlock() {
-            assertTrue(added("== A\n\nThe one flag:\n\n* z\n\n====\nThe two flags:\n\n* a\n* b\n====\n* c\n").isEmpty(),
-                    "the item behind the block is another list");
+            var text = "== A\n\nThe one flag:\n\n* z\n\n====\nThe %s flags:\n\n* a\n* b\n====\n* c\n";
+
+            assertAll(() -> assertTrue(added(text.formatted("two")).isEmpty(), "the item behind is another list"),
+                    () -> assertEquals(1, added(text.formatted("three")).size(), "the block has two of its own"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"====", "--", "----"})
+        @DisplayName("a block behind the text attached to an item is attached to nothing itself")
+        void blockBehindAttachedText(String delimiter) {
+            var block = "\n" + delimiter + "\nx\n" + delimiter + "\n";
+            var text = "== A\n\nThe %s flags:\n\n* a\n* b\n+\ntext" + block + "* c\n";
+
+            assertAll(() -> assertTrue(added(text.formatted("two")).isEmpty(), "the list ends at the block"),
+                    () -> assertEquals(1, added(text.formatted("three")).size(), "the item behind is another list"));
+        }
+
+        @Test
+        @DisplayName("the end of a block is not the start of one attached to the last item in it")
+        void attachedTextAtTheEndOfABlock() {
+            assertTrue(added("== A\n\nThe two flags are final.\n\n====\n* a\n+\nmore text\n====\n\n"
+                    + "They are:\n\n* c\n* d\n").isEmpty(), "the second list has two items");
         }
 
         @ParameterizedTest(name = "{0}")
@@ -362,6 +382,14 @@ class CountProseDetectorTest {
 
             assertTrue(added("== A\n\nThe three rows follow:\n" + table).isEmpty(), "the table has three rows");
             assertEquals(1, added("== A\n\nThe four rows follow:\n" + table).size(), "it does not have four");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"two, '', 0", "three, '', 1", "three, '\n', 0", "two, '\n', 1"})
+        @DisplayName("the first row of a table is no header behind a blank line")
+        void blankLineBeforeTheFirstRow(String count, String blank, int expected) {
+            assertEquals(expected, added("== A\n\nThe " + count + " rows follow:\n\n|===\n" + blank
+                    + "|a |b\n\n|c |d\n|e |f\n|===\n").size(), "only the row right below is a header");
         }
 
         @Test
