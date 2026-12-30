@@ -32,9 +32,9 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 
 ## Queue annotations
 
-- The order is one chain with two arms: SE-01, then the engine (SE-02, SE-03) and the verifier (SE-04, SE-05), then SE-06, SE-07, SE-08 (history.md:36-36).
-- **No plan is emitted before cuioss/cui-workflow#70 and #73 have landed** (operator, 2026-12-30). PLAN-SE-01 has landed (#1352, `landings/PLAN-SE-01.md`), PLAN-SE-04 too (#1353, `landings/PLAN-SE-04.md`). Until PLAN-SE-06 the product runs on pm's own engine (history.md:37-38).
-- PLAN-SE-02 — part 1 landed on 2026-12-30 (#1354, `0bb583327`): the split of the engine, the golden files and `EngineImportsTest`. Part 2, which turns the imports around, is pull request 1361; the row stays `running` until it lands.
+- The order is one chain with two arms: SE-01, then SE-09, the engine (SE-02, SE-03) and the verifier (SE-04, SE-05), then SE-06, SE-07, SE-08 (history.md:36-36).
+- **No plan is emitted before cuioss/cui-workflow#70 and #73 have landed** (operator, 2026-12-30). PLAN-SE-01 has landed (#1352, `landings/PLAN-SE-01.md`), PLAN-SE-04 (#1353, `landings/PLAN-SE-04.md`) and PLAN-SE-02 (#1354, #1361, `landings/PLAN-SE-02.md`) too. Until PLAN-SE-06 the product runs on pm's own engine (history.md:37-38).
+- PLAN-SE-09 — the first to start when #70 and #73 have landed and the snapshot is published. Its part one makes the builds of the repository green again and waits for nothing else; part two comes before PLAN-SE-03 and PLAN-SE-05. It shares files with PLAN-KIT-18 (13), PLAN-KIT-16 (6) and PLAN-CL-122 (5), so not beside one of them without the operator's word (read 2026-12-30, none runs).
 - PLAN-SE-03 — the plan that can end the move: it shows P1, P3 and P4. If the core would have to know a job, the decision "one core" goes back to the operator (history.md:39-39).
 - PLAN-SE-06 — broad; no other plan of any epic runs in `pm-workflow` beside it. PLAN-KIT-16 lands before it or starts after it (history.md:40-40).
 - PLAN-SE-08 — mechanical, several pull requests because of the 100-file limit, the documents in one of their own; last (history.md:41-41).
@@ -59,23 +59,35 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 - 2026-12-30 — **The fixture `finalize.pmwf` gets the state names of the product** (`finalize.<name>`), in a commit of its own in PLAN-SE-03 (handle-open 4, 75 %, threshold 70). The core refuses an exit with the name of a state; the units of the product do not have one, by their specification.
 - 2026-12-30 — **The hold at every state is settled** (handle-open 3, 95 %): `cui-workflow` answered that it is a supported use, with a test there. Point 3 of #70 is a deliverable there.
 - 2026-12-30 — **The unstable `BuildLogBoundsTest` belongs to `pm-mcp-core-closure`** (handle-open 5, 95 %): a flaw of the test's data in `pm-core`, sent as `shared-engine-se-01-2026-12-30`.
+- 2026-12-30 — **Operator: the case of the call is written to cuioss/cui-workflow#70** (handle-open 1). Posted as a comment while #70 is being built, before a pull request exists there.
+- 2026-12-30 — **Operator: PLAN-SE-09 is staged before PLAN-SE-03** (handle-open 2, "1"). It adapts the dialect to #70 and #73 and closes F2, F4 and F6 of `landings/PLAN-SE-01.md`; it starts after both issues have landed. F1, a parameter written `text?`, it only pins: pm admits `text` and `text?` for one action, an action has one declaration, so the core has to give way (~90 %, by reading). Not taken: a pinned snapshot before #73 merges.
+- 2026-12-30 — **`cui-workflow` agreed: settled outcomes hold for a call too** (#70, issuecomment-8223682503). Keyed by the unit and the state that make the call; planned there, not built. The open defect on it is closed; the merged form is checked with the watch on #70.
+- 2026-12-30 — **The gap in pm's own rule for calls goes into PLAN-SE-09 as deliverable 5** (~80 %, threshold 70). It is the first plan to start, its deliverable 4 composes the versions that show it, and PLAN-SE-05 compares pm's verdict with the core's. Not taken: PLAN-SE-05, which measures that verdicts stay the same.
+- 2026-12-30 — **Operator: the plans are searched for more that `cui-workflow` should cover.** Result: one new issue, cuioss/cui-workflow#74 (two points that block, four that cost a workaround, three small ones), and a line at #70 for the conformance kit (issuecomment-8224158080). Not asked: the rows its page `open-points.adoc` holds, a trace of a step, a value in `Frame`.
+- 2026-12-30 — **PLAN-SE-03 and PLAN-SE-05 wait for #74, points 1 and 2; PLAN-SE-09 does not** (~90 %). The operator's rule, no plan before #70 and #73, stays as it is.
+- 2026-12-30 — **Operator: pm takes the core's stricter rule on characters** (no-break space, private use, unassigned, half a surrogate pair). PLAN-SE-09, deliverable 3, stays as written; nothing is asked of `cui-workflow`.
+- 2026-12-30 — **`VerificationContext` moves from `unit` to `verify` in PLAN-SE-03** (~90 %). The adapter stands in `engine` and needs `dialect`, which reads that class; without the move the engine would stand in a cycle with `unit` again. Not taken: a port of the engine for the dialect, because it would only hide the same class.
 
 ## Open Defects
 
-- **The decided design of cuioss/cui-workflow#70 leaves one case out: a call whose route was pruned.** The argument for settled outcomes serves `verify.outcomes`; `verify.calls` stays as it is. In the lane LAND the rule `land-lane` prunes `finalize.allocate-remediation`, the calls `finalize.remediate-*` route `fix_requested` there (`state-catalogue/04`), and the called unit still ends with it, so the core refuses the composed `phase-6-finalize` and no plan of that lane runs. Read, not run; no fixture has such a call. It blocks the lane in PLAN-SE-03, -05 and -06. Cheapest while #70 is being built. Whether it is written there is the operator's word (handle-open 1).
-  [keep: open_item — asked of the operator on 2026-12-30]
-- **The new snapshot of #73 turns a test of `main` red.** `version.cui-workflow` is a `SNAPSHOT` that each build fetches anew (`.mvn/settings.xml`, `updatePolicy` `always`), and `Mutations.GAPS` pins nine lines the core refuses; #73 admits six of them without a change here (`entry state`, `link next state`, `detour:state`, three lists as a default). From its publication `PlanUnitReaderTest` fails in every pull request of the repository. Whether a small plan in front of PLAN-SE-03 takes this, with F1 to F6 of `landings/PLAN-SE-01.md`, is the operator's word (handle-open 2).
-  [keep: open_item — asked of the operator on 2026-12-30]
+- **pm's own rule for calls does not read the settled outcomes** (major; pointed out by `cui-workflow` at #70, confirmed by reading on 2026-12-30, not run). `CallContractCheck` refuses an exit whose routes were all pruned with a record. By the specified plan unit no version after `START` composes in the lanes LAND and ADOPT: `phases.finalize` routes `loop_back_outline` into a pruned call. No test has the case, and `plan-marshall-mcp` ships no unit yet, so no plan is hit today. PLAN-SE-09, deliverable 5.
+  [keep: open_item — PLAN-SE-09 closes it]
+- **The new snapshot of #73 turns a test of `main` red.** `version.cui-workflow` is a `SNAPSHOT` that each build fetches anew (`.mvn/settings.xml`, `updatePolicy` `always`), and `Mutations.GAPS` pins nine lines the core refuses; #73 admits six of them without a change here (`entry state`, `link next state`, `detour:state`, three lists as a default). From its publication `PlanUnitReaderTest` fails in every pull request of the repository. PLAN-SE-09, part one, takes it as the first plan after the wait.
+  [keep: open_item — PLAN-SE-09 part one closes it]
+- **The core refuses a unit whose act declares a parameter `text?`** (F1). `BindingCheck.act` compares the optional flag, pm compares name, type and bounds. A unit pm admits does not run then (PLAN-SE-03, PLAN-SE-05). No declaration of the dialect fits both forms, so it is a matter of `cui-workflow`: asked at #70 on the operator's word (issuecomment-8224005552), not answered yet.
+  [keep: open_item — owed to cui-workflow, asked at #70]
+- **The core cannot bind an input with a default or a slot, and refuses `plan.aborted`** (both block PLAN-SE-03 and PLAN-SE-05; read on 2026-12-30, not run). `CallsCheck.isOwed` and `Passage.call` ask the resolver only for a type of the dialect; `GraphCheck` refuses a state that no route reaches. Asked as cuioss/cui-workflow#74, points 1 and 2.
+  [keep: open_item — owed to cui-workflow, asked as #74]
 
 ## Watches
 
+- **cuioss/cui-workflow#74** is answered and lands. Trigger: an answer there, or its merge; then PLAN-SE-03 and PLAN-SE-05 are compared with it, PLAN-SE-06 and -07 for points 5, 6 and the diagram.
 - **cuioss/cui-workflow#70 and #73** land. Trigger: their merge and the snapshot behind it; then compare the merged form with PLAN-SE-03 and -05 (_Waits outside_), and only then `next`.
 - The version of the core is a snapshot until `cui-workflow` releases 0.1.0, which waits for this epic (history.md:62-62). Trigger: the landing of PLAN-SE-07; then one change of the property.
 - The core moves: the specs cite `915b681`, read again up to `280eeb8` (2026-12-30) without a change of `workflow-core` (history.md:63-63). Trigger: every emit; re-read what changed since.
-- PLAN-SE-03 and PLAN-SE-05 are read once more before their emit. PLAN-KIT-16 of `pm-mcp-core-kit` is staged and must not run beside PLAN-SE-02, nor beside PLAN-SE-06 (history.md:64-64).
+- PLAN-SE-03 and PLAN-SE-05 are read once more before their emit. PLAN-KIT-16 of `pm-mcp-core-kit` is staged and must not run beside PLAN-SE-06 (history.md:64-64).
   [keep: owed_outside — `pm-mcp-core-kit` owns PLAN-KIT-16]
-- PLAN-CL-121 of `pm-mcp-core-closure` comes after part 2 of PLAN-SE-02 (history.md:65-65). Trigger: the landing of PLAN-SE-02.
-  [keep: owed_outside — `pm-mcp-core-closure` owns the plan]
-- **Part 2 of PLAN-SE-02 turns less around than its spec asks.** By the text of #1361 the engine may name `ast`, `dsl`, `input`, `finalize` and `verify`, each held to name none above it, and the baseline is empty; no cycle is left, which deliverable 1 wants. The operator was asked before #1353 and not since. Trigger: its landing; read `EngineImportsTest` and ADR workflow-engine/044 then.
+
+> ↪ Archived to history.md § "Settled on 2026-12-30: the landing of PLAN-SE-02" — two watches and one annotation, answered by the landing
 
 <!-- condensed: history.md -->

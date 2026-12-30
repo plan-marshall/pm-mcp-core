@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-SE-02",
+  "slug": "the-interpreter-is-separated",
+  "workstream": "WS-02",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-se-02-the-interpreter-is-separated",
+  "pr": "1361",
+  "landing": "landings/PLAN-SE-02.md",
+  "seq": 2
+}

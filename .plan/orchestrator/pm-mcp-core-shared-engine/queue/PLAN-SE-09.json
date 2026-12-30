@@ -1,11 +1,11 @@
 {
-  "id": "PLAN-SE-02",
-  "slug": "the-interpreter-is-separated",
+  "id": "PLAN-SE-09",
+  "slug": "the-dialect-follows-the-core",
   "workstream": "WS-02",
-  "status": "running",
+  "status": "staged",
   "lane": "runbook",
   "plan_marshall_plan_id": "",
   "pr": "",
   "landing": "",
-  "seq": 2
+  "seq": 9
 }

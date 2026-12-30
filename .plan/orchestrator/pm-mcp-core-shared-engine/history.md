@@ -65,3 +65,12 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 - PLAN-CL-121 and PLAN-CL-122 of `pm-mcp-core-closure` (staged) change files that SE-02 and SE-04 split: they come after these two. Trigger: the landing of SE-02 and of SE-04.
   [keep: owed_outside — `pm-mcp-core-closure`, `pm-mcp-core-kit` and cuioss/cui-workflow]
 <!-- end-condense-generation: 1 -->
+
+## Settled on 2026-12-30: the landing of PLAN-SE-02
+
+Moved from `epic.md`. Closed by the merge of #1361 (`25aecabc7`), analyzed in `landings/PLAN-SE-02.md`.
+
+- PLAN-SE-02 — part 1 landed on 2026-12-30 (#1354, `0bb583327`): the split of the engine, the golden files and `EngineImportsTest`. Part 2, which turns the imports around, is pull request 1361; the row stays `running` until it lands.
+- PLAN-CL-121 of `pm-mcp-core-closure` comes after part 2 of PLAN-SE-02 (history.md:65-65). Trigger: the landing of PLAN-SE-02.
+  [keep: owed_outside — `pm-mcp-core-closure` owns the plan]
+- **Part 2 of PLAN-SE-02 turns less around than its spec asks.** By the text of #1361 the engine may name `ast`, `dsl`, `input`, `finalize` and `verify`, each held to name none above it, and the baseline is empty; no cycle is left, which deliverable 1 wants. The operator was asked before #1353 and not since. Trigger: its landing; read `EngineImportsTest` and ADR workflow-engine/044 then.
