@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.selfreview.java;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -62,6 +63,30 @@ class RestatedSetDetectorTest {
     @DisplayName("a reference to the constant and another set are none")
     void reference(String statement) {
         assertTrue(added(KIND, user(statement)).isEmpty(), "no set is restated here");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"class User {\n @ValueSource(strings = {#})\n void use() {\n }\n}\n",
+            "class User {\n\n void use(@OneOf({#}) String kind) {\n }\n}\n",
+            "\n@OneOf({#})\nclass User {\n}\n", "class User {\n @OneOf({#})\n String kind;\n}\n",
+            "enum User {\n @OneOf({#})\n RED\n}\n", "record User(\n @OneOf({#}) String kind) {\n}\n"})
+    @DisplayName("a literal set in the annotation of a declaration is a candidate")
+    void inAnnotation(String text) {
+        var using = text.replace("#", "\"BUILD\", \"JOB\", \"COMMIT\"");
+        var surface = ReviewSurface.of(List.of(new ChangedContent("src/Kind.java", null, KIND, KIND),
+                new ChangedContent("src/User.java", null, null, using)));
+
+        assertAll(() -> assertEquals(1, detector.detect(surface).size(), "the annotation restates the enum"),
+                () -> assertEquals(1, detector.seed(surface).size(), "the class has its place at the head"));
+    }
+
+    @Test
+    @DisplayName("the annotation of a constant is not the set the constant declares")
+    void annotationOfAConstant() {
+        var constant = CONSTANT.replace(" static final", " @OneOf({\"c\", \"d\"})\n static final");
+
+        assertEquals(1, added(constant, user("ok(Set.of(\"a\", \"b\"));")).size(), "the set of the constant");
+        assertTrue(added(constant, user("ok(Set.of(\"c\", \"d\"));")).isEmpty(), "the annotation declares none");
     }
 
     @Test

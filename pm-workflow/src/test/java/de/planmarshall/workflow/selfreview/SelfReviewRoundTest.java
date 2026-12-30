@@ -517,6 +517,36 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("two files edited together beside their change of places name the one who removed the guard")
+        void editedBesideTheSwap() {
+            var other = "class Other { }";
+            var old = "class Old { }";
+            var edited = GUARDED.replace("write(name)", "write(name, 1)");
+            var files = List.of(new ChangedContent("B.java", "A.java", GUARDED, UNGUARDED),
+                    new ChangedContent("A.java", "B.java", old, other));
+
+            assertEquals("TASK-2", removedBy(files, new FileVersion("B.java", "TASK-1", other),
+                    new FileVersion("A.java", "TASK-1", edited), new FileVersion("A.java", "TASK-2", other),
+                    new FileVersion("B.java", "TASK-2", UNGUARDED)), "the first edit of both moved nothing");
+            assertEquals("TASK-2", removedBy(files, new FileVersion("A.java", "TASK-1", old),
+                    new FileVersion("B.java", "TASK-1", GUARDED), new FileVersion("A.java", "TASK-2", other),
+                    new FileVersion("B.java", "TASK-2", UNGUARDED)), "the edit after the move removed it");
+        }
+
+        @Test
+        @DisplayName("two files that changed places at a time the texts do not show name nobody")
+        void unknownSwap() {
+            var other = "class Other { }";
+            var files = List.of(new ChangedContent("B.java", "A.java", GUARDED, UNGUARDED),
+                    new ChangedContent("A.java", "B.java", "class Old { }", other));
+
+            assertNull(removedBy(files, new FileVersion("B.java", "TASK-1", "class Old { int a; }"),
+                    new FileVersion("A.java", "TASK-1", GUARDED.replace("write(name)", "write(name, 1)")),
+                    new FileVersion("A.java", "TASK-2", other), new FileVersion("B.java", "TASK-2", UNGUARDED)),
+                    "either change can be the one that moved them");
+        }
+
+        @Test
         @DisplayName("two files that changed places over a third path name the one who removed the guard before")
         void swappedOverAThirdPath() {
             var other = "class Other { }";

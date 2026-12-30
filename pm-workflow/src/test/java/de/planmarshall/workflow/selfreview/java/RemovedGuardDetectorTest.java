@@ -876,6 +876,11 @@ class RemovedGuardDetectorTest {
             { # }                       | Store(int a) { # }                           | 0
             { # }                       | Store(String name) { # }                     | 1
             { # } Store() { }           | Store() { # }                                | 0
+            { # }                       | Store() { this(1); } Store(int a) { # }      | 0
+            { # }                       | Store() { int b = 1; this(b); } Store(int a) { # } | 0
+            { # }                       | Store() { class L { L() { this(1); } L(int n) { } } } Store(int a) { # } | 1
+            { # }                       | Store() { class L { L() { this(name); } L(String n) { } } } \
+            Store(String b) { Objects.requireNonNull(b); this.name = b; # }                  | 1
             { # } { run(); } Store() { } | { run(); } Store() { # }                    | 0
             { # }                       | String own = name(); String name() { # }     | 0
             { # } Store() { }           | Store() { of(name); } void of(T b) { Objects.requireNonNull(b); } | 0
@@ -890,6 +895,33 @@ class RemovedGuardDetectorTest {
 
         assertEquals(expected, changed(type(field + before.replace("#", CHECK_NAME)),
                 type(field + after.replace("#", CHECK_NAME))).size(), "the check runs for each object or it is gone");
+    }
+
+    @ParameterizedTest(name = "{0} to {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            { # } Store() { String name = "a"; }      | Store() { String name = "a"; # }                | 1
+            { # } Store() { var name = load(); }      | Store() { var name = load(); # }                | 1
+            { # }                                     | Store() { List<String> name = load(); # }       | 1
+            { # }                                     | Store() { String[] name = load(); # }           | 1
+            { # }                                     | Store() { String a = "a", name = "b"; # }       | 1
+            { # }                                     | Store() { String name = "a"; of(name); } \
+            void of(T b) { Objects.requireNonNull(b); }                                                 | 1
+            Store() { String name = "a"; # }          | { # } Store() { String name = "a"; }            | 1
+            Store() { var name = load(); # }          | { var name = load(); # } Store() { }            | 0
+            { # }                                     | Store() { { var name = load(); } # }            | 0
+            { # }                                     | Store() { for (var name : all()) run(name); # } | 0
+            { # }                                     | Store() { all().forEach(name -> run(name)); # } | 0
+            { # }                                     | Store() { run(1, name); # }                     | 0
+            { # }                                     | Store() { # var name = load(); }                | 0
+            { Objects.requireNonNull(this.name); }    | Store() { var name = load(); \
+            Objects.requireNonNull(this.name); }                                                        | 0
+            """)
+    @DisplayName("a check of a local variable is not the one of a field, wherever it stands")
+    void localVariableOfTheNewPlace(String before, String after, int expected) {
+        var field = "String name;\n";
+
+        assertEquals(expected, changed(type(field + before.replace("#", CHECK_NAME)),
+                type(field + after.replace("#", CHECK_NAME))).size(), "the check asks about the field or it is gone");
     }
 
     @ParameterizedTest(name = "{0} to {1}")

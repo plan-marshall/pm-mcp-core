@@ -194,6 +194,21 @@ class CountProseDetectorTest {
             assertEquals(1, added("== A\n\nThe three rows of <<own>>.\n" + table).size(), "the id leads to the table");
         }
 
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '|', textBlock = """
+                [title="See options=header, here",cols="1,1"]  | three
+                [title="See %header, here",cols="1,1"]         | three
+                [title="See cols=1, here",cols="1,1",%header]  | three
+                [title="See cols=1, here",cols="1,1",opts=header] | two
+                """)
+        @DisplayName("what stands in the quoted value of an attribute is no attribute of the table")
+        void quotedValue(String attributes, String count) {
+            var table = "\n\n" + attributes + "\n|===\n|Name |Text\n|a |b\n|c |d\n|===\n";
+
+            assertTrue(added("== A\n\nThe " + count + " rows:" + table).isEmpty(), "the rows without the header");
+            assertEquals(1, added("== A\n\nThe nine rows:" + table).size(), "the size of the table is known");
+        }
+
         @Test
         @DisplayName("a term with a double colon in it is an item, and a comment line between two lists parts them")
         void termsAndPartedLists() {
@@ -414,6 +429,15 @@ class CountProseDetectorTest {
                 own      | [.role#own.other]~== Flags~9        | 1
                 _flags   | == Flags [[own]]~9~== Flags~8       | 0
                 own      | == Flags [[own]]~9~== Flags~8       | 1
+                _flags   | [reftext="Flags, id=other"]~== Flags~9               | 1
+                other    | [reftext="Flags, id=other"]~== Flags~9               | 0
+                own      | [reftext="Flags, id=other", id="own"]~== Flags~9     | 1
+                _flags   | [reftext="Flags #other"]~== Flags~9                  | 1
+                _flags_2 | [#_flags]~----~code~----~== Flags~9                  | 1
+                _flags   | [#_flags]~----~code~----~== Flags~9                  | 0
+                _flags_2 | [#_flags]~Text.~~== Flags~9                          | 1
+                _flags_2 | [[_flags]]~Text.~~== Flags~9                         | 1
+                _flags   | [#_flags]~////~code~////~== Flags~9                  | 1
                 """)
         @DisplayName("sections of one title are told apart by the number behind their id")
         void repeatedTitles(String id, String sections, int expected) {
