@@ -24,7 +24,8 @@ every worktree failed, and its log read like a compile error.
   linked worktree its creation, the earlier of the time of the directory and that of its `.git` file. (A file system
   without a creation time reports the last change instead, which the installation itself moves.) For a checkout, which
   has no such file, the creation counts where the file system records one, because a deleted directory's file key can be
-  given to the next one. A checkout whose files were all written at the instant of its creation is prepared twice, since
+  given to the next one. Where it records none, the file `.git/description` tells it, which git writes once, when it
+  creates the repository. A checkout whose files were all written at the instant of its creation is prepared twice, since
   its creation is recognised only once the directory has changed. A changed file or a tree
   created anew under the same path makes it due again. A restart repeats it once.
 * *One run for each build.* A held build takes the one run that succeeded for it, whatever the descriptor says
@@ -60,10 +61,6 @@ run per tree and restart is the smaller cost.
 
 A build without a process feeds nothing that measures: no baseline, no escalation cleared, no comparison of its
 diagnostics with those of the base.
-
-Where the file system records no creation time, a checkout that is deleted and created again at the same path, with the
-same files, can get the file key of the one before. It then counts as prepared until the runtime starts again, and its
-build fails for the missing dependencies. A linked worktree is told apart by its `.git` file there.
 
 The root package alone is prepared. A package in a subfolder with a lockfile of its own is not, until the enrolment
 knows its templates (PLAN-CL-121). The start of a language server does not wait for a preparation.

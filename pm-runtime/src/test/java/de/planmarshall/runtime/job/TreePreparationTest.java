@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.util.List;
@@ -250,6 +251,26 @@ class TreePreparationTest {
         var found = TreePreparation.templates(defaults, tree).template(BuildSystem.NPM, TreePreparation.VERB);
 
         assertEquals(Optional.of(machine), found, "the operator's template is not replaced");
+    }
+
+    @Test
+    @DisplayName("where no creation is recorded, a checkout is told apart by the file git writes once at its creation")
+    void checkoutWithoutCreation(@TempDir Path checkout) throws Exception {
+        var description = Files.writeString(Files.createDirectory(checkout.resolve(".git")).resolve("description"), "");
+        var written = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+        Files.setLastModifiedTime(description, FileTime.from(written));
+        // the last change in the place of the creation, as a file system without creation times reports it
+        Files.setLastModifiedTime(checkout,
+                Files.readAttributes(checkout, BasicFileAttributes.class).creationTime());
+
+        var before = TreePreparation.identityOf(checkout);
+        var again = TreePreparation.identityOf(checkout);
+        Files.setLastModifiedTime(description, FileTime.from(written.plusSeconds(1)));
+        var another = TreePreparation.identityOf(checkout);
+
+        assertAll(
+                () -> assertEquals(before, again, "the same checkout keeps its identity"),
+                () -> assertNotEquals(before, another, "a checkout created later is another one"));
     }
 
     @Test

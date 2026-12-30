@@ -166,7 +166,8 @@ final class TreePreparation {
             var created = Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS)
                     ? Optional.of(createdAt(attributes.creationTime(),
                     Files.getLastModifiedTime(link, LinkOption.NOFOLLOW_LINKS)))
-                    : recordedCreation(attributes.creationTime(), attributes.lastModifiedTime());
+                    : recordedCreation(attributes.creationTime(), attributes.lastModifiedTime())
+                    .or(() -> repositoryCreation(link));
             return Optional.of(attributes.fileKey() + "@" + created.map(Instant::toString).orElse("unknown"));
         } catch (NoSuchFileException _) {
             return Optional.empty();
@@ -186,6 +187,24 @@ final class TreePreparation {
      */
     static Instant createdAt(FileTime directory, FileTime link) {
         return directory.compareTo(link) < 0 ? directory.toInstant() : link.toInstant();
+    }
+
+    /**
+     * When the repository of a checkout was created, for a file system that records no creation time of the directory.
+     * Git writes the file {@code description} once, when it creates the repository, and never again.
+     *
+     * @param repository the {@code .git} directory
+     * @return the last change of that file; empty for a repository without one
+     */
+    private static Optional<Instant> repositoryCreation(Path repository) {
+        try {
+            return Optional.of(Files.getLastModifiedTime(repository.resolve("description"), LinkOption.NOFOLLOW_LINKS)
+                    .toInstant());
+        } catch (NoSuchFileException _) {
+            return Optional.empty();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /**
