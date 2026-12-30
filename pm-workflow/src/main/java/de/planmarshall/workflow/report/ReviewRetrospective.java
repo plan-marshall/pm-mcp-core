@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 
@@ -63,6 +64,7 @@ class ReviewRetrospective {
     /** The reason of a rate whose records contradict each other. */
     static final String CONTRADICTING = "contradicting_records";
 
+    private static final String EMPTY_WITH_FINDINGS = "empty_review_with_findings";
     private static final String WAIVED_GATE = "review_evidence";
     private static final Set<State> REVIEWED = Set.of(State.PARTICIPATED, State.PARTICIPATED_BUT_EMPTY,
             State.PARTICIPATED_STALE);
@@ -201,14 +203,14 @@ class ReviewRetrospective {
     }
 
     private static ReportCount coverage(QualityInputs inputs, List<String> enabled, List<String> reviewed) {
+        var read = inputs.reviews().participation().content() == null ? 0 : 1;
         if (inputs.reviews().roster() == null) {
-            return ReportCount.withheld(0, Deficit.UNESTABLISHED.wireName());
+            return ReportCount.withheld(0, Deficit.UNESTABLISHED.wireName()).over(read, 1);
         }
         if (enabled.isEmpty()) {
-            return ReportCount.withheld(0, Deficit.VACUOUS.wireName());
+            return ReportCount.withheld(0, Deficit.VACUOUS.wireName()).over(read, 1);
         }
-        return inputs.reviews().participation().content() == null ? ReportCount.floor(0, enabled.size()).over(0, 1)
-                : ReportCount.measured(reviewed.size(), enabled.size(), ZeroReason.STARVED).over(1, 1);
+        return ReportCount.measured(reviewed.size(), enabled.size(), ZeroReason.STARVED).over(read, 1);
     }
 
     /**
@@ -255,8 +257,9 @@ class ReviewRetrospective {
         if (reviews.stream().anyMatch(review -> covers(review, merged))) {
             return ReviewedTree.CURRENT;
         }
-        return reviews.isEmpty() || reviews.stream().anyMatch(review -> review.coveredCommitSha() == null)
-                ? ReviewedTree.UNESTABLISHED : ReviewedTree.STALE;
+        var isOpen = reviews.stream().anyMatch(review -> mayCover(review, merged))
+                || reviews.stream().allMatch(review -> review.coveredCommitSha() == null);
+        return isOpen ? ReviewedTree.UNESTABLISHED : ReviewedTree.STALE;
     }
 
     /** The required reviewers without a review of the merged head; none can be told while a record is unread. */
@@ -310,17 +313,22 @@ class ReviewRetrospective {
     private static ReviewerRow reviewer(String bot, QualityInputs inputs) {
         var reviews = reviews(bot, inputs);
         var findings = findings(bot, inputs);
-        var contradictions = contradictions(reviews, findings, inputs);
+        var versions = versions(bot, reviews, findings, inputs);
+        var ofAll = contradictions(reviews, findings, inputs);
+        var ofVersions = versions.stream().filter(version -> isEmptyWithFindings(bot, version, inputs))
+                .collect(Collectors.toSet());
+        var contradictions = Stream.concat(ofAll.stream(), ofVersions.stream().map(_ -> EMPTY_WITH_FINDINGS))
+                .distinct().toList();
         var participated = findings.isEmpty() ? Participation.REVIEWED_SILENT : Participation.MEASURED;
         return ReviewerRow.builder().planId(inputs.planId()).botKind(bot)
                 .required(Objects.requireNonNull(inputs.reviews().roster()).required().contains(bot))
                 .participation(reviews.isEmpty() || inputs.findings().content() == null ? Participation.UNMEASURABLE
                         : participated)
                 .pullRequests(reviews.stream().map(ReviewParticipationRecord::prNumber).distinct().sorted().toList())
-                .findings(total(versions(bot, reviews, findings, inputs).stream()
+                .findings(total(versions.stream()
                         .map(version -> new Share(bot, version, found(bot, version, reviews, findings, inputs)))
                         .toList(), inputs))
-                .falsePositives(falsePositives(bot, contradictions, inputs))
+                .falsePositives(falsePositives(bot, ofAll.isEmpty() ? ofVersions : versions, inputs))
                 .contradictions(contradictions).build();
     }
 
@@ -339,15 +347,29 @@ class ReviewRetrospective {
                 : ReportCount.measured(value, population, ZeroReason.FIRED);
     }
 
-    /** The rejected findings of a reviewer; a version without one says nothing while the records contradict. */
-    private static ReportCount falsePositives(String bot, List<String> contradictions, QualityInputs inputs) {
+    /** The rejected findings of a reviewer; a version without one says nothing while its records contradict. */
+    private static ReportCount falsePositives(String bot, Set<String> contradicting, QualityInputs inputs) {
         var shares = shares(List.of(bot), inputs, finding -> finding.resolution() == Resolution.REJECTED).stream()
-                .map(share -> contradictions.isEmpty() || !Objects.equals(share.count().value(), 0L) ? share
+                .map(share -> !contradicting.contains(share.version())
+                        || !Objects.equals(share.count().value(), 0L) ? share
                         : new Share(bot, share.version(), ReportCount.withheld(share.count().population(),
                         CONTRADICTING))).toList();
-        var rate = shares.isEmpty() && !contradictions.isEmpty() ? ReportCount.withheld(0, CONTRADICTING)
+        var rate = shares.isEmpty() && !contradicting.isEmpty() ? ReportCount.withheld(0, CONTRADICTING)
                 : ReportCount.sumByProducer(shares);
         return rate.over(inputs.findings().content() == null ? 0 : 1, 1);
+    }
+
+    /**
+     * Whether a version of a reviewer has findings although all its reviews were empty. This is the one contradiction
+     * looked for in each version: a finding is older than the observation of its review, so a change of the version
+     * between them leaves a finding without a review in the one and a review without a finding in the other.
+     */
+    private static boolean isEmptyWithFindings(String bot, String version, QualityInputs inputs) {
+        Predicate<Instant> isOfVersion = at -> inputs.versionAt(bot, at).equals(version);
+        var states = reviews(bot, inputs).stream().filter(review -> isOfVersion.test(reviewedAt(review)))
+                .map(ReviewParticipationRecord::state).collect(Collectors.toSet());
+        return states.equals(Set.of(State.PARTICIPATED_BUT_EMPTY))
+                && findings(bot, inputs).stream().map(Finding::createdAt).anyMatch(isOfVersion);
     }
 
     /** Where the participation of a reviewer and its findings say different things. */
@@ -362,7 +384,7 @@ class ReviewRetrospective {
             found.add("findings_without_review");
         }
         if (states.equals(Set.of(State.PARTICIPATED_BUT_EMPTY)) && !findings.isEmpty()) {
-            found.add("empty_review_with_findings");
+            found.add(EMPTY_WITH_FINDINGS);
         }
         if (states.contains(State.PARTICIPATED) && findings.isEmpty()) {
             found.add("review_without_findings");

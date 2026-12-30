@@ -13,7 +13,10 @@ import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -76,11 +79,34 @@ Populations populations, @Nullable ReportCount repairedLandings, ReportQualityCh
                 "the reviews are missing exactly when every plan names why");
         require((names(spendMissing).size() == plans.size()) == (spend == null),
                 "the usage is missing exactly when every plan names why");
+        require(names(spendMissing).size() == spendMissing.size(), "the usage of a plan is missing once");
+        var reviewed = reviewRetrospective == null ? List.<String>of()
+                : reviewRetrospective.plans().stream().map(ReportReviews.PlanRow::planId).toList();
+        require(isEachOnce(plans, Stream.concat(reviewed.stream(), reviewMissing.stream().map(Missing::planId))),
+                "every plan has its reviews or says why they are missing");
+        require(isEachOnce(plans, footprint.stream().map(ReportFootprint::planId)), "every plan has one footprint");
+        require(plans.containsAll(rows(qualityChain, instruments)) && new HashSet<>(reviewed)
+                .containsAll(rows(reviewRetrospective)), "every row belongs to a plan of its section");
         require(new HashSet<>(instruments.stream().map(Instrument::instrument).toList()).size() == instruments.size(),
                 "every instrument is listed once");
         require(instruments.stream().anyMatch(each -> CENSUS.equals(each.instrument()))
                 && instrumentCensus.population() == instruments.size(),
                 "the census counts every instrument and itself");
+    }
+
+    private static boolean isEachOnce(List<String> plans, Stream<String> named) {
+        return plans.stream().sorted().toList().equals(named.sorted().toList());
+    }
+
+    private static Set<String> rows(ReportQualityChain chain, List<Instrument> instruments) {
+        return Stream.concat(chain.steps().stream().map(ReportQualityChain.StepRow::planId), instruments.stream()
+                .flatMap(each -> each.findings().stream()).map(Note::planId)).collect(Collectors.toSet());
+    }
+
+    private static Set<String> rows(@Nullable ReportReviews reviews) {
+        return reviews == null ? Set.of() : Stream.concat(
+                reviews.pullRequests().stream().map(ReportReviews.PullRequestRow::planId),
+                reviews.reviewers().stream().map(ReportReviews.ReviewerRow::planId)).collect(Collectors.toSet());
     }
 
     private static TreeSet<String> names(List<Missing> missing) {

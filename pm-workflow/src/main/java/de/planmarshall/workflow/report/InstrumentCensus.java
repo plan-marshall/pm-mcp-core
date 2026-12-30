@@ -33,6 +33,7 @@ import de.planmarshall.core.store.ReportFootprint;
 import de.planmarshall.core.store.ReportQualityChain.Presence;
 import de.planmarshall.core.store.ReportReviews.Deficit;
 import de.planmarshall.core.store.ReportReviews.GateVerdict;
+import de.planmarshall.core.store.ReportReviews.PullRequestRow;
 import de.planmarshall.core.store.ReportReviews.Reviewed;
 import de.planmarshall.core.store.ReportReviews.ReviewedTree;
 import de.planmarshall.core.store.ReportReviews.ReviewerRow;
@@ -104,7 +105,7 @@ class InstrumentCensus {
             case POPULATIONS, CENSUS -> Optional.empty();
             case PRESENCE, COVERAGE -> instance;
             case YIELD -> ledger.or(() -> instance);
-            case ESCAPE_DISTANCE -> ledger;
+            case ESCAPE_DISTANCE -> ledger.or(() -> unmeasured(inputs.steps().missing()));
             case SECOND_READING -> ledger.or(() -> withheld(QualityChain.secondReadingYield(List.of(plan.chain()))));
             case FOOTPRINT -> ReportFootprint.MEASURED.equals(plan.footprint().state()) ? Optional.empty()
                     : unmeasured(plan.footprint().state());
@@ -183,17 +184,23 @@ class InstrumentCensus {
             case FALSE_POSITIVES -> reviews.reviewers().stream().flatMap(reviewer -> reviewer.contradictions().stream()
                     .map(code -> new Note(planId, code, reviewer.botKind()))).toList();
             case REVIEWED_TREE -> reviews.pullRequests().stream()
-                    .filter(row -> row.reviewedTree() == ReviewedTree.STALE)
-                    .map(row -> new Note(planId, row.reviewedTree().wireName(), "#%d: %s was reviewed, %s was merged"
-                            .formatted(row.prNumber(), String.join(", ", row.reviews().stream()
-                                            .map(Reviewed::commit).filter(Objects::nonNull).distinct().toList()),
-                                    row.mergedHead()))).toList();
+                    .filter(row -> row.reviewedTree() == ReviewedTree.STALE
+                            || row.reviewedTree() == ReviewedTree.UNESTABLISHED)
+                    .map(row -> new Note(planId, row.reviewedTree().wireName(), reviewed(row))).toList();
             case BYPASS_AUDIT -> reviews.pullRequests().stream().flatMap(row -> row.bypasses().stream()
                     .map(bypass -> new Note(planId, bypass.kind().wireName(), "#%d: %s".formatted(row.prNumber(),
                             bypass.waiverId() == null ? bypass.botKind()
                                     : bypass.botKind() + " by " + bypass.waiverId())))).toList();
             default -> List.of();
         };
+    }
+
+    private static String reviewed(PullRequestRow row) {
+        if (row.reviewedTree() == ReviewedTree.UNESTABLISHED) {
+            return "#%d: no review is known to cover %s".formatted(row.prNumber(), row.mergedHead());
+        }
+        return "#%d: %s was reviewed, %s was merged".formatted(row.prNumber(), String.join(", ", row.reviews().stream()
+                .map(Reviewed::commit).filter(Objects::nonNull).distinct().toList()), row.mergedHead());
     }
 
     /** The instruments of all plans, each once: its versions, its weakest status and everything it found. */

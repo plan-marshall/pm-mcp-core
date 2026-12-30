@@ -99,7 +99,10 @@ ReportCount coverage, ReportCount gateEscapes, ReportCount notEscapes) {
         CURRENT("current"),
         /** Every review covers another commit. */
         STALE("reviewed_tree_stale"),
-        /** No review is known to cover the merged head, and there is none, or one does not name the commit it saw. */
+        /**
+         * No review is known to cover the merged head, but one that names no commit was seen there, or no review names
+         * the commit it saw.
+         */
         UNESTABLISHED("unestablished"),
         /** The pull request was not merged. */
         NOT_MERGED("not_merged");

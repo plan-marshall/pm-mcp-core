@@ -26,7 +26,8 @@ corpus has the same schema as that of a plan and has to equal it for one plan.
 * Figures of two versions of one producer are never added: the sum is withheld as `instrument_versions_differ`, and its
   `strata` hold one figure per producer and version.
 * A plan without a pull request, or whose usage cannot be read, is named in `missing` with its reason; the section is
-  `null` only when no plan has it.
+  `null` only when no plan has it. Every plan has its reviews or a reason, and one footprint; a row of a plan the report
+  does not cover is refused.
 * Every object of the schema is closed and requires all its members. The schema stays version 1, because nothing wrote a
   document of it before. Its new digest is `211e71c2ba54b79cc5fe71caebabf3b22e81956c0918b90ef4df170ffeb43593`.
 * The store replaces the whole document in the caller's transaction, so the digest sidecar covers it. A report of a

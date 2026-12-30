@@ -24,15 +24,16 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
   A step whose last firing was refused is not covered; what its firings found stays in the yield. A skipped firing and
   one that is still open are none: the step is `admitted_not_fired` with the reason its record gives.
 * The window ends when the report's step fires. `ReportWindow.inside` takes out what an archive holds beyond it, before
-  anything is examined.
+  anything is examined. Without readable step records nobody knows that end, so nothing is taken out: a figure can then
+  be too high as well as too low, and the instruments of the usage and of the escape distance are `unmeasured`.
 * Coverage and yield have no common score.
 * The population of a yield is the firings, so a step that ran twice is not twice as good.
 * The stage of a finding follows from its source. A source that has no place in the order of the stages has a count of its
   own and is in no figure of the distance.
 * An input that could not be read is a `StoreReading` with a reason and never an empty list. The figures over it are lower
   bounds or withheld, and the instruments that need it are `unmeasured` but show what they know: without the change
-  ledger the footprint has its differences and its coverage, and no path is called unplanned. Without readable step records or a plan instance no step has
-  a presence, and no finding is attributed.
+  ledger the footprint has its differences and its coverage, and no path is called unplanned. Without readable step
+  records or a plan instance no step has a presence, and no finding is attributed.
 * Every figure over findings is added up per producer and version (`ReportCount.sumByProducer`), the figures over all
   findings too: the producer is the step or the review bot, and the source where no step can be named. It is named also
   when nobody knows whether the step ran, so that two versions stay apart.
@@ -46,16 +47,20 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
 * An instrument names the version of the engine and those of the steps and reviewers whose findings and reviews it
   counts. The step records are the engine's own.
 * The instrument of the false positives publishes a rate per reviewer. It is withheld when no reviewer with findings has
-  one, also when the reason is two versions of the reviewer, whose rates the row of the reviewer still shows.
+  one, also when the reason is two versions of the reviewer, whose rates the row of the reviewer still shows. The rate
+  of a version without a rejection is withheld while its records contradict each other. Only an empty review with
+  findings is looked for per version: a finding is older than the observation of its review, and a version that changed
+  between them is no contradiction.
 * A finding of a skipped or open firing, by its task or because that firing was the last one before it, is unattributed.
   So is one of another phase, and one made before its step first fired. An earlier firing is not credited with them.
 * The gate escapes are the findings of the reviewers that were not released, an upper bound. They are withheld unless the
   gates saw the reviewed tree. A gate did when it last ran in the newest loop-back iteration; the instants of the firings
   say nothing, because the steps after the gates fire in that iteration too. A gate that does not say on which commit
   it ran leaves the verdict open, and so does one that ran on another commit.
-* A review that names no commit does not cover the head it was observed at. The tree is `unestablished` then. The bypass
-  audit accepts it for a merge of the finalize phase, whose barrier judged it by the time of the last push, and not for
-  a merge outside it: the records do not hold that time.
+* A review that names no commit does not cover the head it was observed at. When that is the merged head, the tree is
+  `unestablished` unless another review covers it; at an older head the review says nothing. The bypass audit accepts it
+  for a merge of the finalize phase, whose barrier judged it by the time of the last push, and not for a merge outside
+  it: the records do not hold that time.
 * A plan whose pull requests cannot be read makes the figures of the review section lower bounds, and one whose step
   records cannot be read those of the tokens per step. A plan without a pull request lacks nothing.
 * A pull request was reviewed at its merged head when any review covers it. The rounds are listed with the commit of
