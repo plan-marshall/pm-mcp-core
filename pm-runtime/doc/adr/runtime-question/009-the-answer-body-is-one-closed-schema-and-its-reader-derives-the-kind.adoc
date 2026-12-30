@@ -1,0 +1,61 @@
+= ADR 009: The Answer Body Is One Closed Schema and Its Reader Derives the Kind
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-31
+
+== Context
+
+The clients' answer to a decision is one JSON body over the local API. The specification named the meaning of
+`question-answer` (Hypermedia Format § `question-answer`, Model Work § Answers & Amendments) but not the member names:
+whether a part is named by `part_key` or `question_id`, whether a choice is a single key or a list, and whether the
+channel, the device or the kind of an answer travel in the body. A stored part has no `part_key` and the answer endpoint
+already takes the answers per question id, so a client that named a part by `part_key` could not answer one it read from
+the local API (inbox `ui-improvements-3-orchestrator-001` point 2; settled by the orchestrator on 2026-12-30).
+
+== Decision
+
+The body is one closed JSON object with the schema `question-answer.schema.json` in
+`pm-runtime/src/main/resources/de/planmarshall/runtime/question/`: `revision`; and either `parts[]`, each with
+`question_id`, `branch_keys[]` or `value`, `own_words` and `note`, or, for the whole decision and instead of `parts`,
+`none_fits: true` or `later: true`. `branch_keys` is always a list, with one entry for a part of the answer type `one`;
+a part is named by its `question_id`, never a `part_key`. The channel, the device and the kind of an answer are never
+members: the runtime derives the channel from the transport, and `AnswerBodyReader` derives the kind of a part
+(`AnswerKind.CHOSEN` for a part that gives `branch_keys` or a `value`, and for a part that gives only `own_words`, whose
+words go into the interpretation as before).
+
+`AnswerBodyReader.read(byte[])` turns the body into `AnswerBody.Parts(revision, Map<String, PartAnswer>)`, or into
+`AnswerBody.NoneFits(revision)` or `AnswerBody.Later(revision)`. The body is bounded at
+`AnswerBodyReader.MAX_BODY_BYTES` (65,536 bytes) and at `AnswerBodyReader.MAX_PARTS` (6) parts. Every refusal is an
+`AnswerBodyRefusal` naming the JSON Pointer of the member and a detail free of the operator's text: an unknown member
+(`channel` and `device_id` among them), a body over the bound, a part twice on the same question id, options and a
+value together, neither of them and no own words, a malformed revision, branch key, value or text, and a body naming
+none or more than one of `parts`, `none_fits` and `later`. The schema is a wire contract without `format_version`; its
+pin in `ConfigFileKindPinTest` is unversioned and names this ADR and the schema's new digest
+`9eade7e36e688fbab0f43417dc11033aef8c723c359ff5a267e3e7d1974693a9`.
+
+== Alternatives Considered
+
+Naming a part by a `part_key` was rejected: a stored part has none and dependencies name a question id. A single
+`branch_key` member was rejected: one shape serves `one` and `several` when the choice is always a list. Carrying
+`channel`, `device_id` or the answer `kind` in the body was rejected: the transport decides the channel and device, and a
+kind sent by a client could disagree with the members it sent. A separate schema per action was rejected: one body
+names the parts or the whole-decision answers in one schema.
+
+== Consequences
+
+The local API route reads the answer body through `AnswerBodyReader`, then builds the `AnswerRequest` with the parts or
+runs the whole-decision _none fits_ or _later_ path; a refusal is returned with its pointer. The shipped profiles and
+the clients' answer dialogs follow the member names. The schema is pinned and parity-tested by the schema pin of
+`pm-runtime`.
+
+== Source
+
+`PLAN-CL-126` deliverable 3; `doc/specification/hypermedia-format/02-link-grammar.adoc` § `question-answer`;
+`doc/specification/model-work/06-envelopes-questions-deadlines.adoc` § Answers & Amendments;
+`pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerBodyReader.java`.

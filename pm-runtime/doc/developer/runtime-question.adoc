@@ -190,6 +190,25 @@ transaction: the endpoint appends a `withdrawn` line with the reason `dependency
 (`DecisionAnswerEndpoint.withdrawnNotTaken`), so no part stays open and unanswerable. A refused answer stages nothing:
 the refusal tests commit the transaction after a refusal and assert that it has no target.
 
+== The Answer Body
+
+The body of the local API's answer endpoint is one closed JSON object (`question-answer.schema.json` in
+`pm-runtime/src/main/resources/de/planmarshall/runtime/question/`): `revision`; and either `parts[]`, each with
+`question_id`, `branch_keys[]` or `value`, `own_words` and `note`, or, for the whole decision and instead of `parts`,
+`none_fits: true` or `later: true`. A choice is always a list, with one entry for a part of the type `one`; a part is
+named by its `question_id` because a stored part has no `part_key`. The channel, the device and the kind of an answer
+are never sent: the transport gives the channel and the device, and the reader derives the kind (link:../adr/runtime-question/009-the-answer-body-is-one-closed-schema-and-its-reader-derives-the-kind.adoc[ADR
+`runtime-question/009`]).
+
+`AnswerBodyReader.read(byte[])` turns the body into `AnswerBody.Parts(revision, Map<String, PartAnswer>)`, keyed by
+question id in the order of the body, or into `AnswerBody.NoneFits(revision)` or `AnswerBody.Later(revision)`. A part
+that gives only `own_words` carries them for the interpretation as before. The body is bounded at
+`AnswerBodyReader.MAX_BODY_BYTES` (65,536 bytes) and at `AnswerBodyReader.MAX_PARTS` (6) parts. Every refusal is an
+`AnswerBodyRefusal` naming the JSON Pointer of the member (`/channel`, `/parts/0/question_id`, ...) and a detail that
+repeats no text of the operator: an unknown member (`channel` and `device_id` among them), a body over the bound, a
+question answered twice, options and a value together, neither of them and no own words, a malformed revision, branch
+key, value or text, and a body naming none or more than one of `parts`, `none_fits` and `later`.
+
 == Testing
 
 _Requirements:_ link:{req}/01-architecture.adoc#PM-ARCH-4[PM-ARCH-4]
