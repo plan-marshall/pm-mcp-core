@@ -163,36 +163,6 @@ harvester result and for a harvest whose targets the confirmation pruned to none
 Fixture:: cui-jsf lesson `2026-06-15-18-001`.
 Source:: plan-marshall repository cui-jsf-test-basic, `.plan/local/lessons-learned/2026-06-15-18-001.md` (git-ignored consumer lesson store); lessons-routing PLAN-LR-01 D3.
 
-[#PM-WATCH-EXT-13]
-=== PM-WATCH-EXT-13: The surfacer detects restated sets and closed-set literals
-
-Anchor:: link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions § Pre-Submission Self-Review Surfacer Extension Point],
-link:../specification/domain-extensions/05-recipes-and-extension-points.adoc#retrospective-aspects[Domain Extensions § Retrospective Aspect Extension Point]
-Hazard:: The dominant finalize finding class (about two thirds) was a set restated without an anchor to its
-definition: a hard-coded literal beside the symbol that defines the set, a test table hand-mirroring an exported
-production set, exclusive-quantifier prose ("only", "every", "exactly N", "closed vocabulary") contradicted by the
-code. No surfacer detector covered it.
-Guard:: The domain selection is built (`SurfacerSelection` in `pm-workflow`'s
-`workflow.sanity`): the surfacers and retrospective aspects that run are those of the domains `domain-detect` finds in
-the realized change at the step (taken as a value), never of the plan's recorded domains, and a round records
-`reviewed`, `not_covered` (`no_covered_content_class` with the uncovered classes, or `zero_detectors`) or `not_run`
-(`no_domain_surfacer`); neither of the last two is ever clean or passed; `*.adoc` is its own content class `asciidoc`;
-matched control: a plan whose recorded domain has a surfacer but whose realized change touches only domains without a
-registered surfacer records `not_run`; a re-round at an unchanged `HEAD` records the same outcome and reason
-(`SurfacerSelectionTest`). The detectors are built (`RestatedSetDetector`, `CountProseDetector` and
-`ClosedSetProseDetector` in `workflow.selfreview`, with their tests), and so are the round and its accounting
-(`SelfReviewRound`). What remains is the retrospective aspect that runs only for a detected domain, with the report engine
-that runs it. The step's unit text and routes are owed to `plan-marshall-mcp`.
-Fixture:: 17 findings from 2 detectors reduce to one shape (self-review `cae00c` … `037198`; CodeRabbit PR #1539
-`f97bff`, `3bcf06`, `15ddea`); `7fa03a` four stale counts; `037198` "closed population of 3" when there were 4.
-Escapes `a1ebb0`, `986369`, `bc1344`, `df7702`: 4 of 5 escapes closed-set literals, 0 of 21 detectors covering the
-class. PR 1455: "194 candidates examined, no check matched"; CodeRabbit found 7, 4 gate-addressable, 3 of the
-hand-mirrored class (`c6d03d`, `525092`, `5f3517`). Exclusive quantifiers: 4 rounds 10 / 2 / 6 / 6, 21 of 24
-`contract_drift`; "written only by regenerate-view and compact" (migrate-layout also writes); "closed vocabulary"
-naming 1 of 8 `ROUTING_REASONS`.
-Source:: plan-marshall lessons 2026-09-22-07-001 and 2026-09-24-09-004; truthful-signals PLAN-TRUTH-173 D0 and D1,
-(quality-aspect) PLAN-216 D3; review-apparatus PLAN-PR-074 D5 amendment.
-
 [#PM-WATCH-EXT-15]
 === PM-WATCH-EXT-15: Every detector publishes its reach
 

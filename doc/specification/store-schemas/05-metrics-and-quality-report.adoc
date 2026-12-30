@@ -88,4 +88,5 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/store/quality-
 
 * *Counts with Populations*: Every published count is a `count` object; a rate is published as numerator and denominator counts, never as a bare ratio. An empty population renders `unmeasurable`; `withheld`, `unmeasured`, and `0` are distinct values. A plan or store the engine cannot read contributes `floor` (a lower bound, never healthy).
 * *Report Instruments Never Gate*: `gates_merge` is `false` for every instrument (schema constant); the report is written after the merge and no step reads it as a precondition.
+* *Rows and Figures*: The report lists the rows of its plans (steps, pull requests, reviewers, footprints) and the figures derived from them. `review_missing` and `spend_missing` name each plan that has no such section with its reason; the section is `null` when no plan has it.
 * *One Schema for Both Modes*: A corpus report has exactly this schema; it is a fold over the per-plan results of the same engine.

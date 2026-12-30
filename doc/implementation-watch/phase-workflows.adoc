@@ -1053,23 +1053,6 @@ the same integer milliseconds or tokens and round once.
 Fixture:: one `(0.04s)` call → `total 0.0` beside 100%; two calls → shares summing to 110%.
 Source:: plan-marshall defects code-intelligence-substrate PLAN-CIS-050 D1(h) and D2(c).
 
-[#PM-WATCH-PHASE-38]
-=== PM-WATCH-PHASE-38: Report sections render their state
-
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-metrics-and-landing[Phase Workflows § Post-Run Metrics & Landing Envelope],
-link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-quality-report[Phase Workflows § Post-Run Quality Report] (Instrument Contract),
-link:../specification/model-work/08-epic-coordination.adoc#server-derived-landing-facts[Model Work § Server-Derived Landing Facts]
-Hazard:: A section was dropped although its data was present; fragments declaring "could not look" were dropped as
-non-success; a section with no producer looked like "nothing to report".
-Guard:: Renderers test each section with data present and absent: every figure is rendered with its `state`
-(`measured`, `withheld` with its `withheld_reason`, `unmeasured`, `unmeasurable`, `floor`), every zero with its
-`zero_reason`, and `withheld`, `unmeasured` and `0` stay distinct; a section is never dropped while its data is
-present.
-Fixture:: 6 of 1426 turns kept; adding an author to a section without a producer is an operator decision
-(`2026-08-31-09-001`).
-Source:: plan-marshall lesson 2026-09-23-05-008; plan-marshall defects truthful-signals (quality-aspect) PLAN-206 D9,
-post-run-quality PLAN-PRQ-09 D3.
-
 [#PM-WATCH-PHASE-39]
 === PM-WATCH-PHASE-39: Every post-run verdict persists
 
@@ -1152,87 +1135,6 @@ Guard:: `MergeRefusalRoutingTest` covers the `head_moved` retry budget and the d
 counts only from the provider observation in the assembly (`plan-marshall-mcp`), and the CI stub test with a moving
 head is owed to the provider and assembly adapters.
 Source:: plan-marshall defects orchestrator-refactor PLAN-10 D3; truthful-signals (quality-aspect) PLAN-220 D3.
-
-[#PM-WATCH-PHASE-47]
-=== PM-WATCH-PHASE-47: Plans without an admission record form their own population
-
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-quality-report[Phase Workflows § Post-Run Quality Report] (Quality Chain)
-Hazard:: Mixing plans with and without a record of admitted steps scored the plans without one as "every gate
-absent".
-Guard:: Archived plans without a plan instance (no instance version) are reported
-as a separately sized `indeterminate` population on presence; a corpus test mixes both kinds and asserts the two
-populations.
-Fixture:: 39 archived plans, 28 with `candidate_steps`, 11 without
-(`.plan/archived-epics/truthful-signals-26-09-21/plans/PLAN-TRUTH-123-the-quality-chain-has-no-score-and-a-disabled-gate-is-indistinguishable-from-a-clean-one.md:343`).
-Source:: plan-marshall defect post-run-quality PLAN-PRQ-01 (TRUTH-152) D0.
-
-[#PM-WATCH-PHASE-48]
-=== PM-WATCH-PHASE-48: Presence is counted per step, not per log row
-
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-quality-report[Phase Workflows § Post-Run Quality Report] (Quality Chain)
-Hazard:: Counting log rows gave 29 "firings" for 26 steps and hid 3 admitted steps that never ran.
-Guard:: A presence test over the fixture below asserts one entry per step, the three `admitted_not_fired` steps, and
-`self-review` counted once as `fired`.
-Fixture:: 26 admitted steps, 29 log rows; `security-audit`, `analysis-roundtrip`, `adr-propose` admitted but never ran;
-`self-review` twice (`error` 16:47:34, then `executed` 16:57:29). The retrospective ran at 08:04:59, the landing
-at 08:32:36: the epic verdict falls outside the window and is `after_window`, never `not_admitted`.
-Source:: plan-marshall defect post-run-quality PLAN-PRQ-01 D2 and D4 (carrying PLAN-TRUTH-123 § Claim Labels).
-
-[#PM-WATCH-PHASE-49]
-=== PM-WATCH-PHASE-49: One engine for plan and corpus
-
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-quality-report[Phase Workflows § Post-Run Quality Report] (Corpus Mode)
-Hazard:: The per-plan retrospective and the archived-plan auditor were two formatters that drifted apart.
-Guard:: Corpus aggregation is a fold over per-plan results of the same function; a test asserts that a corpus of one
-plan equals that plan's report.
-Source:: plan-marshall defects post-run-quality PLAN-PRQ-01 D1 / PLAN-PRQ-07 D4.
-
-[#PM-WATCH-PHASE-50]
-=== PM-WATCH-PHASE-50: Disabling a gate cannot raise the score
-
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-quality-report[Phase Workflows § Post-Run Quality Report] (Quality Chain)
-Hazard:: Scores were tested against pinned constants, which do not catch a formula that rewards a missing gate.
-Guard:: A property test asserts `score(fixture with gate) ≥ score(same fixture, gate disabled)` for every
-finding-filing step.
-Source:: plan-marshall defect post-run-quality PLAN-PRQ-01 D9.
-
-[#PM-WATCH-PHASE-51]
-=== PM-WATCH-PHASE-51: Every instrument states its self-inclusion and the census counts itself
-
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-quality-report[Phase Workflows § Post-Run Quality Report] (Instrument Contract)
-Hazard:: 24 auditor checks got census rows, while the suspect-zero and retire-on-quiet meta blocks were emitted outside
-that loop; no check stated whether its own output was inside its populations.
-Guard:: A registry test lists every instrument with `self_included` and its reason; the census iterates instruments ∪
-meta blocks; `self_included: false` requires a reason and a test that fails if the instrument later becomes
-self-includable.
-Fixture:: 24 auditor checks of `audit-archived-plan-retrospectives`.
-Source:: plan-marshall defect post-run-quality PLAN-PRQ-03 D0 / D1.
-
-[#PM-WATCH-PHASE-52]
-=== PM-WATCH-PHASE-52: The footprint reconciliation reads the plan's own capture
-
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-quality-report[Phase Workflows § Post-Run Quality Report] (Footprint Reconciliation)
-Hazard:: The footprint was resolved against the dead PR 1555 instead of #1557 and #1558.
-Guard:: The report reconciles against the persisted capture of the plan's own worktree, never a footprint resolved from
-a pull request number; a capture that is not `measured` is published as `indeterminate` with its state and cause,
-never as an empty reconciliation; tests for a plan that abandoned one pull request and landed through two others, and
-for an unmeasured capture.
-Fixture:: PLAN-TRUTH-174 (PR 1555 vs #1557/#1558).
-Source:: plan-marshall defect truthful-signals PLAN-TRUTH-174 D2.
-
-[#PM-WATCH-PHASE-53]
-=== PM-WATCH-PHASE-53: Review-retrospective fixtures
-
-Anchor:: link:../specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-quality-report[Phase Workflows § Post-Run Quality Report] (Review Retrospective)
-Hazard:: A PR merged with zero reviews from a required bot, a split PR was graded `indeterminate` with
-`reviewer_coverage: 0/3` beside 7 real findings, and a second review firing was never ingested, so the retrospective
-graded a stale tree.
-Guard:: Report tests replay the fixtures: the bypass audit classifies #1438 and #1407; metrics follow `prs[]` from
-#1419 to #1423 and #1429; the reviewed-tree assertion fails on #1343 before re-ingestion.
-Fixture:: #1438 merged 2026-09-07T07:58:16Z with zero CodeRabbit reviews; #1407 merged on a size refusal; #1419 split
-into #1423 + #1429; #1343 second firing `98f8bc27` with `new_count: 12`; #1386: a looped-back PR with several
-reviewed trees, for which no single reviewed SHA may be synthesised (delta per round).
-Source:: plan-marshall defects review-apparatus PLAN-PR-058 Evidence amendment, PLAN-PR-052 D4, PLAN-PR-031, PLAN-PR-071 D6.
 
 [#PM-WATCH-GEN-10]
 === PM-WATCH-GEN-10: Check versions are orderable
