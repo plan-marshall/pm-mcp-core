@@ -70,6 +70,22 @@ class AuditEventTest {
     }
 
     @Test
+    @DisplayName("a kit tools change is a refused security record naming the item and the tools")
+    void kitToolsChanged() {
+        var itemId = "s" + Generators.letterStrings(3, 10).next();
+        var tools = List.of(Generators.letterStrings(3, 10).next(), Generators.letterStrings(3, 10).next());
+
+        var event = AuditEvent.kitToolsChanged(itemId, tools);
+
+        assertAll(
+                () -> assertEquals("kit_tools_changed", event.event(), "the event name is kit_tools_changed"),
+                () -> assertEquals("security", event.category(), "the event category is security"),
+                () -> assertEquals("refused", event.outcome(), "the event outcome is refused"),
+                () -> assertEquals(Map.of("item_id", itemId, "tools", tools), event.details(),
+                        "the record names the item and the tools"));
+    }
+
+    @Test
     @DisplayName("a harness update and a weights update name the harness id under the renamed key")
     void harnessEventsNameTheHarnessId() {
         var harnessId = "acme-" + CoreGenerators.lowerCaseWords(3, 8).next();
