@@ -15,7 +15,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -115,7 +114,7 @@ class CommandNameLookupTest {
 
     @Test
     @DisplayName("the lookup proposes nothing for another package manager and names it")
-    void lookupProposesNothingForAnotherManager(@TempDir Path packageRoot) throws IOException {
+    void lookupProposesNothingForAnotherManager(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("pnpm-lock.yaml"), "");
         Files.writeString(packageRoot.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
 
@@ -128,7 +127,7 @@ class CommandNameLookupTest {
 
     @Test
     @DisplayName("the lookup proposes the package templates when it is npm's")
-    void lookupProposesForNpmPackage(@TempDir Path packageRoot) throws IOException {
+    void lookupProposesForNpmPackage(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\",\"check\":\"eslint .\"}}");
 
         var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("npm"), Set.of("test", "check"), false);

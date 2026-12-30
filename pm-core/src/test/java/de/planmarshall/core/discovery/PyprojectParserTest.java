@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -105,7 +106,7 @@ class PyprojectParserTest {
     @Test
     @DisplayName("merges the aliases of the matching operating system table as pw does")
     void readsMatchingOsAliases(@TempDir Path moduleRoot) {
-        var platform = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        var platform = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         var system = platform.contains("win") ? "win" : platform.contains("mac") || platform.contains("darwin")
                 ? "darwin" : platform.contains("linux") ? "linux" : platform;
         var descriptor = parse(moduleRoot, """

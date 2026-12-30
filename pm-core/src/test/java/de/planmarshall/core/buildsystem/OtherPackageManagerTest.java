@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -34,7 +33,7 @@ class OtherPackageManagerTest {
     @ParameterizedTest(name = "{0} is {1}")
     @CsvSource({"pnpm-lock.yaml,pnpm", "yarn.lock,yarn", "bun.lock,bun", "bun.lockb,bun"})
     @DisplayName("each lockfile names its package manager")
-    void lockfileNamesManager(String lockfile, String manager, @TempDir Path packageRoot) throws IOException {
+    void lockfileNamesManager(String lockfile, String manager, @TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve(lockfile), "");
 
         assertEquals(Optional.of(manager), OtherPackageManager.check(packageRoot),
@@ -44,7 +43,7 @@ class OtherPackageManagerTest {
     @ParameterizedTest(name = "{0} names {1}")
     @CsvSource({"pnpm@9.0.0,pnpm", "yarn@4.1.0,yarn", "bun@1.2.0,bun", "other-tool@1.0.0,other-tool"})
     @DisplayName("a packageManager field naming another tool names that manager")
-    void packageManagerFieldNamesManager(String field, String manager, @TempDir Path packageRoot) throws IOException {
+    void packageManagerFieldNamesManager(String field, String manager, @TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"),
                 "{\"name\":\"fixture\",\"packageManager\":\"" + field + "\"}");
 
@@ -55,7 +54,7 @@ class OtherPackageManagerTest {
     // Contract: Corepack writes the packageManager field as npm@version for npm.
     @Test
     @DisplayName("a packageManager field naming npm changes nothing")
-    void packageManagerNpmChangesNothing(@TempDir Path packageRoot) throws IOException {
+    void packageManagerNpmChangesNothing(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"),
                 "{\"packageManager\":\"npm@11.0.0\",\"scripts\":{\"test\":\"jest\"}}");
 
@@ -65,7 +64,7 @@ class OtherPackageManagerTest {
 
     @Test
     @DisplayName("a package without the field or a lockfile is npm's")
-    void plainPackageIsNpms(@TempDir Path packageRoot) throws IOException {
+    void plainPackageIsNpms(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
 
         assertTrue(OtherPackageManager.check(packageRoot).isEmpty(), "No lockfile and no field name no other manager");
@@ -73,7 +72,7 @@ class OtherPackageManagerTest {
 
     @Test
     @DisplayName("a malformed or unreadable package.json names no other manager")
-    void malformedPackageJsonNamesNothing(@TempDir Path packageRoot) throws IOException {
+    void malformedPackageJsonNamesNothing(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":");
 
         assertEquals(Optional.empty(), OtherPackageManager.check(packageRoot),
