@@ -20,7 +20,8 @@ import java.util.stream.Stream;
 /**
  * The attributes in the brackets in front of a block. A comma or an equals sign in a quoted value parts nothing.
  *
- * @param shorthands the first positional attribute of each line, as in {@code [.role#id%option]}
+ * @param shorthands the first attribute of each line, as in {@code [.role#id%option]}, and the later ones that begin
+ *                   with an option, when they have no name
  * @param named      the values of the named attributes without their quotes
  * @since 0.1
  */
@@ -56,7 +57,7 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
                 var name = "opts".equals(written) ? OPTIONS : written;
                 allNamed.merge(name, unquoted(part.substring(equals + 1).strip()),
                         (earlier, later) -> OPTIONS.equals(name) ? earlier + "," + later : later);
-            } else if (position == 0 && !part.isEmpty() && !isQuote(part.charAt(0))) {
+            } else if (part.startsWith("%") || position == 0 && !part.isEmpty() && !isQuote(part.charAt(0))) {
                 allShorthands.add(part);
             }
         }

@@ -519,8 +519,9 @@ class SelfReviewRoundTest {
         @Test
         @DisplayName("two files edited together beside their change of places name the one who removed the guard")
         void editedBesideTheSwap() {
-            var other = "class Other { }";
-            var old = "class Old { }";
+            // both files have the method, so the guard in the other one is no moved one
+            var old = UNGUARDED.replace("write(name)", "save(name)");
+            var other = UNGUARDED.replace("write(name)", "save(name, 1)");
             var edited = GUARDED.replace("write(name)", "write(name, 1)");
             var files = List.of(new ChangedContent("B.java", "A.java", GUARDED, UNGUARDED),
                     new ChangedContent("A.java", "B.java", old, other));

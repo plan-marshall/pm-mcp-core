@@ -198,7 +198,7 @@ class CountProseDetectorTest {
         @CsvSource(delimiter = '|', textBlock = """
                 [title="See options=header, here",cols="1,1"]  | three
                 [title="See %header, here",cols="1,1"]         | three
-                [title="See cols=1, here",cols="1,1",%header]  | three
+                [title="See cols=1, here",cols="1,1",%header]  | two
                 [title="See cols=1, here",cols="1,1",opts=header] | two
                 [cols="1,1",options="header"]~[opts="footer"]     | one
                 [cols="1,1",opts=header]~[options="autowidth"]    | two
