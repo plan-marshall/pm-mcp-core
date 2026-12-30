@@ -200,12 +200,14 @@ class CountProseDetectorTest {
                 [title="See %header, here",cols="1,1"]         | three
                 [title="See cols=1, here",cols="1,1",%header]  | three
                 [title="See cols=1, here",cols="1,1",opts=header] | two
+                [cols="1,1",options="header"]~[opts="footer"]     | one
+                [cols="1,1",opts=header]~[options="autowidth"]    | two
                 """)
-        @DisplayName("what stands in the quoted value of an attribute is no attribute of the table")
+        @DisplayName("a quoted value names no attribute of the table, and the options of several lines add up")
         void quotedValue(String attributes, String count) {
-            var table = "\n\n" + attributes + "\n|===\n|Name |Text\n|a |b\n|c |d\n|===\n";
+            var table = "\n\n" + attributes.replace('~', '\n') + "\n|===\n|Name |Text\n|a |b\n|c |d\n|===\n";
 
-            assertTrue(added("== A\n\nThe " + count + " rows:" + table).isEmpty(), "the rows without the header");
+            assertTrue(added("== A\n\nThe " + count + " rows:" + table).isEmpty(), "the rows of data");
             assertEquals(1, added("== A\n\nThe nine rows:" + table).size(), "the size of the table is known");
         }
 

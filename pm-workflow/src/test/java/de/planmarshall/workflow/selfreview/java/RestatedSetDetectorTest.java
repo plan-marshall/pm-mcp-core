@@ -80,6 +80,14 @@ class RestatedSetDetectorTest {
                 () -> assertEquals(1, detector.seed(surface).size(), "the class has its place at the head"));
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"enum Side { LEFT(\"left\", \"right\"), RIGHT(\"right\", \"left\"); }",
+            "enum Side { LEFT(\"left\", List.of(\"left\", \"right\")), RIGHT(\"right\"); }"})
+    @DisplayName("what the constants of an enum are built from restates no set")
+    void argumentsOfConstants(String text) {
+        assertTrue(added(KIND, text).isEmpty(), "the enum declares the set itself");
+    }
+
     @Test
     @DisplayName("the annotation of a constant is not the set the constant declares")
     void annotationOfAConstant() {

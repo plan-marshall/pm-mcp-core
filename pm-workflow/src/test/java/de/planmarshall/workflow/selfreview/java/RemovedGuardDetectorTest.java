@@ -913,6 +913,14 @@ class RemovedGuardDetectorTest {
             { # }                                     | Store() { all().forEach(name -> run(name)); # } | 0
             { # }                                     | Store() { run(1, name); # }                     | 0
             { # }                                     | Store() { # var name = load(); }                | 0
+            { try { a(); } catch (IOException e) { log(e); } } Store() throws IOException { b(); } | \
+            Store() throws IOException { b(); try { a(); } catch (IOException e) { log(e); } }          | 0
+            { try { a(); } catch (IOException e) { log(e); } } Store() throws Other, IOException, Last { b(); } | \
+            Store() throws Other, IOException, Last { b(); try { a(); } catch (IOException e) { log(e); } } | 0
+            { Objects.requireNonNull(Config.HOME); }  | Store() { final Config c = load(); \
+            Objects.requireNonNull(Config.HOME); }                                                      | 0
+            { Objects.requireNonNull(URL.HOME); }     | Store() { final URL c = load(); \
+            Objects.requireNonNull(URL.HOME); }                                                         | 0
             { Objects.requireNonNull(this.name); }    | Store() { var name = load(); \
             Objects.requireNonNull(this.name); }                                                        | 0
             """)
