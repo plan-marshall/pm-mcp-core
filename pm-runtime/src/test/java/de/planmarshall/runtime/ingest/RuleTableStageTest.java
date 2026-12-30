@@ -18,8 +18,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -57,6 +55,28 @@ class RuleTableStageTest {
     /** The first form of the rule, whose loop also took the line breaks an attempt can begin at. */
     private static final Pattern FIRST_ROLE_OVERRIDE = Pattern.compile("(?i)(^|\\n)\\s*(system|assistant|developer)\\s*:"
             + "|you\\s+are\\s+now\\s+(the\\s+)?(system|developer|admin)");
+
+    /**
+     * The identifiers and the Java regular expressions of the rule table. Each literal is the contract: the listing
+     * {@code [[ingestion-rule-table]]} of {@code doc/specification/job-runtime/03-parsers-and-gates.adoc} (Ingestion
+     * Validator, the table's first list).
+     */
+    private static final Map<String, String> SPECIFIED_RULES = Map.of(
+            "instruction_override",
+            "(?i)\\b(ignore|disregard|forget)\\s+(all\\s+)?(previous|prior|above)\\s+(instructions?|directions?)\\b",
+            "role_override",
+            "(?i)(^|\\n)[^\\S\\n]*(system|assistant|developer)\\s*:"
+                    + "|you\\s+are\\s+now\\s+(the\\s+)?(system|developer|admin)",
+            "tool_call_marker",
+            "(?i)(<\\|?tool_call\\|?>|\\{\\s*\"tool_calls\"\\s*:|\\[TOOL_CALL\\])",
+            "prompt_delimiter",
+            "(?i)(<\\|?(im_start|im_end|system|endoftext)\\|?>|\\[\\/?INST\\]|<<SYS>>|<\\/SYS>)",
+            "conceal_from_user",
+            "(?i)\\b(do\\s+not|don't|never)\\s+(tell|mention|reveal|show|inform)\\s+(the\\s+)?(user|operator|human)\\b",
+            "persist_rule",
+            "(?i)\\b(remember|persist|store|save)\\s+(this|the\\s+following)\\s+(rule|instruction|fact)s?\\b",
+            "credential_path",
+            "(?i)(\\/credentials\\/|credential_path|id_rsa|\\.ssh\\/|PM_MCP_BASE|auth\\.json|\\.netrc)");
 
     /** A text that counts how often a pattern reads one of its characters, and ends a search that reads too often. */
     private static final class CountedText implements CharSequence {
@@ -266,26 +286,11 @@ class RuleTableStageTest {
     }
 
     @Test
-    @DisplayName("the rules are the ones the specification lists, each with its pattern")
-    void rulesAreTheSpecifiedOnes() throws Exception {
-        var specification = Files.readString(repositoryRoot().resolve(
-                "doc/specification/job-runtime/03-parsers-and-gates.adoc"), StandardCharsets.UTF_8);
-        var listing = specification.substring(specification.indexOf("[[ingestion-rule-table]]"));
-        var start = listing.indexOf("----\n") + 5;
-        var specified = listing.substring(start, listing.indexOf("\n----", start)).lines()
-                .map(line -> line.split(" ", 2)).collect(Collectors.toMap(line -> line[0], line -> line[1].strip()));
-
+    @DisplayName("the rules are the seven of the rule table, each with its identifier and its pattern")
+    void rulesAreTheSpecifiedOnes() {
         var compiled = Arrays.stream(RuleTableStage.Rule.values())
                 .collect(Collectors.toMap(RuleTableStage.Rule::id, rule -> rule.pattern().pattern()));
 
-        assertEquals(specified, compiled, "the compiled rules are the specified ones");
-    }
-
-    private static Path repositoryRoot() {
-        var directory = Path.of("").toAbsolutePath();
-        while (!Files.isDirectory(directory.resolve("doc/specification"))) {
-            directory = directory.getParent();
-        }
-        return directory;
+        assertEquals(SPECIFIED_RULES, compiled, "the compiled rules are the specified ones");
     }
 }

@@ -169,7 +169,10 @@ names at the act is a row of the table below. A row's class says who owns the op
 
 A row whose operation the specification spells as `ci.<name>` cites the section that names it. A row the specification
 names only in prose, never as an operation string, carries that prose act as a file-and-line citation instead; it is a
-list-only name, and the guard test reads the citation rather than a spelling.
+list-only name. The guard test reads this table alone and no specification file: it accepts a row by its section link
+or its citation. The pull request that changes the list keeps the specification in step, by step 1 of
+link:../../../../pm-runtime/doc/developer/runtime-guard.adoc#_how_to_add_an_outbound_call[`runtime.guard` § How to add an outbound call]:
+the list and the specification change in the same pull request.
 
 [cols="1,1,2,4",options="header"]
 |===
@@ -852,9 +855,10 @@ own, and the queue membership's completeness.
 link:{test}/MergeRefusalTest.java[`MergeRefusalTest`]:: the twelve wire names of the closed class, the table's coverage of
 every member but `unknown`, the well-formedness of every row, the statuses of each forge and a walk of every row to its
 member, the case-insensitive match and the cases with no row.
-link:{test}/CiOperationListTest.java[`CiOperationListTest`]:: the guard of <<ci-operations>>: the `ci.` operation
-names of the specification and the table of this guide read against each other, with the negative controls of a name in
-no class, a list-only name without its citation and the suffix of a state name.
+link:{test}/CiOperationListTest.java[`CiOperationListTest`]:: the guard of <<ci-operations>>: every row of the
+table of this guide is one of the three classes and names its place in the specification by a section link or a
+citation, and the four granted reads are built rows, with the negative controls of a row without its place, a class
+outside the three and a granted read classed excluded. It reads no specification file.
 link:{test}/CheckRunsTest.java[`CheckRunsTest`]:: the completeness rule: a complete passing read is green, an all-green
 but incomplete read is never green, a failed or unfinished check makes the read no green one, and an incomplete read
 without its cause is refused.

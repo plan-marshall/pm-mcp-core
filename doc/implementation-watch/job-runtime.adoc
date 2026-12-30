@@ -780,7 +780,7 @@ bot's removed section, comment or footer yields none (link:../../pm-runtime/src/
 a rule hit in encoded content and is delivered unchanged, a run without an instruction and one that decodes to binary data yield none, an eleventh run is
 not decoded and a run is decoded once (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`], link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[`RuleTableStageTest`]); a
 data-carrying URL template yields its URL flag beside the clean control (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/LinkRulesTest.java[`LinkRulesTest`]); the compiled rules are
-the ones the specification lists (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[`RuleTableStageTest`]). +
+the ones the specification lists, which the test holds as literals (link:../../pm-runtime/src/test/java/de/planmarshall/runtime/ingest/RuleTableStageTest.java[`RuleTableStageTest`]). +
 Owed: the property and fuzz tests over the `cui-http` attack generators and the garak and promptfoo corpora as JUnit
 fixtures; the matched pairs in the other shapes of an incident-response detection pack (a tool description with an
 instruction block, CSS-hidden instructions as an HTML block and inline, a rules-file text with coercive directives, a
