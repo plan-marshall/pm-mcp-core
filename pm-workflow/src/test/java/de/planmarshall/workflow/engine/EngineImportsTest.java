@@ -22,7 +22,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 
 
@@ -68,8 +67,11 @@ class EngineImportsTest {
             "EngineParts.java", "CallStack.java", "GuardEvaluator.java", "EngineStep.java", "EngineEvent.java",
             "RestingWait.java");
 
-    /** A qualified name of this module: a package, a type, a member or a wildcard. */
-    private static final Pattern NAME = Pattern.compile("\\bde\\.planmarshall\\.workflow\\.[\\w.]*[\\w*]");
+    /** A qualified name of this module: a package, a type, a member or a wildcard, also wrapped at a separator. */
+    private static final Pattern NAME = Pattern.compile(
+            "\\bde\\s*\\.\\s*planmarshall\\s*\\.\\s*workflow(?:\\s*\\.\\s*(?:\\w+|\\*))+");
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     @Test
     @DisplayName("an import of a caller's package is found, an import of the allowed packages is not")
@@ -115,6 +117,11 @@ class EngineImportsTest {
                                 de.planmarshall.workflow.chat.PlanChatApply;
                         }
                         """), "a name in a comment, in code and in a split import is found");
+        assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.PlanInstance"),
+                callerImports("Planted.java", """
+                        import de.planmarshall.workflow.
+                            plan . PlanInstance;
+                        """), "a name wrapped at a separator is found");
     }
 
     @Test
@@ -170,7 +177,7 @@ class EngineImportsTest {
 
     /** The qualified names of this module in a source that lie in none of the allowed packages, in their order. */
     private static List<String> names(String source, Collection<String> allowed) {
-        return NAME.matcher(source).results().map(MatchResult::group)
+        return NAME.matcher(source).results().map(match -> WHITESPACE.matcher(match.group()).replaceAll(""))
                 .filter(named -> allowed.stream().noneMatch(name -> named.equals(name) || named.startsWith(name + ".")))
                 .distinct().toList();
     }
