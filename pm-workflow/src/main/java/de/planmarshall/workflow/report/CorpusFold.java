@@ -36,17 +36,18 @@ class CorpusFold {
 
     static QualityReportRecord fold(Mode mode, List<PlanExamination> plans, Instant computedAt,
             String engineVersion) {
-        var chain = QualityChain.derive(plans.stream().map(PlanExamination::chain).toList());
+        var chains = plans.stream().map(PlanExamination::chain).toList();
         var instruments = InstrumentCensus.fold(plans);
         return QualityReportRecord.builder().mode(mode).plans(plans.stream().map(PlanExamination::planId).toList())
                 .computedAt(computedAt).engineVersion(engineVersion).populations(populations(plans))
-                .repairedLandings(mode == Mode.CORPUS ? repairedLandings(plans) : null).qualityChain(chain)
+                .repairedLandings(mode == Mode.CORPUS ? repairedLandings(plans) : null)
+                .qualityChain(QualityChain.derive(chains))
                 .reviewRetrospective(ReviewRetrospective.derive(plans.stream().map(PlanExamination::reviews)
                         .filter(Objects::nonNull).toList()).orElse(null))
                 .reviewMissing(missing(plans, PlanExamination::noReviews))
                 .footprint(plans.stream().map(PlanExamination::footprint).toList())
                 .spend(UsageSection.derive(plans.stream().map(PlanExamination::usage).filter(Objects::nonNull)
-                        .toList(), plans.size(), chain).orElse(null))
+                        .toList(), plans.size(), QualityChain.rows(chains)).orElse(null))
                 .spendMissing(missing(plans, PlanExamination::usageMissing))
                 .instruments(instruments).instrumentCensus(InstrumentCensus.count(instruments)).build();
     }

@@ -85,6 +85,7 @@ class InstrumentCensus {
 
     /** Who made the records an instrument reads, each with its version; nobody where the engine alone wrote them. */
     private static Stream<String> producers(Instrument instrument, PlanExamination plan) {
+        var reviews = plan.reviews();
         return switch (instrument) {
             case POPULATIONS, PRESENCE, COVERAGE, FOOTPRINT, USAGE, CENSUS -> Stream.empty();
             case YIELD -> plan.chain().steps().stream()
@@ -92,7 +93,7 @@ class InstrumentCensus {
             case SECOND_READING -> QualityChain.producers(List.of(plan.chain().secondReading()));
             case ESCAPE_DISTANCE -> QualityChain.producers(plan.chain().distance().values());
             case REVIEW_DEFICIT, REVIEWER_COVERAGE, GATE_ESCAPES, FALSE_POSITIVES, REVIEWED_TREE, BYPASS_AUDIT ->
-                plan.reviews() == null ? Stream.empty() : plan.reviews().versions().stream();
+                reviews == null ? Stream.empty() : reviews.versions().stream();
         };
     }
 
@@ -131,13 +132,18 @@ class InstrumentCensus {
                 : Optional.empty();
     }
 
-    /** Withheld when the rate of every reviewer is; one that is published leaves something measured. */
+    /**
+     * Withheld when the rates of the reviewers with findings all are; one that is published leaves something measured,
+     * and no rate at all is an answer too.
+     */
     private static Optional<Lack> rates(ReviewRetrospective.Part reviews) {
-        var rates = reviews.reviewers().stream().map(ReviewerRow::falsePositives).toList();
+        var rates = reviews.reviewers().stream().map(ReviewerRow::falsePositives)
+                .filter(rate -> rate.state() != State.UNMEASURABLE).toList();
         if (rates.isEmpty() || rates.stream().anyMatch(rate -> rate.state() != State.WITHHELD)) {
             return Optional.empty();
         }
-        return Optional.of(new Lack(Status.WITHHELD, rates.stream().map(ReportCount::withheldReason).distinct()
+        return Optional.of(new Lack(Status.WITHHELD, rates.stream()
+                .map(ReportCount::withheldReason).filter(Objects::nonNull).distinct()
                 .collect(Collectors.joining("; "))));
     }
 

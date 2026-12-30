@@ -37,9 +37,12 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
   findings too: the producer is the step or the review bot, and the source where no step can be named. It is named also
   when nobody knows whether the step ran, so that two versions stay apart.
 * A step that files the comments of reviewers has the versions of those reviewers beside its own
-  (`1.0+coderabbit@2`), because what it found is theirs. A firing during which a reviewer changed counts for both
-  versions. Two plans with other reviewers are of two versions in this figure and are not added either.
-* An instrument names the version of the engine and those of the steps and reviewers whose records it reads.
+  (`1.0+coderabbit@2`), because what it found is theirs. Only a reviewer that reviewed or commented in the step counts,
+  not one that was enabled and never came. Its figures are split when the step or one such reviewer had two versions, in
+  one plan or over the plans of a corpus; that other reviewers took part splits nothing. A firing during which a reviewer
+  changed counts for both versions, so the population of the withheld figure can be larger than the number of firings.
+* An instrument names the version of the engine and those of the steps and reviewers whose findings and reviews it
+  counts. The step records are the engine's own.
 * A finding of a skipped or open firing, by its task or because that firing was the last one before it, is unattributed.
   So is one of another phase, and one made before its step first fired. An earlier firing is not credited with them.
 * The gate escapes are the findings of the reviewers that were not released, an upper bound. They are withheld unless the

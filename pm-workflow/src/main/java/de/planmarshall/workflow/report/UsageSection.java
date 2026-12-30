@@ -32,7 +32,6 @@ import de.planmarshall.core.store.MetricsRow.Population;
 import de.planmarshall.core.store.MetricsRow.SpendClass;
 import de.planmarshall.core.store.ReportCount;
 import de.planmarshall.core.store.ReportCount.ZeroReason;
-import de.planmarshall.core.store.ReportQualityChain;
 import de.planmarshall.core.store.ReportQualityChain.Presence;
 import de.planmarshall.core.store.ReportQualityChain.YieldFigures;
 import de.planmarshall.core.store.ReportSpend;
@@ -144,9 +143,9 @@ class UsageSection {
      *
      * @param parts the usage of those plans
      * @param plans how many plans the report covers
-     * @param chain the quality chain of the same plans, whose findings stand beside the tokens of a step
+     * @param chain the rows of the quality chain of the same plans, whose findings stand beside the tokens of a step
      */
-    static Optional<ReportSpend> derive(List<Part> parts, int plans, ReportQualityChain chain) {
+    static Optional<ReportSpend> derive(List<Part> parts, int plans, List<QualityChain.Row> chain) {
         if (parts.isEmpty()) {
             return Optional.empty();
         }
@@ -180,11 +179,11 @@ class UsageSection {
     }
 
     /** What a step committed; withheld when nobody knows whether it ran, and empty when it did not. */
-    private static Optional<ReportCount> committed(String step, ReportQualityChain chain) {
-        var rows = chain.steps().stream().filter(row -> row.stepId().equals(step)).toList();
-        var fired = rows.stream().filter(ReportQualityChain.StepRow::fired).toList();
+    private static Optional<ReportCount> committed(String step, List<QualityChain.Row> chain) {
+        var rows = chain.stream().filter(row -> row.step().stepId().equals(step)).toList();
+        var fired = rows.stream().filter(row -> row.step().fired()).toList();
         if (fired.isEmpty()) {
-            return rows.stream().anyMatch(row -> row.presence() == Presence.INDETERMINATE)
+            return rows.stream().anyMatch(row -> row.step().presence() == Presence.INDETERMINATE)
                     ? Optional.of(ReportCount.withheld(0, Presence.INDETERMINATE.wireName())) : Optional.empty();
         }
         return Optional.of(QualityChain.sum(fired, YieldFigures::committed));

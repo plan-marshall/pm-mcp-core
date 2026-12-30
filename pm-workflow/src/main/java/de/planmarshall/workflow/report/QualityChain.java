@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,7 +24,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -39,6 +39,7 @@ import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingPhase;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.findings.ReviewParticipationRecord;
 import de.planmarshall.core.findings.Severity;
 import de.planmarshall.core.findings.SuppressReason;
 import de.planmarshall.core.store.Firing;
@@ -77,7 +78,7 @@ class QualityChain {
     /**
      * The chain of one plan. The figures over its findings stand apart for each producer and the version it had.
      *
-     * @param steps         a row per finding-filing step
+     * @param rows          a row per finding-filing step
      * @param declared      the sources each of these steps says it files
      * @param isLedgerRead  whether the findings ledger could be read
      * @param unattributed  the findings of no step that ran
@@ -86,9 +87,33 @@ class QualityChain {
      * @param apart         the findings of the sources without a stage
      */
     @Builder
-    record Part(List<StepRow> steps, Map<String, List<String>> declared, boolean isLedgerRead,
+    record Part(List<Row> rows, Map<String, List<String>> declared, boolean isLedgerRead,
     List<Share> unattributed, List<Share> secondReading, Map<Stage, List<Share>> distance,
     Map<FindingSourceKind, List<Share>> apart) {
+
+        /** @return the rows as the report shows them */
+        List<StepRow> steps() {
+            return rows.stream().map(Row::step).toList();
+        }
+    }
+
+    /**
+     * A row of the report with the versions its figures are of.
+     *
+     * @param step     the row
+     * @param versions the versions the step had in the plan, in their order
+     */
+    record Row(StepRow step, List<StepVersion> versions) {
+    }
+
+    /** What a reviewer did in a firing of a step: a review or a comment. */
+    private record Contribution(String reviewer, Instant at, Firing firing) {
+    }
+
+    /** What a step did in one plan: the firings in which it ran, what they filed, and what reviewers did in them. */
+    @Builder
+    private record Work(FinalizeStepDescriptor step, List<Firing> firings, List<Filed> filed,
+    List<Contribution> contributions) {
     }
 
     /** A finding with the firing that filed it. */
@@ -112,9 +137,9 @@ class QualityChain {
         var presences = new HashMap<String, Presence>();
         window.filing().forEach(step -> presences.put(step.name(), presence(window, step, inputs)));
         var attribution = attribute(window, inputs);
-        var steps = window.filing().stream().map(step -> row(window, step, inputs, presences.get(step.name()),
+        var rows = window.filing().stream().map(step -> row(window, step, inputs, presences.get(step.name()),
                 attribution.bySteps().getOrDefault(step.name(), List.of()))).toList();
-        return Part.builder().steps(steps).declared(window.filing().stream().collect(Collectors.toMap(
+        return Part.builder().rows(rows).declared(window.filing().stream().collect(Collectors.toMap(
                 FinalizeStepDescriptor::name, FinalizeStepDescriptor::filesFindings)))
                 .isLedgerRead(inputs.findings().content() != null)
                 .unattributed(unattributed(inputs, attribution))
@@ -250,13 +275,14 @@ class QualityChain {
         return presence == Presence.FIRED || presence == Presence.FIRED_BUT_REFUSED;
     }
 
-    private static StepRow row(ReportWindow window, FinalizeStepDescriptor step, QualityInputs inputs,
+    private static Row row(ReportWindow window, FinalizeStepDescriptor step, QualityInputs inputs,
             Presence presence, List<Filed> filed) {
         var inWindow = presence == Presence.AFTER_WINDOW ? Optional.<StepRecord>empty() : recordOf(step.name(), inputs);
         var firings = inWindow.isEmpty() ? List.<Firing>of() : ran(step.name(), inputs);
-        var versions = firings.stream().flatMap(firing -> versions(step, firing, inputs, filed).stream()).distinct()
-                .toList();
-        return StepRow.builder().planId(inputs.planId()).stepId(step.name()).presence(presence)
+        var work = Work.builder().step(step).firings(firings).filed(filed)
+                .contributions(contributions(step, firings, filed, inputs)).build();
+        var versions = versions(work, inputs);
+        return new Row(StepRow.builder().planId(inputs.planId()).stepId(step.name()).presence(presence)
                 .reason(switch (presence) {
                     case NOT_ADMITTED -> pruneReason(window, step, inputs);
                     case ADMITTED_NOT_FIRED -> inWindow.map(QualityChain::reasonNotRun).orElse(null);
@@ -264,8 +290,9 @@ class QualityChain {
                 }).firings(firings.size())
                 .assuranceVerdict(inWindow.map(each -> Objects.requireNonNullElse(
                         each.assuranceVerdict(), StepRow.UNADJUDICATED)).orElse(null))
-                .structuralLimit(step.cannotReach()).versions(versions)
-                .found(hasFired(presence) ? found(step, inputs, firings, filed) : null).build();
+                .structuralLimit(step.cannotReach())
+                .versions(versions.stream().map(StepVersion::label).toList())
+                .found(hasFired(presence) ? found(work, inputs) : null).build(), versions);
     }
 
     /** Why a step with a record never ran: the reason it was skipped for, else the outcome of its last firing. */
@@ -281,46 +308,72 @@ class QualityChain {
     }
 
     /**
-     * The version of a step for a finding, with those of the reviewers when it files their comments: what it found is
-     * theirs. A reviewer the caller handed no version for is left out.
+     * The reviews and comments of reviewers in the firings of a step, in their order. A review belongs to the last
+     * firing before it.
      */
-    private static String version(FinalizeStepDescriptor step, Instant firedAt, Instant foundAt,
-            QualityInputs inputs) {
-        var reviewers = new TreeSet<String>();
-        if (step.filesFindings().contains(FindingSourceKind.REVIEW.wireName())) {
-            Optional.ofNullable(inputs.reviews().roster()).ifPresent(roster -> reviewers.addAll(roster.enabled()));
-            ledger(inputs).stream().map(Finding::botKind).filter(Objects::nonNull).forEach(reviewers::add);
-        }
-        return Stream.concat(Stream.of(inputs.versionAt(step.name(), firedAt)), reviewers.stream()
-                .filter(bot -> !QualityInputs.UNSTATED.equals(inputs.versionAt(bot, foundAt)))
-                .map(bot -> bot + "@" + inputs.versionAt(bot, foundAt))).collect(Collectors.joining("+"));
+    private static List<Contribution> contributions(FinalizeStepDescriptor step, List<Firing> firings,
+            List<Filed> filed, QualityInputs inputs) {
+        var comments = filed.stream().flatMap(each -> Optional.ofNullable(each.finding().botKind())
+                .map(bot -> new Contribution(bot, each.finding().createdAt(), each.firing())).stream());
+        var reviews = step.filesFindings().contains(FindingSourceKind.REVIEW.wireName())
+                ? ReviewRetrospective.reviews(inputs) : List.<ReviewParticipationRecord>of();
+        return Stream.concat(comments, reviews.stream().flatMap(review -> firings.reversed().stream()
+                .filter(firing -> !firing.firedAt().isAfter(review.observedAt())).findFirst()
+                .map(firing -> new Contribution(review.botKind(), review.observedAt(), firing)).stream()))
+                .sorted(Comparator.comparing(Contribution::at)).toList();
     }
 
-    /** The versions one firing found something under, else the one it ran under. */
-    private static List<String> versions(FinalizeStepDescriptor step, Firing firing, QualityInputs inputs,
-            List<Filed> filed) {
-        var found = filed.stream().filter(each -> each.firing().equals(firing))
-                .map(each -> version(step, firing.firedAt(), each.finding().createdAt(), inputs)).distinct().sorted()
-                .toList();
-        return found.isEmpty() ? List.of(version(step, firing.firedAt(), firing.firedAt(), inputs)) : found;
+    /**
+     * The version of a step at an instant of a firing. Each reviewer has the version of what it last did in the step
+     * until then, or did first after it: a new version it did nothing in made nothing.
+     */
+    private static StepVersion version(Work work, Firing firing, Instant at, QualityInputs inputs) {
+        var reviewers = new HashMap<String, String>();
+        for (var each : work.contributions()) {
+            var version = inputs.versionAt(each.reviewer(), each.at());
+            if (each.at().isAfter(at)) {
+                reviewers.putIfAbsent(each.reviewer(), version);
+            } else {
+                reviewers.put(each.reviewer(), version);
+            }
+        }
+        return new StepVersion(inputs.versionAt(work.step().name(), firing.firedAt()), reviewers);
+    }
+
+    /** The versions one firing did something in, in their order, else the one it began with. */
+    private static List<StepVersion> versions(Work work, Firing firing, QualityInputs inputs) {
+        var instants = Stream.concat(
+                work.filed().stream().filter(each -> each.firing().equals(firing))
+                        .map(each -> each.finding().createdAt()),
+                work.contributions().stream().filter(each -> each.firing().equals(firing)).map(Contribution::at))
+                .sorted().toList();
+        return (instants.isEmpty() ? List.of(firing.firedAt()) : instants).stream()
+                .map(at -> version(work, firing, at, inputs)).distinct().toList();
+    }
+
+    private static List<StepVersion> versions(Work work, QualityInputs inputs) {
+        return work.firings().stream().flatMap(firing -> versions(work, firing, inputs).stream()).distinct().toList();
     }
 
     /**
      * What a step found over its firings, with the firings of each of its versions as a population of their own. A
      * firing during which a reviewer changed counts for both versions, whose figures are never added.
      */
-    private static YieldFigures found(FinalizeStepDescriptor step, QualityInputs inputs, List<Firing> firings,
-            List<Filed> filed) {
+    private static YieldFigures found(Work work, QualityInputs inputs) {
+        var name = StepVersion.naming(versions(work, inputs));
         var populations = new TreeMap<String, Integer>();
-        firings.forEach(firing -> versions(step, firing, inputs, filed)
+        work.firings().forEach(firing -> versions(work, firing, inputs).stream().map(name).distinct()
                 .forEach(version -> populations.merge(version, 1, Integer::sum)));
+        var findings = new HashMap<String, List<Finding>>();
+        work.filed().forEach(each -> findings.computeIfAbsent(name.apply(
+                version(work, each.firing(), each.finding().createdAt(), inputs)), _ -> new ArrayList<>())
+                .add(each.finding()));
         return figures((matching, zeroReason) -> ReportCount.sumByProducer(populations.entrySet().stream()
-                .map(entry -> new Share(step.name(), entry.getKey(), counted(inputs, filed.stream()
-                        .filter(each -> version(step, each.firing().firedAt(), each.finding().createdAt(), inputs)
-                                .equals(entry.getKey()))
-                        .map(Filed::finding).filter(matching).count(), entry.getValue(), zeroReason)))
-                .toList()), source -> step.filesFindings().contains(source.wireName()) ? ZeroReason.FIRED
-                : ZeroReason.STRUCTURAL);
+                .map(entry -> new Share(work.step().name(), entry.getKey(), counted(inputs,
+                        findings.getOrDefault(entry.getKey(), List.of()).stream().filter(matching).count(),
+                        entry.getValue(), zeroReason))).toList()),
+                source -> work.step().filesFindings().contains(source.wireName()) ? ZeroReason.FIRED
+                        : ZeroReason.STRUCTURAL);
     }
 
     /** Counts the findings a condition holds for. */
@@ -423,7 +476,8 @@ class QualityChain {
 
     /** The section over the rows of all plans. */
     static ReportQualityChain derive(List<Part> parts) {
-        var steps = parts.stream().flatMap(part -> part.steps().stream()).toList();
+        var rows = rows(parts);
+        var steps = rows.stream().map(Row::step).toList();
         var inWindow = steps.stream().filter(step -> step.presence() != Presence.INDETERMINATE
                 && step.presence() != Presence.AFTER_WINDOW).toList();
         var admitted = inWindow.stream().filter(step -> step.presence() != Presence.NOT_ADMITTED).count();
@@ -432,13 +486,17 @@ class QualityChain {
                 .coverage(ReportCount.measured(fired, inWindow.size(),
                         admitted == 0 ? ZeroReason.GATED : ZeroReason.STARVED))
                 .admitted(ReportCount.measured(admitted, inWindow.size(), ZeroReason.GATED))
-                .found(pooled(steps.stream().filter(StepRow::fired).toList(), parts.getFirst().declared()))
+                .found(pooled(rows.stream().filter(row -> row.step().fired()).toList(), parts.getFirst().declared()))
                 .unattributed(figure(parts, Part::unattributed)).secondReadingYield(secondReadingYield(parts))
                 .escapeDistance(tally(Stage.class, List.of(Stage.values()),
                         stage -> figure(parts, part -> Objects.requireNonNull(part.distance().get(stage)))))
                 .apart(tally(FindingSourceKind.class, ReportQualityChain.SOURCES_APART,
                         source -> figure(parts, part -> Objects.requireNonNull(part.apart().get(source)))))
                 .build();
+    }
+
+    static List<Row> rows(List<Part> parts) {
+        return parts.stream().flatMap(part -> part.rows().stream()).toList();
     }
 
     static ReportCount secondReadingYield(List<Part> parts) {
@@ -451,7 +509,7 @@ class QualityChain {
                 .over((int) parts.stream().filter(Part::isLedgerRead).count(), parts.size());
     }
 
-    private static YieldFigures pooled(List<StepRow> fired, Map<String, List<String>> declared) {
+    private static YieldFigures pooled(List<Row> fired, Map<String, List<String>> declared) {
         return YieldFigures.builder()
                 .byResolution(tally(Resolution.class, List.of(Resolution.values()),
                         each -> sum(fired, found -> found.byResolution().get(each))))
@@ -466,11 +524,11 @@ class QualityChain {
     }
 
     /** The steps that say they file findings of a source, or did; all of them when none does. */
-    private static List<StepRow> declaring(List<StepRow> fired, FindingSourceKind source,
+    private static List<Row> declaring(List<Row> fired, FindingSourceKind source,
             Map<String, List<String>> declared) {
-        var declaring = fired.stream().filter(step -> declared.getOrDefault(step.stepId(), List.of())
+        var declaring = fired.stream().filter(row -> declared.getOrDefault(row.step().stepId(), List.of())
                 .contains(source.wireName()) || hasFound(Objects.requireNonNull(
-                Objects.requireNonNull(step.found()).bySource().get(source)))).toList();
+                Objects.requireNonNull(row.step().found()).bySource().get(source)))).toList();
         return declaring.isEmpty() ? fired : declaring;
     }
 
@@ -479,19 +537,28 @@ class QualityChain {
         return value != null && value > 0 || count.strata().stream().anyMatch(stratum -> hasFound(stratum.count()));
     }
 
-    /** Adds one figure of the steps that ran, apart for each version of a step. All steps of a plan read one ledger. */
-    static ReportCount sum(List<StepRow> fired, Function<YieldFigures, @Nullable ReportCount> figure) {
-        var counts = fired.stream().map(step -> Objects.requireNonNull(figure.apply(
-                Objects.requireNonNull(step.found())))).toList();
-        var sum = ReportCount.sumByProducer(IntStream.range(0, fired.size()).mapToObj(index -> new Share(
-                fired.get(index).stepId(), fired.get(index).versions().getLast(), counts.get(index))).toList());
+    /**
+     * Adds one figure of the steps that ran, apart for each version of a step and of the reviewers in it. All steps of
+     * a plan read one ledger.
+     */
+    static ReportCount sum(List<Row> fired, Function<YieldFigures, @Nullable ReportCount> figure) {
+        var versions = new HashMap<String, List<StepVersion>>();
+        fired.forEach(row -> versions.computeIfAbsent(row.step().stepId(), _ -> new ArrayList<>())
+                .addAll(row.versions()));
+        var shares = fired.stream().map(row -> {
+            var step = row.step().stepId();
+            var name = StepVersion.naming(versions.getOrDefault(step, List.of()));
+            return new Share(step, name.apply(row.versions().getLast()), Objects.requireNonNull(figure.apply(
+                    Objects.requireNonNull(row.step().found()))));
+        }).toList();
+        var sum = ReportCount.sumByProducer(shares);
         if (sum.storesReached() == null) {
             return sum;
         }
         var read = IntStream.range(0, fired.size()).filter(index -> Objects.equals(
-                counts.get(index).storesReached(), counts.get(index).storesExpected()))
-                .mapToObj(index -> fired.get(index).planId()).distinct().count();
-        return sum.toBuilder().storesReached((int) read)
-                .storesExpected((int) fired.stream().map(StepRow::planId).distinct().count()).build();
+                shares.get(index).count().storesReached(), shares.get(index).count().storesExpected()))
+                .mapToObj(index -> fired.get(index).step().planId()).distinct().count();
+        return sum.toBuilder().storesReached((int) read).storesExpected((int) fired.stream()
+                .map(row -> row.step().planId()).distinct().count()).build();
     }
 }

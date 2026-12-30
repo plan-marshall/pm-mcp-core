@@ -65,6 +65,8 @@ nothing and fails for no unreadable store.
   the report's own step. `inside` leaves out what an archive holds beyond that end; the engine calls it first. `isBeforeReview` tells the gates
   a review stands behind.
 * `QualityChain` — a row per step with its presence, the coverage, the yield, the second reading and the escape distance.
+* `StepVersion` — the version of a step with those of the reviewers that took part in it, and how figures over several of
+  them are told apart.
 * `ReviewRetrospective`, `FootprintSection`, `UsageSection` — the other sections.
 * `Instrument`, `RetrospectiveAspectInstrument`, `InstrumentCensus` — what each instrument declares, the extension point of
   a domain, and the count of all of them.

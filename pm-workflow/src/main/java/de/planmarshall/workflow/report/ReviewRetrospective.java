@@ -136,9 +136,13 @@ class ReviewRetrospective {
         return inputs.reviews().participation().orElse(List.of());
     }
 
+    /** The participations in which a reviewer reviewed. */
+    static List<ReviewParticipationRecord> reviews(QualityInputs inputs) {
+        return participation(inputs).stream().filter(each -> REVIEWED.contains(each.state())).toList();
+    }
+
     private static List<ReviewParticipationRecord> reviews(String bot, QualityInputs inputs) {
-        return participation(inputs).stream()
-                .filter(each -> each.botKind().equals(bot) && REVIEWED.contains(each.state())).toList();
+        return reviews(inputs).stream().filter(each -> each.botKind().equals(bot)).toList();
     }
 
     private static List<Finding> findings(String bot, QualityInputs inputs) {
@@ -149,18 +153,14 @@ class ReviewRetrospective {
     private static PlanRow plan(ReportWindow window, QualityInputs inputs, List<String> enabled) {
         var reviewed = enabled.stream().filter(bot -> !reviews(bot, inputs).isEmpty()).toList();
         return PlanRow.builder().planId(inputs.planId()).deficit(deficit(inputs, reviewed))
-                .actionable(actionable(inputs, enabled, reviewed)).coverage(coverage(inputs, enabled, reviewed))
+                .actionable(actionable(inputs, enabled)).coverage(coverage(inputs, enabled, reviewed))
                 .gateVerdict(gates(window, inputs)).build();
     }
 
     /** The findings to act on, over the reviewers that reviewed; apart for each version of a reviewer. */
-    private static ReportCount actionable(QualityInputs inputs, List<String> enabled, List<String> reviewed) {
+    private static ReportCount actionable(QualityInputs inputs, List<String> enabled) {
         Predicate<Finding> isActionable = finding -> !QualityChain.isReleased(finding);
-        if (enabled.isEmpty() && (inputs.findings().content() == null
-                || inputs.reviews().participation().content() == null)) {
-            return ReportCount.floor(0, reviewed.size());
-        }
-        return ReportCount.sumByProducer(enabled.stream().flatMap(bot -> {
+        return total(enabled.stream().flatMap(bot -> {
             var reviews = reviews(bot, inputs);
             var findings = findings(bot, inputs).stream().filter(isActionable).toList();
             return versions(bot, reviews, findings, inputs).stream().map(version -> {
@@ -170,7 +170,13 @@ class ReviewRetrospective {
                         ? ReportCount.measured(value, 1, ZeroReason.FIRED)
                         : ReportCount.floor(value, Math.min(found.population(), 1)));
             });
-        }).toList());
+        }).toList(), inputs);
+    }
+
+    /** The sum over reviewers and their versions; without any, a lower bound while a store is unread. */
+    private static ReportCount total(List<Share> shares, QualityInputs inputs) {
+        var isRead = inputs.findings().content() != null && inputs.reviews().participation().content() != null;
+        return shares.isEmpty() && !isRead ? ReportCount.floor(0, 0) : ReportCount.sumByProducer(shares);
     }
 
     private static Deficit deficit(QualityInputs inputs, List<String> reviewed) {
@@ -297,9 +303,9 @@ class ReviewRetrospective {
                 .participation(reviews.isEmpty() || inputs.findings().content() == null ? Participation.UNMEASURABLE
                         : participated)
                 .pullRequests(reviews.stream().map(ReviewParticipationRecord::prNumber).distinct().sorted().toList())
-                .findings(ReportCount.sumByProducer(versions(bot, reviews, findings, inputs).stream()
+                .findings(total(versions(bot, reviews, findings, inputs).stream()
                         .map(version -> new Share(bot, version, found(bot, version, reviews, findings, inputs)))
-                        .toList()))
+                        .toList(), inputs))
                 .falsePositives(falsePositives(bot, findings, contradictions, inputs))
                 .contradictions(contradictions).build();
     }

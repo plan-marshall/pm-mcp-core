@@ -163,8 +163,8 @@ Map<FindingSourceKind, ReportCount> apart) {
      * @param assuranceVerdict how far its examination went, {@link #UNADJUDICATED} when its record does not say;
      *                         {@code null} for a step without a record
      * @param structuralLimit  what the step can never find; {@code null} when it declares no limit
-     * @param versions         the versions the step had, in their order, each with those of the reviewers whose
-     *                         comments it filed
+     * @param versions         the versions the step had, in their order, each with those of the reviewers that
+     *                         took part in it
      * @param found            what it found; {@code null} for a step that did not run
      */
     @Builder
