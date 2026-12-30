@@ -42,8 +42,6 @@ final class ProseStructure {
     private static final Pattern HEADING = Pattern.compile("={1,6} +\\S.*");
     private static final Pattern BULLET = Pattern.compile("(\\*{1,5}|-|\\.{1,5}|\\d{1,3}\\.|<\\.>|<\\d{1,2}>) +\\S.*");
     private static final Pattern ANCHOR = Pattern.compile("\\[\\[([^\\],]+)(?:,[^\\]]*)?\\]\\]");
-    private static final Pattern SHORT_ID = Pattern.compile("\\[[^\\],=\"#]*#([^\\],.%#]+)");
-    private static final Pattern NAMED_ID = Pattern.compile("[\\[,] *id=[\"']?([^\"',\\]]+)");
     private static final Pattern COLUMN_REPEAT = Pattern.compile("(\\d{1,3})\\*.*");
     private static final Pattern NOT_IN_ID = Pattern.compile("[^\\p{L}\\p{N}_ .-]+");
     private static final Pattern ID_SEPARATOR = Pattern.compile("[_ .-]+");
@@ -179,7 +177,9 @@ final class ProseStructure {
         private final List<LineRange> blocks = new ArrayList<>();
         private final Map<String, Enumeration> anchored = new HashMap<>();
         private final Set<String> pendingIds = new HashSet<>();
-        private String attributes = "";
+        /** The ids of all blocks so far, which no section gets a second time. */
+        private final Set<String> reserved = new HashSet<>();
+        private BlockAttributes attributes = BlockAttributes.NONE;
 
         private String title = "";
         private int level;
@@ -292,7 +292,7 @@ final class ProseStructure {
                 list.last = index + 1;
             }
             paragraph.add(new Line(line, index + 1));
-            attributes = "";
+            attributes = BlockAttributes.NONE;
             if (list == null) {
                 pendingIds.clear();
             }
@@ -302,17 +302,16 @@ final class ProseStructure {
             breakListUnlessAttached();
             var anchor = ANCHOR.matcher(line);
             if (anchor.matches()) {
-                pendingIds.add(anchor.group(1));
+                nameNext(anchor.group(1));
                 return;
             }
-            attributes += line;
-            var shortId = SHORT_ID.matcher(line);
-            var namedId = NAMED_ID.matcher(line);
-            if (shortId.lookingAt()) {
-                pendingIds.add(shortId.group(1));
-            } else if (namedId.find()) {
-                pendingIds.add(namedId.group(1));
-            }
+            attributes = attributes.and(line);
+            BlockAttributes.NONE.and(line).id().ifPresent(this::nameNext);
+        }
+
+        private void nameNext(String id) {
+            pendingIds.add(id);
+            reserved.add(id);
         }
 
         private void readItem(String line, String marker) {
@@ -338,7 +337,7 @@ final class ProseStructure {
             }
             paragraph.add(new Line(text, index + 1));
             attached = false;
-            attributes = "";
+            attributes = BlockAttributes.NONE;
         }
 
         private void endParagraph() {
@@ -420,7 +419,7 @@ final class ProseStructure {
             blocks.add(new LineRange(start + 1, Math.min(index + 1, lines.length)));
             if (!delimiter.startsWith("/")) {
                 // a comment leaves what stands in front of it to the block behind it
-                attributes = "";
+                attributes = BlockAttributes.NONE;
                 pendingIds.clear();
             }
             attached = inOpenBlock;
@@ -429,7 +428,7 @@ final class ProseStructure {
         private void readTable(String delimiter) {
             var start = index;
             var table = new TableDraft(attributes);
-            attributes = "";
+            attributes = BlockAttributes.NONE;
             index++;
             while (index < lines.length && !lines[index].stripTrailing().equals(delimiter)) {
                 table.add(lines[index], index + 1);
@@ -476,7 +475,7 @@ final class ProseStructure {
                     texts.stream().map(Draft::text).toList(), List.copyOf(enumerations), 0));
             texts.clear();
             enumerations.clear();
-            attributes = "";
+            attributes = BlockAttributes.NONE;
         }
 
         private List<Section> withSubsections() {
@@ -541,7 +540,7 @@ final class ProseStructure {
         }
 
         private boolean isTaken(String id) {
-            return ids.contains(id) || anchored.containsKey(id)
+            return ids.contains(id) || reserved.contains(id)
                     || sections.stream().anyMatch(section -> section.ids().contains(id));
         }
 
@@ -617,7 +616,7 @@ final class ProseStructure {
     /** The cells of one table, counted by their specifiers. */
     private static final class TableDraft {
 
-        private final String attributes;
+        private final BlockAttributes attributes;
         private final List<Line> cells = new ArrayList<>();
         /** The name a cell begins with, by its place in the grid; with declared columns those of the first one only. */
         private final Map<Integer, String> leading = new LinkedHashMap<>();
@@ -630,16 +629,10 @@ final class ProseStructure {
         private boolean secondLine;
         private boolean partial;
 
-        private TableDraft(String attributes) {
+        private TableDraft(BlockAttributes attributes) {
             this.attributes = attributes;
-            this.header = hasOption("header");
+            this.header = attributes.hasOption("header");
             this.columns = declaredColumns(attributes);
-        }
-
-        private boolean hasOption(String option) {
-            return attributes.contains("%" + option)
-                    || List.of(value(attributes, "options=").split(",")).contains(option)
-                    || List.of(value(attributes, "opts=").split(",")).contains(option);
         }
 
         private void add(String line, int number) {
@@ -724,8 +717,8 @@ final class ProseStructure {
                     : Integer.parseInt(digits);
         }
 
-        private static int declaredColumns(String attributes) {
-            var value = value(attributes, "cols=");
+        private static int declaredColumns(BlockAttributes attributes) {
+            var value = attributes.value("cols");
             if (value.isEmpty()) {
                 return 0;
             }
@@ -737,34 +730,12 @@ final class ProseStructure {
             return columns;
         }
 
-        /** The value of an attribute without its quotes; empty when the table does not name it. */
-        private static String value(String attributes, String name) {
-            var start = attributes.indexOf(name);
-            if (start < 0) {
-                return "";
-            }
-            var value = attributes.substring(start + name.length());
-            if (!value.startsWith("\"") && !value.startsWith("'")) {
-                return value.substring(0, endOfPlain(value));
-            }
-            var end = value.indexOf(value.charAt(0), 1);
-            return end < 0 ? "" : value.substring(1, end);
-        }
-
-        private static int endOfPlain(String value) {
-            var end = 0;
-            while (end < value.length() && value.charAt(end) != ',' && value.charAt(end) != ']') {
-                end++;
-            }
-            return end;
-        }
-
         private int width() {
             return columns > 0 ? columns : firstLineCells;
         }
 
         private int headerRows() {
-            var isImplicit = secondLineBlank && firstLineCells == width() && !hasOption("noheader");
+            var isImplicit = secondLineBlank && firstLineCells == width() && !attributes.hasOption("noheader");
             return header || isImplicit ? 1 : 0;
         }
 
@@ -773,7 +744,7 @@ final class ProseStructure {
             if (partial || filled == 0 || width == 0 || filled % width != 0) {
                 return UNKNOWN;
             }
-            return Math.max(0, filled / width - headerRows() - (hasOption("footer") ? 1 : 0));
+            return Math.max(0, filled / width - headerRows() - (attributes.hasOption("footer") ? 1 : 0));
         }
 
         /** The names the rows of data begin with; those of every row when a header or a footer cannot be told. */

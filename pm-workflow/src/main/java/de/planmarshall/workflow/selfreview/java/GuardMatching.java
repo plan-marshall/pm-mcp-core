@@ -14,6 +14,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -28,6 +29,7 @@ import de.planmarshall.workflow.selfreview.java.GuardConstructs.GuardKind;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
 import de.planmarshall.workflow.selfreview.java.JavaSource.MemberKind;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Parameter;
+import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
@@ -259,6 +261,7 @@ final class GuardMatching {
         return added.stream().filter(other -> other.source() == placed.source()
                 && other.guard().member().equals(member) && same(guard, other.guard())
                 && other.guard().place().depth() <= guard.place().depth()
+                && asksAboutTheSame(placed, member, other.guard().place())
                 && !answered.getOrDefault(other, List.of()).contains(guard.member().identity())).findFirst();
     }
 
@@ -285,7 +288,27 @@ final class GuardMatching {
         var head = source.head();
         var body = head == null ? List.<Token>of() : head.body(constructor);
         return IntStream.range(1, body.size())
-                .anyMatch(index -> body.get(index).is("(") && body.get(index - 1).is("this"));
+                .anyMatch(index -> body.get(index).is("(") && body.get(index - 1).is("this")
+                        && JavaSource.isOutermost(body, index - 1));
+    }
+
+    /** Whether each name in a guard is a local variable at another place exactly when it was one at the old place. */
+    private static boolean asksAboutTheSame(Placed placed, Member member, CodePlace place) {
+        var guard = placed.guard();
+        return variables(guard.subject()).stream().allMatch(name ->
+                isLocal(placed.source().base(), guard.member(), guard.place(), name)
+                        == isLocal(placed.source().head(), member, place, name));
+    }
+
+    private static boolean isLocal(@Nullable JavaSource side, Member member, CodePlace place, String name) {
+        return side != null && LocalNames.isLocal(side, member, place.position(), name);
+    }
+
+    private static Set<String> variables(String subject) {
+        var tokens = JavaTokens.of(subject).code();
+        return IntStream.range(0, tokens.size()).filter(index -> tokens.get(index).kind() == Kind.IDENTIFIER
+                && isVariable(tokens, index)).mapToObj(index -> tokens.get(index).text())
+                .collect(Collectors.toSet());
     }
 
     /** Whether no parameter of a member has the name of a variable in a subject. */
@@ -325,12 +348,14 @@ final class GuardMatching {
     /**
      * A member the old one calls at the head holds the guard over the argument it is handed. Where the call can mean
      * several members, each of them has it, and the call and the guard behind it lie in no more branches than the old
-     * guard did.
+     * guard did. What a constructor hands over for a block is no local variable of its own.
      */
     private boolean inCalled(Placed placed, Member member) {
         var head = placed.source().head();
         return head != null && memberCalls.targets(head, member).stream()
-                .anyMatch(targets -> targets.stream().allMatch(target -> guards(target, placed.guard())));
+                .anyMatch(targets -> targets.stream().allMatch(target -> guards(target, placed.guard())
+                        && (!isBlock(placed.guard().member())
+                        || asksAboutTheSame(placed, member, target.call().place()))));
     }
 
     private boolean guards(MemberCalls.Target target, Guard guard) {

@@ -253,6 +253,16 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
         return tokens.subList(Math.min(open + 1, close), close);
     }
 
+    /**
+     * @param body  the tokens of a body
+     * @param index a position in it
+     * @return whether the token there stands in no bracket of the body
+     */
+    static boolean isOutermost(List<Token> body, int index) {
+        return body.subList(0, index).stream().filter(token -> token.kind() == Kind.SYMBOL)
+                .mapToInt(token -> step(token.text())).sum() == 0;
+    }
+
     private static int step(String symbol) {
         return switch (symbol) {
             case "(", "[", "{" -> 1;

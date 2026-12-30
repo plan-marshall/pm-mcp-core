@@ -38,8 +38,8 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
   initial values of the fields of its type that are `static` as it is and, for a block that runs with each object, the
   constructors. A guard that left a block is found again in one of them, or in a member it calls in no more branches;
   of the constructors, each one that calls no other of its type needs it. A guard that came to a block is the old one
-  when its old place ran with the block, or when nothing but what runs with the block had called it. A parameter with
-  a name of the guard is another value. The guard found there is new at the head and answers for one guard of each
+  when its old place ran with the block, or when nothing but what runs with the block had called it. A parameter
+  or a local variable with a name of the guard is another value (`LocalNames`); `this.name` stays the field. The guard found there is new at the head and answers for one guard of each
   member it came from, because a block and the constructors can take over from several of the other. A call through a
   second member is not followed.
 * A guard at another place counts only where it is reached as the old one was (`CodePlace`). In a called member, the
@@ -60,7 +60,7 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
   a constant or a type parameter, it counts when the file names the member's type at all. A call without a receiver is
   one of the own type or of a type it extends, and one of another type only when the own type has no such member.
   `this(…)` calls a constructor of the own class only, and `super`
-  reaches only what the class extends.
+  reaches only what the class extends. In a class inside a constructor, both belong to that class.
 * Which call of a pair is the stronger one depends on the condition. A guard that throws when a text matches refuses
   more with the wider call (`contains` before `startsWith`); one that throws unless it matches refuses more with the
   narrower one. The pair counts only for the same variables, literals, negations and comparisons beside the call, in
@@ -75,7 +75,9 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
   footprint is rebuilt as each handed version left it, because a guard can move to another file before it is deleted
   there; the versions of a file that is gone again and those under the old path of a renamed one belong to it. Where a
   new file took the old path, its versions begin with the change that made the move. Where another file stood under the
-  new path before, that is the first change that wrote both paths. A candidate of several lines names
+  new path before, that is the change that wrote both paths. When several did, it is the only one of them that shows the
+  move, because it left one path empty or the text of one under the other; without such a change nobody knows when the
+  files changed places, and no removal of the round has a writer. A candidate of several lines names
   the one whose change completed it. Without such versions it is `not_derived`; no writer is guessed.
 
 == Alternatives Considered
@@ -92,7 +94,7 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 
 == Source
 
-* `RemovedGuardDetector`, `GuardMatching`, `GuardStrength`, `MemberCalls`, `Hierarchy`, `CodePlace` and
+* `RemovedGuardDetector`, `GuardMatching`, `GuardStrength`, `MemberCalls`, `LocalNames`, `Hierarchy`, `CodePlace` and
   `GuardConstructs` of `de.planmarshall.workflow.selfreview.java`; `SurfaceReplay` of
   `de.planmarshall.workflow.selfreview`
 * link:../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain

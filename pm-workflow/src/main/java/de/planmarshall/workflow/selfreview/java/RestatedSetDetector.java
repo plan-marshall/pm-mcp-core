@@ -28,7 +28,6 @@ import de.planmarshall.workflow.selfreview.BaseOccurrences;
 import de.planmarshall.workflow.selfreview.Detector;
 import de.planmarshall.workflow.selfreview.ReviewSurface;
 import de.planmarshall.workflow.selfreview.SurfaceCandidate;
-import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
 import de.planmarshall.workflow.selfreview.java.JavaSource.MemberKind;
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
 
@@ -126,7 +125,8 @@ public final class RestatedSetDetector implements Detector {
             var source = side.apply(pair);
             if (source != null) {
                 declared.addAll(declared(pair.path(), source));
-                literals.addAll(literals(pair.path(), source));
+                // the annotations of a declaration too, and what a constant of an enum is built from
+                literals.addAll(literalsIn(pair.path(), source, 0, source.code().size()));
             }
         }
         var found = new ArrayList<Located>();
@@ -167,7 +167,7 @@ public final class RestatedSetDetector implements Detector {
         for (var member : source.members()) {
             if (member.kind() == MemberKind.FIELD
                     && member.modifiers().containsAll(Set.of(JavaSource.STATIC, "final"))) {
-                literalsIn(path, source, member).stream().findFirst()
+                literalsIn(path, source, member.bodyFrom(), member.to()).stream().findFirst()
                         .ifPresent(literal -> found.add(new Declared(path, member.key().replace('#', '.'),
                                 literal.members(), literal.position())));
             }
@@ -175,13 +175,9 @@ public final class RestatedSetDetector implements Detector {
         return found;
     }
 
-    private static List<Literal> literals(String path, JavaSource source) {
-        return source.members().stream().flatMap(member -> literalsIn(path, source, member).stream()).toList();
-    }
-
     /** The brackets that hold nothing but two or more string literals. */
-    private static List<Literal> literalsIn(String path, JavaSource source, Member member) {
-        var tokens = source.body(member);
+    private static List<Literal> literalsIn(String path, JavaSource source, int from, int to) {
+        var tokens = source.code().subList(from, Math.max(from, to));
         var found = new ArrayList<Literal>();
         for (var open = 0; open < tokens.size(); open++) {
             if (tokens.get(open).is("(") || tokens.get(open).is("{")) {
@@ -192,7 +188,7 @@ public final class RestatedSetDetector implements Detector {
                         && part.getFirst().kind() == Kind.TEXT && part.getFirst().text().startsWith("\""))) {
                     found.add(new Literal(path, parts.stream()
                                     .map(part -> JavaSource.unquoted(part.getFirst().text()))
-                                    .collect(Collectors.toSet()), member.bodyFrom() + open,
+                                    .collect(Collectors.toSet()), from + open,
                             new LineRange(tokens.get(open).line(), tokens.get(close).lastLine()),
                             GuardConstructs.text(content)));
                 }

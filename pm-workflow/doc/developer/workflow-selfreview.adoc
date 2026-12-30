@@ -119,7 +119,8 @@ with the total and the number left out. `tested` is `direct`, `via_caller` with 
   facts as `unapplicable_target_class`.
 * *Hand every version of every file, under the path it had then.* A guard can move into a helper before it is deleted
   there, so the writer is found by rebuilding the footprint as each change left it. Without the versions, a removed
-  guard names its writer as `not_derived`.
+  guard names its writer as `not_derived`. So it does when two files changed places and several changes edited both, but
+  none shows the move.
 * *Hand the documents a changed file is counted in.* A stale count in a file that is neither in the footprint nor in the
   context is not seen.
 

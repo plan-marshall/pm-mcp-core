@@ -260,6 +260,10 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var versions = input.versions().stream().filter(version -> detector.contentClasses()
                 .contains(SurfacerSelection.contentClassOf(version.path()))).toList();
         var replay = new SurfaceReplay(input.surface(), versions);
+        if (!replay.isKnown()) {
+            // a guard can have moved through each of the files, so no writer is certain
+            return writers;
+        }
         for (var written : replay.ends()) {
             var missing = detector.detect(replay.after(written));
             pending.removeIf(candidate -> missing.stream().noneMatch(each -> each.path().equals(candidate.path())

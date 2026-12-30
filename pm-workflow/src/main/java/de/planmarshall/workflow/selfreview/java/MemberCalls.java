@@ -99,7 +99,7 @@ final class MemberCalls {
         var calls = new ArrayList<Call>();
         for (var index = 0; index + 1 < body.size(); index++) {
             if (body.get(index).kind() == Kind.IDENTIFIER && body.get(index + 1).is("(")
-                    && isNameOf(body.get(index), called)) {
+                    && isNameOf(body.get(index), called) && !isOfNestedConstructor(body, index)) {
                 var arguments = JavaSource.split(JavaSource.inner(body, index + 1), ",").stream()
                         .map(GuardConstructs::text).toList();
                 if (takes(called, arguments.size())
@@ -158,6 +158,11 @@ final class MemberCalls {
     private static boolean isNameOf(Token token, Member called) {
         return token.is(called.name())
                 || called.kind() == MemberKind.CONSTRUCTOR && (token.is(THIS) || token.is(SUPER));
+    }
+
+    /** Whether {@code this(...)} or {@code super(...)} is one of a class in the body and not of the member itself. */
+    private static boolean isOfNestedConstructor(List<Token> body, int index) {
+        return (body.get(index).is(THIS) || body.get(index).is(SUPER)) && !JavaSource.isOutermost(body, index);
     }
 
     private static String receiver(List<Token> body, int index) {
@@ -314,41 +319,24 @@ final class MemberCalls {
 
     private static Set<String> localType(Site site, String name) {
         var code = site.side().code();
-        var index = site.position() - 1;
-        while (index > site.caller().from()) {
-            if (code.get(index).is("}")) {
-                // what a closed block declares is not in reach
-                index = JavaSource.opening(code, index);
-            } else if (code.get(index).is(name)) {
-                var type = typeAt(code, index, site.position());
-                if (type.isPresent()) {
-                    return Set.of(type.get());
-                }
+        var index = LocalNames.previous(code, site.caller(), site.position(), name);
+        while (index.isPresent()) {
+            var type = typeAt(code, index.getAsInt(), site.position());
+            if (type.isPresent()) {
+                return Set.of(type.get());
             }
-            index--;
+            index = LocalNames.previous(code, site.caller(), index.getAsInt(), name);
         }
         return Set.of();
     }
 
     /** The type a name is declared with at a place, as far as the declaration reaches to the position. */
     private static Optional<String> typeAt(List<Token> code, int name, int position) {
-        var arrow = arrowBehind(code, name);
+        var arrow = LocalNames.arrowBehind(code, name);
         if (arrow < 0) {
             return position < CodePlace.endOfScope(code, name) ? typeBefore(code, name).findFirst() : Optional.empty();
         }
         return position < CodePlace.endOfLambda(code, arrow + 2) ? Optional.of(WITHOUT_TYPE) : Optional.empty();
-    }
-
-    /** The arrow of a lambda behind a name that stands alone or in a list of names; -1 for every other name. */
-    private static int arrowBehind(List<Token> code, int name) {
-        var end = name + 1;
-        if (code.get(name - 1).is("(") || code.get(name - 1).is(",")) {
-            while (end < code.size() && (code.get(end).is(",") || code.get(end).kind() == Kind.IDENTIFIER)) {
-                end++;
-            }
-            end = end < code.size() && code.get(end).is(")") ? end + 1 : name + 1;
-        }
-        return CodePlace.isArrow(code, end) ? end : -1;
     }
 
     private static Stream<String> typeBefore(List<Token> code, int name) {

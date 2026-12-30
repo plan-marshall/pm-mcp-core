@@ -40,6 +40,7 @@ final class SurfaceReplay {
 
     /** For the old path of a moved file that holds another one now, the first version of the change that moved it. */
     private final Map<String, Integer> moves = new HashMap<>();
+    private boolean isKnown = true;
 
     /**
      * @param surface  the files at the head
@@ -64,13 +65,52 @@ final class SurfaceReplay {
 
     /**
      * The first version of the change that moved a file. Where another file stood under its new path, an edit there
-     * says nothing, and the move is the change that wrote both paths.
+     * says nothing, and the move is the change that wrote both paths. Several changes can have done that; then it is
+     * the only one that shows the move, and without one nobody knows when the files changed places.
      */
     private OptionalInt moveOf(String path, String before) {
         var both = IntStream.range(0, versions.size()).filter(index -> index == 0 || !isOneChange(index - 1, index))
-                .filter(start -> writes(start, path) && writes(start, before)).findFirst();
+                .filter(start -> writes(start, path) && writes(start, before)).toArray();
         var isTaken = surface.footprint().stream().anyMatch(file -> path.equals(file.basePath()));
-        return isTaken && both.isPresent() ? both : firstWrite(path, before);
+        if (!isTaken || both.length == 0) {
+            return firstWrite(path, before);
+        }
+        var moving = both.length == 1 ? both
+                : IntStream.of(both).filter(start -> shows(start, path, before)).toArray();
+        isKnown &= moving.length == 1;
+        return IntStream.of(moving).findFirst();
+    }
+
+    /** Whether a change shows that it moved a file: it left one path empty, or the text of one under the other. */
+    private boolean shows(int start, String path, String before) {
+        var end = IntStream.range(start, versions.size()).filter(index -> isOneChange(start, index)).max()
+                .orElse(start) + 1;
+        var atPath = textAt(end, path);
+        var atBefore = textAt(end, before);
+        return atPath.isEmpty() || atBefore.isEmpty() || had(start, end, before, atPath.get())
+                || had(start, end, path, atBefore.get());
+    }
+
+    /** Whether a path had a text right before a change or in its course. */
+    private boolean had(int start, int end, String path, String text) {
+        return textAt(start, path).filter(text::equals).isPresent() || versions.subList(start, end).stream()
+                .anyMatch(version -> version.path().equals(path) && text.equals(version.text()));
+    }
+
+    /** The text under a path after the first versions: that of the last one, else that of the base. */
+    private Optional<String> textAt(int written, String path) {
+        var last = IntStream.range(0, written).filter(index -> versions.get(index).path().equals(path)).max();
+        if (last.isPresent()) {
+            return Optional.ofNullable(versions.get(last.getAsInt()).text());
+        }
+        return surface.footprint().stream()
+                .filter(file -> path.equals(Objects.requireNonNullElse(file.basePath(), file.path())))
+                .map(ChangedContent::base).filter(Objects::nonNull).findFirst();
+    }
+
+    /** @return whether the versions tell when each file moved; without that no writer can be named */
+    boolean isKnown() {
+        return isKnown;
     }
 
     /** Whether the change that begins at a version wrote a path. */

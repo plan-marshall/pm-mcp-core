@@ -112,10 +112,7 @@ record CodePlace(int position, List<Integer> branches) {
      * @return the position behind the last one the name reaches; the end of the tokens for any other name
      */
     static int endOfScope(List<Token> tokens, int name) {
-        var open = name - 1;
-        while (open > 0 && !isOpening(tokens.get(open))) {
-            open = isClosing(tokens.get(open)) ? JavaSource.opening(tokens, open) - 1 : open - 1;
-        }
+        var open = openingAround(tokens, name);
         if (open < 1 || !tokens.get(open).is("(")) {
             return tokens.size();
         }
@@ -129,6 +126,19 @@ record CodePlace(int position, List<Integer> branches) {
         var isMethod = behind < tokens.size() && tokens.get(behind).is("{")
                 && !WITH_HEAD.contains(tokens.get(open - 1).text());
         return isMethod ? JavaSource.closing(tokens, behind) + 1 : tokens.size();
+    }
+
+    /**
+     * @param tokens   some tokens
+     * @param position a place in them
+     * @return the position of the innermost bracket around it; not above 0 without one
+     */
+    static int openingAround(List<Token> tokens, int position) {
+        var open = position - 1;
+        while (open > 0 && !isOpening(tokens.get(open))) {
+            open = isClosing(tokens.get(open)) ? JavaSource.opening(tokens, open) - 1 : open - 1;
+        }
+        return open;
     }
 
     /** Where the branch a token opens starts; -1 when it opens none. */
