@@ -1387,4 +1387,150 @@ class WorkerActivityPumpTest {
                 () -> assertEquals(journal.entries(task).getLast().seq(), retried.seq(),
                         "the retry answers the committed end"));
     }
+
+    private static final String BLOCK_EVENTS = """
+            {
+              "kind_pointer": "/type",
+              "blocks": { "pointer": "/message/content", "kind_pointer": "/type" },
+              "kinds": {
+                "text": { "match": ["text"], "text": "/text" },
+                "tool_call": { "match": ["tool_use"], "tool": "/name", "target": ["/input/path"], "call_id": "/id" },
+                "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": "/failed", "call_id": "/id" },
+                "file_changed": { "match": ["file"], "path": "/path" },
+                "turn": { "match": ["result"], "stop_reason": "/stop_reason" }
+              }
+            }
+            """;
+
+    private static ActivityEventMapper blockMapper() {
+        return new ActivityEventMapper(ActivityEventMapping.of(
+                JsonDocument.parse(BLOCK_EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(),
+                Map.of());
+    }
+
+    private static WorkerActivityPump blockPump(ActivityJournal journal, WorkerActivityPump.ReplyFeed replies,
+            @Nullable FileChangeObserver observer) {
+        var protocol = noSignals();
+        var role = OffTrackDetectorTest.role(Map.of());
+        var recorder = new ActivityRecorder(journal,
+                queueTaskId -> facts(1, role), protocol, new OffTrackDetector(), InstantSource.fixed(AT));
+        return new WorkerActivityPump(blockMapper(), recorder, ServedModelWatch.recordingNothing(), observer, replies);
+    }
+
+    private static WorkerActivityPump blockPump(ActivityJournal journal, FileChangeObserver observer) {
+        return blockPump(journal, _ -> Optional.empty(), observer);
+    }
+
+    private ActivityJournal blockJournal(Path base, LockManager locks) {
+        return ActivityJournal.ofScope(base, project,
+                new QueueTaskRecord.Scope(QueueTaskRecord.ScopeType.PLAN, plan), locks);
+    }
+
+    private static LockManager plainLocks() {
+        return new FileLockManager(_ -> {
+        });
+    }
+
+    @Test
+    @DisplayName("a line of several blocks appends its entries in the order of the line")
+    void lineOfSeveralBlocksAppendsInOrder(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + text
+                + "\"},{\"type\":\"tool_use\",\"id\":\"c1\",\"name\":\"read_file\",\"input\":{\"path\":\""
+                + file + "\"}},{\"type\":\"tool_result\",\"id\":\"c1\",\"size\":7,\"failed\":false}]}}");
+        var pump = blockPump(journal, null);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var entries = journal.entries(task);
+        assertAll("the entries of one line",
+                () -> assertEquals(3, entries.size(), "the line gives three entries"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_CALL,
+                                ActivityEntry.Kind.TOOL_RESULT), entries.stream().map(ActivityEntry::kind).toList(),
+                        "the entries stand in the order of the blocks"),
+                () -> assertEquals(text, entries.getFirst().text(), "the text block is journaled"),
+                () -> assertEquals("read_file", entries.get(1).tool().name(), "the tool call is journaled"),
+                () -> assertEquals(file, entries.get(1).tool().target(), "the tool target is journaled"),
+                () -> assertEquals("c1", entries.get(1).callId(), "the call keeps its id"),
+                () -> assertEquals(7, entries.get(2).result().bytes(), "the result keeps its size"),
+                () -> assertEquals("c1", entries.get(2).callId(), "the result keeps the call id"));
+    }
+
+    @Test
+    @DisplayName("an append that fails in the middle of a line resumes behind the last entry written")
+    void failedMidLineAppendResumesBehindTheLastEntry(@TempDir Path base) {
+        var real = plainLocks();
+        var opens = new AtomicInteger();
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andAnswer(() -> {
+            if (opens.getAndIncrement() == 1) {
+                throw new IllegalStateException("busy");
+            }
+            return real.openTransaction();
+        }).anyTimes();
+        replay(locks);
+        var journal = blockJournal(base, locks);
+        var log = base.resolve("worker.log");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + text
+                + "\"},{\"type\":\"tool_use\",\"id\":\"c1\",\"name\":\"read_file\",\"input\":{\"path\":\""
+                + file + "\"}},{\"type\":\"tool_result\",\"id\":\"c1\",\"size\":7,\"failed\":false}]}}");
+        var pump = blockPump(journal, _ -> Optional.empty(), null);
+        var jobLog = new JobLog(log);
+
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+                "the second entry of the line fails to append");
+        pump.pump(task, generation, 1, jobLog);
+
+        var entries = journal.entries(task);
+        assertAll("the retried line",
+                () -> assertEquals(3, entries.size(), "none of the entries stands twice"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_CALL,
+                                ActivityEntry.Kind.TOOL_RESULT), entries.stream().map(ActivityEntry::kind).toList(),
+                        "the entries keep the order of the line"),
+                () -> assertEquals(text, entries.getFirst().text(), "the first entry was written once"));
+    }
+
+    @Test
+    @DisplayName("the reply of a chat gets each text once and the steps of its line in order")
+    void replyGetsEachTextOnce(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var second = Generators.letterStrings(1, 30).next();
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + text
+                + "\"},{\"type\":\"tool_use\",\"name\":\"read_file\",\"input\":{}},{\"type\":\"text\",\"text\":\""
+                + second + "\"}]}}");
+        var pieces = EasyMock.<String>newCapture(CaptureType.ALL);
+        ChatReplySink reply = createMock(ChatReplySink.class);
+        reply.text(EasyMock.capture(pieces));
+        expectLastCall().once();
+        reply.step(ActivityEntry.Kind.TOOL_CALL);
+        expectLastCall().once();
+        replay(reply);
+        var pump = blockPump(journal, _ -> Optional.of(reply), null);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        assertAll("the reply of a line of blocks",
+                () -> assertEquals(List.of(text + second), pieces.getValues(),
+                        "the texts of the blocks are joined and fed once"),
+                () -> EasyMock.verify(reply));
+    }
+
+    @Test
+    @DisplayName("a line counts as unmapped only when its blocks gave no entry")
+    void unmappedOnlyWhenTheLineGaveNothing(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"tool_use\",\"input\":{}},{\"type\":\"text\",\"text\":\""
+                + text + "\"}]}}");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"unknown\"}]}}");
+        var pump = blockPump(journal, null);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        assertAll(
+                () -> assertEquals(1, pump.unmappedLines(), "only the line that gave nothing is counted"),
+                () -> assertEquals(1, journal.entries(task).size(), "the line with a block gives its entry"));
+    }
 }

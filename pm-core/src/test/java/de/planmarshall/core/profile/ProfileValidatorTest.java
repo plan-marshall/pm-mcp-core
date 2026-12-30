@@ -506,6 +506,31 @@ class ProfileValidatorTest {
                             "/headless/events/kind_pointer", "a kind pointer that is no pointer"),
                     Arguments.of(callIdProfile("/a~2b"),
                             "/headless/events/kinds/tool_call/call_id", "a call id pointer that is no pointer"),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/events", map("kind_pointer", "/type",
+                                    "blocks", map("pointer", "/content", "kind_pointer", "/type", "bogus", 1),
+                                    "kinds", map("text", null, "tool_call", null, "tool_result", null,
+                                    "file_changed", null, "turn", null))),
+                            "/headless/events/blocks/bogus", "an unknown blocks member"),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/events", map("kind_pointer", "/type",
+                                    "blocks", map("pointer", "content", "kind_pointer", "/type"),
+                                    "kinds", map("text", null, "tool_call", null, "tool_result", null,
+                                    "file_changed", null, "turn", null))),
+                            "/headless/events/blocks/pointer", "a blocks pointer that is no pointer"),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/events", map("kind_pointer", "/type",
+                                    "blocks", map("pointer", "/content", "kind_pointer", "/a~2b"),
+                                    "kinds", map("text", null, "tool_call", null, "tool_result", null,
+                                    "file_changed", null, "turn", null))),
+                            "/headless/events/blocks/kind_pointer", "a block kind pointer with a malformed escape"),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/events", map("kind_pointer", "/type",
+                                    "blocks", map("pointer", "/content"),
+                                    "kinds", map("text", null, "tool_call", null, "tool_result", null,
+                                    "file_changed", null, "turn", null))),
+                            "/headless/events/blocks/kind_pointer", "blocks without its kind pointer"),
+                    Arguments.of(ProfileFixtures.valid().set("/headless/events", map("kind_pointer", "/type",
+                                    "blocks", null,
+                                    "kinds", map("text", null, "tool_call", null, "tool_result", null,
+                                    "file_changed", null, "turn", null))),
+                            "/headless/events/blocks", "a null blocks member"),
                     Arguments.of(ProfileFixtures.valid().set("/headless/endpoints", List.of("acme")),
                             "/headless/endpoints/0", "an endpoint without a port"),
                     Arguments.of(ProfileFixtures.valid().set("/headless/endpoints", List.of("acme:0")),
@@ -895,6 +920,18 @@ class ProfileValidatorTest {
 
             ProfileValidator.validate(fixture.bytes(), DOCUMENT, ProfileRules.none());
         }
+    }
+
+    @Test
+    @DisplayName("an events mapping loads with an optional blocks member and its two pointers")
+    void blocksAccepted() {
+        var withBlocks = ProfileFixtures.valid().set("/headless/events", mapOf("kind_pointer", "/type",
+                "blocks", mapOf("pointer", "/message/content", "kind_pointer", "/type"),
+                "kinds", mapOf("text", null, "tool_call", null, "tool_result", null, "file_changed", null,
+                        "turn", null))).bytes();
+
+        assertDoesNotThrow(() -> ProfileValidator.validate(withBlocks, DOCUMENT, ProfileRules.none()),
+                "the optional blocks member loads with its two pointers");
     }
 
     @Test

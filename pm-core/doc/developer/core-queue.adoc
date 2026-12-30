@@ -107,7 +107,12 @@ and its cleanup (link:../adr/core-queue/008-the-journal-masks-at-its-write-bound
 
 `ActivityEventMapping` and `SecretRedactor`::
 The projection of the profile's `headless.events` block (`ActivityEventMapping`) and the redaction of what the journal
-writes (`SecretRedactor`). `SecretRedactor` masks a credential-shaped assignment, a
+writes (`SecretRedactor`). `ActivityEventMapping` projects the optional `blocks` member of the events block as
+`ActivityEventMapping.Blocks` (`pointer` to an array in a line, `kind_pointer` relative to an element) and
+`kindsOf(value)` gives every kind that value selects in the closed order `text`, `tool_call`, `tool_result`,
+`file_changed`, `turn`; a profile without the member projects no blocks (link:../adr/core-profile/029-the-events-mapping-names-blocks-and-may-carry-several-kinds.adoc[ADR `core-profile/029`],
+link:../adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR `core-queue/007`]).
+`SecretRedactor` masks a credential-shaped assignment, a
 bearer value, the provider token shapes (GitHub, Slack and the npm `npm_` access token), the user information of a URL,
 the value of a spaced credential flag of a closed list, and a PEM or PGP private-key block carried inside one text; each
 shape is anchored to its own form so prose cannot match it (its Javadoc names them, and

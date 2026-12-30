@@ -155,6 +155,7 @@ public class ProfileValidator {
     private static final String NAME_RESULT_POINTER = "result_pointer";
     private static final String NAME_KIND_POINTER = "kind_pointer";
     private static final String NAME_KINDS = "kinds";
+    private static final String NAME_BLOCKS = "blocks";
     private static final String NAME_MATCH = "match";
     private static final String NAME_TARGET = "target";
     private static final String NAME_LOGIN_FILE = "login_file";
@@ -1081,12 +1082,14 @@ public class ProfileValidator {
             if (events.isNull()) {
                 return;
             }
-            object(events, pointer, NAME_EVENTS, Set.of(NAME_KIND_POINTER, NAME_KINDS), Set.of(NAME_KIND_POINTER, NAME_KINDS));
+            object(events, pointer, NAME_EVENTS, Set.of(NAME_KIND_POINTER, NAME_KINDS),
+                    Set.of(NAME_KIND_POINTER, NAME_KINDS, NAME_BLOCKS));
             var kindPointer = text(required(events, pointer, NAME_KIND_POINTER), pointer + "/kind_pointer", NAME_KIND_POINTER,
                     256);
             if (!kindPointer.startsWith("/")) {
                 throw invalid(pointer + "/kind_pointer", MSG_NOT_A_POINTER.formatted(kindPointer));
             }
+            events.member(NAME_BLOCKS).ifPresent(blocks -> blocks(blocks, pointer + "/" + NAME_BLOCKS));
             var kinds = required(events, pointer, NAME_KINDS);
             var fields = Map.of(
                     "text", Set.of(NAME_MATCH, "text"),
@@ -1114,6 +1117,19 @@ public class ProfileValidator {
                     checkKindField(field, value.members().get(field), kindPointerPath + "/" + field);
                 }
             }
+        }
+
+        /**
+         * The optional blocks member of the events mapping: the pointer to the array of blocks in a line and the kind
+         * pointer relative to one block, both JSON Pointers (RFC 6901).
+         */
+        private void blocks(JsonNode blocks, String pointer) {
+            var members = Set.of(NAME_POINTER, NAME_KIND_POINTER);
+            object(blocks, pointer, NAME_BLOCKS, members, members);
+            requirePointer(text(required(blocks, pointer, NAME_POINTER), pointer + "/pointer", NAME_POINTER, 256),
+                    pointer + "/pointer");
+            requirePointer(text(required(blocks, pointer, NAME_KIND_POINTER), pointer + "/kind_pointer",
+                    NAME_KIND_POINTER, 256), pointer + "/kind_pointer");
         }
 
         private void checkKindField(String field, JsonNode fieldValue, String fieldPointer) {

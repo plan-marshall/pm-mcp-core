@@ -37,9 +37,36 @@ import de.planmarshall.core.profile.JsonNode;
  *
  * @param kindPointer the pointer to the value that tells a line's kind
  * @param kinds       the mapping of each activity kind; a kind absent has no mapping
+ * @param blocks      the optional pointer to an array of blocks in the line whose elements carry the kinds and fields,
+ *                    or {@code null} for a profile that maps the line as a whole
  * @since 0.1
  */
-public record ActivityEventMapping(String kindPointer, Map<ActivityEntry.Kind, KindMapping> kinds) {
+public record ActivityEventMapping(String kindPointer, Map<ActivityEntry.Kind, KindMapping> kinds,
+@Nullable Blocks blocks) {
+
+    /**
+     * @param pointer     the pointer to the array of blocks in a line
+     * @param kindPointer the pointer to a block's kind value, relative to the block
+     * @since 0.1
+     */
+    public record Blocks(String pointer, String kindPointer) {
+
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if a pointer is not a JSON pointer
+         */
+        public Blocks {
+            Objects.requireNonNull(pointer, "pointer");
+            Objects.requireNonNull(kindPointer, "kindPointer");
+            if (!pointer.startsWith("/")) {
+                throw new IllegalArgumentException("The blocks pointer is not a JSON pointer: " + pointer);
+            }
+            if (!kindPointer.startsWith("/")) {
+                throw new IllegalArgumentException(
+                        "The blocks kind pointer is not a JSON pointer: " + kindPointer);
+            }
+        }
+    }
 
     /**
      * @throws NullPointerException     if a component is {@code null}
@@ -73,7 +100,11 @@ public record ActivityEventMapping(String kindPointer, Map<ActivityEntry.Kind, K
                 mapped.put(kind, kindMapping(kind, declaration));
             }
         }
-        return Optional.of(new ActivityEventMapping(kindPointer, mapped));
+        var blocksNode = events.member("blocks").orElse(null);
+        var blocks = blocksNode == null || blocksNode.isNull()
+                ? null
+                : new Blocks(text(blocksNode, "pointer"), text(blocksNode, "kind_pointer"));
+        return Optional.of(new ActivityEventMapping(kindPointer, mapped, blocks));
     }
 
     private static KindMapping kindMapping(ActivityEntry.Kind kind, JsonNode declaration) {
@@ -103,17 +134,24 @@ public record ActivityEventMapping(String kindPointer, Map<ActivityEntry.Kind, K
     }
 
     /**
-     * @param value the value of the kind pointer of a line
-     * @return the kind that value selects, if any
+     * The kinds a kind value selects: more than one kind may name the same value in its {@code match}, and the answer
+     * gives them in the order {@code text}, {@code tool_call}, {@code tool_result}, {@code file_changed}, {@code turn}.
+     *
+     * @param value the value of the kind pointer of a line or a block
+     * @return every kind that value selects, in the closed order; empty when none does
      */
-    public Optional<ActivityEntry.Kind> kindOf(@Nullable String value) {
+    public List<ActivityEntry.Kind> kindsOf(@Nullable String value) {
         if (value == null) {
-            return Optional.empty();
+            return List.of();
         }
-        return kinds.entrySet().stream()
-                .filter(entry -> entry.getValue().match().contains(value))
-                .map(Map.Entry::getKey)
-                .findFirst();
+        var selected = new ArrayList<ActivityEntry.Kind>();
+        for (var kind : ActivityEntry.Kind.values()) {
+            var mapping = kinds.get(kind);
+            if (mapping != null && mapping.match().contains(value)) {
+                selected.add(kind);
+            }
+        }
+        return List.copyOf(selected);
     }
 
     private static String text(JsonNode node, String member) {

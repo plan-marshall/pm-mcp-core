@@ -19,6 +19,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,6 +49,20 @@ class ActivityEventMapperTest {
                 "text": { "match": ["assistant"], "text": "/message/content" },
                 "tool_call": { "match": ["tool_use"], "tool": "/name", "target": ["/input/file_path", "/input/command"] },
                 "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": "/failed" },
+                "file_changed": { "match": ["file"], "path": "/path" },
+                "turn": { "match": ["result"], "stop_reason": "/stop_reason" }
+              }
+            }
+            """;
+
+    private static final String BLOCKS = """
+            {
+              "kind_pointer": "/type",
+              "blocks": { "pointer": "/message/content", "kind_pointer": "/type" },
+              "kinds": {
+                "text": { "match": ["text"], "text": "/text" },
+                "tool_call": { "match": ["tool_use"], "tool": "/name", "target": ["/input/path"], "call_id": "/id" },
+                "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": "/failed", "call_id": "/id" },
                 "file_changed": { "match": ["file"], "path": "/path" },
                 "turn": { "match": ["result"], "stop_reason": "/stop_reason" }
               }
@@ -92,6 +107,17 @@ class ActivityEventMapperTest {
         var mapping = ActivityEventMapping.of(
                 JsonDocument.parse(EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
         return new ActivityEventMapper(mapping, USAGE);
+    }
+
+    private static ActivityEventMapper blockMapper() {
+        var mapping = ActivityEventMapping.of(
+                JsonDocument.parse(BLOCKS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
+        return new ActivityEventMapper(mapping, USAGE);
+    }
+
+    private static ActivityEventMapper.Mapped only(List<ActivityEventMapper.Mapped> mapped) {
+        assertEquals(1, mapped.size(), "the line maps exactly one entry");
+        return mapped.getFirst();
     }
 
     @Test
@@ -146,8 +172,7 @@ class ActivityEventMapperTest {
     @DisplayName("a text line is mapped and cut to the compiled bound")
     void textLine() {
         var longText = Generators.letterStrings(ActivityEntry.TEXT_BOUND + 10, ActivityEntry.TEXT_BOUND + 10).next();
-        var mapped = mapper().map("{\"type\":\"assistant\",\"message\":{\"content\":\"" + longText + "\"}}")
-                .orElseThrow();
+        var mapped = only(mapper().map("{\"type\":\"assistant\",\"message\":{\"content\":\"" + longText + "\"}}"));
 
         assertAll(
                 () -> assertEquals(ActivityEntry.Kind.TEXT, mapped.kind(), "the mapped kind is text"),
@@ -165,7 +190,7 @@ class ActivityEventMapperTest {
 
         assertAll("the whole text of a line",
                 () -> assertEquals(Optional.of(longText), mapper().wholeText(line), "the text of the line is not cut"),
-                () -> assertTrue(mapper().map(toolLine).isPresent(), "the control line is a mapped tool call"),
+                () -> assertFalse(mapper().map(toolLine).isEmpty(), "the control line is a mapped tool call"),
                 () -> assertEquals(Optional.empty(), mapper().wholeText(toolLine), "a tool call has no text"),
                 () -> assertEquals(Optional.empty(), mapper().wholeText("no JSON"), "an unmapped line has no text"),
                 () -> assertEquals(Optional.empty(), new ActivityEventMapper(null, Map.of()).wholeText(line),
@@ -181,18 +206,17 @@ class ActivityEventMapperTest {
         var toolLine = "{\"type\":\"tool_use\",\"name\":\"" + toolName + "\",\"input\":{}}";
 
         assertAll("the path of a line",
-                () -> assertEquals(Optional.of(path), mapper().changedPath(line), "the observation takes it as written"),
-                () -> assertEquals("conf/password=" + SecretRedactor.REDACTED, mapper().map(line).orElseThrow().path(),
+                () -> assertEquals(List.of(path), mapper().changedPaths(line), "the observation takes it as written"),
+                () -> assertEquals("conf/password=" + SecretRedactor.REDACTED, only(mapper().map(line)).path(),
                         "the mapped entry holds it masked"),
-                () -> assertEquals(Optional.empty(), mapper().changedPath(toolLine), "a tool call has no path"),
-                () -> assertEquals(Optional.empty(), mapper().changedPath("no JSON"), "an unmapped line has no path"));
+                () -> assertTrue(mapper().changedPaths(toolLine).isEmpty(), "a tool call has no path"),
+                () -> assertTrue(mapper().changedPaths("no JSON").isEmpty(), "an unmapped line has no path"));
     }
 
     @Test
     @DisplayName("a short text line is not marked truncated")
     void shortText() {
-        var mapped = mapper().map("{\"type\":\"assistant\",\"message\":{\"content\":\"" + shortText + "\"}}")
-                .orElseThrow();
+        var mapped = only(mapper().map("{\"type\":\"assistant\",\"message\":{\"content\":\"" + shortText + "\"}}"));
 
         assertAll(
                 () -> assertFalse(mapped.truncated(), "a short text is not marked truncated"),
@@ -202,9 +226,9 @@ class ActivityEventMapperTest {
     @Test
     @DisplayName("a tool call keeps the tool's name and the first target, never the arguments")
     void toolCall() {
-        var mapped = mapper().map("""
+        var mapped = only(mapper().map("""
                 {"type":"tool_use","name":"%s","input":{"file_path":"%s","pattern":"%s"}}
-                """.formatted(toolName, filePath, argumentValue)).orElseThrow();
+                """.formatted(toolName, filePath, argumentValue)));
 
         assertAll(
                 () -> assertEquals(ActivityEntry.Kind.TOOL_CALL, mapped.kind(), "the mapped kind is a tool call"),
@@ -215,8 +239,8 @@ class ActivityEventMapperTest {
     @Test
     @DisplayName("a tool call falls back to the next target pointer")
     void toolCallFallsBack() {
-        var mapped = mapper().map("{\"type\":\"tool_use\",\"name\":\"bash\",\"input\":{\"command\":\"" + command + "\"}}")
-                .orElseThrow();
+        var mapped = only(mapper().map("{\"type\":\"tool_use\",\"name\":\"bash\",\"input\":{\"command\":\""
+                + command + "\"}}"));
 
         assertEquals(command, mapped.tool().target(), "the tool falls back to the command target");
     }
@@ -224,9 +248,8 @@ class ActivityEventMapperTest {
     @Test
     @DisplayName("a tool result keeps the size and the failure, never the content")
     void toolResult() {
-        var mapped = mapper().map("{\"type\":\"tool_result\",\"size\":" + resultSize
-                + ",\"failed\":true,\"content\":\"secret\"}")
-                .orElseThrow();
+        var mapped = only(mapper().map("{\"type\":\"tool_result\",\"size\":" + resultSize
+                + ",\"failed\":true,\"content\":\"secret\"}"));
 
         assertAll(
                 () -> assertEquals(ActivityEntry.Kind.TOOL_RESULT, mapped.kind(),
@@ -249,26 +272,26 @@ class ActivityEventMapperTest {
         var supplementary = "\ud83d\ude80".repeat(ActivityEntry.CALL_ID_BOUND);
 
         assertAll(
-                () -> assertEquals(callId, mapper.map(call.formatted(callId)).orElseThrow().callId(),
+                () -> assertEquals(callId, only(mapper.map(call.formatted(callId))).callId(),
                         "the call keeps the harness's id"),
-                () -> assertEquals(callId, mapper.map(result).orElseThrow().callId(),
+                () -> assertEquals(callId, only(mapper.map(result)).callId(),
                         "the result keeps the id of its call"),
-                () -> assertNull(mapper().map(call.formatted(callId)).orElseThrow().callId(),
+                () -> assertNull(only(mapper().map(call.formatted(callId))).callId(),
                         "a profile without the pointer gives no id"),
-                () -> assertNull(mapper.map(call.formatted("")).orElseThrow().callId(),
+                () -> assertNull(only(mapper.map(call.formatted(""))).callId(),
                         "an empty id leaves the entry without one"),
-                () -> assertEquals(supplementary, mapper.map(call.formatted(supplementary)).orElseThrow().callId(),
+                () -> assertEquals(supplementary, only(mapper.map(call.formatted(supplementary))).callId(),
                         "a supplementary character counts once"),
-                () -> assertNull(mapper.map(call.formatted(tooLong)).orElseThrow().callId(),
+                () -> assertNull(only(mapper.map(call.formatted(tooLong))).callId(),
                         "an id above the bound is left out, not cut"),
-                () -> assertNull(mapper.map(call.formatted(callId).replace("\"id\"", "\"other\"")).orElseThrow().callId(),
+                () -> assertNull(only(mapper.map(call.formatted(callId).replace("\"id\"", "\"other\""))).callId(),
                         "a line without the id is still mapped"));
     }
 
     @Test
     @DisplayName("a file change keeps the path")
     void fileChanged() {
-        var mapped = mapper().map("{\"type\":\"file\",\"path\":\"" + filePath + "\"}").orElseThrow();
+        var mapped = only(mapper().map("{\"type\":\"file\",\"path\":\"" + filePath + "\"}"));
 
         assertEquals(filePath, mapped.path(), "the file change keeps its path");
     }
@@ -276,10 +299,10 @@ class ActivityEventMapperTest {
     @Test
     @DisplayName("a turn maps its stop reason and reads its usage through the pointers")
     void turn() {
-        var mapped = mapper().map("""
+        var mapped = only(mapper().map("""
                 {"type":"result","stop_reason":"max_tokens",
                  "usage":{"input_tokens":120,"output_tokens":30,"cache_read_input_tokens":7,"cost":99}}
-                """).orElseThrow();
+                """));
 
         assertAll(
                 () -> assertEquals(ActivityEntry.Kind.TURN, mapped.kind(), "the mapped kind is a turn"),
@@ -297,7 +320,7 @@ class ActivityEventMapperTest {
         assertAll(
                 () -> assertEquals(ActivityEntry.StopReason.OTHER,
                         ActivityEventMapper.stopReason("pause_turn"), "an unknown stop reason maps to other"),
-                () -> assertNull(mapper().map("{\"type\":\"result\"}").orElseThrow().stopReason(),
+                () -> assertNull(only(mapper().map("{\"type\":\"result\"}")).stopReason(),
                         "an absent stop reason stays null"),
                 () -> assertEquals(ActivityEntry.StopReason.REFUSAL,
                         ActivityEventMapper.stopReason("refusal"), "a refusal stop reason is mapped"));
@@ -318,6 +341,124 @@ class ActivityEventMapperTest {
                         "a tool result with a bad size maps no entry"),
                 () -> assertTrue(mapper.map("").isEmpty(), "an empty line maps no entry"),
                 () -> assertTrue(mapper.map(null).isEmpty(), "a null line maps no entry"));
+    }
+
+    @Test
+    @DisplayName("a blocks array gives one entry per element in the order of the array")
+    void blocksArray() {
+        var line = """
+                {"usage":{"input_tokens":5,"output_tokens":2},"stop_reason":"end_turn",
+                 "message":{"model":"acme-model","content":[
+                   {"type":"text","text":"%s"},
+                   {"type":"tool_use","id":"c1","name":"%s","input":{"path":"%s"}},
+                   {"type":"tool_result","id":"c1","size":%d,"failed":true},
+                   {"type":"file","path":"%s"},
+                   {"type":"result"}]}}
+                """.formatted(shortText, toolName, filePath, resultSize, filePath);
+
+        var mapped = blockMapper().map(line);
+
+        assertAll("the entries of the blocks array",
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_CALL,
+                                ActivityEntry.Kind.TOOL_RESULT, ActivityEntry.Kind.FILE_CHANGED,
+                                ActivityEntry.Kind.TURN), mapped.stream()
+                                .map(ActivityEventMapper.Mapped::kind).toList(),
+                        "the entries follow the order of the blocks"),
+                () -> assertEquals(shortText, mapped.getFirst().text(), "the text block is read in its element"),
+                () -> assertEquals(toolName, mapped.get(1).tool().name(), "the tool block is read in its element"),
+                () -> assertEquals(filePath, mapped.get(1).tool().target(), "the tool target is in its element"),
+                () -> assertEquals("c1", mapped.get(1).callId(), "the call id is read in its element"),
+                () -> assertEquals(resultSize, mapped.get(2).result().bytes(), "the result is read in its element"),
+                () -> assertTrue(mapped.get(2).result().failed(), "the result failure is read in its element"),
+                () -> assertEquals(filePath, mapped.get(3).path(), "the file path is read in its element"),
+                () -> assertEquals(ActivityEntry.StopReason.END_TURN, mapped.get(4).stopReason(),
+                        "the stop reason stays a pointer into the line"),
+                () -> assertTrue(mapped.get(4).usage().contains("\"input_tokens\":5"),
+                        "the usage stays a pointer into the line"));
+    }
+
+    @Test
+    @DisplayName("a line without the blocks array is read through the line's own kind pointer")
+    void lineWithoutArrayIsReadAsToday() {
+        var line = "{\"type\":\"text\",\"text\":\"" + shortText + "\",\"message\":{\"content\":\"" + shortText + "\"}}";
+
+        var mapped = only(blockMapper().map(line));
+
+        assertAll(
+                () -> assertEquals(ActivityEntry.Kind.TEXT, mapped.kind(), "the line is mapped as a whole"),
+                () -> assertEquals(shortText, mapped.text(), "the line's own text pointer is read"));
+    }
+
+    @Test
+    @DisplayName("a shared kind value gives one entry per kind, and a kind with no value gives none")
+    void sharedKindValue() {
+        var mapping = ActivityEventMapping.of(JsonDocument.parse("""
+                {
+                  "kind_pointer": "/type",
+                  "kinds": {
+                    "text": { "match": ["shared"], "text": "/text" },
+                    "tool_call": { "match": ["shared"], "tool": "/name", "target": [] },
+                    "tool_result": { "match": ["shared"], "size": "/size", "is_error": null },
+                    "file_changed": { "match": ["shared"], "path": "/path" },
+                    "turn": { "match": ["shared"], "stop_reason": null }
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
+        var mapper = new ActivityEventMapper(mapping, USAGE);
+        var complete = "{\"type\":\"shared\",\"text\":\"" + shortText + "\",\"name\":\"" + toolName
+                + "\",\"size\":" + resultSize + ",\"path\":\"" + filePath + "\"}";
+        var missingSome = "{\"type\":\"shared\",\"text\":\"" + shortText + "\",\"size\":" + resultSize + "}";
+
+        assertAll("a value matched by several kinds",
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_CALL,
+                                ActivityEntry.Kind.TOOL_RESULT, ActivityEntry.Kind.FILE_CHANGED,
+                                ActivityEntry.Kind.TURN),
+                        mapper.map(complete).stream().map(ActivityEventMapper.Mapped::kind).toList(),
+                        "the line gives one entry per kind in the closed order"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_RESULT,
+                                ActivityEntry.Kind.TURN),
+                        mapper.map(missingSome).stream().map(ActivityEventMapper.Mapped::kind).toList(),
+                        "a kind whose required pointer gives nothing gives no entry"));
+    }
+
+    @Test
+    @DisplayName("the whole text joins the texts of the blocks in order")
+    void wholeTextJoinsBlocks() {
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + shortText
+                + "\"},{\"type\":\"tool_use\",\"name\":\"" + toolName
+                + "\",\"input\":{}},{\"type\":\"text\",\"text\":\"" + command + "\"}]}}";
+        var toolOnly = "{\"message\":{\"content\":[{\"type\":\"tool_use\",\"name\":\"" + toolName
+                + "\",\"input\":{}}]}}";
+
+        assertAll("the joined text of the blocks",
+                () -> assertEquals(Optional.of(shortText + command), blockMapper().wholeText(line),
+                        "the texts of the blocks are joined in order"),
+                () -> assertEquals(Optional.empty(), blockMapper().wholeText(toolOnly),
+                        "a line of no text block has no text"));
+    }
+
+    @Test
+    @DisplayName("the paths of the changed files of a line are read in the order of the line")
+    void changedPathsOfBlocks() {
+        var other = "src/" + Generators.letterStrings(1, 12).next() + ".java";
+        var line = "{\"message\":{\"content\":[{\"type\":\"file\",\"path\":\"" + filePath
+                + "\"},{\"type\":\"file\",\"path\":\"" + other + "\"}]}}";
+
+        assertEquals(List.of(filePath, other), blockMapper().changedPaths(line),
+                "every changed path is read in the order of the line");
+    }
+
+    @Test
+    @DisplayName("a line of more blocks than the bound gives at most the bound of entries")
+    void lineBound() {
+        var blocks = new StringBuilder("{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"x\"}");
+        for (var index = 1; index < ActivityEventMapper.MAX_ENTRIES_PER_LINE + 10; index++) {
+            blocks.append(",{\"type\":\"text\",\"text\":\"x\"}");
+        }
+        blocks.append("]}}");
+
+        assertEquals(ActivityEventMapper.MAX_ENTRIES_PER_LINE, blockMapper().map(blocks.toString()).size(),
+                "an array of blocks is cut at the compiled bound of a line");
     }
 
     @Test

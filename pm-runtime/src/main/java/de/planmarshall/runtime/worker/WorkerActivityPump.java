@@ -82,6 +82,7 @@ public final class WorkerActivityPump {
     private long offset;
     private int unmapped;
     private int batchSkipped;
+    private int batchEntries;
     private int batchObserved;
     private long batchOffset = -1;
     private @Nullable Ended ended;
@@ -573,6 +574,7 @@ public final class WorkerActivityPump {
         offset = lines.nextOffset();
         batchOffset = -1;
         batchSkipped = 0;
+        batchEntries = 0;
         batchObserved = 0;
     }
 
@@ -581,6 +583,7 @@ public final class WorkerActivityPump {
             // A new batch: nothing of it has been appended yet.
             batchOffset = offset;
             batchSkipped = 0;
+            batchEntries = 0;
             batchObserved = 0;
         }
         var appended = 0;
@@ -588,7 +591,7 @@ public final class WorkerActivityPump {
         // tool_result of the same batch names a write the take already sees, so the runtime would append the same write
         // a second time. Registering them first makes one write one entry whichever line of the batch reported it.
         for (var line : lines.lines()) {
-            mapper.changedPath(line).ifPresent(this::observerReported);
+            mapper.changedPaths(line).forEach(this::observerReported);
         }
         var index = 0;
         for (var line : lines.lines()) {
@@ -607,7 +610,8 @@ public final class WorkerActivityPump {
 
     /**
      * Appends one line of the batch and its observation, and records how much of the batch is committed so a retry
-     * resumes after it.
+     * resumes behind the last entry written: a failure in the middle of a line leaves the entries already written and
+     * the retry appends the rest of the line, so none stands twice.
      *
      * @return the number of entries appended
      */
@@ -623,25 +627,32 @@ public final class WorkerActivityPump {
         if (mapped.isEmpty()) {
             unmapped++;
             batchSkipped = index;
+            batchEntries = 0;
             return appended;
         }
-        var entry = builder(mapped.get());
-        var open = keyBlockOpenBehind(mapped.get(), line);
-        if (closed) {
-            recorder.appendClosed(queueTaskId, attempt, entry);
-        } else {
-            recorder.append(queueTaskId, generationId, entry);
+        var open = keyBlockOpenBehind(mapped, line);
+        for (var position = batchEntries; position < mapped.size(); position++) {
+            var entry = builder(mapped.get(position));
+            if (closed) {
+                recorder.appendClosed(queueTaskId, attempt, entry);
+            } else {
+                recorder.append(queueTaskId, generationId, entry);
+            }
+            // Committed: a retry of a failed line resumes behind this entry.
+            batchEntries = position + 1;
+            appended++;
         }
-        // Kept only behind the append, like the count: a pass repeated after a failed append reads the line again, with
-        // the mark as it was before the line. The next read of the log goes on from it.
-        keyBlockOpen = open;
-        appended++;
+        // Every entry of the line stands: mark the line done and the key-block mark behind it. A pass repeated after
+        // the reply feed or the observation threw goes on behind the line.
         batchSkipped = index;
-        var observed = !closed && mapped.get().kind() == ActivityEntry.Kind.TOOL_RESULT;
+        batchEntries = 0;
+        keyBlockOpen = open;
+        var observed = !closed
+                && mapped.stream().anyMatch(entry -> entry.kind() == ActivityEntry.Kind.TOOL_RESULT);
         if (observed) {
             batchObserved = index;
         }
-        feedReply(queueTaskId, line, mapped.get().kind());
+        feedReply(queueTaskId, line, mapped);
         if (observed) {
             appended += observe(queueTaskId, generationId);
             batchObserved = 0;
@@ -650,32 +661,38 @@ public final class WorkerActivityPump {
     }
 
     /** Whether a key block is open behind the line: only a text opens, continues or closes one. */
-    private boolean keyBlockOpenBehind(ActivityEventMapper.Mapped mapped, String line) {
-        if (mapped.kind() != ActivityEntry.Kind.TEXT) {
+    private boolean keyBlockOpenBehind(List<ActivityEventMapper.Mapped> mapped, String line) {
+        if (mapped.stream().noneMatch(entry -> entry.kind() == ActivityEntry.Kind.TEXT)) {
             return keyBlockOpen;
         }
-        // The markers are looked for in the text the entry is masked from, without its escape sequences.
+        // The markers are looked for in the text the entries are masked from, without its escape sequences.
         return mapper.wholeText(line).map(BuildLogText::stripAnsi)
                 .map(text -> SecretRedactor.leavesKeyBlockOpen(text, keyBlockOpen))
                 .orElse(keyBlockOpen);
     }
 
     /**
-     * Feeds the reply of a chat the line of its task: the whole text of a line of the kind {@code text}, neither cut nor
-     * masked, since the reply masks its own text and a mask laid on a piece first can hide what a later piece completes;
-     * the kind of every other line, from which the reply derives a step. The feed follows the journal's entry of the
-     * line and is made once: the line counts as appended before the sink is called, so a pass that is repeated after a
-     * sink threw goes on behind the line, and no piece is fed twice.
+     * Feeds the reply of a chat the entries of its task's line: the whole text of the line's text blocks, joined and
+     * neither cut nor masked, since the reply masks its own text and a mask laid on a piece first can hide what a later
+     * piece completes, once; and the kind of every other entry, from which the reply derives a step. The feed follows
+     * the journal's entries of the line and is made once: the line counts as appended before the sink is called, so a
+     * pass that is repeated after a sink threw goes on behind the line, and no piece is fed twice.
      */
-    private void feedReply(String queueTaskId, String line, ActivityEntry.Kind kind) {
+    private void feedReply(String queueTaskId, String line, List<ActivityEventMapper.Mapped> mapped) {
         var reply = replies.replyOf(queueTaskId).orElse(null);
         if (reply == null) {
             return;
         }
-        if (kind == ActivityEntry.Kind.TEXT) {
-            mapper.wholeText(line).ifPresent(reply::text);
-        } else {
-            reply.step(kind);
+        var textFed = false;
+        for (var entry : mapped) {
+            if (entry.kind() == ActivityEntry.Kind.TEXT) {
+                if (!textFed) {
+                    mapper.wholeText(line).ifPresent(reply::text);
+                    textFed = true;
+                }
+            } else {
+                reply.step(entry.kind());
+            }
         }
     }
 

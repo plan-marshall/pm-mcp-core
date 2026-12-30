@@ -10,6 +10,7 @@
 package de.planmarshall.runtime.worker;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +61,9 @@ public final class ActivityEventMapper {
     /** The sentinel of a usage component the harness has no such figure for. */
     private static final String NOT_APPLICABLE = "not_applicable";
 
+    /** The compiled bound of entries one line may give: an array of blocks is cut at it. */
+    public static final int MAX_ENTRIES_PER_LINE = 256;
+
     private final @Nullable ActivityEventMapping mapping;
     private final Map<String, String> usagePointers;
     private final UsagePointers pointers;
@@ -104,80 +108,190 @@ public final class ActivityEventMapper {
     }
 
     /**
+     * Maps one line onto its activity entries, in the order of the line: a profile without the {@code blocks} member
+     * (or a line in which its array does not stand) gives one entry per kind the line's kind value selects; a line
+     * whose array stands gives the entries of the elements in the array's order, each element read through the block
+     * kind pointer and the kind pointers in the element. A value that selects more than one kind gives one entry per
+     * kind, in the closed order {@code text}, {@code tool_call}, {@code tool_result}, {@code file_changed},
+     * {@code turn}; a kind whose required pointer resolves to nothing gives no entry. At most
+     * {@value #MAX_ENTRIES_PER_LINE} entries are answered per line.
+     *
      * @param line the line of the output stream
-     * @return the mapped activity, or empty when the line matches no mapping
+     * @return the mapped entries in the order of the line; empty when the line matches no mapping
      */
-    public Optional<Mapped> map(@Nullable String line) {
+    public List<Mapped> map(@Nullable String line) {
         return map(line, false);
     }
 
     /**
      * Maps one line as {@link #map(String)}, for a line that follows a text which left a key block open
-     * ({@code SecretRedactor.leavesKeyBlockOpen}): the text of the line is masked up to the end of that block before
-     * anything else is masked in it or cut from it, so what follows the block in the same text stays.
+     * ({@code SecretRedactor.leavesKeyBlockOpen}): a text is masked up to the end of that block before anything else
+     * is masked in it or cut from it, so what follows the block in the same text stays. The texts of the blocks of one
+     * line are chained in their order.
      *
      * @param line         one line of the output stream; {@code null} or blank maps to nothing
      * @param keyBlockOpen whether an earlier text of the same attempt left a key block open
-     * @return the mapped entry parts; empty when the line matches no mapping
+     * @return the mapped entries in the order of the line; empty when the line matches no mapping
      */
-    public Optional<Mapped> map(@Nullable String line, boolean keyBlockOpen) {
-        return event(line).flatMap(event -> switch (event.kind()) {
-            case TEXT -> text(event.root(), event.declaration(), keyBlockOpen);
-            case TOOL_CALL -> toolCall(event.root(), event.declaration());
-            case TOOL_RESULT -> toolResult(event.root(), event.declaration());
-            case FILE_CHANGED -> fileChanged(event.root(), event.declaration());
-            case TURN -> turn(event.root(), event.declaration());
-            default -> Optional.empty();
-        });
-    }
-
-    /** A line whose kind pointer names a mapped kind. */
-    private record Event(ActivityEntry.Kind kind, JsonNode root, KindMapping declaration) {
-    }
-
-    private Optional<Event> event(@Nullable String line) {
-        if (mapping == null || line == null || line.isBlank()) {
-            return Optional.empty();
+    public List<Mapped> map(@Nullable String line, boolean keyBlockOpen) {
+        var root = parseObject(line);
+        if (root == null) {
+            return List.of();
         }
-        JsonNode root;
-        try {
-            root = JsonDocument.parse(line.getBytes(StandardCharsets.UTF_8), "activity line");
-        } catch (ProfileRefusal _) {
-            return Optional.empty();
-        }
-        if (!root.isObject()) {
-            return Optional.empty();
+        var entries = new ArrayList<Mapped>();
+        var blocks = mapping.blocks();
+        if (blocks != null) {
+            var elements = resolve(root, blocks.pointer()).filter(JsonNode::isArray).orElse(null);
+            if (elements != null) {
+                var open = keyBlockOpen;
+                for (var element : elements.elements()) {
+                    if (entries.size() >= MAX_ENTRIES_PER_LINE) {
+                        break;
+                    }
+                    var kindValue = resolve(element, blocks.kindPointer()).flatMap(JsonNode::text).orElse(null);
+                    for (var kind : mapping.kindsOf(kindValue)) {
+                        if (entries.size() >= MAX_ENTRIES_PER_LINE) {
+                            break;
+                        }
+                        var entry = mapKind(kind, element, root, open);
+                        if (entry.isPresent()) {
+                            entries.add(entry.get());
+                            if (kind == ActivityEntry.Kind.TEXT) {
+                                open = leavesKeyBlockOpen(element, mapping.kinds().get(kind), open);
+                            }
+                        }
+                    }
+                }
+                return List.copyOf(entries);
+            }
         }
         var kindValue = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
-        return mapping.kindOf(kindValue).map(kind -> new Event(kind, root, mapping.kinds().get(kind)));
+        for (var kind : mapping.kindsOf(kindValue)) {
+            if (entries.size() >= MAX_ENTRIES_PER_LINE) {
+                break;
+            }
+            mapKind(kind, root, root, keyBlockOpen).ifPresent(entries::add);
+        }
+        return List.copyOf(entries);
+    }
+
+    private Optional<Mapped> mapKind(ActivityEntry.Kind kind, JsonNode fieldRoot, JsonNode lineRoot,
+            boolean keyBlockOpen) {
+        return switch (kind) {
+            case TEXT -> text(fieldRoot, mapping.kinds().get(kind), keyBlockOpen);
+            case TOOL_CALL -> toolCall(fieldRoot, mapping.kinds().get(kind));
+            case TOOL_RESULT -> toolResult(fieldRoot, mapping.kinds().get(kind));
+            case FILE_CHANGED -> fileChanged(fieldRoot, mapping.kinds().get(kind));
+            case TURN -> turn(lineRoot, mapping.kinds().get(kind));
+            default -> Optional.empty();
+        };
+    }
+
+    private @Nullable JsonNode parseObject(@Nullable String line) {
+        if (mapping == null || line == null || line.isBlank()) {
+            return null;
+        }
+        try {
+            var root = JsonDocument.parse(line.getBytes(StandardCharsets.UTF_8), "activity line");
+            return root.isObject() ? root : null;
+        } catch (ProfileRefusal _) {
+            return null;
+        }
+    }
+
+    private static boolean leavesKeyBlockOpen(JsonNode root, KindMapping declaration, boolean open) {
+        return resolve(root, declaration.textPointer()).flatMap(JsonNode::text)
+                .map(BuildLogText::stripAnsi)
+                .map(text -> SecretRedactor.leavesKeyBlockOpen(text, open))
+                .orElse(open);
     }
 
     /**
      * Reads the whole text of a line of the kind {@code text}, for the reply of a chat: a reply is not cut to the
-     * activity's bound (State Catalogue, The Reply as It Is Written), while {@link #map(String)} cuts it. The answer
-     * is whole only for a line as the worker wrote it, which the activity pump alone holds
-     * ({@code WorkerActivityPump.ReplyFeed}): a line that was masked before may no longer be a document.
+     * activity's bound (State Catalogue, The Reply as It Is Written), while {@link #map(String)} cuts it. When the line
+     * holds several text blocks, their texts are joined in the order of the line. The answer is whole only for a line
+     * as the worker wrote it, which the activity pump alone holds ({@code WorkerActivityPump.ReplyFeed}): a line that
+     * was masked before may no longer be a document.
      *
      * @param line the line of the output stream, unmasked
-     * @return the text as the harness reported it, neither cut nor masked; empty for a line of any other kind
+     * @return the joined text as the harness reported it, neither cut nor masked; empty for a line without text
      */
     public Optional<String> wholeText(@Nullable String line) {
-        return event(line).filter(event -> event.kind() == ActivityEntry.Kind.TEXT)
-                .flatMap(event -> reportedText(event.root(), event.declaration()));
+        var root = parseObject(line);
+        if (root == null) {
+            return Optional.empty();
+        }
+        var joined = new StringBuilder();
+        var found = false;
+        var blocks = mapping.blocks();
+        if (blocks != null) {
+            var elements = resolve(root, blocks.pointer()).filter(JsonNode::isArray).orElse(null);
+            if (elements != null) {
+                for (var element : elements.elements()) {
+                    var kindValue = resolve(element, blocks.kindPointer()).flatMap(JsonNode::text).orElse(null);
+                    for (var kind : mapping.kindsOf(kindValue)) {
+                        if (kind == ActivityEntry.Kind.TEXT) {
+                            var text = resolve(element, mapping.kinds().get(kind).textPointer())
+                                    .flatMap(JsonNode::text);
+                            if (text.isPresent()) {
+                                joined.append(text.get());
+                                found = true;
+                            }
+                        }
+                    }
+                }
+                return found ? Optional.of(joined.toString()) : Optional.empty();
+            }
+        }
+        var kindValue = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
+        for (var kind : mapping.kindsOf(kindValue)) {
+            if (kind == ActivityEntry.Kind.TEXT) {
+                var text = reportedText(root, mapping.kinds().get(kind));
+                if (text.isPresent()) {
+                    joined.append(text.get());
+                    found = true;
+                }
+            }
+        }
+        return found ? Optional.of(joined.toString()) : Optional.empty();
     }
 
     /**
-     * Reads the path of a line of the kind {@code file_changed} as the harness reported it, for the file-change
-     * observation, which compares it with the paths git names and writes nothing of it: a masked path would no longer
-     * match, and the same write would be reported twice.
+     * Reads the paths of the {@code file_changed} entries of a line as the harness reported them, in the order of the
+     * line, for the file-change observation, which compares them with the paths git names and writes nothing of them:
+     * a masked path would no longer match, and the same write would be reported twice.
      *
      * @param line the line of the output stream, unmasked
-     * @return the path, cut to its bound and not masked; empty for a line of any other kind
+     * @return the paths, cut to their bound and not masked; empty for a line without a changed path
      */
-    public Optional<String> changedPath(@Nullable String line) {
-        return event(line).filter(event -> event.kind() == ActivityEntry.Kind.FILE_CHANGED)
-                .flatMap(event -> resolve(event.root(), event.declaration().pathPointer()).flatMap(JsonNode::text))
-                .map(path -> cutChars(path, ActivityEntry.PATH_BOUND));
+    public List<String> changedPaths(@Nullable String line) {
+        var root = parseObject(line);
+        if (root == null) {
+            return List.of();
+        }
+        var paths = new ArrayList<String>();
+        var blocks = mapping.blocks();
+        if (blocks != null) {
+            var elements = resolve(root, blocks.pointer()).filter(JsonNode::isArray).orElse(null);
+            if (elements != null) {
+                for (var element : elements.elements()) {
+                    var kindValue = resolve(element, blocks.kindPointer()).flatMap(JsonNode::text).orElse(null);
+                    if (mapping.kindsOf(kindValue).contains(ActivityEntry.Kind.FILE_CHANGED)) {
+                        resolve(element, mapping.kinds().get(ActivityEntry.Kind.FILE_CHANGED).pathPointer())
+                                .flatMap(JsonNode::text)
+                                .map(path -> cutChars(path, ActivityEntry.PATH_BOUND))
+                                .ifPresent(paths::add);
+                    }
+                }
+                return List.copyOf(paths);
+            }
+        }
+        var kindValue = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
+        if (mapping.kindsOf(kindValue).contains(ActivityEntry.Kind.FILE_CHANGED)) {
+            resolve(root, mapping.kinds().get(ActivityEntry.Kind.FILE_CHANGED).pathPointer()).flatMap(JsonNode::text)
+                    .map(path -> cutChars(path, ActivityEntry.PATH_BOUND)).ifPresent(paths::add);
+        }
+        return List.copyOf(paths);
     }
 
     private static Optional<String> reportedText(JsonNode root, KindMapping declaration) {

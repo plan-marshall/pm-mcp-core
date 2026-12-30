@@ -312,6 +312,16 @@
           "description": "The mapping of a line of the output stream onto the closed activity kinds (What a Worker Does below); null: the harness's output gives no event stream (output.format json), and its tasks show only the server's own entries.",
           "properties": {
             "kind_pointer": { "type": "string", "description": "JSON Pointer to the field that tells a line's kind." },
+            "blocks": {
+              "type": "object",
+              "description": "Optional pointer to an array of blocks in a line: for a line in which the array stands, the kind is read per element by kind_pointer (relative to the element) and the pointers of a kind are read in the element, while a turn's usage and stop reason stay pointers into the line; a line without the array is read through kind_pointer as a whole, and so is a profile without this member.",
+              "properties": {
+                "pointer": { "type": "string", "description": "JSON Pointer to the array of blocks in the line." },
+                "kind_pointer": { "type": "string", "description": "JSON Pointer to a block's kind value, relative to the block." }
+              },
+              "required": ["pointer", "kind_pointer"],
+              "additionalProperties": false
+            },
             "kinds": {
               "type": "object",
               "description": "Per activity kind the values of kind_pointer that map to it, with the pointers of its fields.",
