@@ -113,7 +113,6 @@ class DefaultUnitsAdvanceGoldenTest {
     private static final String DELIVER = "test.deliver";
 
     private static final String DEEP = "deep";
-    private static final String INIT = "init";
     private static final String LANE = "test.lane";
 
     private static final String MERGE_CONFLICT = "remediation.merge-conflict";
@@ -200,14 +199,14 @@ class DefaultUnitsAdvanceGoldenTest {
                 .toList();
     }
 
-    /** @return the lanes a plan can take: the outcomes the unit {@code init} routes for the lane primitive, in order */
+    /** @return the lanes a plan can take: the outcomes the default units route for the lane primitive, in order */
     private static List<String> lanes() {
-        var lanes = UNITS.get(INIT).states().values().stream().map(StateNode::behavior)
+        var lanes = UNITS.values().stream().flatMap(unit -> unit.states().values().stream()).map(StateNode::behavior)
                 .filter(StateBehavior.AutoStep.class::isInstance).map(StateBehavior.AutoStep.class::cast)
                 .filter(auto -> LANE.equals(auto.primitiveId())).flatMap(auto -> auto.transitions().stream())
-                .map(OutcomeTransition::outcomeName).toList();
+                .map(OutcomeTransition::outcomeName).distinct().toList();
         if (!lanes.contains(DEEP)) {
-            throw new IllegalStateException("the unit 'init' routes no lane 'deep': " + lanes);
+            throw new IllegalStateException("no default unit routes the lane 'deep': " + lanes);
         }
         return lanes;
     }
