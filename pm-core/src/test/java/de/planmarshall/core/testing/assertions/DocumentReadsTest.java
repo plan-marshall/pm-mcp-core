@@ -109,6 +109,8 @@ class DocumentReadsTest {
                 Arguments.of("Path.of(\"../doc/plans.adoc\")"),
                 Arguments.of("Path.of(\"../archive.doc/plans/README.adoc\")"),
                 Arguments.of("Path.of(\"../doc/Traceability.adoc.bak\")"),
+                Arguments.of("Path.of(\"../archive@doc/plans/README.adoc\")"),
+                Arguments.of("Path.of(\"../doc/plans@backup/README.adoc\")"),
                 Arguments.of("root.resolve(\"doc\").resolveSibling(\"plans/README.adoc\")"),
                 Arguments.of("Path.of(\"..\", DOC, \"specification\")"),
                 Arguments.of("root.resolve(\"doc\").normalize().resolve(\"plans\")"),

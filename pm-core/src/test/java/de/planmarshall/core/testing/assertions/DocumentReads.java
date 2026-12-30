@@ -56,8 +56,9 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The scan reads text, not types, and these are its limits: a text block is not read; a path put together from parts
  * that are no path on their own ({@code "specif" + "ication"}, a format string, a constant that holds {@code "doc"})
- * is not found; a {@code "doc"} below a found root whose rest is added by a later statement or behind another call is
- * not found; and a literal that names a document without opening it is a hit all the same. For that last case a class
+ * is not found; a path that does not start its segment {@code doc} at the start of the literal or after a separator
+ * ({@code "file:doc/plans"}) is not found; a {@code "doc"} below a found root whose rest is added by a later statement
+ * or behind another call is not found; and a literal that names a document without opening it is a hit all the same. For that last case a class
  * is excepted by its simple name with the reason, which then covers every literal of that class, and an exception that
  * no hit needs any more fails the scan, so the list of exceptions can only fall.
  * <p>
@@ -74,12 +75,12 @@ public class DocumentReads {
             Set.of("specification", "plans", "implementation-watch", "Traceability.adoc");
 
     /**
-     * A literal that names one of the documents itself, as whole segments: {@code doc/plans.adoc} and
+     * A literal that names one of the documents itself, as two whole segments of a path: {@code doc/plans.adoc} and
      * {@code archive.doc/plans} name none.
      */
-    private static final Pattern NAMED = Pattern.compile("(?<![A-Za-z0-9_.-])doc/("
+    private static final Pattern NAMED = Pattern.compile("(?<![^/])doc/("
             + DOCUMENTS.stream().sorted().map(Pattern::quote).collect(Collectors.joining("|"))
-            + ")(?![A-Za-z0-9_.-])");
+            + ")(?![^/])");
 
     /** The annotations whose text is a displayed name and no path. */
     private static final Set<String> DISPLAY_ANNOTATIONS = Set.of("DisplayName", "ParameterizedTest", "RepeatedTest");
