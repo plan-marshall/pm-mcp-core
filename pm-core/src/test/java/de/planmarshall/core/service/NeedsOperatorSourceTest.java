@@ -37,12 +37,12 @@ import de.planmarshall.core.service.NeedsOperatorSource.Kind;
 class NeedsOperatorSourceTest {
 
     @Test
-    @DisplayName("the kinds are the closed fifteen in the specification's order")
+    @DisplayName("the kinds are the closed sixteen in the specification's order")
     void kindsAreTheClosedOrder() {
         // The closed list is specification contract data (Runtime Model § What Needs the Operator, at a Glance).
         var expected = List.of("decision", "waiver_request", "operator_wait", "integrity_hold", "stalled",
                 "overdue", "condition", "held", "landing_failed", "findings", "setup", "credential",
-                "bundle_drift", "cleanup_due", "disk_short");
+                "bundle_drift", "cleanup_due", "disk_short", "kit_refused");
 
         var actual = Arrays.stream(Kind.values()).map(Kind::wireName).toList();
 
