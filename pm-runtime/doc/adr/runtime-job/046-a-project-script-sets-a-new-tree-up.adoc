@@ -72,11 +72,14 @@ failure of the role.
 
 A secret in a directory git ignores as a whole is not found, because git does not list its files.
 
-Another ignored file somebody put into a new tree does not keep the script from running. It is safe all the same: when the
-script fails, the tree is moved aside (link:047-a-tree-a-script-left-half-set-up-is-created-anew.adoc[ADR 047]).
+Another ignored file somebody put into a new tree does not keep the script from running. When the script fails, a tree
+with a file that was there before `prepare` began is moved aside
+(link:047-a-tree-a-script-left-half-set-up-is-created-anew.adoc[ADR 047]).
 
 While the script or the `prepare` before it runs, a file the operator edits in the tree counts as a file of the script.
-The run fails and the tree is created anew. The runtime can hold off its own jobs, not an editor.
+A changed tracked file, or a new one git does not ignore, fails the run; an ignored one does not. When the run fails,
+the file goes with the tree. The runtime can hold off its own jobs, not an editor. A git job that names its tree by
+`--work-tree` or `--git-dir` is not held off either; one that moves there with `-C` is.
 
 After a restart between `prepare` and the script, a `prepare` that left files git does not ignore keeps the script from
 running: the tree differs from its commit.

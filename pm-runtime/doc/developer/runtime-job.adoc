@@ -194,7 +194,7 @@ A job whose start is asked for afterwards is verified and recorded `queued`, nev
 
 A verified job that cannot start yet is held: its record is `queued`, it has no process, no slot and no running budget, and the runner keeps its request (link:../adr/runtime-job/043-a-held-job-keeps-its-request-in-the-runner.adoc[ADR 043]). The start answers `Started(jobId)` and `PM_RUNTIME-48` (`JOB_HELD`) names the reason.
 
-`admitHeld()` admits what need not wait any longer, in the order it was held. The periodic sweep calls it after it read the disks; a start that needs space, the end of a build, the cancel of a preparation and a withdrawn drain ask for a pass on a thread of its own. Each job is examined again (enrolment, program, git metadata, occupied tree) and gets the record of a refusal when it fails. An admission that throws is logged as `PM_RUNTIME-190` (`HELD_JOB_NOT_ADMITTED`); the job waits on and the ones behind it are admitted.
+`admitHeld()` admits what need not wait any longer, in the order it was held. It reads the queue under the admission lock, so it finds a job that is being recorded as held at that moment. The periodic sweep calls it after it read the disks; a start that needs space, the end of a build, the cancel of a preparation and a withdrawn drain ask for a pass on a thread of its own. Each job is examined again (enrolment, program, git metadata, occupied tree) and gets the record of a refusal when it fails. An admission that throws is logged as `PM_RUNTIME-190` (`HELD_JOB_NOT_ADMITTED`); the job waits on and the ones behind it are admitted.
 
 `DiskSpace` reads the disks of the project and of the machine store (link:../adr/runtime-job/044-a-short-disk-holds-what-writes.adoc[ADR 044]):
 

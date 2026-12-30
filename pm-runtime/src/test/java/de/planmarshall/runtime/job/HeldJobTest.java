@@ -41,8 +41,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -106,7 +106,7 @@ class HeldJobTest {
     private final AtomicReference<Long> free = new AtomicReference<>(SHORT);
     private final AtomicReference<Runnable> onRead = new AtomicReference<>(() -> {
     });
-    private final AtomicBoolean releaseFails = new AtomicBoolean();
+    private final AtomicReference<Runnable> onceHeld = new AtomicReference<>();
     private final AtomicReference<Runnable> onTransaction = new AtomicReference<>(() -> {
     });
     private DiskSpace space;
@@ -148,30 +148,31 @@ class HeldJobTest {
             onTransaction.getAndSet(() -> {
             }).run();
             var transaction = fixture.locks.openTransaction();
-            return releaseFails.get() ? failingAtItsEnd(transaction) : transaction;
+            return onceHeld.get() == null ? transaction : watched(transaction);
         }).anyTimes();
         makeThreadSafe(locks, false);
         replay(locks);
         return locks;
     }
 
-    /** A transaction whose locks cannot be released cleanly once it has recorded a held job. */
-    private LockTransaction failingAtItsEnd(LockTransaction transaction) {
-        LockTransaction failing = createMock(LockTransaction.class);
-        failing.acquire(anyObject());
+    /** A transaction at whose end a test does something once it has recorded a held job. */
+    private LockTransaction watched(LockTransaction transaction) {
+        LockTransaction watched = createMock(LockTransaction.class);
+        watched.acquire(anyObject());
         expectLastCall().andDelegateTo(transaction).anyTimes();
-        expect(failing.holds(anyObject())).andDelegateTo(transaction).anyTimes();
-        failing.close();
+        expect(watched.holds(anyObject())).andDelegateTo(transaction).anyTimes();
+        watched.close();
         expectLastCall().andAnswer(() -> {
             transaction.close();
-            if (JobRecordStore.ofProject(fixture.base, fixture.project).records().stream().anyMatch(job -> job.status() == Status.QUEUED)
-                    && releaseFails.getAndSet(false)) {
-                throw new UncheckedIOException(new IOException("the lock file is gone"));
+            if (JobRecordStore.ofProject(fixture.base, fixture.project).records().stream()
+                    .anyMatch(job -> job.status() == Status.QUEUED)) {
+                Optional.ofNullable(onceHeld.getAndSet(null)).ifPresent(Runnable::run);
             }
             return null;
         }).anyTimes();
-        replay(failing);
-        return failing;
+        makeThreadSafe(watched, false);
+        replay(watched);
+        return watched;
     }
 
     @AfterEach
@@ -340,12 +341,33 @@ class HeldJobTest {
     @Test
     @DisplayName("a build whose start fails after its record was written is not held, so that a second attempt runs alone")
     void startFailsAtItsEnd() {
-        releaseFails.set(true);
+        onceHeld.set(() -> {
+            throw new UncheckedIOException(new IOException("the lock file is gone"));
+        });
 
         assertThrows(UncheckedIOException.class, this::build, "the start reports the fault");
 
-        assertFalse(releaseFails.get(), "the fault came after the record");
+        assertNull(onceHeld.get(), "the fault came after the record");
         assertEquals(List.of(), runner.heldJobs(), "nobody starts the build later");
+    }
+
+    @Test
+    @DisplayName("a pass that begins while a job is being recorded as held finds that job")
+    void passDuringTheEntry() {
+        var pass = new FutureTask<>(runner::admitHeld);
+        onceHeld.set(() -> {
+            free.set(ENOUGH);
+            var passing = Thread.ofPlatform().start(pass);
+            while (!pass.isDone() && passing.getState() != Thread.State.WAITING) {
+                Thread.onSpinWait();
+            }
+        });
+
+        var held = build();
+
+        assertAll(
+                () -> assertEquals(List.of(held), pass.get(20, TimeUnit.SECONDS), "the pass admits the job"),
+                () -> assertEquals(Fate.SUCCEEDED, settled(held).fate(), "the job runs without a further pass"));
     }
 
     @Test

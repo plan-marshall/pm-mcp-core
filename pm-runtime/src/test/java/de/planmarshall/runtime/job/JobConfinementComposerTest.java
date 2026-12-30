@@ -273,6 +273,21 @@ class JobConfinementComposerTest {
         }
 
         @Test
+        @DisplayName("does not write an enrolled path in its tree that a link leads into the checkout")
+        void linkIntoCheckout(@TempDir Path directory) throws Exception {
+            var checkout = Files.createDirectory(directory.toRealPath().resolve("checkout"));
+            var worktree = Files.createDirectories(checkout.resolve(".marshall/local/worktrees/plan"));
+            var source = Files.createDirectory(checkout.resolve("src"));
+            var link = Files.createSymbolicLink(worktree.resolve("cache"), source);
+            var enrolment = ConfinementFixture.enrolment(checkout, null, List.of(link.toString()), Map.of(), List.of());
+
+            var confinement = composer().forTreeSetup(enrolment,
+                    new JobId(jobIds(JobId.Kind.PROJECT_SCRIPT).next()), worktree);
+
+            assertFalse(confinement.writePaths().contains(link), "the link into the checkout is left out");
+        }
+
+        @Test
         @DisplayName("cannot write the link file of its tree, which lies among what it writes")
         void gitMetadata(@TempDir Path directory) throws Exception {
             var checkout = Files.createDirectory(directory.toRealPath().resolve("checkout"));

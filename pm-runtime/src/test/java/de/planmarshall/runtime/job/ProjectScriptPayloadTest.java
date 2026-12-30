@@ -164,6 +164,35 @@ class ProjectScriptPayloadTest {
         assertEquals(Optional.empty(), ProjectScriptPayload.read(LOG, output), "nothing is taken for an answer");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"1", "1.0", "1e2", "9223372036854775808"})
+    @DisplayName("a position is every number the schema calls an integer from 1")
+    void wholeNumbers(String line) {
+        var finding = "{\"category\":\"c\",\"severity\":\"info\",\"message\":\"m\",\"line\":" + line + "}";
+
+        assertEquals(Optional.of(new Output(Status.SUCCEEDED, summary, 1)),
+                ProjectScriptPayload.read(LOG, answer("succeeded", finding)), "the position keeps to the schema");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"0.0", "-1", "1.5", "\"1\"", "true"})
+    @DisplayName("a position that is no integer from 1 makes no answer")
+    void noPosition(String line) {
+        var finding = "{\"category\":\"c\",\"severity\":\"info\",\"message\":\"m\",\"line\":" + line + "}";
+
+        assertEquals(Optional.empty(), ProjectScriptPayload.read(LOG, answer("succeeded", finding)),
+                "the position is refused");
+    }
+
+    @Test
+    @DisplayName("the bound of a summary counts characters as the schema does, one outside the basic plane once")
+    void longestSummary() {
+        summary = "\uD83D\uDE00".repeat(ProjectScriptPayload.MAX_SUMMARY);
+
+        assertEquals(Optional.of(new Output(Status.SUCCEEDED, summary, 0)),
+                ProjectScriptPayload.read(LOG, answer("succeeded", "")), "a summary at its bound is read");
+    }
+
     @Test
     @DisplayName("a summary longer than its bound is no answer")
     void longSummary() {

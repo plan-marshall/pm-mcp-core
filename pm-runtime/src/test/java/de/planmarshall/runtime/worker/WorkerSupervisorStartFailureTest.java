@@ -165,7 +165,21 @@ class WorkerSupervisorStartFailureTest {
                 () -> assertTrue(declined.report() != null && declined.report().detail().contains(cause),
                         "the report has the output of the script"),
                 () -> assertEquals(1, countedFailures(), "the refusal counts one start failure"),
+                () -> assertEquals(0, launchFiles(), "the refused launch leaves no files"),
                 () -> assertEquals(fixture.claimed, fixture.released, "the failed start keeps no model slot"));
+    }
+
+    @Test
+    @DisplayName("a worker the runner refuses without a record of it leaves no launch files")
+    void refusedLaunchLeavesNoFiles() throws Exception {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        fixture.refuseStart = true;
+        fixture.refusalReason = RuntimeGenerators.words().next();
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+
+        supervisor.start(List.of(fixture.freshRequest(role)));
+
+        assertEquals(0, launchFiles(), "the refused launch leaves no files");
     }
 
     @ParameterizedTest(name = "the listing fails: {0}")

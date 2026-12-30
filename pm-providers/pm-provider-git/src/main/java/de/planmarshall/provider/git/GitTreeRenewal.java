@@ -248,6 +248,10 @@ public final class GitTreeRenewal implements TreeRenewalPort {
         if (worktree.locked() && !worktree.initializing()) {
             throw new IOException("The working tree %s is locked".formatted(worktree.path()));
         }
+        if (worktree.indexLocked() && !worktree.initializing()) {
+            throw new IOException(("git works in %s, or was stopped there and left its index.lock; when no git runs there, "
+                    + "remove that file").formatted(worktree.path()));
+        }
         // git lists the commit of a detached tree only; that of the others is their branch's
         var branch = worktree.branch();
         var commit = branch == null ? worktree.head() : REFS_HEADS + branch;

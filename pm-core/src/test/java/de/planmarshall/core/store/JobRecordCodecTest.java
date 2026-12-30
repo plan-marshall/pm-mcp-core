@@ -96,11 +96,13 @@ class JobRecordCodecTest {
         var read = JobRecordCodec.read(FILE, JobRecordCodec.write(base(BUILD_ID, PLAN_SCOPE).tree(tree).build()));
         var gitJob = base(new JobId("g-0123456789abcdef"), PLAN_SCOPE).tree(tree);
         var relative = base(BUILD_ID, PLAN_SCOPE).tree("work");
+        var noPath = base(BUILD_ID, PLAN_SCOPE).tree("/work/\0");
 
         assertAll(
                 () -> assertEquals(tree, read.tree(), "the record names the tree of its build"),
                 () -> assertThrows(IllegalArgumentException.class, gitJob::build, "a git job names no tree"),
-                () -> assertThrows(IllegalArgumentException.class, relative::build, "a relative path is refused"));
+                () -> assertThrows(IllegalArgumentException.class, relative::build, "a relative path is refused"),
+                () -> assertThrows(IllegalArgumentException.class, noPath::build, "a text that is no path is refused"));
     }
 
     @Test

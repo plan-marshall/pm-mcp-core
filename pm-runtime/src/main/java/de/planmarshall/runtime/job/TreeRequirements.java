@@ -16,7 +16,6 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -49,10 +48,6 @@ import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
 final class TreeRequirements {
 
     private static final CuiLogger LOGGER = new CuiLogger(TreeRequirements.class);
-
-    /** The jobs whose records say what happened in a tree. */
-    private static final Set<JobId.Kind> KINDS = EnumSet.of(JobId.Kind.BUILD, JobId.Kind.LLM,
-            JobId.Kind.PROJECT_SCRIPT);
 
     private final VerifyNotResolvePipeline pipeline;
     private final TreeSetup setup;
@@ -272,7 +267,7 @@ final class TreeRequirements {
         var jobs = new ArrayList<JobRecord>();
         @Nullable Instant unread = null;
         for (var id : store.jobIds()) {
-            if (!KINDS.contains(id.kind())) {
+            if (!JobRecord.namesTree(id.kind())) {
                 continue;
             }
             try {

@@ -927,7 +927,11 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var renewals = preparation.renewals();
         var request = start.request();
         var root = projectRoot(job.enrolment());
-        var tree = OccupiedTrees.treeOf(root, request.request().liveWorktrees(), job.workingDirectory()).orElse(null);
+        var worktrees = request.request().liveWorktrees();
+        // git moves into the directory its arguments name; one that names its tree otherwise counts where it starts
+        var tree = gitArguments(request).flatMap(argv -> gitDirectory(job.workingDirectory(), argv))
+                .flatMap(directory -> OccupiedTrees.treeOf(root, worktrees, directory))
+                .or(() -> OccupiedTrees.treeOf(root, worktrees, job.workingDirectory())).orElse(null);
         if (tree == null || start.preparation() != null) {
             return Optional.of(new Site(tree, TreeRequirements.Needs.NONE, renewals));
         }
@@ -1874,10 +1878,8 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** Asks for a pass over the held jobs on a thread of its own, so that no disk it reads stops the caller. */
     private void admitHeldApart() {
-        if (!queued.isEmpty()) {
-            supervision.start("admit-held", failure -> LOGGER.warn(failure, WARN.HELD_JOB_NOT_ADMITTED, "of the pass",
-                    failure.getMessage()), this::admitHeld);
-        }
+        supervision.start("admit-held", failure -> LOGGER.warn(failure, WARN.HELD_JOB_NOT_ADMITTED, "of the pass",
+                failure.getMessage()), this::admitHeld);
     }
 
     /**
@@ -1890,18 +1892,31 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
      * @return the jobs this call admitted
      */
     public List<JobId> admitHeld() {
-        if (queued.isEmpty() || admissionPasses.getAndIncrement() > 0) {
+        if (admissionPasses.getAndIncrement() > 0) {
             return List.of();
         }
         var admitted = new ArrayList<JobId>();
         var asked = 1;
         while (asked > 0) {
-            queued.values().stream().filter(waiting -> waiting.start().isPresent())
-                    .sorted(Comparator.comparingLong(QueuedJob::order)).filter(this::admittedInPass)
-                    .map(waiting -> waiting.job().jobId()).forEach(admitted::add);
+            jobsToExamine().stream().filter(this::admittedInPass).map(waiting -> waiting.job().jobId())
+                    .forEach(admitted::add);
             asked = admissionPasses.addAndGet(-asked);
         }
         return List.copyOf(admitted);
+    }
+
+    /**
+     * The held jobs in their order. A job is held and queued under the admission lock, so a pass finds every job that was
+     * held for what has changed since: without the lock it would miss one that is being recorded at this moment.
+     */
+    private List<QueuedJob> jobsToExamine() {
+        admission.lock();
+        try {
+            return queued.values().stream().filter(waiting -> waiting.start().isPresent())
+                    .sorted(Comparator.comparingLong(QueuedJob::order)).toList();
+        } finally {
+            admission.unlock();
+        }
     }
 
     /** One held job that cannot be examined or recorded is logged and waits on; the jobs behind it are admitted. */

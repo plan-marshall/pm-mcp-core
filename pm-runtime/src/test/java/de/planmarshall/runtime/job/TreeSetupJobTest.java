@@ -923,6 +923,28 @@ class TreeSetupJobTest {
                 () -> assertEquals(Status.ENDED, settled(git).status(), "it runs after the script"));
     }
 
+    @Test
+    @DisplayName("a git job that moves into the tree by its arguments waits for the script as well")
+    void gitFromCheckoutBesideScript() throws Exception {
+        Files.createFile(fixture.beside.resolve("hold"));
+        var build = build(tree);
+        await(() -> !setups().isEmpty());
+
+        var git = started(start(JobId.Kind.GIT, "git:status", fixture.root,
+                new JobRequest.HostToolCall(HostToolName.GIT, List.of("-C", tree.toString(), "status"))));
+        var waiting = store().read(git).orElseThrow().status();
+        var beside = started(start(JobId.Kind.GIT, "git:status", fixture.root,
+                new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
+        var free = store().read(beside).orElseThrow().status();
+        Files.delete(fixture.beside.resolve("hold"));
+        settled(build);
+
+        assertAll(
+                () -> assertEquals(Status.QUEUED, waiting, "the git job waits for the script"),
+                () -> assertNotEquals(Status.QUEUED, free, "one that stays in the checkout does not wait"),
+                () -> assertEquals(Status.ENDED, settled(git).status(), "it runs after the script"));
+    }
+
     /** Makes the project one of npm as well, whose installation runs before the script. */
     private void withNpm() throws IOException {
         Files.writeString(fixture.tools.get(HostToolName.NPM), inFixture("""

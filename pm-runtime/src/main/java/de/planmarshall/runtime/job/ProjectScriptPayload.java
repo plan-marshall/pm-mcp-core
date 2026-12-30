@@ -14,6 +14,7 @@ import com.fasterxml.jackson.core.JsonToken;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -34,8 +35,8 @@ import de.planmarshall.core.store.StrictJson;
  * What a project script reads on its standard input and answers on its standard output (PM-EXT-5): the payloads of
  * {@code project-script-input-v1.schema.json} and {@code project-script-output-v1.schema.json}.
  * <p>
- * A job log holds both streams of a script. Its answer is therefore the last line of the output that starts a JSON
- * object, on one line; whatever the script prints before it stays in the log.
+ * A job log holds both streams of a script. Its answer is therefore the last line of either that starts a JSON object, on
+ * one line; whatever the script prints before it stays in the log.
  *
  * @since 0.1
  */
@@ -211,14 +212,21 @@ class ProjectScriptPayload {
     }
 
     private static void position(JsonParser parser, String field) throws IOException {
-        if (parser.currentToken() != JsonToken.VALUE_NULL && StrictJson.integer(parser, field) < 1) {
-            throw StrictJson.unreadable("'%s' starts at 1".formatted(field));
+        var token = parser.currentToken();
+        // the schema takes 1.0 for an integer as well, and sets no upper bound
+        if (token != JsonToken.VALUE_NULL && !(token.isNumeric() && isPositiveInteger(parser.getDecimalValue()))) {
+            throw StrictJson.unreadable("'%s' is an integer from 1".formatted(field));
         }
+    }
+
+    private static boolean isPositiveInteger(BigDecimal number) {
+        return number.signum() > 0 && number.stripTrailingZeros().scale() <= 0;
     }
 
     private static String text(JsonParser parser, String field, int longest) throws IOException {
         var text = StrictJson.string(parser, field);
-        if (text.isEmpty() || text.length() > longest) {
+        // the schema counts characters, of which some take two units of a string
+        if (text.isEmpty() || text.codePointCount(0, text.length()) > longest) {
             throw StrictJson.unreadable("'%s' has 1 to %d characters".formatted(field, longest));
         }
         return text;

@@ -427,15 +427,36 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
         assertNewTree();
     }
 
-    @Test
+    @ParameterizedTest(name = "the directory is there: {0}")
+    @ValueSource(booleans = {true, false})
     @DisplayName("a tree that holds the repository of a submodule stays as it is, because git would not let it go")
-    void submoduleRepository() throws Exception {
+    void submoduleRepository(boolean there) throws Exception {
         var added = add(planned);
-        Files.createDirectories(repo.resolve(".git/worktrees").resolve(added.name()).resolve("modules/library"));
+        var library = Files.createDirectories(repo.resolve(".git/worktrees").resolve(added.name())
+                .resolve("modules/library"));
+        if (!there) {
+            Files.move(tree, temp.resolve("moved"));
+        }
 
         assertAll(
                 () -> assertThrows(IOException.class, () -> renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
                         "the renewal is refused"),
+                () -> assertEquals(there, Files.exists(tree.resolve("README.md")), "the tree keeps its files"),
+                () -> assertTrue(Files.exists(library), "the repository of the submodule stays"),
+                () -> assertEquals(List.of(), aside, "nothing was moved aside"));
+    }
+
+    @Test
+    @DisplayName("a tree whose index git is writing, or left locked, stays as it is, and the refusal names the lock")
+    void lockedIndex() throws Exception {
+        var added = add(planned);
+        Files.createFile(repo.resolve(".git/worktrees").resolve(added.name()).resolve("index.lock"));
+
+        var refusal = assertThrows(IOException.class,
+                () -> renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add), "the renewal is refused");
+
+        assertAll(
+                () -> assertTrue(refusal.getMessage().contains("index.lock"), "the refusal names the lock"),
                 () -> assertTrue(Files.exists(tree.resolve("README.md")), "the tree keeps its files"),
                 () -> assertEquals(List.of(), aside, "nothing was moved aside"));
     }

@@ -142,7 +142,7 @@ include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/job/proj
 
 ==== Standard Output Payload (`stdout`)
 
-A script may print other lines before its answer: the payload is the last line of its output that starts with `{`, on one line.
+A script may print other lines before its answer. The job log holds its standard error as well, so the payload is the last line of either stream that starts with `{`, on one line: after its answer a script writes no such line to its standard error. Of a log above 16 MiB only the end is read, and an answer that does not fit in it is none.
 
 The schema of the payload is the file `project-script-output-v1.schema.json` in `pm-runtime/src/main/resources/de/planmarshall/runtime/job/`, beside the project-script codec of `de.planmarshall.runtime.job`:
 

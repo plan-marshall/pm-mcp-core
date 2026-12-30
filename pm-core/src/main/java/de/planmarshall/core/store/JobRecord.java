@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -721,14 +722,23 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         return pid != null;
     }
 
+    /**
+     * @param kind the kind of a job
+     * @return whether the record of such a job can name the working tree it worked in
+     */
+    public static boolean namesTree(JobId.Kind kind) {
+        return kind == JobId.Kind.BUILD || kind == JobId.Kind.LLM || kind == JobId.Kind.PROJECT_SCRIPT;
+    }
+
     private static void requireTree(@Nullable String tree, JobId.Kind kind) {
         if (tree == null) {
             return;
         }
-        if (kind != JobId.Kind.BUILD && kind != JobId.Kind.LLM && kind != JobId.Kind.PROJECT_SCRIPT) {
+        if (!namesTree(kind)) {
             throw new IllegalArgumentException("Only a build, a worker and a project script record their tree");
         }
-        if (!tree.startsWith("/")) {
+        // a text that is no path of this machine is refused here, before anybody makes a path of it
+        if (!Path.of(tree).isAbsolute()) {
             throw new IllegalArgumentException("'tree' is not an absolute path: " + tree);
         }
     }

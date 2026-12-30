@@ -653,9 +653,8 @@ public final class WorkerSupervisor implements GradingWorkers {
                 }
                 var result = startWorker(role, block, launch, lease, request, proxy);
                 if (!(result instanceof Launched.Started(JobId job))) {
-                    if (result instanceof Launched.PutOff) {
-                        removeLaunchFiles(generationId);
-                    }
+                    // most refusals leave no record, and without one the sweep does not find the files
+                    removeLaunchFiles(generationId);
                     environment.slots().release(lease);
                     return declined(request, result);
                 }

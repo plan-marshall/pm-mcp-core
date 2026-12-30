@@ -503,7 +503,7 @@ class WorkerSupervisorStartTest {
     @DisplayName("an occupied tree, one that is prepared or a short disk puts a start off each time, and the guard counts none of them")
     void startIsPutOff(WorkerStartRefusal refusal) throws Exception {
         var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
-        var supervisor = supervisor(OPEN_GUARD, OPEN_GATE);
+        var supervisor = supervisor(guard(), OPEN_GATE);
         fixture.refuseStart = true;
         fixture.refusalReason = refusal.code();
 
@@ -518,6 +518,7 @@ class WorkerSupervisorStartTest {
                                 declined.reason() == refusal && declined.report() == null),
                         "every start is put off without a report"),
                 () -> assertEquals(5, fixture.released.size(), "every start that is put off returns its slot"),
+                () -> assertEquals(0, countedFailures(), "no start that is put off counts as a failure"),
                 () -> assertEquals(List.of(), left, "no launch that was put off leaves its files"),
                 () -> assertInstanceOf(StartOutcome.Started.class, afterwards.getFirst(),
                         "the role still starts once nothing holds it"));
