@@ -11,6 +11,7 @@ package de.planmarshall.workflow.selfreview;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -250,11 +251,13 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
 
     /**
      * The step or task after whose change each candidate was missing for good. The files are rebuilt as each change
-     * left them, from the last one back, because a guard can move into another file before it is deleted there.
+     * left them, from the last one back, because a guard can move into another file before it is deleted there. Only
+     * the number of equal parts tells whether a change removed one, because it can have moved the one that was left.
      */
     private static Map<SurfaceCandidate, String> writers(Detector detector, RoundInput input) {
         var writers = new HashMap<SurfaceCandidate, String>();
         var pending = new HashMap<>(detector.removals(input.surface()));
+        var open = parts(detector, input.surface());
         var versions = input.versions().stream().filter(version -> detector.contentClasses()
                 .contains(SurfacerSelection.contentClassOf(version.path()))).toList();
         var replay = new SurfaceReplay(input.surface(), versions);
@@ -265,8 +268,9 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var unsure = new HashSet<SurfaceCandidate>();
         for (var written : replay.ends()) {
             var files = replay.after(written);
-            var missing = detector.removals(files).values().stream().flatMap(List::stream).collect(Collectors.toSet());
-            pending.values().removeIf(each -> !missing.containsAll(each));
+            var still = stillMissing(open, parts(detector, files));
+            pending.values().removeIf(each -> !still.containsAll(each));
+            open = still;
             for (var candidate : pending.keySet()) {
                 if (replay.isUnseen(candidate.path(), written, files)) {
                     // nobody knows what the file held then, so only an earlier change can be named
@@ -282,6 +286,28 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         }
         writers.keySet().removeAll(unsure);
         return writers;
+    }
+
+    private static List<Detector.Removal> parts(Detector detector, ReviewSurface surface) {
+        return detector.removals(surface).values().stream().flatMap(List::stream)
+                .sorted(Comparator.comparing(Detector.Removal::at)).toList();
+    }
+
+    /** Those of some removals that were missing before too; another equal one that was missing then stands for one. */
+    private static List<Detector.Removal> stillMissing(List<Detector.Removal> open, List<Detector.Removal> missing) {
+        var others = new ArrayList<>(missing);
+        others.removeAll(open);
+        var still = new ArrayList<Detector.Removal>();
+        for (var removal : open) {
+            var equal = others.stream().filter(removal::isLike).findFirst();
+            if (missing.contains(removal)) {
+                still.add(removal);
+            } else if (equal.isPresent()) {
+                others.remove(equal.get());
+                still.add(removal);
+            }
+        }
+        return still;
     }
 
     /** @return whether the detectors covered the change; {@code REVIEWED} says only that a review can count */

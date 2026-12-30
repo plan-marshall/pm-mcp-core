@@ -55,6 +55,9 @@ final class GuardMatching {
     private record Pair(Guard left, Guard right, int likeness) {
     }
 
+    /** How many tokens on each side of a guard are its surroundings. */
+    private static final int SURROUNDINGS = 16;
+
     /** An emptiness after {@code strip}, which is a blankness. */
     private static final String STRIPPED_EMPTY = ". strip ( ) . isEmpty (";
 
@@ -125,7 +128,10 @@ final class GuardMatching {
         }
     }
 
-    /** The number of tokens around two guards that are the same, which tells equal guards of one member apart. */
+    /**
+     * The number of names and values close to two guards that are the same, which tells equal guards of one member
+     * apart. Equal numbers leave the order to decide.
+     */
     private static int likeness(SourcePair source, Guard left, Guard right) {
         var base = source.base();
         var head = source.head();
@@ -136,11 +142,10 @@ final class GuardMatching {
         var after = head.body(right.member());
         var from = left.place().position();
         var to = right.place().position();
-        var ahead = IntStream.range(0, Math.min(before.size() - from, after.size() - to))
-                .takeWhile(step -> before.get(from + step).text().equals(after.get(to + step).text())).count();
-        var behind = IntStream.range(1, Math.min(from, to) + 1)
-                .takeWhile(step -> before.get(from - step).text().equals(after.get(to - step).text())).count();
-        return Math.toIntExact(ahead + behind);
+        return Math.toIntExact(IntStream.rangeClosed(-Math.min(SURROUNDINGS, Math.min(from, to)),
+                Math.min(SURROUNDINGS, Math.min(before.size() - from, after.size() - to) - 1))
+                .filter(step -> before.get(from + step).kind() != Kind.SYMBOL
+                        && before.get(from + step).text().equals(after.get(to + step).text())).count());
     }
 
     private static boolean same(Guard left, Guard right) {

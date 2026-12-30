@@ -90,11 +90,11 @@ public final class RemovedGuardDetector implements Detector {
         return groups;
     }
 
-    /** A guard by its place at the base, because a line and also a method can hold two of one kind and subject. */
+    /** A guard with its place at the base, because a line and also a method can hold two of one kind and subject. */
     private static Removal removal(Placed placed) {
         var guard = placed.guard();
-        return new Removal(placed.source().path(), "%s %s at %d, %d".formatted(guard.kind(), guard.subject(),
-                guard.member().from(), guard.place().position()));
+        return new Removal(placed.source().path(), "%s %s in %s".formatted(guard.kind(), guard.subject(),
+                guard.member().identity()), guard.member().bodyFrom() + guard.place().position());
     }
 
     /** Whether two removed guards are one place: one statement, or a member the head no longer has. */

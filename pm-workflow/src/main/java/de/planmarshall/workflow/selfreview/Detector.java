@@ -86,14 +86,23 @@ public interface Detector {
      * One thing the head no longer has.
      *
      * @param path the path of its file at the head
-     * @param what what it was and where at the base, the same whatever else is removed
+     * @param what what it was, the same for others that are equal to it
+     * @param at   its place at the base, which tells equal ones apart
      */
-    record Removal(String path, String what) {
+    record Removal(String path, String what, int at) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Removal {
             Objects.requireNonNull(path, "path");
             Objects.requireNonNull(what, "what");
+        }
+
+        /**
+         * @param other another removal
+         * @return whether the two are equal but for their place
+         */
+        boolean isLike(Removal other) {
+            return path.equals(other.path) && what.equals(other.what);
         }
     }
 }

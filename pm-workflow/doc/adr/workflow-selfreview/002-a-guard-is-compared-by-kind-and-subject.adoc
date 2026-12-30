@@ -74,9 +74,10 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 * The writer of a removal is the one whose change was the last after which the guard went missing for good. A candidate
   of several guards names the one whose change completed it. Each guard is told apart by its place at the base, because
   one line can hold two of one kind and subject. Of several equal guards of a member, the ones with the most alike
-  surroundings are the same. The footprint is rebuilt as each handed version left it, because a guard can move to
-  another file before it is deleted there; the versions of a file that is gone again belong to it. Without such versions
-  the writer is `not_derived`; no writer is guessed.
+  surroundings are the same, and only a change that lowered their number removed one: it can have moved the one that was
+  left. The footprint is rebuilt as each handed version left it, because a guard can move to another file before it is
+  deleted there; the versions of a file that is gone again belong to it. Without such versions the writer is
+  `not_derived`; no writer is guessed.
 * A renamed file lies under its old path until a change empties that, whatever was written under the new one before.
 ** Where a new file took the old path, its versions begin with the change that made the move. When several changes can
    be that one, no removal of the round has a writer.
