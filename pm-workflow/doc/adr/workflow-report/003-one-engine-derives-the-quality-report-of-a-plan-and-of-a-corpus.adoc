@@ -49,8 +49,9 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
 * The instrument of the false positives publishes a rate per reviewer. It is withheld when no reviewer with findings has
   one, also when the reason is two versions of the reviewer, whose rates the row of the reviewer still shows. The rate
   of a version without a rejection is withheld while its records contradict each other. Only an empty review with
-  findings is looked for per version, and only for a finding whose next observed review was empty: a finding is older
-  than the observation of its review, and a version that changed between them is no contradiction.
+  findings is looked for per version, and not for a finding whose next observed review was not empty: a finding is
+  older than the observation of its review, and a version that changed between them is no contradiction. A finding names
+  no pull request, so the next review can be one of another pull request.
 * A finding of a skipped or open firing, by its task or because that firing was the last one before it, is unattributed.
   So is one of another phase, and one made before its step first fired. An earlier firing is not credited with them.
 * The gate escapes are the findings of the reviewers that were not released, an upper bound. They are withheld unless the
