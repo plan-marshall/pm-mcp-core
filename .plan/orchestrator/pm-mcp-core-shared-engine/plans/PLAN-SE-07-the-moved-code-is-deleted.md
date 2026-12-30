@@ -31,7 +31,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 1. **The diagrams draw a unit of the core (tests unchanged).** The Mermaid text of a unit without a phase is the core's. The grouping by phase, the forms of an instance, the table for a terminal with its four columns, the AsciiDoc tables and the positioned layouts stay pm's and read the core's model. The import of `plan` in `diagram` goes. Every golden file is byte-identical (WFP-4).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. **The moved code is deleted.** The model, lexer, parser and printer, the general checks, pm's interpreter (`StateWalk`, `EngineWalk` and their helpers in `engine`), the projection and what only they used. Of the nine general checks of `verify.check` two do not simply go: the core has no counterpart of `CycleBoundCheck` (the limit of cycles), and the part of `LinkFormCheck` on `consult` and `abort` is pm's; both are kept as rules of pm where PLAN-SE-05 has not done so. `GuardEvaluator` holds the port `GuardFacts`, which `WorkflowEngine.Ports` shows; the port stays. What pm keeps of `ast` and `dsl` moves to `dialect`; a package without a type goes with its guide. A test is deleted only where the core has its case; each of the others runs against the dialect, and the landing counts both. The generators of `pm-workflow:tests` build units of the core. Coverage stays above the limit.
+2. **The moved code is deleted.** The model, lexer, parser and printer, the general checks, pm's interpreter (`StateWalk`, `EngineWalk` and their helpers in `engine`), the projection and what only they used; a refusal that `Projection` alone makes has its rule in the dialect by then (PLAN-SE-06). The tests of PLAN-SE-01 that compare the dialect with the old parser and printer (`PlanUnitReaderTest`, `Mutations`) lose what they compare with: their units and altered lines stay as cases with the expected rule, place and text written down. Of the nine general checks of `verify.check` two do not simply go: the core has no counterpart of `CycleBoundCheck` (the limit of cycles), and the part of `LinkFormCheck` on `consult` and `abort` is pm's; both are kept as rules of pm where PLAN-SE-05 has not done so. `GuardEvaluator` holds the port `GuardFacts`, which `WorkflowEngine.Ports` shows; the port stays. What pm keeps of `ast` and `dsl` moves to `dialect`; a package without a type goes with its guide. A test is deleted only where the core has its case; each of the others runs against the dialect, and the landing counts both. The generators of `pm-workflow:tests` build units of the core. Coverage stays above the limit.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 3. **The specification is split along the core's boundary.** `doc/specification/workflow-dsl/` keeps what is a plan's: words, clauses, state kinds, the rules of pm, the invariants, the instance. What the core defines (the format, its statements, the generic rules, how a unit runs) becomes one statement of what pm requires, with a link to the released page of `workflow-core`. Watch and `Traceability.adoc` follow. No test reads the specification since PLAN-AR-36 (#1358): a test that holds a list of it as a literal names the section in a comment, and that comment follows a section that moves.
@@ -61,9 +61,9 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 ## Claim Labels
 
 - OBSERVED: Of the golden files of the diagrams the core can draw one, `diagram-fixture.mmd`.
-  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@280eeb8 pm-design.adoc:78-82
+  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@280eeb8 pm-design.adoc:78-82
 - OBSERVED: No test opens a file of the specification; `ReservedKeywordsTest` and others hold their lists as literals and name the section in a comment.
-  - verdict: corroborated | checked_at: 256b12047 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: #1358: DocumentReadScanTest in each module; ReservedKeywordsTest.java:31 names the section in a comment
+  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: DocumentReadScanTest in each module; GrammarProductionsHaveAPlaceTest holds its 78 names as a list
 
 ## Expected Surface
 
@@ -158,7 +158,10 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 - OBSERVED: `pm-workflow/doc/developer/workflow-ast.adoc`
 - OBSERVED: `pm-workflow/doc/developer/workflow-dsl.adoc`
 - OBSERVED: `pm-workflow/doc/developer/workflow-diagram.adoc`
-- HYPOTHESIS: `pm-workflow/src/main/java/de/planmarshall/workflow/dialect/`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/dialect/`
+- OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/dialect/`
+- OBSERVED: `pm-workflow/doc/developer/workflow-dialect.adoc`
+- HYPOTHESIS: `pm-workflow/doc/adr/workflow-dialect/`
 - `doc/Traceability.adoc` [append]
 - `doc/plans/owed-outside.adoc` [append]
 
