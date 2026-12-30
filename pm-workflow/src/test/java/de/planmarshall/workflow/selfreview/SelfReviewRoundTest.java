@@ -638,7 +638,7 @@ class SelfReviewRoundTest {
             assertAll(() -> assertEquals("TASK-2", removedBy(changed, first,
                     new FileVersion("A.java", "TASK-2", UNGUARDED)), "the first one left a guard on the line"),
                     () -> assertEquals("TASK-1", removedBy(changed, new FileVersion("A.java", "TASK-1", UNGUARDED),
-                            new FileVersion("A.java", "TASK-2", UNGUARDED + "\n")), "both went at once"));
+                            new FileVersion("A.java", "TASK-2", UNGUARDED + "\n")), "both guards went at once"));
         }
 
         @Test

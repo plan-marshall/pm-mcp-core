@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -144,11 +145,17 @@ final class SurfaceReplay {
         if (left == null || right == null) {
             return false;
         }
-        var lines = left.lines().filter(line -> !line.isBlank()).collect(Collectors.toSet());
-        var others = right.lines().filter(line -> !line.isBlank()).collect(Collectors.toSet());
+        var lines = telling(left);
+        var others = telling(right);
         var size = Math.max(lines.size(), others.size());
         lines.retainAll(others);
         return !lines.isEmpty() && 2 * lines.size() >= size;
+    }
+
+    /** The lines that tell a file apart: none that is blank or of a comment, because every file has the licence. */
+    private static Set<String> telling(String text) {
+        return text.lines().map(String::strip).filter(line -> !line.isEmpty() && !line.startsWith("*")
+                && !line.startsWith("/")).collect(Collectors.toCollection(HashSet::new));
     }
 
     /** Whether the change that begins at a version wrote a path. */

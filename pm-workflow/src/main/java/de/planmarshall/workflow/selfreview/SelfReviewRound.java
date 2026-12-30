@@ -255,8 +255,14 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
     private static Map<SurfaceCandidate, String> writers(Detector detector, List<SurfaceCandidate> found,
             RoundInput input) {
         var writers = new HashMap<SurfaceCandidate, String>();
-        var pending = found.stream().filter(candidate -> !candidate.removed().isEmpty())
-                .collect(Collectors.toCollection(ArrayList::new));
+        var removals = detector.removals(input.surface());
+        var pending = new HashMap<SurfaceCandidate, List<Detector.Removal>>();
+        found.forEach(candidate -> pending.put(candidate, removals.stream()
+                .filter(removal -> removal.path().equals(candidate.path()) && candidate.removed().stream()
+                        .anyMatch(line -> removal.lines().first() <= line.line()
+                                && line.line() <= removal.lines().last()))
+                .toList()));
+        pending.values().removeIf(List::isEmpty);
         var versions = input.versions().stream().filter(version -> detector.contentClasses()
                 .contains(SurfacerSelection.contentClassOf(version.path()))).toList();
         var replay = new SurfaceReplay(input.surface(), versions);
@@ -267,12 +273,9 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var unsure = new HashSet<SurfaceCandidate>();
         for (var written : replay.ends()) {
             var files = replay.after(written);
-            // the lines of a member are one candidate or several, depending on what else was gone then
-            var missing = detector.detect(files).stream().collect(Collectors.groupingBy(SurfaceCandidate::path,
-                    Collectors.flatMapping(each -> each.removed().stream(), Collectors.toSet())));
-            pending.removeIf(candidate -> !missing.getOrDefault(candidate.path(), Set.of())
-                    .containsAll(candidate.removed()));
-            for (var candidate : pending) {
+            var missing = Set.copyOf(detector.removals(files));
+            pending.values().removeIf(each -> !missing.containsAll(each));
+            for (var candidate : pending.keySet()) {
                 if (replay.isUnseen(candidate.path(), files)) {
                     // nobody knows what the file held then, so only an earlier change can be named
                     unsure.add(candidate);

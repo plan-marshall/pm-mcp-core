@@ -77,6 +77,12 @@ public final class RemovedGuardDetector implements Detector {
         return groups.stream().map(RemovedGuardDetector::candidate).toList();
     }
 
+    @Override
+    public List<Removal> removals(ReviewSurface surface) {
+        return new GuardMatching(surface).gone().stream().map(placed -> new Removal(placed.source().path(),
+                placed.guard().lines(), placed.guard().kind() + " " + placed.guard().subject())).toList();
+    }
+
     /** Whether two removed guards are one place: one statement, or a member the head no longer has. */
     private static boolean belongs(Placed first, Placed other) {
         if (!first.source().equals(other.source()) || !first.guard().member().equals(other.guard().member())) {
