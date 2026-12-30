@@ -42,6 +42,9 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.verify.VerificationResult;
+import de.planmarshall.workflow.verify.WorkflowCatalog;
+import de.planmarshall.workflow.verify.WorkflowValidator;
 
 /**
  * The deterministic interpreter of one workflow unit (PM-IMPL-5; PM-WF-1: only verified units run; PM-WF-16: sub-workflow
@@ -223,7 +226,7 @@ public final class WorkflowEngine {
      * @throws UnverifiedUnitException if the unit, or a sub-workflow it calls, violates a rule of the verifier, or a
      *                                 called sub-workflow is not in the catalog
      */
-    public WorkflowEngine(WorkflowDefinition unit, UnitCatalog catalog, UnitVerifier validator,
+    public WorkflowEngine(WorkflowDefinition unit, WorkflowCatalog catalog, WorkflowValidator validator,
             PrimitiveRegistry registry, ParameterBinder binder, Ports ports) {
         this.unit = Objects.requireNonNull(unit, "unit");
         Objects.requireNonNull(catalog, "catalog");
@@ -723,8 +726,8 @@ public final class WorkflowEngine {
     }
 
 
-    private static void verifyWithCallees(WorkflowDefinition definition, UnitCatalog catalog,
-            UnitVerifier validator, Map<String, WorkflowDefinition> verified) {
+    private static void verifyWithCallees(WorkflowDefinition definition, WorkflowCatalog catalog,
+            WorkflowValidator validator, Map<String, WorkflowDefinition> verified) {
         if (verified.containsKey(definition.id())) {
             return;
         }
@@ -736,7 +739,7 @@ public final class WorkflowEngine {
         for (var state : definition.states().values()) {
             if (state.behavior() instanceof StateBehavior.SubWorkflowCall call) {
                 var callee = catalog.find(call.subWorkflowId()).orElseThrow(() -> new UnverifiedUnitException(
-                        call.subWorkflowId(), UnitVerdict.clean()));
+                        call.subWorkflowId(), new VerificationResult(List.of())));
                 verifyWithCallees(callee, catalog, validator, verified);
             }
         }
@@ -758,13 +761,13 @@ public final class WorkflowEngine {
         private final String unitId;
 
         /** What the verifier found; not part of the serialized form. */
-        private final transient @Nullable UnitVerdict verification;
+        private final transient @Nullable VerificationResult verification;
 
         /**
          * @param unitId       the refused unit
          * @param verification what the verifier found; empty violations for a called unit the catalog does not hold
          */
-        UnverifiedUnitException(String unitId, UnitVerdict verification) {
+        UnverifiedUnitException(String unitId, VerificationResult verification) {
             super(verification.passed()
                     ? "the sub-workflow '%s' is not in the catalog".formatted(unitId)
                     : "the unit '%s' violates %d rules of the verifier, the first: %s".formatted(unitId,
@@ -779,8 +782,8 @@ public final class WorkflowEngine {
         }
 
         /** @return what the verifier found; empty after deserialization or for a unit the catalog does not hold */
-        public UnitVerdict verification() {
-            return verification == null ? UnitVerdict.clean() : verification;
+        public VerificationResult verification() {
+            return verification == null ? new VerificationResult(List.of()) : verification;
         }
     }
 }

@@ -22,6 +22,7 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.engine.AddressResolution.Reason;
 import de.planmarshall.workflow.engine.AddressResolution.Refused;
 import de.planmarshall.workflow.engine.AddressResolution.Resolved;
+import de.planmarshall.workflow.verify.EntityKindRegistry;
 
 /**
  * Resolves an {@link EntityAddress} within the scope it addresses (PM-ARCH-4: an entity is addressed with its scope and
@@ -52,14 +53,14 @@ public final class EntityAddressResolver {
     private static final String EPIC_KIND = "epic";
 
     private final PendingEntryReader entries;
-    private final RegisteredEntityKinds entityKinds;
+    private final EntityKindRegistry entityKinds;
 
     /**
      * @param entries     the port that reads the pending entry record of a bootstrap
      * @param entityKinds the entity kinds the units of the scopes are verified against
      * @throws NullPointerException if an argument is {@code null}
      */
-    public EntityAddressResolver(PendingEntryReader entries, RegisteredEntityKinds entityKinds) {
+    public EntityAddressResolver(PendingEntryReader entries, EntityKindRegistry entityKinds) {
         this.entries = Objects.requireNonNull(entries, "entries");
         this.entityKinds = Objects.requireNonNull(entityKinds, "entityKinds");
     }
@@ -125,11 +126,9 @@ public final class EntityAddressResolver {
         if (!(node.behavior() instanceof StateBehavior.ModelJob modelJob)) {
             return notInScope(address, "its current state '%s' hosts no task".formatted(node.id()));
         }
-        var kind = modelJob.entityKind();
-        if (!entityKinds.isRegistered(kind)) {
-            throw new IllegalArgumentException("the task state '%s' names the unregistered entity kind '%s'"
-                    .formatted(node.id(), kind));
-        }
+        var kind = entityKinds.find(modelJob.entityKind()).orElseThrow(() -> new IllegalArgumentException(
+                "the task state '%s' names the unregistered entity kind '%s'".formatted(node.id(),
+                        modelJob.entityKind())));
         var entity = address.entity();
         Optional<TaskEntry> task;
         if (modelJob.fanOutPrimitiveId() != null || modelJob.rolesPrimitiveId() != null) {
@@ -139,7 +138,7 @@ public final class EntityAddressResolver {
                     .filter(entry -> entry.queueTaskId().equals(entity))
                     .findFirst();
         }
-        return task.<AddressResolution>map(entry -> new Resolved(address, kind, entry.queueTaskId()))
+        return task.<AddressResolution>map(entry -> new Resolved(address, kind.name(), entry.queueTaskId()))
                 .orElseGet(() -> notInScope(address, "the state '%s' holds no such task".formatted(node.id())));
     }
 

@@ -56,7 +56,6 @@ import de.planmarshall.workflow.ast.UnitFrontmatter;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.ast.WorkflowScope;
-import de.planmarshall.workflow.engine.UnitVerifier;
 import de.planmarshall.workflow.setup.MachineOnboarding;
 
 /**
@@ -83,7 +82,7 @@ import de.planmarshall.workflow.setup.MachineOnboarding;
  *
  * @since 0.1
  */
-public final class WorkflowValidator implements UnitVerifier {
+public final class WorkflowValidator {
 
     /**
      * The abort terminals. The engine enters them by the operator's abort, a transition no unit declares, so they
@@ -239,7 +238,6 @@ public final class WorkflowValidator implements UnitVerifier {
      * @return every violation of the unit; {@link VerificationResult#passed()} when there is none
      * @throws NullPointerException if the definition is {@code null}
      */
-    @Override
     public VerificationResult verify(WorkflowDefinition definition) {
         return verify(definition, Map.of());
     }

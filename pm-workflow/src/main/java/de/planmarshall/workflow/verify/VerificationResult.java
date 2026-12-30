@@ -11,8 +11,6 @@ package de.planmarshall.workflow.verify;
 
 import java.util.List;
 
-import de.planmarshall.workflow.engine.UnitVerdict;
-
 /**
  * Every violation and every advisory {@link WorkflowValidator} found in one unit (PM-IMPL-5). A violation refuses the
  * unit. An advisory reports what the specification asks to be reported without failing validation: a state or an
@@ -24,7 +22,7 @@ import de.planmarshall.workflow.engine.UnitVerdict;
  * @param advisories the advisories in that order; they never decide whether the unit passes
  * @since 0.1
  */
-public record VerificationResult(List<Violation> violations, List<Violation> advisories) implements UnitVerdict {
+public record VerificationResult(List<Violation> violations, List<Violation> advisories) {
 
     /**
      * Copies the violations and the advisories into immutable lists.
@@ -51,7 +49,6 @@ public record VerificationResult(List<Violation> violations, List<Violation> adv
     /**
      * @return {@code true} when the unit violates no rule, whatever its advisories
      */
-    @Override
     public boolean passed() {
         return violations.isEmpty();
     }

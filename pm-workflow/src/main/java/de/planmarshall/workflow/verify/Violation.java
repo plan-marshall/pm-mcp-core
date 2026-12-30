@@ -15,7 +15,6 @@ import java.util.Objects;
 import lombok.Builder;
 
 import de.planmarshall.workflow.ast.SourceLocation;
-import de.planmarshall.workflow.engine.UnitVerdict;
 
 /**
  * One violation of a {@link VerificationRule} (PM-IMPL-5). A violation is a value, never an exception.
@@ -27,8 +26,7 @@ import de.planmarshall.workflow.engine.UnitVerdict;
  * @since 0.1
  */
 @Builder
-public record Violation(VerificationRule rule, String stateId, SourceLocation location, String message)
-        implements UnitVerdict.RuleViolation {
+public record Violation(VerificationRule rule, String stateId, SourceLocation location, String message) {
 
     /**
      * Refuses a missing component.
