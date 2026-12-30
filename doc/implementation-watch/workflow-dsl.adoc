@@ -550,7 +550,7 @@ Anchor:: link:../specification/workflow-dsl/06-reusable-sub-workflows.adoc#_six_
 link:../specification/state-catalogue/05-git-commit-and-push.adoc#state-catalogue-git[State Catalogue § `git.commit_and_push`],
 link:../../pm-providers/pm-provider-git/doc/adr/provider-git-primitive/009-an-absent-message-is-the-primitives-clean-tree-route.adoc[ADR provider-git-primitive 009]
 Hazard:: The clean-tree route of `none_assert_clean` is safe only while the assembly's `ParameterBinder` binds
-`message = null` on it and nowhere else. The engine's `WorkflowEngine.resolve` resolves the inputs of a sub-workflow
+`message = null` on it and nowhere else. The engine's `CallBinding.resolve` resolves the inputs of a sub-workflow
 call; the primitive's parameters are the binder's, and a binder that supplies a message on the clean-tree route, or none
 on a dirty one, turns the route into an empty commit or a spurious `commit_failed`. Nothing in this repository observes
 the binder.

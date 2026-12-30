@@ -1,0 +1,14 @@
+#### start
+== 0 start
+step: resting adjudicate.vote awaits TASK_SETTLED
+settled: cmd-f465b9a16a9e786e test.proceed -> done reason=null job=null raised=null
+status: {"format_version":1,"scope_type":"plan","scope_id":"golden-plan","title":null,"created_at":"2026-10-12T10:00:00Z","phase_entered_at":"2026-10-12T10:00:00Z","pause":null,"phase":"phase-1-init","outcome":null,"terminal_reason":null,"instance_version":null,"setup_aspect":null,"state":"adjudicate.vote","call_stack":[],"slots":{},"loop_back_iteration":0,"retry_counters":{},"commit_attempt_caps":null,"outline_loop_backs":0,"outline_review_revisions":0,"policy_counters":{},"waiver_requests":[],"active_jobs":{},"active_job":{"state_id":"adjudicate.vote","job_id":"adjudicate.vote"},"active_tasks":{"vote":{"queue_task_id":"qt-0000000000000001","role":"voter","state":"queued","outcome":null,"reason":null}},"pending_condition":null,"updated_at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":1,"event":"entered","node":"adjudicate.collect","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":2,"event":"left","node":"adjudicate.collect","call_path":[],"phase":"phase-1-init","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":3,"event":"entered","node":"adjudicate.vote","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+== 1 TasksSettled
+step: ended decided SUCCESS
+status: {"format_version":1,"scope_type":"plan","scope_id":"golden-plan","title":null,"created_at":"2026-10-12T10:00:00Z","phase_entered_at":"2026-10-12T10:01:00Z","pause":null,"phase":"completed","outcome":null,"terminal_reason":null,"instance_version":null,"setup_aspect":null,"state":"adjudicate.decided","call_stack":[],"slots":{},"loop_back_iteration":0,"retry_counters":{},"commit_attempt_caps":null,"outline_loop_backs":0,"outline_review_revisions":0,"policy_counters":{},"waiver_requests":[],"active_jobs":{},"active_job":null,"active_tasks":{},"pending_condition":null,"updated_at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":4,"event":"left","node":"adjudicate.vote","call_path":[],"phase":"phase-1-init","outcome":"approved","instance_version":1,"at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":5,"event":"entered","node":"adjudicate.decided","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:01:00Z"}
+
