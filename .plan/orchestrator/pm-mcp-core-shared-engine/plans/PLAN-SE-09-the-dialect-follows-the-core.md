@@ -108,6 +108,7 @@ The plan dialect of PLAN-SE-01 takes what `workflow-core` admits since cuioss/cu
 
 ## Dependencies and Sequencing
 
+- Not waited for: cuioss/cui-workflow#74. Its point 5 (the spacing of tokens the printer does not read) would replace the column rewriting of `Canonical`; deliverable 2 is built without it.
 - Depends on: PLAN-SE-01
 - Waits outside this epic: **cuioss/cui-workflow#70 and #73 have landed and their snapshot is published** (operator, 2026-12-30). Then this plan is the first to start. Part one needs #73 alone: if #70 is much later, the orchestrator asks the operator whether part one starts before it.
 - Part two changes `ComposedUnitsGenericRulesTest` and `ComposedVersionsGoldenTest`, whose imports part 2 of PLAN-SE-02 (#1361) changes. If that has not landed when part two starts, part two takes it in with a merge of `main` before its own.

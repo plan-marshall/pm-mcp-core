@@ -64,6 +64,8 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 - 2026-12-30 — **Operator: PLAN-SE-09 is staged before PLAN-SE-03** (handle-open 2, "1"). It adapts the dialect to #70 and #73 and closes F2, F4 and F6 of `landings/PLAN-SE-01.md`; it starts after both issues have landed. F1, a parameter written `text?`, it only pins: pm admits `text` and `text?` for one action, an action has one declaration, so the core has to give way (~90 %, by reading). Not taken: a pinned snapshot before #73 merges.
 - 2026-12-30 — **`cui-workflow` agreed: settled outcomes hold for a call too** (#70, issuecomment-8223682503). Keyed by the unit and the state that make the call; planned there, not built. The open defect on it is closed; the merged form is checked with the watch on #70.
 - 2026-12-30 — **The gap in pm's own rule for calls goes into PLAN-SE-09 as deliverable 5** (~80 %, threshold 70). It is the first plan to start, its deliverable 4 composes the versions that show it, and PLAN-SE-05 compares pm's verdict with the core's. Not taken: PLAN-SE-05, which measures that verdicts stay the same.
+- 2026-12-30 — **Operator: the plans are searched for more that `cui-workflow` should cover.** Result: one new issue, cuioss/cui-workflow#74 (two points that block, four that cost a workaround, three small ones), and a line at #70 for the conformance kit (issuecomment-8224158080). Not asked: the rows its page `open-points.adoc` holds, a trace of a step, a value in `Frame`.
+- 2026-12-30 — **PLAN-SE-03 and PLAN-SE-05 wait for #74, points 1 and 2; PLAN-SE-09 does not** (~90 %). The operator's rule, no plan before #70 and #73, stays as it is.
 
 ## Open Defects
 
@@ -71,11 +73,14 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
   [keep: open_item — PLAN-SE-09 closes it]
 - **The new snapshot of #73 turns a test of `main` red.** `version.cui-workflow` is a `SNAPSHOT` that each build fetches anew (`.mvn/settings.xml`, `updatePolicy` `always`), and `Mutations.GAPS` pins nine lines the core refuses; #73 admits six of them without a change here (`entry state`, `link next state`, `detour:state`, three lists as a default). From its publication `PlanUnitReaderTest` fails in every pull request of the repository. PLAN-SE-09, part one, takes it as the first plan after the wait; part 2 of PLAN-SE-02 (#1361) cannot merge in between, if it is still open then.
   [keep: open_item — PLAN-SE-09 part one closes it]
-- **The core refuses a unit whose act declares a parameter `text?`** (F1). `BindingCheck.act` compares the optional flag, pm compares name, type and bounds. A unit pm admits does not run then (PLAN-SE-03, PLAN-SE-05). No declaration of the dialect fits both forms, so it is a matter of `cui-workflow`; neither #70 nor #73 has it. Whether it is written there is the operator's word.
-  [keep: open_item — owed to cui-workflow, not asked there yet]
+- **The core refuses a unit whose act declares a parameter `text?`** (F1). `BindingCheck.act` compares the optional flag, pm compares name, type and bounds. A unit pm admits does not run then (PLAN-SE-03, PLAN-SE-05). No declaration of the dialect fits both forms, so it is a matter of `cui-workflow`: asked at #70 on the operator's word (issuecomment-8224005552), not answered yet.
+  [keep: open_item — owed to cui-workflow, asked at #70]
+- **The core cannot bind an input with a default or a slot, and refuses `plan.aborted`** (both block PLAN-SE-03 and PLAN-SE-05; read on 2026-12-30, not run). `CallsCheck.isOwed` and `Passage.call` ask the resolver only for a type of the dialect; `GraphCheck` refuses a state that no route reaches. Asked as cuioss/cui-workflow#74, points 1 and 2.
+  [keep: open_item — owed to cui-workflow, asked as #74]
 
 ## Watches
 
+- **cuioss/cui-workflow#74** is answered and lands. Trigger: an answer there, or its merge; then PLAN-SE-03 and PLAN-SE-05 are compared with it, PLAN-SE-06 and -07 for points 5, 6 and the diagram.
 - **cuioss/cui-workflow#70 and #73** land. Trigger: their merge and the snapshot behind it; then compare the merged form with PLAN-SE-03 and -05 (_Waits outside_), and only then `next`.
 - The version of the core is a snapshot until `cui-workflow` releases 0.1.0, which waits for this epic (history.md:62-62). Trigger: the landing of PLAN-SE-07; then one change of the property.
 - The core moves: the specs cite `915b681`, read again up to `280eeb8` (2026-12-30) without a change of `workflow-core` (history.md:63-63). Trigger: every emit; re-read what changed since.
