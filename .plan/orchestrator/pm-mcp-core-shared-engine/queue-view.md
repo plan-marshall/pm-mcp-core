@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-30: PLAN-SE-01 (#1352) and PLAN-SE-04 (#1353) have landed and are analyzed; of PLAN-SE-02 part 1 is on main (#1354) and part 2 is pull request 1361. NO PLAN IS EMITTED before cuioss/cui-workflow#70 and #73 have landed (operator, 2026-12-30). OPERATOR DECISIONS: (1) whether the case the design of #70 leaves out, a call whose route was pruned, is written to that issue now; (2) whether a small plan before PLAN-SE-03 answers the test the snapshot of #73 turns red and closes the findings of landings/PLAN-SE-01.md. Must not run beside PLAN-SE-02: PLAN-CL-121, PLAN-KIT-16 and PLAN-KIT-18. NEXT: on the landing of PLAN-SE-02 part 2, analyze it; on the landing of the two issues, compare them with PLAN-SE-03 and PLAN-SE-05, then next.
+**Resume anchor**: 2026-12-30: PLAN-SE-01 (#1352) and PLAN-SE-04 (#1353) have landed and are analyzed; of PLAN-SE-02 part 1 is on main (#1354) and part 2 is pull request 1361. NO PLAN IS EMITTED before cuioss/cui-workflow#70 and #73 have landed (operator, 2026-12-30). The case the design of #70 leaves out, a call whose route was pruned, is written to that issue (issuecomment-8223387025); check the merged form for it. OPERATOR DECISION: whether a small plan before PLAN-SE-03 answers the test the snapshot of #73 turns red and closes the findings of landings/PLAN-SE-01.md. Must not run beside PLAN-SE-02: PLAN-CL-121, PLAN-KIT-16 and PLAN-KIT-18. NEXT: on the landing of PLAN-SE-02 part 2, analyze it; on the landing of the two issues, compare them with PLAN-SE-03 and PLAN-SE-05, then next.
 **Phase**: orchestrating
 **Archived**: 2 rows in queue/archive/, 2 files in plans/archive/ and 1 charters in workstreams/archive/
 **Running**:
