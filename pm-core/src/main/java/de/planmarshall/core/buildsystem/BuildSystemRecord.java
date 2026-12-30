@@ -59,9 +59,9 @@ boolean enabled) {
         wrappers = List.copyOf(Objects.requireNonNull(wrappers, "wrappers"));
         canonicalTemplates = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(canonicalTemplates,
                 "canonicalTemplates")));
-        commandNames = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(commandNames, "commandNames")));
         var names = new TreeMap<String, List<String>>();
-        commandNames.forEach((verb, values) -> names.put(verb, List.copyOf(Objects.requireNonNull(values, verb))));
+        Objects.requireNonNull(commandNames, "commandNames")
+                .forEach((verb, values) -> names.put(verb, List.copyOf(Objects.requireNonNull(values, verb))));
         commandNames = Collections.unmodifiableMap(names);
         discoveryTemplates = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(discoveryTemplates,
                 "discoveryTemplates")));

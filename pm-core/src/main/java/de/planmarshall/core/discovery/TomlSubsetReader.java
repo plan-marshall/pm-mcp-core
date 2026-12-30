@@ -119,12 +119,17 @@ public final class TomlSubsetReader {
                         }
                         continue;
                     }
-                    if (character == quote && index + 2 < line.length() && line.charAt(index + 1) == quote
-                            && line.charAt(index + 2) == quote) {
-                        kept.append(character).append(character).append(character);
-                        quote = 0;
-                        triple = false;
-                        index += 3;
+                    if (character == quote) {
+                        var run = 0;
+                        while (index + run < line.length() && line.charAt(index + run) == quote) {
+                            run++;
+                        }
+                        kept.append(line, index, index + run);
+                        index += run;
+                        if (run >= 3) {
+                            quote = 0;
+                            triple = false;
+                        }
                         continue;
                     }
                     kept.append(character);

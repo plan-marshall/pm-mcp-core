@@ -116,9 +116,9 @@ Source:: plan-marshall truthful-signals PLAN-TRUTH-150 D3.
 
 Anchor:: link:../specification/domain-extensions/08-catalogue-records.adoc#project-command-names[Domain Extensions § Commands a Project Names Itself],
 link:../specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb[Job Runtime § Server-Only `prepare` Verb]
-Hazard:: The shipped `pyproject` templates call `-m pytest`, `-m ruff` and `-m pip`, and the only way to run them is the wrapper `pw`,
-whose argument parser refuses `-m` (exit 2, `unrecognized arguments`): no Python project can build with them. The shipped npm templates name
-`lint`, `typecheck` and `test:integration` whether or not the project has them. A package in a subfolder is not prepared, so its builds
+Hazard:: The shipped `pyproject` templates called `-m pytest`, `-m ruff` and `-m pip`, and the only way to run them was the wrapper `pw`,
+whose argument parser refuses `-m` (exit 2, `unrecognized arguments`): no Python project could build with them. The shipped npm templates named
+`lint`, `typecheck` and `test:integration` whether or not the project had them. A package in a subfolder is not prepared, so its builds
 in a new worktree fail for want of `node_modules/`. plan-marshall read the names from each project; the
 transfer kept its log parsers and time bounds and lost that.
 Guard:: **Built by PLAN-AR-37** (runbook lane of the epic `pm-mcp-core-architecture`): the required `command_names`

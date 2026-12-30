@@ -191,6 +191,15 @@ class TomlSubsetReaderTest {
         }
 
         @Test
+        @DisplayName("reads a multi-line string that ends with a quote character")
+        void readsMultiLineStringEndingInAQuote() {
+            var table = parse("quoted = \"\"\"a\"\"\"\"\n");
+
+            assertEquals(new TomlString("a\""), table.member("quoted").orElseThrow(),
+                    "The quote before the closing delimiter is content");
+        }
+
+        @Test
         @DisplayName("reads arrays and inline tables")
         void readsArraysAndInlineTables() {
             var table = parse("""

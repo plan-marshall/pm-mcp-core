@@ -70,8 +70,9 @@ class PackageManagerRefusalTest {
         Files.writeString(fixture.root.resolve("package.json"), json);
     }
 
-    private void assertPipelineRefused(String manager, String verb, JobVerification outcome) {
-        var refusal = assertInstanceOf(JobVerification.Refused.class, outcome, "The job is refused").refusal();
+    private void assertPipelineRefused(String manager, JobVerification outcome) {
+        var refusal = assertInstanceOf(JobVerification.Refused.class, outcome,
+                "The npm job is refused before launch").refusal();
         assertAll(
                 () -> assertEquals(Reason.VERB_NOT_SUPPORTED, refusal.reason(), "The refusal is verb_not_supported"),
                 () -> assertTrue(refusal.detail().contains(manager), "The refusal names the package manager"));
@@ -90,7 +91,7 @@ class PackageManagerRefusalTest {
     private void assertEveryVerbRefused(String manager) {
         for (var verb : VERBS) {
             var request = fixture.request(fixture.root.toString(), new HostToolBuild(verb, null));
-            assertPipelineRefused(manager, verb, fixture.verify(fixture.pipeline(), request));
+            assertPipelineRefused(manager, fixture.verify(fixture.pipeline(), request));
         }
         assertServerPrepareRefused(manager);
         assertFalse(Files.exists(fixture.root.resolve("package-lock.json")), "No package-lock file appears");

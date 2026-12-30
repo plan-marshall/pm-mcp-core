@@ -103,6 +103,25 @@ class PyprojectParserTest {
     }
 
     @Test
+    @DisplayName("merges the aliases of the matching operating system table as pw does")
+    void readsMatchingOsAliases(@TempDir Path moduleRoot) {
+        var platform = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT);
+        var system = platform.contains("win") ? "win" : platform.contains("mac") || platform.contains("darwin")
+                ? "darwin" : platform.contains("linux") ? "linux" : platform;
+        var descriptor = parse(moduleRoot, """
+                [tool.pyprojectx.aliases]
+                shared = "true"
+                [tool.pyprojectx.os.%s.aliases]
+                system-alias = "true"
+                [tool.pyprojectx.os.plan9.aliases]
+                other-system = "true"
+                """.formatted(system));
+
+        assertEquals(Set.of("shared", "system-alias"), descriptor.aliases(),
+                "Only the matching system alias table is merged");
+    }
+
+    @Test
     @DisplayName("refuses a pyproject with an unsupported construct")
     void refusesUnsupportedConstruct(@TempDir Path moduleRoot) {
         var content = "[project]\nreleased = 2026-12-10\n";
