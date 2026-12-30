@@ -1,0 +1,79 @@
+= ADR 038: `pm-workflow` Stands on the Shared Workflow Core
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+`pm-workflow` holds a workflow engine of its own: a parser and a printer of the unit text, a verifier and an
+interpreter. The generic half of such an engine (a graph of states, steps and routes, its text format, the checks
+that hold for every graph, the interpreter loop) knows nothing of plans, jobs, roles or phases. That half exists a
+second time as the module `workflow-core` of `cuioss/cui-workflow`, open source under Apache-2.0, written so that a
+product supplies its own words, clauses, step kinds, guard atoms and actions as a dialect
+(https://github.com/cuioss/cui-workflow/blob/main/doc/adr/0003-Apache-20_on_Maven_Central.adoc[ADR-0003 of
+`cui-workflow`]). The operator decided on 2026-12-28 that the engine of the product moves onto that core, one plan
+after the other (epic `pm-mcp-core-shared-engine`), and approved the dependency for `pm-workflow`.
+
+`AGENTS.md` forbids a dependency without the operator's word, and the dependency rules of the root POM say for every
+module what it may stand on. The core has no release yet.
+
+== Decision
+
+* `pm-workflow` depends on `de.cuioss:workflow-core` at compile scope, and on its `tests`-classified test JAR, the
+  conformance kit with its neutral test dialect, at test scope. Nothing else of `cui-workflow` is consumed.
+* Both versions come from the one property `version.cui-workflow` of the root POM. It is `0.1.0-SNAPSHOT`: the profile
+  `cuioss-snapshots` of `.mvn/settings.xml` resolves it from the Central snapshot repository, the way it resolves
+  `git-core`, and the group id filter of `.mvn/rrf` already admits `de.cuioss` there. The property moves to the first
+  release of the library when there is one.
+* No other module depends on the core. The enforcer execution `shared-engine` of the root POM bans
+  `de.cuioss:workflow-core` in every module and is switched off in `pm-workflow` alone
+  (`pm.guard.shared-engine.skip`); the fixtures `foundation-shared-engine`, `runtime-shared-engine` and
+  `provider-shared-engine` below `src/guard-controls` prove it in `BuildGuardsIT`. The bans that held for
+  `pm-workflow` before (the execution `workflow`) are unchanged.
+* Inside `pm-workflow` the core is named by the package `de.planmarshall.workflow.dialect` alone, until a later plan
+  of the epic moves a further part; a test of the module holds that.
+* The artifacts of the product stay where they are: the organisation's registry and nowhere else. The dependency adds
+  no deployment target.
+
+== Alternatives Considered
+
+* *Keep one engine per product.* Not taken: the generic half is the same work twice, and a defect found in one is not
+  fixed in the other.
+* *Copy the sources of the core into `pm-workflow`.* Not taken: a copy drifts, and the conformance kit of the core
+  would test a text the product no longer runs.
+* *Wait for the first release of the core.* Not taken: the dialect of the product is what shows the core what it still
+  lacks, so the release would be cut before its first consumer has read one unit with it. The cost is a moving
+  `SNAPSHOT`, named below.
+* *The core in `pm-core`, for every module.* Not taken: the foundation, `pm-runtime` and the providers need no
+  workflow graph, and a type of the core in their signatures would tie them to the engine.
+
+== Consequences
+
+* A new build of the `SNAPSHOT` reaches every branch at once, like `git-core` and `pm-api`: a test of `pm-workflow`
+  that fails on several branches together is first held against the time of the last snapshot build
+  (`https://central.sonatype.com/repository/maven-snapshots/de/cuioss/workflow-core/0.1.0-SNAPSHOT/maven-metadata.xml`).
+* What the core lacks is asked for in `cuioss/cui-workflow` and not built around in `pm-workflow`.
+* *How the dependency is taken back.* Until the last plan of the epic deletes the engine of `pm-workflow`, the old
+  parser, printer, verifier and interpreter stay in force and no caller of the product reaches the core. Taking it
+  back is then one change: delete the package `dialect` with its tests, the two tests of it that stand in other
+  packages (`verify/PrimitiveActionTest`, `plan/ComposedUnitsGenericRulesTest`), the two dependencies of
+  `pm-workflow/pom.xml`, the two managed entries and the property of the root POM, the execution `shared-engine` with
+  its switch, its three fixtures and their rows and message in `BuildGuardsIT`, and the lines of `AGENTS.md`; this ADR
+  is then marked superseded. After the old engine is deleted,
+  taking the core back means writing an engine again, which is a decision of its own.
+
+== Source
+
+* The spec PLAN-SE-01 of the epic `pm-mcp-core-shared-engine` (no work package below `doc/plans/` names this work).
+* https://github.com/cuioss/cui-workflow/blob/main/doc/adr/0003-Apache-20_on_Maven_Central.adoc[ADR-0003 of
+  `cui-workflow`]: the core is published under Apache-2.0 on Maven Central.
+* Module Structure § Artifact Flow, in the specification of the product in `plan-marshall-documentation` (file
+  `01-repositories-and-modules.adoc` of `module-structure`): what leaves the product, and that `pm-workflow` alone
+  consumes the core.
+* link:010-the-coding-skills-and-the-accepted-exception.adoc[ADR 010], for how an approved dependency is recorded.

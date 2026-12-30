@@ -14,6 +14,7 @@
     <properties>
         <!-- Switches on the rule of the root POM for pm-workflow -->
         <pm.guard.workflow.skip>false</pm.guard.workflow.skip>
+        <pm.guard.shared-engine.skip>true</pm.guard.shared-engine.skip>
         <maven.jar.plugin.automatic.module.name>de.planmarshall.workflow</maven.jar.plugin.automatic.module.name>
     </properties>
     <dependencies>
@@ -30,6 +31,19 @@
         <dependency>
             <groupId>de.planmarshall</groupId>
             <artifactId>pm-core</artifactId>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+        <!-- The generic half of the workflow engine, which the plan dialect (package dialect) is written for
+             (operator's word of 2026-12-28; ADR doc/adr/038). -->
+        <dependency>
+            <groupId>de.cuioss</groupId>
+            <artifactId>workflow-core</artifactId>
+        </dependency>
+        <!-- Its conformance kit and neutral test dialect (test scope, `tests` classifier). -->
+        <dependency>
+            <groupId>de.cuioss</groupId>
+            <artifactId>workflow-core</artifactId>
             <type>test-jar</type>
             <scope>test</scope>
         </dependency>
