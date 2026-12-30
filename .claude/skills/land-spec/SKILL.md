@@ -151,7 +151,10 @@ other modules, and how links and documents are checked in a worktree. Evidence i
   file which are loaded and which are still to load: after a compaction the rest is easily forgotten.
 - Follow `traced-implementation`: the trace matrix before code; the specification, watch and traceability changes of
   this repository go into the same pull request. A documentation pull request it requires in
-  `plan-marshall-documentation` passes the same gates and merges after the one here.
+  `plan-marshall-documentation` merges after the one here. That repository has no CI, no review bot, no merge queue and
+  no provider configured for `ci`, so plain `gh` with `--repo plan-marshall/plan-marshall-documentation` is the way
+  there: `gh pr create`, the link check (`references/evidence.md`) on the final commit against `origin/main`, then
+  `gh pr merge <N> --squash --match-head-commit <that commit>`.
 
 ## Gates
 
@@ -256,6 +259,9 @@ other modules, and how links and documents are checked in a worktree. Evidence i
      `resolve` says. Do the same without being asked when the fixes since the last full review change what is deleted,
      what a model may read or what an operator's word covers: the review of such a head, which no gate asked for, took
      25 minutes and found a way for a source to be marked `clean` without a screening.
+   - A trigger comment posted right after a push can stay without any effect: CodeRabbit ignored one, and it was seen
+     only 23 minutes later. Post it when the checks of the new head are done, and look some minutes later whether its
+     status comment names a review of that head.
    - `ci pr wait-for-comments` (never `sleep`) returns as soon as a reviewer changes anything, its status comment
      included: whether a review arrived is read from the times of the reviewer's own entries in `ci pr reviews`. Your
      replies in a thread are listed there too, as reviews of the account that posted them.
@@ -294,7 +300,8 @@ other modules, and how links and documents are checked in a worktree. Evidence i
      lines, have one fresh agent review the commits since the last full review, as in gate 2, once the tests of their
      modules are green and before the build of gate 1. Eight hundred lines of fixes, reviewed only after that build had
      started, held three major findings, one of them a file of the operator deleted against their later choice: it cost
-     another round of all gates.
+     another round of all gates. What such a reading finds is fixed and read again, by the same agent, until a reading
+     finds nothing: in one run most of what the later readings found was in the fixes of the earlier ones.
    - Collect every fix of a review, wording included, into one push. With a limit of one review per hour (CodeRabbit)
      and a spec that asks for the review of the final head, each further push can cost up to an hour.
    - A finding that a guide or a recipe leaves out a step is searched for in the whole document, before the fix is
@@ -424,17 +431,21 @@ other modules, and how links and documents are checked in a worktree. Evidence i
 
 1. Do what the spec asks for after a merge. Then, from the main checkout: `git worktree remove <worktree>` (never with
    force), `git-workflow prune-local-and-remote-ref --project-dir . --head <branch>` for every branch of the plan,
-   `git-workflow switch-and-pull --project-dir . --base main`. Never `git branch -D`. When the main checkout is on a
-   branch that is neither `main` nor one of this plan, another session works there: leave the checkout as it is, skip
-   `switch-and-pull` and name that in the landing.
+   `git-workflow switch-and-pull --project-dir . --base main`. Never `git branch -D`. Remove every further worktree of
+   the run too. `git worktree remove` checks for uncommitted files only: in a detached worktree, look first with
+   `git log HEAD --not --branches --remotes` for commits that are on no branch, since nothing points to them afterwards.
+   When the main checkout is on a branch that is neither `main` nor one of this plan, another session works there: leave the
+   checkout as it is, skip `switch-and-pull` and name that in the landing.
    - Read the workflow runs of the merge commit on `main` until they are done
      (`gh run list --branch main --commit <merge commit>`, `gh run watch <id>`): a green merge queue does not make them
      green, and a failed build on `main` has skipped the deploy after it. A run that is missing right after the merge
      may not exist yet: list them again after a minute, and once more after five, before you take the list as complete.
-     Read the log of a failed run. A failure your change caused is yours to fix, in a pull request of its own that
-     passes the gates. One from outside the change is run again once (`ci checks rerun --run-id <id>`); an unstable test
-     is named under Residue with its cause as far as you read it. A run still red stands first under Residue and in what
-     you tell the user.
+     A merge right after yours can cancel your run, also a ledger-only one, which itself builds and deploys nothing: its
+     green run is no evidence for your commit. Start the cancelled run again (`ci checks rerun --run-id <id>`) and wait
+     for its deploy. Read the log of a failed run. A failure your change caused is yours to fix, in a pull request of
+     its own that passes the gates. One from outside the change is run again once (`ci checks rerun --run-id <id>`); an
+     unstable test is named under Residue with its cause as far as you read it. A run still red stands first under
+     Residue and in what you tell the user.
 2. Run `resolve` again for the current stamp. Write the landing file and send it with the inbox write command. It
    starts with this block, then short sections: Standing rules (the revision and the rule ids, as the standing rules
    ask), Deliverables (with every pull request of the plan), Hypotheses,

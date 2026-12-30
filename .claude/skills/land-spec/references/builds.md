@@ -25,8 +25,10 @@ Part of the `land-spec` runbook (`../SKILL.md`).
   it, and use the module's tests (below) in between.
 - End a build of your own, queued or running, with `plan-marshall:build-server-client:build_server cancel --job-id
   <id>`: it ends as `killed` with the reason `cancelled`, and nothing builds it instead. Never pass `--force`, and never
-  cancel a build of another session. Do not edit the worktree while one runs: its result would belong to no commit, and
-  the gate's rewrites would mix with your edits. Reading, and a reviewing agent that edits nothing, can go on beside it.
+  cancel a build of another session. Called from the main checkout, it refuses a build that a worktree submitted: name
+  that worktree with `--project-path <worktree>`. Do not edit the worktree while one runs: its result would belong to no
+  commit, and the gate's rewrites would mix with your edits. Reading, and a reviewing agent that edits nothing, can go
+  on beside it.
 - A terminal `timeout` means the build ran past its bound. That happens for a command the project has not measured (the
   default is 300 s), for a measured one the plan has made longer, as a new module does, and for any command while other
   builds load the machine, as a second session does: the bound comes from a measured duration, which a loaded machine
@@ -73,8 +75,10 @@ Part of the `land-spec` runbook (`../SKILL.md`).
   first: give it `--timeout 540` there. Before a commit, name the module's whole base package
   (`de/planmarshall/workflow/**/*Test`: 6600 tests in under a minute), not only the package you work on: the scan tests
   that check assertion messages, builders and test doubles lie in another package, and tests that were green in their
-  own package failed there, which cost three more runs. Several patterns are separated by commas; a list separated
-  otherwise ran no test.
+  own package failed there, which cost three more runs. When a test of `pm-core` fails, its scan of the assertion
+  messages included, the reactor stops there and the tests of `pm-workflow` never run: before the run, check the
+  messages of every new test in all modules (20 to 60 characters), or each module costs a run of its own. Several
+  patterns are separated by commas; a list separated otherwise ran no test.
 - Indent a wrapped line as the gate does, 8 columns from the start of its statement and no deeper. The two lines it
   moved in one run stood deeper: the `:` of a wrapped conditional, and a chained call inside an argument. Each cost a
   commit of its own and a gate run whose result belonged to the commit before.
@@ -111,3 +115,8 @@ Part of the `land-spec` runbook (`../SKILL.md`).
 - One wait per Bash call: a build, a `build_server wait`, a `ci checks wait` or a `wait-for-queue-settle` is the only
   waiting command of its call. Two of them in one call run past the Bash timeout of 600000, and the call goes to the
   background.
+- A wait that will take longer than one call, for a full build, the checks or the queue, runs as a background command of
+  Bash: a loop that repeats this one wait until its state is terminal, with a fixed number of rounds, and then prints
+  the result lines. The harness reports its end, and reading or drafting goes on meanwhile. Only the wait goes to the
+  background, never the call that submits a routed build. A long wait in the foreground was interrupted, and the run
+  stood still until the user wrote again.
