@@ -370,9 +370,9 @@ class QualityChain {
                 version(work, each.firing(), each.finding().createdAt(), inputs)), _ -> new ArrayList<>())
                 .add(each.finding()));
         return figures((matching, zeroReason) -> ReportCount.sumByProducer(populations.entrySet().stream()
-                .map(entry -> new Share(work.step().name(), entry.getKey(), counted(inputs,
-                        findings.getOrDefault(entry.getKey(), List.of()).stream().filter(matching).count(),
-                        entry.getValue(), zeroReason))).toList()),
+                        .map(entry -> new Share(work.step().name(), entry.getKey(), counted(inputs,
+                                findings.getOrDefault(entry.getKey(), List.of()).stream().filter(matching).count(),
+                                entry.getValue(), zeroReason))).toList()),
                 source -> work.step().filesFindings().contains(source.wireName()) ? ZeroReason.FIRED
                         : ZeroReason.STRUCTURAL);
     }

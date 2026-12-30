@@ -132,7 +132,7 @@ class InstrumentCensusTest {
     @DisplayName("name the versions of what they read beside that of the engine")
     void versionsOfTheInput() {
         var reviewed = reviewedOnce(QualityFixtures.finding(FindingSourceKind.REVIEW)
-                .createdAt(QualityFixtures.START.plusSeconds(9_000)).build(),
+                        .createdAt(QualityFixtures.START.plusSeconds(9_000)).build(),
                 ReviewParticipationRecord.State.PARTICIPATED).toBuilder().versions(Map.of(QualityFixtures.BOT,
                 List.of(new ProducerVersion(QualityFixtures.START, "1"),
                         new ProducerVersion(QualityFixtures.START.plusSeconds(8_000), "2")))).build();

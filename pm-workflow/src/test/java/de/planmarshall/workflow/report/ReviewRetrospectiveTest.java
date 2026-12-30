@@ -181,7 +181,7 @@ class ReviewRetrospectiveTest {
         var early = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(100)).build();
         var late = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(9_000)).build();
         var inputs = withFindings(plan, early, late).toBuilder().versions(Map.of(BOT,
-                        List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(8_000), "2"))))
+                List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(8_000), "2"))))
                 .reviews(new QualityInputs.Reviews(ROSTER, StoreReading.missing("unreadable"),
                         StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of())))
                 .build();

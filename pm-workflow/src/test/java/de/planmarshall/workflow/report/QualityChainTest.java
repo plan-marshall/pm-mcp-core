@@ -329,7 +329,7 @@ class QualityChainTest {
         var made = START.plusSeconds(500);
         var stale = QualityFixtures.review(1, BOT, ReviewParticipationRecord.State.PARTICIPATED_STALE, sha())
                 .toBuilder().evidence(new ReviewParticipationRecord.Evidence(
-                        ReviewParticipationRecord.Evidence.Kind.values()[0], "review-1", made, null)).build();
+                ReviewParticipationRecord.Evidence.Kind.values()[0], "review-1", made, null)).build();
         var reviewed = QualityFixtures.reviewed(loopBack, new QualityInputs.Roster(Set.of(BOT), Set.of()), List.of(
                 new QualityInputs.PullRequest(1, null, true)), stale);
         var comment = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(made).build();
