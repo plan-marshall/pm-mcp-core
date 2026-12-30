@@ -121,10 +121,10 @@ one reader `PackageJsonParser` and the marketplace scan share.
 == The TOML Subset Reader
 
 `TomlSubsetReader` is a strict subset reader in `pm-core`, with no TOML library and no new dependency (operator decision
-2026-10-29, decision 11B; ADR core-discovery/002). It supports tables (`[a.b]`), dotted keys, basic and literal strings,
-integers, floats, booleans, arrays and inline tables. Every other construct — an array of tables (`[[a]]`), a multi-line
-string, a date or time, hexadecimal, octal or binary integers, `inf` or `nan` — is refused with `unsupported TOML
-construct` for the file, and nothing is read from it: the reader never guesses.
+2026-10-29, decision 11B; ADR core-discovery/002). It supports tables (`[a.b]`), arrays of tables (`[[a]]`), dotted
+keys, basic and literal strings (single-line and multi-line), integers, floats, booleans, arrays and inline tables.
+Every other construct — a date or time, hexadecimal, octal or binary integers, `inf` or `nan` — is refused with
+`unsupported TOML construct` for the file, and nothing is read from it: the reader never guesses.
 
 == The File-Tree Scans
 

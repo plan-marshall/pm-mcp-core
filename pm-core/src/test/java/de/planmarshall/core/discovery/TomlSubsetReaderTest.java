@@ -135,6 +135,62 @@ class TomlSubsetReaderTest {
         }
 
         @Test
+        @DisplayName("reads an array of tables in document order")
+        void readsArrayOfTables() {
+            var table = parse("""
+                    [[tool.mypy.overrides]]
+                    module = ["handler"]
+                    disallow_untyped_defs = true
+                    [[tool.mypy.overrides]]
+                    module = ["legacy"]
+                    ignore_errors = true
+                    """);
+
+            var overrides = table.table("tool").orElseThrow().table("mypy").orElseThrow()
+                    .member("overrides").orElseThrow().asArray().orElseThrow();
+            assertAll(
+                    () -> assertEquals(2, overrides.elements().size(), "Both tables of the array are read"),
+                    () -> assertEquals(new TomlString("handler"),
+                            overrides.elements().getFirst().asTable().orElseThrow().member("module").orElseThrow()
+                                    .asArray().orElseThrow().elements().getFirst(),
+                            "The first table carries its module"),
+                    () -> assertEquals(new TomlString("legacy"),
+                            overrides.elements().getLast().asTable().orElseThrow().member("module").orElseThrow()
+                                    .asArray().orElseThrow().elements().getFirst(),
+                            "The second table carries its module"));
+        }
+
+        @Test
+        @DisplayName("reads basic and literal multi-line strings")
+        void readsMultiLineStrings() {
+            var table = parse("""
+                    description = \"\"\"
+                    first line
+                    second line\"\"\"
+                    literal = '''
+                    literal # not a comment
+                    '''
+                    """);
+
+            assertAll(
+                    () -> assertEquals(new TomlString("first line\nsecond line"),
+                            table.member("description").orElseThrow(),
+                            "The basic multi-line string keeps its lines"),
+                    () -> assertEquals(new TomlString("literal # not a comment\n"),
+                            table.member("literal").orElseThrow(),
+                            "The literal multi-line string keeps its text and hash"));
+        }
+
+        @Test
+        @DisplayName("joins a line continued by a trailing backslash in a multi-line string")
+        void readsMultiLineStringLineContinuation() {
+            var table = parse("long = \"\"\"one \\\n  two\"\"\"\n");
+
+            assertEquals(new TomlString("one two"), table.member("long").orElseThrow(),
+                    "The continuation trims the newline and indentation");
+        }
+
+        @Test
         @DisplayName("reads arrays and inline tables")
         void readsArraysAndInlineTables() {
             var table = parse("""
@@ -157,8 +213,6 @@ class TomlSubsetReaderTest {
 
         static Stream<Arguments> refusals() {
             return Stream.of(
-                    Arguments.of("[[project.authors]]\nname = \"x\"\n", "an array of tables"),
-                    Arguments.of("text = \"\"\"a\nb\"\"\"\n", "a multi-line string"),
                     Arguments.of("released = 2026-12-10\n", "2026-12-10"),
                     Arguments.of("mask = 0xff\n", "0xff"),
                     Arguments.of("big = 9223372036854775808\n", "outside the range of a long"),
