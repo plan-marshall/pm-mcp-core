@@ -56,6 +56,8 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.DeclarationBounds;

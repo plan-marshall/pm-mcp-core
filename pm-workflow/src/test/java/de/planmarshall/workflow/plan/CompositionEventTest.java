@@ -18,6 +18,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
+import de.planmarshall.workflow.engine.CompositionEvent;
+
 /**
  * Proves which composition events compose a post-run-only form.
  */

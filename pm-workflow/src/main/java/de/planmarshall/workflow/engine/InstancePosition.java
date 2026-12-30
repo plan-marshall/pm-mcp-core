@@ -7,13 +7,15 @@
  * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
  * the root of this repository.
  */
-package de.planmarshall.workflow.plan;
+package de.planmarshall.workflow.engine;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+
+import de.planmarshall.workflow.ast.Phase;
 
 /**
  * Where the plan stands when a version is composed (PM-IMPL-5): the unit and state the plan is in, and the calling
@@ -43,7 +45,7 @@ public record InstancePosition(UnitState current, List<UnitState> callStack) {
      * @return the position
      */
     public static InstancePosition at(String state) {
-        return new InstancePosition(new UnitState(PlanInstanceComposer.PLAN_UNIT, state), List.of());
+        return new InstancePosition(new UnitState(Phase.PLAN_UNIT, state), List.of());
     }
 
     /**
@@ -69,7 +71,7 @@ public record InstancePosition(UnitState current, List<UnitState> callStack) {
      * @param statesByUnit the states of a version by the unit that declares them
      * @return the positions the version does not contain, the current state first, each once
      */
-    List<UnitState> missingFrom(Map<String, Set<String>> statesByUnit) {
+    public List<UnitState> missingFrom(Map<String, Set<String>> statesByUnit) {
         var missing = new ArrayList<UnitState>();
         if (!contains(statesByUnit, current)) {
             missing.add(current);

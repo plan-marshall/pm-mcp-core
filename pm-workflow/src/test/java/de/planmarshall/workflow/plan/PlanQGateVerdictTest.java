@@ -48,6 +48,7 @@ import de.planmarshall.core.store.PlanTaskRecord.Status;
 import de.planmarshall.core.store.PlanTaskRecord.Step;
 import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
 import de.planmarshall.core.store.PlanTaskRecord.Verification;
+import de.planmarshall.workflow.engine.PlanQGateVerdict;
 
 /**
  * The pure logic of {@code plan.qgate} ({@link PlanQGateVerdict}): the clean and blocking verdicts from persisted

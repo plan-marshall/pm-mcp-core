@@ -25,6 +25,8 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.unit.UnitLoadResult;
 import de.planmarshall.workflow.unit.UnitResolver;
 

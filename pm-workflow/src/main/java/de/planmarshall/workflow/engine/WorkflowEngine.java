@@ -42,10 +42,6 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import de.planmarshall.workflow.plan.CompositionEvent;
-import de.planmarshall.workflow.plan.CompositionResult;
-import de.planmarshall.workflow.plan.InstanceComposition;
-import de.planmarshall.workflow.plan.InstanceUnits;
 import de.planmarshall.workflow.verify.VerificationResult;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
 import de.planmarshall.workflow.verify.WorkflowValidator;
@@ -164,8 +160,8 @@ public final class WorkflowEngine {
     public record Ports(JobStarter jobs, QueueTaskCreator tasks, QuestionRecordReader questions, WorkflowClock clock,
     RandomGenerator ids,
     @Nullable InputBindingContext bindingContext,
-    @Nullable InstanceComposition composition,
-    @Nullable InstanceUnits units,
+    @Nullable VersionComposition<?, ?> composition,
+    @Nullable VersionUnits units,
     @Nullable ProgressAwakeClock progress,
     @Nullable Supplier<String> project,
     @Nullable WaitSlices waits,
@@ -423,7 +419,7 @@ public final class WorkflowEngine {
      * @param result the composition's result
      * @since 0.1
      */
-    public record OperatorComposition(WorkflowStatus status, CompositionResult result) {
+    public record OperatorComposition(WorkflowStatus status, VersionOutcome<?> result) {
 
         /**
          * @throws NullPointerException if a component is {@code null}

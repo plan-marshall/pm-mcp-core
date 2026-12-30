@@ -20,6 +20,8 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 
 /**
  * Everything one composition reads, passed in as values (PM-IMPL-5, PM-WF-1, PM-EXT-7): the composer reads no store.

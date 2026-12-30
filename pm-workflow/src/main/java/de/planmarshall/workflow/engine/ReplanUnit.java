@@ -41,7 +41,6 @@ import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.DecisionLogPort.Decided;
 import de.planmarshall.workflow.engine.ReplanPorts.Gap;
-import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 
 /**
  * The engine's reading of the unit {@code replan} (PM-WF-17, PM-WF-7): its closed outcomes with the route each takes
@@ -227,7 +226,7 @@ public class ReplanUnit {
      * @param at                     the instant of the transaction
      */
     @Builder
-    public record GatherInput(ReplanDeclarations declarations, @Nullable Lane lane, String phase,
+    public record GatherInput(ReplanDeclarations declarations, @Nullable PlanLane lane, String phase,
     List<PlanTaskRecord> tasks, boolean outlineLoopBackOffered, Instant at) {
 
         /**
@@ -334,7 +333,8 @@ public class ReplanUnit {
         var used = status.chargedReplans();
         var budget = input.declarations().replanBudget();
         Gathered gathered;
-        if (input.lane() == Lane.LAND || input.lane() == Lane.ADOPT) {
+        var lane = input.lane();
+        if (lane != null && lane.holdsForeignCommits()) {
             gathered = new Fallback(trigger, FallbackReason.NO_OUTLINE);
         } else if (trigger.kind() == Kind.CEILING && status.replanJudged(Kind.CEILING, trigger.evidenceKey())) {
             gathered = new Fallback(trigger, null);

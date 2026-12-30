@@ -18,7 +18,7 @@
  * {@link de.planmarshall.workflow.plan.UnitReference}), the effect of the facts with provenance
  * ({@link de.planmarshall.workflow.plan.PrunedElement} with its {@link de.planmarshall.workflow.plan.PruneReason},
  * {@link de.planmarshall.workflow.plan.PolicyCall} with its {@link de.planmarshall.workflow.plan.BoundArgument}s,
- * {@link de.planmarshall.workflow.plan.WaivedGate}) and the {@link de.planmarshall.workflow.plan.CompositionEvent}
+ * {@link de.planmarshall.workflow.plan.WaivedGate}) and the {@link de.planmarshall.workflow.engine.CompositionEvent}
  * that composed the version;</li>
  * <li>the check of a header against every constraint of its schema,
  * {@link de.planmarshall.workflow.plan.HeaderSchemaCheck}, which reports each
@@ -29,7 +29,7 @@
  * <li>the pure Phase 4 task logic:
  * {@link de.planmarshall.workflow.plan.TaskDescriptionSubmission} (the method-axis task order and the description
  * submission with its cost sizing), {@link de.planmarshall.workflow.plan.TaskRevision} (the targeted task revision,
- * revalidation and loop-back budget) and {@link de.planmarshall.workflow.plan.PlanQGateVerdict} (the mechanical
+ * revalidation and loop-back budget) and {@link de.planmarshall.workflow.engine.PlanQGateVerdict} (the mechanical
  * task-bundle checks and the Q-Gate verdict);</li>
  * <li>where the time of a plan went, {@link de.planmarshall.workflow.plan.PlanTime}, split into the closed
  * {@link de.planmarshall.workflow.plan.TimeGroup}s.</li>

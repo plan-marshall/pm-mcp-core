@@ -24,7 +24,6 @@ import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.WorkflowParser;
-import de.planmarshall.workflow.plan.UnitReference;
 import de.planmarshall.workflow.verify.DeclarationBounds;
 
 /**
@@ -98,7 +97,7 @@ String unitDigest) {
      * @param storedText reads the stored text of a sub-unit by its digest, as the plan-instance store keeps it
      * @return the declarations, or the refusal with the unit named
      */
-    public static Reading read(List<UnitReference> boundSubUnits, Function<String, Optional<String>> storedText) {
+    public static Reading read(List<? extends BoundUnit> boundSubUnits, Function<String, Optional<String>> storedText) {
         Objects.requireNonNull(boundSubUnits, "boundSubUnits");
         Objects.requireNonNull(storedText, "storedText");
         var bound = boundSubUnits.stream()
@@ -107,7 +106,7 @@ String unitDigest) {
             return new Refused(UNIT_NOT_BOUND, DeclarationBounds.REPLAN_UNIT, "",
                     List.of("the plan instance binds no unit 'replan'"));
         }
-        var digest = bound.map(UnitReference::digest).orElseThrow();
+        var digest = bound.map(BoundUnit::digest).orElseThrow();
         var text = storedText.apply(digest).filter(stored -> AuditCodec.sha256Hex(stored.getBytes(StandardCharsets.UTF_8)).equals(digest));
         if (text.isEmpty()) {
             return new Refused(UNIT_NOT_BOUND, DeclarationBounds.REPLAN_UNIT, digest,

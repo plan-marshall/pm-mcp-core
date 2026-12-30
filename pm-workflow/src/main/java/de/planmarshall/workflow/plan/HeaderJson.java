@@ -41,6 +41,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.engine.CompositionEvent;
 
 /**
  * The canonical JSON form of a {@link PlanInstanceHeader} (PM-IMPL-5), over the streaming API of jackson-core.
