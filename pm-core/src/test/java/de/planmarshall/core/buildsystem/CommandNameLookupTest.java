@@ -1,0 +1,124 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.buildsystem;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import de.planmarshall.core.discovery.PackageJsonParser;
+import de.planmarshall.core.discovery.PyprojectParser;
+import de.planmarshall.core.store.ProjectEnrolment.Argv;
+
+/**
+ * The command-name lookup proposes the template per verb a project really has (Domain Extensions § Commands a Project
+ * Names Itself). The script and alias names are the specification's examples; the descriptor parsers supply them.
+ */
+@DisplayName("Command name lookup")
+class CommandNameLookupTest {
+
+    private static final BuildSystemRecords RECORDS = BuildSystemRecords.compiled();
+
+    private static Argv npm(String name) {
+        return new Argv(List.of(new Argv.Literal("run"), new Argv.Literal(name),
+                new Argv.ModuleGroup(List.of("--workspace", "{module}"))));
+    }
+
+    private static Argv pw(String name) {
+        return new Argv(List.of(new Argv.Literal(name), new Argv.ModuleGroup(List.of("{module}"))));
+    }
+
+    // Contract: Domain Extensions § Commands a Project Names Itself names test and check for this example.
+    @Test
+    @DisplayName("an npm package with test and check proposes quality-gate and verify but no compile")
+    void npmProjectWithTestAndCheck() {
+        var packageJson = PackageJsonParser.parse(
+                "{\"scripts\":{\"test\":\"jest\",\"check\":\"eslint .\"}}".getBytes(UTF_8), "package.json");
+        var proposals = CommandNameLookup.propose(RECORDS.require("npm"), packageJson.scripts(), false);
+
+        assertAll(
+                () -> assertEquals(npm("check"), proposals.get("quality-gate"),
+                        "npm quality-gate is run check"),
+                () -> assertEquals(npm("test"), proposals.get("verify"), "npm verify is run test"),
+                () -> assertFalse(proposals.containsKey("compile"), "npm compile is not proposed without a name"),
+                () -> assertEquals(Set.of("module-tests", "quality-gate", "verify"), proposals.keySet(),
+                        "Only the verbs with a defined name are proposed"));
+    }
+
+    @Test
+    @DisplayName("the first command name in the record order wins")
+    void firstRecordedNameWins() {
+        var packageJson = PackageJsonParser.parse(
+                "{\"scripts\":{\"lint\":\"eslint\",\"check\":\"eslint\"}}".getBytes(UTF_8), "package.json");
+
+        var proposals = CommandNameLookup.propose(RECORDS.require("npm"), packageJson.scripts(), false);
+
+        assertEquals(npm("lint"), proposals.get("quality-gate"), "npm quality-gate takes the first list name");
+    }
+
+    @Test
+    @DisplayName("a pyproject with an array of tables beside its aliases gives its templates")
+    void pyprojectWithRealDescriptor() {
+        var descriptor = PyprojectParser.parse("""
+                [project]
+                name = "fixture"
+                description = \"\"\"
+                a real descriptor
+                \"\"\"
+
+                [[tool.mypy.overrides]]
+                module = ["legacy"]
+
+                [tool.pyprojectx.aliases]
+                test = "pytest"
+                quality-gate = "ruff check ."
+                """.getBytes(UTF_8), Path.of("."), "pyproject.toml");
+        var proposals = CommandNameLookup.propose(RECORDS.require("pyproject"), descriptor.aliases(), true);
+
+        assertAll(
+                () -> assertEquals(pw("test"), proposals.get("verify"),
+                        "pyproject verify is the test alias"),
+                () -> assertEquals(pw("test"), proposals.get("module-tests"),
+                        "pyproject module-tests is the test alias"),
+                () -> assertEquals(pw("quality-gate"), proposals.get("quality-gate"),
+                        "pyproject quality-gate is its own alias"),
+                () -> assertEquals(Set.of("module-tests", "quality-gate", "verify"), proposals.keySet(),
+                        "Only the verbs with a defined alias are proposed"));
+    }
+
+    @Test
+    @DisplayName("a project without an enrolled pw gets no proposal for Python")
+    void noPwEnrolledProposesNoPython() {
+        var proposals = CommandNameLookup.propose(RECORDS.require("pyproject"), Set.of("test", "verify"), false);
+
+        assertEquals(Map.of(), proposals, "A Python project without pw gets no proposal");
+    }
+
+    @Test
+    @DisplayName("Maven and Gradle records propose nothing")
+    void mavenAndGradleProposeNothing() {
+        assertAll(
+                () -> assertEquals(Map.of(),
+                        CommandNameLookup.propose(RECORDS.require("maven"), Set.of("verify"), true),
+                        "Maven carries no command names"),
+                () -> assertEquals(Map.of(),
+                        CommandNameLookup.propose(RECORDS.require("gradle"), Set.of("verify"), true),
+                        "Gradle carries no command names"));
+    }
+}
