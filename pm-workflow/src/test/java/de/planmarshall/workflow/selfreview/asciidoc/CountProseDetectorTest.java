@@ -411,22 +411,14 @@ class CountProseDetectorTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"* a\n\n  shown\n* shown\n\n* b\n", "* a\n+\n  shown\n* shown\n\n* b\n",
                 "* a\n\n  shown\n+\ntext\n* b\n", "* a\n  more\n* b\n", "a:: text\n\n  shown\nb:: text\n",
-                "a::\n+\n  shown\n\nb:: text\n", "a::\n\n  text\n\nb::\n\ntext\n", "* a\n+\n--\ntext\n\n  shown\n* shown\n--\n* b\n"})
-        @DisplayName("an indented text behind an item belongs to the item")
-        void indentedTextOfAnItem(String items) {
-            var text = "== A\n\nThe %s flags:\n\n" + items;
-
-            assertAll(() -> assertTrue(added(text.formatted("two")).isEmpty(), "the list goes on behind the text"),
-                    () -> assertEquals(1, added(text.formatted("three")).size(), "the list has two items"));
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"* a\n+\n[source]\nshown\n* b\n", ". a\n+\n[literal]\nshown\nshown\n. b\n",
-                "* a\n** n\n+\n[source]\nshown\n** m\n* b\n", "* a\n+\n[source]\n- shown\n* b\n",
-                "a:: text\n+\n[source]\nshown\nb:: text\n", "* a\n+\n--\n[source]\n* shown\n--\n* b\n",
-                "* a\n+\n[source]\n./shown\n* b\n", "* a\n+\n[source]\n\n* b\n"})
-        @DisplayName("the next item of the list ends a text with a verbatim style")
-        void itemBehindATextWithAStyle(String items) {
+                "a::\n+\n  shown\n\nb:: text\n", "a::\n\n  text\n\nb::\n\ntext\n",
+                "* a\n+\n--\ntext\n\n  shown\n* shown\n--\n* b\n", "* a\n+\n[source]\nshown\n* b\n",
+                ". a\n+\n[literal]\nshown\nshown\n. b\n", "* a\n** n\n+\n[source]\nshown\n** m\n* b\n",
+                "* a\n+\n[source]\n- shown\n* b\n", "a:: text\n+\n[source]\nshown\nb:: text\n",
+                "* a\n+\n--\n[source]\n* shown\n--\n* b\n", "* a\n+\n[source]\n./shown\n* b\n",
+                "* a\n+\n[source]\n\n* b\n"})
+        @DisplayName("a text of an item that is shown as written takes no item of the list and does not end it")
+        void textOfAnItemShownAsWritten(String items) {
             var text = "== A\n\nThe %s flags:\n\n" + items;
 
             assertAll(() -> assertTrue(added(text.formatted("two")).isEmpty(), "the list goes on behind the text"),
