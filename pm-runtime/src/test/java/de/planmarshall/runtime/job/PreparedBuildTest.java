@@ -39,6 +39,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 import java.util.function.BooleanSupplier;
@@ -46,6 +47,7 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledOnOs;
 import org.junit.jupiter.api.condition.OS;
@@ -402,6 +404,33 @@ class PreparedBuildTest {
         assertAll(
                 () -> assertTrue(cancelled, "the cancel decided the end of the preparation"),
                 () -> assertEquals(Fate.CANCELLED, settled(preparation).fate(), "the preparation is cancelled"),
+                () -> assertEquals(Fate.FAILED, build.fate(), "the build cannot start without it"),
+                () -> assertEquals(Fate.SUCCEEDED, settled(running).fate(), "the running build is untouched"));
+    }
+
+    @RepeatedTest(20)
+    @DisplayName("a preparation that is cancelled in the moment it is held still ends for the build that needs it")
+    void cancelledAtOnce() throws Exception {
+        hold("hold-build");
+        var running = maven();
+        var cancelled = new AtomicBoolean();
+        var canceller = Thread.ofPlatform().start(() -> {
+            var deadline = System.nanoTime() + SETTLE_TIMEOUT.toNanos();
+            var held = runner.heldJobs();
+            while (held.size() < 2 && System.nanoTime() < deadline) {
+                held = runner.heldJobs();
+            }
+            // the build was held first, and then the preparation it needs
+            cancelled.set(runner.cancel(held.getLast().jobId(), CancelCause.ENGINE_CANCEL));
+        });
+        var npm = npm();
+        canceller.join();
+
+        var build = settled(npm);
+        release("hold-build");
+
+        assertAll(
+                () -> assertTrue(cancelled.get(), "the cancel decided the end of the preparation"),
                 () -> assertEquals(Fate.FAILED, build.fate(), "the build cannot start without it"),
                 () -> assertEquals(Fate.SUCCEEDED, settled(running).fate(), "the running build is untouched"));
     }

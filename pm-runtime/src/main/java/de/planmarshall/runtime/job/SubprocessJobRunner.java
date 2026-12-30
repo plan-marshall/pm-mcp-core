@@ -2223,16 +2223,18 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var waiting = entry.waiting();
         JobRecord first;
         try (var transaction = lockManager.openTransaction()) {
+            var jobId = waiting != null ? waiting.job().jobId()
+                    : start.store().allocate(transaction, request.kind(), request.scope());
+            if (start.preparation() != null) {
+                // before the job can be found and cancelled: its end is the end of the run
+                preparation.bind(start.preparation(), jobId);
+            }
             var draft = waiting != null ? waiting.job().toBuilder()
-                    : newRecord(start.store().allocate(transaction, request.kind(), request.scope()),
-                    request.scope(), start.budget(), null, clock.instant());
+                    : newRecord(jobId, request.scope(), start.budget(), null, clock.instant());
             draft.argvDigest(argvDigest(verified.argv())).templateSource(verified.templateSource());
             withBuildEgress(draft, request.kind(), verified.enrolment());
             first = hold == null ? admit(transaction, start.store(), draft)
                     : hold(transaction, start, draft.status(Status.QUEUED).build(), entry.root(), hold.cause());
-        }
-        if (start.preparation() != null) {
-            preparation.bind(start.preparation(), first.jobId());
         }
         if (hold != null) {
             return waitOn(Objects.requireNonNull(queued.get(first.jobId())), hold);
