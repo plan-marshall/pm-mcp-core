@@ -108,6 +108,14 @@ class ArgumentCheck {
      */
     static VerifyNotResolvePipeline.Stage<Arguments> check(ProjectEnrolment enrolment, DefaultTemplates defaults,
             JobRequest request) {
+        return prepares(request.target()) ? refused(Reason.VERB_NOT_SUPPORTED,
+                "the verb %s is run by the runtime alone".formatted(TreePreparation.VERB))
+                : checkOwn(enrolment, defaults, request);
+    }
+
+    /** Checks a job of the runtime itself, which may run the verb {@value TreePreparation#VERB}. */
+    static VerifyNotResolvePipeline.Stage<Arguments> checkOwn(ProjectEnrolment enrolment, DefaultTemplates defaults,
+            JobRequest request) {
         return switch (request.target()) {
             case WrapperBuild(var wrapper, var verb, var module) -> build(enrolment, defaults, buildSystem(wrapper),
                     verb, module, request.modules());
@@ -138,6 +146,33 @@ class ArgumentCheck {
 
     private static HostToolName hostToolName(Interpreter interpreter) {
         return HostToolName.fromWireName(interpreter.wireName()).orElseThrow();
+    }
+
+    private static boolean prepares(JobRequest.Target target) {
+        return switch (target) {
+            case WrapperBuild build -> TreePreparation.VERB.equals(build.verb());
+            case HostToolBuild build -> TreePreparation.VERB.equals(build.verb());
+            case HostToolCall _, ProjectScriptCall _ -> false;
+        };
+    }
+
+    /**
+     * @param target what a job runs
+     * @return the build system of a canonical build; empty for any other job
+     */
+    static Optional<BuildSystem> buildSystem(JobRequest.Target target) {
+        return switch (target) {
+            case WrapperBuild build -> Optional.of(buildSystem(build.wrapper()));
+            case HostToolBuild _ -> Optional.of(BuildSystem.NPM);
+            case HostToolCall _, ProjectScriptCall _ -> Optional.empty();
+        };
+    }
+
+    /** @return whether the enrolment or the defaults hold a template for the verb of the build system */
+    static boolean hasTemplate(ProjectEnrolment enrolment, DefaultTemplates defaults, BuildSystem buildSystem,
+            String verb) {
+        var enrolled = enrolment.build().canonicalTemplates().get(buildSystem);
+        return enrolled != null && enrolled.containsKey(verb) || defaults.template(buildSystem, verb).isPresent();
     }
 
     private static BuildSystem buildSystem(WrapperName wrapper) {

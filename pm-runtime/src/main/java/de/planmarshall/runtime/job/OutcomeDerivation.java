@@ -18,6 +18,7 @@ import de.planmarshall.runtime.job.JobEvidence.Exited;
 import de.planmarshall.runtime.job.JobEvidence.InProcessEnded;
 import de.planmarshall.runtime.job.JobEvidence.LogState;
 import de.planmarshall.runtime.job.JobEvidence.NeverStarted;
+import de.planmarshall.runtime.job.JobEvidence.NotObserved;
 import de.planmarshall.runtime.job.JobEvidence.ProcessEnded;
 import de.planmarshall.runtime.job.JobEvidence.RefusedBeforeSpawn;
 import de.planmarshall.runtime.job.JobEvidence.Signalled;
@@ -109,7 +110,7 @@ public class OutcomeDerivation {
     }
 
     private static Outcome ended(ProcessEnded process) {
-        if (process.waitStatus() instanceof Signalled) {
+        if (process.waitStatus() instanceof Signalled || process.waitStatus() instanceof NotObserved) {
             return new Outcome(Fate.KILLED, 4);
         }
         if (process.log() != LogState.READABLE) {

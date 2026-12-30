@@ -186,7 +186,7 @@ public final class BuildLogParsers {
     }
 
     private static boolean installVerb(String verb) {
-        return INSTALL_VERB.equals(verb) || CLEAN_INSTALL_VERB.equals(verb);
+        return INSTALL_VERB.equals(verb) || CLEAN_INSTALL_VERB.equals(verb) || TreePreparation.VERB.equals(verb);
     }
 
     private static JobEvidence.ParseResult result(ParsedBuild build) {

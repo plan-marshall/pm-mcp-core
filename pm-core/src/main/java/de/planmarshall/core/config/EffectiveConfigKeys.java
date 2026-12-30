@@ -52,9 +52,13 @@ public final class EffectiveConfigKeys {
      * The canonical build verbs of the specification, the closed set of the verification steps and of the templates of a
      * build-system record. {@code prepare} and {@code mutation} are server-only: a worker cannot ask for them.
      */
-    private static final ConfigValueDomain BUILD_VERB = new ConfigValueDomain.Enumeration(List.of("prepare", "clean",
+    private static final List<String> BUILD_VERBS = List.of("prepare", "clean",
             "compile", "test-compile", "module-tests", "integration-tests", "e2e", "coverage", "mutation", "benchmark",
-            "quality-gate", "arch-gate", "verify", "install", "clean-install", "package"));
+            "quality-gate", "arch-gate", "verify", "install", "clean-install", "package");
+
+    /** The verbs a deliverable can list: every one but {@code prepare}, which the runtime runs when a tree needs it. */
+    private static final ConfigValueDomain DELIVERABLE_VERB = new ConfigValueDomain.Enumeration(
+            BUILD_VERBS.stream().filter(verb -> !"prepare".equals(verb)).toList());
 
     /** {@code machine-config.json#/$defs/cleanup_duration}: days of at least seven, or never. */
     private static final ConfigValueDomain CLEANUP_DURATION = new ConfigValueDomain.Union(
@@ -99,7 +103,8 @@ public final class EffectiveConfigKeys {
                     new ConfigValueDomain.Enumeration(List.of("lean", "pragmatic", "defensive")), true),
             key("workflow.plan.phase-5-execute", OBJECT, false),
             key("workflow.plan.phase-5-execute.final_verification", new ConfigValueDomain.ListOf(TEXT), false),
-            key("workflow.plan.phase-5-execute.per_deliverable_verbs", new ConfigValueDomain.ListOf(BUILD_VERB), true),
+            key("workflow.plan.phase-5-execute.per_deliverable_verbs", new ConfigValueDomain.ListOf(DELIVERABLE_VERB),
+                    true),
             key("workflow.plan.phase-6-finalize", OBJECT, false),
             key("workflow.plan.phase-6-finalize.project_steps", OBJECT, false),
             key("workflow.plan.phase-6-finalize.project_steps.*", OBJECT, false),
@@ -185,10 +190,10 @@ public final class EffectiveConfigKeys {
     }
 
     /**
-     * @return the canonical build verbs the configuration admits, in declaration order, immutable
+     * @return the canonical build verbs a template can be set for, in declaration order, immutable
      */
     public static Set<String> buildVerbs() {
-        return Collections.unmodifiableSet(new LinkedHashSet<>(((ConfigValueDomain.Enumeration) BUILD_VERB).values()));
+        return Collections.unmodifiableSet(new LinkedHashSet<>(BUILD_VERBS));
     }
 
     /**

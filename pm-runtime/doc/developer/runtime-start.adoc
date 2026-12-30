@@ -725,10 +725,11 @@ from now on a job whose start is asked for is recorded `queued` and never spawne
 `awaitQuiet(deadline)`:: Waits for every running job until the drain timeout's deadline and answers whether none runs
 any more.
 `terminateRemaining()`:: Cancels every job still running with the cause `DRAIN`, which the runner carries out with the
-termination protocol and settles `killed` (row 4), and waits for each settlement at most the grace period and 10 seconds
-(`TERMINATION_WAIT`). It answers the jobs it terminated.
+termination protocol and settles `killed` (row 4), and waits for each settlement at most 10 seconds beyond the longest
+termination (`TERMINATION_WAIT`), so a process that outlives its `SIGKILL` holds the drain no longer than its bound. It answers the jobs it terminated.
 `readmit()`:: Readmits jobs after a withdrawn operator drain: the runner clears admission under its admission lock
-and settles the jobs recorded `queued` during the drain as `killed` by row 4 without a signal.
+and settles the jobs recorded `queued` during the drain as `killed` by row 4 without a signal. Then it asks for a pass
+over the held jobs, on another thread.
 `close()`:: Settles every job still `queued` as `killed` by row 4, without a signal; a queued job holds no slot.
 
 Because the stop and every admission decision take one lock, a job admitted before the stop is among the running jobs
@@ -870,7 +871,8 @@ driveLoop.stamp();
 List<SweepStep> steps = List.of(
         new PendingEntryRecordsSweep(base, lockManager, auditSink, clock),
         /* the store, filesystem, rotated-audit and retired-lesson-bodies residue steps, then: */
-        new CleanupCheck(base, lockManager, auditSink, clock, reportSink));
+        new CleanupCheck(base, lockManager, auditSink, clock, reportSink),
+        new ShortDiskStep(base, enrolledProjects, diskSpace, jobRunner::admitHeld));
 var diskUse = new DiskUse(base, clock);
 var sweep = new PeriodicSweep(enrolledProjects, projectRecovery::isRecovered, steps, clock, selfWatch, diskUse);
 sweep.start(executor);      // a tick every TICK, the first run one SWEEP_PERIOD from now; stop() for the drain
@@ -1322,6 +1324,26 @@ tombstone stands alone, and the report of its end is kept until then
 with neither, as an epic that has its mark alone, is not due. Read reports are removed through `ReportJournal.removeRead`'s journaled rewrite; an unread
 report is never removed. `PlanDeletionTest` and `EpicDeletionTest` pin the tombstones, the aggregate rows and the
 resumable cut.
+
+[#_the_short_disk_step]
+== The Short Disk Step
+
+`ShortDiskStep` (`SweepStep.Name.SHORT_DISK`) runs once per pass for the whole machine, after the cleanup check and also
+for a project whose recovery has not finished. It reads the disk of the machine store and of every enrolled project through
+`DiskSpace`, which hands each reading to its `FreeDiskSpaceSink`, and then admits the held jobs
+(link:runtime-job.adoc#_held_jobs[Runtime Job § Held Jobs and a Short Disk]). A project whose root is not recorded yet is
+left out. One whose store cannot be read is left out as well and counted in the report, so it keeps neither the other
+disks from their reading nor the held jobs from their admission; its last reading stays.
+
+The step is the `NeedsOperatorSource` of `disk_short`: one item per short disk, waiting since the first short reading,
+with the address of the metrics. The need goes away with the first reading that finds enough space.
+
+[source,java]
+----
+var diskSpace = new DiskSpace(base, clock, DiskSpace.Reader.SYSTEM, metricsRecorder::recordFreeDiskSpace);
+// SubprocessJobRunner.builder()…diskSpace(diskSpace)
+var shortDisk = new ShortDiskStep(base, enrolledProjects, diskSpace, jobRunner::admitHeld);
+----
 
 == The Residue Sweeps and the Sweep Run
 
