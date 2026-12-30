@@ -362,14 +362,23 @@ class ReviewRetrospective {
     /**
      * Whether a version of a reviewer has findings although all its reviews were empty. This is the one contradiction
      * looked for in each version: a finding is older than the observation of its review, so a change of the version
-     * between them leaves a finding without a review in the one and a review without a finding in the other.
+     * between them leaves a finding without a review in the one and a review without a finding in the other. For the
+     * same reason a finding counts only when the next review that was observed, of whatever version, was empty.
      */
     private static boolean isEmptyWithFindings(String bot, String version, QualityInputs inputs) {
         Predicate<Instant> isOfVersion = at -> inputs.versionAt(bot, at).equals(version);
-        var states = reviews(bot, inputs).stream().filter(review -> isOfVersion.test(reviewedAt(review)))
+        var reviews = reviews(bot, inputs);
+        var states = reviews.stream().filter(review -> isOfVersion.test(reviewedAt(review)))
                 .map(ReviewParticipationRecord::state).collect(Collectors.toSet());
         return states.equals(Set.of(State.PARTICIPATED_BUT_EMPTY))
-                && findings(bot, inputs).stream().map(Finding::createdAt).anyMatch(isOfVersion);
+                && findings(bot, inputs).stream().map(Finding::createdAt).filter(isOfVersion)
+                .anyMatch(at -> isNextEmpty(at, reviews));
+    }
+
+    private static boolean isNextEmpty(Instant at, List<ReviewParticipationRecord> reviews) {
+        return reviews.stream().filter(review -> !review.observedAt().isBefore(at))
+                .min(Comparator.comparing(ReviewParticipationRecord::observedAt))
+                .filter(next -> next.state() == State.PARTICIPATED_BUT_EMPTY).isPresent();
     }
 
     /** Where the participation of a reviewer and its findings say different things. */

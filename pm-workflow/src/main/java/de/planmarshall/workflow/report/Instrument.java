@@ -42,8 +42,8 @@ public enum Instrument {
     SECOND_READING("second_reading", "what a second code reading adds to the first",
             List.of(Constants.LEDGER, "the plan ran two code readings"), Constants.FILES_NOTHING),
     /** The stage that caught each finding. */
-    ESCAPE_DISTANCE("escape_distance", "how late each finding was caught", List.of(Constants.LEDGER),
-            Constants.FILES_NOTHING),
+    ESCAPE_DISTANCE("escape_distance", "how late each finding was caught",
+            List.of(Constants.LEDGER, Constants.STEPS), Constants.FILES_NOTHING),
     /** The three-way reconciliation of the footprint. */
     FOOTPRINT("footprint", "whether the plan changed what it said",
             List.of("the footprint was captured", "the change ledger can be read"),

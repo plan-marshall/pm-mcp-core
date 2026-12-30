@@ -26,10 +26,13 @@ import org.jspecify.annotations.Nullable;
  */
 public record StoreReading<T>(@Nullable T content, @Nullable String missing) {
 
-    /** @throws IllegalArgumentException unless exactly one of the two is given */
+    /** @throws IllegalArgumentException unless exactly one of the two is given, and the reason has a text */
     public StoreReading {
         if ((content == null) == (missing == null)) {
             throw new IllegalArgumentException("a store was read, or it is said why not");
+        }
+        if (missing != null && missing.isBlank()) {
+            throw new IllegalArgumentException("the reason why a store was not read has a text");
         }
     }
 

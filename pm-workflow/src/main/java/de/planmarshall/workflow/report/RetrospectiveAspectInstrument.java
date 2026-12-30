@@ -52,9 +52,15 @@ public interface RetrospectiveAspectInstrument {
      */
     record Result(@Nullable String unmeasured, List<Observation> findings) {
 
-        /** @throws NullPointerException if the findings are {@code null} */
+        /**
+         * @throws NullPointerException     if the findings are {@code null}
+         * @throws IllegalArgumentException if the reason is blank
+         */
         public Result {
             findings = List.copyOf(findings);
+            if (unmeasured != null && unmeasured.isBlank()) {
+                throw new IllegalArgumentException("the reason why an aspect did not measure has a text");
+            }
         }
     }
 
@@ -66,10 +72,16 @@ public interface RetrospectiveAspectInstrument {
      */
     record Observation(String code, String detail) {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if the code is blank
+         */
         public Observation {
             Objects.requireNonNull(code, "code");
             Objects.requireNonNull(detail, "detail");
+            if (code.isBlank()) {
+                throw new IllegalArgumentException("a finding of an aspect has a code");
+            }
         }
     }
 }

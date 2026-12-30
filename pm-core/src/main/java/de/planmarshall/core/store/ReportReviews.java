@@ -97,7 +97,7 @@ ReportCount coverage, ReportCount gateEscapes, ReportCount notEscapes) {
     public enum ReviewedTree implements WireNamed {
         /** A review covers the merged head. */
         CURRENT("current"),
-        /** Every review covers another commit. */
+        /** Every review that names a commit covers another one, and no other was seen at the merged head. */
         STALE("reviewed_tree_stale"),
         /**
          * No review is known to cover the merged head, but one that names no commit was seen there, or no review names
