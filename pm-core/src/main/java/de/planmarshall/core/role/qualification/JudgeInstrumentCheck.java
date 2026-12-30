@@ -23,9 +23,9 @@ import de.planmarshall.core.role.EffectiveRole;
  * accuracies, the constant baseline and every item's scores. The blind task's prompt carries no reference.
  * <p>
  * A judge task that closes {@code lost} leaves its answer unscored; a record with an unscored answer has no verdict.
- * While the corpus holds the topic {@code judge/} the check gates the grading: a check that failed, and one without a
- * verdict, refuse the role grading with {@code judge_unfit}; the conformance harness keeps its own
- * {@code judge_unchecked} refusal.
+ * While the corpus holds the topic {@code judge/} the check gates the grading: a check that failed refuses the role
+ * grading with {@code judge_unfit} and one without a verdict refuses it with {@code judge_no_verdict}; the conformance
+ * harness keeps its own {@code judge_unchecked} refusal.
  *
  * @since 0.1
  */

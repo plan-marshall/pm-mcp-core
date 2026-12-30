@@ -222,80 +222,79 @@ class RoleGraderTest {
         }
 
         @Test
-        @DisplayName("a stored check without a verdict refuses the grading and is not run again")
-        void judgeCheckWithoutVerdict() {
+        @DisplayName("a stored check without a verdict decides nothing and the next grading measures again")
+        void storedVerdictlessCheckDecidesNothing() {
             var fixtures = new Fixtures();
             fixtures.judgeChecks.holds(GraderFixtures.verdictlessJudgeCheck(GraderFixtures.CORPUS_REVISION));
             var plan = plan(fixtures);
             var prompts = fixtures.judge.prompts().size();
 
-            var refused = assertInstanceOf(GradingOutcome.Refused.class,
+            var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
-                    "a check without a verdict refuses the run");
+                    "the next grading measures the check again and proceeds");
 
             assertAll(
-                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
-                            "the refusal names the judge check"),
-                    () -> assertTrue(refused.detail().contains("no verdict"),
-                            "the detail names the missing verdict"),
-                    () -> assertEquals(prompts, fixtures.judge.prompts().size(),
-                            "the grading does not run the check again"),
-                    () -> assertTrue(fixtures.harness.offered().isEmpty(), "a refused run offers no item"),
-                    () -> assertEquals(Optional.empty(), fixtures.store.lookup(GraderFixtures.ROLE),
-                            "a refused run writes no record"));
+                    () -> assertEquals(prompts + 4, fixtures.judge.prompts().size(),
+                            "the next grading measured both judge items twice"),
+                    () -> assertEquals(1, fixtures.judgeChecks.writes(),
+                            "the new measurement is stored"),
+                    () -> assertEquals(QualificationRecord.JudgeCheckResult.PASSED,
+                            graded.entry().judgeCheck(), "the record carries the measured passed check"));
         }
 
         @Test
-        @DisplayName("a measured check without a verdict refuses the grading and is never stored")
-        void measuredVerdictlessCheckRefusesWithoutAStore() {
+        @DisplayName("one lost judge task gives judge_no_verdict and stores the figures")
+        void measuredVerdictlessCheckIsStored() {
             var fixtures = new Fixtures();
-            fixtures.judge.scores(prompt -> Optional.empty());
+            fixtures.judge.scores(prompt -> "judge/right-1".equals(prompt.itemId()) && prompt.reference() != null
+                    ? Optional.empty()
+                    : Optional.of(prompt.reference() == null ? BigDecimal.ZERO : BigDecimal.ONE));
             var plan = plan(fixtures);
             var before = fixtures.judge.prompts().size();
 
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
                     "a measured check without a verdict refuses the run");
-            var afterFirst = fixtures.judge.prompts().size();
-            var again = assertInstanceOf(GradingOutcome.Refused.class,
-                    fixtures.grader.grade(plan, GradingConsent.GRANTED),
-                    "the next grading measures the check again");
-            var afterSecond = fixtures.judge.prompts().size();
+            var stored = fixtures.judgeChecks.lookup();
 
             assertAll(
-                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
-                            "the refusal names the unfit judge"),
+                    () -> assertEquals(GradingOutcome.Refused.JUDGE_NO_VERDICT, refused.reason(),
+                            "the refusal names judge_no_verdict"),
                     () -> assertTrue(refused.detail().contains("no verdict"),
                             "the detail names the missing verdict"),
                     () -> assertTrue(fixtures.harness.offered().isEmpty(), "a refused run offers no item"),
                     () -> assertEquals(Optional.empty(), fixtures.store.lookup(GraderFixtures.ROLE),
                             "a refused run writes no qualification record"),
-                    () -> assertEquals(0, fixtures.judgeChecks.writes(),
-                            "the verdict-less check is not stored"),
-                    () -> assertTrue(afterFirst > before, "the first grading measured the check"),
-                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, again.reason(),
-                            "the second grading is refused again"),
-                    () -> assertTrue(afterSecond > afterFirst, "the second grading measured again"));
+                    () -> assertEquals(1, fixtures.judgeChecks.writes(),
+                            "the verdict-less check is stored"),
+                    () -> assertTrue(stored.isPresent() && stored.get().unscored() == 1,
+                            "the stored record keeps its figures and one unscored answer"),
+                    () -> assertTrue(fixtures.judge.prompts().size() > before,
+                            "the grading measured the check"));
         }
 
         @Test
-        @DisplayName("the caller's new check lets the next grading proceed once it carries a verdict")
-        void judgeCheckLiftedByANewCheck() {
+        @DisplayName("a fresh measurement at the next grading lifts a verdict-less check")
+        void judgeCheckMeasuredAgainLiftsAVerdictlessRecord() {
             var fixtures = new Fixtures();
-            fixtures.judgeChecks.holds(GraderFixtures.verdictlessJudgeCheck(GraderFixtures.CORPUS_REVISION));
+            fixtures.judge.scores(prompt -> Optional.empty());
             var plan = plan(fixtures);
             var refused = assertInstanceOf(GradingOutcome.Refused.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
-                    "the verdict-less check refuses the first run");
-            fixtures.judgeChecks.holds(GraderFixtures.passingJudgeCheck());
+                    "the measured check without a verdict refuses the first run");
+            fixtures.judge.scores(prompt -> Optional.of(prompt.reference() == null
+                    ? BigDecimal.ZERO
+                    : prompt.reference().equals(prompt.answer()) ? BigDecimal.ONE : BigDecimal.ZERO));
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
-                    "the caller's check with a verdict lifts the refusal");
+                    "the next grading measures again and proceeds once the check has a verdict");
 
             assertAll(
-                    () -> assertEquals(GradingOutcome.Refused.JUDGE_UNFIT, refused.reason(),
-                            "the first run is refused judge_unfit"),
+                    () -> assertEquals(GradingOutcome.Refused.JUDGE_NO_VERDICT, refused.reason(),
+                            "the first run is refused judge_no_verdict"),
+                    () -> assertEquals(2, fixtures.judgeChecks.writes(),
+                            "the next grading stored a new measurement"),
                     () -> assertEquals(QualificationRecord.JudgeCheckResult.PASSED,
                             graded.entry().judgeCheck(), "the record carries the passed check"));
         }

@@ -67,8 +67,11 @@ public sealed interface GradingOutcome {
         /** No counted item of the role's topics could be graded. */
         public static final String NO_GRADED_ITEMS = "no_graded_items";
 
-        /** The judge's instrument check failed or has no verdict, so the judge cannot grade. */
+        /** The judge's instrument check failed, so the judge cannot grade. */
         public static final String JUDGE_UNFIT = "judge_unfit";
+
+        /** The judge's instrument check has no verdict (an answer is unscored), so the judge cannot grade. */
+        public static final String JUDGE_NO_VERDICT = "judge_no_verdict";
 
         /** @throws NullPointerException if a component is {@code null} */
         public Refused {
