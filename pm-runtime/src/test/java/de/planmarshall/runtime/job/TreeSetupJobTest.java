@@ -69,6 +69,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
@@ -83,9 +84,7 @@ import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
-import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.store.ProjectEnrolment;
-import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
 import de.planmarshall.core.store.ProjectEnrolment.Binding;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
@@ -93,6 +92,7 @@ import de.planmarshall.core.store.ProjectEnrolment.Interpreter;
 import de.planmarshall.core.store.ProjectEnrolment.ProjectScript;
 import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
+import de.planmarshall.core.store.ProjectStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.runtime.launch.LaunchPrompt;
 import de.planmarshall.runtime.launch.ResolvedSkill;
@@ -398,7 +398,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("it runs once before the first build of the tree, as a job of its own, also after a start of the runtime")
-    void runsOnce() throws IOException {
+    void runsOnce() throws Exception {
         var first = settled(build(tree));
         var second = settled(build(tree));
         runner = runner(git(), renewing());
@@ -419,7 +419,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("it reads the payload of the input schema for its tree")
-    void readsItsInput() throws IOException {
+    void readsItsInput() throws Exception {
         settled(build(tree));
 
         var input = Files.readString(fixture.beside.resolve("input"));
@@ -433,7 +433,7 @@ class TreeSetupJobTest {
     @CsvSource({"tracked, 9, changed the tracked file: tracked.txt", "secret, 9, whose name marks a secret: .env",
             "untracked, 9, git does not ignore: new.txt", "killed, 10, ''", "broken, 10, no such fixture"})
     @DisplayName("a run that leaves more than ignored files, or does not end, fails; the next attempt has a tree created anew")
-    void failedRun(String mode, int row, String said) throws IOException {
+    void failedRun(String mode, int row, String said) throws Exception {
         mode(mode);
         var identity = TreePreparation.identityOf(tree);
 
@@ -462,7 +462,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("the confinement refuses a write into the checkout, and the script still writes its tree")
-    void writesIntoCheckout() throws IOException, InterruptedException {
+    void writesIntoCheckout() throws Exception {
         assumeTrue(new ProcessBuilder("/bin/sh", "-c", "bwrap --ro-bind / / true").start().waitFor() == 0,
                 "bubblewrap confines a process on this machine");
         Files.writeString(fixture.base.resolve("home/bin/pm-exec"), CONFINING_LAUNCHER);
@@ -484,7 +484,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a script that gives no answer set nothing up, and a start of the runtime does not forget it")
-    void noAnswer() throws IOException {
+    void noAnswer() throws Exception {
         mode("silent");
         var build = settled(build(tree));
         var setup = setups().getFirst();
@@ -502,7 +502,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a tree in which a build ran before the script was enrolled is left alone, also after a start")
-    void enrolledLater() throws IOException {
+    void enrolledLater() throws Exception {
         enrol(WorkerKind.LOG_PARSER);
         settled(build(tree));
         enrol(WorkerKind.TREE_SETUP);
@@ -516,7 +516,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a tree in which a worker ran before the script was enrolled is left alone")
-    void enrolledAfterWorker() throws IOException {
+    void enrolledAfterWorker() throws Exception {
         enrol(WorkerKind.LOG_PARSER);
         settled(started(runner.startWorker(worker())));
         enrol(WorkerKind.TREE_SETUP);
@@ -532,7 +532,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("the record of a worker alone keeps the script out of its tree after a start of the runtime")
-    void enrolledAfterWorkerAndStart() throws IOException {
+    void enrolledAfterWorkerAndStart() throws Exception {
         enrol(WorkerKind.LOG_PARSER);
         settled(started(runner.startWorker(worker())));
         enrol(WorkerKind.TREE_SETUP);
@@ -545,7 +545,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a tree that differs from its commit is somebody's work: nothing runs there and nothing is removed")
-    void changedTree() throws IOException {
+    void changedTree() throws Exception {
         Files.writeString(tree.resolve("new.txt"), Generators.nonBlankStrings().next());
 
         var build = settled(build(tree));
@@ -560,7 +560,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("it never runs in the checkout")
-    void notInCheckout() throws IOException {
+    void notInCheckout() throws Exception {
         assertTrue(fixture.root.resolve(JobEnrolmentFixture.MVNW).toFile().setExecutable(true),
                 "the wrapper of the checkout is executable");
         var build = settled(build(fixture.root));
@@ -572,7 +572,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("the first worker of a tree waits for it, and the one after a failure starts in a tree created anew")
-    void firstWorker() throws IOException {
+    void firstWorker() throws Exception {
         mode("broken");
         var asked = runner.startWorker(worker());
         await(() -> setups().stream().anyMatch(job -> job.status() == Status.ENDED) && runner.runningJobs().isEmpty());
@@ -594,7 +594,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("two builds wait for one run, and a job of the runtime alone runs the script")
-    void oneRun() throws IOException {
+    void oneRun() throws Exception {
         Files.createFile(fixture.beside.resolve("hold"));
         var first = build(tree);
         var second = build(tree);
@@ -616,7 +616,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("while a tree is created anew a build waits, and a removal of the tree is refused")
-    void duringRenewal() throws IOException {
+    void duringRenewal() throws Exception {
         mode("broken");
         settled(build(tree));
         mode("ok");
@@ -641,7 +641,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a tree that cannot be created anew ends what waits for it with that reason")
-    void notRenewed() throws IOException {
+    void notRenewed() throws Exception {
         TreeRenewalPort failing = createMock(TreeRenewalPort.class);
         failing.renew(anyObject(), anyObject(), anyObject(), anyObject());
         expectLastCall().andThrow(new IOException("the tree is locked")).anyTimes();
@@ -665,7 +665,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("without an answer of git nothing starts in a tree of a project with such a script")
-    void unreadTree() throws IOException {
+    void unreadTree() throws Exception {
         TreeStatusPort failing = createMock(TreeStatusPort.class);
         expect(failing.read(anyObject())).andThrow(new IOException("no index")).anyTimes();
         replay(failing);
@@ -687,7 +687,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("where the files of a tree went that was moved aside is logged")
-    void movedAside() throws IOException {
+    void movedAside() throws Exception {
         var place = fixture.root.resolve("aside");
         TreeRenewalPort port = createMock(TreeRenewalPort.class);
         port.renew(anyObject(), anyObject(), anyObject(), anyObject());
@@ -728,7 +728,7 @@ class TreeSetupJobTest {
     @ParameterizedTest(name = "after a start of the runtime: {0}")
     @ValueSource(booleans = {false, true})
     @DisplayName("a renewal that stopped halfway is done again by the next build, and nothing runs in what it left")
-    void stoppedRenewal(boolean restarted) throws IOException {
+    void stoppedRenewal(boolean restarted) throws Exception {
         var port = stopping(1);
         runner = runner(git(), port);
         mode("broken");
@@ -752,7 +752,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a worker starts in no tree whose creation was stopped, and the renewal is done again first")
-    void stoppedAddition() throws IOException {
+    void stoppedAddition() throws Exception {
         runner = runner(git(), stopping(0));
         mode("broken");
         settled(build(tree));
@@ -772,7 +772,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a directory that is no complete tree and that no script failed in is refused")
-    void incompleteTree() throws IOException {
+    void incompleteTree() throws Exception {
         Files.delete(tree.resolve(".git"));
 
         var build = start(JobId.Kind.BUILD, "maven:verify", tree,
@@ -787,7 +787,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("the files of a tree whose renewal stopped are no change of the git metadata")
-    void metadataDuringRenewal() throws IOException {
+    void metadataDuringRenewal() throws Exception {
         var root = fixture.root.toRealPath();
         var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
         new GitMetadataGuard().rebaseline(root, baseline);
@@ -809,7 +809,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a renewal moves the baseline over the files of its tree")
-    void baselineAfterRenewal() throws IOException {
+    void baselineAfterRenewal() throws Exception {
         var root = fixture.root.toRealPath();
         var baseline = GitMetadataBaselineStore.of(new ProjectStore(fixture.base, fixture.project));
         var link = tree.resolve(".git");
@@ -834,7 +834,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a tree that is older than a record nobody can read may be in use: the script does not run there")
-    void unreadableRecord() throws IOException {
+    void unreadableRecord() throws Exception {
         enrol(WorkerKind.LOG_PARSER);
         var first = settled(build(tree));
         Files.writeString(store().recordPath(first.jobId()), "{");
@@ -851,7 +851,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a tree in which the script failed is not deleted while a later record cannot be read")
-    void unreadableRecordAfterFailure() throws IOException {
+    void unreadableRecordAfterFailure() throws Exception {
         mode("broken");
         var build = settled(build(tree));
         Files.writeString(store().recordPath(build.jobId()), "{");
@@ -867,7 +867,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a tree somebody changed after the script was found due is left alone")
-    void changedWhileDue() throws IOException {
+    void changedWhileDue() throws Exception {
         TreeStatusPort port = createMock(TreeStatusPort.class);
         var reads = new AtomicInteger();
         expect(port.read(anyObject())).andAnswer(() -> {
@@ -892,7 +892,7 @@ class TreeSetupJobTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {".marshall/local/worktrees/_epics", "hotfix"})
     @DisplayName("it never runs in a worktree the product did not create for a plan")
-    void foreignWorktree(String place) throws IOException {
+    void foreignWorktree(String place) throws Exception {
         var foreign = fixture.root.resolve(place);
         createTree(foreign);
         live = Set.of(tree, foreign);
@@ -907,7 +907,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a git job in the tree waits for the end of the script")
-    void gitBesideScript() throws IOException {
+    void gitBesideScript() throws Exception {
         Files.createFile(fixture.beside.resolve("hold"));
         var build = build(tree);
         await(() -> !setups().isEmpty());
@@ -941,7 +941,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a git job waits for the installation before the script, whose files would otherwise hide what it wrote")
-    void gitBesideInstallation() throws IOException {
+    void gitBesideInstallation() throws Exception {
         withNpm();
         Files.createFile(fixture.beside.resolve("hold"));
         var build = build(tree);
@@ -962,14 +962,14 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("the installation waits for a git job that works in a tree in which the script is due")
-    void installationBesideGit() throws IOException {
+    void installationBesideGit() throws Exception {
         withNpm();
         Files.createFile(fixture.beside.resolve("hold-git"));
         var git = started(start(JobId.Kind.GIT, "git:status", tree,
                 new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
         var build = build(tree);
         await(() -> Files.exists(fixture.beside.resolve("runs")) || store().records().stream()
-                .anyMatch(job -> job.budgetKey().equals("npm:prepare") && job.status() == Status.QUEUED));
+                .anyMatch(job -> "npm:prepare".equals(job.budgetKey()) && job.status() == Status.QUEUED));
         var before = runs();
 
         Files.delete(fixture.beside.resolve("hold-git"));
@@ -981,7 +981,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a fault of the git port after the installation does not keep the tree from the jobs that wait for it")
-    void faultAfterInstallation() throws IOException {
+    void faultAfterInstallation() throws Exception {
         withNpm();
         var faulty = new AtomicBoolean(true);
         TreeStatusPort port = createMock(TreeStatusPort.class);
@@ -1003,7 +1003,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("the script waits for a git job that works in the tree")
-    void scriptBesideGit() throws IOException {
+    void scriptBesideGit() throws Exception {
         Files.createFile(fixture.beside.resolve("hold-git"));
         var git = started(start(JobId.Kind.GIT, "git:status", tree,
                 new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
@@ -1020,7 +1020,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a tree somebody began to work in while the script waited is left alone, and the build runs without it")
-    void changedWhileHeld() throws IOException {
+    void changedWhileHeld() throws Exception {
         Files.createFile(fixture.beside.resolve("hold-git"));
         var git = started(start(JobId.Kind.GIT, "git:status", tree,
                 new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
@@ -1043,7 +1043,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("the end of a CI job in the tree starts the script that waited for it")
-    void scriptAfterCiJob() throws IOException {
+    void scriptAfterCiJob() throws Exception {
         Files.createFile(fixture.beside.resolve("hold-git"));
         var ci = started(start(JobId.Kind.CI, "ci:checks", tree,
                 new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
@@ -1059,7 +1059,7 @@ class TreeSetupJobTest {
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = JobRunner.CancelCause.class, names = {"ENGINE_CANCEL", "BUDGET_EXPIRED", "DRAIN"})
     @DisplayName("a script that is ended while it runs keeps that fate, and the next attempt has a tree created anew")
-    void endedWhileRunning(JobRunner.CancelCause cause) throws IOException {
+    void endedWhileRunning(JobRunner.CancelCause cause) throws Exception {
         Files.createFile(fixture.beside.resolve("hold"));
         var build = build(tree);
         await(() -> Files.exists(tree.resolve("generated")));
@@ -1081,7 +1081,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("what is removed with a tree was written while an installation or the script ran there")
-    void writtenInTree() throws IOException {
+    void writtenInTree() throws Exception {
         mode("broken");
         settled(build(tree));
         var setup = setups().getFirst();
@@ -1104,7 +1104,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("the renewal is told when the installation and the script ran")
-    void spansOfRenewal() throws IOException {
+    void spansOfRenewal() throws Exception {
         withNpm();
         mode("broken");
         settled(build(tree));
@@ -1120,7 +1120,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a script that is refused when its wait ends ends the build that waits for it with the same reason")
-    void refusedWhileHeld() throws IOException {
+    void refusedWhileHeld() throws Exception {
         Files.createFile(fixture.beside.resolve("hold-git"));
         var git = started(start(JobId.Kind.GIT, "git:status", tree,
                 new JobRequest.HostToolCall(HostToolName.GIT, List.of("status"))));
@@ -1162,7 +1162,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a held script whose tree is emptied does not wait for itself, and the next build has a tree created anew")
-    void emptiedWhileHeld() throws IOException {
+    void emptiedWhileHeld() throws Exception {
         var build = buildBesideHeldScript();
         // what somebody does who needs the space
         delete(tree);
@@ -1198,7 +1198,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a build that finds the tree half empty itself is refused with the reason its renewal has")
-    void renewalFailsAgain() throws IOException {
+    void renewalFailsAgain() throws Exception {
         runner = runner(git(), stopping(2));
         mode("broken");
         settled(build(tree));
@@ -1214,7 +1214,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a failure a worker has not learnt says nothing once the tree is set up")
-    void failureIsOver() throws IOException {
+    void failureIsOver() throws Exception {
         mode("broken");
         runner.startWorker(worker());
         await(() -> setups().stream().anyMatch(job -> job.status() == Status.ENDED) && runner.runningJobs().isEmpty());
@@ -1228,7 +1228,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a script that a stop of the runtime cut off makes the tree due for a renewal")
-    void cutOffByStop() throws IOException {
+    void cutOffByStop() throws Exception {
         mode("broken");
         settled(build(tree));
         var setup = setups().getFirst();
@@ -1247,7 +1247,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a git job does not run in the directory a stopped renewal left, and waits for the next one")
-    void gitAfterStoppedRenewal() throws IOException {
+    void gitAfterStoppedRenewal() throws Exception {
         runner = runner(git(), stopping(1));
         mode("broken");
         settled(build(tree));
@@ -1266,7 +1266,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a build a short disk holds begins the renewal its tree lacks once there is space")
-    void heldBuildRenews() throws IOException {
+    void heldBuildRenews() throws Exception {
         runner = runner(git(), stopping(1));
         mode("broken");
         settled(build(tree));
@@ -1292,7 +1292,7 @@ class TreeSetupJobTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"straggler", "detached"})
     @DisplayName("what the script left running is ended before its result counts, also outside its process group")
-    void straggler(String mode) throws IOException {
+    void straggler(String mode) throws Exception {
         mode(mode);
 
         settled(build(tree));
@@ -1306,7 +1306,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("what a failed script left is no tree to build in, also when the script is not enrolled any more")
-    void noLongerEnrolled() throws IOException {
+    void noLongerEnrolled() throws Exception {
         mode("broken");
         settled(build(tree));
         enrol(WorkerKind.LOG_PARSER);
@@ -1322,7 +1322,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("an incomplete tree is not deleted while a record written after the failure cannot be read")
-    void unreadableRecordOfIncompleteTree() throws IOException {
+    void unreadableRecordOfIncompleteTree() throws Exception {
         runner = runner(git(), stopping(1));
         mode("broken");
         settled(build(tree));
@@ -1339,7 +1339,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("a job that was held before the tree was created anew worked in the new one")
-    void heldBeforeTheTree() throws IOException {
+    void heldBeforeTheTree() throws Exception {
         enrol(WorkerKind.LOG_PARSER);
         var born = TreePreparation.addedAt(tree).orElseThrow();
         var build = settled(build(tree)).toBuilder().createdAt(born.minusSeconds(60)).build();
@@ -1352,7 +1352,7 @@ class TreeSetupJobTest {
 
     @Test
     @DisplayName("an entry of git belongs to a tree by the link file it names, or by its name when it names none")
-    void entryOfTree() throws IOException {
+    void entryOfTree() throws Exception {
         var entries = fixture.root.resolve(".git/worktrees");
         var numbered = Files.createDirectories(entries.resolve("plan1"));
         Files.writeString(numbered.resolve("gitdir"), tree.resolve(".git") + "\n");

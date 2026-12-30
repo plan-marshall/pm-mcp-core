@@ -1009,7 +1009,7 @@ class StoreResidueSweepTest {
                 ".marshall/local/worktrees/plan, false, true, true",
                 ".marshall/local/worktrees/_epics, true, false, false", "hotfix, true, false, false"})
         @DisplayName("the record of a job in a worktree of the product stays until its directory is gone")
-        void recordOfWorktree(String place, boolean there, boolean renewed, boolean kept) throws IOException {
+        void recordOfWorktree(String place, boolean there, boolean renewed, boolean kept) throws Exception {
             var tree = base.resolve("checkout").resolve(place);
             if (there) {
                 Files.createDirectories(tree);

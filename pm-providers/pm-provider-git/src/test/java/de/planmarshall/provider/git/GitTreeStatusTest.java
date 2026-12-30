@@ -50,7 +50,7 @@ class GitTreeStatusTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a new tree is at its commit, also with a file in an ignored directory")
-    void newTree() throws IOException {
+    void newTree() throws Exception {
         var fresh = status.read(tree);
         Files.createDirectories(tree.resolve("generated"));
         Files.writeString(tree.resolve("generated/client.txt"), text());
@@ -66,7 +66,7 @@ class GitTreeStatusTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a changed, a deleted and a new file and an ignored secret are named by their paths")
-    void leftBehind() throws IOException {
+    void leftBehind() throws Exception {
         var before = status.read(tree).worktreeSha();
         Files.writeString(tree.resolve("src/app.txt"), "changed " + text());
         Files.delete(tree.resolve("README.md"));
@@ -85,7 +85,7 @@ class GitTreeStatusTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a directory git does not know cannot be read")
-    void noRepository() throws IOException {
+    void noRepository() throws Exception {
         var plain = Files.createDirectories(temp.resolve(names.next()));
 
         assertThrows(IOException.class, () -> status.read(plain), "an unread tree is never a clean one");

@@ -274,7 +274,7 @@ class JobConfinementComposerTest {
 
         @Test
         @DisplayName("cannot write the link file of its tree, which lies among what it writes")
-        void gitMetadata(@TempDir Path directory) throws IOException {
+        void gitMetadata(@TempDir Path directory) throws Exception {
             var checkout = Files.createDirectory(directory.toRealPath().resolve("checkout"));
             var worktree = Files.createDirectories(checkout.resolve(".marshall/local/worktrees/plan"));
             var entry = Files.createDirectories(checkout.resolve(".git/worktrees/plan"));

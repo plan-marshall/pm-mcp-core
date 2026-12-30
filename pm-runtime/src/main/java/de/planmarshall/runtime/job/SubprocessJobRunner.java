@@ -934,7 +934,7 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
         var checkout = OccupiedTrees.canonical(root);
         var needed = request.kind() == JobId.Kind.BUILD
                 ? requirements.of(job.enrolment(), checkout, tree,
-                        ArgumentCheck.buildSystem(request.request().target()).orElse(null), start.store())
+                ArgumentCheck.buildSystem(request.request().target()).orElse(null), start.store())
                 : requirements.ofOtherJob(job.enrolment(), checkout, tree, start.store());
         return needed.map(needs -> new Site(tree, needs, renewals));
     }

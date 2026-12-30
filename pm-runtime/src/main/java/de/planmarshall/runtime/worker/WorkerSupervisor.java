@@ -820,7 +820,7 @@ public final class WorkerSupervisor implements GradingWorkers {
                 when SubprocessJobRunner.DISK_SHORT.equals(reason) ->
                     new Launched.PutOff(WorkerStartRefusal.DISK_SHORT);
                 case JobRunner.StartResult.Refused(String reason)
-                    when SubprocessJobRunner.TREE_PREPARING.equals(reason) ->
+                when SubprocessJobRunner.TREE_PREPARING.equals(reason) ->
                     new Launched.PutOff(WorkerStartRefusal.TREE_PREPARING);
                 case JobRunner.StartResult.Refused(String reason) -> new Launched.Refused(reason);
             };

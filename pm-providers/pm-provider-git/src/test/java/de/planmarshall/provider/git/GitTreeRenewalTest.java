@@ -38,11 +38,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
-import org.jspecify.annotations.Nullable;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.lib.FileMode;
 import org.eclipse.jgit.lib.ObjectId;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -99,7 +99,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     @ParameterizedTest(name = "detached: {0}")
     @ValueSource(booleans = {false, true})
     @DisplayName("everything the failed setup left is gone, and the tree has its branch and commit again")
-    void createdAnew(boolean detached) throws IOException {
+    void createdAnew(boolean detached) throws Exception {
         var before = add(detached ? null : planned);
         // a commit of the plan, so that the branch is not where the checkout is
         Files.writeString(tree.resolve("planned.txt"), text());
@@ -126,7 +126,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree whose directory is gone is added again")
-    void directoryGone() throws IOException {
+    void directoryGone() throws Exception {
         add(planned);
         var commit = git.open(tree).value().head();
         renewal.renew(repo, tree, writtenUntil(Instant.now()), aside::add);
@@ -139,7 +139,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree whose branch has no commit is not deleted")
-    void branchWithoutCommit() throws IOException {
+    void branchWithoutCommit() throws Exception {
         add(planned);
         Files.delete(repo.resolve(".git/refs/heads").resolve(planned));
 
@@ -150,7 +150,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("the checkout, a foreign directory and a locked tree are left as they are")
-    void refused() throws IOException {
+    void refused() throws Exception {
         add(planned);
         var foreign = Files.createDirectories(repo.resolve(".marshall/local/worktrees").resolve(names.next()));
         var lock = repo.resolve(".git/worktrees").resolve(tree.getFileName()).resolve("locked");
@@ -188,7 +188,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     @ParameterizedTest(name = "with an empty link file: {0}")
     @ValueSource(booleans = {false, true})
     @DisplayName("a renewal that stopped when git had forgotten the tree is finished after a start of the runtime")
-    void finishedLater(boolean linked) throws IOException {
+    void finishedLater(boolean linked) throws Exception {
         add(planned);
         Files.writeString(tree.resolve("planned.txt"), text());
         var commit = commitIn(tree, text()).id();
@@ -226,7 +226,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a file somebody put where the tree was is moved aside")
-    void fileInEmptyDirectory() throws IOException {
+    void fileInEmptyDirectory() throws Exception {
         add(planned);
         var interrupted = new GitTreeRenewal(failingOnce(true));
         assertThrows(IOException.class, () -> interrupted.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
@@ -244,7 +244,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     @ParameterizedTest(name = "with its old time: {0}")
     @ValueSource(booleans = {false, true})
     @DisplayName("a tree in which a file was written after the setup had ended is moved aside")
-    void editedSince(boolean copied) throws IOException {
+    void editedSince(boolean copied) throws Exception {
         add(planned);
         var ended = Instant.now();
         pass(ended);
@@ -262,7 +262,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree into which a directory was moved after the setup had ended is moved aside")
-    void directoryMovedIn() throws IOException {
+    void directoryMovedIn() throws Exception {
         add(planned);
         var notes = Files.createDirectories(temp.resolve("notes"));
         Files.writeString(notes.resolve("note.txt"), text());
@@ -279,7 +279,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree with an ignored file somebody put there before the setup began is moved aside")
-    void ignoredFileFromBefore() throws IOException {
+    void ignoredFileFromBefore() throws Exception {
         add(planned);
         var content = text();
         Files.writeString(Files.createDirectories(tree.resolve("generated")).resolve("local.properties"), content);
@@ -296,7 +296,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree with an ignored file somebody put there between two jobs of the setup is moved aside")
-    void ignoredFileInBetween() throws IOException {
+    void ignoredFileInBetween() throws Exception {
         add(planned);
         var generated = Files.createDirectories(tree.resolve("generated"));
         Files.writeString(generated.resolve("installed.txt"), text());
@@ -317,7 +317,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("what two jobs of the setup wrote is deleted with the tree")
-    void writtenByTwoJobs() throws IOException {
+    void writtenByTwoJobs() throws Exception {
         add(planned);
         var generated = Files.createDirectories(tree.resolve("generated"));
         Files.writeString(generated.resolve("installed.txt"), text());
@@ -410,7 +410,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree with a file whose name is no path of this machine is moved aside")
-    void nameThatIsNoPath() throws IOException {
+    void nameThatIsNoPath() throws Exception {
         add(planned);
         GitOperations foreign = createMock(GitOperations.class);
         expect(foreign.worktreeList(repo)).andDelegateTo(git).anyTimes();
@@ -429,7 +429,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree that holds the repository of a submodule stays as it is, because git would not let it go")
-    void submoduleRepository() throws IOException {
+    void submoduleRepository() throws Exception {
         var added = add(planned);
         Files.createDirectories(repo.resolve(".git/worktrees").resolve(added.name()).resolve("modules/library"));
 
@@ -442,7 +442,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree is moved aside when the clock stands before the end of its setup")
-    void clockSetBack() throws IOException {
+    void clockSetBack() throws Exception {
         add(planned);
         Files.writeString(tree.resolve("README.md"), "edited " + text());
 
@@ -453,7 +453,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a repository somebody created where the tree was is moved aside")
-    void repositoryInEmptyDirectory() throws IOException {
+    void repositoryInEmptyDirectory() throws Exception {
         add(planned);
         var interrupted = new GitTreeRenewal(failingOnce(true));
         assertThrows(IOException.class, () -> interrupted.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
@@ -472,7 +472,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree with a directory nobody may read is moved aside, and the next attempt has a new one")
-    void unreadableDirectory() throws IOException {
+    void unreadableDirectory() throws Exception {
         add(planned);
         var closed = Files.createDirectories(tree.resolve("generated/closed"));
         Files.setPosixFilePermissions(closed, Set.of());
@@ -487,7 +487,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree whose link file was replaced by a directory is moved aside")
-    void directoryForLink() throws IOException {
+    void directoryForLink() throws Exception {
         add(planned);
         Files.delete(tree.resolve(".git"));
         Files.writeString(Files.createDirectory(tree.resolve(".git")).resolve("kept"), text());
@@ -501,7 +501,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a file written while the tree is looked at is moved aside with it")
-    void writtenMeanwhile() throws IOException {
+    void writtenMeanwhile() throws Exception {
         add(planned);
         var ended = Instant.now();
         pass(ended);
@@ -526,7 +526,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree is moved aside when nobody knows when its setup ended")
-    void unknownEnd() throws IOException {
+    void unknownEnd() throws Exception {
         add(planned);
 
         renewal.renew(repo, tree, List.of(), aside::add);
@@ -536,7 +536,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a file the script gave a time in the future is the script's")
-    void futureTime() throws IOException {
+    void futureTime() throws Exception {
         add(planned);
         var file = Files.writeString(tree.resolve("fixture.txt"), text());
         Files.setLastModifiedTime(file, FileTime.from(Instant.now().plusSeconds(10_000)));
@@ -551,7 +551,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     @ParameterizedTest(name = "naming its tree: {0}")
     @ValueSource(booleans = {false, true})
     @DisplayName("an entry a stopped addition left half written is removed, so the tree keeps its name in git")
-    void halfWrittenEntry(boolean named) throws IOException {
+    void halfWrittenEntry(boolean named) throws Exception {
         var before = add(planned);
         var interrupted = new GitTreeRenewal(failingOnce(true));
         assertThrows(IOException.class, () -> interrupted.renew(repo, tree, writtenUntil(Instant.now()), aside::add),
@@ -571,7 +571,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
     @ValueSource(strings = {"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG",
             "sequencer"})
     @DisplayName("a tree in the middle of an operation of git stays as it is")
-    void operationUnderWay(String operation) throws IOException {
+    void operationUnderWay(String operation) throws Exception {
         var added = add(planned);
         Files.createFile(repo.resolve(".git/worktrees").resolve(added.name()).resolve(operation));
 
@@ -583,7 +583,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a renewal that fails before its deletion leaves the lock of a stopped addition")
-    void lockStays() throws IOException {
+    void lockStays() throws Exception {
         var added = add(planned);
         var lock = repo.resolve(".git/worktrees").resolve(added.name()).resolve("locked");
         Files.writeString(lock, "initializing");
@@ -597,7 +597,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a tree whose addition was stopped is created anew, and its lock is released")
-    void stoppedAddition() throws IOException {
+    void stoppedAddition() throws Exception {
         var added = add(planned);
         Files.writeString(repo.resolve(".git/worktrees").resolve(added.name()).resolve("locked"), "initializing");
         Files.delete(tree.resolve("README.md"));
@@ -611,7 +611,7 @@ class GitTreeRenewalTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("a worktree the product did not create for a plan is never deleted")
-    void foreignTrees() throws IOException {
+    void foreignTrees() throws Exception {
         for (var foreign : List.of(repo.resolve(names.next()), repo.resolve(".marshall/local/worktrees/_epics"))) {
             tree = foreign;
             add(null);
