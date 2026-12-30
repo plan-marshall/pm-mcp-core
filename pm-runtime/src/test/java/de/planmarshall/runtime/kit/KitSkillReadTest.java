@@ -329,7 +329,7 @@ class KitSkillReadTest {
             var marker = KitIntakeRecorder.inProgressMarker(base, itemId);
             try {
                 Files.createDirectories(marker.getParent());
-                Files.writeString(marker, "999999999\nintake");
+                Files.writeString(marker, "999999999\n-\nintake");
                 var result = read();
 
                 assertAll(
@@ -360,7 +360,8 @@ class KitSkillReadTest {
             var marker = KitIntakeRecorder.inProgressMarker(base, itemId);
             try {
                 Files.createDirectories(marker.getParent());
-                Files.writeString(marker, ProcessHandle.current().pid() + "\nintake");
+                var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
+                Files.writeString(marker, ProcessHandle.current().pid() + "\n" + started + "\nintake");
                 var result = read();
 
                 assertAll(

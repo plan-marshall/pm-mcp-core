@@ -141,6 +141,15 @@ public final class InstallationDigest {
      * @return the digest, or the refusal
      */
     public static Result packageInstallation(Path prefix) {
+        return packageInstallation(prefix, MAX_ENTRIES);
+    }
+
+    /**
+     * @param prefix     the installation prefix
+     * @param maxEntries the bound of the walk, positive
+     * @return the digest, or the refusal
+     */
+    static Result packageInstallation(Path prefix, int maxEntries) {
         Objects.requireNonNull(prefix, "prefix");
         var normalized = prefix.toAbsolutePath().normalize();
         if (isSharedPrefix(normalized)) {
@@ -158,7 +167,7 @@ public final class InstallationDigest {
         if (isSharedPrefix(root)) {
             return new Result.Refused(SHARED_PREFIX);
         }
-        var walk = new PackageWalk(root);
+        var walk = new PackageWalk(root, maxEntries);
         try {
             Files.walkFileTree(root, walk);
         } catch (IOException _) {
@@ -219,12 +228,14 @@ public final class InstallationDigest {
     private static final class PackageWalk extends SimpleFileVisitor<Path> {
 
         private final Path root;
+        private final int maxEntries;
         private final List<Entry> entries = new ArrayList<>();
         private String refusal;
         private int visited;
 
-        PackageWalk(Path root) {
+        PackageWalk(Path root, int maxEntries) {
             this.root = root;
+            this.maxEntries = maxEntries;
         }
 
         @Override
@@ -272,7 +283,7 @@ public final class InstallationDigest {
 
         private boolean bounded() {
             visited++;
-            if (visited > MAX_ENTRIES) {
+            if (visited > maxEntries) {
                 refusal = BOUNDS_EXCEEDED;
                 return false;
             }

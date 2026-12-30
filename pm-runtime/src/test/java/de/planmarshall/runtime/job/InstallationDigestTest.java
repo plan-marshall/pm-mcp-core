@@ -202,6 +202,18 @@ class InstallationDigestTest {
     }
 
     @Test
+    @DisplayName("a walk above its entry bound is refused")
+    void boundsExceeded() throws IOException {
+        var prefix = Files.createDirectories(temp.resolve("pkg"));
+        Files.writeString(prefix.resolve("a.txt"), "a");
+        Files.writeString(prefix.resolve("b.txt"), "b");
+
+        assertEquals(InstallationDigest.BOUNDS_EXCEEDED,
+                refusal(() -> InstallationDigest.packageInstallation(prefix, 1)),
+                "a walk above its bound is refused");
+    }
+
+    @Test
     @DisplayName("an unreadable directory is refused")
     void unreadableDirectory() throws IOException {
         var prefix = Files.createDirectories(temp.resolve("pkg"));

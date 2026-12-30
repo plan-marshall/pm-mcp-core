@@ -43,10 +43,15 @@ class KitIntakeMarkerTest {
         Files.writeString(marker(), content);
     }
 
+    private static String liveContent() {
+        var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
+        return ProcessHandle.current().pid() + "\n" + started + "\nintake";
+    }
+
     @Test
     @DisplayName("a marker of the current process is live")
     void currentProcessIsLive() throws IOException {
-        writeMarker(ProcessHandle.current().pid() + "\nintake");
+        writeMarker(liveContent());
 
         assertTrue(KitIntakeRecorder.intakeInProgress(base, ITEM), "the live pid is an intake in progress");
     }
@@ -54,7 +59,7 @@ class KitIntakeMarkerTest {
     @Test
     @DisplayName("a marker of an ended process, an empty marker and a missing marker are not live")
     void staleAndEmptyAreNotLive() throws IOException {
-        writeMarker("999999999\nintake");
+        writeMarker("999999999\n-\nintake");
         var ended = KitIntakeRecorder.intakeInProgress(base, ITEM);
         writeMarker("");
         var empty = KitIntakeRecorder.intakeInProgress(base, ITEM);

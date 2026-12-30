@@ -136,8 +136,13 @@ final class KitIntakeRecorder {
             return false;
         }
         try {
-            var pid = Long.parseLong(Files.readAllLines(marker).getFirst().strip());
-            return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
+            var lines = Files.readAllLines(marker);
+            var pid = Long.parseLong(lines.getFirst().strip());
+            var started = lines.size() > 1 ? lines.get(1).strip() : "-";
+            return ProcessHandle.of(pid).filter(ProcessHandle::isAlive)
+                    .filter(handle -> "-".equals(started) || handle.info().startInstant().map(Object::toString)
+                            .orElse("-").equals(started))
+                    .isPresent();
         } catch (IOException | NoSuchElementException | NumberFormatException _) {
             return false;
         }
@@ -262,7 +267,8 @@ final class KitIntakeRecorder {
         var stagedMarker = marker.resolveSibling(marker.getFileName() + STAGED + intake.intakeId());
         try {
             Files.createDirectories(marker.getParent());
-            Files.writeString(stagedMarker, ProcessHandle.current().pid() + "\n" + intake.intakeId());
+            var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
+            Files.writeString(stagedMarker, ProcessHandle.current().pid() + "\n" + started + "\n" + intake.intakeId());
             Files.move(stagedMarker, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
             tidy(stagedMarker);
