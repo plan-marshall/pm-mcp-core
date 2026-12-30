@@ -3,7 +3,7 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/job-record.json",
   "title": "JobRecord",
   "type": "object",
-  "required": ["format_version", "job_id", "kind", "execution", "scope", "worker", "budget_key", "budget_seconds", "budget_derivation", "argv_digest", "status", "fate", "pid", "process_started_at", "confinement", "landlock_abi", "seccomp", "egress", "egress_hosts", "git_metadata", "created_at", "spawned_at", "ended_at", "child_wall_ms", "exit_code", "signal", "outcome_row", "refusal_reason", "cancel_before_group", "self_report_contradiction", "clamped_values", "gate_facts", "template_source"],
+  "required": ["format_version", "job_id", "kind", "execution", "scope", "worker", "budget_key", "budget_seconds", "budget_derivation", "argv_digest", "status", "fate", "pid", "process_started_at", "confinement", "landlock_abi", "seccomp", "egress", "egress_hosts", "git_metadata", "created_at", "spawned_at", "ended_at", "child_wall_ms", "exit_code", "signal", "outcome_row", "refusal_reason", "cancel_before_group", "self_report_contradiction", "clamped_values", "gate_facts", "template_source", "tree"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
@@ -230,7 +230,8 @@
         "diagnostic_paths_outside_root": { "type": "integer", "minimum": 0, "description": "Located diagnostics whose absolute path could not be relativised against the worktree root and stayed absolute (job-runtime.adoc Gate Honesty Verification, item 4); 0 when every path lay under the root." }
       }
     },
-    "template_source": { "type": ["string", "null"], "enum": ["enrolled", "release", "machine", null], "description": "The source of the argument template of a build job: enrolled for a template of the project's enrolment, or the level of the build-system record that supplied the default template, release or machine; null for a job that is no build job." }
+    "template_source": { "type": ["string", "null"], "enum": ["enrolled", "release", "machine", null], "description": "The source of the argument template of a build job: enrolled for a template of the project's enrolment, or the level of the build-system record that supplied the default template, release or machine; null for a job that is no build job." },
+    "tree": { "type": ["string", "null"], "pattern": "^/", "description": "The absolute root of the working tree the job works in: of a build job, of a worker and of the project script that sets a new tree up (job-runtime.adoc, What else a new tree needs), whose record says whether it succeeded for that tree. null for a job outside every tree and for every other job." }
   },
   "allOf": [
     { "if": { "properties": { "kind": { "const": "llm" } } }, "then": { "properties": { "worker": { "type": "object" }, "execution": { "const": "process" }, "scope": { "properties": { "type": { "enum": ["project", "machine"] } } }, "egress": { "type": "string", "enum": ["enforced", "unenforced"] }, "git_metadata": { "type": "string" } } }, "else": { "properties": { "worker": { "type": "null" }, "git_metadata": { "type": "null" } } } },
@@ -239,7 +240,7 @@
     { "if": { "properties": { "confinement": { "const": "confined" } } }, "then": { "properties": { "landlock_abi": { "type": "integer", "minimum": 3 } } } },
     { "if": { "properties": { "confinement": { "const": "partial(abi=2)" } } }, "then": { "properties": { "landlock_abi": { "const": 2 } } } },
     { "if": { "properties": { "kind": { "enum": ["build", "project_script"] } } }, "then": { "properties": { "egress": { "enum": ["enforced", "open", "unenforced"] }, "egress_hosts": { "type": "array" } } }, "else": { "properties": { "egress_hosts": { "maxItems": 0 } } } },
-    { "if": { "properties": { "kind": { "enum": ["ci", "git", "probe", "speech"] } } }, "then": { "properties": { "egress": { "type": "null" } } } },
+    { "if": { "properties": { "kind": { "enum": ["ci", "git", "probe", "speech"] } } }, "then": { "properties": { "egress": { "type": "null" }, "tree": { "type": "null" } } } },
     { "if": { "properties": { "kind": { "const": "build" } } }, "then": { "properties": { "template_source": { "type": ["string", "null"] } } }, "else": { "properties": { "template_source": { "type": "null" } } } }
   ]
 }

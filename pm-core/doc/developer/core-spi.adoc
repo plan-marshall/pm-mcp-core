@@ -468,6 +468,14 @@ for the launch of a turn's fresh worker
 |link:{src}/WithheldFilesPort.java[`WithheldFilesPort`]
 |`pm-provider-git`: `GitWithheldFiles`
 |the runtime: `runtime.job.SubprocessJobRunner` at every worker start
+
+|link:{src}/TreeStatusPort.java[`TreeStatusPort`]
+|`pm-provider-git`: `GitTreeStatus`
+|the runtime: `runtime.job.SubprocessJobRunner` before and after the script that sets a new tree up
+
+|link:{src}/TreeRenewalPort.java[`TreeRenewalPort`]
+|`pm-provider-git`: `GitTreeRenewal`
+|the runtime: `runtime.job.SubprocessJobRunner` after such a script failed
 |===
 
 `EntryChatEndPort.end(EndRequest(entryId, event))` ends a chat about a pending entry that is still open, before the

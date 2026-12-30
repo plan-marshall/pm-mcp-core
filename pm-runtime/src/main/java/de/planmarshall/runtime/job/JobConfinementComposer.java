@@ -476,6 +476,45 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     }
 
     /**
+     * Composes the confinement of the project script that sets a new tree up. It writes the tree, the system temporary
+     * directory and the enrolled {@code write_paths}, never the project root: a {@code write_paths} entry that holds the
+     * root, or lies in it outside the tree, is left out, and so is a temporary directory that holds the root. The git
+     * metadata is read-only as for a worker, and no build daemon is reachable, because one runs outside this set.
+     *
+     * @param enrolment the verified enrolment of the project
+     * @param jobId     the id of the job
+     * @param tree      the canonical root of the tree
+     * @return the confinement
+     * @throws IllegalArgumentException if a path of the enrolment overlaps the store of the runtime
+     */
+    JobConfinement forTreeSetup(ProjectEnrolment enrolment, JobId jobId, Path tree) {
+        var home = Path.of(System.getProperty(USER_HOME));
+        var planMarshall = home.resolve(PLAN_MARSHALL).toAbsolutePath().normalize();
+        var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
+        var write = new ArrayList<Path>();
+        write.add(tree);
+        for (var path : enrolment.writePaths()) {
+            var candidate = Path.of(path).toAbsolutePath().normalize();
+            requireOutside(candidate, base, WRITE_PATHS);
+            requireOutside(candidate, planMarshall, WRITE_PATHS);
+            if (!contains(candidate, projectRoot) && (!contains(projectRoot, candidate) || contains(tree, candidate))) {
+                write.add(candidate);
+            }
+        }
+        var writePaths = List.copyOf(write);
+        if (!projectUnderSystemTemp(projectRoot, systemTemp)) {
+            write.add(systemTemp);
+        }
+        write.add(deviceRoot);
+        var read = new ArrayList<Path>();
+        read.add(jobPrivate(jobId));
+        read.addAll(buildReadPaths(enrolment, jobId, projectRoot, writePaths, home));
+        return JobConfinement.builder().writePaths(write).readPaths(read)
+                .readOnlyPaths(gitMetadataInside(projectRoot, write)).deniedPaths(List.of()).listedReadSet(true)
+                .socketPaths(List.of()).withheldPaths(List.of()).build();
+    }
+
+    /**
      * Adds the project root to a worker's read set unless it is the home or equals, contains or lies inside a
      * credential location; a refused root is named in the refusal record.
      */
@@ -817,7 +856,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * @param path a normalized absolute path
      * @return the resolved path
      */
-    private static Path resolvedThroughExistingAncestor(Path path) {
+    static Path resolvedThroughExistingAncestor(Path path) {
         try {
             return path.toRealPath();
         } catch (IOException _) {

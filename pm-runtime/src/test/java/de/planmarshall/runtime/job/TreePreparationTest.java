@@ -59,7 +59,7 @@ class TreePreparationTest {
     @TempDir
     Path tree;
 
-    private final TreePreparation preparation = new TreePreparation();
+    private final TreePreparation preparation = new TreePreparation(new TreeSetup());
     private JobId job;
 
     @BeforeEach
@@ -77,7 +77,7 @@ class TreePreparationTest {
     }
 
     private TreePreparation.Run begun() {
-        var run = preparation.before(tree, need()).orElseThrow().run();
+        var run = preparation.before(tree, List.of(need())).orElseThrow().run();
         preparation.bind(run, job);
         return run;
     }
@@ -98,7 +98,8 @@ class TreePreparationTest {
         assertAll(
                 () -> assertEquals(Optional.empty(), TreePreparation.needOf(tree, BuildSystem.GRADLE),
                         "there is no Gradle descriptor"),
-                () -> assertEquals("npm:prepare", need().budgetKey(), "the budget key names the build system"));
+                () -> assertEquals("npm:prepare", new TreePreparation.Step.Install(BuildSystem.NPM).budgetKey(),
+                        "the budget key names the build system"));
     }
 
     @ParameterizedTest
@@ -107,13 +108,13 @@ class TreePreparationTest {
     void changedInput(String name) throws Exception {
         begun();
         preparation.settled(ended(Fate.SUCCEEDED), false);
-        var unchanged = preparation.before(tree, need());
+        var unchanged = preparation.before(tree, List.of(need()));
 
         write(name, "{\"changed\":true}");
 
         assertAll(
                 () -> assertTrue(unchanged.isEmpty(), "the prepared tree needs nothing"),
-                () -> assertTrue(preparation.before(tree, need()).orElseThrow().fresh(), "the change begins a new run"));
+                () -> assertTrue(preparation.before(tree, List.of(need())).orElseThrow().fresh(), "the change begins a new run"));
     }
 
     @Test
@@ -124,7 +125,7 @@ class TreePreparationTest {
 
         write("index.js", "changed");
 
-        assertTrue(preparation.before(tree, need()).isEmpty(), "the prepared tree needs nothing");
+        assertTrue(preparation.before(tree, List.of(need())).isEmpty(), "the prepared tree needs nothing");
     }
 
     @Test
@@ -132,9 +133,9 @@ class TreePreparationTest {
     void waiting() {
         var run = begun();
 
-        var same = preparation.before(tree, need()).orElseThrow();
-        var other = preparation.before(tree, null).orElseThrow();
-        var elsewhere = preparation.before(tree.resolveSibling("elsewhere"), null);
+        var same = preparation.before(tree, List.of(need())).orElseThrow();
+        var other = preparation.before(tree, List.of()).orElseThrow();
+        var elsewhere = preparation.before(tree.resolveSibling("elsewhere"), List.of());
 
         assertAll(
                 () -> assertEquals(new TreePreparation.Wait(run, true, false), same, "the second build needs the run"),
@@ -154,7 +155,7 @@ class TreePreparationTest {
         assertAll(
                 () -> assertEquals(Optional.of(failed), run.failure(), "the waiters read the failed job"),
                 () -> assertFalse(preparation.prepares(job), "the job prepares nothing any more"),
-                () -> assertTrue(preparation.before(tree, need()).orElseThrow().fresh(), "the next build tries again"));
+                () -> assertTrue(preparation.before(tree, List.of(need())).orElseThrow().fresh(), "the next build tries again"));
     }
 
     @Test
@@ -177,7 +178,7 @@ class TreePreparationTest {
         begun();
         preparation.settled(ended(Fate.SUCCEEDED), false);
         preparation.forgetGoneTrees();
-        var kept = preparation.before(tree, need());
+        var kept = preparation.before(tree, List.of(need()));
         var asked = need();
         Files.delete(tree.resolve("package.json"));
         Files.delete(tree);
@@ -186,7 +187,7 @@ class TreePreparationTest {
 
         assertAll(
                 () -> assertTrue(kept.isEmpty(), "the tree that is there is remembered"),
-                () -> assertTrue(preparation.before(tree, asked).orElseThrow().fresh(), "the tree that is gone is not"));
+                () -> assertTrue(preparation.before(tree, List.of(asked)).orElseThrow().fresh(), "the tree that is gone is not"));
     }
 
     @Test
@@ -206,7 +207,7 @@ class TreePreparationTest {
                 () -> assertNotEquals(drained, unrecorded, "each attempt is a run of its own"),
                 () -> assertEquals(Optional.of("executable_digest_mismatch"), refused.refusal(),
                         "the waiters read the refusal"),
-                () -> assertTrue(preparation.before(tree, need()).orElseThrow().fresh(), "the tree is still due"));
+                () -> assertTrue(preparation.before(tree, List.of(need())).orElseThrow().fresh(), "the tree is still due"));
     }
 
     @Test

@@ -510,6 +510,26 @@ class GitMetadataDigestTest {
                         "an include at the bound names its remote"));
     }
 
+    @Test
+    @DisplayName("Should read past the half written record of a tree that is being created anew, and of no other")
+    void shouldReadPastRecordOfRenewedTree() throws Exception {
+        var root = repository();
+        var before = GitMetadataDigest.of(root);
+        Files.createDirectories(root.resolve(".git/worktrees/plan"));
+        var unnoted = GitMetadataDigest.of(root);
+        var notes = Files.createDirectories(root.resolve(".marshall/local/renewals"));
+        Files.createFile(notes.resolve("plan"));
+        var noted = GitMetadataDigest.of(root);
+        Files.createDirectories(root.resolve(".git/worktrees/other"));
+
+        var other = GitMetadataDigest.of(root);
+
+        assertAll("A half written record",
+                () -> assertTrue(unnoted.containsKey(GitMetadataDigest.UNREADABLE), "without a note it is a failure"),
+                () -> assertEquals(before, noted, "with the note of a renewal it is none"),
+                () -> assertTrue(other.containsKey(GitMetadataDigest.UNREADABLE), "that of another tree still is"));
+    }
+
     /** @return a configuration text with the given number of key lines, in one section */
     private static String configurationRows(int rows) {
         var text = new StringBuilder("[core]\n");

@@ -40,6 +40,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -999,6 +1001,31 @@ class StoreResidueSweepTest {
                                     && job.jobId().value().equals(
                                     event.details().get(AuditEvent.DETAIL_ID)))
                             .count(), "exactly one removal record names the job"));
+        }
+
+        @ParameterizedTest(name = "{0}, there: {1}, being renewed: {2}, kept: {3}")
+        @CsvSource({".marshall/local/worktrees/plan, true, false, true",
+                ".marshall/local/worktrees/plan, false, false, false",
+                ".marshall/local/worktrees/plan, false, true, true",
+                ".marshall/local/worktrees/_epics, true, false, false", "hotfix, true, false, false"})
+        @DisplayName("the record of a job in a worktree of the product stays until its directory is gone")
+        void recordOfWorktree(String place, boolean there, boolean renewed, boolean kept) throws IOException {
+            var tree = base.resolve("checkout").resolve(place);
+            if (there) {
+                Files.createDirectories(tree);
+            }
+            if (renewed) {
+                Files.createDirectories(base.resolve("checkout/.marshall/local/renewals"));
+                Files.createFile(base.resolve("checkout/.marshall/local/renewals/plan"));
+            }
+            var store = JobRecordStore.ofProject(base, projectId);
+            var job = job(jobId(), new JobRecord.Scope(JobRecord.Scope.Type.WORKSPACE, null), Instant.parse(old()))
+                    .toBuilder().tree(tree.toString()).build();
+            writeJob(store, job);
+
+            sweep(SweepStep.Name.ENDED_TASK_AND_JOB_RECORDS).run(projectId, NOW);
+
+            assertEquals(kept, Files.exists(store.recordPath(job.jobId())), "the record is as old as its worktree");
         }
 
         @Test

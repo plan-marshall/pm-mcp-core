@@ -112,6 +112,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * {@code format_version: 1} per R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/133-the-job-record-egress-bound-and-the-unreadable-older-records.adoc}, for
  * PLAN-CL-95 deliverable 8(a).</li>
+ * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds the required member {@code tree} in place under
+ * {@code format_version: 1} per R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/180-the-job-record-names-the-tree-of-its-job.adoc}, for PLAN-CL-120
+ * deliverable 4.</li>
  * <li>{@code de/planmarshall/core/store/build-timings.schema.json}: aligns the budget-key prefix with the build-system
  * id grammar (a hyphen is admitted), sharing {@code JobRecord.BUDGET_KEY_PATTERN} in place under
  * {@code format_version: 1} per R13 — decided by ADR
@@ -349,8 +353,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/intent.schema.json",
                 Pin.of("2ee188725d4423b4cc7342faa20d13ae6a6a5c32db8014a8863f6556c0447b56"));
         pins.put("de/planmarshall/core/store/job-record.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/133-the-job-record-egress-bound-and-the-unreadable-older-records.adoc",
-                        "96cd21034851bf8b7b3202c3102843a3388e82140abeba4e1db8a6da3593d7d1"));
+                Pin.changed("pm-core/doc/adr/core-store/180-the-job-record-names-the-tree-of-its-job.adoc",
+                        "7e17c8e8c0a4029a0b240553f45bbdda12870d038004bb815348c7810815c1ab"));
         pins.put("de/planmarshall/core/store/landing-envelope.schema.json",
                 Pin.unversioned("a landing envelope is a type plus codec, not a versioned file kind",
                         "91d312dd0315f27ca3dc556b792daae608e77926e602f0aa3098d9abc2419c3d"));

@@ -63,8 +63,7 @@ class PreparationBudgetTest {
     }
 
     private JobBudget budget(ProjectEnrolment enrolled, BuildSystem buildSystem) {
-        return new PreparationBudget(base, locks).of(enrolled,
-                TreePreparation.needOf(tree, buildSystem).orElseThrow());
+        return new PreparationBudget(base, locks).of(enrolled, new TreePreparation.Step.Install(buildSystem));
     }
 
     private Path timingsFile() throws IOException {

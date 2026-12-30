@@ -45,6 +45,7 @@ import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkerState;
 import de.planmarshall.runtime.job.JobRefusal;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
+import de.planmarshall.runtime.job.TreeNotSetUpException;
 import de.planmarshall.runtime.job.WithheldFilesUnlistedException;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
 import de.planmarshall.runtime.job.WorkerStart;
@@ -783,8 +784,9 @@ public final class WorkerSupervisor implements GradingWorkers {
      * job, so the slot is released and the failure passes on; a runner that refuses releases nothing here — the caller
      * releases the slot and the spacing turn, because no worker of the start is left. A started worker keeps the slot
      * for the generation. The release runs in a {@code finally} guarded by whether the start returned, so no failure of
-     * the start needs to be caught, but one: secret files that cannot be listed are a refusal of this start, which the
-     * guard counts with its cause. Passed on, it would leave a role whose listing always fails waiting without an end.
+     * the start needs to be caught, but two: secret files that cannot be listed and a working tree that could not be
+     * set up are refusals of this start, which the guard counts with their cause. Passed on, either would leave a role
+     * whose start always fails waiting without an end.
      * <p>
      * The start carries the launch's role class and, for a start in a plan worktree, the launch's working directory as
      * the plan worktree, so the worker's write set follows its role class.
@@ -817,9 +819,12 @@ public final class WorkerSupervisor implements GradingWorkers {
                 case JobRunner.StartResult.Refused(String reason)
                 when SubprocessJobRunner.DISK_SHORT.equals(reason) ->
                     new Launched.PutOff(WorkerStartRefusal.DISK_SHORT);
+                case JobRunner.StartResult.Refused(String reason)
+                    when SubprocessJobRunner.TREE_PREPARING.equals(reason) ->
+                    new Launched.PutOff(WorkerStartRefusal.TREE_PREPARING);
                 case JobRunner.StartResult.Refused(String reason) -> new Launched.Refused(reason);
             };
-        } catch (WithheldFilesUnlistedException failure) {
+        } catch (WithheldFilesUnlistedException | TreeNotSetUpException failure) {
             returned = true;
             return new Launched.Refused(failure.getMessage());
         } finally {

@@ -125,6 +125,20 @@ public final class VerifyNotResolvePipeline {
         return ArgumentCheck.hasTemplate(enrolment, defaults, buildSystem, TreePreparation.VERB);
     }
 
+    /**
+     * @param transaction a transaction of the caller, in which the project's enrolment lock is acquired
+     * @param projectId   the project
+     * @return the verified enrolment; empty when it is refused
+     */
+    Optional<ProjectEnrolment> enrolmentOf(LockTransaction transaction, String projectId) {
+        try {
+            return Optional.of(enrolmentCheck.verify(transaction, projectId));
+        } catch (StoreRefusal refusal) {
+            LOGGER.debug(refusal, "The enrolment of %s is refused", projectId);
+            return Optional.empty();
+        }
+    }
+
     private JobVerification verify(LockTransaction transaction, JobRequest request, boolean preparation) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(request, "request");

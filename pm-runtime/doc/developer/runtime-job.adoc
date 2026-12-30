@@ -233,6 +233,45 @@ npm keeps its dependencies inside the tree, and a new worktree has none. The run
 
 A build of another build system waits for the run but not for its result. A caller that asks for `prepare` is refused `verb_not_supported`.
 
+[#_tree_setup]
+=== The Script That Sets a Tree Up
+
+A project may enrol one project script of the worker kind `tree_setup` with the target `tree`, for what no build tool knows, such as generated sources (link:../adr/runtime-job/046-a-project-script-sets-a-new-tree-up.adoc[ADR 046]). The runner starts it itself, as a step of the preparation: in a new linked worktree the `prepare` of every build system with an enrolled tool runs first, then the script, one after the other. The first build and the first worker wait. It runs in the worktrees the product creates, directly below `.marshall/local/worktrees/`, and never in the checkout, in the shared `_epics` or in a worktree the operator added elsewhere; the operator sets those up.
+
+Whether it is due says link:{src}/TreeSetup.java[`TreeSetup`], from the job records that name the tree and were written after the tree was created:
+
+[cols="2,3"]
+|===
+|What happened in the tree |What the runner does
+
+|nothing, and git reports the tree at its commit |the script runs
+|nothing, but git reports a difference |the tree is somebody's work: the script does not run, WARN `PM_RUNTIME-194` (`TREE_NOT_SET_UP`)
+|a record written since the tree was created cannot be read |the same; when the script had failed there, every start is refused `tree_not_read` and the tree stays
+|the script succeeded, or a build or a worker had a process |nothing, also after a start of the runtime
+|the script failed or was interrupted |the tree is created anew, then the script runs; also without the script when it is not enrolled any more, and for a git job when git does not know the tree any more or has not finished it
+|git cannot say, no port is wired, or the directory is no complete working tree |every build and worker is refused `tree_not_read`, WARN `PM_RUNTIME-192` (`TREE_NOT_READ`)
+|===
+
+A tree in which the script is due is compared again at every start and right before the script runs. When somebody has begun to work there, the script does not run and the job that waited goes on without it. While the script or an installation before it runs, no job starts in the tree, and both wait for those that work there.
+
+IMPORTANT: A script that is enrolled while a plan is under way does not run in the trees that plan already works in. It runs in the trees created afterwards. To set such a tree up, end its work and let the tree be created again.
+
+* *What it reads*: `ProjectScriptInput` on its standard input, with `workspace_root`, `worktree_path` and the digest of the tree, and no parameters. Its working directory is the tree.
+* *What it may write*: the tree, the temporary directory and the enrolled `write_paths` outside the checkout (`JobConfinementComposer.forTreeSetup`). The git metadata is read-only. When the project itself lies below the temporary directory, that directory is not writable.
+* *What it answers*: `ProjectScriptOutput` as the last line of its output that starts with `{`. link:{src}/ProjectScriptPayload.java[`ProjectScriptPayload`] reads it; an answer that does not keep to the schema is none, and a run without one is no success.
+* *What git says afterwards*: link:{src}/TreeSetupCheck.java[`TreeSetupCheck`] compares the tree with its state before the run. A changed tracked file, a new one git does not ignore, or an ignored one named like a secret ends the run `failed` by row 9, and the log of the job names each file (`tree_setup: the script changed the tracked file: …`). A secret in a directory git ignores as a whole is not found.
+* *When it is cut off*: an end by a signal the runtime did not send is `failed` by row 10. A cancel, the budget and a drain keep their fates. Each of them makes the tree due for the renewal.
+
+A script that fails tells why in the log of its job. The usual causes: it read a file outside the listed read set, it wrote a file no `.gitignore` names, or it ended without the answer.
+
+A failed run ends a waiting build as a failed `prepare` does. The next start of a worker there throws `TreeNotSetUpException` once, with the end of the output; the supervisor counts it as a start failure of the role. The start after it begins a new attempt.
+
+==== A Tree Created Anew
+
+After a failed or interrupted run the next job that needs the tree has it removed and added again, at the same path and on the same branch (link:../adr/runtime-job/047-a-tree-a-script-left-half-set-up-is-created-anew.adoc[ADR 047]; `TreeRenewalPort`). When it holds a file git does not track or does not look at that neither an installation nor the script wrote, or when anything changed after the script had ended, it may be somebody's work: the tree is kept in `.marshall/local/set-aside/`, and WARN `PM_RUNTIME-195` (`TREE_SET_ASIDE`) names the place. Take what you need from it and delete it. While a merge or a rebase is under way there, or when a submodule was initialised there, the renewal is refused; end the operation, or remove the worktree with git. Until it stands again the tree is occupied: a build waits (a new one for a minute at most, then it is refused `tree_occupied`), a worker is put off with `tree_preparing`, and a removal is refused `tree_occupied`. INFO `PM_RUNTIME-49` (`TREE_RENEWED`) names the tree. A renewal that fails refuses what waits with `tree_not_renewed`, WARN `PM_RUNTIME-193` (`TREE_NOT_RENEWED`); the next attempt tries again.
+
+A renewal that stopped halfway, also by a stop of the runtime, is done again by the next job that asks for the tree. Until then nothing runs in what is left, a git job included, and the missing git files of that tree hold no other job of the project.
+
 [#_launch_and_launch_report]
 == Launch and Launch Report
 
@@ -336,7 +375,7 @@ While the tree is occupied, these are refused with `tree_occupied`:
 |a removal in the same process |`SubprocessJobRunner.occupied(Path)` answers `true`; the caller must not remove the tree
 |===
 
-Each question probes the whole group again, so the tree is free as soon as its last member is gone. The trees are held in memory: a restart forgets them (ADR 042, _Consequences_).
+A tree that is created anew is occupied in the same way (<<_tree_setup>>). Each question probes the whole group again, so the tree is free as soon as its last member is gone. The trees are held in memory: a restart forgets them (ADR 042, _Consequences_).
 
 [#_descendants]
 === Descendants Outside the Group
@@ -360,6 +399,7 @@ The rows are listed in the Javadoc of link:{src}/OutcomeDerivation.java[`Outcome
 
 * Rows 2 to 4 are the terminations: an engine cancel, a pause of the plan that holds now and a supervisor end give `cancelled` (row 2), the budget `timed_out` (row 3), the drain and the termination of an orphan `killed` (row 4), whatever the exit status. Any other signal ends a job `killed` by row 4 as well.
 * A `build` job whose tree could not be prepared never had a process; the runner records it `failed` with row 9 itself (<<_preparation>>).
+* For the script that sets a tree up the runner judges the run after the table: what git finds in the tree is row 9, a foreign signal row 10 (<<_tree_setup>>).
 * A status a job reports about itself is evidence, never the outcome: a project script whose report contradicts the evidence is `indeterminate` (row 6), and the success of row 7 needs the kind's positive success marker.
 * For a probe, an exit code it declares is its success marker and stands in for exit code 0; for a worker whose harness declares its exit code unreliable, the final result event replaces the exit code.
 

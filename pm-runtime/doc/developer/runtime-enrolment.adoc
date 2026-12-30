@@ -233,6 +233,9 @@ them too, so a refusal reads and is recorded the same wherever it arises:
 
 _Requirements: link:{req}/07-credentials.adoc#PM-CRED-2[PM-CRED-2]_
 
+A project script of the worker kind `tree_setup` has the target `tree`, and a project has at most one
+(link:runtime-job.adoc#_tree_setup[Job Runtime Developer Guide § The Script That Sets a Tree Up]).
+
 `EnrolmentPolicy.violations(enrolment, base)` checks the rules the specification states in concrete terms, in a
 deterministic order, before a write is signed:
 

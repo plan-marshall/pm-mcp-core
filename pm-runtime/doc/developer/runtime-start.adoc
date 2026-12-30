@@ -1366,7 +1366,7 @@ every removed row owes one `technical_residue_removed` record. The sweep reads t
 and the metrics document (`workspace/metrics.json`) directly and rewrites them directly, because `QuestionLog` has no
 removal operation and `MetricsStore` has no removal method; the findings, the decision log and the screen verdicts are
 read and rewritten directly in the same way. A row without readable end evidence is kept; an unknown resolution of an
-identified finding and a decision-log line without a `decision_id` are counted `skipped_no_evidence`, never throwing. A removed decision's facts snapshot is
+identified finding and a decision-log line without a `decision_id` are counted `skipped_no_evidence`, never throwing. A job record whose `tree` is a worktree of the product is kept whatever its age while the directory exists (link:../../../pm-core/doc/adr/core-store/180-the-job-record-names-the-tree-of-its-job.adoc[ADR core-store/180]). A removed decision's facts snapshot is
 deleted with it when no remaining decision of the workspace log and no decision of a live pending entry's log
 (`pending/<entry_id>/decision-log.jsonl`) references the digest. A facts snapshot `workspace/decision-facts/<digest>.toon`
 that neither log references at all is removed in the same transaction, with its own `technical_residue_removed` record

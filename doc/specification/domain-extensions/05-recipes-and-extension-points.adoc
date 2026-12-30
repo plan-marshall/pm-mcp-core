@@ -142,6 +142,8 @@ include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/job/proj
 
 ==== Standard Output Payload (`stdout`)
 
+A script may print other lines before its answer: the payload is the last line of its output that starts with `{`, on one line.
+
 The schema of the payload is the file `project-script-output-v1.schema.json` in `pm-runtime/src/main/resources/de/planmarshall/runtime/job/`, beside the project-script codec of `de.planmarshall.runtime.job`:
 
 [source,json]

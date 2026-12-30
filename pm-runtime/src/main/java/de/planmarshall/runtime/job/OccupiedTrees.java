@@ -9,7 +9,6 @@
  */
 package de.planmarshall.runtime.job;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Collection;
@@ -18,9 +17,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongFunction;
 import java.util.function.LongPredicate;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
@@ -38,11 +39,12 @@ import org.jspecify.annotations.Nullable;
  */
 final class OccupiedTrees {
 
-    /** The directory of the worktrees below the project root. */
-    private static final Path WORKTREES = Path.of(".marshall", "local", "worktrees");
+    /** Where the worktrees of the product lie below the checkout. */
+    static final Path WORKTREES = Path.of(".marshall", "local", "worktrees");
 
     private final LongPredicate groupAlive;
     private final LongFunction<Optional<Instant>> leaderStart;
+    private final Supplier<Set<Path>> renewing;
     private final Map<Path, List<Group>> groups = new ConcurrentHashMap<>();
     private long occupations;
 
@@ -53,10 +55,13 @@ final class OccupiedTrees {
     /**
      * @param groupAlive  whether a member of a process group still exists
      * @param leaderStart the start instant of the process that has an id now; empty when none has it or it is unreadable
+     * @param renewing    the trees that are being created anew at this moment, which occupies them as well
      */
-    OccupiedTrees(LongPredicate groupAlive, LongFunction<Optional<Instant>> leaderStart) {
+    OccupiedTrees(LongPredicate groupAlive, LongFunction<Optional<Instant>> leaderStart,
+            Supplier<Set<Path>> renewing) {
         this.groupAlive = Objects.requireNonNull(groupAlive, "groupAlive");
         this.leaderStart = Objects.requireNonNull(leaderStart, "leaderStart");
+        this.renewing = Objects.requireNonNull(renewing, "renewing");
     }
 
     /**
@@ -86,12 +91,20 @@ final class OccupiedTrees {
     }
 
     /**
+     * @param tree the root of a working tree
+     * @return whether it must be left alone: a surviving process group lives in it, or it is being created anew
+     */
+    boolean occupied(Path tree) {
+        return renewing.get().contains(canonical(tree)) || hasSurvivor(tree);
+    }
+
+    /**
      * Probes the groups of a tree and forgets those that are gone.
      *
      * @param tree the root of a working tree
      * @return whether a process group that outlived its termination still lives in it
      */
-    boolean occupied(Path tree) {
+    boolean hasSurvivor(Path tree) {
         return groups.computeIfPresent(canonical(tree), (_, known) -> {
             var living = known.stream().filter(this::lives).toList();
             return living.isEmpty() ? null : living;
@@ -126,7 +139,11 @@ final class OccupiedTrees {
     private Stream<Path> ofProject(Path root, Collection<Path> worktrees) {
         var checkout = canonical(root);
         var live = worktrees.stream().map(OccupiedTrees::canonical).toList();
-        return groups.keySet().stream().filter(tree -> tree.startsWith(checkout) || live.contains(tree));
+        return known().filter(tree -> tree.startsWith(checkout) || live.contains(tree));
+    }
+
+    private Stream<Path> known() {
+        return Stream.concat(groups.keySet().stream(), renewing.get().stream());
     }
 
     private boolean lives(Group group) {
@@ -161,12 +178,8 @@ final class OccupiedTrees {
         return directory.startsWith(checkout) ? Optional.of(checkout) : Optional.empty();
     }
 
-    /** @return the real path; the normalized one of a path that does not exist or cannot be read */
-    private static Path canonical(Path path) {
-        try {
-            return path.toRealPath();
-        } catch (IOException _) {
-            return path.toAbsolutePath().normalize();
-        }
+    /** @return the real path; of a path that does not exist the real path of what exists, with the rest behind it */
+    static Path canonical(Path path) {
+        return JobConfinementComposer.resolvedThroughExistingAncestor(path.toAbsolutePath().normalize());
     }
 }

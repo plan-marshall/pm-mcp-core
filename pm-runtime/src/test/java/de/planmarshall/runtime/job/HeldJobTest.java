@@ -12,6 +12,7 @@ package de.planmarshall.runtime.job;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.makeThreadSafe;
 import static org.easymock.EasyMock.replay;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -19,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -40,6 +42,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -51,6 +54,7 @@ import org.junit.jupiter.api.condition.OS;
 import de.planmarshall.core.service.JobRunner;
 import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.BudgetDerivation;
@@ -102,6 +106,7 @@ class HeldJobTest {
     private final AtomicReference<Long> free = new AtomicReference<>(SHORT);
     private final AtomicReference<Runnable> onRead = new AtomicReference<>(() -> {
     });
+    private final AtomicBoolean releaseFails = new AtomicBoolean();
     private final AtomicReference<Runnable> onTransaction = new AtomicReference<>(() -> {
     });
     private DiskSpace space;
@@ -142,11 +147,31 @@ class HeldJobTest {
         expect(locks.openTransaction()).andAnswer(() -> {
             onTransaction.getAndSet(() -> {
             }).run();
-            return fixture.locks.openTransaction();
+            var transaction = fixture.locks.openTransaction();
+            return releaseFails.get() ? failingAtItsEnd(transaction) : transaction;
         }).anyTimes();
         makeThreadSafe(locks, false);
         replay(locks);
         return locks;
+    }
+
+    /** A transaction whose locks cannot be released cleanly once it has recorded a held job. */
+    private LockTransaction failingAtItsEnd(LockTransaction transaction) {
+        LockTransaction failing = createMock(LockTransaction.class);
+        failing.acquire(anyObject());
+        expectLastCall().andDelegateTo(transaction).anyTimes();
+        expect(failing.holds(anyObject())).andDelegateTo(transaction).anyTimes();
+        failing.close();
+        expectLastCall().andAnswer(() -> {
+            transaction.close();
+            if (JobRecordStore.ofProject(fixture.base, fixture.project).records().stream().anyMatch(job -> job.status() == Status.QUEUED)
+                    && releaseFails.getAndSet(false)) {
+                throw new UncheckedIOException(new IOException("the lock file is gone"));
+            }
+            return null;
+        }).anyTimes();
+        replay(failing);
+        return failing;
     }
 
     @AfterEach
@@ -313,6 +338,17 @@ class HeldJobTest {
     }
 
     @Test
+    @DisplayName("a build whose start fails after its record was written is not held, so that a second attempt runs alone")
+    void startFailsAtItsEnd() {
+        releaseFails.set(true);
+
+        assertThrows(UncheckedIOException.class, this::build, "the start reports the fault");
+
+        assertFalse(releaseFails.get(), "the fault came after the record");
+        assertEquals(List.of(), runner.heldJobs(), "nobody starts the build later");
+    }
+
+    @Test
     @DisplayName("a held job that is cancelled settles by its cause, without a process")
     void cancelledWhileHeld() {
         var held = build();
@@ -327,6 +363,25 @@ class HeldJobTest {
                 () -> assertEquals(Fate.CANCELLED, settled.fate(), "the cause decides the fate"),
                 () -> assertNull(settled.spawnedAt(), "no process was started"),
                 () -> assertTrue(admitted.isEmpty(), "a cancelled job is not admitted"));
+    }
+
+    @Test
+    @DisplayName("a pass during a drain looks at no held job, so none is refused that a withdrawal would admit")
+    void untouchedDuringTheDrain() throws Exception {
+        var held = build();
+        var program = fixture.tools.get(HostToolName.GIT);
+        Files.writeString(program, GIT_SCRIPT + "# changed");
+        free.set(ENOUGH);
+        runner.stopAdmitting();
+
+        runner.admitHeld();
+        var whileDraining = runner.heldJobs().size();
+        Files.writeString(program, GIT_SCRIPT);
+        runner.readmit();
+
+        assertAll(
+                () -> assertEquals(1, whileDraining, "the job is held on while the runtime drains"),
+                () -> assertEquals(Fate.SUCCEEDED, settled(held).fate(), "it runs once the drain is withdrawn"));
     }
 
     @Test

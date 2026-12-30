@@ -10,10 +10,11 @@
 package de.planmarshall.runtime.job;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -72,7 +73,7 @@ final class QueuedJob {
     private final CompletableFuture<Boolean> left = new CompletableFuture<>();
     private Phase phase = Phase.WAITING;
     private @Nullable CancelCause deferred;
-    private final AtomicReference<TreePreparation.@Nullable Run> needed = new AtomicReference<>();
+    private final CopyOnWriteArrayList<TreePreparation.Run> needed = new CopyOnWriteArrayList<>();
 
     private QueuedJob(long order, JobRecord job, JobRecordStore store, @Nullable Start start,
             @Nullable Path projectRoot) {
@@ -117,21 +118,21 @@ final class QueuedJob {
 
     /** The job cannot start before a run has prepared its tree. */
     void needs(TreePreparation.Run run) {
-        needed.set(run);
+        needed.addIfAbsent(run);
     }
 
-    /** @return the run the job needs */
-    Optional<TreePreparation.Run> needed() {
-        return Optional.ofNullable(needed.get());
+    /** @return the runs the job needs or needed, in the order it began to wait for them */
+    List<TreePreparation.Run> needed() {
+        return List.copyOf(needed);
     }
 
     /**
-     * Whether the run the job waited for has prepared the tree for it. A script of the package may change the descriptor
+     * Whether a run the job waited for has prepared the tree for it. A script of the package may change the descriptor
      * at every installation, so the job accepts the one run whatever it finds there afterwards; the next build of the
      * tree is asked again.
      */
     boolean isPreparedFor(TreePreparation.Need need) {
-        return needed().filter(run -> run.prepared(need)).isPresent();
+        return needed.stream().anyMatch(run -> run.prepared(need));
     }
 
     /** @return whether the caller may admit the job now */
