@@ -98,7 +98,7 @@ New files the text implies: one ADR. The lookup of PLAN-AR-37 and the function o
 
 - Depends on: PLAN-AR-37, PLAN-AR-38
 - Waits outside this epic (R23, checked by hand before the emit): PLAN-CL-122 of `pm-mcp-core-closure`, which changes `EnrolmentCodec`.
-- Overlaps with: PLAN-KIT-16 (`03-parsers-and-gates.adoc`). The pairing is checked at the emit.
+- Overlaps with: PLAN-KIT-23 (`03-parsers-and-gates.adoc`). The pairing is checked at the emit.
 
 ## Hand-Off Command
 

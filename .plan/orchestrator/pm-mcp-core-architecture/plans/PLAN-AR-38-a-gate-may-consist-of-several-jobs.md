@@ -109,7 +109,7 @@ New files the text implies: the function that names the jobs of a gate with its 
 
 - Waits outside this epic (R23, checked by hand before the emit): PLAN-CL-122 of `pm-mcp-core-closure`, which changes `ChangeLedgerRowStep`. PLAN-CL-120 has landed.
 - Not beside PLAN-AR-39: both change `03-parsers-and-gates.adoc` and `ChangeLedgerRowStepTest`. It needs nothing of PLAN-AR-37 or PLAN-AR-39.
-- Overlaps with: PLAN-KIT-16 (`03-parsers-and-gates.adoc`). The pairing is checked at the emit.
+- Overlaps with: PLAN-KIT-23 (`03-parsers-and-gates.adoc`). The pairing is checked at the emit.
 - To land before the adapter of `plan-marshall-mcp` supplies the gate inputs.
 
 ## Hand-Off Command

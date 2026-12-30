@@ -4,9 +4,9 @@
 
 ## START HERE
 
-**Resume anchor**: No plan runs. NEXT ACTION: next. PLAN-AR-37 (the commands a project names itself) and PLAN-AR-39 (what the parsers and the scan miss) can be emitted side by side: they wait for nothing outside this epic, share no declared file, and their claims were read at 6e1fbab64 on 2026-12-30. Compare them with the running plans first: PLAN-CL-122, PLAN-CL-126 and PLAN-KIT-20 were emitted the same day. Then PLAN-AR-38 (a gate may consist of several jobs) after PLAN-CL-122 and not beside PLAN-AR-39, then PLAN-AR-40 (a standalone package has its own commands) after PLAN-AR-37, PLAN-AR-38 and PLAN-CL-122. None runs beside PLAN-KIT-16 or PLAN-KIT-18.
+**Resume anchor**: EMITTED on 2026-12-30 as runbook lanes, waiting for the operator's word that they run: PLAN-AR-37 (the commands a project names itself) and PLAN-AR-39 (what the parsers and the scan miss). NEXT ACTION: set them to running when the operator says so; then analyze each landing. After that PLAN-AR-38 (a gate may consist of several jobs), once PLAN-AR-39 and PLAN-CL-122 have landed, then PLAN-AR-40 (a standalone package has its own commands), once PLAN-AR-37 and PLAN-AR-38 have landed. Do not edit the specs of the two emitted plans: a word to them goes to their mailbox.
 OPERATOR DECISIONS: none open.
-RUNNER: every emit is the runbook lane again, /plan-marshall-runbook-lane plan=<spec> (operator, 2026-12-30). A plan holds at most six deliverables, a soft cap (R22, s8). The lane reads the committed spec from the ledger worktree, so an emit needs no land. It stops as blocked while runbook_lane executor-skew answers skew: check that before the emit.
+RUNNER: every emit is the runbook lane, /plan-marshall-runbook-lane plan=<spec> (operator, 2026-12-30). A plan holds at most six deliverables, a soft cap (R22, s8). The lane reads the committed spec from the ledger worktree, so an emit needs no land; check runbook_lane executor-skew before it.
 BEFORE THE CLOSE: PLAN-AR-37 to PLAN-AR-40 landed; then close on the operator's word. The standing rules are s8 (R10 and R22 changed on 2026-12-30).
 **Phase**: orchestrating
 **Archived**: 36 rows in queue/archive/, 36 files in plans/archive/ and 5 charters in workstreams/archive/

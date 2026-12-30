@@ -95,7 +95,7 @@ New files the text implies: the recorded logs of ruff. The guides `core-config.a
 
 - Waits outside this epic (R23): none.
 - Runs beside PLAN-AR-37 (no declared file is shared). Not beside PLAN-AR-38: both change `03-parsers-and-gates.adoc` and `ChangeLedgerRowStepTest`.
-- Overlaps with: PLAN-CL-122 (`ChangeLedgerRowStepTest` alone); PLAN-KIT-16 (`03-parsers-and-gates.adoc`). The pairing is checked at the emit.
+- Overlaps with: PLAN-CL-122 (`ChangeLedgerRowStepTest` alone); PLAN-KIT-23 (`03-parsers-and-gates.adoc`). The pairing is checked at the emit.
 
 ## Hand-Off Command
 
