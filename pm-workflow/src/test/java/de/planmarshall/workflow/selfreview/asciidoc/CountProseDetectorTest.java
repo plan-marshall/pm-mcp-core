@@ -389,6 +389,50 @@ class CountProseDetectorTest {
                     "the section has nine items");
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {" The three flags.", "\tThe three flags.", " shown\nThe three flags.",
+                "[.wide]\n The three flags.", "[source]\nThe three flags.", "[listing#own]\nThe three flags.",
+                "[comment]\n The three flags.", "[source,text]\n--\nThe three flags.\n--",
+                "[literal]\n* The three flags."})
+        @DisplayName("a text that is shown as written states no count")
+        void textShownAsWritten(String shown) {
+            assertTrue(added("== A\n\n" + shown + "\n\n* a\n* b\n").isEmpty(), "nobody states a count here");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"The three flags.", "[normal]\n The three flags.", "[NOTE]\n The three flags.",
+                "[quote]\n____\nx\n____\n\nThe three flags.", "[source]\nx\n\nThe three flags.",
+                "[source]\n====\nx\n====\n\nThe three flags.",
+                "[source]\ninclude::x.java[]\n\nThe three flags."})
+        @DisplayName("a text with another style or behind one shown as written states its count")
+        void textWithAnotherStyle(String text) {
+            assertEquals(1, added("== A\n\n" + text + "\n\n* a\n* b\n").size(), "the list has two items");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"* a\n\n  shown\n* shown\n\n* b\n", "* a\n+\n  shown\n* shown\n\n* b\n",
+                "* a\n\n  shown\n+\ntext\n* b\n", "* a\n  more\n* b\n", "a:: text\n\n  shown\nb:: text\n",
+                "a::\n+\n  shown\n\nb:: text\n", "a::\n\n  text\n\nb::\n\ntext\n", "* a\n+\n--\ntext\n\n  shown\n* shown\n--\n* b\n"})
+        @DisplayName("an indented text behind an item belongs to the item")
+        void indentedTextOfAnItem(String items) {
+            var text = "== A\n\nThe %s flags:\n\n" + items;
+
+            assertAll(() -> assertTrue(added(text.formatted("two")).isEmpty(), "the list goes on behind the text"),
+                    () -> assertEquals(1, added(text.formatted("three")).size(), "the list has two items"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"2", " 2 ", "2*", "1,1", "1;1", "2*,", "a,", "1,>.^2e"})
+        @DisplayName("each form of the columns of a table gives their number")
+        void formsOfTheColumns(String columns) {
+            // a plain number is that many equal columns
+            var count = "2*,".equals(columns) ? 3 : 2;
+            var table = "\n[cols=\"" + columns + "\"]\n|===\n" + "|a\n".repeat(2 * count) + "|===\n";
+
+            assertTrue(added("== A\n\nThe two rows follow:\n" + table).isEmpty(), "the table has two rows");
+            assertEquals(1, added("== A\n\nThe four rows follow:\n" + table).size(), "it does not have four");
+        }
+
         @Test
         @DisplayName("a cell over two rows counts as the cells it fills")
         void spannedCells() {

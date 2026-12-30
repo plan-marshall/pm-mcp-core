@@ -117,8 +117,19 @@ class RestatedSetDetectorTest {
     @ValueSource(strings = {"\\\\u0062uild", "\\\\142uild", "\\qbuild"})
     @DisplayName("an escaped backslash begins no escape, and an escape that is none is read as written")
     void escapedBackslash(String value) {
-        assertTrue(added(KIND, user("ok(Set.of(\"" + value + "\", \"job\", \"commit\"));")).stream()
-                .allMatch(each -> each.reason().contains("differs")), "the value is another one");
+        assertTrue(added(KIND, user("ok(Set.of(\"" + value + "\", \"job\", \"commit\"));")).isEmpty(),
+                "the value is another one");
+    }
+
+    @Test
+    @DisplayName("the first string of a constant is its value, not a character in front of it")
+    void characterInFrontOfTheValue() {
+        var sides = "enum Side {\n A('a', \"left\"), B('b', \"right\");\n}\n";
+
+        assertAll(() -> assertEquals(1, added(sides, user("ok(List.of(\"left\", \"right\"));")).size(),
+                        "the literals restate the strings"),
+                () -> assertTrue(added(sides, user("ok(List.of(\"a\", \"b\"));")).isEmpty(),
+                        "the characters are no value"));
     }
 
     @Test

@@ -13,6 +13,7 @@ import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -645,6 +646,43 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("a guard written back is not taken for another one of its value")
+        void restoredGuardOfOneValue() {
+            var both = GUARDED.replace("Objects.requireNonNull(name);",
+                    "Validate.notBlank(name);\n        Validate.notNull(name);");
+            var second = GUARDED.replace("Objects.requireNonNull(name);", "Validate.notNull(name);");
+
+            assertEquals("TASK-2", removedBy(changed("A.java", both, second),
+                    new FileVersion("A.java", "TASK-1", GUARDED.replace("Objects.requireNonNull(name);",
+                            "Validate.notBlank(name);")),
+                    new FileVersion("A.java", "TASK-2", second)), "the second change took the first guard");
+        }
+
+        @Test
+        @DisplayName("without a removal the files of the changes are not rebuilt")
+        void nothingRemoved() {
+            Detector detector = createMock(Detector.class);
+            Surfacer surfacer = createMock(Surfacer.class);
+            expect(detector.name()).andReturn("removed_guard").anyTimes();
+            expect(detector.contentClasses()).andReturn(Set.of("java")).anyTimes();
+            expect(detector.detect(anyObject())).andReturn(List.of()).anyTimes();
+            expect(detector.removals(anyObject())).andReturn(Map.of()).once();
+            expect(surfacer.registration()).andReturn(new JavaSurfacer().registration()).anyTimes();
+            expect(surfacer.domainId()).andReturn("java").anyTimes();
+            expect(surfacer.contentClasses()).andReturn(Set.of("java")).anyTimes();
+            expect(surfacer.changedSymbols(anyObject())).andReturn(List.of()).anyTimes();
+            expect(surfacer.detectors()).andReturn(List.of(detector)).anyTimes();
+            replay(detector, surfacer);
+
+            var input = versioned(List.of(changed("A.java", GUARDED, UNGUARDED)),
+                    new FileVersion("A.java", "TASK-1", UNGUARDED));
+            var round = SelfReviewRound.open(List.of(surfacer), input, lookup);
+
+            assertTrue(round.candidates().isEmpty(), "the detector finds nothing");
+            verify(detector);
+        }
+
+        @Test
         @DisplayName("two equal guards of one method name each its own writer")
         void equalGuardsOfOneMethod() {
             var both = """
@@ -906,11 +944,13 @@ class SelfReviewRoundTest {
         }
 
         private List<RoundCandidate> candidates(List<ChangedContent> files, FileVersion... versions) {
-            var input = RoundInput.builder().scope(FULL)
-                    .surface(ReviewSurface.of(files))
+            return open(versioned(files, versions)).candidates();
+        }
+
+        private RoundInput versioned(List<ChangedContent> files, FileVersion... versions) {
+            return RoundInput.builder().scope(FULL).surface(ReviewSurface.of(files))
                     .detectedDomains(Set.of("java")).diagnostics(List.of()).worktree("/work").sinceAnchor(List.of())
                     .versions(List.of(versions)).build();
-            return open(input).candidates();
         }
 
         @Test
