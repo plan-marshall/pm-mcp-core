@@ -1,0 +1,38 @@
+= ADR core-catalogue/008: The server-template pin description states what it hashes
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-30
+
+== Context
+
+`server-template-v1.schema.json` described `package.sha256` as the digest of "the package or executable" and its
+`egress_hosts` description still said the pool-process egress proxy remained owed to PLAN-KIT-02. The digest is now
+computed (`InstallationDigest`, ADR `runtime-job/048`) and the proxy is built (ADR `runtime-upstream/007`).
+
+== Decision
+
+The descriptions state the exact listing for a package (every regular file and symbolic link below the installation
+prefix, path, zero byte, digest, line feed, in unsigned UTF-8 byte order) and that an executable is the file behind
+`argv[0]` with links resolved. The `egress_hosts` description states that the pool-process egress proxy admits only
+those hosts. The schema's shape and version are unchanged; the new SHA-256 of the file is
+`aebb53c71da485c4ade3228cf7ba77362d029a79908056a6f819415fa8c700b5`.
+
+== Alternatives Considered
+
+Leave the descriptions general:: Not taken. A second implementation must not invent another listing.
+
+== Consequences
+
+`ConfigFileKindPinTest` pins the new digest; the schema remains unversioned as a type plus validator.
+
+== Source
+
+* PLAN-KIT-20 deliverable 4
+* link:../../../../doc/specification/domain-extensions/08-catalogue-records.adoc#server-template-pin[Domain Extensions § What the pin covers]
+* `server-template-v1.schema.json`

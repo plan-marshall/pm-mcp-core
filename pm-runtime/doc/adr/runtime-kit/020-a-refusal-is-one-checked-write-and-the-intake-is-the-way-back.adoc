@@ -1,0 +1,48 @@
+= ADR runtime-kit/020: A refusal is one checked write, and the intake is the way back
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-30
+
+== Context
+
+A registered item can be refused for three reasons: a skill whose files or level 1 rules no longer pass, a server whose
+recorded tools changed (`tools_changed`), and a local server whose program is not what its template pins
+(`program_unverified`). `KitRegistryStore.changeStatus` went through `withReplacing`, so a refused item that replaced a
+shipped one could not be refused at all, and the confirmation answered `pin_unchanged` for a refused item, so the intake
+could not readmit it unchanged.
+
+== Decision
+
+`KitRegistryStore.refuse(id, reason, stillChecked)` is the one write that marks a registered item refused. It bypasses
+the replacement check: a replacing item can be refused like every other and the shipped item is then in force again.
+It writes only while the entry still satisfies `stillChecked`; a write that meets another revision reads the registry
+again and applies the check to the entry as it stands then. An already refused item is not written again, so the
+revision stays. `KitIntake` treats an unchanged refused item (a skill or a server) as an update: it reaches the
+confirmation, whose record sets `active`.
+
+== Alternatives Considered
+
+Keep refusing through `withReplacing`:: Not taken. The shipped item would stay replaced by an unusable item, contrary to
+Kits § The Machine Registry.
+
+Overwrite the entry with the caller's stale copy:: Not taken. Another writer's change between the read and the write
+would be lost.
+
+== Consequences
+
+Every refusal reason shares one checked write. A caller that refuses must pass the condition that pins what it checked
+(its digests or its template and pin). `changeStatus` keeps the status-only operator path and also bypasses the
+replacement check for `refused`.
+
+== Source
+
+* PLAN-KIT-20 deliverable 1
+* link:../../../../doc/specification/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry]
+* link:../../../../doc/specification/kits/02-intake.adoc#kit-intake[Kits § Intake]
+* `KitRegistryStore.java`, `KitIntake.java`

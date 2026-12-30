@@ -1,0 +1,41 @@
+= ADR runtime-kit/023: The kit implements the program refusal port
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-30
+
+== Context
+
+A local server whose program does not match its template's pin is refused `program_unverified` before the spawn. The
+refusal happens in `runtime.upstream`, which knows no kit item and must not depend on `runtime.kit`; every registered
+item of that template and pin still has to become `refused`.
+
+== Decision
+
+`UpstreamProgramRefusal` is the port `runtime.upstream` declares; the launcher calls `programUnverified(reference,
+recordedPin)` when the program pin verification refuses. `KitProgramRefusal` in `runtime.kit` implements it: it finds
+every registered server whose source kind is `template`, whose location equals the reference text and whose pin equals
+the recorded pin, and refuses each through `KitRegistryStore.refuse` with `program_unverified`.
+
+== Alternatives Considered
+
+Let `runtime.upstream` depend on `runtime.kit`:: Not taken. The dependency direction is fixed: `runtime.upstream`
+depends on `runtime.job` and not the other way round, and it knows no item.
+
+Refuse the item inside the launcher:: Not taken. The launcher knows no registry.
+
+== Consequences
+
+The assembly (owed outside) wires the launcher with `KitProgramRefusal` over the machine's registry. The refusal of
+several items of one template and pin is idempotent: a second call writes nothing.
+
+== Source
+
+* PLAN-KIT-20 deliverable 4
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* `UpstreamProgramRefusal.java`, `KitProgramRefusal.java`

@@ -225,3 +225,7 @@ which is the engine's default when it is given no `progress` port.
   the five hold kinds, `PlanNeedsOperator` in `pm-workflow` answers the plan's kinds. A paused plan contributes its
   open decisions, operator waits, waiver requests and the workspace setups through `PlanNeedsOperator` exactly as a
   running plan does: a pause adds no kind of its own and shows by the plan's activity.
+* link:../adr/core-service/004-kit-refused-is-a-kind-of-its-own.adoc[ADR 004]: the closed list has sixteen kinds; `KIT_REFUSED`
+  (`kit_refused`) appears at the machine and project scopes, contributed by `KitNeedsOperator` of `runtime.kit` for
+  refused items of origin `machine` or one project's skills. The summary's closed list is now 16 kinds (ADR 002's
+  fourteen was extended by `disk_short` and `kit_refused`).

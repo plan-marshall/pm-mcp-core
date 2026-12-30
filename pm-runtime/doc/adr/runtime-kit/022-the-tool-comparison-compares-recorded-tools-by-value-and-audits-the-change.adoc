@@ -1,0 +1,44 @@
+= ADR runtime-kit/022: The tool comparison compares recorded tools by value and audits the change
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-30
+
+== Context
+
+A registered server becomes `refused` with `tools_changed` when it offers a recorded tool no longer or differently. The
+comparison must not compare the digest of the whole list, because a tool the server adds is no change, and it must not
+compare schema text, because the order of schema members is no change either. A change needs an audit record that names
+the changed tools, and `audit-record.schema.json` declares `event` as a free string, so no schema change is needed.
+
+== Decision
+
+`KitToolComparison.compare(server, offered)` compares each recorded `KitTool` by its name: a missing tool, or another
+description, input schema, output schema or annotation is a change. Values are compared through the JSON tree records,
+whose object equality ignores member order; an added tool is ignored. A change calls `KitRegistryStore.refuse` with the
+reason `tools_changed` and the predicate that the entry still holds the digests that were compared. Only when the
+refusal is written, one `AuditEvent.kitToolsChanged(itemId, tools)` record is appended: event `kit_tools_changed`,
+category `security`, outcome `refused`, details `item_id` and the changed tool names.
+
+== Alternatives Considered
+
+Compare the entire tool list digest:: Not taken. An added tool would refuse a server that still offers every checked
+tool as recorded.
+
+Compare schema text:: Not taken. Another member order changes the text and not the value.
+
+== Consequences
+
+The relay that owns the tool list (owed outside) calls the comparison before the first call of a worker generation or
+workflow step and on `list_changed`, and ends further calls with `upstream_unavailable` once the server is refused.
+
+== Source
+
+* PLAN-KIT-20 deliverable 3
+* link:../../../../doc/specification/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry]
+* `KitToolComparison.java`, `AuditEvent.java`

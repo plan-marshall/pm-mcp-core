@@ -629,6 +629,7 @@ and the workspace-scope `NeedsOperatorSource` of a project with no plan are owed
 link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperator.java[NeedsOperator],
 link:../pm-core/src/main/java/de/planmarshall/core/service/NeedsOperatorSource.java[NeedsOperatorSource],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/HoldNeedsOperator.java[HoldNeedsOperator],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitNeedsOperator.java[KitNeedsOperator],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanNeedsOperator.java[PlanNeedsOperator],
 link:../pm-core/src/main/java/de/planmarshall/core/spi/InFlightLandingStatePort.java[InFlightLandingStatePort],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/RunningWork.java[RunningWork],
@@ -639,6 +640,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/EndedWork.java[E
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/service/NeedsOperatorTest.java[NeedsOperatorTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/HoldNeedsOperatorTest.java[HoldNeedsOperatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitNeedsOperatorTest.java[KitNeedsOperatorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanNeedsOperatorTest.java[PlanNeedsOperatorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RunningWorkTest.java[RunningWorkTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/EndedWorkTest.java[EndedWorkTest],
@@ -4573,6 +4575,35 @@ Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Store
 link:../pm-runtime/doc/adr/runtime-guard/001-the-kit-fetchers-are-destination-classes.adoc[ADR runtime-guard/001],
 link:../pm-runtime/doc/adr/runtime-kit/010-a-span-counts-utf-16-code-units.adoc[ADR runtime-kit/010],
 link:../doc/implementation-watch/kits.adoc#PM-WATCH-TOOL-31[PM-WATCH-TOOL-31]
+
+Implementation (the refusal of a registered item and the way back: `KitRegistryStore.refuse` as the one checked write,
+`KitIntake` readmitting a refused item, `KitSkillRead` refusing a changed or invalid skill and yielding to the intake
+window, `KitToolComparison` with its `kit_tools_changed` audit record, `KitProgramRefusal` implementing
+`UpstreamProgramRefusal`, `KitNeedsOperator` for `kit_refused`, and `InstallationDigest` with the launcher's program pin
+verification): link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitRegistryStore.java[KitRegistryStore],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitSkillRead.java[KitSkillRead],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitToolComparison.java[KitToolComparison],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitProgramRefusal.java[KitProgramRefusal],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/kit/KitNeedsOperator.java[KitNeedsOperator],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/InstallationDigest.java[InstallationDigest],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/upstream/UpstreamServerLauncher.java[UpstreamServerLauncher]
+
+Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitRegistryStoreTest.java[KitRegistryStoreTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitSkillReadTest.java[KitSkillReadTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitToolComparisonTest.java[KitToolComparisonTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitProgramRefusalTest.java[KitProgramRefusalTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/kit/KitNeedsOperatorTest.java[KitNeedsOperatorTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/InstallationDigestTest.java[InstallationDigestTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/upstream/UpstreamProgramPinTest.java[UpstreamProgramPinTest]
+
+Documentation: link:../pm-runtime/doc/developer/runtime-kit.adoc[The Kit's Stores and Fetches Developer Guide],
+link:../pm-runtime/doc/developer/runtime-job.adoc[Job Runtime Developer Guide],
+link:../pm-runtime/doc/developer/runtime-upstream.adoc[Local Upstream MCP Server Pool Developer Guide],
+link:../pm-runtime/doc/adr/runtime-kit/020-a-refusal-is-one-checked-write-and-the-intake-is-the-way-back.adoc[ADR runtime-kit/020],
+link:../pm-runtime/doc/adr/runtime-kit/021-the-read-of-a-registered-skill-refuses-it-and-yields-to-an-intake.adoc[ADR runtime-kit/021],
+link:../pm-runtime/doc/adr/runtime-kit/022-the-tool-comparison-compares-recorded-tools-by-value-and-audits-the-change.adoc[ADR runtime-kit/022],
+link:../pm-runtime/doc/adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023],
+link:../pm-runtime/doc/adr/runtime-job/048-the-installation-digest-and-the-verification-window.adoc[ADR runtime-job/048]
 
 Implementation (the machine's `ecosystems` member of `machine-config.json` — an array of kit
 label ids holding `general` — with its general-holding value in `MachineConfigurationCodec`; the project's `kit`

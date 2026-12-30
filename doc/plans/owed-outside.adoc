@@ -2332,4 +2332,22 @@ Items whose recipient repository has no package for them. The operator names the
 |One `StallWaitRows` per project, with the base directory, the lock manager, the audit sink and the observed sleep spans, handed to the project's `HoldReleasedReport`, whose constructor takes it as its fourth argument; the `OperatorPort` the assembly implements for the opening of a hold declares `holdReleased(EndedStall, String)`, which took the `Hold` before; without the adapter no `stalled` row is written. It takes the lock of the plan, so the caller of `StalledScopeDetector.detect` holds none. The `HoldIntervals` port over the detector's open hold, with the kind `hold`, the reason `stalled` and `Hold.since` as the opening (every interval names its reason, or it is listed beside the condition it stands for), answered from the last hold `detect` returned and not by a call of `detect`, which writes reports and can fail; handed to `PlanEndActs` (the constructor with the port) and as `PlanTime.Inputs.holds`; without it an open stall counts for what lies under it and a plan that ends stalled gets a row only when it is cancelled from the hold itself. Whoever clears a condition after a check that passes, or by the operator's act, appends the `condition_hold` row from `raised_at` to the clear in the same transaction, for a condition whose `awaitsOperator` holds: nothing in this repository clears one that way.
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
+
+|The caller that serves `skill://pm/ext/`
+|PLAN-KIT-20 deliverable 2 (ADR `runtime-kit/021`)
+|The route that serves a registered skill calls `KitSkillRead.read` before serving it, and supplies the adapter of the port `KitIntakePorts.SkillRules`; the read compares the machine skill directory with the recorded digests and runs level 1, refusing the read and marking the item `refused`. The read is in `pm-runtime` package `runtime.kit`
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The relay's tools comparison call and `upstream_unavailable`
+|PLAN-KIT-20 deliverable 3 (ADR `runtime-kit/022`)
+|The relay that serves a registered server fetches `tools/list` before the first call of a worker generation or a workflow step and on `list_changed`, hands the offered tools with the recorded item to `KitToolComparison.compare`, and ends every further call with `upstream_unavailable` when the server was refused. The comparison is in `pm-runtime` package `runtime.kit`
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
+
+|The act of `kit_refused`
+|PLAN-KIT-20 deliverable 5 (ADR `core-service/004`)
+|The operator's act that opens the intake of a refused item, which clears the need `kit_refused` named by `KitNeedsOperator`; the producer is in `pm-runtime` package `runtime.kit`
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|none
 |===

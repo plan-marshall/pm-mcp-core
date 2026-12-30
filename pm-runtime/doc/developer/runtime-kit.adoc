@@ -487,6 +487,29 @@ proxy. That installation is owed to
 The selector opens no connection and is no destination class
 (link:../adr/runtime-kit/009-the-operators-proxy-is-the-default-proxy-selector-of-the-jvm.adoc[ADR runtime-kit/009]).
 
+== The Refusal of a Registered Item
+
+`KitRegistryStore.refuse(id, reason, stillChecked)` is the one checked refusal write: it marks a registered item
+`refused` without the replacement check, writes only while `stillChecked` accepts the entry as it stands, re-reads after
+a `SettingsConflict`, and leaves an already refused item untouched. `KitIntake` lets an unchanged refused skill or
+server reach the confirmation again; the confirmation records `active` (link:../adr/runtime-kit/020-a-refusal-is-one-checked-write-and-the-intake-is-the-way-back.adoc[ADR runtime-kit/020]).
+
+`KitSkillRead.read(id)` reads the machine skill directory with `KitLevelOne.read` and `check` and compares the digests
+with the recorded ones; it answers `Served(item, cleanedFiles)` or `Refused(reason, report)` with `content_changed` or
+the first level-1 reason. A refusal writes through `KitRegistryStore.refuse` with the entry's digests as the check; an
+unreadable directory refuses with `file_unreadable` and writes nothing, a missing directory or file counts as changed.
+`KitIntakeRecorder.commit` keeps a marker under `kit/intake-in-progress/<item_id>` between its registry write and its
+file move, so the read writes no refusal in that window
+(link:../adr/runtime-kit/021-the-read-of-a-registered-skill-refuses-it-and-yields-to-an-intake.adoc[ADR runtime-kit/021]).
+
+`KitToolComparison.compare(server, offered)` compares each recorded tool by name (description, input schema, output
+schema, annotations by JSON value; added tools and another member order are no change), refuses with `tools_changed`,
+and appends one `kit_tools_changed` audit record naming the changed tools
+(link:../adr/runtime-kit/022-the-tool-comparison-compares-recorded-tools-by-value-and-audits-the-change.adoc[ADR runtime-kit/022]).
+`KitProgramRefusal` implements the upstream port: every registered server of the template and pin becomes
+`program_unverified` (link:../adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]).
+`KitNeedsOperator(registry, origin)` contributes the kind `kit_refused` for the machine or one project.
+
 == Specification Tracing
 
 * Specification: link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#kit-fetches[Credentials & Enrolment § The Kit's Fetches], link:{spec}/credentials-and-enrolment/03-audit-and-outbound-https.adoc#closed-outbound-list[§ Closed List of Outbound Calls], link:{spec}/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry], link:{spec}/kits/01-items-and-registry.adoc#kit-import[§ Import Formats], link:{spec}/store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas § Kit Registry], link:{spec}/kits/02-intake.adoc#kit-intake[Kits § Intake]

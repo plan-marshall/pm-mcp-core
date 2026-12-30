@@ -78,7 +78,10 @@ skill directory unchanged; a screener answer `Lost`, once with `role_unqualified
 missing verdict and one outside the closed list each reach the wait on the suspicious item with the reason shown,
 and the labeller is not asked (`KitIntakeScreeningTest`); a clean verdict reaches the labeller and a confirmation ends `recorded`
 with the item `active`. The test over the compiled units and the scenario tests from each call site stay owed with the
-units.
+units. The refusal of a registered item is built in `runtime.kit` since PLAN-KIT-20 (ADRs `runtime-kit/020` to `023`):
+`KitRegistryStore.refuse`, the read `KitSkillRead`, the tools comparison `KitToolComparison` and the program-refusal port
+`KitProgramRefusal`, with the intake marker under `kit/intake-in-progress/`; the callers that serve `skill://pm/ext/` and
+the relay's comparison call remain owed outside (`doc/plans/owed-outside.adoc`).
 Source:: design review.
 
 [#PM-WATCH-TOOL-31]
