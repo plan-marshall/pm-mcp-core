@@ -43,6 +43,7 @@ import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.WorkerState;
+import de.planmarshall.runtime.job.JobRefusal;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
 import de.planmarshall.runtime.job.WithheldFilesUnlistedException;
 import de.planmarshall.runtime.job.WorkerEgressProxy;
@@ -56,6 +57,7 @@ import de.planmarshall.runtime.launch.LaunchRequest;
 import de.planmarshall.runtime.launch.WorkerLaunch;
 import de.planmarshall.runtime.log.RuntimeLogMessages.INFO;
 import de.planmarshall.runtime.log.RuntimeLogMessages.WARN;
+import de.planmarshall.runtime.start.JobPrivateDirectories;
 
 /**
  * The supervisor of one role in one project (PM-WORK-3, PM-WF-14): it starts the workers its queued tasks need, up to
@@ -628,12 +630,14 @@ public final class WorkerSupervisor implements GradingWorkers {
             try {
                 if (!admitting) {
                     // the drain began while this start waited for its turn: nothing is started or registered
+                    removeLaunchFiles(generationId);
                     environment.slots().release(lease);
                     return new StartOutcome.Declined(WorkerStartRefusal.STOPPED_ADMITTING, null);
                 }
                 try {
                     proxy = startEgressProxy(block, generationId);
                 } catch (IllegalStateException failure) {
+                    removeLaunchFiles(generationId);
                     environment.slots().release(lease);
                     throw failure;
                 }
@@ -642,17 +646,19 @@ public final class WorkerSupervisor implements GradingWorkers {
                 }
                 // a close still owed from an earlier refusal would end the task under the worker started for it now
                 if (!takeBack(request.queueTaskId(), takenBack)) {
+                    removeLaunchFiles(generationId);
                     environment.slots().release(lease);
                     return new StartOutcome.Declined(WorkerStartRefusal.TASK_CLOSING, null);
                 }
                 var result = startWorker(role, block, launch, lease, request, proxy);
-                if (result instanceof Launched.Refused(String detail)) {
+                if (!(result instanceof Launched.Started(JobId job))) {
+                    if (result instanceof Launched.PutOff) {
+                        removeLaunchFiles(generationId);
+                    }
                     environment.slots().release(lease);
-                    var report = startFailed(request, detail);
-                    return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
+                    return declined(request, result);
                 }
                 spawned = true;
-                var job = ((Launched.Started) result).jobId();
                 var generation = register(role, request, launch, job, lease);
                 if (proxy != null) {
                     egressProxies.put(generationId, proxy);
@@ -666,6 +672,18 @@ public final class WorkerSupervisor implements GradingWorkers {
                     undo(harness, generationId, proxy, takenBack, spawned);
                 }
             }
+        }
+    }
+
+    /**
+     * Removes what was composed for a launch that has no job record: no recovery and no sweep finds its directory, and
+     * the next try composes another one. What cannot be removed is no reason to fail the start.
+     */
+    private void removeLaunchFiles(String generationId) {
+        try {
+            JobPrivateDirectories.remove(environment.base(), new JobId(generationId));
+        } catch (UncheckedIOException failure) {
+            LOGGER.debug(failure, "The files of the launch %s stay", generationId);
         }
     }
 
@@ -710,6 +728,20 @@ public final class WorkerSupervisor implements GradingWorkers {
         }
         var report = countsAsStartFailure(refused.reason()) ? startFailed(request, refused.detail()) : null;
         return new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED, report);
+    }
+
+    /**
+     * @param result what the runner made of a launch it did not start
+     * @return the declined outcome: a start that is put off is asked for again and counts for nothing, a refused one
+     *         counts into the start-failure guard
+     */
+    private StartOutcome declined(WorkerStartRequest request, Launched result) {
+        return switch (result) {
+            case Launched.PutOff(WorkerStartRefusal refusal) -> new StartOutcome.Declined(refusal, null);
+            case Launched.Refused(String detail) -> new StartOutcome.Declined(WorkerStartRefusal.LAUNCH_REFUSED,
+                    startFailed(request, detail));
+            case Launched.Started(JobId job) -> throw new IllegalStateException("The worker runs as job " + job);
+        };
     }
 
     /**
@@ -779,6 +811,12 @@ public final class WorkerSupervisor implements GradingWorkers {
             returned = true;
             return switch (result) {
                 case JobRunner.StartResult.Started(JobId jobId) -> new Launched.Started(jobId);
+                case JobRunner.StartResult.Refused(String reason)
+                when JobRefusal.Reason.TREE_OCCUPIED.code().equals(reason) ->
+                    new Launched.PutOff(WorkerStartRefusal.TREE_OCCUPIED);
+                case JobRunner.StartResult.Refused(String reason)
+                when SubprocessJobRunner.DISK_SHORT.equals(reason) ->
+                    new Launched.PutOff(WorkerStartRefusal.DISK_SHORT);
                 case JobRunner.StartResult.Refused(String reason) -> new Launched.Refused(reason);
             };
         } catch (WithheldFilesUnlistedException failure) {
@@ -798,6 +836,9 @@ public final class WorkerSupervisor implements GradingWorkers {
         }
 
         record Refused(String detail) implements Launched {
+        }
+
+        record PutOff(WorkerStartRefusal refusal) implements Launched {
         }
     }
 

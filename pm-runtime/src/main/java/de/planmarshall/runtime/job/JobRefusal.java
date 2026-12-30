@@ -55,7 +55,12 @@ public record JobRefusal(Reason reason, String detail, List<String> changedPaths
         /** An argument of the job is refused (stage 3). */
         ARGUMENT_REJECTED("argument_rejected"),
         /** The verb of the job has no template, or no module-argument group for a module-scoped job (stage 3). */
-        VERB_NOT_SUPPORTED("verb_not_supported");
+        VERB_NOT_SUPPORTED("verb_not_supported"),
+        /**
+         * The job would work in, or remove, a working tree in which a process group outlived its {@code SIGKILL}; decided
+         * by the runner after the verification.
+         */
+        TREE_OCCUPIED("tree_occupied");
 
         private final String code;
 

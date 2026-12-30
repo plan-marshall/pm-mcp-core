@@ -70,6 +70,9 @@ public class MetricCatalogue {
     /** The machine's store size, measured by the periodic sweep. */
     public static final String RUNTIME_DISK_MACHINE_STORE = "runtime.disk.machine_store";
 
+    /** The free space of the machine store's disk and, by project, of each project's disk. */
+    public static final String RUNTIME_DISK_FREE = "runtime.disk.free";
+
     /** The model calls per window. */
     public static final String MODELS_CALLS = "models.calls";
 
@@ -105,7 +108,7 @@ public class MetricCatalogue {
     private static final String MODEL = "model";
     private static final String ROLE = "role";
     private static final String HARNESS = "harness";
-    private static final String PROJECT = "project";
+    static final String PROJECT = "project";
     private static final String COUNT = "count";
     private static final String TOKENS = "tokens";
     private static final String BYTES = "bytes";
@@ -147,6 +150,7 @@ public class MetricCatalogue {
                 gauge(MODELS_TOKENS_OUT, TOKENS, MODEL_LABELS, MODEL_LABELS, Map.of(KIND, WINDOWS), TASK_ROW),
                 gauge(MODELS_TOTAL_TOKENS, TOKENS, MODEL_LABELS, MODEL_LABELS, Map.of(KIND, WINDOWS), TASK_ROW),
                 gauge("runtime.cpu", PERCENT, Set.of(), Set.of(), Map.of(), START_SEQUENCE),
+                gauge(RUNTIME_DISK_FREE, BYTES, Set.of(PROJECT), Set.of(), Map.of(), PERIODIC_SWEEP),
                 gauge(RUNTIME_DISK_MACHINE_STORE, BYTES, Set.of(), Set.of(), Map.of(), PERIODIC_SWEEP),
                 gauge("runtime.listeners", COUNT, Set.of(STATE), Set.of(STATE), Map.of(), TRANSPORT),
                 gauge("runtime.memory.heap", BYTES, Set.of(), Set.of(), Map.of(), START_SEQUENCE),

@@ -22,6 +22,7 @@ import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.runtime.job.SpeechStart;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
+import de.planmarshall.runtime.job.TerminationProtocol;
 
 /**
  * One run of the local speech program as a speech job, for a transcription and for the check: it starts the job, waits
@@ -34,7 +35,7 @@ import de.planmarshall.runtime.job.SubprocessJobRunner;
 class SpeechJobRun {
 
     /** How long a cancelled job may take to settle: longer than the grace a program that ignores the signal is given. */
-    private static final Duration CANCEL_WAIT = Duration.ofSeconds(10);
+    private static final Duration CANCEL_WAIT = TerminationProtocol.LONGEST_TERMINATION.plusSeconds(10);
 
     /** What a run ended with. */
     sealed interface Outcome permits NotStarted, NotSettled, Settled {

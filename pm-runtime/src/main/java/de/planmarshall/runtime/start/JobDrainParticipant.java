@@ -30,7 +30,8 @@ import de.planmarshall.runtime.job.TerminationProtocol;
  * <li>{@link #endIdle()}: a job is never idle; nothing is ended.</li>
  * <li>{@link #awaitQuiet(Instant)}: waits for every running job until the deadline.</li>
  * <li>{@link #terminateRemaining()}: cancels every job still running for the drain, which the runner carries out with
- * the termination protocol, and waits for their settlement, at most the grace period and a margin per job.</li>
+ * the termination protocol, and waits for their settlement, at most {@link TerminationProtocol#LONGEST_TERMINATION}
+ * and a margin per job.</li>
  * <li>{@link #close()}: settles every job still {@code queued} as {@code killed} without a signal; a queued job holds
  * no slot.</li>
  * </ul>
@@ -48,8 +49,8 @@ public final class JobDrainParticipant implements DrainParticipant {
     /** The name of the participant in the log and in the drain outcome. */
     public static final String DRAIN_NAME = "jobs";
 
-    /** How long a terminated job is waited for: the grace period and a margin for its settlement. */
-    static final Duration TERMINATION_WAIT = TerminationProtocol.GRACE_PERIOD.plusSeconds(10);
+    /** How long a terminated job is waited for: the longest termination and a margin for its settlement. */
+    static final Duration TERMINATION_WAIT = TerminationProtocol.LONGEST_TERMINATION.plusSeconds(10);
 
     private final SubprocessJobRunner runner;
     private final InstantSource clock;

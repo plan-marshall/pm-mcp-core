@@ -155,14 +155,16 @@ public final class TimingObservationStep implements SettlementStep {
     /**
      * Reports an ignored run and clears the key's one-shot escalation when the run finished: the specification makes the
      * next finished run clear it, whatever that run feeds, and a run whose whole duration a rate limit deferred (or a
-     * worker that ended without a closed attempt) feeds nothing.
+     * worker that ended without a closed attempt) feeds nothing. A job that ended without a process, as one whose tree
+     * could not be prepared, is no finished run of its key.
      *
      * @param job    the settled record of the run
      * @param reason why the run feeds nothing
      * @return what the step did
      */
     private Outcome ignored(JobRecord job, String reason) {
-        if (job.status() != Status.ENDED || TimingFeedRule.hasFixedBudget(job) || job.endedAt() == null) {
+        if (job.status() != Status.ENDED || TimingFeedRule.hasFixedBudget(job) || job.endedAt() == null
+                || job.execution() == JobRecord.Execution.PROCESS && job.spawnedAt() == null) {
             return new Outcome.Done(NO_OBSERVATION + reason);
         }
         try {

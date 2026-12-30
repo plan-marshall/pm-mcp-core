@@ -35,6 +35,7 @@ import de.planmarshall.runtime.job.JobEvidence.InProcessEnded;
 import de.planmarshall.runtime.job.JobEvidence.InProcessResult;
 import de.planmarshall.runtime.job.JobEvidence.LogState;
 import de.planmarshall.runtime.job.JobEvidence.NeverStarted;
+import de.planmarshall.runtime.job.JobEvidence.NotObserved;
 import de.planmarshall.runtime.job.JobEvidence.ParseResult;
 import de.planmarshall.runtime.job.JobEvidence.ProcessEnded;
 import de.planmarshall.runtime.job.JobEvidence.RefusedBeforeSpawn;
@@ -108,6 +109,18 @@ class OutcomeDerivationTest {
                 Arguments.of(12, Fate.FAILED, new InProcessEnded(null, InProcessResult.TRANSPORT)),
                 Arguments.of(13, Fate.INDETERMINATE,
                         new InProcessEnded(null, InProcessResult.OUT_OF_CONTRACT)));
+    }
+
+    @Test
+    @DisplayName("a process whose end was never observed is settled by its termination, and killed without one")
+    void endNotObserved() {
+        assertAll(
+                () -> assertEquals(new Outcome(Fate.TIMED_OUT, 3), OutcomeDerivation.derive(process(Kind.BUILD,
+                                Termination.BUDGET_EXPIRED, new NotObserved(), LogState.READABLE, NO_MARKER)),
+                        "the termination decides over the missing end"),
+                () -> assertEquals(new Outcome(Fate.KILLED, 4), OutcomeDerivation.derive(process(Kind.BUILD, null,
+                                new NotObserved(), LogState.READABLE, SUCCESS)),
+                        "a process that had to be killed did not succeed"));
     }
 
     @Nested

@@ -11,9 +11,11 @@ package de.planmarshall.runtime.job;
 
 import static de.planmarshall.runtime.test.ProcessLiveness.alive;
 import static de.planmarshall.runtime.test.ProcessLiveness.awaitDead;
+import static org.easymock.EasyMock.anyLong;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
@@ -36,9 +38,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -71,6 +76,7 @@ import de.planmarshall.runtime.launch.LaunchRefusal;
 import de.planmarshall.runtime.launch.ResolvedSkill;
 import de.planmarshall.runtime.launch.WorkerLaunch;
 import de.planmarshall.runtime.log.RuntimeLogMessages;
+import de.planmarshall.runtime.metrics.FreeDiskSpaceSink;
 import de.planmarshall.runtime.security.JobTokens;
 import de.planmarshall.runtime.security.Secrets;
 import de.planmarshall.runtime.testing.generators.RuntimeGenerators;
@@ -99,6 +105,7 @@ class WorkerJobTest {
             #!/bin/sh
             case "$1" in
               ok) echo done; exit 0 ;;
+              sleep) exec @SLEEP@ 120 ;;
               detach) @SETSID@ @SLEEP@ 120 & echo $! > @PIDFILE@; @SLEEP@ 1.5; exit 0 ;;
             esac
             exit 2
@@ -135,9 +142,18 @@ class WorkerJobTest {
     }
 
     private SubprocessJobRunner runner(@Nullable WithheldFilesPort withheldFiles) {
-        return SubprocessJobRunner.builder().withheldFiles(withheldFiles).base(fixture.base).lockManager(fixture.locks)
+        return runner(withheldFiles, new TerminationProtocol(ProcessGroupSignals.system()));
+    }
+
+    private SubprocessJobRunner runner(@Nullable WithheldFilesPort withheldFiles, TerminationProtocol termination) {
+        return builder(withheldFiles, termination, null);
+    }
+
+    private SubprocessJobRunner builder(@Nullable WithheldFilesPort withheldFiles, TerminationProtocol termination,
+            @Nullable DiskSpace diskSpace) {
+        return SubprocessJobRunner.builder().diskSpace(diskSpace).withheldFiles(withheldFiles).base(fixture.base).lockManager(fixture.locks)
                 .pipeline(fixture.pipeline()).launcher(new PmExecLauncher(home))
-                .termination(new TerminationProtocol(ProcessGroupSignals.system())).environment(new WorkerEnvironment())
+                .termination(termination).environment(new WorkerEnvironment())
                 .probeEnvironment((candidate, jobId) -> ENVIRONMENT).parser((kind, output, cut) -> new JobEvidence.ParseResult(
                 true, 0, false, null, null)).primitives(request -> Optional.empty()).jobTokens(tokens)
                 .build();
@@ -347,6 +363,98 @@ class WorkerJobTest {
 
         LogAsserts.assertSingleLogMessagePresent(TestLogLevel.WARN,
                 RuntimeLogMessages.WARN.WITHHELD_FILES_NOT_LISTED.format(jobId));
+    }
+
+    @Test
+    @DisplayName("a worker is refused tree_occupied without a record while a killed worker's group lives in its tree")
+    void occupiedPlanWorktree() {
+        var groupGone = new AtomicBoolean();
+        ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+        expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+            // the leader ends, the group answers on: a descendant is left
+            ProcessHandle.of((Long) getCurrentArguments()[0]).ifPresent(ProcessHandle::destroyForcibly);
+            return groupGone.get() ? new ProcessGroupSignals.NoSuchProcess() : new ProcessGroupSignals.Delivered();
+        }).anyTimes();
+        replay(signals);
+        var now = new AtomicReference<>(Instant.now());
+        runner = runner(null, new TerminationProtocol(signals, now::get,
+                duration -> now.updateAndGet(instant -> instant.plus(duration))));
+        var survived = started(runner.startWorker(start("sleep")));
+        runner.cancel(survived, CancelCause.SUPERVISOR_END);
+        runner.awaitSettled(survived, SETTLE_TIMEOUT).orElseThrow();
+        generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
+
+        var refused = runner.startWorker(start("ok"));
+        var recorded = runner.recordOf(new JobId(generation));
+        groupGone.set(true);
+        var next = runner.awaitSettled(started(runner.startWorker(start("ok"))), SETTLE_TIMEOUT).orElseThrow();
+
+        assertAll(
+                () -> assertEquals(new JobRunner.StartResult.Refused("tree_occupied"), refused,
+                        "the worker is refused for the occupied tree"),
+                () -> assertTrue(recorded.isEmpty(), "the start that is asked again leaves no record"),
+                () -> assertEquals(Fate.SUCCEEDED, next.fate(), "the same start succeeds in the freed tree"));
+    }
+
+    @Test
+    @DisplayName("a worker whose tree was looked at before a killed worker's group was noted is refused as well")
+    void occupiedWhileStarting() throws Exception {
+        ProcessGroupSignals signals = createMock(ProcessGroupSignals.class);
+        expect(signals.signalGroup(anyLong(), anyObject(ProcessGroupSignals.Signal.class))).andAnswer(() -> {
+            ProcessHandle.of((Long) getCurrentArguments()[0]).ifPresent(ProcessHandle::destroyForcibly);
+            return new ProcessGroupSignals.Delivered();
+        }).anyTimes();
+        DiskSpace.Reader reader = createMock(DiskSpace.Reader.class);
+        var onRead = new AtomicReference<Runnable>(() -> {
+        });
+        expect(reader.read(anyObject(Path.class))).andAnswer(() -> {
+            onRead.getAndSet(() -> {
+            }).run();
+            return new DiskSpace.Reading("disk", 500L << 30, 1000L << 30);
+        }).anyTimes();
+        replay(signals, reader);
+        var now = new AtomicReference<>(Instant.now());
+        runner = builder(null, new TerminationProtocol(signals, now::get,
+                        duration -> now.updateAndGet(instant -> instant.plus(duration))),
+                new DiskSpace(fixture.base, Instant::now, reader, FreeDiskSpaceSink.NONE));
+        var survived = started(runner.startWorker(start("sleep")));
+        generation = RuntimeGenerators.jobIds(JobId.Kind.LLM).next();
+        onRead.set(() -> {
+            runner.cancel(survived, CancelCause.SUPERVISOR_END);
+            runner.awaitSettled(survived, SETTLE_TIMEOUT).orElseThrow();
+        });
+
+        var refused = runner.startWorker(start("ok"));
+
+        assertEquals(new JobRunner.StartResult.Refused("tree_occupied"), refused,
+                "the worker does not start beside the group");
+    }
+
+    @Test
+    @DisplayName("a worker is refused disk_short without a record while the disk is short")
+    void shortDisk() throws Exception {
+        var gib = 1L << 30;
+        DiskSpace.Reader reader = createMock(DiskSpace.Reader.class);
+        expect(reader.read(anyObject(Path.class))).andReturn(new DiskSpace.Reading("disk", gib, 1000 * gib)).times(2);
+        expect(reader.read(anyObject(Path.class))).andReturn(new DiskSpace.Reading("disk", 500 * gib, 1000 * gib))
+                .anyTimes();
+        replay(reader);
+        runner = builder(null, new TerminationProtocol(ProcessGroupSignals.system()),
+                new DiskSpace(fixture.base, Instant::now, reader, FreeDiskSpaceSink.NONE));
+
+        var refused = runner.startWorker(start("ok"));
+        var recorded = runner.recordOf(new JobId(generation));
+        var next = runner.awaitSettled(started(runner.startWorker(start("ok"))), SETTLE_TIMEOUT).orElseThrow();
+
+        assertAll(
+                () -> assertEquals(new JobRunner.StartResult.Refused("disk_short"), refused,
+                        "the worker is refused for the short disk"),
+                () -> assertTrue(recorded.isEmpty(), "the start that is asked again leaves no record"),
+                () -> assertEquals(Fate.SUCCEEDED, next.fate(), "the same start succeeds with space again"));
+    }
+
+    private static JobId started(JobRunner.StartResult result) {
+        return assertInstanceOf(JobRunner.StartResult.Started.class, result, "the worker should be started").jobId();
     }
 
     /** @return a generated version of the form major.minor.patch */

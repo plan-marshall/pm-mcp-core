@@ -14,7 +14,7 @@ answers the snapshot and the changed-figure feed the operator's status reads
 (link:{spec}/runtime-lifecycle/03-runtime-metrics.adoc#runtime-metrics[Runtime Lifecycle Specification § The Runtime's
 Metrics]).
 
-* `MetricCatalogue` — the closed catalogue: twenty figures, each with its name, kind, unit, closed label names, required
+* `MetricCatalogue` — the closed catalogue: twenty-one figures, each with its name, kind, unit, closed label names, required
   label names, the label values it closes and the owner that records it. `work.waits` is the counter whose label `kind`
   is one `WaitReason` of `core.store` (link:../../../pm-core/doc/developer/core-store.adoc[`core.store`]).
 * `MetricsRecorder` — the recording call of each owner the plan owns: the jobs, the workers, the tasks (the queue's
@@ -31,14 +31,18 @@ Metrics]).
   `measure()` walks the machine store and records the size with its instant and `last()` answers that last measurement
   without walking again. The periodic sweep calls `measure()` on every pass (PLAN-CL-31), and the operator's
   `sweep --apply` measures the store as well; a store that cannot be read reads `unavailable`, never `0`.
+* `FreeDiskSpaceSink` — receives every reading of a disk's free space; `MetricsRecorder.recordFreeDiskSpace` is its
+  implementation for `runtime.disk.free`. `DiskSpace` of `runtime.job` calls it with the project, or with none for the disk
+  of the machine store, and with no value for a disk that cannot be read, which then reads `unavailable`.
 
 **No production owner calls any of this yet.** The runtime's start sequence, its job runner, its supervisor, its queue and
 the transport are the specification's owners, and none of them is wired to `MetricsRecorder`, `ModelWindows` or
 `MetricsChanges` in this repository: the runtime's recovery and its owners are other plans' code (the start sequence's
 figures are PLAN-V2-42's task 1, the assembly's status resource is `pm-mcp-server`'s). Until that wiring lands, **every
 figure of the catalogue reads `unavailable`**, and the recording calls are an API the plans that own the call sites use.
-Twelve figures have a recording method (`work.jobs`, `work.workers`, `work.tasks`, `work.scopes`, `work.slots`,
-`work.locks`, `work.leases`, `models.calls`, the three `models.*` token figures and `runtime.disk.machine_store`);
+Thirteen figures have a recording method (`work.jobs`, `work.workers`, `work.tasks`, `work.scopes`, `work.slots`,
+`work.locks`, `work.leases`, `models.calls`, the three `models.*` token figures, `runtime.disk.machine_store` and
+`runtime.disk.free`);
 `work.waits` is restored from stored wait rows by `restore()`. Seven have none —
 `runtime.uptime`, `runtime.memory.heap`, `runtime.memory.resident`, `runtime.cpu` and `runtime.listeners` (the start
 sequence's and the transport's) and `models.errors` and `models.retries` (the attempt-end transaction's) — and are listed
@@ -61,6 +65,7 @@ The catalogue is the one place a figure is declared. The label names are the spe
 
 |`runtime.uptime`, `runtime.memory.heap`, `runtime.memory.resident`, `runtime.cpu` |gauge |none |the start sequence
 |`runtime.disk.machine_store` |gauge |none |the periodic sweep
+|`runtime.disk.free` |gauge |`project`, or none for the disk of the machine store |the periodic sweep and the start of a job that reads it
 |`runtime.listeners` |gauge |`state` |the transport
 |`work.scopes` |gauge |`project`, `kind`, `state` |the transitions
 |`work.tasks` |gauge |`state`, `role` |the task queue

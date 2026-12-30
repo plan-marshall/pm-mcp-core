@@ -242,20 +242,6 @@ lands in `pm-mcp-clients`; stopping a server that ignores `stdin` EOF after a ru
 process group are owed to `pm-exec` in `pm-mcp-clients`. Both are recorded in `doc/plans/owed-outside.adoc`.
 Source:: design review; doc/articles/agent-supply-chain.adoc (plan-marshall-documentation).
 
-[#PM-WATCH-JOB-55]
-=== PM-WATCH-JOB-55: No wait for the end of a killed process is unbounded
-
-Anchor:: link:../specification/job-runtime/01-pipeline-and-subprocesses.adoc#kill-settle[Job Runtime § A Process That Outlives SIGKILL],
-link:../specification/timeouts/01-job-budgets-and-waits.adoc#kill-settle-bound[Timeouts & Budgets § Kill Settle Bound]
-Hazard:: `SubprocessJobRunner` waits for the end of a job without a bound after its kill sequence. A process in an uninterruptible
-system call never ends, so its job stays `running`, its build slot is held, a drain waits its whole timeout, and no
-budget helps, because the budget has already expired.
-Guard:: A test with a process handle whose end never completes: the job is settled within the bound with the fate of its
-termination, the slot is free, the audit record names the group, and a second job in the same tree is refused with
-`tree_occupied` until the group is gone, and so is a removal of the tree that runs from the checkout. A second case ends the
-leader and leaves a descendant: the tree stays occupied. Matched control: a process that ends during the bound leaves no
-audit note and no occupied tree.
-Source:: Article analysis `t3-code-life-t3code-topics` of plan-marshall-documentation, compared with our own runner.
 == Linux Filesystem Confinement (Landlock)
 
 [#PM-WATCH-JOB-20]

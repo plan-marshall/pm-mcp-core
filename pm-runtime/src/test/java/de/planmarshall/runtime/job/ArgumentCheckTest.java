@@ -187,6 +187,25 @@ class ArgumentCheckTest {
         }
 
         @Test
+        @DisplayName("the verb prepare (contract literal) is refused for a caller, whatever holds a template for it")
+        void preparationOfACaller() {
+            var templates = new Build(Map.of(BuildSystem.MAVEN, new TreeMap<>(Map.of("prepare", Argv.of("validate"))),
+                    BuildSystem.NPM, new TreeMap<>(Map.of("prepare", Argv.of("ci")))), Map.of());
+            var enrolled = JobEnrolmentFixture.withBuild(enrolment, templates);
+            var npm = new HostToolBuild("prepare", null);
+
+            var own = ArgumentCheck.checkOwn(enrolled, DEFAULTS, fixture.request(fixture.root.toString(), npm));
+
+            assertAll(
+                    () -> assertEquals(Reason.VERB_NOT_SUPPORTED, refused(enrolled, npm).reason(),
+                            "a caller cannot prepare a tree with npm"),
+                    () -> assertEquals(Reason.VERB_NOT_SUPPORTED, refused(enrolled, maven("prepare", null)).reason(),
+                            "a caller cannot do so with a wrapper"),
+                    () -> assertInstanceOf(VerifyNotResolvePipeline.Stage.Passed.class, own,
+                            "the runtime itself runs the template"));
+        }
+
+        @Test
         @DisplayName("a forbidden flag (contract literal) is refused even when it is a discovered module")
         void forbiddenFlagAsDiscoveredModule() {
             var stage = checkWithModules(maven("verify", "-Dexec=sh"), "-Dexec=sh");

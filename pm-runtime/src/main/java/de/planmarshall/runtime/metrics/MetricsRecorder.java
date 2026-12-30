@@ -10,9 +10,11 @@
 package de.planmarshall.runtime.metrics;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.MetricTag;
 import de.planmarshall.core.config.MetricsRegistry;
@@ -200,5 +202,24 @@ public final class MetricsRecorder {
         var measured = size.get();
         registry.setGauge(MetricCatalogue.RUNTIME_DISK_MACHINE_STORE, List.of(), (double) measured.bytes(),
                 measured.measuredAt());
+    }
+
+    /**
+     * Sets the free space of a disk from one reading, and marks it {@code unavailable} when the disk could not be read;
+     * the recorder's side of {@link FreeDiskSpaceSink}. The size of the disk is no figure of its own: the reader of the
+     * figures takes it with the instant from {@code DiskSpace.last()}.
+     *
+     * @param projectId the project whose disk was read; {@code null} for the disk of the machine store
+     * @param freeBytes the free space in bytes; {@code null} when it could not be read
+     * @param readAt    the instant of the reading
+     */
+    public void recordFreeDiskSpace(@Nullable String projectId, @Nullable Long freeBytes, Instant readAt) {
+        List<MetricTag> tags = projectId == null ? List.of()
+                : List.of(new MetricTag(MetricCatalogue.PROJECT, projectId));
+        if (freeBytes == null) {
+            registry.setGaugeUnavailable(MetricCatalogue.RUNTIME_DISK_FREE, tags);
+        } else {
+            registry.setGauge(MetricCatalogue.RUNTIME_DISK_FREE, tags, freeBytes.doubleValue(), readAt);
+        }
     }
 }

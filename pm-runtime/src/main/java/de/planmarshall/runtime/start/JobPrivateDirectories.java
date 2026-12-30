@@ -40,19 +40,19 @@ import de.planmarshall.core.store.JobId;
  * @since 0.1
  */
 @UtilityClass
-final class JobPrivateDirectories {
+public class JobPrivateDirectories {
 
     /** The directory of the job-private directories below the base. */
     static final String RUN_JOBS = "run/jobs";
 
     /**
-     * Removes the job-private directory of one ended job where it exists.
+     * Removes the job-private directory of one ended job, or of a launch that never became a job, where it exists.
      *
      * @param base  the base directory of the runtime
-     * @param jobId the ended job
+     * @param jobId the job
      * @throws UncheckedIOException if the directory cannot be removed
      */
-    static void remove(Path base, JobId jobId) {
+    public static void remove(Path base, JobId jobId) {
         Objects.requireNonNull(base, "base");
         Objects.requireNonNull(jobId, "jobId");
         var canonical = base.toAbsolutePath().normalize();

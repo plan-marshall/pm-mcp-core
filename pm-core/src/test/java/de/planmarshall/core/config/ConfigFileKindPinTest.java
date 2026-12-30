@@ -185,9 +185,9 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * <li>{@code de/planmarshall/core/architecture/enriched.schema.json}, {@code de/planmarshall/core/config/consents.schema.json},
  * {@code de/planmarshall/core/store/chat-turn.schema.json} and the status list of
  * {@code de/planmarshall/core/store/queue-row.schema.json}: the ADR their pins below name decided the change.</li>
- * <li>{@code de/planmarshall/core/config/config-workflow.schema.json}: adds the server-only verb {@code prepare} to
- * {@code build_verb} in place under {@code format_version: 1} per standing rule R13, and
- * {@code build-system-v1.schema.json} admits a template for it — decided by the amendment of 2026-12-28 of ADR
+ * <li>{@code de/planmarshall/core/config/config-workflow.schema.json}: a deliverable lists every canonical verb but
+ * {@code prepare}, in place under {@code format_version: 1} per standing rule R13 — the ADR its pin names decided it.
+ * {@code build-system-v1.schema.json} admits a template for {@code prepare}: the amendment of 2026-12-28 of ADR
  * {@code pm-core/doc/adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc}.</li>
  * </ul>
  */
@@ -218,8 +218,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/config/config-project.schema.json",
                 Pin.of("1eff6bfcb36fd5e816658fe215957ab99e5bea18c05bf58a94c311bc1cfe8082"));
         pins.put("de/planmarshall/core/config/config-workflow.schema.json",
-                Pin.changed("pm-core/doc/adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc",
-                        "e84db3f69f78a05716572995ef0add21f857c1c8fe8b9c458616e88b7a3c33cd"));
+                Pin.changed("pm-core/doc/adr/core-config/020-a-deliverable-cannot-list-the-verb-that-prepares-a-tree.adoc",
+                        "33ff52bb47cf4685ee3725c36cf14c40e413e2b2c828de9d65f9efb10fe1da05"));
         pins.put("de/planmarshall/core/config/consents.schema.json",
                 Pin.changed(
                         "pm-core/doc/adr/core-config/019-unenforced-egress-is-accepted-by-a-standing-consent-read-at-every-start.adoc",
