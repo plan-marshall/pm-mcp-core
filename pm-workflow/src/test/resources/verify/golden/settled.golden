@@ -1,0 +1,11 @@
+## no prune record
+violation OUTCOME_COVERAGE rule=2 state=verify.entry at=inline.pmwf:14:1 message=the state 'verify.entry' does not route the outcome 'cancelled' of the primitive 'test.build'
+
+## a record that settles 'cancelled' of the state
+(none)
+
+## a record of another state
+violation OUTCOME_COVERAGE rule=2 state=verify.entry at=inline.pmwf:14:1 message=the state 'verify.entry' does not route the outcome 'cancelled' of the primitive 'test.build'
+
+## a record of another outcome
+violation OUTCOME_COVERAGE rule=2 state=verify.entry at=inline.pmwf:14:1 message=the state 'verify.entry' does not route the outcome 'cancelled' of the primitive 'test.build'

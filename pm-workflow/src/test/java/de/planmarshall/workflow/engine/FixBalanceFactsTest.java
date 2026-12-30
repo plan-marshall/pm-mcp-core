@@ -52,6 +52,7 @@ import de.planmarshall.workflow.engine.RemediationOffer.Counter;
 import de.planmarshall.workflow.engine.RemediationOffer.DecisionLog;
 import de.planmarshall.workflow.engine.RemediationOffer.DecisionRecord;
 import de.planmarshall.workflow.engine.RemediationOffer.DecisionRequest;
+import de.planmarshall.workflow.verify.RemediationAction;
 
 /**
  * The figures of the previous fix in the facts of the next decision of the same unit (PM-WF-7; Store Schemas § Fix

@@ -39,6 +39,7 @@ import de.planmarshall.workflow.engine.RemediationOffer.Conservative;
 import de.planmarshall.workflow.engine.RemediationOffer.Counter;
 import de.planmarshall.workflow.engine.RemediationOffer.DecisionLog;
 import de.planmarshall.workflow.engine.RemediationOffer.DecisionRecord;
+import de.planmarshall.workflow.verify.RemediationAction;
 
 /**
  * The server's offered remedies and the conservative fallback (Workflow DSL Specification § Unit Template items 4 to

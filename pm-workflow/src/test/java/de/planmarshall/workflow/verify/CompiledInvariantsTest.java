@@ -91,8 +91,9 @@ class CompiledInvariantsTest {
 
     private static final Map<InvariantId, RefusingCase> CASES = refusingCases();
 
-    private static List<PipelineViolation> pipelineOf(WorkflowDefinition unit, List<FinalizeStepDescriptor> roster) {
-        return PLAN_UNIT.equals(unit.id()) ? FinalizePipelineValidator.validate(roster) : List.of();
+    private static List<PipelineFinding> pipelineOf(WorkflowDefinition unit, List<FinalizeStepDescriptor> roster) {
+        return PLAN_UNIT.equals(unit.id()) ? PipelineViolation.findings(FinalizePipelineValidator.validate(roster))
+                : List.of();
     }
 
     private static List<InvariantViolation> violationsOf(Map<String, WorkflowDefinition> units) {
@@ -1478,7 +1479,7 @@ class CompiledInvariantsTest {
         var rules = InvariantFixtures.validator().verify(unit);
         var registry = InvariantFixtures.registry();
         var noUnits = Set.<WorkflowDefinition>of();
-        var roster = InvariantFixtures.defaultRoster();
+        var roster = FinalizeStepDescriptor.rosterSteps(InvariantFixtures.defaultRoster());
         var subject = CompiledInvariants.Subject.PROJECT_REPLACEMENT;
 
         assertAll(

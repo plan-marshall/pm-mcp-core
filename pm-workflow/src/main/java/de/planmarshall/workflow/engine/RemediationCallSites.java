@@ -22,6 +22,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.engine.RemediationOffer.CeilingSource;
+import de.planmarshall.workflow.verify.RemediationAction;
 
 /**
  * The call sites of the remediation policy units, their default budgets, the effective ceiling with its source, the

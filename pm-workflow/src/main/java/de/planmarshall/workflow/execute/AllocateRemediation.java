@@ -27,13 +27,13 @@ import de.planmarshall.core.store.PlanTaskRecord.Status;
 import de.planmarshall.core.store.PlanTaskWriter;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.TaskGraphValidator;
-import de.planmarshall.workflow.engine.RemediationAction;
 import de.planmarshall.workflow.engine.RemediationChoice;
 import de.planmarshall.workflow.envelope.EnvelopeAllocator;
 import de.planmarshall.workflow.envelope.EnvelopeReturn;
 import de.planmarshall.workflow.envelope.SizeTokenTable;
 import de.planmarshall.workflow.envelope.TaskCostEstimator;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
+import de.planmarshall.workflow.verify.RemediationAction;
 
 /**
  * The primitive {@value #PRIMITIVE_ID} of {@code execute.allocate-remediation}: the fix tasks of a build remediation
