@@ -907,7 +907,7 @@ boolean postRunOnly) {
                             .formatted(cause.kind(), cause.store()) + " twice");
                 }
             }
-            Objects.requireNonNull(facts, "facts");
+            Objects.requireNonNull(facts, FACTS_MEMBER);
             if (!facts.startsWith("{") || !facts.endsWith("}")) {
                 throw new IllegalArgumentException("'pending_condition.facts' must be a JSON object: " + facts);
             }
