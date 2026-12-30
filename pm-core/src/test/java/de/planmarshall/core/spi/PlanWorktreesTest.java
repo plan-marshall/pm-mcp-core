@@ -48,6 +48,18 @@ class PlanWorktreesTest {
     }
 
     @Test
+    @DisplayName("a detached worktree names its path, and its commit only when git can read it")
+    void detachedWorktree() {
+        var path = "/" + Generators.letterStrings(4, 12).next();
+
+        assertAll("The detached worktree",
+                () -> assertEquals(path, new PlanWorktrees.DetachedWorktree(path, null, false).path(),
+                        "The worktree keeps its path"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new PlanWorktrees.DetachedWorktree(" ", null, true), "A blank path is refused"));
+    }
+
+    @Test
     @DisplayName("an outcome is a value or a failure with its reason, never a null")
     void outcomeIsValueOrFailure() {
         var reason = Generators.letterStrings(4, 12).next();

@@ -1,0 +1,45 @@
+= ADR runtime-start/038: The sweep removes a planning tree by the record of its plan
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+A planning tree is let go when its plan gets a worktree. A plan can end before that, and a stop can come between the two.
+The tree is then left, and only the store knows whether a plan still reads it.
+
+== Decision
+
+* The step `PLANNING_TREES` (`PlanningTreeSweep`) judges every directory `planning-…` below the worktrees of a project by
+  its plan: it is removed when the plan has an outcome, has a `worktree_path`, or has no directory below `plans/` any
+  more. The tree of a live plan without a worktree stays, whatever its age.
+* In doubt it stays: a status that cannot be read, a plan directory without a status, a name that names no plan. A
+  directory a plan of that whole name recorded as its worktree is no planning tree.
+* The removal is `PlanWorktrees.discardDetached`. What it refuses is named in the failure of the step and met again by
+  the next pass.
+* The audit record is written after the removal and only for one that happened, unlike the other filesystem residue. A
+  removal of git is refused for good reasons, and a record written before it would claim a success at every pass.
+
+== Alternatives Considered
+
+An age window:: Not taken. A plan can wait for its operator for weeks.
+
+A step of the recovery after a start:: Not taken. A tree nobody reads harms nobody until the next pass.
+
+== Consequences
+
+A stop between the removal and its record leaves a removal without a record. The step runs once the assembly registers it
+with its worktree port per project, which `doc/plans/owed-outside.adoc` holds as owed; until then no planning tree is
+removed by the sweep.
+
+== Source
+
+* PLAN-CL-120 deliverable 5
+* link:../../../../doc/specification/filesystem-layout/01-repository-workspace.adoc#planning-tree[Filesystem Layout § Planning Tree]
+* `PlanningTreeSweep.java`, `SweepStep.java`, `PlanningTreeSweepTest.java`

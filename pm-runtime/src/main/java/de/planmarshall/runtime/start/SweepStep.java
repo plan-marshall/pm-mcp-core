@@ -88,6 +88,11 @@ public interface SweepStep {
          */
         RETIRED_LESSON_BODIES,
         /**
+         * The planning tree of a plan that has ended or has its own worktree is removed, one audit record per removed
+         * tree ({@link PlanningTreeSweep}).
+         */
+        PLANNING_TREES,
+        /**
          * The cleanup's due check and job formation ({@link CleanupCheck}): the first pass after the start and the
          * first pass of each new UTC day compute the work history due and form one job with one report.
          */

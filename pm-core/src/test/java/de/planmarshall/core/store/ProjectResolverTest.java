@@ -25,7 +25,9 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -665,6 +667,53 @@ class ProjectResolverTest {
                             resolver.resolve(baseline.resolve("src/Main.java"))),
                     () -> assertEquals(new Worktree(PROJECT, PLAN), resolver.resolve(plan.resolve("src/Main.java")),
                             "The plan worktree beside it should resolve"));
+        }
+
+        /** Records a worktree path for a plan of the project. */
+        private void recordWorktree(String plan, String path) throws IOException {
+            var scope = JournalScope.plan(base, PROJECT, plan);
+            var at = Instant.ofEpochSecond(Generators.longs(1_700_000_000L, 1_800_000_000L).next());
+            Files.createDirectories(new WorkflowStatusStore(scope).store().getParent());
+            Files.write(new WorkflowStatusStore(scope).store(), WorkflowStatusCodec.write(WorkflowStatus.builder()
+                    .scopeType(JournalScopeType.PLAN).scopeId(plan).phase("phase-5-execute").state("execute.dispatch")
+                    .callStack(List.of()).policyCounters(Map.of()).waiverRequests(List.of())
+                    .retryCounters(RetryCounters.empty()).activeJobs(Map.of()).activeTasks(Map.of()).createdAt(at)
+                    .phaseEnteredAt(at).updatedAt(at).retained(Map.of()).worktreePath(path).build()));
+        }
+
+        @Test
+        @DisplayName("resolves a planning tree to no project, also when a plan of that name works elsewhere")
+        void planningTreeHasNoProject() throws Exception {
+            // Directory layout: planning-<plan id> is the planning tree of the plan
+            var tree = worktreeOfMain("planning-" + PLAN);
+            var before = resolver.resolve(tree.resolve("src/Main.java"));
+            recordWorktree("planning-" + PLAN, worktrees.resolve(PLAN).toString());
+
+            assertAll(
+                    () -> assertNotEnrolled(NotEnrolled.Reason.PLANNING_WORKTREE, before),
+                    () -> assertNotEnrolled(NotEnrolled.Reason.PLANNING_WORKTREE, resolver.resolve(tree)));
+        }
+
+        @Test
+        @DisplayName("resolves the worktree a plan whose id begins with planning- recorded to that plan")
+        void planNamedLikeAPlanningTree() throws Exception {
+            var plan = "planning-" + PLAN;
+            var worktree = worktreeOfMain(plan);
+            recordWorktree(plan, worktree.toString());
+
+            assertEquals(new Worktree(PROJECT, plan), resolver.resolve(worktree.resolve("src/Main.java")),
+                    "The record of the plan should decide");
+        }
+
+        @Test
+        @DisplayName("a plan record that cannot be read makes no plan worktree of a planning tree")
+        void unreadableRecord() throws Exception {
+            var plan = "planning-" + PLAN;
+            var worktree = worktreeOfMain(plan);
+            recordWorktree(plan, worktree.toString());
+            Files.writeString(new WorkflowStatusStore(JournalScope.plan(base, PROJECT, plan)).store(), "{");
+
+            assertNotEnrolled(NotEnrolled.Reason.PLANNING_WORKTREE, resolver.resolve(worktree));
         }
 
         @Test

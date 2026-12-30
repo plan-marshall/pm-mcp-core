@@ -284,6 +284,17 @@ public final class WorkflowLogMessages {
                 .identifier(114)
                 .template("The waits the end of plan '%s' closes are not recorded, the metrics cannot take them: %s")
                 .build();
+
+        /**
+         * Logged when the planning tree of a plan cannot be removed after the plan has its own worktree; names the
+         * tree, the plan and the failure of the port. The plan goes on, and the periodic sweep removes the tree. The
+         * component is {@code WorktreeInit}.
+         */
+        public static final LogRecord PLANNING_TREE_KEPT = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(115)
+                .template("The planning tree %s of plan '%s' is left to the sweep, it cannot be removed: %s")
+                .build();
     }
 
     /** ERROR level messages. */

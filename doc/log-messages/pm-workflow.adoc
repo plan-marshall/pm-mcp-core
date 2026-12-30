@@ -32,6 +32,7 @@
 |PM_WORKFLOW-112 |The diffs of the flagged files of %s could not be read (%s), they are shown without one
 |PM_WORKFLOW-113 |The unplanned changes are not recorded, the references record cannot be read: %s
 |PM_WORKFLOW-114 |The waits the end of plan '%s' closes are not recorded, the metrics cannot take them: %s
+|PM_WORKFLOW-115 |The planning tree %s of plan '%s' is left to the sweep, it cannot be removed: %s
 |===
 
 === ERROR Level (200-299)

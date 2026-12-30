@@ -116,6 +116,11 @@ public sealed interface ProjectResolution permits ProjectResolution.MainCheckout
              */
             BASELINE_WORKTREE,
             /**
+             * The toplevel is the planning tree of a plan, written {@code planning-<plan_id>}: any name with the prefix
+             * {@code planning-} that no plan recorded as its worktree.
+             */
+            PLANNING_WORKTREE,
+            /**
              * The toplevel is neither the main checkout nor a worktree below its {@code .marshall/local/worktrees/}:
              * a worktree elsewhere or a nested repository.
              */

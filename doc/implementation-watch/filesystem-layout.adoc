@@ -119,8 +119,9 @@ server checks the plan's paths against it, and the branch starts from another. I
 how far their base had moved (2 and 4 commits) overlapped the files they planned to change.
 Guard:: A test over a real repository with four checkouts (behind the remote, on another branch, with an edited tracked file,
 clean at the base): in all four the planning worker's working directory and the server's path check are the planning tree at
-`main_sha`, and the checkout's `HEAD`, index and files are byte-identical before and after. A project without a remote plans and
-synchronises on its local base branch; one whose first fetch fails does so too and says `base_not_fetched`. The branch of a planned
-change starts at `main_sha`. The sweep never removes the planning tree of a live plan.
+`main_sha`. The decision, the creation of the tree, the untouched checkout, the base ref and its stamp, the start of the branch
+and the sweep are built and verified
+(link:../../pm-core/doc/developer/core-build.adoc#_the_planning_tree[Core Build Developer Guide § The Planning Tree]); open are
+the two readers and a synchronisation that takes the same base ref in a project without a remote.
 Source:: Article analysis `t3-code-life-t3code-topics` of plan-marshall-documentation; plan-marshall phase 2, baseline
 reconciliation.

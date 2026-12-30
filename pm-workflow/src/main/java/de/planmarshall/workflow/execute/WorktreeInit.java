@@ -14,13 +14,15 @@ import java.util.Optional;
 
 
 import lombok.experimental.UtilityClass;
-import org.jspecify.annotations.Nullable;
 
 import de.cuioss.tools.logging.CuiLogger;
+import de.planmarshall.core.build.PlanningWorktreePlan;
+import de.planmarshall.core.build.PlanningWorktrees;
 import de.planmarshall.core.spi.PlanWorktrees;
 import de.planmarshall.core.spi.PlanWorktrees.PlanWorktree;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
 
@@ -38,9 +40,13 @@ import de.planmarshall.workflow.log.WorkflowLogMessages;
  * recorded ({@link Action#ADOPTED}): the retry after a stop between the creation and the record.</li>
  * <li>No worktree and the plan's branch exists: the worktree is created again on that branch
  * ({@link Action#RECREATED}), never on a second one.</li>
- * <li>No worktree and no branch, and nothing recorded: the branch is created off the base with its worktree
- * ({@link Action#CREATED}).</li>
+ * <li>No worktree and no branch, and nothing recorded: the branch is created with its worktree
+ * ({@link Action#CREATED}). It starts at the commit the plan was made on, its {@code main_sha}, however far the base has
+ * moved since; the branch of a {@code land} plan starts at its captured snapshot.</li>
  * </ul>
+ * With its worktree the plan no longer reads its planning tree, which the run lets go. A tree that cannot be removed
+ * fails nothing: it is logged and left to the periodic sweep.
+ * <p>
  * The record is written in the caller's scope transaction, which the caller commits under the plan lock; a git
  * operation that succeeded before a transaction that never commits is what the next run adopts. A worktree of
  * another branch, a recorded worktree whose branch is gone and a failure of the port are returned as
@@ -59,21 +65,51 @@ public class WorktreeInit {
     /** The reason of a recorded worktree that is gone together with the plan's branch. */
     public static final String BRANCH_MISSING = "plan_branch_missing";
 
+    /** The reason of a plan without {@code main_sha}: its branch has no commit to start at. */
+    public static final String BASE_NOT_STAMPED = "base_not_stamped";
+
+    /** Where the branch of a plan starts. */
+    public sealed interface Start permits AtBase, AtSnapshot {
+    }
+
+    /**
+     * The branch starts at the {@code main_sha} of the plan. This is every plan but one of the lane {@code land}.
+     *
+     * @since 0.1
+     */
+    public record AtBase() implements Start {
+    }
+
+    /**
+     * The branch of a {@code land} plan starts at the captured snapshot. A plan whose snapshot is missing has no start:
+     * at its {@code main_sha} the branch would silently lack the change.
+     *
+     * @param commit the snapshot
+     * @since 0.1
+     */
+    public record AtSnapshot(String commit) implements Start {
+
+        /** @throws NullPointerException if the commit is {@code null} */
+        public AtSnapshot {
+            Objects.requireNonNull(commit, "commit");
+        }
+    }
+
     /**
      * What the state is entered with.
      *
      * @param planId the plan id
      * @param branch the plan's feature branch
-     * @param base   the revision a new branch starts at
+     * @param start  where the branch starts when it does not exist
      * @since 0.1
      */
-    public record Input(String planId, String branch, String base) {
+    public record Input(String planId, String branch, Start start) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Input {
             Objects.requireNonNull(planId, "planId");
             Objects.requireNonNull(branch, "branch");
-            Objects.requireNonNull(base, "base");
+            Objects.requireNonNull(start, "start");
         }
     }
 
@@ -106,7 +142,8 @@ public class WorktreeInit {
     /**
      * The worktree could not be made to agree with its record; the status is as it was.
      *
-     * @param reason {@value #BRANCH_MISMATCH}, {@value #BRANCH_MISSING} or the failure of the port
+     * @param reason {@value #BRANCH_MISMATCH}, {@value #BRANCH_MISSING}, {@value #BASE_NOT_STAMPED} or the failure of
+     *               the port
      * @since 0.1
      */
     public record Failed(String reason) implements Outcome {
@@ -115,7 +152,7 @@ public class WorktreeInit {
     /**
      * @param scope       the plan scope
      * @param transaction the scope transaction the record is written in; the caller commits it
-     * @param input       the plan, its branch and its base
+     * @param input       the plan, its branch and where that starts
      * @param worktrees   the worktree port
      * @return the end of the state
      * @throws NullPointerException  if an argument is {@code null}
@@ -128,14 +165,33 @@ public class WorktreeInit {
         Objects.requireNonNull(input, "input");
         Objects.requireNonNull(worktrees, "worktrees");
         var store = new WorkflowStatusStore(scope);
-        var recorded = store.read(transaction)
-                .orElseThrow(() -> new IllegalStateException("The plan has no status: " + input.planId()))
-                .worktreePath();
+        var status = store.read(transaction)
+                .orElseThrow(() -> new IllegalStateException("The plan has no status: " + input.planId()));
+        var outcome = reconciled(store, transaction, input, worktrees, status);
+        if (outcome instanceof Ready && input.start() instanceof AtBase) {
+            letPlanningTreeGo(scope, input.planId(), worktrees);
+        }
+        return outcome;
+    }
+
+    private static void letPlanningTreeGo(JournalScope scope, String planId, PlanWorktrees worktrees) {
+        var name = PlanningWorktreePlan.name(planId);
+        if (PlanningWorktrees.isWorktreeOfAPlan(scope, name)) {
+            return;
+        }
+        if (worktrees.discardDetached(name) instanceof PlanWorktrees.Outcome.Failed<?>(var reason)) {
+            LOGGER.warn(WorkflowLogMessages.WARN.PLANNING_TREE_KEPT, name, planId, reason);
+        }
+    }
+
+    private static Outcome reconciled(WorkflowStatusStore store, ScopeTransaction transaction, Input input,
+            PlanWorktrees worktrees, WorkflowStatus status) {
+        var recorded = status.worktreePath();
         return switch (worktrees.find(input.planId())) {
             case PlanWorktrees.Outcome.Failed<?>(var reason) -> new Failed(reason);
             case PlanWorktrees.Outcome.Done<Optional<PlanWorktree>>(var found) -> {
                 if (found.isEmpty()) {
-                    yield made(store, transaction, input, worktrees, recorded);
+                    yield made(store, transaction, input, worktrees, status);
                 }
                 var worktree = found.get();
                 if (!worktree.branch().equals(input.branch())) {
@@ -150,7 +206,8 @@ public class WorktreeInit {
     }
 
     private static Outcome made(WorkflowStatusStore store, ScopeTransaction transaction, Input input,
-            PlanWorktrees worktrees, @Nullable String recorded) {
+            PlanWorktrees worktrees, WorkflowStatus status) {
+        var recorded = status.worktreePath();
         return switch (worktrees.branchExists(input.branch())) {
             case PlanWorktrees.Outcome.Failed<?>(var reason) -> new Failed(reason);
             case PlanWorktrees.Outcome.Done<Boolean>(var exists) -> {
@@ -166,8 +223,12 @@ public class WorktreeInit {
                 if (recorded != null) {
                     yield new Failed(BRANCH_MISSING);
                 }
-                yield created(store, transaction,
-                        worktrees.create(input.planId(), input.branch(), input.base()), Action.CREATED);
+                var start = switch (input.start()) {
+                    case AtBase _ -> status.mainSha();
+                    case AtSnapshot(var commit) -> Optional.of(commit);
+                };
+                yield start.isEmpty() ? new Failed(BASE_NOT_STAMPED) : created(store, transaction,
+                        worktrees.create(input.planId(), input.branch(), start.get()), Action.CREATED);
             }
         };
     }

@@ -40,6 +40,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.spi.PlanWorktrees;
 import de.planmarshall.core.store.EntryId;
 import de.planmarshall.core.store.JobId;
 import de.planmarshall.core.store.JobRecord;
@@ -107,6 +108,8 @@ class SweepRunTest {
             case ROTATED_AUDIT_FILES -> new FilesystemResidueSweep(SweepStep.Name.ROTATED_AUDIT_FILES, base,
                     events::add, clock, 365, Set::of, FilesystemResidueSweep.DaemonProcesses.NONE);
             case RETIRED_LESSON_BODIES -> new RetiredLessonBodiesSweep(base, locks, events::add, clock, retention);
+            case PLANNING_TREES -> new PlanningTreeSweep(base, _ -> createMock(PlanWorktrees.class), events::add,
+                    clock);
             case CLEANUP_CHECK -> new CleanupCheck(base, locks, events::add, clock,
                     (kind, from, subject, body, detail) -> null);
             case SHORT_DISK -> new ShortDiskStep(base, EnrolledProjects.NONE,

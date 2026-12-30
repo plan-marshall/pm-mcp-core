@@ -231,8 +231,8 @@ class PeriodicSweepTest {
         var names = Arrays.stream(SweepStep.Name.values()).map(Enum::name).toList();
 
         assertEquals(List.of("PENDING_ENTRY_RECORDS", "WORKSPACE_ROWS", "ENDED_TASK_AND_JOB_RECORDS",
-                "FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES", "RETIRED_LESSON_BODIES", "CLEANUP_CHECK",
-                "SHORT_DISK"), names, "every residue removal and both machine steps are listed");
+                "FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES", "RETIRED_LESSON_BODIES", "PLANNING_TREES",
+                "CLEANUP_CHECK", "SHORT_DISK"), names, "every residue removal and both machine steps are listed");
     }
 
     @Test

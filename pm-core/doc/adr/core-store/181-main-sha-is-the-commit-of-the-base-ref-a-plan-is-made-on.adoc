@@ -1,0 +1,44 @@
+= ADR core-store/181: main_sha is the commit of the base ref a plan is made on
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+The status schema described `main_sha` as the output of one git command on `origin/<base_branch>`. A project without a
+push remote has no such branch, a first fetch can fail, and nothing said what the commit is for.
+
+== Decision
+
+* The description of `main_sha` in `status.schema.json` says which commit it is, with the two cases of a local base
+  branch, and that planning reads the tree at it and the branch of a planned change starts at it. The shape is
+  unchanged, the format version stays 1 (R13), and the digest of the changed schema is
+  `1f0345ce9358680f650dc5d4d7aeb3343e0b9c5794d676bbff692d123c994ba7`.
+* `WorkflowStatus.mainSha()` and `withMainSha(commit)` read and write the member. It stays a retained member, because
+  adapters outside this repository write it as one.
+* `withFact(name)` adds one fact that holds to `facts` and keeps every other one. A base whose fetch failed is said
+  there, as `base_not_fetched`.
+
+== Alternatives Considered
+
+A typed component of the record:: Not taken. Every writer and every test that builds a status would change for a value
+two classes read.
+
+A member of its own for the failed fetch:: Not taken. The specification names `facts`, which the clients show already.
+
+== Consequences
+
+A status written before this change is read as it was. The value is a commit; a text that is none is refused by the
+writer and read as no stamp.
+
+== Source
+
+* PLAN-CL-120 deliverable 5
+* link:../../../../doc/specification/phase-workflows/01-planning-phases-1-2.adoc#base-ref[Phase Workflows § Initial Setup, Base Stamp]
+* `WorkflowStatus.java`, `status.schema.json`, `WorkflowStatusBaseTest.java`

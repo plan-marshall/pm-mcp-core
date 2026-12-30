@@ -148,6 +148,34 @@ link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectStoreTest.java[P
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_project_store[Scope Stores Developer Guide § The Per-Project Machine Store],
 link:../pm-core/doc/adr/core-store/038-per-project-machine-store-with-its-identity-record.adoc[ADR core-store/038]
 
+Implementation (the planning tree of a plan, its base ref and its base stamp, the branch at `main_sha`, the resolution
+that takes no planning tree for a plan worktree, and the sweep. Not implemented here: the adapters of the two ports, the
+working directory of the planning jobs and the planning reads of the server
+(link:plans/owed-outside.adoc[owed-outside register])):
+link:../pm-core/src/main/java/de/planmarshall/core/build/PlanningWorktreePlan.java[PlanningWorktreePlan],
+link:../pm-core/src/main/java/de/planmarshall/core/build/PlanningWorktrees.java[PlanningWorktrees],
+link:../pm-core/src/main/java/de/planmarshall/core/spi/BaseRefPort.java[BaseRefPort],
+link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectResolver.java[ProjectResolver],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/primitive/BaseStamp.java[BaseStamp],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/execute/WorktreeInit.java[WorktreeInit],
+link:../pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanningTreeSweep.java[PlanningTreeSweep]
+
+Verified by (the planning tree): link:../pm-core/src/test/java/de/planmarshall/core/build/PlanningWorktreePlanTest.java[PlanningWorktreePlanTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectResolverTest.java[ProjectResolverTest],
+link:../pm-core/src/test/java/de/planmarshall/core/store/WorkflowStatusBaseTest.java[WorkflowStatusBaseTest],
+link:../pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/PlanningTreeRepositoryTest.java[PlanningTreeRepositoryTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/primitive/BaseStampTest.java[BaseStampTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/execute/WorktreeInitTest.java[WorktreeInitTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanningTreeSweepTest.java[PlanningTreeSweepTest]
+
+Documentation (the planning tree): link:../pm-core/doc/developer/core-build.adoc#_the_planning_tree[Core Build Developer Guide § The Planning Tree],
+link:../pm-workflow/doc/developer/workflow-primitive.adoc#_the_base_stamp[Primitives Developer Guide § The Base Stamp],
+link:../pm-runtime/doc/developer/runtime-start.adoc#_the_planning_tree_sweep[Runtime Start Developer Guide § The Planning Tree Sweep],
+link:../pm-core/doc/adr/core-build/025-the-planning-tree-is-decided-without-reading-the-checkout.adoc[ADR core-build/025],
+link:../pm-core/doc/adr/core-store/181-main-sha-is-the-commit-of-the-base-ref-a-plan-is-made-on.adoc[ADR core-store/181],
+link:../pm-workflow/doc/adr/workflow-execute/003-the-branch-starts-at-the-commit-the-plan-was-made-on.adoc[ADR workflow-execute/003],
+link:../pm-runtime/doc/adr/runtime-start/038-the-sweep-removes-a-planning-tree-by-the-record-of-its-plan.adoc[ADR runtime-start/038]
+
 Implementation (of the shared epic worktree of the worktree bullet: the one shared epic worktree at
 `.marshall/local/worktrees/_epics/` on the fixed branch `pm-mcp/epics`, created once off `origin/<default branch>`,
 reused on that branch and recreated from its branch after `.marshall/local/` was deleted, never removed by an ordinary
