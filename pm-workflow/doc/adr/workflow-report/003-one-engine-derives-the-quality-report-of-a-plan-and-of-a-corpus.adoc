@@ -49,12 +49,12 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
 * The instrument of the false positives publishes a rate per reviewer. It is withheld when no reviewer with findings has
   one, also when the reason is two versions of the reviewer, whose rates the row of the reviewer still shows. The rate
   of a version without a rejection is withheld while its findings contradict the reviews.
-* A contradiction is looked for per finding, among the reviews that can have made it: those of the commit it names, else
-  those of the pull request it names, else all of its reviewer. Without one it is a finding without a review. When all
-  of them were empty, it contradicts them. A round that found something and an empty one after the fix are the normal
-  case and no contradiction, and a comment can be filed after its review was observed, so a mix of both says nothing.
-  The reviews of the version that made the finding are looked at on their own, but a review that was not empty and was
-  the next one observed explains the finding also when the version changed in between.
+* A contradiction is looked for per finding, among the reviews that can have made it: those of the pull request it names,
+  else all of its reviewer, without those that name another commit than the finding. Without any review of that pull
+  request or reviewer it is a finding without a review. When all that can have made it were empty, it contradicts them.
+  A round that found something and an empty one after the fix are the normal case, and a comment can be filed after its
+  review was observed, so nothing is said when one of the reviews was not empty, or when none is left. The times and the
+  version of the reviewer decide nothing here: they cannot tell a late comment from a contradiction.
 * A review without findings is a contradiction only when the reviewer has no finding at all: a finding need not name the
   review it came from.
 * A finding of a skipped or open firing, by its task or because that firing was the last one before it, is unattributed.

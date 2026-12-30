@@ -362,46 +362,29 @@ class ReviewRetrospective {
     private static Map<String, Set<String>> contradictions(String bot, List<ReviewParticipationRecord> reviews,
             List<Finding> findings, QualityInputs inputs) {
         var found = new TreeMap<String, Set<String>>();
-        for (var finding : findings) {
-            var version = inputs.versionAt(bot, finding.createdAt());
-            var own = reviewsOf(finding, reviews);
-            var ofVersion = own.stream().filter(review -> inputs.versionAt(bot, reviewedAt(review)).equals(version))
-                    .toList();
-            if (own.isEmpty()) {
-                found.computeIfAbsent(version, _ -> new TreeSet<>()).add("findings_without_review");
-            } else if (isAllEmpty(own) || isAllEmpty(ofVersion) && !isFollowedByAFullReview(finding, own)) {
-                found.computeIfAbsent(version, _ -> new TreeSet<>()).add("empty_review_with_findings");
-            }
-        }
+        findings.forEach(finding -> contradiction(finding, reviews).ifPresent(code -> found.computeIfAbsent(
+                inputs.versionAt(bot, finding.createdAt()), _ -> new TreeSet<>()).add(code)));
         return found;
     }
 
     /**
-     * The reviews that can have made a finding: those of the commit it names, else those of the pull request it names,
-     * else all of its reviewer.
+     * What does not fit between a finding and the reviews that can have made it: those of the pull request it names,
+     * else all of its reviewer, without those that name another commit than the finding. A review that was not empty
+     * can have made it, also when an empty one followed.
      */
-    private static List<ReviewParticipationRecord> reviewsOf(Finding finding,
-            List<ReviewParticipationRecord> reviews) {
+    private static Optional<String> contradiction(Finding finding, List<ReviewParticipationRecord> reviews) {
         var ref = finding.providerRef();
         var request = ref == null ? null : ref.prNumber();
         var ofRequest = request == null ? reviews
                 : reviews.stream().filter(review -> Objects.equals(review.prNumber(), request)).toList();
+        if (ofRequest.isEmpty()) {
+            return Optional.of("findings_without_review");
+        }
         var commit = finding.reviewedCommitSha();
-        var ofCommit = commit == null ? ofRequest
-                : ofRequest.stream().filter(review -> commit.equals(review.coveredCommitSha())).toList();
-        return ofCommit.isEmpty() ? ofRequest : ofCommit;
-    }
-
-    private static boolean isAllEmpty(List<ReviewParticipationRecord> reviews) {
-        return !reviews.isEmpty()
-                && reviews.stream().allMatch(review -> review.state() == State.PARTICIPATED_BUT_EMPTY);
-    }
-
-    /** Whether the next review observed after a finding was not empty: it made the finding, whatever its version. */
-    private static boolean isFollowedByAFullReview(Finding finding, List<ReviewParticipationRecord> reviews) {
-        return reviews.stream().filter(review -> !review.observedAt().isBefore(finding.createdAt()))
-                .min(Comparator.comparing(ReviewParticipationRecord::observedAt))
-                .filter(next -> next.state() != State.PARTICIPATED_BUT_EMPTY).isPresent();
+        var states = ofRequest.stream().filter(review -> commit == null || review.coveredCommitSha() == null
+                || commit.equals(review.coveredCommitSha())).map(ReviewParticipationRecord::state).toList();
+        return !states.isEmpty() && states.stream().allMatch(state -> state == State.PARTICIPATED_BUT_EMPTY)
+                ? Optional.of("empty_review_with_findings") : Optional.empty();
     }
 
     /** The findings of each reviewer a condition holds for over all its findings, per version of the reviewer. */

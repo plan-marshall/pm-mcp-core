@@ -204,9 +204,11 @@ class ReviewRetrospectiveTest {
                 .build();
         var empty = review(2, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder()
                 .observedAt(START.plusSeconds(observed)).build();
-        var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true),
-                        new PullRequest(2, merged, true)), review(1, BOT, State.PARTICIPATED, sha()), empty), early, late).toBuilder().versions(Map.of(BOT,
-                List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(8_000), "2")))).build();
+        var requests = List.of(new PullRequest(1, merged, true), new PullRequest(2, merged, true));
+        var full = review(1, BOT, State.PARTICIPATED, sha());
+        var inputs = withFindings(reviewed(plan, ROSTER, requests, full, empty), early, late).toBuilder()
+                .versions(Map.of(BOT, List.of(new ProducerVersion(START, "1"),
+                        new ProducerVersion(START.plusSeconds(8_000), "2")))).build();
 
         var reviewer = section(inputs).reviewers().getFirst();
 
