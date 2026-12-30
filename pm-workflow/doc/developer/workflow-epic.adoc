@@ -153,10 +153,12 @@ member of `EpicHeader`, recorded through `EpicHeaderStore.update` (link:../../..
 `EpicArchiveCheck` is `epic.check-through`. It first asks `EpicActGuard` about the archive act, so an ended epic is
 refused `act_not_available`, and then holds only when no plan is running, pausing or paused; every row is shipped or
 ended; no finding is `open` (the open set is `EpicRegisterStore.openFindings()`, the `PLAN-CL-06` register read); the
-ledger is landed; and a `complete` completion review ran since the rows last changed. It answers `through` or
-`not_through` with one `OpenItem` per failing condition and offending plan, row, finding, the ledger or the review (a
-running row appears under both plan-running and row-not-terminal), and lists the kept findings and watches the archive
-carries. A `continue` review is no completion, and a `complete` review never archives by itself. The assembly maps
+ledger is landed; and a `complete` completion review ran since the rows last changed. A missing completion review
+answers `completion_review_pending` of its own, before `not_through`, and carries what else is open with it. Otherwise
+it answers `through` or `not_through` with one `OpenItem` per failing condition and offending plan, row, finding, the
+ledger or the review (a running row appears under both plan-running and row-not-terminal), and lists the kept findings
+and watches the archive carries in every answer. A `continue` review is no completion, and a `complete` review never
+archives by itself. The assembly maps
 `EpicThrough.Action.REVIEW_COMPLETION` to the completion review task and calls `EpicThrough.recordReview` with its
 result; at an archive request with `completion_review_pending` it runs the review before re-entering the check. Tests:
 `EpicThroughTest`, `EpicArchiveCheckTest` and the completion-review assertions of `EpicHeaderCompletionReviewTest`.
