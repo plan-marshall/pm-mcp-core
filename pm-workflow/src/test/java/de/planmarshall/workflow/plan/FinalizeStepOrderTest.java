@@ -30,6 +30,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 import de.planmarshall.workflow.plan.PrunedElement.Kind;

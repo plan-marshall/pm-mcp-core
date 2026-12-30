@@ -26,6 +26,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.plan.HeaderJson.ArrayNode;
 import de.planmarshall.workflow.plan.HeaderJson.Node;
 import de.planmarshall.workflow.plan.HeaderJson.NullNode;

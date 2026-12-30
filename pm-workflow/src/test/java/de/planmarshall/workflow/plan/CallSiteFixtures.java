@@ -25,6 +25,8 @@ import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 
 /**

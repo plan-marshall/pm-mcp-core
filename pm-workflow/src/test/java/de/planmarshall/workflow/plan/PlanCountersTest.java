@@ -52,6 +52,8 @@ import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.plan.PlanCounters.Counter;
 import de.planmarshall.workflow.task.WaitRequest;
 

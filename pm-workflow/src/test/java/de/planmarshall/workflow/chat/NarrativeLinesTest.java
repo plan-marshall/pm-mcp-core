@@ -58,7 +58,7 @@ import de.planmarshall.core.store.WaiverRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.finalize.PullRequestObservation.State;
-import de.planmarshall.workflow.plan.CompositionEvent;
+import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.plan.CompositionRecord;
 import de.planmarshall.workflow.plan.DiffSummary;
 

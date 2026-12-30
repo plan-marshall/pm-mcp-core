@@ -20,7 +20,6 @@ import de.planmarshall.core.service.InternalFaultException;
 import de.planmarshall.core.service.InternalFaultException.Reason;
 import de.planmarshall.workflow.ast.CallFrame;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import de.planmarshall.workflow.plan.InstanceUnits;
 
 /**
  * The units one advance runs: those of the instance version in force where the version is readable, else the verified
@@ -37,7 +36,7 @@ final class UnitsInForce {
     private final Map<String, WorkflowDefinition> read = new HashMap<>();
 
     /** The units of a version this advance composed, readable before its files are committed; {@code null} for none. */
-    private @Nullable InstanceUnits justComposed;
+    private @Nullable VersionUnits justComposed;
 
     /**
      * @param parts   what the engine was built with
@@ -74,7 +73,7 @@ final class UnitsInForce {
      * @param composed the units of the composed version; {@code null} where the composition answers none, and the
      *                 units are then read as before
      */
-    void switchTo(@Nullable InstanceUnits composed) {
+    void switchTo(@Nullable VersionUnits composed) {
         justComposed = composed;
         read.clear();
     }

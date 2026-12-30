@@ -36,6 +36,8 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.spi.WorktreeGitRead;
 import de.planmarshall.core.spi.WorktreeGitRead.DiffEntry;
 import de.planmarshall.core.spi.WorktreeGitRead.Result;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.finalize.FootprintResolver;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;

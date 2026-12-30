@@ -63,7 +63,7 @@ class EngineImportsTest {
     @Test
     @DisplayName("an import of a caller's package is found, an import of the allowed packages is not")
     void findsAPlantedImport() {
-        assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.CompositionEvent"),
+        assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.PlanInstance"),
                 callerImports("Planted.java", """
                         package de.planmarshall.workflow.engine;
 
@@ -71,7 +71,7 @@ class EngineImportsTest {
 
                         import de.planmarshall.core.store.WorkflowStatus;
                         import de.planmarshall.workflow.ast.StateNode;
-                        import de.planmarshall.workflow.plan.CompositionEvent;
+                        import de.planmarshall.workflow.plan.PlanInstance;
                         """), "the import of the plan package is found");
         assertEquals(List.of("Planted.java de.planmarshall.workflow.verify.WorkflowValidator.Rule"),
                 callerImports("Planted.java", "import static de.planmarshall.workflow.verify.WorkflowValidator.Rule;"),
@@ -90,7 +90,7 @@ class EngineImportsTest {
                 import de.planmarshall.workflow.engine.WorkflowEngine.Ports;
                 import de.planmarshall.workflow.ast.*;
                 import static de.planmarshall.workflow.engine.WorkflowEngine.*;
-                // import de.planmarshall.workflow.plan.CompositionEvent;
+                // import de.planmarshall.workflow.plan.PlanInstance;
                 """).isEmpty(), "allowed packages, their wildcards and a comment pass");
     }
 

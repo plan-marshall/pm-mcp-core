@@ -64,6 +64,8 @@ import de.planmarshall.core.store.PlanOverrides;
 import de.planmarshall.core.store.PlanOverridesStore;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.epic.EpicPlanFollow;
 import de.planmarshall.workflow.epic.PlanFollow;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;

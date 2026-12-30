@@ -34,6 +34,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ScopeTransaction;
+import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**

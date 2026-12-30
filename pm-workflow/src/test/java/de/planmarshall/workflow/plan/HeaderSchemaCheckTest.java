@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.plan.HeaderJson.ArrayNode;
 import de.planmarshall.workflow.plan.HeaderJson.Node;
 import de.planmarshall.workflow.plan.HeaderJson.ObjectNode;

@@ -21,6 +21,7 @@ import java.util.TreeMap;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.plan.HeaderJson.Node;
 import de.planmarshall.workflow.plan.HeaderJson.NullNode;
 import de.planmarshall.workflow.plan.HeaderJson.NumberNode;

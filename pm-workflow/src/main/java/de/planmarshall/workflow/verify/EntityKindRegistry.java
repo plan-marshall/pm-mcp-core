@@ -19,12 +19,14 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+import de.planmarshall.workflow.engine.RegisteredEntityKinds;
+
 /**
  * An immutable registry of known {@link EntityKind} instances (PM-IMPL-5, PM-WF-5).
  *
  * @since 0.1
  */
-public final class EntityKindRegistry {
+public final class EntityKindRegistry implements RegisteredEntityKinds {
 
     private static final String ENTITY_UNIT = "entity";
 
@@ -52,6 +54,11 @@ public final class EntityKindRegistry {
      */
     public Optional<EntityKind> find(String name) {
         return Optional.ofNullable(kinds.get(name));
+    }
+
+    @Override
+    public boolean isRegistered(String name) {
+        return kinds.containsKey(name);
     }
 
     /**

@@ -19,6 +19,9 @@ import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.PlanLane;
+
 /**
  * The header of one plan instance version (PM-IMPL-5, PM-EXT-7): which version it is, the event that composed it,
  * every input by digest, and the effect of the facts with provenance, the pruned elements, the policy calls with their
@@ -104,7 +107,7 @@ List<PrunedElement> pruned, List<PolicyCall> policyCalls, List<WaivedGate> waive
      *
      * @since 0.1
      */
-    public enum Lane {
+    public enum Lane implements PlanLane {
         /** The light planning lane. */
         LIGHT("light"),
         /** The deep planning lane. */
@@ -124,6 +127,7 @@ List<PrunedElement> pruned, List<PolicyCall> policyCalls, List<WaivedGate> waive
          * @return whether a plan of this lane takes over commits it did not make ({@code land} and {@code adopt}),
          *         so that its change ledger does not name every commit of its head
          */
+        @Override
         public boolean holdsForeignCommits() {
             return this == LAND || this == ADOPT;
         }

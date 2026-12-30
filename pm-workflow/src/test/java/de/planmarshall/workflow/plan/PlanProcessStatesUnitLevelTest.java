@@ -29,6 +29,8 @@ import de.planmarshall.core.store.ProjectStoreIdentity;
 import de.planmarshall.core.store.RetryCounters;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 
 /**
  * The workflow unit and level of every process-tree node (Runtime &amp; Interaction Model § The Plan's Process as a

@@ -11,14 +11,33 @@ package de.planmarshall.workflow.plan;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
+
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.VersionOutcome;
 
 /**
  * The outcome of one composition (PM-IMPL-5): a new verified version, or the refusal of the version as a value. A
- * refused composition writes nothing, and the version in force stays.
+ * refused composition writes nothing, and the version in force stays. The engine reads the outcome through its own
+ * interface {@link VersionOutcome}.
  *
  * @since 0.1
  */
-public sealed interface CompositionResult permits CompositionResult.Composed, CompositionResult.Refused {
+public sealed interface CompositionResult extends VersionOutcome<CompositionResult.Composed>
+        permits CompositionResult.Composed, CompositionResult.Refused {
+
+    @Override
+    default Optional<Composed> composedVersion() {
+        return this instanceof Composed composed ? Optional.of(composed) : Optional.empty();
+    }
+
+    @Override
+    default Optional<VersionOutcome.Refusal> refusedBecause() {
+        return this instanceof Refused refused
+                ? Optional.of(new VersionOutcome.Refusal(refused.refusal().wireName(), refused.violations()))
+                : Optional.empty();
+    }
+
 
     /**
      * A version that passed every check and may be written.
@@ -26,7 +45,7 @@ public sealed interface CompositionResult permits CompositionResult.Composed, Co
      * @param instance the composed version
      * @since 0.1
      */
-    record Composed(PlanInstance instance) implements CompositionResult {
+    record Composed(PlanInstance instance) implements CompositionResult, VersionOutcome.Version {
 
         /**
          * Refuses a missing instance.
@@ -35,6 +54,16 @@ public sealed interface CompositionResult permits CompositionResult.Composed, Co
          */
         public Composed {
             Objects.requireNonNull(instance, "instance");
+        }
+
+        @Override
+        public int version() {
+            return instance.version();
+        }
+
+        @Override
+        public CompositionEvent event() {
+            return instance.header().event();
         }
     }
 

@@ -18,7 +18,7 @@
  * {@link de.planmarshall.workflow.plan.UnitReference}), the effect of the facts with provenance
  * ({@link de.planmarshall.workflow.plan.PrunedElement} with its {@link de.planmarshall.workflow.plan.PruneReason},
  * {@link de.planmarshall.workflow.plan.PolicyCall} with its {@link de.planmarshall.workflow.plan.BoundArgument}s,
- * {@link de.planmarshall.workflow.plan.WaivedGate}) and the {@link de.planmarshall.workflow.plan.CompositionEvent}
+ * {@link de.planmarshall.workflow.plan.WaivedGate}) and the {@link de.planmarshall.workflow.engine.CompositionEvent}
  * that composed the version;</li>
  * <li>the check of a header against every constraint of its schema,
  * {@link de.planmarshall.workflow.plan.HeaderSchemaCheck}, which reports each

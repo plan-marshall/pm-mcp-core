@@ -16,6 +16,7 @@ import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.engine.BoundUnit;
 
 /**
  * A unit a plan instance names by digest, a template or a sub-unit (PM-IMPL-5): {@code unit_ref} of the instance
@@ -28,7 +29,8 @@ import de.planmarshall.workflow.ast.UnitOrigin;
  * @since 0.1
  */
 @Builder
-public record UnitReference(String unit, @Nullable String file, String digest, UnitOrigin origin) {
+public record UnitReference(String unit, @Nullable String file, String digest, UnitOrigin origin)
+        implements BoundUnit {
 
     /**
      * Refuses a missing unit, digest or origin; an absent file is {@code null}.
