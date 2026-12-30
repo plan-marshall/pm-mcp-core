@@ -18,10 +18,10 @@ pm's interpreter is separated from what pm does between two states, and the core
 
 | Plan | Status | Notes |
 |------|--------|-------|
-| PLAN-SE-02-the-interpreter-is-separated | staged | neutral split; needs no dependency |
+| PLAN-SE-02-the-interpreter-is-separated | shipped | #1354 and #1361; `landings/PLAN-SE-02.md` |
 | PLAN-SE-09-the-dialect-follows-the-core | staged | before SE-03; two pull requests, the first turns the builds green |
 | PLAN-SE-03-the-engine-runs-on-the-core | staged | adapter, one state at a time; P1, P3, P4 |
 
 ## Sequencing and Surface Notes
 
-- SE-02 waits outside for PLAN-CL-117. SE-03 needs SE-01, SE-02 and SE-09, and waits outside for the answer of `cui-workflow` to the pruned outcome.
+- SE-03 needs SE-09, and waits outside for cuioss/cui-workflow#70, #73 and points 1 and 2 of #74.

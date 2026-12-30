@@ -63,10 +63,10 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 
 ## Claim Labels
 
-- OBSERVED: 49 main classes outside the five packages and `dialect` import `workflow.ast`.
-  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: git grep at f6eb2576a: 49 without dialect, 55 with it
+- OBSERVED: 48 main classes outside the five packages and `dialect` import `workflow.ast`.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: git grep at 614279637: 48 without dialect, 54 with it
 - OBSERVED: The digest of a sub-unit is taken of its text, so a text that prints differently would change the header of an instance.
-  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: UnitResolver.java:285-295, UnitValidation.java:648; PlanInstanceStore.java:110,148; file unchanged from 256b12047 to f6eb2576a
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: UnitResolver.java:285-295; PlanInstanceStore.java:110,148; UnitValidation.java changed in two import lines alone since f6eb2576a
 - HYPOTHESIS: the tests that build a `WorkflowDefinition` by hand can take a unit from its text instead; count them at outline (164 test classes named a type of the old packages at `c433e025b`, and more do now).
   - verdict: unverifiable | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: a count and a trial at the outline settle it; five test classes build the tree by hand
 
@@ -125,6 +125,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/finalize/LandingMessage.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/input/InputValidator.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/VersionUnits.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/EngineWalk.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/ReplanDeclarations.java`
 - OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/EntityAddressResolver.java`
@@ -145,6 +146,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 
 - Depends on: PLAN-SE-03, PLAN-SE-05, PLAN-SE-09
 - Waits outside this epic: cuioss/cui-workflow#70 and #73, through PLAN-SE-03 and PLAN-SE-05. PLAN-KIT-16 of `pm-mcp-core-kit` lands before or starts after: both change `plan/` and the instance header.
+- PLAN-SE-03 moves `VerificationContext` from `unit` to `verify`; the units of a version are read through `engine/VersionUnits`, of which `plan/InstanceUnits` is an empty extension since #1361.
 - Overlaps: broad: it is emitted when no other plan of any epic runs in `pm-workflow`.
 
 ## Hand-Off Command

@@ -76,11 +76,11 @@ The plan dialect of PLAN-SE-01 takes what `workflow-core` admits since cuioss/cu
 - OBSERVED: `UnitFrontmatterReader` refuses control, format, line separator and paragraph separator characters; the core refuses also a space other than the blank, private use, surrogates and unassigned characters.
   - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/handle-open | rescoped: n/a | evidence: UnitFrontmatterReader.java:1055-1064; cui-workflow@280eeb8 Characters.java:40
 - OBSERVED: `ComposedUnitsGenericRulesTest` composes the merged fixture alone, at one posture; `ComposedVersionsGoldenTest` knows five compositions and every posture.
-  - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/handle-open | rescoped: n/a | evidence: ComposedUnitsGenericRulesTest.java:44-55; ComposedVersionsGoldenTest.java:58-71
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: ComposedUnitsGenericRulesTest.java:46-57; ComposedVersionsGoldenTest.java:60-73
 - OBSERVED: `CallContractCheck` never reads `CheckContext.settledOutcomes`, and `InstancePruner.settledOutcomes` lists the outcomes of a call too.
   - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: CallContractCheck.java:174-255; OutcomeCoverageCheck.java:53; InstancePruner.java:164-171,262-276
 - OBSERVED: No test composes the lanes LAND or ADOPT after `START` over a plan unit that calls the phases.
-  - verdict: corroborated | checked_at: dd738b959 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: ComposedVersionsGoldenTest START only; PlanSettingsChangeTest and PlanInstanceComposerTest use plan-template-fixture or DEEP and LIGHT
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: ComposedVersionsGoldenTest START only; the four composition tests changed in import lines alone since dd738b959
 - HYPOTHESIS: The merged form of #73 has the shape of its outline of 2026-12-30: `Dialect.Builder.otherFormat`, a predicate for placeholders, `text` admitted by `Dialect.Builder.build`. Confirm at `cuioss/cui-workflow`, `workflow-core`, package `spi` (verify-at-outline).
 - HYPOTHESIS: The merged form of #70 has an overload of `Verifier.verify` that takes the settled outcomes by unit and state, for actions, acts and calls. Confirm at `Verifier`, `OutcomesCheck` and `CallsCheck` of `workflow-core` (verify-at-outline).
 
@@ -112,7 +112,7 @@ The plan dialect of PLAN-SE-01 takes what `workflow-core` admits since cuioss/cu
 - Not waited for: cuioss/cui-workflow#74. Its point 5 (the spacing of tokens the printer does not read) would replace the column rewriting of `Canonical`; deliverable 2 is built without it.
 - Depends on: PLAN-SE-01
 - Waits outside this epic: **cuioss/cui-workflow#70 and #73 have landed and their snapshot is published** (operator, 2026-12-30). Then this plan is the first to start. Part one needs #73 alone: if #70 is much later, the orchestrator asks the operator whether part one starts before it.
-- Part two changes `ComposedUnitsGenericRulesTest` and `ComposedVersionsGoldenTest`, whose imports part 2 of PLAN-SE-02 (#1361) changes. If that has not landed when part two starts, part two takes it in with a merge of `main` before its own.
+- Part two changes `ComposedUnitsGenericRulesTest` and `ComposedVersionsGoldenTest`, whose imports part 2 of PLAN-SE-02 (#1361, landed 2026-12-30) changed.
 - Before PLAN-SE-03 and PLAN-SE-05, which change the package `dialect` too.
 
 ## Hand-Off Command

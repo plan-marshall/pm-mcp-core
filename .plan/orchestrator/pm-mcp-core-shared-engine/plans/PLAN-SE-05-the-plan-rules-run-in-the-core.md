@@ -62,7 +62,7 @@ One pull request unless a deliverable or the file limit says otherwise, one comm
 - OBSERVED: The verifier of the core takes further checks with their own rule ids and reports them in the same pass.
   - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@280eeb8 workflow-core/doc/design.adoc:377-381; spi/Dialect.java:384
 - HYPOTHESIS: no unit of pm is refused by the stricter rule on cycles; confirm with the list of PLAN-SE-01 deliverable 5.
-  - verdict: corroborated | checked_at: f6eb2576a | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: PlanUnitVerifierTest and ComposedUnitsGenericRulesTest list no verify.cycles; default units and START versions alone
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: PlanUnitVerifierTest and ComposedUnitsGenericRulesTest list no verify.cycles; default units and START versions alone
 
 ## Expected Surface
 
