@@ -294,7 +294,7 @@ Source:: The landing analysis of PLAN-V2-276 (findings L3-3 and L3-4).
 
 Anchor:: link:../specification/harness-profiles/01-profile-schema.adoc#headless-helpers[Harness Profiles § Helper
 Executables], link:../specification/harness-profiles/04-profile-verification.adoc#profile-verification[§ Profile
-Verification] (row `paths`), link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-5]
+Verification] (row `paths`), link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SEC-5[PM-SEC-5], link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-CLIENT-2[PM-CLIENT-2]
 
 Hazard:: A harness keeps a program it starts itself, such as its search binary, in a cache directory and runs an
 existing copy without checking it again. With that directory in `headless.writable_paths`, a confined worker writes the

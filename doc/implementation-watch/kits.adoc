@@ -192,7 +192,7 @@ Source:: design review.
 [#PM-WATCH-TOOL-34]
 === PM-WATCH-TOOL-34: A fixed environment value never replaces a variable of the runtime and never carries a secret
 
-Anchor:: link:../specification/domain-extensions/07-catalogues.adoc#server-template-environment[Domain Extensions § The Environment of the Server],
+Anchor:: link:../specification/domain-extensions/08-catalogue-records.adoc#server-template-environment[Domain Extensions § The Environment of the Server],
 link:../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SVC-3[PM-SVC-3]
 Hazard:: A template that may fix environment values is a second route into the environment of a confined process. A
 fixed `PATH`, `HOME`, temporary directory or proxy variable that is merged over the runtime's own value points the

@@ -383,4 +383,4 @@ egress-tunnel enforcement owed to `pm-mcp-clients` lands (`doc/plans/owed-outsid
 * link:runtime-workspace.adoc[Workspace Confinement Developer Guide]
 * link:{spec}/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
 * link:{spec}/timeouts/02-runtime-leases-operator-web.adoc#upstream-server-idle-timeout[Timeouts § Local MCP Server Idle Timeout]
-* link:{spec}/domain-extensions/07-catalogues.adoc#catalogue-server-templates[Domain Extensions § Local MCP Server Templates]
+* link:{spec}/domain-extensions/08-catalogue-records.adoc#catalogue-server-templates[Domain Extensions § Local MCP Server Templates]

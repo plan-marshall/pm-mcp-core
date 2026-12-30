@@ -41,7 +41,7 @@ _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM
   ignored and reported with the finding `retired_catalogue_record`; an entry that names a key no level and no release
   ever held, and is not a complete record, is refused with `unknown_catalogue_record` (<<catalogue-merge>>).
 . *What is no catalogue*: the closed sets that bound the engine stay compiled, and no record widens them
-  (<<catalogue-compiled>>).
+  (xref:08-catalogue-records.adoc#catalogue-compiled[What Stays Compiled]).
 
 *Catalogues that already conform*, each specified where it lives and named here so the list is complete: the role
 sets and the role assignments (link:../model-work/01-roles-and-configuration.adoc#role-sets[Model Work Specification, Role Sets]),
@@ -231,7 +231,7 @@ member and its value; unsetting a host-deciding member at the project level take
 |===
 |Catalogue |Key |Shipped resource |Levels |Team-settable |Operator-only |Merge |Implementations |Schema file
 
-|Review bots (<<catalogue-review-bots>>)
+|Review bots (xref:08-catalogue-records.adoc#catalogue-review-bots[Review Bots])
 |`bot_kind`
 |`classpath:/catalogues/review-bots.json` of `pm-core`
 |release, machine, project
@@ -261,7 +261,7 @@ member and its value; unsetting a host-deciding member at the project level take
 |domain verbs, edge resolvers, arch-gate engines
 |`domain-descriptor-v1.schema.json` of `pm-core` (`domain/`)
 
-|Build systems (<<catalogue-build-systems>>)
+|Build systems (xref:08-catalogue-records.adoc#catalogue-build-systems[Build Systems])
 |`build_system_id`
 |`classpath:/catalogues/build-systems.json` of `pm-core`
 |release, machine; the project's templates in its enrolment
@@ -271,7 +271,7 @@ member and its value; unsetting a host-deciding member at the project level take
 |discovery, build-log and coverage parsers
 |`build-system-v1.schema.json` of `pm-core` (`buildsystem/`)
 
-|Language servers (<<catalogue-language-servers>>)
+|Language servers (xref:08-catalogue-records.adoc#catalogue-language-servers[Language Servers])
 |`language_id`
 |`classpath:/catalogues/language-servers.json` of `pm-runtime`
 |release, machine; the project's binding in its enrolment
@@ -281,7 +281,7 @@ member and its value; unsetting a host-deciding member at the project level take
 |none: the one LSP client
 |`language-server-v1.schema.json` of `pm-runtime` (`lsp/`)
 
-|Local MCP server templates (<<catalogue-server-templates>>)
+|Local MCP server templates (xref:08-catalogue-records.adoc#catalogue-server-templates[Local MCP Server Templates])
 |`template_id`
 |`classpath:/catalogues/server-templates.json` of `pm-core`
 |release, machine
@@ -291,7 +291,7 @@ member and its value; unsetting a host-deciding member at the project level take
 |none: the pool-process launcher
 |`server-template-v1.schema.json` of `pm-core`
 
-|Providers (<<catalogue-providers>>)
+|Providers (xref:08-catalogue-records.adoc#catalogue-providers[Providers])
 |`provider_id`
 |`classpath:/catalogues/providers.json` of `pm-runtime`
 |release, machine, project
@@ -302,279 +302,4 @@ member and its value; unsetting a host-deciding member at the project level take
 |`provider-v1.schema.json` of `pm-runtime`
 |===
 
-The table is the one listing of the catalogues; a catalogue added to the runtime is added here in the same change.
-
-[#catalogue-schemas]
-=== Catalogue Record Schemas
-
-The remaining four catalogue schemas (beside `harness-profile-v1.schema.json` and `domain-descriptor-v1.schema.json`):
-
-*Build systems (`build-system-v1.schema.json`):*
-
-[source,json]
-----
-include::../../../pm-core/src/main/resources/de/planmarshall/core/buildsystem/build-system-v1.schema.json[]
-----
-
-*Language servers (`language-server-v1.schema.json`):*
-
-[source,json]
-----
-include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/lsp/language-server-v1.schema.json[]
-----
-
-*Local MCP server templates (`server-template-v1.schema.json`):*
-
-[source,json]
-----
-include::../../../pm-core/src/main/resources/de/planmarshall/core/catalogue/server-template-v1.schema.json[]
-----
-
-*Providers (`provider-v1.schema.json`):*
-
-[source,json]
-----
-include::../../../pm-runtime/src/main/resources/de/planmarshall/runtime/config/provider-v1.schema.json[]
-----
-
-[#catalogue-review-bots]
-=== Review Bots
-
-The review-bot registry (link:../phase-workflows/05-finalize-review-metrics-descriptor.adoc#_review_bot_registry[Phase Workflows Specification, Review-Bot Registry];
-record: link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas Specification, Review-Bot Registry Record])
-is the effective review-bot catalogue of the project, read through its digest in `config_hash`.
-
-* *Shipped records*: `coderabbit` and `sourcery`. Any other bot, such as `cuioss-review-bot`, is a record an operator
-  level adds.
-* *Selection only in the team file*: the team names bots in `review.required_bots` and `review.optional_bots`; it
-  defines no record (`project.json` has no `review.bot_registry`).
-* *`implementation`*: `pr-comment-bot`, the generic recogniser of a bot that publishes through pull-request comments,
-  reviews and check runs; every shipped record names it.
-* *Trust members*: `author_login`, `trigger_token`, `trigger_verbs`, and the markers that take a bot's text out of the
-  ingestion or the screening (`ignore_patterns`, `contentless_review_markers`, `refusal_wrapper_markers`,
-  `footer_patterns`) are operator-only by their class; they decide no host execution, so their file needs no HMAC
-  sidecar.
-* *Bounded members*: `trigger_token` and every trigger verb have the mention form `@<login> <verb>` with a compiled
-  length bound (link:../store-schemas/03-findings-and-review-records.adoc#review-bot-registry[Store Schemas Specification, Review-Bot Registry Record]);
-  `attempt_ceiling` and `rate_interval_seconds` have compiled maxima
-  (link:../timeouts/01-job-budgets-and-waits.adoc#review-bot-windows[Timeouts & Budgets Specification, Review-Bot Rate Windows]).
-* *No class of the no-new-commits notice*: the record has no `no_new_commits_class`. A bot without a `full` verb whose
-  no-new-commits notice is recognised resolves `refused` with mode `no_unreviewed_commit`.
-
-[#catalogue-build-systems]
-=== Build Systems
-_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51[PM-WATCH-EXT-51]_
-
-A build system is the record that Axis B, the module discovery and the build jobs read
-(link:01-four-axis-architecture.adoc#four-axis-architecture[Four-Axis Architecture];
-link:03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Module Discovery]). The release
-ships `maven`, `gradle`, `npm` and `pyproject`.
-
-[cols="2,4",options="header"]
-|===
-|Member |Content
-
-|`build_system_id` |The key; the wire name of `build_systems` in a module record.
-|`served_domain` |The domain key its routes are filed under in `build-map.json`.
-|`classify_globs` |The routes `{glob, role, build_class}` the build map is seeded from (link:03-module-discovery.adoc#build-map[Build Map]).
-|`wrappers` |The wrapper names an enrolment may pin at the tree's root (`mvnw`, `gradlew`, `pw`).
-|`canonical_templates` |The default argument template per canonical verb, in the form of the enrolled templates (xref:06-configuration.adoc#enrolled-argument-templates[Enrolled Argument Templates]).
-|`command_names` |Per canonical verb the names a project may give it, in the order they are looked for, or empty for a build system whose commands are the same in every project (<<project-command-names>>).
-|`discovery_templates` |The default discovery job templates by name.
-|`discovery` |The implementation id of the descriptor parser and of the reading of the discovery job's output.
-|`log_parser` |The implementation id of the build-log parser, or `project-script`.
-|`coverage_parser` |The implementation id of the coverage report parser, or `null`.
-|`mutation_parser` |The implementation id of the mutation report parser (link:../job-runtime/03-parsers-and-gates.adoc#mutation-report-parsers[Job Runtime Specification, Native Mutation Report Parsers]), or `null`; a record with a `mutation` template names one.
-|`enabled` |The reserved switch.
-|===
-
-* *Levels*: the release, the machine, and per project the enrolment: `build.canonical_templates` and
-  `build.discovery_templates` of the enrolment replace the record's templates for that project, as an enrolled
-  template always has (link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas Specification, Project Enrolment Store]).
-* [[project-command-names]]*Commands a project names itself* (_Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51[PM-WATCH-EXT-51]_): npm runs the scripts of `package.json` and `pw` the aliases of `[tool.pyprojectx.aliases]`, so no default template can know them. The project's onboarding looks up each verb's `command_names` in the descriptor, takes the first the project defines and proposes the template that calls it; a verb without any is not proposed, and a job of it is refused with `verb_not_supported`, never run under a guessed name. The record of these two holds no default template that assumes a name.
-** *npm*: `clean`: `clean`; `compile`: `build`, `typecheck`, `type-check`; `test-compile`: `typecheck`, `type-check`; `module-tests`: `test`; `integration-tests`: `test:integration`; `coverage`: `test:coverage`, `coverage`; `quality-gate`: `lint`, `check`; `verify`: `verify`, `test`. Each is called as `run <name>` with the group `--workspace {module}`. Without a name: `install` is `install`, and `prepare` is `ci` where the package tracks `package-lock.json` or `npm-shrinkwrap.json`, else `install --no-package-lock`.
-** [[standalone-packages]]*A standalone npm package*: a package that no `workspaces` glob of a package above it names, in a subfolder of the project, is a root of its own to npm: `--workspace` does not reach it, and an install at the project's root misses it. Its commands are looked up in its own descriptor and proposed as templates of that package (`build.package_templates.<module path>`, link:../store-schemas/11-enrolment-store.adoc#enrolment-field-semantics[Store Schemas Specification, Field Semantics]) with its path written in: `["run", "lint", "--prefix", "web-app"]`, `["ci", "--prefix", "web-app"]`. A job scoped to that module takes them and never falls back to the project's templates. A whole-tree gate of npm is one job for the package at the root, where there is one, and one for each standalone package.
-** [[other-package-managers]]*Another package manager*: a package that tracks `pnpm-lock.yaml`, `yarn.lock`, `bun.lock` or `bun.lockb`, or whose `packageManager` field names another tool than npm, is not npm's: running npm there would install other versions than the project's and leave a second lockfile. Nothing is proposed for it, the onboarding says which package manager it found and that it is not supported, and a job for it is refused with `verb_not_supported` naming the package manager.
-** *pyproject with `pw`*: each verb's own name, `verify` also as `test`, `module-tests` also as `test`; called as `<name>` with the group `{module}`. The wrapper takes a command name first and refuses an interpreter's option such as `-m`. A Python project without `pw` has no enrolled launcher for its commands, so none is proposed for it.
-* *Operator-only and sealed*: every member decides what a build job runs or which code parses its output; the machine
-  file carries the HMAC sidecar.
-* *A record the operator adds* names a compiled implementation for `discovery`, `coverage_parser` and `mutation_parser`, and a compiled
-  parser or `project-script` for `log_parser`; `project-script` is bound per project by an enrolled script of
-  `worker_kind: log_parser` whose `target` is the build system
-  (xref:05-recipes-and-extension-points.adoc#log-parser-output[`log_parser` Output]). A new build tool that reads its
-  modules like a compiled one (a Maven-compatible launcher) is therefore a record, never code.
-* *Compiled checks*: the argument checks of a template — `{module}` the only placeholder, at most one module-argument
-  group, the change group of a `mutation` template, the forbidden free flags — are compiled and apply to every level's template alike.
-
-[#catalogue-language-servers]
-=== Language Servers
-
-[cols="2,4",options="header"]
-|===
-|Member |Content
-
-|`language_id` |The key; the language id of the LSP pool's instances and of `pm_lsp`.
-|`executable` |The name of the server's executable that the enrolment looks for in the operator's login `PATH`.
-|`args` |The default argument vector.
-|`install_hint` |The text the operator is shown when the executable is not found.
-|`file_globs` |The files the server serves.
-|`enabled` |The reserved switch.
-|===
-
-The release ships one record per language its domains serve; the machine level adds and changes records. A domain
-names its language servers by `language_id` (link:01-four-axis-architecture.adoc#domain-records[Domain Records]). The
-project's enrolment stays the binding: for each `language_id` of the project's active domains it proposes the record's
-executable as found in the operator's login `PATH`, and the operator's confirmation writes its absolute path, its
-SHA-256 digest and its arguments into `language_servers` of the enrolment, which is what the pool verifies before every
-launch (link:../job-runtime/01-pipeline-and-subprocesses.adoc[Job Runtime Specification, Warm Language Server Pool]).
-Every member is operator-only, and the machine file carries the HMAC sidecar.
-
-[#catalogue-server-templates]
-=== Local MCP Server Templates
-
-A local MCP server is started only from a record of this catalogue
-(link:../../../../plan-marshall-documentation/doc/specification/mcp-tools/02-service-and-skill-tools.adoc#_selective_upstream_mcp_proxy_meta_provenance_pm_svc_3[MCP Tools Specification, Selective Upstream MCP Proxy]),
-as a pool process like a warm language server: through `pm-exec`, with a confinement of its own, whose listed read set
-holds no credential location
-(link:../job-runtime/02-confinement-and-environment.adoc#upstream-read-set[Job Runtime Specification, The read set of a local upstream MCP server]),
-and the record's `egress_hosts`, and without a job record
-(link:../job-runtime/01-pipeline-and-subprocesses.adoc#_warm_language_server_pool_orthogonal_service_access_pm_svc_2_pm_svc_4_pm_tool_2[Job Runtime Specification, Warm Language Server Pool]).
-It ends with its owner: a `per_worker` server with its worker, a `shared` one when the worktree it serves is removed or
-after its idle timeout (link:../timeouts/02-runtime-leases-operator-web.adoc#runtime-lifecycle[Timeouts & Budgets Specification, Runtime Lifecycle]).
-
-[cols="2,4",options="header"]
-|===
-|Member |Content
-
-|`template_id` |The key.
-|`version` |The version of the server the record starts.
-|`package` |The pin of what is started: a package with its version and SHA-256 digest, or an executable with its SHA-256 digest (<<server-template-pin>>).
-|`argv` |The launch arguments, telemetry switched off.
-|`env` |The allowlist of the names of the runtime's own variables passed to the server (<<server-template-environment>>).
-|`env_values` |The variables the record fixes for the server, each a name with its value; may be empty (<<server-template-environment>>).
-|`egress_hosts` |The `host:port` destinations the server is intended to reach.
-|`state` |`per_worker` or `shared`.
-|`tools_by_role_class` |The tools allowed per role class.
-|`enabled` |The reserved switch.
-|===
-
-The levels are the release and the machine; every member is operator-only and the machine file carries the HMAC
-sidecar. A duplicate `template_id` inside one level's `records[]` is refused with `catalogue_record_invalid` at the
-pointer of the key member, and only the first entry of that key is considered; the record of the level below stays in
-force when that entry fails validation. A kit item names `template_id@version` (link:../kits/01-items-and-registry.adoc#kit-registry[Kits Specification, The Machine Registry]).
-When the effective record of that `template_id` carries another `version` or another pin, the item is
-`update_available` and is not started until an update, the operator's `kit update` or an unattended one
-(link:../kits/01-items-and-registry.adoc#kit-unattended-update[Kits Specification, Unattended Update]), has run the intake on the effective record, whose screening of
-the server's tool descriptions applies to a shipped and to a machine record alike
-(link:../kits/01-items-and-registry.adoc#kit-shipped[Kits Specification, Shipped Items]).
-
-[[server-template-environment]]*The environment of the server* (_Implementation watch: link:../../implementation-watch/kits.adoc#PM-WATCH-TOOL-34[PM-WATCH-TOOL-34]_):
-the server's environment is built from scratch out of two members with two meanings. `env` names which of the variables
-the runtime composes itself reach the server (the search path, the home directory, the user, the locale, the temporary
-directory and the proxy variables,
-link:../job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime Specification, Local Upstream MCP Servers]);
-it passes a name and never a value. `env_values` fixes a value for a variable of the server's own, because a server that
-is configured only through its environment (a state directory, an offline switch, the switch that turns its update check
-off) can otherwise not be set up, and an update check that cannot be switched off is a refused connection at every
-start. A fixed value is part of the record, so it is operator-only, lies under the machine file's HMAC sidecar, and
-enters the digest of the effective record a kit item pins: a changed value makes the item `update_available` like
-another pin. A record is refused with `catalogue_record_invalid` at the pointer of the entry when a name of `env_values`
-is a variable the runtime composes itself or sets for the launch, whether or not `env` names it, so that the runtime's
-value always wins; when a name is repeated, appears in `env` as well, or is a credential variable of the job environment
-(link:../job-runtime/02-confinement-and-environment.adoc#_job_environment_pm_sec_5[Job Runtime Specification, Job Environment]);
-and when a value holds a token of the compiled credential pattern table or an exact value of the redaction registry
-(link:../phase-workflows/09-sanity-check.adoc#sanity-credential-shaped[Phase Workflows Specification, Credential-Shaped Values]).
-A fixed value holds no secret: a server's credential is its registry entry's, never its template's. A value that names a
-path grants nothing; the server reads and writes only what its confinement lists.
-
-[[server-template-pin]]*What the pin covers*: the `sha256` of an `executable` is the digest of the file the first element
-of `argv` names, symbolic links resolved. The `sha256` of a `package` is the digest of its installation, the directory
-that holds that file's directory (the installation prefix of the server's read set): for every regular file and every
-symbolic link below it, in the byte order of the relative paths, the path, a zero byte, the SHA-256 of the file's content
-or of the link's target text in hexadecimal, and a line feed. A link is never followed. The dependencies a package was
-installed with lie below its prefix and are therefore part of the pin, so a dependency that was replaced or added changes
-the digest as the server's own code does. The launcher verifies the pin before every start
-(link:../job-runtime/01-pipeline-and-subprocesses.adoc#upstream-program-pin[Job Runtime Specification, Local Upstream MCP Servers]).
-
-[#catalogue-providers]
-=== Providers
-
-[cols="2,4",options="header"]
-|===
-|Member |Content
-
-|`provider_id` |The key; the id the operator values and `ci_provider` name.
-|`implementation` |An id of the closed compiled set of provider implementations (`git`, `github`, `gitlab`, `forgejo`, `sonar`, `local-analysis`, and the others the release registers).
-|`cli_variant` |The host tool of the provider's CLI variant (`git`, `gh`, `glab`, `semgrep`), or `null` for a provider without one.
-|`local_analysis` |For a local code analysis provider the object of <<catalogue-local-analysis>>; `null` for every other provider.
-|`origins` |The origins of the provider's remote host; a remote of one of these origins derives this provider.
-|`display_name` |The name shown in both clients.
-|`enabled` |The reserved switch.
-|===
-
-The levels are the release, the machine and the project's operator level. The shipped records' origins are the
-built-in forge hosts (`github.com`, `gitlab.com`, `codeberg.org`). A record the operator adds names a compiled
-implementation with an origin of its own — a second GitLab instance — never a new protocol, so the closed outbound list
-stays a list of implementations, never of hosts
-(link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc#outbound-https[Credentials & Enrolment Specification, Outbound HTTPS]).
-`implementation`, `cli_variant` and `origins` are operator-only and the file that sets them carries the HMAC sidecar;
-which variant an integration runs and which credential key it uses stay operator values of `machine-config.json`
-`providers` and `local-config.json` `integrations`
-(link:../store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas Specification, Provider Defaults]), and a
-token is sent only to the origin of its credential entry's `url`
-(xref:06-configuration.adoc#config-split[Configuration Split], item 3). The team keeps the coordinates of a provider
-(`integrations.sonar.organization`, `project_key`; `integrations.semgrep.rules`) and selects the CI provider of a self-hosted remote with
-`ci_provider`.
-
-[#catalogue-local-analysis]
-==== Local Analysis Providers
-
-A local code analysis provider is a provider record of the implementation `local-analysis`: one compiled implementation runs every such tool and reads its SARIF log, so a further tool is a record and never code (link:../job-runtime/03-parsers-and-gates.adoc#local-analysis-provider[Job Runtime Specification, Local Code Analysis Providers]). Such a record has a `cli_variant`, no `origins`, no native variant and no credential, and its `local_analysis` object holds:
-
-[cols="2,4",options="header"]
-|===
-|Member |Content
-
-|`argv` |The argument template after the host tool: literal elements and the three placeholders `{rules}` (the absolute path of the project's rule directory), `{output}` (the output file below the job directory) and `{targets}` (the files to scan, one element each).
-|`output` |The format of the output file; the closed set holds `sarif-2.1.0`.
-|`ran_exit_codes` |The exit codes at which the tool ran to its end, whatever it found.
-|`environment` |Names and values added to the job environment, each value a literal or the placeholder `{job_dir}` with a literal suffix.
-|===
-
-The record the release ships:
-
-[source,json]
-----
-{
-  "provider_id": "semgrep",
-  "implementation": "local-analysis",
-  "cli_variant": "semgrep",
-  "origins": [],
-  "display_name": "Semgrep",
-  "enabled": true,
-  "local_analysis": {
-    "argv": ["scan", "--config", "{rules}", "--metrics=off", "--disable-version-check", "--oss-only", "--sarif-output={output}", "{targets}"],
-    "output": "sarif-2.1.0",
-    "ran_exit_codes": [0],
-    "environment": {"SEMGREP_SETTINGS_FILE": "{job_dir}/settings.yml"}
-  }
-}
-----
-
-* *Operator-only and sealed*: `local_analysis` decides what a job runs, so it is operator-only like `implementation` and `cli_variant`, and the file that sets it carries the HMAC sidecar. The team sets one coordinate, the rule directory `integrations.<provider_id>.rules` of `project.json`, and no part of the argument vector.
-* *Compiled checks*, for a template of every level: each of the three placeholders occurs exactly once, `{rules}` and `{targets}` as a whole element and `{output}` as a whole element or the end of one; `{targets}` is the last element; no other placeholder exists; and `ran_exit_codes` is not empty. A record that fails one is refused when the catalogue is loaded.
-* *What the shipped record settles*: the tool reads the rules of the directory alone, runs its community engine, sends no metrics, asks for no newer version, and its exit code tells whether it ran, never what it found. The job's empty egress holds whatever a record of another level says.
-* *Enrolment*: the host tool is enrolled like every provider's CLI tool, for the machine or the project, under the pin of an installed package (link:../store-schemas/12-machine-stores.adoc#host-tool-pin[Store Schemas Specification, What a Host Tool's Pin Covers]). A project that configures the provider while the tool is not enrolled has an unconfigured provider: its onboarding says which tool is missing, and the step is pruned with `provider_unconfigured`, never passed.
-
-[#catalogue-compiled]
-=== What Stays Compiled
-
-The following are no catalogues: they bound what the engine does, and no record or level widens them.
-
-* the harness bundles with their deny and enforcement rules (link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-DIST-1[PM-DIST-1]);
-* the canonical verb set (link:../job-runtime/02-confinement-and-environment.adoc#canonical-build-verbs[Job Runtime Specification, Canonical Build Verb Set]), the job kinds and the consent kinds (link:../store-schemas/12-machine-stores.adoc#consent[Store Schemas Specification, Consent]);
-* the closed outbound list, a list of implementations (link:../credentials-and-enrolment/03-audit-and-outbound-https.adoc#outbound-https[Outbound HTTPS]), and the credential locations;
-* the compiled invariants of the workflow units (link:../workflow-dsl/04-ast-node-model.adoc#project-owned-units[Designable Workflow Units, Levels & Compiled Invariants]) and the composition rules (link:../workflow-dsl/09-plan-instance.adoc#composition-rules[Composition Rules]);
-* the tuning constants and limits (link:../timeouts/03-retention-harness-config.adoc#configuration-keys[Configuration Keys]) and the key table of the effective configuration;
-* the verification corpus, whose public sources only the local verification reads (link:../model-work/01-roles-and-configuration.adoc#corpus-sources[Model Work Specification, Corpus Sources]);
-* the argument checks of the build templates (<<catalogue-build-systems>>).
+The table is the one listing of the catalogues; a catalogue added to the runtime is added here in the same change. For the record schemas and per-catalogue members and rules, see link:08-catalogue-records.adoc[Catalogue Record Types].

@@ -52,5 +52,5 @@ the mechanism. Native-image registration of the catalogue travels with its modul
 
 * Spec: `.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-15-catalogue-records-and-parser-registries.md`,
   deliverables 2 and 3.
-* Specification: `doc/specification/domain-extensions/07-catalogues.adoc#catalogue-build-systems`,
+* Specification: `doc/specification/domain-extensions/08-catalogue-records.adoc#catalogue-build-systems`,
   `doc/specification/domain-extensions/03-module-discovery.adoc`.
