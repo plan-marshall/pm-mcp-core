@@ -58,9 +58,9 @@ import lombok.experimental.UtilityClass;
  * that are no path on their own ({@code "specif" + "ication"}, a format string, a constant that holds {@code "doc"})
  * is not found; a path that does not start its segment {@code doc} at the start of the literal or after a separator
  * ({@code "file:doc/plans"}) is not found; a {@code "doc"} below a found root whose rest is added by a later statement
- * or behind another call is not found; and a literal that names a document without opening it is a hit all the same. For that last case a class
- * is excepted by its simple name with the reason, which then covers every literal of that class, and an exception that
- * no hit needs any more fails the scan, so the list of exceptions can only fall.
+ * or behind another call is not found; and a literal that names a document without opening it is a hit all the same.
+ * For that last case a class is excepted by its simple name with the reason, which then covers every literal of that
+ * class, and an exception that no hit needs any more fails the scan, so the list of exceptions can only fall.
  * <p>
  * A module adds the scan to its own test tree with a thin test that names its base package, as it does for
  * {@link AssertionMessages}.
