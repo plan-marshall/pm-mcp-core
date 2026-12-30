@@ -317,10 +317,11 @@ class QualityChain {
                 .map(bot -> new Contribution(bot, each.finding().createdAt(), each.firing())).stream());
         var reviews = step.filesFindings().contains(FindingSourceKind.REVIEW.wireName())
                 ? ReviewRetrospective.reviews(inputs) : List.<ReviewParticipationRecord>of();
-        return Stream.concat(comments, reviews.stream().flatMap(review -> firings.reversed().stream()
-                .filter(firing -> !firing.firedAt().isAfter(review.observedAt())).findFirst()
-                .map(firing -> new Contribution(review.botKind(), review.observedAt(), firing)).stream()))
-                .sorted(Comparator.comparing(Contribution::at)).toList();
+        return Stream.concat(comments, reviews.stream().flatMap(review -> {
+            var at = ReviewRetrospective.reviewedAt(review);
+            return firings.reversed().stream().filter(firing -> !firing.firedAt().isAfter(at)).findFirst()
+                    .map(firing -> new Contribution(review.botKind(), at, firing)).stream();
+        })).sorted(Comparator.comparing(Contribution::at)).toList();
     }
 
     /**
@@ -545,12 +546,11 @@ class QualityChain {
         var versions = new HashMap<String, List<StepVersion>>();
         fired.forEach(row -> versions.computeIfAbsent(row.step().stepId(), _ -> new ArrayList<>())
                 .addAll(row.versions()));
-        var shares = fired.stream().map(row -> {
-            var step = row.step().stepId();
-            var name = StepVersion.naming(versions.getOrDefault(step, List.of()));
-            return new Share(step, name.apply(row.versions().getLast()), Objects.requireNonNull(figure.apply(
-                    Objects.requireNonNull(row.step().found()))));
-        }).toList();
+        var names = new HashMap<String, Function<StepVersion, String>>();
+        versions.forEach((step, had) -> names.put(step, StepVersion.naming(had)));
+        var shares = fired.stream().map(row -> new Share(row.step().stepId(),
+                Objects.requireNonNull(names.get(row.step().stepId())).apply(row.versions().getLast()),
+                Objects.requireNonNull(figure.apply(Objects.requireNonNull(row.step().found()))))).toList();
         var sum = ReportCount.sumByProducer(shares);
         if (sum.storesReached() == null) {
             return sum;

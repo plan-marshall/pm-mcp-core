@@ -141,6 +141,13 @@ class ReviewRetrospective {
         return participation(inputs).stream().filter(each -> REVIEWED.contains(each.state())).toList();
     }
 
+    /** When a review was made: a stale one was made before the push after which it was seen, so its evidence says. */
+    static Instant reviewedAt(ReviewParticipationRecord review) {
+        var evidence = review.evidence();
+        return review.state() == State.PARTICIPATED_STALE && evidence != null ? evidence.createdAt()
+                : review.observedAt();
+    }
+
     private static List<ReviewParticipationRecord> reviews(String bot, QualityInputs inputs) {
         return reviews(inputs).stream().filter(each -> each.botKind().equals(bot)).toList();
     }
@@ -312,14 +319,14 @@ class ReviewRetrospective {
 
     private static Set<String> versions(String bot, List<ReviewParticipationRecord> reviews, List<Finding> findings,
             QualityInputs inputs) {
-        return new TreeSet<>(Stream.concat(reviews.stream().map(ReviewParticipationRecord::observedAt),
+        return new TreeSet<>(Stream.concat(reviews.stream().map(ReviewRetrospective::reviewedAt),
                 findings.stream().map(Finding::createdAt)).map(at -> inputs.versionAt(bot, at)).toList());
     }
 
     private static ReportCount found(String bot, String version, List<ReviewParticipationRecord> reviews,
             List<Finding> findings, QualityInputs inputs) {
         Predicate<Instant> isOfVersion = at -> inputs.versionAt(bot, at).equals(version);
-        var population = reviews.stream().map(ReviewParticipationRecord::observedAt).filter(isOfVersion).count();
+        var population = reviews.stream().map(ReviewRetrospective::reviewedAt).filter(isOfVersion).count();
         var value = findings.stream().map(Finding::createdAt).filter(isOfVersion).count();
         return inputs.findings().content() == null || population == 0 ? ReportCount.floor(value, population)
                 : ReportCount.measured(value, population, ZeroReason.FIRED);

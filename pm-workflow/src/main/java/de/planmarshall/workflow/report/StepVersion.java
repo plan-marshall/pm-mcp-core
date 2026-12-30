@@ -11,6 +11,7 @@ package de.planmarshall.workflow.report;
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -27,6 +28,7 @@ record StepVersion(String own, Map<String, String> reviewers) {
 
     /** @throws NullPointerException if a component is {@code null} */
     StepVersion {
+        Objects.requireNonNull(own, "own");
         reviewers = Map.copyOf(reviewers);
     }
 
