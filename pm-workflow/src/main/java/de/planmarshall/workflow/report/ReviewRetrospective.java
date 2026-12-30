@@ -1,0 +1,379 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.report;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
+
+
+import lombok.Builder;
+import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.findings.Finding;
+import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.findings.Resolution;
+import de.planmarshall.core.findings.ReviewParticipationRecord;
+import de.planmarshall.core.findings.ReviewParticipationRecord.State;
+import de.planmarshall.core.store.Firing;
+import de.planmarshall.core.store.ReportCount;
+import de.planmarshall.core.store.ReportCount.Share;
+import de.planmarshall.core.store.ReportCount.ZeroReason;
+import de.planmarshall.core.store.ReportReviews;
+import de.planmarshall.core.store.ReportReviews.Bypass;
+import de.planmarshall.core.store.ReportReviews.BypassKind;
+import de.planmarshall.core.store.ReportReviews.Deficit;
+import de.planmarshall.core.store.ReportReviews.GateVerdict;
+import de.planmarshall.core.store.ReportReviews.Participation;
+import de.planmarshall.core.store.ReportReviews.PlanRow;
+import de.planmarshall.core.store.ReportReviews.PullRequestRow;
+import de.planmarshall.core.store.ReportReviews.Reviewed;
+import de.planmarshall.core.store.ReportReviews.ReviewedTree;
+import de.planmarshall.core.store.ReportReviews.ReviewerRow;
+import de.planmarshall.core.store.WaiverConsumptionRecord;
+
+/**
+ * The review section of the quality report (PM-WF-30, Phase Workflows § Review Retrospective): how the reviewers of the
+ * enabled roster did over every pull request of a plan, whether the gates saw the reviewed tree, and how a pull request
+ * was merged that a required reviewer had not reviewed.
+ */
+@UtilityClass
+class ReviewRetrospective {
+
+    /** Why a plan has no review section. */
+    static final String NO_PULL_REQUEST = "no_pull_request";
+
+    /** The reason of a rate whose records contradict each other. */
+    static final String CONTRADICTING = "contradicting_records";
+
+    private static final String WAIVED_GATE = "review_evidence";
+    private static final Set<State> REVIEWED = Set.of(State.PARTICIPATED, State.PARTICIPATED_BUT_EMPTY,
+            State.PARTICIPATED_STALE);
+    private static final Set<State> TURNED_AWAY = Set.of(State.REFUSED, State.DECLINED);
+
+    /**
+     * The reviews of one plan.
+     *
+     * @param isLedgerRead whether the findings ledger could be read
+     * @param plan         its verdict
+     * @param pullRequests a row per pull request
+     * @param reviewers    a row per reviewer of the roster
+     * @param escapes      per reviewer and version, its findings an earlier gate could see
+     * @param notEscapes   per reviewer and version, its findings that were released
+     */
+    @Builder
+    record Part(boolean isLedgerRead, PlanRow plan, List<PullRequestRow> pullRequests, List<ReviewerRow> reviewers,
+    List<Share> escapes, List<Share> notEscapes) {
+    }
+
+    /** @return why the plan has no review section; empty when it has one */
+    static Optional<String> missing(QualityInputs inputs) {
+        return inputs.reviews().pullRequests().orElse(List.of()).isEmpty() ? Optional.of(Objects.requireNonNullElse(
+                inputs.reviews().pullRequests().missing(), NO_PULL_REQUEST)) : Optional.empty();
+    }
+
+    /** @return the reviews of the plan; empty for a plan without a pull request */
+    static Optional<Part> examine(ReportWindow window, QualityInputs inputs) {
+        var requests = inputs.reviews().pullRequests().orElse(List.of());
+        if (requests.isEmpty()) {
+            return Optional.empty();
+        }
+        var enabled = enabled(inputs);
+        var reviewers = enabled.stream().map(bot -> reviewer(bot, inputs)).toList();
+        var plan = plan(window, inputs, enabled);
+        return Optional.of(Part.builder().isLedgerRead(inputs.findings().content() != null).plan(plan)
+                .pullRequests(requests.stream().map(request -> pullRequest(request, inputs)).toList())
+                .reviewers(reviewers).escapes(inputs.reviews().roster() == null ? unestablished()
+                : escapes(enabled, inputs, plan.gateVerdict()))
+                .notEscapes(inputs.reviews().roster() == null ? unestablished()
+                        : shares(enabled, inputs, QualityChain::isReleased)).build());
+    }
+
+    /** Without a roster nobody knows whose findings to look at. */
+    private static List<Share> unestablished() {
+        return QualityChain.withheld(0, Deficit.UNESTABLISHED.wireName());
+    }
+
+    /**
+     * The findings of the reviewers that were not released. Whether an earlier gate could see the defect is recorded
+     * nowhere, so this is an upper bound; where no gate saw the reviewed tree it says nothing and is withheld.
+     */
+    private static List<Share> escapes(List<String> enabled, QualityInputs inputs, GateVerdict gates) {
+        var escapes = shares(enabled, inputs, finding -> !QualityChain.isReleased(finding));
+        if (gates == GateVerdict.SUBSTANTIATED) {
+            return escapes;
+        }
+        return escapes.isEmpty() ? QualityChain.withheld(0, gates.wireName())
+                : escapes.stream().map(share -> new Share(share.producer(), share.version(),
+                ReportCount.withheld(share.count().population(), gates.wireName()))).toList();
+    }
+
+    private static List<String> enabled(QualityInputs inputs) {
+        return Optional.ofNullable(inputs.reviews().roster()).map(QualityInputs.Roster::enabled).orElse(List.of());
+    }
+
+    private static List<ReviewParticipationRecord> participation(QualityInputs inputs) {
+        return inputs.reviews().participation().orElse(List.of());
+    }
+
+    private static List<ReviewParticipationRecord> reviews(String bot, QualityInputs inputs) {
+        return participation(inputs).stream()
+                .filter(each -> each.botKind().equals(bot) && REVIEWED.contains(each.state())).toList();
+    }
+
+    private static List<Finding> findings(String bot, QualityInputs inputs) {
+        return inputs.findings().orElse(List.of()).stream()
+                .filter(each -> each.source() == FindingSourceKind.REVIEW && bot.equals(each.botKind())).toList();
+    }
+
+    private static PlanRow plan(ReportWindow window, QualityInputs inputs, List<String> enabled) {
+        var reviewed = enabled.stream().filter(bot -> !reviews(bot, inputs).isEmpty()).toList();
+        return PlanRow.builder().planId(inputs.planId()).deficit(deficit(inputs, reviewed))
+                .actionable(actionable(inputs, enabled, reviewed)).coverage(coverage(inputs, enabled, reviewed))
+                .gateVerdict(gates(window, inputs)).build();
+    }
+
+    /** The findings to act on, over the reviewers that reviewed; apart for each version of a reviewer. */
+    private static ReportCount actionable(QualityInputs inputs, List<String> enabled, List<String> reviewed) {
+        Predicate<Finding> isActionable = finding -> !QualityChain.isReleased(finding);
+        if (inputs.findings().content() == null || inputs.reviews().participation().content() == null) {
+            return ReportCount.floor(enabled.stream().flatMap(bot -> findings(bot, inputs).stream())
+                    .filter(isActionable).count(), reviewed.size());
+        }
+        return ReportCount.sumByProducer(enabled.stream().flatMap(bot -> {
+            var reviews = reviews(bot, inputs);
+            var findings = findings(bot, inputs).stream().filter(isActionable).toList();
+            return versions(bot, reviews, findings, inputs).stream().map(version -> {
+                var found = found(bot, version, reviews, findings, inputs);
+                return new Share(bot, version, found.population() == 0 ? found
+                        : ReportCount.measured(Objects.requireNonNull(found.value()), 1, ZeroReason.FIRED));
+            });
+        }).toList());
+    }
+
+    private static Deficit deficit(QualityInputs inputs, List<String> reviewed) {
+        if (inputs.reviews().participation().content() == null) {
+            return Deficit.UNASSESSABLE;
+        }
+        var roster = inputs.reviews().roster();
+        if (roster == null) {
+            return Deficit.UNESTABLISHED;
+        }
+        if (roster.required().isEmpty()) {
+            return Deficit.VACUOUS;
+        }
+        return roster.required().stream().anyMatch(reviewed::contains) ? Deficit.CLEAN : Deficit.REQUIRED_ABSENT;
+    }
+
+    private static ReportCount coverage(QualityInputs inputs, List<String> enabled, List<String> reviewed) {
+        if (inputs.reviews().roster() == null) {
+            return ReportCount.withheld(0, Deficit.UNESTABLISHED.wireName());
+        }
+        if (enabled.isEmpty()) {
+            return ReportCount.withheld(0, Deficit.VACUOUS.wireName());
+        }
+        return inputs.reviews().participation().content() == null ? ReportCount.floor(0, enabled.size()).over(0, 1)
+                : ReportCount.measured(reviewed.size(), enabled.size(), ZeroReason.STARVED).over(1, 1);
+    }
+
+    /**
+     * Whether the gates before the review ran on one commit, and after the last loop-back: a gate that ran in the
+     * newest iteration did. Steps after the gates fire in that iteration too, so no instant is compared.
+     */
+    private static GateVerdict gates(ReportWindow window, QualityInputs inputs) {
+        var records = inputs.steps().content();
+        if (records == null) {
+            return GateVerdict.TREE_UNSUBSTANTIATED;
+        }
+        var gates = window.filing().stream().filter(step -> step.headDependent() && window.isBeforeReview(step))
+                .map(step -> QualityChain.lastRun(step.name(), inputs)).flatMap(Optional::stream)
+                .filter(firing -> firing.headAtCompletion() != null).toList();
+        if (gates.isEmpty()) {
+            return GateVerdict.NO_GATE;
+        }
+        var iteration = records.values().stream().flatMap(step -> step.firings().stream())
+                .mapToLong(Firing::loopBackIteration).max().orElse(0);
+        if (gates.stream().allMatch(gate -> gate.loopBackIteration() < iteration)) {
+            return GateVerdict.REVIEWED_TREE_NOT_COVERED;
+        }
+        return gates.stream().map(Firing::headAtCompletion).distinct().count() > 1 ? GateVerdict.TREE_UNSUBSTANTIATED
+                : GateVerdict.SUBSTANTIATED;
+    }
+
+    private static PullRequestRow pullRequest(QualityInputs.PullRequest request, QualityInputs inputs) {
+        var records = participation(inputs).stream().filter(each -> each.prNumber() == request.number()).toList();
+        var reviews = records.stream().filter(each -> REVIEWED.contains(each.state()))
+                .sorted(Comparator.comparingInt(ReviewParticipationRecord::round)
+                        .thenComparing(ReviewParticipationRecord::botKind)).toList();
+        return PullRequestRow.builder().planId(inputs.planId()).prNumber(request.number())
+                .reviewedTree(reviewedTree(request.mergedHead(), reviews))
+                .reviews(reviews.stream().map(each -> new Reviewed(each.round(), each.botKind(),
+                        each.coveredCommitSha())).toList())
+                .mergedHead(request.mergedHead()).bypasses(bypasses(request, records, inputs)).build();
+    }
+
+    private static ReviewedTree reviewedTree(@Nullable String merged, List<ReviewParticipationRecord> reviews) {
+        if (merged == null) {
+            return ReviewedTree.NOT_MERGED;
+        }
+        if (reviews.stream().anyMatch(review -> covers(review, merged))) {
+            return ReviewedTree.CURRENT;
+        }
+        return reviews.stream().allMatch(review -> review.coveredCommitSha() == null) ? ReviewedTree.UNESTABLISHED
+                : ReviewedTree.STALE;
+    }
+
+    /** The required reviewers without a review of the merged head; none can be told while a record is unread. */
+    private static List<Bypass> bypasses(QualityInputs.PullRequest request, List<ReviewParticipationRecord> records,
+            QualityInputs inputs) {
+        var merged = request.mergedHead();
+        var roster = inputs.reviews().roster();
+        if (merged == null || roster == null || inputs.reviews().participation().content() == null
+                || inputs.reviews().waivers().content() == null) {
+            return List.of();
+        }
+        return roster.required().stream().sorted()
+                .filter(bot -> records.stream().noneMatch(each -> each.botKind().equals(bot) && covers(each, merged)))
+                .map(bot -> bypass(bot, request, records, waiver(bot, merged, inputs))).toList();
+    }
+
+    private static boolean covers(ReviewParticipationRecord review, String merged) {
+        var covered = review.coveredCommitSha();
+        return REVIEWED.contains(review.state()) && (covered == null
+                ? review.state() != State.PARTICIPATED_STALE && review.headAtObservation().equals(merged)
+                : covered.equals(merged));
+    }
+
+    private static Optional<WaiverConsumptionRecord> waiver(String bot, String merged, QualityInputs inputs) {
+        return inputs.reviews().waivers().orElse(List.of()).stream().filter(waiver -> waiver.headSha().equals(merged))
+                .filter(waiver -> WAIVED_GATE.equals(waiver.gate()) || waiver.gate().equals(WAIVED_GATE + ":" + bot))
+                .findFirst();
+    }
+
+    private static Bypass bypass(String bot, QualityInputs.PullRequest request,
+            List<ReviewParticipationRecord> records, Optional<WaiverConsumptionRecord> waiver) {
+        if (waiver.isPresent()) {
+            return new Bypass(bot, BypassKind.UNREVIEWED_BY_WAIVER, waiver.get().waiverId());
+        }
+        if (!request.byFinalize()) {
+            return new Bypass(bot, BypassKind.MERGED_OUTSIDE_FINALIZE, null);
+        }
+        var isTurnedAway = records.stream().filter(each -> each.botKind().equals(bot))
+                .max(Comparator.comparing(ReviewParticipationRecord::observedAt))
+                .filter(last -> TURNED_AWAY.contains(last.state())).isPresent();
+        return new Bypass(bot, isTurnedAway ? BypassKind.REFUSAL_MISREAD : BypassKind.BARRIER_SKIPPED, null);
+    }
+
+    private static ReviewerRow reviewer(String bot, QualityInputs inputs) {
+        var reviews = reviews(bot, inputs);
+        var findings = findings(bot, inputs);
+        var contradictions = contradictions(reviews, findings, inputs);
+        var participated = findings.isEmpty() ? Participation.REVIEWED_SILENT : Participation.MEASURED;
+        return ReviewerRow.builder().planId(inputs.planId()).botKind(bot)
+                .required(Objects.requireNonNull(inputs.reviews().roster()).required().contains(bot))
+                .participation(reviews.isEmpty() || inputs.findings().content() == null ? Participation.UNMEASURABLE
+                        : participated)
+                .pullRequests(reviews.stream().map(ReviewParticipationRecord::prNumber).distinct().sorted().toList())
+                .findings(ReportCount.sumByProducer(versions(bot, reviews, findings, inputs).stream()
+                        .map(version -> new Share(bot, version, found(bot, version, reviews, findings, inputs)))
+                        .toList()))
+                .falsePositives(falsePositives(bot, findings, contradictions, inputs))
+                .contradictions(contradictions).build();
+    }
+
+    private static Set<String> versions(String bot, List<ReviewParticipationRecord> reviews, List<Finding> findings,
+            QualityInputs inputs) {
+        return new TreeSet<>(Stream.concat(reviews.stream().map(ReviewParticipationRecord::observedAt),
+                findings.stream().map(Finding::createdAt)).map(at -> inputs.versionAt(bot, at)).toList());
+    }
+
+    private static ReportCount found(String bot, String version, List<ReviewParticipationRecord> reviews,
+            List<Finding> findings, QualityInputs inputs) {
+        Predicate<Instant> isOfVersion = at -> inputs.versionAt(bot, at).equals(version);
+        var population = reviews.stream().map(ReviewParticipationRecord::observedAt).filter(isOfVersion).count();
+        var value = findings.stream().map(Finding::createdAt).filter(isOfVersion).count();
+        return inputs.findings().content() == null || population == 0 ? ReportCount.floor(value, population)
+                : ReportCount.measured(value, population, ZeroReason.FIRED);
+    }
+
+    private static ReportCount falsePositives(String bot, List<Finding> findings, List<String> contradictions,
+            QualityInputs inputs) {
+        var isRejected = findings.stream().anyMatch(finding -> finding.resolution() == Resolution.REJECTED);
+        if (!isRejected && !contradictions.isEmpty()) {
+            return ReportCount.withheld(findings.size(), CONTRADICTING);
+        }
+        return ReportCount.sumByProducer(shares(List.of(bot), inputs,
+                finding -> finding.resolution() == Resolution.REJECTED))
+                .over(inputs.findings().content() == null ? 0 : 1, 1);
+    }
+
+    /** Where the participation of a reviewer and its findings say different things. */
+    private static List<String> contradictions(List<ReviewParticipationRecord> reviews, List<Finding> findings,
+            QualityInputs inputs) {
+        var found = new ArrayList<String>();
+        if (inputs.findings().content() == null || inputs.reviews().participation().content() == null) {
+            return found;
+        }
+        var states = new HashSet<>(reviews.stream().map(ReviewParticipationRecord::state).toList());
+        if (states.isEmpty() && !findings.isEmpty()) {
+            found.add("findings_without_review");
+        }
+        if (states.equals(Set.of(State.PARTICIPATED_BUT_EMPTY)) && !findings.isEmpty()) {
+            found.add("empty_review_with_findings");
+        }
+        if (states.contains(State.PARTICIPATED) && findings.isEmpty()) {
+            found.add("review_without_findings");
+        }
+        return found;
+    }
+
+    /** The findings of each reviewer a condition holds for over all its findings, per version of the reviewer. */
+    private static List<Share> shares(List<String> bots, QualityInputs inputs, Predicate<Finding> matching) {
+        var shares = new ArrayList<Share>();
+        for (var bot : bots) {
+            var findings = findings(bot, inputs);
+            for (var version : versions(bot, List.of(), findings, inputs)) {
+                var own = findings.stream().filter(each -> inputs.versionAt(bot, each.createdAt()).equals(version))
+                        .toList();
+                shares.add(new Share(bot, version, ReportCount.measured(own.stream().filter(matching).count(),
+                        own.size(), ZeroReason.FIRED)));
+            }
+        }
+        return shares;
+    }
+
+    /** The section over the reviews of all plans that have any. */
+    static Optional<ReportReviews> derive(List<Part> parts) {
+        if (parts.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(ReportReviews.builder().plans(parts.stream().map(Part::plan).toList())
+                .pullRequests(parts.stream().flatMap(part -> part.pullRequests().stream()).toList())
+                .reviewers(parts.stream().flatMap(part -> part.reviewers().stream()).toList())
+                .coverage(ReportCount.sum(parts.stream().map(part -> part.plan().coverage()).toList()))
+                .gateEscapes(figure(parts, Part::escapes)).notEscapes(figure(parts, Part::notEscapes)).build());
+    }
+
+    /** A figure over the findings of all plans, each plan with its one ledger. */
+    private static ReportCount figure(List<Part> parts, Function<Part, List<Share>> shares) {
+        return ReportCount.sumByProducer(parts.stream().flatMap(part -> shares.apply(part).stream()).toList())
+                .over((int) parts.stream().filter(Part::isLedgerRead).count(), parts.size());
+    }
+}

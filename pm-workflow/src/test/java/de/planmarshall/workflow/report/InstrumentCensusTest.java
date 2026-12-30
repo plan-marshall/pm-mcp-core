@@ -1,0 +1,248 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.workflow.report;
+
+import static de.planmarshall.workflow.report.QualityFixtures.engine;
+import static de.planmarshall.workflow.report.QualityFixtures.notFired;
+import static de.planmarshall.workflow.report.QualityFixtures.plan;
+import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
+import static org.easymock.EasyMock.replay;
+import static org.easymock.EasyMock.verify;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Arrays;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.core.findings.FindingSourceKind;
+import de.planmarshall.core.store.HarnessUsage;
+import de.planmarshall.core.store.MetricsRow;
+import de.planmarshall.core.store.QualityReportRecord;
+import de.planmarshall.core.store.QualityReportRecord.Note;
+import de.planmarshall.core.store.QualityReportRecord.Status;
+import de.planmarshall.core.store.ReportCount;
+import de.planmarshall.core.store.ReportCount.ZeroReason;
+import de.planmarshall.workflow.report.QualityInputs.PullRequest;
+
+/**
+ * The instruments of the report and their census (PM-WF-30, Phase Workflows § Instrument Contract). The names of the
+ * instruments and their reasons are contract words of the report.
+ */
+@EnableGeneratorController
+@DisplayName("The instruments of the report")
+class InstrumentCensusTest {
+
+    private QualityInputs plan;
+
+    @BeforeEach
+    void createPlan() {
+        plan = plan();
+    }
+
+    private static QualityReportRecord.Instrument instrument(QualityReportRecord report, String name) {
+        return report.instruments().stream().filter(each -> each.instrument().equals(name)).findFirst().orElseThrow();
+    }
+
+    private static RetrospectiveAspectInstrument aspect() {
+        RetrospectiveAspectInstrument aspect = createMock(RetrospectiveAspectInstrument.class);
+        expect(aspect.domainId()).andStubReturn("java");
+        expect(aspect.instrument()).andStubReturn("java/null-safety");
+        expect(aspect.declaration()).andStubReturn(new Instrument.Declaration("which packages are null-marked",
+                List.of("the tree can be read"), "it reads no report"));
+        return aspect;
+    }
+
+    @Test
+    @DisplayName("are all in the census, the census itself too")
+    void all() {
+        var report = engine().report(plan);
+
+        assertAll(() -> assertEquals(Arrays.stream(Instrument.values()).map(Instrument::wireName).toList(),
+                        report.instruments().stream().map(QualityReportRecord.Instrument::instrument).toList(),
+                        "every instrument stands in the report"),
+                () -> assertTrue(instrument(report, "census").selfIncluded(), "the census counts itself"),
+                () -> assertEquals(Instrument.values().length, report.instrumentCensus().population(),
+                        "the population is all of them"),
+                () -> assertEquals(report.instruments().stream()
+                                .filter(each -> each.status() == Status.MEASURED).count(), report.instrumentCensus().value(),
+                        "those that measured are counted"));
+    }
+
+    @Test
+    @DisplayName("each say what they prove, and why their own output is outside when it is")
+    void declarations() {
+        var outside = Arrays.stream(Instrument.values())
+                .filter(instrument -> instrument.declaration().notIncludedReason() != null).toList();
+
+        assertTrue(Arrays.stream(Instrument.values()).map(Instrument::declaration)
+                .noneMatch(declaration -> declaration.proves().isBlank()), "each proves something");
+        assertEquals(EnumSet.complementOf(EnumSet.of(Instrument.POPULATIONS, Instrument.CENSUS)),
+                EnumSet.copyOf(outside), "all but the two that count the report itself");
+        assertTrue(outside.stream().map(Instrument::declaration)
+                .noneMatch(each -> String.valueOf(each.notIncludedReason()).isBlank()), "each of those says why");
+        assertEquals(Optional.of(Instrument.USAGE), Instrument.fromWireName("usage"), "the name finds the instrument");
+        assertEquals(Optional.empty(), Instrument.fromWireName("java/null-safety"), "an aspect is none of them");
+        assertFalse(instrument(engine().report(plan), "usage").selfIncluded(), "its own usage is written later");
+    }
+
+    @Test
+    @DisplayName("that say their own output is outside do not change when the step of the report leaves records")
+    void ownOutputIsOutside() {
+        var own = QualityFixtures.firing(9_000, QualityFixtures.sha()).build();
+        var task = own.queueTaskIds().getFirst();
+        var reporting = QualityFixtures.withStep(plan, "default:plan-retrospective", own);
+        var filed = QualityFixtures.finding(FindingSourceKind.CI).queueTaskId(task).build();
+        var used = UsageSectionTest.row(task, MetricsRow.Phase.PHASE_6_FINALIZE, MetricsRow.SpendClass.SUBMITTED,
+                HarnessUsage.fromEndpoint(10L, 1L));
+
+        var without = engine().report(reporting);
+        var with = engine().report(QualityFixtures.withFindings(reporting, filed).toBuilder()
+                .usage(new QualityInputs.Usage(StoreReading.read(List.of(used)), Set.of())).build());
+
+        assertEquals(without, with, "the report counts nothing its own step left");
+    }
+
+    @ParameterizedTest(name = "{0}: {1} for {2}")
+    @CsvSource({"bypass_audit, WITHHELD, unestablished", "gate_escapes, WITHHELD, unestablished",
+            "false_positives, WITHHELD, unestablished", "gate_escapes, WITHHELD, no_gate_ran",
+            "usage, UNMEASURED, no_steps", "presence, UNMEASURED, no_steps",
+            "footprint, UNMEASURED, change_ledger_unread"})
+    @DisplayName("name the store or the verdict that keeps them from measuring")
+    void lacks(String name, Status status, String reason) {
+        var reviewed = QualityFixtures.reviewed(plan, null, List.of(new PullRequest(1, QualityFixtures.sha(), true)));
+        var inputs = switch (reason) {
+            case "no_steps" -> reviewed.toBuilder().steps(StoreReading.missing(reason)).build();
+            case "no_gate_ran" -> QualityFixtures.reviewed(plan, new QualityInputs.Roster(Set.of(QualityFixtures.BOT),
+                    Set.of()), List.of(new PullRequest(1, QualityFixtures.sha(), true))).toBuilder()
+                    .steps(StoreReading.read(Map.of())).build();
+            case "change_ledger_unread" -> reviewed.toBuilder().footprint(new QualityInputs.Footprint(
+                    plan.footprint().references(), StoreReading.missing(reason), List.of())).build();
+            default -> reviewed;
+        };
+
+        var instrument = instrument(engine().report(inputs), name);
+
+        assertAll(() -> assertEquals(status, instrument.status(), "it could not measure all"),
+                () -> assertEquals(reason, instrument.reason(), "and it says what is missing"));
+    }
+
+    @Test
+    @DisplayName("tell unread waivers from a merge without a review")
+    void unreadWaivers() {
+        var reviews = new QualityInputs.Reviews(new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of()),
+                StoreReading.read(List.of()), StoreReading.read(List.of(new PullRequest(1, QualityFixtures.sha(),
+                        true))), StoreReading.missing("no_waivers"));
+
+        var report = engine().report(plan.toBuilder().reviews(reviews).build());
+
+        assertAll(() -> assertEquals("no_waivers", instrument(report, "bypass_audit").reason(),
+                        "the audit names the store"),
+                () -> assertEquals(List.of(), report.reviewRetrospective().pullRequests().getFirst().bypasses(),
+                        "no merge is called a bypass"));
+    }
+
+    @Test
+    @DisplayName("say why they did not measure, and none of them fails the report")
+    void notMeasured() {
+        var unread = engine().report(plan.toBuilder().findings(StoreReading.missing("unreadable"))
+                .instances(StoreReading.read(List.of())).build());
+
+        assertAll(() -> assertEquals(Status.UNMEASURED, instrument(unread, "yield").status(),
+                        "no yield without a ledger"),
+                () -> assertEquals("unreadable", instrument(unread, "yield").reason(), "with the reason of the store"),
+                () -> assertEquals("no_plan_instance", instrument(unread, "presence").reason(),
+                        "no instance, no presence"),
+                () -> assertEquals("no_pull_request", instrument(unread, "bypass_audit").reason(),
+                        "no pull request, no audit"),
+                () -> assertEquals(Status.WITHHELD, instrument(engine().report(plan), "second_reading").status(),
+                        "one reading withholds the second"),
+                () -> assertEquals(Status.MEASURED, instrument(unread, "census").status(), "the census always counts"));
+    }
+
+    @Test
+    @DisplayName("name what they found")
+    void findings() {
+        var report = engine().report(notFired(plan, QualityFixtures.SONAR));
+
+        assertEquals(List.of(new Note(plan.planId(), "admitted_not_fired", QualityFixtures.SONAR)),
+                instrument(report, "presence").findings(), "the step that never ran is named");
+    }
+
+    @Test
+    @DisplayName("hold the aspect of a domain only when the domain was detected")
+    void aspectOfADomain() {
+        var aspect = aspect();
+        var java = plan.toBuilder().detectedDomains(Set.of("java")).build();
+        expect(aspect.examine(java)).andReturn(new RetrospectiveAspectInstrument.Result(null,
+                List.of(new RetrospectiveAspectInstrument.Observation("not_marked", "de.example"))));
+        replay(aspect);
+
+        var detected = engine(aspect).report(java);
+        var other = engine(aspect).report(plan.toBuilder().detectedDomains(Set.of("documentation")).build());
+
+        assertAll(() -> assertEquals(List.of(new Note(plan.planId(), "not_marked", "de.example")),
+                        instrument(detected, "java/null-safety").findings(), "the aspect found something"),
+                () -> assertEquals(Instrument.values().length + 1L, detected.instrumentCensus().population(),
+                        "the census counts the aspect"),
+                () -> assertEquals(Instrument.values().length, other.instruments().size(),
+                        "the aspect of another domain is not there"));
+        verify(aspect);
+    }
+
+    @Test
+    @DisplayName("hold an aspect that could not look, with its reason")
+    void unmeasuredAspect() {
+        var aspect = aspect();
+        var java = plan.toBuilder().detectedDomains(Set.of("java")).build();
+        expect(aspect.examine(java)).andReturn(new RetrospectiveAspectInstrument.Result("tree_gone", List.of()));
+        replay(aspect);
+
+        var result = instrument(engine(aspect).report(java), "java/null-safety");
+
+        assertAll(() -> assertEquals(Status.UNMEASURED, result.status(), "the aspect could not look"),
+                () -> assertEquals("tree_gone", result.reason(), "and it says why it did not"));
+    }
+
+    @Test
+    @DisplayName("have one name each")
+    void names() {
+        var aspect = aspect();
+        replay(aspect);
+
+        assertThrows(IllegalArgumentException.class, () -> engine(aspect, aspect), "two of one name cannot be told");
+    }
+
+    @Test
+    @DisplayName("are counted with a reason when none of them measured")
+    void nothingMeasured() {
+        var none = QualityReportRecord.Instrument.builder().instrument("yield").versions(List.of("0.1"))
+                .proves("something").falsifiablePreconditions(List.of()).selfIncluded(true)
+                .status(Status.UNMEASURED).reason("unreadable").findings(List.of()).build();
+
+        assertEquals(ReportCount.measured(0, 1, ZeroReason.NO_COUNT), InstrumentCensus.count(List.of(none)),
+                "the zero has its reason");
+    }
+}

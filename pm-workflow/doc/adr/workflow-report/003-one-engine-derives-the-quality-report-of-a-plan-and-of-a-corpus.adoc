@@ -1,0 +1,70 @@
+= ADR 003: One Engine Derives the Quality Report of a Plan and of a Corpus
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+The quality report after a landing (PM-WF-30) says whether the gates of a plan ran and what they found, how the reviewers
+did and what it used. Two formatters for a plan and for an archive drift apart. A score that multiplies coverage and yield
+rises when a gate is switched off, and a store nobody could read looks like a clean one.
+
+== Decision
+
+* `QualityReportEngine` takes the records of a plan as values (`QualityInputs`), examines every plan by itself
+  (`PlanExamination`) and derives all figures from the rows of the plans by one function (`CorpusFold`). The report of a
+  corpus of one plan is that of the plan, apart from the mode and the repaired landings.
+* Coverage is the steps that ran over every finding-filing step of the window. The admitted ones are a figure beside it.
+  A step whose last firing was refused is not covered; what its firings found stays in the yield. A skipped firing and
+  one that is still open are none: the step is `admitted_not_fired` with the reason its record gives.
+* The window ends when the report's step fires. `ReportWindow.inside` takes out what an archive holds beyond it, before
+  anything is examined.
+* Coverage and yield have no common score.
+* The population of a yield is the firings, so a step that ran twice is not twice as good.
+* The stage of a finding follows from its source. A source that has no place in the order of the stages has a count of its
+  own and is in no figure of the distance.
+* An input that could not be read is a `StoreReading` with a reason and never an empty list. The figures over it are lower
+  bounds or withheld, and the instruments that need it are `unmeasured` but show what they know: without the change
+  ledger the footprint has its differences and its coverage, and no path is called unplanned. Without readable step records or a plan instance no step has
+  a presence, and no finding is attributed.
+* Every figure over findings is added up per producer and version (`ReportCount.sumByProducer`), the figures over all
+  findings too: the producer is the step or the review bot, and the source where no step can be named. It is named also
+  when nobody knows whether the step ran, so that two versions stay apart.
+* A finding of a skipped or open firing, by its task or because that firing was the last one before it, is unattributed.
+  So is one of another phase, and one made before its step first fired. An earlier firing is not credited with them.
+* The gate escapes are the findings of the reviewers that were not released, an upper bound. They are withheld unless the
+  gates saw the reviewed tree. A gate did when it last ran in the newest loop-back iteration; the instants of the firings
+  say nothing, because the steps after the gates fire in that iteration too.
+* A pull request was reviewed at its merged head when any review covers it. The rounds are listed with the commit of
+  each.
+* A merge a required reviewer did not cover is, in this order: `unreviewed_by_waiver` when a consumed waiver names the
+  merged head, `merged_outside_finalize`, `refusal_misread` when the reviewer's last answer was a refusal, else
+  `barrier_skipped`.
+* The instruments are the closed enum `Instrument` and the aspects of the domains (`RetrospectiveAspectInstrument`), which
+  run only when their domain was detected over the realized footprint. The census is an instrument and counts itself.
+
+== Alternatives Considered
+
+* Coverage over the admitted steps alone: not taken, because switching off a gate that does not run would raise it.
+* A stage for the Q-Gate, the code review, the security audit and the analysis: not taken, because they run at several
+  points, and any place would move the distance without a finding having escaped.
+* An aspect as a job of the model or a script: not taken, because the report is derived from records alone.
+
+== Consequences
+
+* What `record-metrics` composes beyond the usage rows is not in the report.
+* The caller reads the stores and hands the versions of the steps and reviewers with the instant each began. Without them
+  every record is of the version `unstated`.
+
+== Source
+
+* `pm-workflow/src/main/java/de/planmarshall/workflow/report/QualityReportEngine.java`, `QualityChain.java`,
+  `ReviewRetrospective.java`, `UsageSection.java`, `InstrumentCensus.java`, `CorpusFold.java`
+* link:../../../../doc/specification/phase-workflows/05-finalize-review-metrics-descriptor.adoc#post-run-quality-report[Phase
+  Workflows § Post-Run Quality Report]

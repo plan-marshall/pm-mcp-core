@@ -23,7 +23,10 @@
  * read-only from the plan's archive entry and its records, its port-read sections
  * ({@link de.planmarshall.workflow.report.CompletionSections}), the text of its fix balance
  * ({@link de.planmarshall.workflow.report.FixBalanceSection}) and its tokens section
- * ({@link de.planmarshall.workflow.report.CompletionTokens}).</li>
+ * ({@link de.planmarshall.workflow.report.CompletionTokens});</li>
+ * <li>the engine of the quality report of a plan or a corpus
+ * ({@link de.planmarshall.workflow.report.QualityReportEngine}, PM-WF-30), which derives every figure from the records
+ * it is handed ({@link de.planmarshall.workflow.report.QualityInputs}) and gates nothing.</li>
  * </ul>
  * The routes, the event stream and the {@code pm-api} representation types are the assembly's; this package is the
  * logic they call. Everything here reads stores and records by path and holds no state of its own.
