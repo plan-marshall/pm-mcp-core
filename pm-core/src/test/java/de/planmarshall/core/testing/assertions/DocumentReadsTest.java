@@ -106,6 +106,10 @@ class DocumentReadsTest {
                 Arguments.of("\"\"\"\n        ../doc/specification/a.adoc\n        \"\"\""),
                 Arguments.of("Path.of(\"../doc/log-messages/pm-core.adoc\")"),
                 Arguments.of("URI.create(\"https://example.org/api/doc\")"),
+                Arguments.of("Path.of(\"../doc/plans.adoc\")"),
+                Arguments.of("Path.of(\"../archive.doc/plans/README.adoc\")"),
+                Arguments.of("Path.of(\"../doc/Traceability.adoc.bak\")"),
+                Arguments.of("root.resolve(\"doc\").resolveSibling(\"plans/README.adoc\")"),
                 Arguments.of("Path.of(\"..\", DOC, \"specification\")"),
                 Arguments.of("root.resolve(\"doc\").normalize().resolve(\"plans\")"),
                 Arguments.of("\"../doc/%s/a.adoc\".formatted(name)"));

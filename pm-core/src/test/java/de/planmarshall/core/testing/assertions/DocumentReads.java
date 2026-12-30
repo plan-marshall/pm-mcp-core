@@ -73,10 +73,13 @@ public class DocumentReads {
     private static final Set<String> DOCUMENTS =
             Set.of("specification", "plans", "implementation-watch", "Traceability.adoc");
 
-    /** A literal that names one of the documents itself. */
-    private static final Pattern NAMED = Pattern.compile("(?<![A-Za-z0-9_-])doc/("
+    /**
+     * A literal that names one of the documents itself, as whole segments: {@code doc/plans.adoc} and
+     * {@code archive.doc/plans} name none.
+     */
+    private static final Pattern NAMED = Pattern.compile("(?<![A-Za-z0-9_.-])doc/("
             + DOCUMENTS.stream().sorted().map(Pattern::quote).collect(Collectors.joining("|"))
-            + ")(?![A-Za-z0-9_-])");
+            + ")(?![A-Za-z0-9_.-])");
 
     /** The annotations whose text is a displayed name and no path. */
     private static final Set<String> DISPLAY_ANNOTATIONS = Set.of("DisplayName", "ParameterizedTest", "RepeatedTest");
@@ -84,8 +87,11 @@ public class DocumentReads {
     /** The last names of the calls that make a path of their arguments. */
     private static final Set<String> PATH_CALLS = Set.of("Path.of", "Paths.get", "resolve", "resolveSibling", "File");
 
-    /** A call chained to a path that adds a further part: {@code .resolve(} or {@code .resolveSibling(}. */
-    private static final Pattern CHAINED = Pattern.compile("\\s*\\.\\s*resolve(?:Sibling)?\\s*\\(\\s*");
+    /**
+     * A call chained to a path that adds a further part below it: {@code .resolve(}. {@code resolveSibling} puts its
+     * argument beside the path and adds nothing below it.
+     */
+    private static final Pattern CHAINED = Pattern.compile("\\s*\\.\\s*resolve\\s*\\(\\s*");
 
     /** A path that only climbs to {@code doc}: {@code ../doc}, {@code ../../doc} and so on. */
     private static final Pattern CLIMB = Pattern.compile("(?:\\.\\./)+doc");
