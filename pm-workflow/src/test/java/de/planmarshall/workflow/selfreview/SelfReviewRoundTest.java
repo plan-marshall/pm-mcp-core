@@ -645,7 +645,7 @@ class SelfReviewRoundTest {
                             new FileVersion("old/A.java", "TASK-2", null),
                             new FileVersion("old/A.java", "TASK-3", GUARDED),
                             new FileVersion("new/A.java", "TASK-4", UNGUARDED),
-                            new FileVersion("old/A.java", "TASK-4", "class Other { }")), "the file went twice"));
+                            new FileVersion("old/A.java", "TASK-4", "class Other { }")), "the file left its path twice"));
         }
 
         @Test

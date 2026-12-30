@@ -71,19 +71,19 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 * A guard that a weaker one of a listed pair replaced is a candidate, and its reason names the weaker one when
   that is asked about the same. The guards of a member the change deleted are one candidate.
 * The comparison is always base against head, in every round.
-* The writer of a removal is the one whose change was the last after which the guard went missing for good. The
-  footprint is rebuilt as each handed version left it, because a guard can move to another file before it is deleted
-  there; the versions of a file that is gone again and those under the old path of a renamed one belong to it. A renamed
-  file lies under its old path until a change empties that, whatever was written under the new one before. Where a
-  new file took the old path, its versions begin with the change that made the move, and when several changes can be that
-  one, no removal of the round has a writer. Where another file stood under the
-  new path before, that is the only change that shows the move: it left the old path empty, or wrote both paths and left
-  the new one empty or the text of one under the other. A change that wrote both paths and shows none of this moved
-  nothing. Without such a change, or with several, nobody knows when the files changed places, and no removal of the
-  round has a writer. A file on its way over a third path is found there by its members. When no handed version tells
-  where it lay, because no other new file shares half of its lines, a guard that was there before and is missing after
-  has no writer; so it is after a deletion before the file is written anew. A candidate of several lines names the one whose change completed it.
-  Without such versions it is `not_derived`; no writer is guessed.
+* The writer of a removal is the one whose change was the last after which the guard went missing for good. A candidate
+  of several lines names the one whose change completed it. The footprint is rebuilt as each handed version left it,
+  because a guard can move to another file before it is deleted there; the versions of a file that is gone again belong
+  to it. Without such versions the writer is `not_derived`; no writer is guessed.
+* A renamed file lies under its old path until a change empties that, whatever was written under the new one before.
+** Where a new file took the old path, its versions begin with the change that made the move. When several changes can be
+   that one, no removal of the round has a writer.
+** Where another file stood under the new path before, only a change that shows the move can be it: it left the old path
+   empty, or wrote both paths and left the new one empty or the text of one under the other. Without such a change, or
+   with several, nobody knows when the files changed places, and no removal of the round has a writer.
+** A file on its way over a third path is found there by its members. When no other new file shares half of its lines, no
+   version tells where it lay, as after a deletion before it is written anew. A guard that was there before and is
+   missing after has no writer then.
 
 == Alternatives Considered
 
