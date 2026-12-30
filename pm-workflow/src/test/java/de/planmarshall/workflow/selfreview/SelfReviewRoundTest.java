@@ -628,7 +628,7 @@ class SelfReviewRoundTest {
         }
 
         @Test
-        @DisplayName("a file whose old path another one took names nobody when several changes can be the move")
+        @DisplayName("a file whose old path another one took names nobody that the versions do not show")
         void severalPossibleMoves() {
             var files = List.of(new ChangedContent("new/A.java", "old/A.java", GUARDED, UNGUARDED),
                     changed("old/A.java", null, "class Other { }"));
@@ -641,11 +641,12 @@ class SelfReviewRoundTest {
                     new FileVersion("old/A.java", "TASK-3", "class Other { }")), "two changes wrote both paths"),
                     () -> assertNull(removedBy(files, stub, removal, moved,
                             new FileVersion("old/A.java", "TASK-4", "class Other { }")), "no change wrote both paths"),
-                    () -> assertNull(removedBy(files, new FileVersion("old/A.java", "TASK-1", UNGUARDED),
+                    () -> assertEquals("TASK-4", removedBy(files,
+                            new FileVersion("old/A.java", "TASK-1", UNGUARDED),
                             new FileVersion("old/A.java", "TASK-2", null),
                             new FileVersion("old/A.java", "TASK-3", GUARDED),
                             new FileVersion("new/A.java", "TASK-4", UNGUARDED),
-                            new FileVersion("old/A.java", "TASK-4", "class Other { }")), "the file left its path twice"));
+                            new FileVersion("old/A.java", "TASK-4", "class Other { }")), "the third one had restored it"));
         }
 
         @Test
