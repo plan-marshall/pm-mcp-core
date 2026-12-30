@@ -323,19 +323,74 @@ class KitRegistryStoreTest {
         }
 
         @Test
-        @DisplayName("a replacing item keeps its job and stays usable as long as it replaces")
+        @DisplayName("a replacing item keeps its job and can be refused like every other")
         void replacingItemStaysValid() {
             var fitting = skill(id("b")).toBuilder().provides(JOB).build();
             store.add(fitting, 0L);
             store.replace(shipped.id(), fitting.id(), 1L);
             var otherJob = fitting.toBuilder().provides("standards:css").build();
+            var refusal = refused(() -> store.update(otherJob, 2L));
+            var refusedRegistry = store.changeStatus(fitting.id(), KitStatus.refused("level_1"), 2L);
 
             assertAll(
-                    () -> assertEquals(KitStoreRefusal.Reason.REPLACEMENT_INVALID,
-                            refused(() -> store.update(otherJob, 2L)), "another job is refused"),
-                    () -> assertEquals(KitStoreRefusal.Reason.REPLACEMENT_INVALID,
-                            refused(() -> store.changeStatus(fitting.id(), KitStatus.refused("level_1"), 2L)),
-                            "a refusal would leave the job undone"));
+                    () -> assertEquals(KitStoreRefusal.Reason.REPLACEMENT_INVALID, refusal,
+                            "another job is refused"),
+                    () -> assertEquals(KitStatus.refused("level_1"),
+                            refusedRegistry.registered().get(fitting.id()).status(), "the item is refused"),
+                    () -> assertEquals(List.of(shipped.item()), refusedRegistry.available(),
+                            "the shipped item is in force again"));
+        }
+
+        @Test
+        @DisplayName("a refusal of an already refused item writes nothing")
+        void secondRefusalLeavesRevision() throws Exception {
+            var item = skill(id("b"));
+            store.add(item, 0L);
+            var first = store.refuse(item.id(), "content_refused", entry -> entry.digests().equals(item.digests()));
+            var before = document();
+            var second = store.refuse(item.id(), "other", entry -> true);
+
+            assertAll(
+                    () -> assertTrue(first, "the first refusal writes the status"),
+                    () -> assertFalse(second, "the second refusal writes nothing"),
+                    () -> assertEquals(2L, store.read().revision(), "the revision stays after the second refusal"),
+                    () -> assertArrayEquals(before, document(), "the document stays after the second refusal"));
+        }
+
+        @Test
+        @DisplayName("a refusal after another writer changed the entry keeps that writer's entry")
+        void refusalKeepsTheOtherWritersEntry() {
+            var item = skill(id("b"));
+            store.add(item, 0L);
+            var changed = item.toBuilder().digests(KitItemFixtures.skillDigests()).build();
+            store.update(changed, 1L);
+
+            var written = store.refuse(item.id(), "content_refused", entry -> entry.digests().equals(item.digests()));
+
+            assertAll(
+                    () -> assertFalse(written, "the refusal does not write against the changed digests"),
+                    () -> assertEquals(changed, store.read().registered().get(item.id()),
+                            "the other writer's entry stands"),
+                    () -> assertEquals(2L, store.read().revision(), "the other writer's revision stands"));
+        }
+
+        @Test
+        @DisplayName("a refusal loses the pin an update_available item held")
+        void refusalLosesTheNewPin() {
+            var item = skill(id("b"));
+            store.add(item, 0L);
+            var newer = new KitSource(KitSourceKind.GIT, item.source().location(), item.source().subpath(),
+                    KitItemFixtures.commit(), null);
+            store.changeStatus(item.id(), KitStatus.updateAvailable(newer), 1L);
+
+            var written = store.refuse(item.id(), "content_refused", entry -> true);
+
+            assertAll(
+                    () -> assertTrue(written, "the refusal is written"),
+                    () -> assertEquals(KitStatus.refused("content_refused"),
+                            store.read().registered().get(item.id()).status(), "the status is refused alone"),
+                    () -> assertTrue(store.read().registered().get(item.id()).status().newSource() == null,
+                            "the new pin is gone"));
         }
 
         @Test
