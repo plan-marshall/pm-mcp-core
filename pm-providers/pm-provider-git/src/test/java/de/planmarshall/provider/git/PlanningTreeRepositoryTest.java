@@ -160,6 +160,7 @@ class PlanningTreeRepositoryTest extends JGitOperationsFixtures {
     @DisplayName("the plan reads its planning tree at main_sha, and the checkout is unchanged to the byte")
     void whateverTheCheckoutHolds(Checkout state) throws Exception {
         put(state);
+        var head = git.open(checkout).value().head();
         var before = bytes();
 
         var tree = ready(Need.PLANNING);
@@ -171,6 +172,7 @@ class PlanningTreeRepositoryTest extends JGitOperationsFixtures {
                 () -> assertEquals(readme + " moved on", Files.readString(Path.of(tree).resolve("README.md")),
                         "the tree holds the files of the base"),
                 () -> assertTrue(before.containsKey(".git/index"), "the comparison covers the index"),
+                () -> assertEquals(head, git.open(checkout).value().head(), "the branch of the checkout stands still"),
                 () -> assertEquals(before, after, "the checkout is as it was to the byte"));
     }
 

@@ -11,6 +11,7 @@ package de.planmarshall.core.build;
 
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.UncheckedIOException;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
@@ -96,7 +97,7 @@ public class PlanningWorktrees {
             return new WorkflowStatusStore(plan.ofPlan(name)).read()
                     .flatMap(status -> Optional.ofNullable(status.worktreePath()))
                     .filter(path -> Path.of(path).endsWith(Path.of(BaselineWorktreePlan.ROOT, name))).isPresent();
-        } catch (StoreRefusal | UncheckedIOException e) {
+        } catch (StoreRefusal | UncheckedIOException | InvalidPathException e) {
             LOGGER.debug(e, "The plan %s cannot be read, so %s may be its worktree", name, name);
             return true;
         }

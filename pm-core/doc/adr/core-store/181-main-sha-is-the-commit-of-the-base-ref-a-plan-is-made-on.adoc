@@ -19,7 +19,7 @@ push remote has no such branch, a first fetch can fail, and nothing said what th
 * The description of `main_sha` in `status.schema.json` says which commit it is, with the two cases of a local base
   branch, and that planning reads the tree at it and the branch of a planned change starts at it. The shape is
   unchanged, the format version stays 1 (R13), and the digest of the changed schema is
-  `451ac694a50330c778293cc7d088dfba598e4296daa9a16b5b931154da922fc8`.
+  `1f0345ce9358680f650dc5d4d7aeb3343e0b9c5794d676bbff692d123c994ba7`.
 * `WorkflowStatus.mainSha()` and `withMainSha(commit)` read and write the member. It stays a retained member, because
   adapters outside this repository write it as one.
 * `withFact(name)` adds one fact that holds to `facts` and keeps every other one. A base whose fetch failed is said

@@ -266,7 +266,7 @@ boolean postRunOnly) {
     private static final String PRECONDITION_UNMET = "precondition_unmet";
     /** The kinds of a footprint violation only the operator ends. */
     private static final Set<String> OPERATOR_FOOTPRINTS = Set.of("protected_path", "baseline_dirty");
-    private static final JsonFactory FACTS = new JsonFactory();
+    private static final JsonFactory JSON = new JsonFactory();
     private static final String MAIN_SHA = "main_sha";
     private static final String FACTS_MEMBER = "facts";
     private static final Pattern BASE_COMMIT = Pattern.compile("^[0-9a-f]{40}$");
@@ -475,8 +475,17 @@ boolean postRunOnly) {
 
     /** @return the commit of the base the plan was made on, {@code main_sha}; empty before the base stamp */
     public Optional<String> mainSha() {
-        return Optional.ofNullable(retained.get(MAIN_SHA)).map(raw -> raw.replace("\"", ""))
+        return Optional.ofNullable(retained.get(MAIN_SHA)).flatMap(WorkflowStatus::text)
                 .filter(BASE_COMMIT.asMatchPredicate());
+    }
+
+    /** @return the text of a member that is a JSON string */
+    private static Optional<String> text(String member) {
+        try (var parser = JSON.createParser(member)) {
+            return parser.nextToken() == JsonToken.VALUE_STRING ? Optional.of(parser.getText()) : Optional.empty();
+        } catch (IOException _) {
+            return Optional.empty();
+        }
     }
 
     /**
@@ -500,8 +509,8 @@ boolean postRunOnly) {
     public WorkflowStatus withFact(String name) {
         Objects.requireNonNull(name, "name");
         var facts = new StringWriter();
-        try (var parser = FACTS.createParser(retained.getOrDefault(FACTS_MEMBER, "{}"));
-             var generator = FACTS.createGenerator(facts)) {
+        try (var parser = JSON.createParser(retained.getOrDefault(FACTS_MEMBER, "{}"));
+             var generator = JSON.createGenerator(facts)) {
             generator.writeStartObject();
             parser.nextToken();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
@@ -932,7 +941,7 @@ boolean postRunOnly) {
 
         /** @return the text member {@code kind} of the facts; empty when they have none or are no JSON */
         private String factKind() {
-            try (var parser = FACTS.createParser(facts)) {
+            try (var parser = JSON.createParser(facts)) {
                 parser.nextToken();
                 while (parser.nextToken() == JsonToken.FIELD_NAME) {
                     var name = parser.currentName();

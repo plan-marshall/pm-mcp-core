@@ -222,11 +222,15 @@ class PlanningWorktreePlanTest {
                     .worktreePath(worktree).build());
         }
 
-        @ParameterizedTest(name = "the plan ''planning-<id>'' can be read: {0}")
-        @ValueSource(booleans = {true, false})
+        @ParameterizedTest(name = "the record of the plan ''planning-<id>'' holds {0}")
+        @ValueSource(strings = {"its worktree", "no path", "no document"})
         @DisplayName("never touches the worktree of a plan whose id is the name of the planning tree")
-        void namesakes(boolean readable) throws Exception {
-            namesake(readable ? statusWith("/project/.marshall/local/worktrees/" + name) : new byte[]{'{'});
+        void namesakes(String content) throws Exception {
+            namesake(switch (content) {
+                case "its worktree" -> statusWith("/project/.marshall/local/worktrees/" + name);
+                case "no path" -> statusWith("/project/\0" + name);
+                default -> new byte[]{'{'};
+            });
 
             assertAll(
                     () -> assertEquals(new Outcome.Failed<>("worktree_of_a_plan"), ready(Need.PLANNING),

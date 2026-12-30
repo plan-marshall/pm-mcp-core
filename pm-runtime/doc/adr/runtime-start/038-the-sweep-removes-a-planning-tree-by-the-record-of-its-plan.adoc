@@ -34,7 +34,9 @@ A step of the recovery after a start:: Not taken. A tree nobody reads harms nobo
 
 == Consequences
 
-A stop between the removal and its record leaves a removal without a record. The assembly registers the step with its worktree port per project.
+A stop between the removal and its record leaves a removal without a record. The step runs once the assembly registers it
+with its worktree port per project, which `doc/plans/owed-outside.adoc` holds as owed; until then no planning tree is
+removed by the sweep.
 
 == Source
 

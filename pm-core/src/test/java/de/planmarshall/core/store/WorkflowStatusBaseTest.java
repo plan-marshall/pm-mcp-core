@@ -56,6 +56,22 @@ class WorkflowStatusBaseTest {
     }
 
     @Test
+    @DisplayName("reads a commit another writer spelled with an escape, and none in a member that is no string")
+    void spelledMainSha() {
+        var commit = "a" + Generators.strings("0123456789abcdef", 39, 39).next();
+        var digits = "1".repeat(40);
+
+        assertAll(
+                () -> assertEquals(Optional.of(commit),
+                        status(Map.of("main_sha", "\"\\u0061" + commit.substring(1) + "\"")).mainSha(),
+                        "the escape is the character it stands for"),
+                () -> assertEquals(Optional.empty(), status(Map.of("main_sha", digits)).mainSha(),
+                        "a number is no commit"),
+                () -> assertEquals(Optional.empty(), status(Map.of("main_sha", "\"" + commit)).mainSha(),
+                        "a torn text is no commit"));
+    }
+
+    @Test
     @DisplayName("adds a fact once and keeps the others with everything in them")
     void facts() {
         var kept = "\"ci_status\":{\"checks\":[1,2]}";
