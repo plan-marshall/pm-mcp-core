@@ -423,7 +423,8 @@ class CountProseDetectorTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"* a\n+\n[source]\nshown\n* b\n", ". a\n+\n[literal]\nshown\nshown\n. b\n",
                 "* a\n** n\n+\n[source]\nshown\n** m\n* b\n", "* a\n+\n[source]\n- shown\n* b\n",
-                "a:: text\n+\n[source]\nshown\nb:: text\n", "* a\n+\n--\n[source]\n* shown\n--\n* b\n"})
+                "a:: text\n+\n[source]\nshown\nb:: text\n", "* a\n+\n--\n[source]\n* shown\n--\n* b\n",
+                "* a\n+\n[source]\n./shown\n* b\n", "* a\n+\n[source]\n\n* b\n"})
         @DisplayName("the next item of the list ends a text with a verbatim style")
         void itemBehindATextWithAStyle(String items) {
             var text = "== A\n\nThe %s flags:\n\n" + items;
