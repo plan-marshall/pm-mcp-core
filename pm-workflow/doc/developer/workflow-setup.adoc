@@ -161,7 +161,7 @@ precedes the write, and the enrolment that carries the mark is written at `proje
 Every write of an enrolment, `Enrolments.enrol`, checks the pair again under its locks (link:../../../pm-runtime/doc/developer/runtime-enrolment.adoc#_the_identity_mark_of_an_enrolment[Enrolments § The
 Identity Mark of an Enrolment]), because the act reads a snapshot.
 
-Tests: `ProjectMarkActsTest`; `IdentityMarkSpecificationTest` holds the specification to the act, refusal and event
-names. Design decisions
+Tests: `ProjectMarkActsTest`, which also pins the name of the act as a literal; the names of the events are pinned by
+`IdentityMarkEventTest` and the code of the refusal by `IdentityMarkRulesTest`, both of `pm-core`. Design decisions
 link:../adr/workflow-setup/004-the-identity-mark-act-refusal-and-events.adoc[ADR workflow-setup/004] and
 link:../../../pm-core/doc/adr/core-config/018-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/018].
