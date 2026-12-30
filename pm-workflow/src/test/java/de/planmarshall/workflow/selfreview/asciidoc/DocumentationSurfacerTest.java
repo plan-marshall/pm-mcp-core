@@ -60,6 +60,16 @@ class DocumentationSurfacerTest {
                 "the whole passage around the line");
     }
 
+    @ParameterizedTest(name = "line {0} brings {1} to {2}")
+    @CsvSource({"4, 3, 5", "9, 8, 10", "12, 7, 13", "15, 14, 16", "18, 1, 20"})
+    @DisplayName("the passage around a hunk is the smallest block it stands in, also one that holds other blocks")
+    void passagesInBlocks(int line, int first, int last) {
+        var text = "== A\n\n====\ntext\n====\n\n****\n--\ntext\n--\n\nmore\n****\n====\nx\n====\n\nEnd.\n====\nopen";
+
+        assertEquals(new LineRange(first, last), surfacer.enclosingPassage(text, new LineRange(line, line)),
+                "the whole passage around the line");
+    }
+
     @Test
     @DisplayName("it covers AsciiDoc with both detectors, says its limits, and declares no symbol")
     void registration() {

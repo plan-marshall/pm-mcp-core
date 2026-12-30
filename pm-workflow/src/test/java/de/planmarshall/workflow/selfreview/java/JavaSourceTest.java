@@ -129,6 +129,15 @@ class JavaSourceTest {
         assertFalse(member("Outer#open").hasBody(), "an abstract method has no body");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"non value;", "private final non value = new non();", "non[] value;",
+            "String @Tag(name = 1) [] value = new String[0];", "@Tag(name = 1) String value = \"\";"})
+    @DisplayName("a field has its name whatever its type is called and whatever annotates the type")
+    void nameOfAField(String field) {
+        assertEquals(List.of("A#value"), JavaSource.of("class A {\n" + field + "\n}\n").members().stream()
+                .map(Member::key).toList(), "the one field of the type");
+    }
+
     @Test
     @DisplayName("the arguments of a type written in capitals are no fields")
     void typeInCapitals() {

@@ -393,7 +393,8 @@ class CountProseDetectorTest {
         @ValueSource(strings = {" The three flags.", "\tThe three flags.", " shown\nThe three flags.",
                 "[.wide]\n The three flags.", "[source]\nThe three flags.", "[listing#own]\nThe three flags.",
                 "[comment]\n The three flags.", "[source,text]\n--\nThe three flags.\n--",
-                "[literal]\n* The three flags."})
+                "[literal]\n* The three flags.", "[\"source\"]\nThe three flags.", "['source',text]\nThe three flags.",
+                "[source]\nshown\n[normal]\nThe three flags.", "====\n[listing]\nshown\n[x]\nThe three flags.\n===="})
         @DisplayName("a text that is shown as written states no count")
         void textShownAsWritten(String shown) {
             assertTrue(added("== A\n\n" + shown + "\n\n* a\n* b\n").isEmpty(), "nobody states a count here");
@@ -402,7 +403,8 @@ class CountProseDetectorTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"The three flags.", "[normal]\n The three flags.", "[NOTE]\n The three flags.",
                 "[quote]\n____\nx\n____\n\nThe three flags.", "[source]\nx\n\nThe three flags.",
-                "[source]\n====\nx\n====\n\nThe three flags."})
+                "[source]\n====\nx\n====\n\nThe three flags.", "====\n[source]\nx\n====\nThe three flags.",
+                "[comment]\nx\n[normal]\nThe three flags.", "[\"two words\"]\nThe three flags."})
         @DisplayName("a text with another style or behind one shown as written states its count")
         void textWithAnotherStyle(String text) {
             assertEquals(1, added("== A\n\n" + text + "\n\n* a\n* b\n").size(), "the list has two items");
@@ -435,6 +437,28 @@ class CountProseDetectorTest {
 
             assertTrue(added("== A\n\nThe two rows follow:\n" + table).isEmpty(), "the table has two rows");
             assertEquals(1, added("== A\n\nThe four rows follow:\n" + table).size(), "it does not have four");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @CsvSource(delimiter = '~', textBlock = """
+                [cols="1",format=csv,options=noheader]  ~ |===
+                [cols="1",separator=!,options=noheader] ~ |===
+                [cols="1",options=noheader]             ~ ,===
+                """)
+        @DisplayName("a table whose cells are written in another way has no size that is known")
+        void foreignCells(String attributes, String delimiter) {
+            var table = attributes + "\n" + delimiter + "\na|b|c\nd|e|f\n" + delimiter + "\n";
+
+            assertTrue(added("== A\n\nThe two rows:\n\n" + table).isEmpty(), "the line is no border of a cell here");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"[cols=\"1\",format=psv,options=noheader]",
+                "[cols=\"1\",separator=|,options=noheader]"})
+        @DisplayName("a table that names the usual way to write its cells is counted")
+        void usualCells(String attributes) {
+            assertEquals(1, added("== A\n\nThe two rows:\n\n" + attributes + "\n|===\n|a|b\n|c|d\n|===\n").size(),
+                    "the table has four rows");
         }
 
         @Test
