@@ -141,6 +141,22 @@ class ClosedSetProseDetectorTest {
                 .size(), "only the rows of data hold members");
     }
 
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '~', textBlock = """
+            |`build` .2+|both #|`%s`                       ~ run ~ 1
+            |`build` .2+|both #|`%s`                       ~ job ~ 0
+            |`build` |both #|`%s` |both                    ~ run ~ 1
+            2+|`build` #|`%s` |`other`                     ~ run ~ 1
+            2+|`build` #|`%s` |`other`                     ~ job ~ 0
+            """)
+    @DisplayName("a member is what stands in the first column, also below a cell over two rows")
+    void spannedRows(String rows, String second, int expected) {
+        assertEquals(expected, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
+                "== Kinds\n\nThe closed set: `build`, `job`.\n\n[cols=\"1,1\"]\n|===\n"
+                        + rows.formatted(second).replace("#", "\n") + "\n|===\n")))).size(),
+                "the first column holds the two members");
+    }
+
     @ParameterizedTest(name = "{0}, {1}")
     @CsvSource({"'', run, 1", "'', job, 0", "'[cols=\"1,1\"]', run, 1", "'[cols=\"1,1\"]', job, 0"})
     @DisplayName("only the first cell of a row is a member, however its cells are written")

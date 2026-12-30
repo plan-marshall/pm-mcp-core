@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.selfreview.asciidoc;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -302,6 +303,37 @@ class CountProseDetectorTest {
         }
 
         @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"====", "****", "____"})
+        @DisplayName("a compound block that is attached to nothing ends the list in front of it")
+        void compoundBlockBehindAList(String delimiter) {
+            var text = "== A\n\nThe %s flags:\n\n* a\n* b\n#\nThe three flags:\n\n* c\n* d\n* e\n#\n"
+                    .replace("#", delimiter);
+
+            assertAll(() -> assertTrue(added(text.formatted("two")).isEmpty(), "each sentence fits its own list"),
+                    () -> assertTrue(added(text.formatted("two").replace(delimiter + "\nThe", "\n" + delimiter
+                            + "\nThe")).isEmpty(), "also behind a blank line"),
+                    () -> assertEquals(1, added(text.formatted("five")).size(), "the first list has two items"));
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"====\ntext\n\n* inner\n====", "****\n--\n* inner\n--\n\n* more\n****",
+                "--\n====\n* inner\n====\n\n* more\n--"})
+        @DisplayName("a compound block attached to an item holds no item of the list, whatever it holds itself")
+        void attachedCompoundBlock(String block) {
+            var text = "== A\n\nThe %s flags:\n\n* a\n+\n" + block + "\n* b\n";
+
+            assertAll(() -> assertTrue(added(text.formatted("two")).isEmpty(), "the list has two items"),
+                    () -> assertEquals(1, added(text.formatted("three")).size(), "the inner item is none of it"));
+        }
+
+        @Test
+        @DisplayName("a list in a compound block ends with the block")
+        void listInACompoundBlock() {
+            assertTrue(added("== A\n\nThe one flag:\n\n* z\n\n====\nThe two flags:\n\n* a\n* b\n====\n* c\n").isEmpty(),
+                    "the item behind the block is another list");
+        }
+
+        @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"ifdef::x[]\n* a\nendif::[]\n* b\n* c\n", "* a\nifdef::x[]\n* b\nendif::[]\n* c\n"})
         @DisplayName("a list of which a condition holds a part has no known size")
         void conditionalItem(String list) {
@@ -327,6 +359,15 @@ class CountProseDetectorTest {
         @DisplayName("a cell over two rows counts as the cells it fills")
         void spannedCells() {
             var table = "\n[cols=\"1,1\"]\n|===\n.2+|a |b\n|c\n2+|d\n|===\n";
+
+            assertTrue(added("== A\n\nThe three rows follow:\n" + table).isEmpty(), "the table has three rows");
+            assertEquals(1, added("== A\n\nThe four rows follow:\n" + table).size(), "it does not have four");
+        }
+
+        @Test
+        @DisplayName("a cell over two rows in the first line of a table is one of its columns")
+        void spannedCellInTheFirstLine() {
+            var table = "\n|===\n.2+|a |b\n|c\n|d |e\n|===\n";
 
             assertTrue(added("== A\n\nThe three rows follow:\n" + table).isEmpty(), "the table has three rows");
             assertEquals(1, added("== A\n\nThe four rows follow:\n" + table).size(), "it does not have four");

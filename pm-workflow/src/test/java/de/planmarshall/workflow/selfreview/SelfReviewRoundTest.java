@@ -37,6 +37,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -627,6 +628,52 @@ class SelfReviewRoundTest {
                             new FileVersion("new/A.java", "TASK-4", UNGUARDED)), "the way back removed nothing"));
         }
 
+        @ParameterizedTest(name = "{0}")
+        @CsvSource({"Objects.requireNonNull(name); Objects.requireNonNull(name);",
+                "Validate.notBlank(name); Validate.notNull(name);"})
+        @DisplayName("two guards of one value on one line name the one who removed the second")
+        void twoGuardsOfOneValue(String both) {
+            var changed = changed("A.java", GUARDED.replace("Objects.requireNonNull(name);", both), UNGUARDED);
+            var kept = both.substring(both.indexOf(' ') + 1);
+
+            assertAll(() -> assertEquals("TASK-2", removedBy(changed,
+                    new FileVersion("A.java", "TASK-1", GUARDED.replace("Objects.requireNonNull(name);", kept)),
+                    new FileVersion("A.java", "TASK-2", UNGUARDED)), "the first one left a guard on the line"),
+                    () -> assertEquals("TASK-1", removedBy(changed, new FileVersion("A.java", "TASK-1", UNGUARDED),
+                            new FileVersion("A.java", "TASK-2", UNGUARDED + "\n")), "both guards went at once"));
+        }
+
+        @Test
+        @DisplayName("guards of two methods on one line name each its own writer")
+        void guardsOfTwoMethodsOnOneLine() {
+            var first = "void a(String x) { Objects.requireNonNull(x); }";
+            var second = "void b(String y) { Objects.requireNonNull(y); }";
+            var text = "class A { " + first + " " + second + " }\n";
+            var one = text.replace("Objects.requireNonNull(x); ", "");
+            var none = one.replace("Objects.requireNonNull(y); ", "");
+            var candidates = candidates(List.of(changed("A.java", text, none)),
+                    new FileVersion("A.java", "TASK-1", one), new FileVersion("A.java", "TASK-2", none));
+
+            assertEquals(List.of("A#a TASK-1", "A#b TASK-2"), candidates.stream()
+                    .map(each -> (each.candidate().reason().contains("A#a") ? "A#a " : "A#b ") + each.removedBy())
+                    .sorted().toList(), "each guard went with its own change");
+        }
+
+        @Test
+        @DisplayName("a file deleted, written anew and deleted again names nobody for what the first deletion took")
+        void deletedAgain() {
+            var deleted = changed("A.java", GUARDED, null);
+            var first = new FileVersion("A.java", "TASK-1", null);
+            var last = new FileVersion("A.java", "TASK-3", null);
+
+            assertAll(() -> assertNull(removedBy(deleted, first, new FileVersion("A.java", "TASK-2", UNGUARDED), last),
+                    "one deleted it, one wrote it anew"),
+                    () -> assertEquals("TASK-3", removedBy(deleted, first,
+                            new FileVersion("A.java", "TASK-2", GUARDED), last), "the second one had brought it back"),
+                    () -> assertEquals("TASK-1", removedBy(deleted, first,
+                            new FileVersion("B.java", "TASK-2", "class B { }")), "a plain deletion has its writer"));
+        }
+
         @Test
         @DisplayName("two guards of one condition name the one who removed the second")
         void twoGuardsOfOneCondition() {
@@ -771,11 +818,15 @@ class SelfReviewRoundTest {
         }
 
         private @Nullable String removedBy(List<ChangedContent> files, FileVersion... versions) {
+            return candidates(files, versions).getFirst().removedBy();
+        }
+
+        private List<RoundCandidate> candidates(List<ChangedContent> files, FileVersion... versions) {
             var input = RoundInput.builder().scope(FULL)
                     .surface(ReviewSurface.of(files))
                     .detectedDomains(Set.of("java")).diagnostics(List.of()).worktree("/work").sinceAnchor(List.of())
                     .versions(List.of(versions)).build();
-            return open(input).candidates().getFirst().removedBy();
+            return open(input).candidates();
         }
 
         @Test

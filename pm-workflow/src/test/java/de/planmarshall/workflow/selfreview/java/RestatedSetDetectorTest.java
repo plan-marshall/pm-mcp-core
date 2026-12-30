@@ -11,6 +11,7 @@ package de.planmarshall.workflow.selfreview.java;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -95,6 +96,29 @@ class RestatedSetDetectorTest {
 
         assertEquals(1, added(constant, user("ok(Set.of(\"a\", \"b\"));")).size(), "the set of the constant");
         assertTrue(added(constant, user("ok(Set.of(\"c\", \"d\"));")).isEmpty(), "the annotation declares none");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ok(Set.of(\"\\142uild\", \"job\", \"commit\"));",
+            "ok(Set.of(\"\\u0062uild\", \"job\", \"commit\"));",
+            "ok(Set.of(\"\"\"\n build\\\n \"\"\", \"job\", \"commit\"));"})
+    @DisplayName("a value is the same however its characters are written, and the reason keeps the source")
+    void escapedValues(String statement) {
+        var plain = user("ok(Set.of(\"build\", \"job\", \"commit\"));");
+        var escaped = KIND.replace("\"build\"", "\"\\142uild\"");
+
+        assertAll(() -> assertEquals(1, added(KIND, user(statement)).size(), "the literals restate the enum"),
+                () -> assertEquals(1, added(escaped, plain).size(), "the enum has the same values"),
+                () -> assertFalse(added(KIND, user(statement)).getFirst().reason().contains("differs"),
+                        "no value differs from the declared"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"\\\\u0062uild", "\\\\142uild", "\\qbuild"})
+    @DisplayName("an escaped backslash begins no escape, and an escape that is none is read as written")
+    void escapedBackslash(String value) {
+        assertTrue(added(KIND, user("ok(Set.of(\"" + value + "\", \"job\", \"commit\"));")).stream()
+                .allMatch(each -> each.reason().contains("differs")), "the value is another one");
     }
 
     @Test

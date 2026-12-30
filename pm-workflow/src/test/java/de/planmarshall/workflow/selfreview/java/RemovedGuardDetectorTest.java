@@ -1020,11 +1020,23 @@ class RemovedGuardDetectorTest {
                 "the condition refused the value");
     }
 
-    @Test
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"record Why(String text) { }", "final class Why { }", "abstract static class Why { }",
+            "@Deprecated class Why { }", "@SuppressWarnings({\"a\", \"b\"}) final @java.lang.Deprecated class Why { }",
+            "record Why(@OneOf({\"a\"}) String text) { }", "enum Why { A }"})
     @DisplayName("a condition that throws behind a type declared in its branch is a guard")
-    void throwBehindALocalType() {
-        assertEquals(1, changed(method("if (name == null) { record Why(String text) { } throw new Refused(); }"),
+    void throwBehindALocalType(String type) {
+        assertEquals(1, changed(method("if (name == null) { " + type + " throw new Refused(); }"),
                 method("run();")).size(), "the condition refused the value");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"final class Why { void f() { throw new Refused(); } }",
+            "@Deprecated class Why { void f() { throw new Refused(); } }"})
+    @DisplayName("a throw in a type declared in a branch is none of the branch")
+    void throwInALocalType(String type) {
+        assertTrue(changed(method("if (name == null) { " + type + " stop(); }"), method("run();")).isEmpty(),
+                "the condition refused no value");
     }
 
     /** A file whose method loses its check, beside a file with a checked method: how many candidates there are. */
