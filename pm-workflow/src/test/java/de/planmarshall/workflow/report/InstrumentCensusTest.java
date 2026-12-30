@@ -245,6 +245,30 @@ class InstrumentCensusTest {
     }
 
     @Test
+    @DisplayName("declare the step records as a precondition when they do not measure without them")
+    void preconditionOfTheSteps() {
+        var report = engine().report(plan.toBuilder().steps(StoreReading.missing("no_steps")).build());
+
+        assertEquals(List.of(), report.instruments().stream().filter(each -> "no_steps".equals(each.reason()))
+                .filter(each -> !each.falsifiablePreconditions().contains("the step records can be read"))
+                .map(QualityReportRecord.Instrument::instrument).toList(), "each names what it needs");
+    }
+
+    @Test
+    @DisplayName("get no reason and no finding without a text")
+    void blankTexts() {
+        List<RetrospectiveAspectInstrument.Observation> none = List.of();
+
+        assertAll(() -> assertThrows(IllegalArgumentException.class, () -> StoreReading.missing(" "),
+                        "a store says why it was not read"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new RetrospectiveAspectInstrument.Result("", none), "an aspect says why it did not look"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new RetrospectiveAspectInstrument.Observation("", "de.example"),
+                        "a finding has a code of its own"));
+    }
+
+    @Test
     @DisplayName("name what they found")
     void findings() {
         var report = engine().report(notFired(plan, QualityFixtures.SONAR));

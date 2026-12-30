@@ -215,6 +215,25 @@ class ReviewRetrospectiveTest {
     }
 
     @Test
+    @DisplayName("finds no contradiction when the version changed between a finding and the observation of its review")
+    void versionChangedBeforeTheObservation() {
+        var found = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(1_990)).build();
+        var empty = review(1, BOT, State.PARTICIPATED_BUT_EMPTY, sha()).toBuilder().observedAt(START.plusSeconds(1_000))
+                .build();
+        var second = review(1, BOT, State.PARTICIPATED, merged).toBuilder().round(2)
+                .observedAt(START.plusSeconds(2_010)).build();
+        var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true)), empty, second),
+                found).toBuilder().versions(Map.of(BOT, List.of(new ProducerVersion(START, "1"),
+                        new ProducerVersion(START.plusSeconds(2_000), "2")))).build();
+
+        var reviewer = section(inputs).reviewers().getFirst();
+
+        assertAll(() -> assertEquals(List.of(), reviewer.contradictions(), "the finding belongs to the later review"),
+                () -> assertEquals(ReportCount.measured(0, 1, ZeroReason.FIRED).over(1, 1), reviewer.falsePositives(),
+                        "so the rate of its version is known"));
+    }
+
+    @Test
     @DisplayName("keeps the versions of a reviewer apart when nobody can read whether it came")
     void versionsWithoutParticipation() {
         var early = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(100)).build();
