@@ -1,4 +1,4 @@
-PLAN-AR-36 (no test reads the specification, five deliverables) runs since 2026-12-29, beside PLAN-CL-120 on the operator's word (three shared files, the second to land merges main). NEXT ACTION: analyze its landing. PLAN-AR-37 (the commands a project names itself, four deliverables) waits for PLAN-CL-120 and PLAN-AR-36. PLAN-AR-38 (a gate may consist of several jobs, four deliverables) comes after PLAN-AR-37 and waits for PLAN-CL-120 and PLAN-CL-122. None of them beside PLAN-KIT-16 or PLAN-KIT-18.
-OPERATOR DECISIONS: none open; the three of 2026-12-29 are recorded in epic.md.
+No plan runs. PLAN-AR-36 landed (#1358). NEXT ACTION: next, once PLAN-CL-120 of the closure epic has landed in full: its first part is on main (#1351), the second is open (#1359), a third follows. Then PLAN-AR-37 (the commands a project names itself, five deliverables) can be emitted. PLAN-AR-38 (a gate may consist of several jobs, four deliverables) comes after PLAN-AR-37 and waits for PLAN-CL-122 too. Neither runs beside PLAN-KIT-16 or PLAN-KIT-18.
+OPERATOR DECISIONS: none open.
 RUNNER: every next plan is handed over as /land-spec on Fable until further notice (operator, 2026-12-22); the ledger is landed before the hand-off.
-BEFORE THE CLOSE: PLAN-AR-36, PLAN-AR-37 and PLAN-AR-38 landed, R10 changed; then close on the operator's word.
+BEFORE THE CLOSE: PLAN-AR-37 and PLAN-AR-38 landed; then close on the operator's word. R10 was changed on 2026-12-30 (s7).
