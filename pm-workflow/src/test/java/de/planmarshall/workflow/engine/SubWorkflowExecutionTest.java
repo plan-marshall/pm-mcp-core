@@ -68,7 +68,6 @@ import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.engine.EngineFixtures.StepOutcome;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.VerificationRule;
-import de.planmarshall.workflow.verify.Violation;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
 
 /**
@@ -438,7 +437,8 @@ class SubWorkflowExecutionTest {
                     () -> twoEntriesEngine(callLine), "a call without a declared entry is refused");
 
             assertEquals(List.of(VerificationRule.INTERFACE_CALL_ENTRY), unverified.verification().violations()
-                    .stream().map(Violation::rule).toList(), "the verifier reports the missing call entry");
+                    .stream().map(UnitVerdict.RuleViolation::rule).toList(),
+                    "the verifier reports the missing call entry");
         }
 
         /*

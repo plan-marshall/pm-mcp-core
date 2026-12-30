@@ -22,13 +22,14 @@ import java.util.Optional;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.ast.WorkflowScope;
+import de.planmarshall.workflow.engine.UnitCatalog;
 
 /**
  * An immutable registry of registered {@link WorkflowDefinition} units (PM-IMPL-5, PM-WF-16).
  *
  * @since 0.1
  */
-public final class WorkflowCatalog {
+public final class WorkflowCatalog implements UnitCatalog {
 
     private static final WorkflowCatalog EMPTY = new WorkflowCatalog(Map.of());
 
@@ -71,6 +72,7 @@ public final class WorkflowCatalog {
      * @param id the unit identifier
      * @return the definition if registered
      */
+    @Override
     public Optional<WorkflowDefinition> find(String id) {
         return Optional.ofNullable(definitions.get(id));
     }

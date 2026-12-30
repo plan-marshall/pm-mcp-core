@@ -30,7 +30,10 @@ import org.junit.jupiter.api.Test;
 
 /**
  * The guard of the direction of the engine's dependencies: of the packages of this module, a class of
- * {@code workflow.engine} imports only {@code workflow.ast} and its own package.
+ * {@code workflow.engine} imports only its own package, {@code workflow.ast} and the packages below the engine, which
+ * are {@code workflow.dsl}, {@code workflow.input} and {@code workflow.finalize}. A package is below the engine as
+ * long as it imports none above it, and this test holds each of them to that: with {@code workflow.sanity}, which
+ * {@code workflow.finalize} uses, they import only {@code workflow.ast} and one another.
  * <p>
  * The scan reads the import lines of every source file of the package and compares the imports of another package of
  * the module with {@code src/test/resources/engine-caller-imports.txt}, the imports that reach back into a caller of
@@ -48,7 +51,13 @@ class EngineImportsTest {
     private static final Path FOUND = Path.of("target/engine-caller-imports-found.txt");
 
     /** The packages of this module the engine may use. */
-    private static final Set<String> ALLOWED = Set.of("de.planmarshall.workflow.ast", "de.planmarshall.workflow.engine");
+    private static final Set<String> ALLOWED = Set.of("de.planmarshall.workflow.ast", "de.planmarshall.workflow.engine",
+            "de.planmarshall.workflow.dsl", "de.planmarshall.workflow.input", "de.planmarshall.workflow.finalize");
+
+    /** The packages below the engine and what they stand on; none of them may import a package that is not here. */
+    private static final List<String> BELOW = List.of("ast", "dsl", "input", "finalize", "sanity");
+
+    private static final Path MAIN = Path.of("src/main/java/de/planmarshall/workflow");
 
     private static final String MODULE = "de.planmarshall.workflow.";
 
@@ -116,6 +125,28 @@ class EngineImportsTest {
                 "every listed type of the walk is a source file");
         assertFalse(baseline().stream().anyMatch(entry -> WALK.contains(entry.substring(0, entry.indexOf(' ')))),
                 "the baseline admits no import for a walk type");
+    }
+
+    @Test
+    @DisplayName("no package below the engine imports one above it")
+    void thePackagesBelowImportNoneAbove() throws IOException {
+        var above = new TreeSet<String>();
+        for (var below : BELOW) {
+            try (var files = Files.walk(MAIN.resolve(below))) {
+                for (var file : files.filter(file -> file.getFileName().toString().endsWith(".java")).toList()) {
+                    Files.readString(file).lines().map(IMPORT::matcher).filter(Matcher::find)
+                            .map(matcher -> matcher.group(1)).filter(imported -> imported.startsWith(MODULE))
+                            .filter(imported -> BELOW.stream().noneMatch(name -> imported.startsWith(MODULE + name
+                                    + ".")))
+                            .forEach(imported -> above.add(below + "/" + file.getFileName() + " " + imported));
+                }
+            }
+        }
+
+        assertEquals(Set.of(), above, "a package below the engine imports none above");
+        assertTrue(ALLOWED.stream().map(allowed -> allowed.substring(MODULE.length()))
+                .allMatch(allowed -> "engine".equals(allowed) || BELOW.contains(allowed)),
+                "the engine may use only packages below it");
     }
 
     private static Set<String> scan() throws IOException {

@@ -29,7 +29,7 @@
  * <li>the pure Phase 4 task logic:
  * {@link de.planmarshall.workflow.plan.TaskDescriptionSubmission} (the method-axis task order and the description
  * submission with its cost sizing), {@link de.planmarshall.workflow.plan.TaskRevision} (the targeted task revision,
- * revalidation and loop-back budget) and {@link de.planmarshall.workflow.plan.PlanQGateVerdict} (the mechanical
+ * revalidation and loop-back budget) and {@link de.planmarshall.workflow.engine.PlanQGateVerdict} (the mechanical
  * task-bundle checks and the Q-Gate verdict);</li>
  * <li>where the time of a plan went, {@link de.planmarshall.workflow.plan.PlanTime}, split into the closed
  * {@link de.planmarshall.workflow.plan.TimeGroup}s.</li>

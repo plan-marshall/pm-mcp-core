@@ -1131,7 +1131,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskWriter.java[Pla
 link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskDescriptionSubmission.java[TaskDescriptionSubmission],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskRevision.java[TaskRevision],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PlanQGateVerdict.java[PlanQGateVerdict]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/TaskGraphValidatorTest.java[TaskGraphValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest],
@@ -1360,7 +1360,7 @@ members and their provenance and phase, the references store with its declared-f
 capture, and the mechanical `plan.qgate` verdict and targeted revision logic): link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesRecord.java[ReferencesRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesCodec.java[ReferencesCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesStore.java[ReferencesStore],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PlanQGateVerdict.java[PlanQGateVerdict],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskRevision.java[TaskRevision]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReferencesCodecTest.java[ReferencesCodecTest],
@@ -1491,7 +1491,7 @@ record, and the Q-Gate of the plan: its mechanical findings filed as findings of
 through the findings write seam, the criterion rule of an implementing or testing task, and the second
 `derive-verification` whose unverified paths are flagged and never dropped):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/QgateBypass.java[QgateBypass],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PlanQGateVerdict.java[PlanQGateVerdict],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskWriter.java[PlanTaskWriter]
 
