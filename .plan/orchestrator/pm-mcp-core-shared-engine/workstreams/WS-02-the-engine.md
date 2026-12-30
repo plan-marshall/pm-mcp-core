@@ -24,4 +24,4 @@ pm's interpreter is separated from what pm does between two states, and the core
 
 ## Sequencing and Surface Notes
 
-- SE-03 needs SE-09, and waits outside for cuioss/cui-workflow#70, #73 and points 1 and 2 of #74.
+- SE-03 needs SE-09, and waits outside for cuioss/cui-workflow#73 and points 1 and 2 of #74; #70 has landed on 2026-12-30.
