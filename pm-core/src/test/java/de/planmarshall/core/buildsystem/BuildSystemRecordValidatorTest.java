@@ -17,8 +17,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -51,6 +49,15 @@ class BuildSystemRecordValidatorTest {
 
     private static final String SCHEMA = "de/planmarshall/core/buildsystem/build-system-v1.schema.json";
     private static final String FIXTURE = "build-system.json";
+
+    /**
+     * The canonical build verbs, the contract: the table of Job Runtime § Canonical Build Verb Set
+     * ({@code doc/specification/job-runtime/02-confinement-and-environment.adoc}), the server-only verbs
+     * {@code prepare} and {@code mutation} among them.
+     */
+    private static final Set<String> SPECIFIED_VERBS = Set.of("prepare", "clean", "compile", "test-compile",
+            "module-tests", "integration-tests", "e2e", "coverage", "mutation", "benchmark", "quality-gate",
+            "arch-gate", "verify", "install", "clean-install", "package");
 
     private static final Registries REGISTRIES = new Registries(Set.of("maven", "gradle", "npm", "pyproject"),
             Set.of("maven", "gradle", "npm", "pyproject"),
@@ -165,30 +172,10 @@ class BuildSystemRecordValidatorTest {
         }
 
         @Test
-        @DisplayName("the canonical verbs are the specification's canonical build verb list read by path")
-        void canonicalVerbsAreTheSpecificationList() throws Exception {
-            var verbs = new TreeSet<String>();
-            var state = 0;
-            for (var line : Files.readAllLines(
-                    Path.of("../doc/specification/job-runtime/02-confinement-and-environment.adoc"))) {
-                if (state == 0 && line.contains("[#canonical-build-verbs]")) {
-                    state = 1;
-                } else if (state == 1 && "|===".equals(line.strip())) {
-                    state = 2;
-                } else if (state == 2 && line.startsWith("|`")) {
-                    var end = line.indexOf('`', 2);
-                    if (end > 2) {
-                        verbs.add(line.substring(2, end));
-                    }
-                } else if (state == 2 && "|===".equals(line.strip())) {
-                    break;
-                }
-            }
-
-            assertAll(
-                    () -> assertFalse(verbs.isEmpty(), "The specification's verb table was read"),
-                    () -> assertEquals(verbs, new TreeSet<>(BuildSystemRecordValidator.CANONICAL_VERBS),
-                            "The canonical verbs are the specification's list"));
+        @DisplayName("the canonical verbs are the sixteen verbs of the canonical build verb set")
+        void canonicalVerbsAreTheSpecificationList() {
+            assertEquals(new TreeSet<>(SPECIFIED_VERBS), new TreeSet<>(BuildSystemRecordValidator.CANONICAL_VERBS),
+                    "The canonical verbs are the specification's list");
         }
     }
 

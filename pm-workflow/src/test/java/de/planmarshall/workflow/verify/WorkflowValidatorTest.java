@@ -381,7 +381,7 @@ class WorkflowValidatorTest {
      * combination enumerates, and nine switches without a compiled default, whose 19683 combinations, the absence of
      * each counted as a third value, pass the bound.
      */
-    private static final ConfigKeyRegistry CONFIG = ConfigKeyRegistry.of(Stream.concat(
+    static final ConfigKeyRegistry CONFIG = ConfigKeyRegistry.of(Stream.concat(
             Stream.of(new ConfigKeyRegistry.ConfigKey("project.review.mode",
                             new InputType.Enumeration(List.of("strict", "lenient")), true),
                     new ConfigKeyRegistry.ConfigKey("project.review.retries", new InputType.IntRange(0, 5), true)),
@@ -392,7 +392,8 @@ class WorkflowValidatorTest {
 
     private final WorkflowValidator validator = new WorkflowValidator(TestPrimitives.registry(), RELEASED,
             TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(), SchemaRegistry.defaults(),
-            TestPrimitives.catalog(), CONFIG, FactKindRegistry.empty());
+            TestPrimitives.catalog(),
+            new WorkflowValidator.Reads(CONFIG, FactKindRegistry.empty()));
 
     static List<String> refusedFixtures() {
         return VerifyFixtures.list(VerifyFixtures.REFUSED);

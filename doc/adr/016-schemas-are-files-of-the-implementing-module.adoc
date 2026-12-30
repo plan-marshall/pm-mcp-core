@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted; amended 2026-12-30 (PLAN-AR-36: no test opens a document of the specification, and a scan keeps it so)
 
 == Date
 
@@ -72,6 +72,48 @@ the job record, the lesson front matter, the pending entry and the workflow stat
   `pm-core`. A record the engine reads without having written it, at a boundary of a client or a harness, is the case
   that revisits this: validation there is a new decision and a new dependency.
 
+== Amendment of 2026-12-30: No Test Opens a Document of the Specification
+
+*What happened.* After the work package `adoc-reading-retired` test classes that read the specification were written
+again: at `85ce6f63a` nineteen test classes and the helper `SchemaPins` opened a file below `doc/specification`,
+`doc/plans` or `doc/implementation-watch` or `doc/Traceability.adoc`. A pull request that changes only such a file
+skips the build, and the specification is changed ahead of the code by design. On 2026-12-28 #1328 added the verb
+`prepare` to a table of the specification, its build was skipped, and `BuildSystemRecordValidatorTest` failed for every
+code pull request until #1331. On 2026-12-29 #1335 changed a table of Store Schemas 05, and
+`TimeGroupSpecificationTest` failed until #1337. Each time `main` was red for a state that was right.
+
+*Decision.*
+
+* *Own inputs only* holds for every document of the specification: no test opens a file below `doc/specification`,
+  `doc/plans` or `doc/implementation-watch`, nor `doc/Traceability.adoc`.
+* A closed list or a value a test takes from the specification is a literal in the test. Its comment names the section
+  it comes from and says that it is the contract. The pull request that changes the code changes the literal; nothing
+  in the build compares the literal with the specification any more.
+* A test that says something about a document alone and nothing about the code is not written.
+* The scan `DocumentReads` of `pm-core:tests` (ADR link:012-generator-artifacts.adoc[012]) finds a test source that
+  names one of these documents as a file to open, in one literal, as a base with a variable rest or in separate
+  segments, and every module with tests runs it over its own test tree in a thin `DocumentReadScanTest`. A class whose
+  literal opens no such file is excepted by its name with the reason, and an exception without a hit fails the scan.
+  An exception covers every literal of its class, so a reader added to an excepted class later is not found. The scan
+  reads text: its Javadoc states the forms it does not find.
+* `AdrLinkTargetsTest` is the one exception that looks at these trees: it asks whether a file an ADR cites exists and
+  reads none of them. It breaks only when a cited file is renamed or deleted, by a pull request that then skips the
+  build; the runbook `land-spec` names that case (`.claude/skills/land-spec/references/evidence.md`: the tests of
+  `pm-core` run after the last move or deletion of a document).
+* The trees `doc/adr` and `doc/developer` count as code for the skip, because tests of the ADRs and the guides stay
+  (ADR link:015-the-docs-only-build-skip-with-a-code-include-list.adoc[015], amended the same day).
+
+*Alternatives considered.* A second file beside the test that holds the list: rejected, the list is small and the
+test is where its reader looks. Building every documentation pull request again (`**/doc/**` as code): rejected by the
+operator on 2026-12-29, because 31 of the 663 merges of a month changed specification or package documents alone. A
+check outside the build that compares the specification with the code: not taken here; it belongs beside `trace.py` in
+the documentation repository.
+
+*Consequences.* A list the specification changes ahead of the code no longer fails a test, and a list the code changes
+without the specification no longer fails one either: the pull request that changes the code keeps the specification
+in step. `SchemaPins` no longer reads the table of the configuration file kinds; it holds every schema file of a module
+against its pin and still reads the ADR a pin names.
+
 == Source
 
 * The work package `schema-files-foundation` (`doc/plans/schema-files-foundation.adoc`) as it stood on `origin/main`
@@ -80,3 +122,6 @@ the job record, the lesson front matter, the pending entry and the workflow stat
   link:009-no-build-skip-for-a-specification-only-pull-request.adoc[009],
   link:012-generator-artifacts.adoc[012] and link:015-the-docs-only-build-skip-with-a-code-include-list.adoc[015]
 * The pull request of PLAN-V2-115 that carries this ADR
+* The amendment of 2026-12-30: the pull request of PLAN-AR-36 (#1358); the operator's decision of 2026-12-29 and the
+  orchestrator's decisions of the same day (a literal in the test, not a second file; `doc/adr` and `doc/developer` as
+  code; `AdrLinkTargetsTest` as the one exception)

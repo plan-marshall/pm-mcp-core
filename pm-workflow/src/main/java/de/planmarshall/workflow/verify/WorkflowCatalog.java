@@ -108,7 +108,7 @@ public final class WorkflowCatalog {
      * @param id the unit identifier, registered or not
      * @return {@code true} when only plan units reach the unit, directly or through sub-workflows
      */
-    boolean calledOnlyFromPlanUnits(String id) {
+    public boolean calledOnlyFromPlanUnits(String id) {
         var visited = new HashSet<String>();
         var queue = new ArrayDeque<>(List.of(id));
         var reachesPlanUnit = false;

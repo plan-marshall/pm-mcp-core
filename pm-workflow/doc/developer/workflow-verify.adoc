@@ -17,7 +17,8 @@ The rules themselves are defined by the specification, link:../../../doc/specifi
 == Architecture and Core Types
 
 [horizontal]
-`WorkflowValidator`:: The entry point. Runs every check over one unit and returns a `VerificationResult`; no check stops at the first violation.
+`WorkflowValidator`:: The entry point. Holds the list of the checks (<<_the_checks>>), runs it over one unit and returns a `VerificationResult`; no check stops at the first violation.
+`RuleCheck` (`verify.check`):: One rule of the specification, or the general or the plan part of one, as a class: its rule number, its `CheckPart`, the `VerificationRule` constants it reports under, and `check(CheckContext, Findings)`.
 `VerificationRule`:: The closed set of checks, 35 constants; each names the number of the specification rule it implements a part of.
 `Violation`:: One finding: its `VerificationRule`, the state it concerns, its `SourceLocation` (resource and line) and a message.
 `VerificationResult`:: The record of the `violations` and the `advisories`, both immutable and ordered. `passed()` is `true` when there is no violation; an advisory reports and does not refuse. The only advisories are those of configuration reachability (<<_rule_3_the_state_graph>>, link:../adr/workflow-verify/056-a-guard-names-the-configuration-value-it-needs.adoc[ADR 056]).
@@ -46,6 +47,58 @@ WorkflowValidator  ◄─── PrimitiveRegistry, registries, WorkflowCatalog
        ▼
 VerificationResult ───► violations (refuse the unit)
 ----
+
+== The Checks
+
+Each rule is a class of the package `de.planmarshall.workflow.verify.check`, and a rule that mixes what holds for every workflow with what holds for a plan is two classes (link:../adr/workflow-verify/057-one-check-class-for-each-rule-the-general-part-apart-from-the-plan-part.adoc[ADR 057]). `WorkflowValidator` builds the list once and runs it in this order:
+
+[cols="1,2,1,4"]
+|===
+|Rule |Class |Part |Reports under
+
+|1 |`BindingCheck` |general |`PRIMITIVE_BINDING`, `PARAMETER_EQUIVALENCE`, `SCHEMA_BINDING`
+|1 |`PlanBindingCheck` |plan |`ENTITY_KIND_BINDING`, `ROLE_NAME_GRAMMAR`, `QUESTION_CLASS_BINDING`, `CONFIG_KEY_BINDING`, `FACT_KIND_BINDING`, `INPUT_DECLARATION`, `JOB_STARTING_OUTCOME`
+|3 |`StructureCheck` |general |`STATE_EXISTS`, `LINK_ID_UNIQUE`, `INTERFACE_START_OR_ENTRIES`, `INTERFACE_STOP_POINTS_OR_EXITS`, `INTERFACE_EXIT_REACHED`, `REACHABILITY`, `EXIT_PATH`
+|3 |`PlanStructureCheck` |plan |`STATE_ID_UNIQUE`, `ABORT_TERMINAL_TARGETING`, `TARGET_NOT_RESERVED`, `INTERFACE_STOP_POINTS_OR_EXITS`, `EXIT_PATH`
+|4 |`LeafTaskCheck` |plan |`LEAF_TASK_CONSTRAINT`
+|2 |`OutcomeCoverageCheck` |general |`OUTCOME_COVERAGE`
+|2 |`PlanOutcomeCoverageCheck` |plan |`MODEL_JOB_OUTCOMES`, `QUESTION_OUTCOMES`
+|12 |`LinkFormCheck` |general |`LINK_COMPATIBILITY`
+|12 |`PlanLinkCheck` |plan |`LINK_COMPATIBILITY`
+|6 |`CallContractCheck` |general |`INTERFACE_CALLED_UNIT`, `INTERFACE_CALL_ENTRY`, `SUBWORKFLOW_CALL_CONTRACT`
+|6 |`PlanCallContractCheck` |plan |`TYPE_FITS`, `SUBWORKFLOW_CALL_CONTRACT`
+|7 |`CallGraphCheck` |general |`CALL_GRAPH_DAG`
+|8 |`GateProducerCheck` |plan |`GATE_PRODUCER_COVERAGE`
+|9 |`OutcomeClassCheck` |general |`STEP_COMPLETION`
+|9 |`PlanStepCompletionCheck` |plan |`STEP_COMPLETION`
+|10 |`OperatorLinksCheck` |plan |`OPERATOR_LINKS_APART`
+|11 |`CycleBoundCheck` |general |`CYCLE_AWAITED_EVENT`
+|11 |`PlanCycleCheck` |plan |`CYCLE_AWAITED_EVENT`
+|3 |`ConfigReachabilityCheck` (in `verify`, runs `ConfigReachability`) |plan |`REACHABILITY`, `CONFIG_KEY_BINDING`
+|5 |`ReleasedStateCheck` |general |`RELEASED_STATE`
+|===
+
+The order is the one in which the validator first reached each rule when the rules were its methods, the general check of a rule before its plan check. It decides only the order of two findings of one state under one constant: the result is sorted by the declaration order of the state and then by the constant, and the sort is stable.
+
+`CheckContext`:: What every check of one verification reads: the unit, its `UnitGraph`, the outcomes a prune record settles, and the simple cycles of the unit, searched once.
+`Findings`:: Where a check writes: `add` for a violation, `advise` for an advisory. It has no read side, so a check reads the findings of no other; the verifier alone reads them.
+`Exemptions`:: The cases a client of the language takes out of a general rule. A general check asks it and names no state, phase or unit of a plan: a target the engine owns, a state the engine enters, the default route of `lost`, a unit whose stop points or exit paths the client judges itself, a unit that rests without a stop point, and a unit with entries that returns through no exit. `PlanExemptions` answers for the plan.
+`PlanVocabulary`:: The states, units and names of a plan the plan checks hold a unit against: the abort terminals, the states of the firing model of Rule 9, the remediation and landing units, the phase fallbacks, the machine resting state, the task protocol unit, the reserved targets.
+
+=== The Packages the Verifier Names
+
+Among the packages of the workflow engine, the main sources of `verify` and `verify.check` name `workflow.ast` and themselves, and no package that calls the verifier (link:../adr/workflow-verify/058-the-verifier-names-no-package-that-calls-it.adoc[ADR 058]). What a caller and the verifier both need is defined here:
+
+`RemediationAction`, `RemediationOutcome`:: The closed action set and the domain outcomes of the remediation units with their per-class admission tables, which the engine and the execute phase import.
+`RosterStep`, `PipelineFinding`:: A step of the default finalize roster and a violation of the finalize pipeline validator, as the compiled invariants read them. `FinalizeStepDescriptor.rosterSteps` and `PipelineViolation.findings` derive them at the caller.
+`PlanVocabulary.MACHINE_RESTING_STATE`, `PlanVocabulary.ADOPT_LANE`:: The resting state of the machine unit and the wire name of the adopt lane; `MachineOnboarding.RESTING_STATE` and `PlanInstanceHeader.Lane.ADOPT` carry these values.
+`LaneEntryIds`:: The entry ids of the lanes and the light gate.
+
+`VerifyImportsTest` reads the sources of both packages and fails for a line that names another package of the engine, an import and a qualified name in a comment alike.
+
+=== Adding a Rule
+
+A new rule is a new `VerificationRule` constant, a class that extends `RuleCheck`, and its place in the list of `WorkflowValidator`. `RuleChecksTest` fails for a constant no check of its rule number reports, for a class that is in the list twice, and for a check that reports under a rule it does not declare. A check that holds for every workflow asks `Exemptions` where the plan takes a case out; it does not read `PlanVocabulary`.
 
 == What Each Rule Checks
 
@@ -107,7 +160,7 @@ time, and `PlanInstanceComposer` passes the two registries of its context to the
 * `MODEL_JOB_OUTCOMES`: the transitions of a `job llm` state route each outcome of the return-evaluation primitive exactly once and no other; `lost` may stay undeclared only where the engine routes it by default to the phase's fallback, in a plan unit and in a sub-workflow every caller chain of which through the `WorkflowCatalog` ends in plan units (`WorkflowCatalog.calledOnlyFromPlanUnits`); a sub-workflow with a caller of another scope, directly or through other sub-workflows, or with no caller at all, routes `lost` like every other unit (link:../adr/workflow-verify/025-rule-2-lost-in-plan-only-sub-workflows.adoc[ADR 025]); `asked` is engine-made and refused when declared.
 * `QUESTION_OUTCOMES`: the transitions of a question clause route each resolution outcome of its class exactly once and no other.
 
-A reason is carried as data and never routed (link:../../../doc/specification/workflow-dsl/05-primitives.adoc#outcomes-and-reasons[Workflow DSL § Outcomes and Reasons]). When a routed name is no outcome of the primitive but the wire name of a reason of one of its outcomes, `OUTCOME_COVERAGE` names it as such — `routes '<reason>', which is a reason of the outcome '<outcome>' of the primitive '<primitive>': a reason is carried as data and never routed` — instead of the generic message for an unknown outcome; it is still one violation of the same rule, so the rule set and the count are unchanged (link:../adr/workflow-verify/040-a-reason-routed-as-an-outcome-is-named-by-rule-2.adoc[ADR 040]). `WorkflowValidator.reasonOutcomesOf` maps each reason wire name to its outcome from the primitive's outcome enum and `reasonType()`. An outcome that carries reasons is routed by one transition; an omitted per-reason edge is never reported, because no reason is an outcome. A result guard on `result.reason` of a state that is no call keeps the refusal of Rule 6 with its message. The group `Reasons` of `WorkflowValidatorTest` proves the three with the fixtures below `verify/reasons/` and the primitives of `ReasonVerifyPrimitives`.
+A reason is carried as data and never routed (link:../../../doc/specification/workflow-dsl/05-primitives.adoc#outcomes-and-reasons[Workflow DSL § Outcomes and Reasons]). When a routed name is no outcome of the primitive but the wire name of a reason of one of its outcomes, `OUTCOME_COVERAGE` names it as such — `routes '<reason>', which is a reason of the outcome '<outcome>' of the primitive '<primitive>': a reason is carried as data and never routed` — instead of the generic message for an unknown outcome; it is still one violation of the same rule, so the rule set and the count are unchanged (link:../adr/workflow-verify/040-a-reason-routed-as-an-outcome-is-named-by-rule-2.adoc[ADR 040]). `OutcomeCoverageCheck.reasonOutcomesOf` maps each reason wire name to its outcome from the primitive's outcome enum and `reasonType()`. An outcome that carries reasons is routed by one transition; an omitted per-reason edge is never reported, because no reason is an outcome. A result guard on `result.reason` of a state that is no call keeps the refusal of Rule 6 with its message. The group `Reasons` of `WorkflowValidatorTest` proves the three with the fixtures below `verify/reasons/` and the primitives of `ReasonVerifyPrimitives`.
 
 [#_outcomes_settled_by_a_prune]
 ==== Outcomes Settled by a Prune
@@ -355,7 +408,7 @@ of the plan unit and of the finalize phase unit; `INV-FIN-2` maps the violations
 the project roster.
 `INV-ADJ-1`, `INV-REPLAN-1` and `INV-AXIS-1` map the findings of `DeclarationBounds`.
 `CompiledInvariants.reReports` tells whether a violation only repeats such a finding, so a caller that lists the findings of those checks itself, as the project-unit loader does, lists none twice.
-`INV-GEN-3` reuses the verifier's reserved-target test, `WorkflowValidator.isReservedTarget`, which is package-private for this purpose.
+`INV-GEN-3` reuses the verifier's reserved-target test, `PlanVocabulary.isReservedTarget`.
 
 `INV-GEN-1`'s scope, start state and terminal comparison reads the unit's own states, never those of its expansion: a
 sub-workflow bound by another axis variant is not a missing terminal of the plan.
@@ -512,6 +565,10 @@ The rework of the per-lane *call* states is proved over `src/test/resources/plan
 
 `VerifyFixtures` reads, lists and parses the fixtures below `src/test/resources/verify/`.
 
+The golden files below `src/test/resources/verify/golden/` pin every finding of the verifier: each violation and each advisory with its rule, its rule number, its state, its place and its message, one section for each unit. `VerifierGoldenTest` holds the refused, passing, reason and fuzzer units and a unit with and without what a prune record settles, `UnitGoldenTest` the default units and the units of the product registries, `ComposedVersionsGoldenTest` the composed versions of the plan fixtures over lane and posture, each verified with what its prune records settle. A change that leaves the files byte-identical has changed no verdict, no wording and no order. `GoldenFindings` renders a section and compares it; the system property `planmarshall.verify-golden.regenerate=true` writes the files anew, which is the way to record an intended change of a verdict.
+
+`RuleChecksTest` holds the list of the checks against `VerificationRule`: every constant is reported by a check of its rule number, every check is a class of its own, Rules 1, 2, 3, 6, 9, 11 and 12 have a general and a plan check and the other rules one, and each check, run alone over the refused and passing units, reports only under the rules it declares, and together they report every rule but the three whose tests write their units inline.
+
 `WorkflowValidatorStructureTest` pins the validate-answer structure over a unit with a loop, a call and an exit: state declaration lines, display outcomes, transition targets into states and into exits (including the implicit `stepped_out`), call target and entry binding line.
 
 == Usage
@@ -601,7 +658,7 @@ of the validate answer is owed outside to `pm-mcp-clients`;
 _Requirements: link:../../../../plan-marshall-documentation/doc/requirements/02-workflow.adoc#PM-WF-7[PM-WF-7]_
 
 The remediation unit invariants (`INV-REM-1` to `INV-REM-7`) use the typed vocabularies `RemediationAction` and
-`RemediationOutcome` of `workflow.engine` for the closed action set and the per-class outcome subset: a unit binding an
+`RemediationOutcome` of this package for the closed action set and the per-class outcome subset: a unit binding an
 action outside the set, offering `request_waiver` for a class without a waivable gate, or declaring a terminal outcome
 its class does not admit is refused with the unit named. The declared `actions` are compared with
 `RemediationAction.admittedBy` of the unit's class, the default unit included

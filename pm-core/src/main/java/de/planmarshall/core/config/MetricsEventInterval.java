@@ -19,7 +19,7 @@ import lombok.experimental.UtilityClass;
  * <p>
  * The value is a compiled constant and the plan of the runtime's metrics owns it; the workflow engine reads it for the
  * scope streams and the runtime's change feed for the runtime-wide one. {@code MetricsEventIntervalTest} pins it to the
- * specification's value at run time.
+ * specification's value, which the test holds as a literal.
  *
  * @since 0.1
  */

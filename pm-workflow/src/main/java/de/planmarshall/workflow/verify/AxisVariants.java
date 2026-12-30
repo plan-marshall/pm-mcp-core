@@ -18,7 +18,7 @@ import java.util.stream.Stream;
 /**
  * The closed lists of the plan behaviour axes' variants (Workflow DSL § Plan Behaviour Axes): an axis's variants are a
  * closed list, a variant is changed, never added. The one definition of the three lists, shared by the designable
- * units registry, the compiled invariant {@link InvariantId#INV_AXIS_1} and {@link de.planmarshall.workflow.plan.PlanFacts}.
+ * units registry, the compiled invariant {@link InvariantId#INV_AXIS_1} and {@code PlanFacts} of the plan package.
  *
  * @since 0.1
  */

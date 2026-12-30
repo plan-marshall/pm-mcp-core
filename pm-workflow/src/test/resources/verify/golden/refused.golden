@@ -1,0 +1,370 @@
+## verify/refused/abort-epic-twice.pmwf
+violation ABORT_TERMINAL_TARGETING rule=3 state=epic.next-work at=verify/refused/abort-epic-twice.pmwf:28:13 message=the abort terminal 'epic.aborted' must be targeted by at most one declared transition
+
+## verify/refused/abort-epic-wrong-source.pmwf
+violation ABORT_TERMINAL_TARGETING rule=3 state=verify.entry at=verify/refused/abort-epic-wrong-source.pmwf:18:9 message=the abort terminal 'epic.aborted' may only be targeted by 'abort_landed' of 'epic.next-work'
+
+## verify/refused/abort-terminal-not-terminal.pmwf
+violation ABORT_TERMINAL_TARGETING rule=3 state=plan.aborted at=verify/refused/abort-terminal-not-terminal.pmwf:20:1 message=the abort terminal 'plan.aborted' is no terminal state
+
+## verify/refused/abort-terminal-outcome.pmwf
+violation ABORT_TERMINAL_TARGETING rule=3 state=plan.aborted at=verify/refused/abort-terminal-outcome.pmwf:20:1 message=the abort terminal 'plan.aborted' declares the outcome 'completed', not 'aborted'
+
+## verify/refused/abort-terminal-targeted.pmwf
+violation ABORT_TERMINAL_TARGETING rule=3 state=verify.entry at=verify/refused/abort-terminal-targeted.pmwf:17:9 message=the abort terminal 'plan.aborted' must not be targeted by any declared transition
+
+## verify/refused/ask-without-entity-unit.pmwf
+violation ENTITY_KIND_BINDING rule=1 state=verify.entry at=verify/refused/ask-without-entity-unit.pmwf:16:1 message=the state 'verify.entry' declares 'ask' on the entity kind 'glance', which has no entity unit
+
+## verify/refused/call-graph-cycle.pmwf
+violation CALL_GRAPH_DAG rule=7 state=verify.entry at=verify/refused/call-graph-cycle.pmwf:17:1 message=the sub-workflow call graph contains a cycle: verify.call-cycle -> verify.call-cycle
+
+## verify/refused/call-graph-depth.pmwf
+violation CALL_GRAPH_DAG rule=7 state=verify.entry at=verify/refused/call-graph-depth.pmwf:17:1 message=the sub-workflow call stack exceeds the maximum depth 5: verify.call-depth -> test.depth1 -> test.depth2 -> test.depth3 -> test.depth4 -> test.depth5
+
+## verify/refused/config-combinations-above-bound.pmwf
+violation REACHABILITY rule=3 state=verify.entry at=verify/refused/config-combinations-above-bound.pmwf:11:1 message=the unit 'verify.config-combinations-above-bound' spans 19683 combinations of the values of its depends_on_config keys [local-config.verify.flag_a, local-config.verify.flag_b, local-config.verify.flag_c, local-config.verify.flag_d, local-config.verify.flag_e, local-config.verify.flag_f, local-config.verify.flag_g, local-config.verify.flag_h, local-config.verify.flag_i], more than the 256 the verifier enumerates
+
+## verify/refused/config-key-not-enumerable.pmwf
+violation CONFIG_KEY_BINDING rule=1 state=verify.entry at=verify/refused/config-key-not-enumerable.pmwf:16:5 message=the depends_on_config clause of the link 'guarded' names the key 'project.review.retries', whose domain is neither an enumeration nor a boolean, so its values cannot be enumerated
+
+## verify/refused/config-key-unregistered.pmwf
+violation CONFIG_KEY_BINDING rule=1 state=verify.entry at=verify/refused/config-key-unregistered.pmwf:16:5 message=the depends_on_config clause of the link 'guarded' names the key 'project.review.unknown', which the closed configuration does not hold
+
+## verify/refused/config-no-way-on.pmwf
+violation REACHABILITY rule=3 state=verify.entry at=verify/refused/config-no-way-on.pmwf:15:1 message=the state 'verify.entry' keeps no way on under 1 of the 2 combinations of the depends_on_config values that reach it: project.review.mode=lenient
+advisory REACHABILITY rule=3 state=verify.entry at=verify/refused/config-no-way-on.pmwf:20:13 message=the transition 'done' -> 'verify.done' of the state 'verify.entry' is not reached under 1 of 2 combinations of the depends_on_config values: project.review.mode=lenient
+advisory REACHABILITY rule=3 state=verify.done at=verify/refused/config-no-way-on.pmwf:22:1 message=the state 'verify.done' is not reached under 1 of 2 combinations of the depends_on_config values: project.review.mode=lenient
+
+## verify/refused/config-unreached.pmwf
+violation REACHABILITY rule=3 state=verify.middle at=verify/refused/config-unreached.pmwf:31:13 message=the transition 'done' -> 'verify.late' of the state 'verify.middle' is reached under no combination of the values of the depends_on_config keys [project.review.mode]
+violation REACHABILITY rule=3 state=verify.late at=verify/refused/config-unreached.pmwf:36:1 message=the state 'verify.late' is reached under no combination of the values of the depends_on_config keys [project.review.mode]
+advisory REACHABILITY rule=3 state=verify.entry at=verify/refused/config-unreached.pmwf:21:13 message=the transition 'done' -> 'verify.middle' of the state 'verify.entry' is not reached under 1 of 2 combinations of the depends_on_config values: project.review.mode=lenient
+advisory REACHABILITY rule=3 state=verify.middle at=verify/refused/config-unreached.pmwf:26:1 message=the state 'verify.middle' is not reached under 1 of 2 combinations of the depends_on_config values: project.review.mode=lenient
+
+## verify/refused/config-value-outside-domain.pmwf
+violation CONFIG_KEY_BINDING rule=1 state=verify.entry at=verify/refused/config-value-outside-domain.pmwf:16:5 message=the depends_on_config clause of the link 'guarded' names the key 'project.review.mode', with the value 'relaxed', which its domain [strict, lenient] does not hold
+
+## verify/refused/cycle-measure-archive-commit-path.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/cycle-measure-archive-commit-path.pmwf:16:1 message=the cycle measure ARCHIVE_STEPS of the state 'verify.entry' is admitted only on an archive path that commits, but no cycle through it passes a call of 'git.commit_and_push'
+
+## verify/refused/cycle-measure-archive-path.pmwf
+violation EXIT_PATH rule=3 state=verify.next at=verify/refused/cycle-measure-archive-path.pmwf:23:1 message=the state 'verify.next' has no path to a terminal state
+violation STEP_COMPLETION rule=9 state=verify.next at=verify/refused/cycle-measure-archive-path.pmwf:23:1 message=the cycle measure ARCHIVE_STEPS of the state 'verify.next' is admitted only on the archive path, but no path leads from it to a terminal state
+
+## verify/refused/cycle-measure-archive-steps.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/cycle-measure-archive-steps.pmwf:15:1 message=the cycle measure ARCHIVE_STEPS of the state 'verify.entry' is admitted only in an epic unit, but the unit has scope PLAN
+
+## verify/refused/cycle-measure-attempt-cap.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/cycle-measure-attempt-cap.pmwf:18:9 message=the exhaustion transition 'exhausted' of the attempt cap of the state 'verify.entry' does not leave the cycle
+
+## verify/refused/cycle-measure-missing.pmwf
+violation CYCLE_AWAITED_EVENT rule=11 state=verify.entry at=verify/refused/cycle-measure-missing.pmwf:17:1 message=the engine-chained cycle 'verify.entry -> verify.second -> verify.entry' has no cycle measure
+
+## verify/refused/cycle-measure-step-list-settle.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/cycle-measure-step-list-settle.pmwf:19:9 message=the cycle measure STEP_LIST of the state 'verify.entry' requires every pass to settle one step, but a pass that leaves it with the outcome 'second' settles none
+
+## verify/refused/cycle-measure-step-list-twice.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/cycle-measure-step-list-twice.pmwf:19:9 message=the cycle measure STEP_LIST of the state 'verify.entry' requires every pass to settle one step once, but a pass that leaves it with the outcome 'first' completes the step 'step:x' twice
+
+## verify/refused/cycle-measure-step-list.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/cycle-measure-step-list.pmwf:15:1 message=the cycle measure STEP_LIST of the state 'verify.entry' is admitted only on the dispatch hub of a unit with a step list, but the unit 'verify.cycle-measure-step-list' completes no step
+
+## verify/refused/duplicate-link-id.pmwf
+violation LINK_ID_UNIQUE rule=3 state=verify.entry at=verify/refused/duplicate-link-id.pmwf:20:5 message=the link 'proceed' of the state 'verify.entry' repeats the identifier of another link
+
+## verify/refused/each-primitive-unregistered.pmwf
+violation ENTITY_KIND_BINDING rule=1 state=verify.entry at=verify/refused/each-primitive-unregistered.pmwf:15:1 message=the primitive 'test.missing' of the each clause is not registered
+
+## verify/refused/entity-kind-evaluation-unregistered.pmwf
+violation ENTITY_KIND_BINDING rule=1 state=verify.entry at=verify/refused/entity-kind-evaluation-unregistered.pmwf:15:1 message=the return-evaluation primitive 'test.missing' of the entity kind 'unevaluated' is not registered
+
+## verify/refused/entity-kind-unregistered.pmwf
+violation ENTITY_KIND_BINDING rule=1 state=verify.entry at=verify/refused/entity-kind-unregistered.pmwf:15:1 message=the entity kind 'unknown_kind' of the state 'verify.entry' is not registered
+
+## verify/refused/entity-unit-unresolved.pmwf
+violation ENTITY_KIND_BINDING rule=1 state=verify.entry at=verify/refused/entity-unit-unresolved.pmwf:15:1 message=the entity unit 'test.no-such-unit' of the entity kind 'unresolved' is not registered
+
+## verify/refused/exit-path-workspace.pmwf
+violation EXIT_PATH rule=3 state=verify.stuck at=verify/refused/exit-path-workspace.pmwf:20:1 message=the state 'verify.stuck' has no path back to the start state 'verify.entry'
+
+## verify/refused/fills-from-parameter-unknown.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.answer at=verify/refused/fills-from-parameter-unknown.pmwf:22:1 message=the fills clause of 'verify.answer' names the from-parameter 'message', which no operator link declares
+
+## verify/refused/fills-undeclared-slot.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.fill at=verify/refused/fills-undeclared-slot.pmwf:20:1 message=the fills clause of 'verify.fill' names an undeclared slot 'message'
+
+## verify/refused/gate-producer-missing.pmwf
+violation GATE_PRODUCER_COVERAGE rule=8 state=verify.entry at=verify/refused/gate-producer-missing.pmwf:15:1 message=the state 'verify.entry' requires the artifact 'test.artifact', but there is a path from the start state 'verify.entry' without a producer
+
+## verify/refused/interface-call-entry-omitted.pmwf
+violation INTERFACE_CALL_ENTRY rule=6 state=verify.entry at=verify/refused/interface-call-entry-omitted.pmwf:15:1 message=the call names no entry of 'test.two-entries', which declares the entries [review, repair]; it names one of them
+
+## verify/refused/interface-call-entry-unknown.pmwf
+violation INTERFACE_CALL_ENTRY rule=6 state=verify.entry at=verify/refused/interface-call-entry-unknown.pmwf:15:1 message=the call names the entry 'recheck', which 'test.two-entries' does not declare; it declares [review, repair]
+
+## verify/refused/interface-call-exit-unrouted.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/interface-call-exit-unrouted.pmwf:15:1 message=the call does not route the exit outcome 'waived' of 'remediation.test-waiver'
+
+## verify/refused/interface-call-target-without-entries.pmwf
+violation INTERFACE_CALLED_UNIT rule=6 state=verify.entry at=verify/refused/interface-call-target-without-entries.pmwf:15:1 message=the call targets 'test.task-unit', which declares no entry; a unit without entries is never called
+
+## verify/refused/interface-entries-without-exit.pmwf
+violation INTERFACE_CALLED_UNIT rule=6 state=verify.entry at=verify/refused/interface-entries-without-exit.pmwf:1:1 message=the unit declares the entries [main] but no exit; a called unit returns through an exit
+violation TYPE_FITS rule=6 state=verify.entry at=verify/refused/interface-entries-without-exit.pmwf:1:1 message=a unit of the type 'subworkflow' and the scope SUBWORKFLOW declares exits, but this one declares none
+
+## verify/refused/interface-entry-state-missing.pmwf
+violation STATE_EXISTS rule=3 state=verify.missing at=verify/refused/interface-entry-state-missing.pmwf:17:1 message=the state 'verify.missing' the entry 'review' binds does not exist in the unit
+
+## verify/refused/interface-entry-unbound.pmwf
+violation INTERFACE_START_OR_ENTRIES rule=3 state=verify.entry at=verify/refused/interface-entry-unbound.pmwf:1:1 message=the declared entry 'review' is bound to no state
+
+## verify/refused/interface-entry-undeclared.pmwf
+violation INTERFACE_START_OR_ENTRIES rule=3 state=verify.entry at=verify/refused/interface-entry-undeclared.pmwf:16:1 message=the binding names the entry 'review', which the frontmatter does not declare
+
+## verify/refused/interface-exit-unreached-from-entry.pmwf
+violation INTERFACE_EXIT_REACHED rule=3 state=verify.entry at=verify/refused/interface-exit-unreached-from-entry.pmwf:1:1 message=the exit 'failed' is reached from none of the entries [main]
+violation REACHABILITY rule=3 state=verify.failed at=verify/refused/interface-exit-unreached-from-entry.pmwf:26:1 message=the state 'verify.failed' is not reachable from the entry-bound states [verify.entry]
+
+## verify/refused/interface-exit-without-terminal.pmwf
+violation INTERFACE_STOP_POINTS_OR_EXITS rule=3 state=verify.entry at=verify/refused/interface-exit-without-terminal.pmwf:1:1 message=the exit 'waived' is the outcome of no terminal state
+
+## verify/refused/interface-landing-variant-terminal.pmwf
+violation INTERFACE_STOP_POINTS_OR_EXITS rule=3 state=verify.done at=verify/refused/interface-landing-variant-terminal.pmwf:21:1 message=the landing variant declares the terminal 'verify.done'; it continues in the phase and declares none
+
+## verify/refused/interface-no-terminal.pmwf
+violation INTERFACE_STOP_POINTS_OR_EXITS rule=3 state=verify.entry at=verify/refused/interface-no-terminal.pmwf:11:1 message=the unit declares neither an exit nor a terminal state
+
+## verify/refused/interface-start-with-entries.pmwf
+violation INTERFACE_START_OR_ENTRIES rule=3 state=verify.entry at=verify/refused/interface-start-with-entries.pmwf:14:1 message=the unit declares the entries [main] and the start state 'verify.entry'; a unit with entries binds them instead
+violation INTERFACE_START_OR_ENTRIES rule=3 state=verify.entry at=verify/refused/interface-start-with-entries.pmwf:1:1 message=the declared entry 'main' is bound to no state
+
+## verify/refused/interface-state-unreachable-from-entries.pmwf
+violation REACHABILITY rule=3 state=verify.orphan at=verify/refused/interface-state-unreachable-from-entries.pmwf:22:1 message=the state 'verify.orphan' is not reachable from the entry-bound states [verify.entry]
+
+## verify/refused/interface-terminal-not-exit.pmwf
+violation INTERFACE_STOP_POINTS_OR_EXITS rule=3 state=verify.failed at=verify/refused/interface-terminal-not-exit.pmwf:24:1 message=the terminal 'verify.failed' reports the outcome 'failed', which is none of the exits [done]
+
+## verify/refused/job-starting-outcome.pmwf
+violation JOB_STARTING_OUTCOME rule=1 state=verify.entry at=verify/refused/job-starting-outcome.pmwf:17:9 message=the job-starting outcome 'enqueued' of the primitive 'test.enqueue' targets 'verify.done', which is not a job state
+
+## verify/refused/leaf-consult-link.pmwf
+violation LINK_ID_UNIQUE rule=3 state=verify.entry at=verify/refused/leaf-consult-link.pmwf:19:5 message=the link 'consult:review' of the state 'verify.entry' repeats the identifier of the implicit link
+violation LEAF_TASK_CONSTRAINT rule=4 state=verify.entry at=verify/refused/leaf-consult-link.pmwf:19:5 message=a consultation task must not offer a consult link
+
+## verify/refused/leaf-consult-roles.pmwf
+violation LEAF_TASK_CONSTRAINT rule=4 state=verify.entry at=verify/refused/leaf-consult-roles.pmwf:16:1 message=a consultation task must not consult further roles
+
+## verify/refused/leaf-task-constraint.pmwf
+violation LEAF_TASK_CONSTRAINT rule=4 state=verify.entry at=verify/refused/leaf-task-constraint.pmwf:15:1 message=a worker unit must not contain a model job state
+
+## verify/refused/link-engine-owned.pmwf
+violation LINK_COMPATIBILITY rule=12 state=verify.entry at=verify/refused/link-engine-owned.pmwf:16:5 message=the relation CONSULT is engine-owned and must not be declared in a link clause
+
+## verify/refused/link-escalate-id.pmwf
+violation LINK_COMPATIBILITY rule=12 state=verify.entry at=verify/refused/link-escalate-id.pmwf:16:5 message=the link 'other' of relation ESCALATE must name 'request_waiver'
+
+## verify/refused/link-form-not-admitted.pmwf
+violation LINK_COMPATIBILITY rule=12 state=verify.entry at=verify/refused/link-form-not-admitted.pmwf:16:5 message=the link 'choose' of relation SUBMIT does not admit the form NOOP
+
+## verify/refused/link-id-implicit.pmwf
+violation LINK_ID_UNIQUE rule=3 state=verify.entry at=verify/refused/link-id-implicit.pmwf:16:5 message=the link 'ack' of the state 'verify.entry' repeats the identifier of the implicit link
+
+## verify/refused/link-noop-with-params.pmwf
+violation LINK_COMPATIBILITY rule=12 state=verify.entry at=verify/refused/link-noop-with-params.pmwf:20:5 message=the link 'pick' has form 'noop' but declares parameters
+
+## verify/refused/link-submit-without-params.pmwf
+violation LINK_COMPATIBILITY rule=12 state=verify.entry at=verify/refused/link-submit-without-params.pmwf:16:5 message=the link 'choose' has form 'submit' but declares no parameters
+
+## verify/refused/model-job-asked-declared.pmwf
+violation MODEL_JOB_OUTCOMES rule=2 state=verify.entry at=verify/refused/model-job-asked-declared.pmwf:17:9 message=the state 'verify.entry' declares the outcome 'asked', which is engine-made
+
+## verify/refused/model-job-lost-mixed-callers.pmwf
+violation MODEL_JOB_OUTCOMES rule=2 state=verify.entry at=verify/refused/model-job-lost-mixed-callers.pmwf:18:1 message=the state 'verify.entry' does not route the reserved outcome 'lost'
+
+## verify/refused/model-job-lost-undeclared.pmwf
+violation MODEL_JOB_OUTCOMES rule=2 state=verify.entry at=verify/refused/model-job-lost-undeclared.pmwf:16:1 message=the state 'verify.entry' does not route the reserved outcome 'lost'
+
+## verify/refused/model-job-outcome-missing.pmwf
+violation MODEL_JOB_OUTCOMES rule=2 state=verify.entry at=verify/refused/model-job-outcome-missing.pmwf:15:1 message=the state 'verify.entry' does not route the outcome 'approved' of the return-evaluation primitive 'test.evaluate-change'
+
+## verify/refused/model-job-outcome-twice.pmwf
+violation MODEL_JOB_OUTCOMES rule=2 state=verify.entry at=verify/refused/model-job-outcome-twice.pmwf:18:9 message=the state 'verify.entry' routes the outcome 'approved' twice
+
+## verify/refused/model-job-outcome-unknown.pmwf
+violation MODEL_JOB_OUTCOMES rule=2 state=verify.entry at=verify/refused/model-job-outcome-unknown.pmwf:19:9 message=the state 'verify.entry' routes the outcome 'vanished', which the return-evaluation primitive 'test.evaluate-change' does not have
+
+## verify/refused/no-exit-path.pmwf
+violation EXIT_PATH rule=3 state=verify.spin at=verify/refused/no-exit-path.pmwf:22:1 message=the state 'verify.spin' has no path to a terminal state
+
+## verify/refused/operator-link-in-worker.pmwf
+violation OPERATOR_LINKS_APART rule=10 state=verify.entry at=verify/refused/operator-link-in-worker.pmwf:16:1 message=the resting link state 'verify.entry' declares links in the worker unit 'worker-task'; a model acts only through the links of its task entity, never through a declared link clause
+
+## verify/refused/outcome-missing.pmwf
+violation OUTCOME_COVERAGE rule=2 state=verify.entry at=verify/refused/outcome-missing.pmwf:16:1 message=the state 'verify.entry' does not route the outcome 'skipped' of the primitive 'test.prepare'
+
+## verify/refused/outcome-twice.pmwf
+violation OUTCOME_COVERAGE rule=2 state=verify.entry at=verify/refused/outcome-twice.pmwf:19:9 message=the state 'verify.entry' routes the outcome 'done' of the primitive 'test.prepare' twice
+
+## verify/refused/outcome-unknown.pmwf
+violation OUTCOME_COVERAGE rule=2 state=verify.entry at=verify/refused/outcome-unknown.pmwf:20:9 message=the state 'verify.entry' routes the outcome 'vanished', which the primitive 'test.prepare' does not have
+
+## verify/refused/parameter-equivalence.pmwf
+violation PARAMETER_EQUIVALENCE rule=1 state=verify.entry at=verify/refused/parameter-equivalence.pmwf:18:34 message=the link 'choose' of the primitive 'test.choose' declares the free parameter 'note' with the length 1..40, but the parameter record declares 1..80
+
+## verify/refused/primitive-binding.pmwf
+violation PRIMITIVE_BINDING rule=1 state=verify.entry at=verify/refused/primitive-binding.pmwf:16:1 message=the primitive 'test.missing' of the auto is not registered
+
+## verify/refused/question-outcome-missing.pmwf
+violation QUESTION_OUTCOMES rule=2 state=verify.entry at=verify/refused/question-outcome-missing.pmwf:15:1 message=the question state 'verify.entry' does not route the outcome 'revise' of the question class 'review'
+
+## verify/refused/question-outcome-twice.pmwf
+violation QUESTION_OUTCOMES rule=2 state=verify.entry at=verify/refused/question-outcome-twice.pmwf:18:9 message=the question state 'verify.entry' routes the outcome 'answered' of the question class 'clarification' twice
+
+## verify/refused/question-outcome-unknown.pmwf
+violation QUESTION_OUTCOMES rule=2 state=verify.entry at=verify/refused/question-outcome-unknown.pmwf:18:9 message=the question state 'verify.entry' routes the outcome 'vanished', which the question class 'clarification' does not have
+
+## verify/refused/released-state-dropped.pmwf
+violation RELEASED_STATE rule=5 state=verify.entry at=verify/refused/released-state-dropped.pmwf:15:1 message=the released state 'verify.entry' is not a state of the unit and its migrate declaration targets 'verify.gone', which is not a state
+
+## verify/refused/reserved-target.pmwf
+violation TARGET_NOT_RESERVED rule=3 state=verify.entry at=verify/refused/reserved-target.pmwf:17:9 message=the transition 'done' targets 'integrity_breach', which is a reserved condition or state identifier
+
+## verify/refused/result-guard-callee-without-schema.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/result-guard-callee-without-schema.pmwf:19:9 message=the call guards the outcome 'done' on the result of 'test.depth5', which declares no result schema
+
+## verify/refused/result-guard-not-done.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/result-guard-not-done.pmwf:20:9 message=a result guard is admitted only on the outcome 'done', but found on 'stepped_out'
+
+## verify/refused/result-guard-outside-call.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/result-guard-outside-call.pmwf:19:9 message=a result guard is admitted only on the outcome 'done' of a call, but found on the outcome 'done' of the state 'verify.entry', which is no call
+
+## verify/refused/result-guard-single-done.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/result-guard-single-done.pmwf:17:1 message=the call routes the exit outcome 'done' of 'git.commit_and_push' once under a result guard; a guarded 'done' is admitted only as the complementary pair
+
+## verify/refused/role-each-ask.pmwf
+violation ENTITY_KIND_BINDING rule=1 state=verify.entry at=verify/refused/role-each-ask.pmwf:16:1 message=the state 'verify.entry' declares 'ask' on a 'role each' state
+
+## verify/refused/role-each-outside-adjudicate.pmwf
+violation ENTITY_KIND_BINDING rule=1 state=verify.entry at=verify/refused/role-each-outside-adjudicate.pmwf:15:1 message=the form 'role each' is admitted only in the unit 'adjudicate.decisions', but found in 'verify.role-each-outside-adjudicate'
+
+## verify/refused/role-each-primitive-unregistered.pmwf
+violation ENTITY_KIND_BINDING rule=1 state=verify.entry at=verify/refused/role-each-primitive-unregistered.pmwf:16:1 message=the primitive 'test.missing' of the role each clause is not registered
+
+## verify/refused/role-name-grammar.pmwf
+violation ROLE_NAME_GRAMMAR rule=1 state=verify.entry at=verify/refused/role-name-grammar.pmwf:15:1 message=the role 'invalid_role' of the state 'verify.entry' does not match the role-name grammar
+
+## verify/refused/schema-unregistered.pmwf
+violation SCHEMA_BINDING rule=1 state=verify.entry at=verify/refused/schema-unregistered.pmwf:13:1 message=the result schema 'unregistered-schema' is not registered
+
+## verify/refused/slot-filled-on-one-branch.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.invoke at=verify/refused/slot-filled-on-one-branch.pmwf:28:1 message=the slot 'message' read at the call in 'verify.invoke' is not filled on every path that reaches it
+
+## verify/refused/slot-never-filled.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.invoke at=verify/refused/slot-never-filled.pmwf:22:1 message=the slot 'message' read at the call in 'verify.invoke' is never filled in the unit
+
+## verify/refused/slot-type-not-assignable.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.invoke at=verify/refused/slot-type-not-assignable.pmwf:28:1 message=the type text[1..2000] of the slot 'message' is not assignable to the input type commit_message[1..2000] of 'git.commit_and_push'
+
+## verify/refused/slot-undeclared-read.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.invoke at=verify/refused/slot-undeclared-read.pmwf:20:1 message=the slot 'message' bound to the input 'message' of 'git.commit_and_push' is not declared in the frontmatter
+
+## verify/refused/state-id-duplicate.pmwf
+violation STATE_ID_UNIQUE rule=3 state=verify.work at=verify/refused/state-id-duplicate.pmwf:20:1 message=the engine-made question state 'verify.work.asked' of the state 'verify.work' collides with a declared state
+
+## verify/refused/state-not-found.pmwf
+violation STATE_EXISTS rule=3 state=verify.entry at=verify/refused/state-not-found.pmwf:17:9 message=the target state 'verify.missing' of the transition 'done' does not exist in the unit
+
+## verify/refused/state-start-missing.pmwf
+violation REACHABILITY rule=3 state=verify.entry at=verify/refused/state-start-missing.pmwf:17:1 message=the state 'verify.entry' is not reachable from the start state 'verify.missing'
+violation STATE_EXISTS rule=3 state=verify.missing at=verify/refused/state-start-missing.pmwf:13:1 message=the start state 'verify.missing' does not exist in the unit
+
+## verify/refused/step-completion-failed-class.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/step-completion-failed-class.pmwf:20:13 message=the step 'test:step' is completed as failed on an outcome of class UNSETTLED
+
+## verify/refused/step-completion-firing-per-step.pmwf
+violation STEP_COMPLETION rule=9 state=verify.after at=verify/refused/step-completion-firing-per-step.pmwf:34:13 message=the step 'step:a' is completed twice in one firing from 'verify.entry'
+
+## verify/refused/step-completion-firing.pmwf
+violation STEP_COMPLETION rule=9 state=verify.second at=verify/refused/step-completion-firing.pmwf:25:13 message=the step 'test:firing' is completed twice in one firing from 'verify.entry'
+
+## verify/refused/step-completion-implicit-failed.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/step-completion-implicit-failed.pmwf:20:13 message=the step 'test:step' is completed on the transition into 'plan.return', whose entry records the open firing as failed
+
+## verify/refused/step-completion-loop-back-opening.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/step-completion-loop-back-opening.pmwf:20:9 message=the step 'step:s' is not completed on a firing path from 'verify.entry' that ends with the outcome 'skipped' into 'verify.done'
+
+## verify/refused/step-completion-no-completion.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/step-completion-no-completion.pmwf:19:9 message=the step 'test:step' is not completed on a firing path from 'verify.entry' that ends with the outcome 'skipped' into 'verify.done'
+
+## verify/refused/step-completion-outcome-class.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/step-completion-outcome-class.pmwf:20:13 message=the step 'test:class' is completed as done on an outcome of class FAILURE, which is not SUCCESS
+
+## verify/refused/step-completion-question-class.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/step-completion-question-class.pmwf:18:13 message=the step 'test:step' is completed on the outcome 'approve', whose class cannot be established
+
+## verify/refused/step-completion-same-transition.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/step-completion-same-transition.pmwf:22:13 message=the step 'test:step' is completed twice on the same transition
+
+## verify/refused/step-completion-skipped-route.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/step-completion-skipped-route.pmwf:20:13 message=the step 'test:step' is completed as skipped on an outcome of class FAILURE
+
+## verify/refused/step-completion-waived-guard.pmwf
+violation STEP_COMPLETION rule=9 state=verify.entry at=verify/refused/step-completion-waived-guard.pmwf:18:13 message=the step 'test:waived' is completed as waived on a transition that is not the 'waived' outcome of a call to a remediation unit
+
+## verify/refused/stepped-out-remediation-budget-check.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/stepped-out-remediation-budget-check.pmwf:21:9 message=the call routes 'stepped_out' to 'remediation-test.decide', which is neither a terminal of class STEPPED_OUT or FAILURE, nor a link state that continues the step-out, nor the budget re-check 'remediation-<class>.budget-check' running 'remediation.check-budgets'
+
+## verify/refused/stepped-out-target.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/stepped-out-target.pmwf:20:9 message=the call routes 'stepped_out' to 'verify.done', which is a terminal state of class SUCCESS
+
+## verify/refused/stepped-out-terminal-class.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.out at=verify/refused/stepped-out-terminal-class.pmwf:24:1 message=the terminal 'verify.out' declares the outcome 'stepped_out' with the class FAILURE; only a terminal of class STEPPED_OUT declares it
+
+## verify/refused/subworkflow-callee-scope.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/subworkflow-callee-scope.pmwf:17:1 message=the called workflow 'test.workspace-unit' has scope WORKSPACE, expected SUBWORKFLOW
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/subworkflow-callee-scope.pmwf:19:9 message=the call routes the outcome 'done', which is not in the exit contract of 'test.workspace-unit'
+violation INTERFACE_CALLED_UNIT rule=6 state=verify.entry at=verify/refused/subworkflow-callee-scope.pmwf:17:1 message=the call targets 'test.workspace-unit', which declares no entry; a unit without entries is never called
+
+## verify/refused/subworkflow-contract.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/subworkflow-contract.pmwf:15:1 message=the called sub-workflow 'missing.subworkflow' is not registered
+
+## verify/refused/subworkflow-exit-twice.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/subworkflow-exit-twice.pmwf:15:1 message=the call routes the exit outcome 'stepped_out' of 'test.depth5' multiple times
+
+## verify/refused/subworkflow-exit-unknown.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/subworkflow-exit-unknown.pmwf:19:9 message=the call routes the outcome 'vanished', which is not in the exit contract of 'test.depth5'
+
+## verify/refused/subworkflow-link-without-skill.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/subworkflow-link-without-skill.pmwf:17:1 message=the resting link state 'verify.entry' of a sub-workflow must declare a skill
+
+## verify/refused/subworkflow-param-binding.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/subworkflow-param-binding.pmwf:17:1 message=the call omits the required input 'targets' of 'git.commit_and_push'
+
+## verify/refused/subworkflow-stepped-out-unrouted.pmwf
+violation SUBWORKFLOW_CALL_CONTRACT rule=6 state=verify.entry at=verify/refused/subworkflow-stepped-out-unrouted.pmwf:17:1 message=the call does not route the exit outcome 'stepped_out' of 'test.depth5'
+
+## verify/refused/type-instance-wrong-scope.pmwf
+violation TYPE_FITS rule=6 state=verify.entry at=verify/refused/type-instance-wrong-scope.pmwf:1:1 message=a unit of the type 'instance' has the scope [PLAN], not EPIC
+
+## verify/refused/type-recipe-wrong-scope.pmwf
+violation TYPE_FITS rule=6 state=verify.entry at=verify/refused/type-recipe-wrong-scope.pmwf:1:1 message=a unit of the type 'recipe' has the scope [PLAN], not EPIC
+
+## verify/refused/type-subworkflow-wrong-scope.pmwf
+violation TYPE_FITS rule=6 state=verify.entry at=verify/refused/type-subworkflow-wrong-scope.pmwf:1:1 message=a unit of the type 'subworkflow' has the scope [SUBWORKFLOW], not ENTITY
+
+## verify/refused/type-system-wrong-scope.pmwf
+violation TYPE_FITS rule=6 state=verify.entry at=verify/refused/type-system-wrong-scope.pmwf:1:1 message=a unit of the type 'system' has the scope [WORKSPACE, MACHINE, ENTITY], not PLAN
+
+## verify/refused/type-task-with-entries.pmwf
+violation TYPE_FITS rule=6 state=verify.entry at=verify/refused/type-task-with-entries.pmwf:1:1 message=a unit of the type 'task' and the scope SUBWORKFLOW declares no entry, but this one declares [main]
+
+## verify/refused/type-workflow-with-entries.pmwf
+violation TYPE_FITS rule=6 state=verify.entry at=verify/refused/type-workflow-with-entries.pmwf:1:1 message=a unit of the type 'workflow' and the scope PLAN declares no entry, but this one declares [main]
+violation TYPE_FITS rule=6 state=verify.entry at=verify/refused/type-workflow-with-entries.pmwf:1:1 message=a unit of the type 'workflow' and the scope PLAN declares no exit, but this one declares [done]
+
+## verify/refused/type-workflow-wrong-scope.pmwf
+violation TYPE_FITS rule=6 state=verify.entry at=verify/refused/type-workflow-wrong-scope.pmwf:1:1 message=a unit of the type 'workflow' has the scope [PLAN, EPIC], not ENTITY
+
+## verify/refused/unreachable-state.pmwf
+violation REACHABILITY rule=3 state=verify.orphan at=verify/refused/unreachable-state.pmwf:21:1 message=the state 'verify.orphan' is not reachable from the start state 'verify.entry'

@@ -61,8 +61,6 @@ import de.planmarshall.core.store.PlanHistory;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatusStore;
 import de.planmarshall.workflow.engine.EngineFixtures.StepOutcome;
-import de.planmarshall.workflow.verify.ConfigKeyRegistry;
-import de.planmarshall.workflow.verify.FactKindRegistry;
 import de.planmarshall.workflow.verify.QuestionClassRegistry;
 import de.planmarshall.workflow.verify.SchemaRegistry;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
@@ -121,8 +119,7 @@ class SecretParameterEngineTest {
         store = new WorkflowStatusStore(scope);
         var registry = new PrimitiveRegistry(List.of(enter()));
         var validator = new WorkflowValidator(registry, List.of(), EngineFixtures.entityKinds(),
-                QuestionClassRegistry.defaults(), SchemaRegistry.defaults(), WorkflowCatalog.empty(),
-                ConfigKeyRegistry.empty(), FactKindRegistry.empty());
+                QuestionClassRegistry.defaults(), SchemaRegistry.defaults(), WorkflowCatalog.empty());
         engine = new WorkflowEngine(EngineFixtures.plan("execute.wait", STATES), WorkflowCatalog.empty(), validator,
                 registry, binder(), fixtures.ports());
     }

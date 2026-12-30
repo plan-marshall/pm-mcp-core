@@ -45,7 +45,6 @@ import de.planmarshall.core.store.PlanTaskRecord;
 import de.planmarshall.core.store.PlanTaskWriter;
 import de.planmarshall.core.store.RemediationCause;
 import de.planmarshall.core.store.TaskGraphValidator;
-import de.planmarshall.workflow.engine.RemediationAction;
 import de.planmarshall.workflow.engine.RemediationChoice;
 import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.envelope.EnvelopeAllocator;
@@ -55,6 +54,7 @@ import de.planmarshall.workflow.execute.AllocateRemediation.Allocated;
 import de.planmarshall.workflow.execute.AllocateRemediation.Input;
 import de.planmarshall.workflow.execute.AllocateRemediation.Refused;
 import de.planmarshall.workflow.log.WorkflowLogMessages;
+import de.planmarshall.workflow.verify.RemediationAction;
 
 /** The primitive {@code plan.allocate-remediation-tasks} ({@link AllocateRemediation}) over a real plan scope. */
 @EnableGeneratorController

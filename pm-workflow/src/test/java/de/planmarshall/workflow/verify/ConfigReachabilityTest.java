@@ -59,7 +59,8 @@ class ConfigReachabilityTest {
 
     private static final WorkflowValidator VALIDATOR = new WorkflowValidator(TestPrimitives.registry(), List.of(),
             TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(), SchemaRegistry.defaults(),
-            TestPrimitives.catalog(), CONFIG, FactKindRegistry.empty());
+            TestPrimitives.catalog(),
+            new WorkflowValidator.Reads(CONFIG, FactKindRegistry.empty()));
 
     /** A link of {@code test.proceed} into a target, with the clause when one is given. */
     private static String link(String relation, String id, String clause, String target) {
@@ -293,7 +294,8 @@ class ConfigReachabilityTest {
     void shouldPassEveryConstructWithItsValue() {
         var validator = new WorkflowValidator(TestPrimitives.registry(), List.of("verify.entry"),
                 TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(), SchemaRegistry.defaults(),
-                TestPrimitives.catalog(), CONFIG, FactKindRegistry.empty());
+                TestPrimitives.catalog(),
+                new WorkflowValidator.Reads(CONFIG, FactKindRegistry.empty()));
 
         var result = validator.verify(VerifyFixtures.parse(VerifyFixtures.PASSING + "/every-construct.pmwf"));
 

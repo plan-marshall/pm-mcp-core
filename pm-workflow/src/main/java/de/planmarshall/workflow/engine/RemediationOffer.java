@@ -21,6 +21,8 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.verify.RemediationAction;
+
 /**
  * The server's computation of the offered remedies and the conservative fallback of a remediation unit (Workflow DSL
  * Specification § Unit Template items 4 to 9; State Catalogue § Deciding the Remedy).

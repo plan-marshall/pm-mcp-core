@@ -17,6 +17,8 @@ import java.util.Set;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.verify.RosterStep;
+
 /**
  * The facts of one finalize step, a built-in, bundle or project-local one (PM-IMPL-5): where it is ordered in the
  * pipeline, what it changes, what its verdict depends on, what it reads and destroys, and which findings it may file.
@@ -132,6 +134,26 @@ List<String> filesFindings) {
         configurable = List.copyOf(configurable);
         requiresPromptFields = List.copyOf(requiresPromptFields);
         filesFindings = List.copyOf(filesFindings);
+    }
+
+    /**
+     * @return the step as the compiled invariants read it: its name, its order, and whether every finalize unit
+     *         completes it, which holds for a step of the lane class {@link LaneClass#CORE} or
+     *         {@link LaneClass#DERIVED_STATE}
+     */
+    public RosterStep rosterStep() {
+        var mandatory = lane != null
+                && (lane.laneClass() == LaneClass.CORE || lane.laneClass() == LaneClass.DERIVED_STATE);
+        return new RosterStep(name, order, mandatory);
+    }
+
+    /**
+     * @param roster the descriptors of a roster
+     * @return its steps as the compiled invariants read them, in the order of the roster
+     * @throws NullPointerException if the roster is {@code null}
+     */
+    public static List<RosterStep> rosterSteps(List<FinalizeStepDescriptor> roster) {
+        return roster.stream().map(FinalizeStepDescriptor::rosterStep).toList();
     }
 
     /**

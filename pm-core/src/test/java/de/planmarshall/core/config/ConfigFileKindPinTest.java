@@ -19,8 +19,6 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,8 +31,7 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * checked by {@link SchemaPins}: an edit under an unchanged version fails, also when its new digest is pasted over the
  * pin, because the first digest of every version is kept in {@code schema-first-digests.txt}; it passes only with the
  * ADR that decided it, a file that names the new digest. A schema without a {@code format_version} is listed with its
- * stated reason or fails, a schema file missing from the pin fails, and so does a kind of the specification's table of
- * configuration file kinds.
+ * stated reason or fails, and a schema file missing from the pin fails.
  * <p>
  * The in-place format-version-1 changes, those made before the first digests were kept (2026-12-26) and those since. A
  * pin names the ADR of the last change of its schema, so an earlier one of the same schema stands in this list alone:
@@ -201,7 +198,6 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
 @DisplayName("pm-core configuration file kind pin")
 class ConfigFileKindPinTest {
 
-    private static final String MODULE = "pm-core";
     /** The schema the matched pair copies and changes. */
     private static final String FIXTURE = "de/planmarshall/core/config/consents.schema.json";
     private static final Map<String, Pin> PINS = pins();
@@ -435,18 +431,6 @@ class ConfigFileKindPinTest {
     }
 
     @Test
-    @DisplayName("Should pin every kind the specification names")
-    void shouldPinTheKindsOfTheSpecification() {
-        var specified = SchemaPins.kindsOfTheSpecification(MODULE, SchemaPins.REPOSITORY);
-        var table = SchemaPins.kindsOfTheTable(MODULE, SchemaPins.REPOSITORY);
-
-        assertFalse(table.isEmpty(), "The table should name schemas of the module");
-        assertEquals(Set.of(), without(table), "Every kind of the table should be pinned");
-        assertFalse(specified.isEmpty(), "The specification should name schemas");
-        assertEquals(Set.of(), without(specified), "Every specified schema should be pinned");
-    }
-
-    @Test
     @DisplayName("Should refuse a digest pasted over the pin of an unchanged version until an ADR names it")
     void shouldRefuseAPastedDigest(@TempDir Path temp) throws Exception {
         var resources = Files.createDirectories(temp.resolve("resources"));
@@ -477,11 +461,5 @@ class ConfigFileKindPinTest {
 
     private static List<String> firstDigests() throws IOException {
         return Files.readAllLines(Path.of("src/test/resources/schema-first-digests.txt"), StandardCharsets.UTF_8);
-    }
-
-    private static Set<String> without(Set<String> kinds) {
-        var missing = new TreeSet<>(kinds);
-        missing.removeAll(PINS.keySet());
-        return missing;
     }
 }
