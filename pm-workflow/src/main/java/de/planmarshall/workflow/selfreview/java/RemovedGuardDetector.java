@@ -11,9 +11,11 @@ package de.planmarshall.workflow.selfreview.java;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -65,6 +67,17 @@ public final class RemovedGuardDetector implements Detector {
 
     @Override
     public List<SurfaceCandidate> detect(ReviewSurface surface) {
+        return groups(surface).stream().map(RemovedGuardDetector::candidate).toList();
+    }
+
+    @Override
+    public Map<SurfaceCandidate, List<Removal>> removals(ReviewSurface surface) {
+        return groups(surface).stream().collect(Collectors.toMap(RemovedGuardDetector::candidate,
+                group -> group.stream().map(RemovedGuardDetector::removal).toList(),
+                (left, right) -> Stream.concat(left.stream(), right.stream()).toList()));
+    }
+
+    private static List<List<Placed>> groups(ReviewSurface surface) {
         var groups = new ArrayList<List<Placed>>();
         for (var placed : new GuardMatching(surface).gone()) {
             var group = groups.stream().filter(each -> belongs(each.getFirst(), placed)).findFirst();
@@ -74,13 +87,14 @@ public final class RemovedGuardDetector implements Detector {
                 groups.add(new ArrayList<>(List.of(placed)));
             }
         }
-        return groups.stream().map(RemovedGuardDetector::candidate).toList();
+        return groups;
     }
 
-    @Override
-    public List<Removal> removals(ReviewSurface surface) {
-        return new GuardMatching(surface).gone().stream().map(placed -> new Removal(placed.source().path(),
-                placed.guard().lines(), placed.guard().kind() + " " + placed.guard().subject())).toList();
+    /** A guard by its place at the base, because a line and also a method can hold two of one kind and subject. */
+    private static Removal removal(Placed placed) {
+        var guard = placed.guard();
+        return new Removal(placed.source().path(), "%s %s at %d, %d".formatted(guard.kind(), guard.subject(),
+                guard.member().from(), guard.place().position()));
     }
 
     /** Whether two removed guards are one place: one statement, or a member the head no longer has. */

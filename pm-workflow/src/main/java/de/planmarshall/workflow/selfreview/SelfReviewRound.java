@@ -116,7 +116,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var narrowed = narrowed(input, closure);
         for (var detector : detectors(surfacers)) {
             var found = detector.detect(input.surface());
-            writers.putAll(writers(detector, found, input));
+            writers.putAll(writers(detector, input));
             detected.addAll(found);
             found.stream().filter(candidate -> narrowed.isEmpty() || !footprint.contains(candidate.path())
                     || narrowed.get().contains(candidate.path()))
@@ -252,17 +252,9 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
      * The step or task after whose change each candidate was missing for good. The files are rebuilt as each change
      * left them, from the last one back, because a guard can move into another file before it is deleted there.
      */
-    private static Map<SurfaceCandidate, String> writers(Detector detector, List<SurfaceCandidate> found,
-            RoundInput input) {
+    private static Map<SurfaceCandidate, String> writers(Detector detector, RoundInput input) {
         var writers = new HashMap<SurfaceCandidate, String>();
-        var removals = detector.removals(input.surface());
-        var pending = new HashMap<SurfaceCandidate, List<Detector.Removal>>();
-        found.forEach(candidate -> pending.put(candidate, removals.stream()
-                .filter(removal -> removal.path().equals(candidate.path()) && candidate.removed().stream()
-                        .anyMatch(line -> removal.lines().first() <= line.line()
-                                && line.line() <= removal.lines().last()))
-                .toList()));
-        pending.values().removeIf(List::isEmpty);
+        var pending = new HashMap<>(detector.removals(input.surface()));
         var versions = input.versions().stream().filter(version -> detector.contentClasses()
                 .contains(SurfacerSelection.contentClassOf(version.path()))).toList();
         var replay = new SurfaceReplay(input.surface(), versions);
@@ -273,10 +265,10 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var unsure = new HashSet<SurfaceCandidate>();
         for (var written : replay.ends()) {
             var files = replay.after(written);
-            var missing = Set.copyOf(detector.removals(files));
+            var missing = detector.removals(files).values().stream().flatMap(List::stream).collect(Collectors.toSet());
             pending.values().removeIf(each -> !missing.containsAll(each));
             for (var candidate : pending.keySet()) {
-                if (replay.isUnseen(candidate.path(), files)) {
+                if (replay.isUnseen(candidate.path(), written, files)) {
                     // nobody knows what the file held then, so only an earlier change can be named
                     unsure.add(candidate);
                 } else if (written == 0) {

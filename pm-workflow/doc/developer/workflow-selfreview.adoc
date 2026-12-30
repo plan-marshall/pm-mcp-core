@@ -22,8 +22,8 @@ and its routes, the adapters behind the two ports and the WARNING of a self-seed
 it, answers the symbols a file declares differently, and states in one sentence each what it looks at, what it cannot
 see and what a delta round of it covers.
 `Detector`:: Finds one defect class, by whose name it goes. `detect` answers what the change brought; `seed` answers
-every place at the head. A detector of what is gone also answers `removals`, one by one, from which the round learns who
-removed the last part of a candidate.
+every place at the head. A detector of what is gone also answers `removals`, the parts each candidate stands for, from
+which the round learns who removed the last one.
 `ReviewSurface`, `ChangedContent`:: The files of the footprint with their content at the base and at the head, and
 further documents as context: a file the plan did not edit is handed there.
 `SurfaceCandidate`:: A place to look at: detector, path, lines, the text that caused it and the reason. Lines that the

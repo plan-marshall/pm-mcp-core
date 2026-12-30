@@ -10,6 +10,8 @@
 package de.planmarshall.workflow.selfreview.asciidoc;
 
 import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -28,9 +30,9 @@ import de.planmarshall.workflow.finalize.LineRange;
 
 /**
  * The sections, texts, lists and tables of one AsciiDoc document, as far as the prose detectors need them. The reader
- * goes line by line: a verbatim block holds no text, a compound block is transparent, and a table whose cells do not
- * fill its rows, like a list or a table of which another file holds a part, has no known size, so no statement is held
- * against it.
+ * goes line by line: a verbatim block holds no text, a compound block holds texts and lists of its own, and a table
+ * whose cells do not fill its rows, like a list or a table of which another file holds a part, has no known size, so no
+ * statement is held against it.
  *
  * @since 0.1
  */
@@ -192,7 +194,8 @@ final class ProseStructure {
         private @Nullable ListDraft list;
         private boolean afterBlank;
         private boolean attached;
-        private boolean inOpenBlock;
+        /** The delimiter of the compound block that is attached to an item of the list. */
+        private @Nullable String openBlock;
         private int index;
 
         private Reader(String[] lines) {
@@ -210,8 +213,8 @@ final class ProseStructure {
 
         private void readLine(String line) {
             if (line.isBlank()) {
-                // an attached paragraph ends here, and only what an open block holds stays attached
-                attached &= paragraph.isEmpty() || inOpenBlock;
+                // an attached paragraph ends here, and only what a compound block holds stays attached
+                attached &= paragraph.isEmpty() || openBlock != null;
                 endParagraph();
                 afterBlank = true;
                 return;
@@ -226,9 +229,9 @@ final class ProseStructure {
                 startSection(line);
             } else if (DIRECTIVE.matcher(line).matches()) {
                 readDirective(line);
-            } else if (OPEN_BLOCK.equals(line)) {
-                readOpenBlock();
-            } else if (!isTransparent(line)) {
+            } else if (isCompound(line)) {
+                readCompound(line);
+            } else {
                 readText(line);
             }
             afterBlank = false;
@@ -249,16 +252,18 @@ final class ProseStructure {
             }
         }
 
-        private void readOpenBlock() {
+        /** A block that is attached to no item ends the list, where it begins and where it ends. */
+        private void readCompound(String delimiter) {
             endParagraph();
-            if (!attached) {
+            if (openBlock != null) {
+                // a block inside the attached one is a part of it
+                attached = !delimiter.equals(openBlock);
+                openBlock = attached ? openBlock : null;
+            } else if (attached && list != null) {
+                openBlock = delimiter;
+            } else {
                 endList();
             }
-            if (list == null) {
-                return;
-            }
-            inOpenBlock = !inOpenBlock;
-            attached = inOpenBlock;
         }
 
         private void readText(String line) {
@@ -316,7 +321,7 @@ final class ProseStructure {
 
         private void readItem(String line, String marker) {
             endParagraph();
-            if (inOpenBlock) {
+            if (openBlock != null) {
                 // the list inside the block is no part of the one the block is attached to
                 paragraph.add(new Line(line, index + 1));
                 return;
@@ -364,7 +369,7 @@ final class ProseStructure {
                         List.copyOf(list.members)), list.first, list.ids);
                 list = null;
             }
-            inOpenBlock = false;
+            openBlock = null;
             attached = false;
         }
 
@@ -422,7 +427,7 @@ final class ProseStructure {
                 attributes = BlockAttributes.NONE;
                 pendingIds.clear();
             }
-            attached = inOpenBlock;
+            attached = openBlock != null;
         }
 
         private void readTable(String delimiter) {
@@ -438,7 +443,7 @@ final class ProseStructure {
             var rows = delimiter.startsWith("|") ? table.rows() : UNKNOWN;
             table.cells.forEach(cell -> texts.add(new Draft(Place.ITEM, List.of(cell))));
             add(new Enumeration(range, rows, rows, table.members()), start + 1);
-            attached = inOpenBlock;
+            attached = openBlock != null;
         }
 
         private void startSection(String line) {
@@ -500,8 +505,8 @@ final class ProseStructure {
                     && line.chars().allMatch(character -> character == line.charAt(0));
         }
 
-        private static boolean isTransparent(String line) {
-            return line.length() >= 4 && "=*_".indexOf(line.charAt(0)) >= 0
+        private static boolean isCompound(String line) {
+            return OPEN_BLOCK.equals(line) || line.length() >= 4 && "=*_".indexOf(line.charAt(0)) >= 0
                     && line.chars().allMatch(character -> character == line.charAt(0));
         }
 
@@ -613,14 +618,54 @@ final class ProseStructure {
         }
     }
 
-    /** The cells of one table, counted by their specifiers. */
+    /**
+     * What one written cell fills.
+     *
+     * @param across its columns
+     * @param down   its rows
+     * @param name   the inline code it begins with; {@code null} without one
+     */
+    private record Span(int across, int down, @Nullable String name) {
+    }
+
+    /** The places of a table. A cell takes the next free one, so one over several rows moves those below it. */
+    private static final class Grid {
+
+        private final int width;
+        private final BitSet taken = new BitSet();
+        /** The names in the first column by their row. */
+        private final Map<Integer, String> leading = new LinkedHashMap<>();
+        private boolean broken;
+
+        private Grid(List<Span> spans, int width) {
+            this.width = width;
+            spans.forEach(this::place);
+        }
+
+        private void place(Span span) {
+            var start = taken.nextClearBit(0);
+            var column = start % width;
+            broken |= column + span.across() > width || !taken.get(start, start + span.across()).isEmpty();
+            for (var row = 0; row < span.down(); row++) {
+                taken.set(start + row * width, start + row * width + span.across());
+            }
+            if (column == 0 && span.name() != null) {
+                leading.put(start / width, span.name());
+            }
+        }
+
+        private int rows() {
+            var end = taken.length();
+            return broken || end == 0 || end % width != 0 || taken.cardinality() != end ? UNKNOWN : end / width;
+        }
+    }
+
+    /** The cells of one table, read by their specifiers. */
     private static final class TableDraft {
 
         private final BlockAttributes attributes;
         private final List<Line> cells = new ArrayList<>();
-        /** The name a cell begins with, by its place in the grid; with declared columns those of the first one only. */
-        private final Map<Integer, String> leading = new LinkedHashMap<>();
-        private int filled;
+        private final List<Span> spans = new ArrayList<>();
         private int firstLineCells;
         private final int columns;
         private final boolean header;
@@ -648,12 +693,11 @@ final class ProseStructure {
                 partial = true;
                 return;
             }
-            var before = filled;
             splitCells(line, number);
             if (!seenContent) {
                 seenContent = true;
                 secondLine = true;
-                firstLineCells = filled - before;
+                firstLineCells = spans.stream().mapToInt(Span::across).sum();
             } else {
                 secondLine = false;
             }
@@ -670,12 +714,7 @@ final class ProseStructure {
                 var next = nextCell(line, position + 1);
                 var end = next < 0 ? line.length() : next - specifierBefore(line, position + 1, next).length();
                 var text = line.substring(Math.min(position + 1, end), end).strip();
-                var width = width(specifier);
-                if (columns == 0 || filled % columns == 0) {
-                    var place = filled;
-                    leadingCode(text).ifPresent(name -> leading.put(place, name));
-                }
-                filled += width;
+                addSpans(specifier, leadingCode(text).orElse(null));
                 cells.add(new Line(text, number));
                 specifier = next < 0 ? "" : specifierBefore(line, position + 1, next);
                 position = next;
@@ -699,17 +738,17 @@ final class ProseStructure {
             return standsAlone ? line.substring(start, position) : "";
         }
 
-        /** The cells of the grid one written cell fills: a span over columns and rows, or a repeated cell. */
-        private static int width(String specifier) {
+        /** Reads the factor of a cell: a span over columns and rows, or the number of cells it is repeated as. */
+        private void addSpans(String specifier, @Nullable String name) {
             var operator = Math.max(specifier.indexOf('+'), specifier.indexOf('*'));
-            if (operator <= 0) {
-                return 1;
-            }
-            var factor = specifier.substring(0, operator);
+            var factor = specifier.substring(0, Math.max(operator, 0));
             var dot = factor.indexOf('.');
             var across = number(dot < 0 ? factor : factor.substring(0, dot));
-            var down = dot < 0 ? 1 : number(factor.substring(dot + 1));
-            return across * down;
+            if (operator > 0 && specifier.charAt(operator) == '*') {
+                spans.addAll(Collections.nCopies(across, new Span(1, 1, name)));
+            } else {
+                spans.add(new Span(across, dot < 0 ? 1 : number(factor.substring(dot + 1)), name));
+            }
         }
 
         private static int number(String digits) {
@@ -739,23 +778,23 @@ final class ProseStructure {
             return header || isImplicit ? 1 : 0;
         }
 
+        private Grid grid() {
+            return new Grid(spans, Math.max(1, width()));
+        }
+
         private int rows() {
-            var width = width();
-            if (partial || filled == 0 || width == 0 || filled % width != 0) {
-                return UNKNOWN;
-            }
-            return Math.max(0, filled / width - headerRows() - (attributes.hasOption("footer") ? 1 : 0));
+            var rows = partial || width() == 0 ? UNKNOWN : grid().rows();
+            return rows == UNKNOWN ? UNKNOWN
+                    : Math.max(0, rows - headerRows() - (attributes.hasOption("footer") ? 1 : 0));
         }
 
         /** The names the rows of data begin with; those of every row when a header or a footer cannot be told. */
         private List<String> members() {
             var rows = rows();
-            var width = Math.max(1, width());
-            var first = rows == UNKNOWN ? 0 : headerRows() * width;
-            var end = rows == UNKNOWN ? filled : first + rows * width;
-            return leading.entrySet().stream().filter(entry -> entry.getKey() % width == 0)
-                    .filter(entry -> entry.getKey() >= first && entry.getKey() < end)
-                    .map(Map.Entry::getValue).toList();
+            var first = rows == UNKNOWN ? 0 : headerRows();
+            var end = rows == UNKNOWN ? Integer.MAX_VALUE : first + rows;
+            return grid().leading.entrySet().stream()
+                    .filter(entry -> entry.getKey() >= first && entry.getKey() < end).map(Map.Entry::getValue).toList();
         }
     }
 }

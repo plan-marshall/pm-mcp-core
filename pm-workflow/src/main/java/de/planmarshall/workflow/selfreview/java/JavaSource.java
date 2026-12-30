@@ -16,6 +16,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 
@@ -46,6 +48,9 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
     private static final Set<String> MODIFIERS = Set.of(PUBLIC, "protected", "private", STATIC, FINAL,
             "abstract", "synchronized", "native", "strictfp", "transient", "volatile", "default", "sealed", "non");
+
+    /** A backslash with what it escapes: the code of a character or another one. */
+    private static final Pattern ESCAPE = Pattern.compile("\\\\(?:u+([0-9a-fA-F]{4})|(?s:.))");
 
     /** What a declaration of a type begins with, in front of its name. */
     static final Set<String> TYPE_KEYWORDS = Set.of("class", INTERFACE, "enum", "record");
@@ -343,7 +348,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
     }
 
     /** The position of the simple name of an annotation that starts at a position. */
-    private static int nameOfAnnotation(List<Token> tokens, int at) {
+    static int nameOfAnnotation(List<Token> tokens, int at) {
         var name = at + 1;
         // the dots of a variable number of arguments can stand behind it
         while (isAt(tokens, name + 1, ".") && name + 2 < tokens.size()
@@ -619,7 +624,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 builtAt.add(index);
                 var close = closing(code, index);
                 wireName = code.subList(index, close).stream().filter(token -> token.kind() == Kind.TEXT)
-                        .map(token -> unquoted(token.text())).findFirst().orElse(name);
+                        .map(token -> value(token.text())).findFirst().orElse(name);
                 arguments = GuardConstructs.text(code.subList(index, close + 1));
                 index = close + 1;
             }
@@ -818,11 +823,23 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
     /**
      * @param literal a string literal or a text block with its quotes
-     * @return its content as written
+     * @return its value, however its characters are written; as written when Java does not know one of its escapes
      */
-    static String unquoted(String literal) {
-        var quotes = literal.startsWith("\"\"\"") ? 3 : 1;
-        return literal.length() >= 2 * quotes ? literal.substring(quotes, literal.length() - quotes) : "";
+    static String value(String literal) {
+        var isBlock = literal.startsWith("\"\"\"");
+        var quotes = isBlock ? 3 : 1;
+        if (literal.length() < 2 * quotes) {
+            return "";
+        }
+        var written = literal.substring(quotes, literal.length() - quotes);
+        // the code of a character counts before any other escape, but not behind an escaped backslash
+        var text = ESCAPE.matcher(written).replaceAll(found -> Matcher.quoteReplacement(found.group(1) == null
+                ? found.group() : Character.toString(Integer.parseInt(found.group(1), 16))));
+        try {
+            return (isBlock ? text.substring(text.indexOf('\n') + 1).stripIndent() : text).translateEscapes();
+        } catch (IllegalArgumentException _) {
+            return written;
+        }
     }
 
     /** From where to where a body goes; empty without one. */

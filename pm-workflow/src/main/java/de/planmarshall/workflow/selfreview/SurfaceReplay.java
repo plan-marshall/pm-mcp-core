@@ -127,17 +127,24 @@ final class SurfaceReplay {
     }
 
     /**
-     * @param path  the path of a file at the head
-     * @param files the files as some change left them
-     * @return whether no version tells of the file then, though the head has it: it lay under neither of its paths,
+     * @param path    the path of a file of the footprint
+     * @param written the number of versions
+     * @param files   the files as those versions left them
+     * @return whether no version tells of the file then, though it is there later: it lay under neither of its paths,
      *         and no other new file has its text
      */
-    boolean isUnseen(String path, ReviewSurface files) {
+    boolean isUnseen(String path, int written, ReviewSurface files) {
         return files.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() == null)
-                && surface.footprint().stream().filter(file -> file.path().equals(path) && file.head() != null)
+                && surface.footprint().stream().filter(file -> file.path().equals(path) && isThereLater(file, written))
                         .anyMatch(file -> files.footprint().stream().noneMatch(other -> other.base() == null
                                 && !surface.footprintPaths().contains(other.path())
                                 && (isAlike(file.base(), other.head()) || isAlike(file.head(), other.head()))));
+    }
+
+    /** Whether a file has a text at the head or in a later version; one that was deleted for good has none. */
+    private boolean isThereLater(ChangedContent file, int written) {
+        return file.head() != null || IntStream.range(written, versions.size())
+                .anyMatch(index -> versions.get(index).text() != null && isOf(file, index));
     }
 
     /** Whether two texts share at least half of their lines, as git asks before it calls a file renamed. */

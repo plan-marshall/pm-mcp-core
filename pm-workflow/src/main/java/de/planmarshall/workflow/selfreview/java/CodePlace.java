@@ -43,6 +43,8 @@ record CodePlace(int position, List<Integer> branches) {
     private static final Set<String> WITH_BRANCH = Set.of(IF, FOR, WHILE, CATCH);
     private static final Set<String> WITH_SCOPE = Set.of(IF, WHILE, FOR, TRY, CATCH);
     private static final Set<String> BEFORE_ARM = Set.of(";", ":", "}");
+    /** What can stand in front of a type in a body, beside annotations. */
+    private static final Set<String> BEFORE_TYPE = Set.of("final", "abstract", "static", "strictfp");
     private static final Set<String> WITH_HEAD = Set.of(IF, FOR, WHILE, "switch", "synchronized");
 
     /** @throws NullPointerException if the branches are {@code null} */
@@ -257,8 +259,9 @@ record CodePlace(int position, List<Integer> branches) {
         if (token.is(TRY)) {
             return endOfTry(tokens, start);
         }
-        if (declaresType(tokens, start)) {
-            return endOfType(tokens, start);
+        var declared = behindModifiers(tokens, start);
+        if (declaresType(tokens, declared)) {
+            return endOfType(tokens, declared);
         }
         if (token.is("do")) {
             return endOfSimple(tokens, endOfStatement(tokens, start + 1));
@@ -278,15 +281,26 @@ record CodePlace(int position, List<Integer> branches) {
 
     /** A keyword of a type in front of the name of one; {@code record} alone can be a variable. */
     private static boolean declaresType(List<Token> tokens, int start) {
-        return JavaSource.TYPE_KEYWORDS.contains(tokens.get(start).text()) && start + 2 < tokens.size()
+        return start + 2 < tokens.size() && JavaSource.TYPE_KEYWORDS.contains(tokens.get(start).text())
                 && tokens.get(start + 1).kind() == Kind.IDENTIFIER
                 && !tokens.get(start + 2).is("=") && !tokens.get(start + 2).is(";");
+    }
+
+    private static int behindModifiers(List<Token> tokens, int start) {
+        var index = start;
+        while (index + 1 < tokens.size()
+                && (tokens.get(index).is("@") || BEFORE_TYPE.contains(tokens.get(index).text()))) {
+            index = tokens.get(index).is("@") ? behindHead(tokens, JavaSource.nameOfAnnotation(tokens, index))
+                    : index + 1;
+        }
+        return index;
     }
 
     private static int endOfType(List<Token> tokens, int start) {
         var body = start;
         while (body < tokens.size() && !tokens.get(body).is("{")) {
-            body++;
+            // an annotation of a component can hold braces of its own
+            body = behind(tokens, body);
         }
         return body < tokens.size() ? JavaSource.closing(tokens, body) + 1 : body;
     }

@@ -194,7 +194,7 @@ public final class RestatedSetDetector implements Detector {
                 if (parts.size() > 1 && parts.stream().allMatch(part -> part.size() == 1
                         && part.getFirst().kind() == Kind.TEXT && part.getFirst().text().startsWith("\""))) {
                     found.add(new Literal(path, parts.stream()
-                                    .map(part -> JavaSource.unquoted(part.getFirst().text()))
+                                    .map(part -> JavaSource.value(part.getFirst().text()))
                                     .collect(Collectors.toSet()), from + open,
                             new LineRange(tokens.get(open).line(), tokens.get(close).lastLine()),
                             GuardConstructs.text(content)));

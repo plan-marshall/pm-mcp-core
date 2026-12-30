@@ -10,10 +10,9 @@
 package de.planmarshall.workflow.selfreview;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-
-import de.planmarshall.workflow.finalize.LineRange;
 
 /**
  * One deterministic detector of a surfacer. Its {@link #name()} is also the name of the defect class it finds, by which
@@ -72,29 +71,28 @@ public interface Detector {
     }
 
     /**
-     * What the head no longer has, one by one: a candidate can stand for several, and a line can hold several. A round
-     * learns from it whose change was the last to remove a part of a candidate.
+     * What the head no longer has, one by one for each candidate: one can stand for several, and a line can hold
+     * several. A round learns from it whose change was the last to remove a part of a candidate.
      *
      * @param surface the files of the round
-     * @return the removals; none for a detector that finds what the head has
+     * @return the removals by the candidates of {@link #detect(ReviewSurface)}; none for a detector that finds what the
+     *         head has
      */
-    default List<Removal> removals(ReviewSurface surface) {
-        return List.of();
+    default Map<SurfaceCandidate, List<Removal>> removals(ReviewSurface surface) {
+        return Map.of();
     }
 
     /**
      * One thing the head no longer has.
      *
-     * @param path  the path of its file at the head
-     * @param lines its lines at the base
-     * @param what  what it was, apart from others on the same lines
+     * @param path the path of its file at the head
+     * @param what what it was and where at the base, the same whatever else is removed
      */
-    record Removal(String path, LineRange lines, String what) {
+    record Removal(String path, String what) {
 
         /** @throws NullPointerException if a component is {@code null} */
         public Removal {
             Objects.requireNonNull(path, "path");
-            Objects.requireNonNull(lines, "lines");
             Objects.requireNonNull(what, "what");
         }
     }
