@@ -19,6 +19,8 @@ import java.util.Objects;
 
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
+
 /**
  * The token-based clone detection the server runs before the {@code finalize.simplify} task, in-process and without a
  * model (Phase Workflows § Finalize Step Ordering Bands): the lines the plan added, tokenized with identifiers and
@@ -34,12 +36,6 @@ import lombok.experimental.UtilityClass;
  */
 @UtilityClass
 public final class CloneDetector {
-
-    private static final String IDENTIFIER = "i";
-
-    private static final String LITERAL = "l";
-
-    private static final String TEXT = "s";
 
     /**
      * One source file with the line ranges the plan added.
@@ -73,7 +69,7 @@ public final class CloneDetector {
         Objects.requireNonNull(tree, "tree");
         var index = new HashMap<String, Occurrence>();
         for (var file : tree) {
-            var tokens = Tokenizer.tokenize(file.text());
+            var tokens = JavaTokens.of(file.text()).code();
             for (var start = 0; start + CloneCandidate.MIN_TOKENS <= tokens.size(); start++) {
                 index.putIfAbsent(key(tokens, start, CloneCandidate.MIN_TOKENS),
                         new Occurrence(file.path(), tokens, start));
@@ -132,7 +128,7 @@ public final class CloneDetector {
      * so a candidate's range and its token run never span a gap of unchanged code.
      */
     private static List<List<Token>> addedRuns(SourceFile file) {
-        var tokens = Tokenizer.tokenize(file.text());
+        var tokens = JavaTokens.of(file.text()).code();
         if (file.addedRanges().isEmpty()) {
             return List.of(tokens);
         }
@@ -154,144 +150,7 @@ public final class CloneDetector {
         return key.toString();
     }
 
-    /** One token of the normalized stream and the line it stands on. */
-    private record Token(String normalized, int line) {
-    }
-
     /** Where a normalized run repeats in the tree. */
     private record Occurrence(String path, List<Token> tokens, int start) {
-    }
-
-    /** The lexer of the normalized token stream. */
-    private static final class Tokenizer {
-
-        private Tokenizer() {
-        }
-
-        static List<Token> tokenize(String text) {
-            var tokens = new ArrayList<Token>();
-            var line = 1;
-            var index = 0;
-            while (index < text.length()) {
-                var character = text.charAt(index);
-                if (character == '\n') {
-                    line++;
-                    index++;
-                } else if (Character.isWhitespace(character)) {
-                    index++;
-                } else if (startsComment(text, index)) {
-                    var cursor = skipComment(text, index, line);
-                    index = cursor.index();
-                    line = cursor.line();
-                } else if (character == '"' || character == '\'') {
-                    var startLine = line;
-                    var cursor = skipLiteral(text, index, character, line);
-                    index = cursor.index();
-                    line = cursor.line();
-                    tokens.add(new Token(TEXT, startLine));
-                } else if (Character.isDigit(character)) {
-                    index = skipNumber(text, index);
-                    tokens.add(new Token(LITERAL, line));
-                } else if (Character.isJavaIdentifierStart(character)) {
-                    index = skipIdentifier(text, index);
-                    tokens.add(new Token(IDENTIFIER, line));
-                } else {
-                    tokens.add(new Token(String.valueOf(character), line));
-                    index++;
-                }
-            }
-            return List.copyOf(tokens);
-        }
-
-        private static boolean startsComment(String text, int index) {
-            return text.charAt(index) == '/' && index + 1 < text.length()
-                    && (text.charAt(index + 1) == '/' || text.charAt(index + 1) == '*');
-        }
-
-        private static Cursor skipComment(String text, int start, int line) {
-            var index = start + 2;
-            if (text.charAt(start + 1) == '/') {
-                while (index < text.length() && text.charAt(index) != '\n') {
-                    index++;
-                }
-                return new Cursor(index, line);
-            }
-            while (index + 1 < text.length() && !(text.charAt(index) == '*' && text.charAt(index + 1) == '/')) {
-                if (text.charAt(index) == '\n') {
-                    line++;
-                }
-                index++;
-            }
-            return new Cursor(Math.min(text.length(), index + 2), line);
-        }
-
-        private static int skipNumber(String text, int start) {
-            var index = start;
-            while (index < text.length() && (Character.isLetterOrDigit(text.charAt(index))
-                    || text.charAt(index) == '.' || text.charAt(index) == '_')) {
-                index++;
-            }
-            return index;
-        }
-
-        private static int skipIdentifier(String text, int start) {
-            var index = start;
-            while (index < text.length() && Character.isJavaIdentifierPart(text.charAt(index))) {
-                index++;
-            }
-            return index;
-        }
-
-        private record Cursor(int index, int line) {
-        }
-
-        private static Cursor skipLiteral(String text, int start, char quote, int startLine) {
-            var textBlock = quote == '"' && text.startsWith("\"\"\"", start);
-            return textBlock ? skipTextBlock(text, start + 3, startLine)
-                    : skipQuoted(text, start + 1, quote, startLine);
-        }
-
-        private static Cursor skipTextBlock(String text, int start, int startLine) {
-            var index = start;
-            var line = startLine;
-            while (index < text.length()) {
-                var character = text.charAt(index);
-                if (character == '\\') {
-                    line = escapedLine(text, index, line);
-                    index += 2;
-                } else if (text.startsWith("\"\"\"", index)) {
-                    return new Cursor(index + 3, line);
-                } else {
-                    if (character == '\n') {
-                        line++;
-                    }
-                    index++;
-                }
-            }
-            return new Cursor(text.length(), line);
-        }
-
-        private static Cursor skipQuoted(String text, int start, char quote, int startLine) {
-            var index = start;
-            var line = startLine;
-            while (index < text.length()) {
-                var character = text.charAt(index);
-                if (character == '\\') {
-                    line = escapedLine(text, index, line);
-                    index += 2;
-                } else if (character == quote) {
-                    return new Cursor(index + 1, line);
-                } else if (character == '\n') {
-                    return new Cursor(index, line);
-                } else {
-                    index++;
-                }
-            }
-            return new Cursor(text.length(), line);
-        }
-
-        private static int escapedLine(String text, int index, int line) {
-            return index + 1 < text.length() && text.charAt(index + 1) == '\n' ? line + 1 : line;
-        }
     }
 }

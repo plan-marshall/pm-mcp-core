@@ -73,8 +73,9 @@ stage 4), which `pm-workflow` may not depend on.
 * The git read adapter hands `GitInput.commits` in oldest first (`git log` answers newest first, so it reverses):
   handed in newest first, a later secret on an accepted line would take the accepted key and pass unasked.
 * A step that cannot read its input fails closed into the retry path instead of reporting clean.
-* The self-review step, its surfacer detectors and the report engine are owed to a package not cut yet; this package
-  owns the selection.
+* The surfacers, their detectors and the self-review round are in `workflow.selfreview` (PLAN-CL-119, ADRs
+  link:../workflow-selfreview/001-a-surfacer-reads-values-and-its-detectors-decide-its-reach.adoc[workflow-selfreview/001]
+  to `003`); the report engine is the second part of that plan. This package owns the selection.
 
 == Source
 

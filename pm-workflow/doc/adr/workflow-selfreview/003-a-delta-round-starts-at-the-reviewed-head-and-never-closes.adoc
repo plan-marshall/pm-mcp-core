@@ -1,0 +1,68 @@
+= ADR 003: A Delta Round Starts at the Reviewed Head and Never Closes the Step
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+After a fix, the self-review looks again at what the fix changed (PM-WF-29). Domain Extensions named the previous
+`worktree_sha` as the start of that delta and asked whether it is an ancestor of `HEAD`. A `worktree_sha` is a digest of
+content and no commit, so it has no ancestors. The step's row in the Normative Step Catalogue names the previous
+`head_at_completion`.
+
+== Decision
+
+* `RoundScope.next` decides the scope from the stored rounds, the base, the head and the reader of commits
+  (`FixDiffReader`). The anchor of a delta is the `head_at_completion` of the last round that was `reviewed`.
+* The next round is a delta only when a reviewed round is there to start from and something changed since. In every
+  other case it is full, and `RoundScope.Reason` names why, as after a clean delta round, a rebase or a stored line that
+  cannot be read.
+* A base or an anchor that cannot be resolved is `Unresolvable` with `base_unresolvable` or `anchor_unresolvable`. The
+  caller fails the step with it; no round is widened or skipped in its place.
+* A delta narrows only which files bring candidates of a detector: those changed since the anchor and those of the
+  footprint that name a changed path or symbol. For a changed file the plan added, or one the fix deleted that the
+  plan's change does not know, the deleted files of its content class count too, because it can have been one of them.
+  The comparison stays base against head, the reach is that of the whole footprint, and each hunk brings its whole
+  passage: the section, list, table or block, or the member in Java. That holds too for a file the fix put back to its
+  text at the base, which is in no footprint. A changed file outside the footprint that none of the handed versions
+  names came with a merge of `main` and brings nothing; without versions it cannot be told and brings its passages. A
+  file the fix deleted brings its whole text as it was at the anchor (`lines_at: anchor`).
+* `SelfReviewRound.close` sets `may_close` for a full round whose combined verdict is `clean` or `clean_unverified`, and
+  for no other.
+* A review task without a verdict leaves the round `not_run` with the reason the task closed with, or `not_submitted`. A
+  blocking finding of another task wins over it: the round is then `reviewed` with `findings`. A finding that blocks
+  nothing leaves the verdict to the tasks, and a task that says `findings` without raising one submitted nothing.
+* The consumers outside the footprint come through the port `ConsumerLookup`, which answers `Found` or `NotDerived` with
+  a reason. A symbol without an answer is `not_derived`, never one with an empty list.
+
+== Alternatives Considered
+
+* A delta whose hunks are measured from the anchor: not taken, because a guard an earlier round removed would leave the
+  review with the round after it.
+* A second reader of commits beside `FixDiffReader`: not taken, because the port already answers the merge base and the
+  hunks between two commits.
+
+== Consequences
+
+* The caller fetches the base branch first and hands the rounds of `SelfReviewRoundLog`
+  (link:../../../../pm-core/doc/adr/core-store/179-the-self-review-rounds-are-a-log-of-their-own.adoc[ADR
+  core-store/179]).
+* A stored line that cannot be read keeps its number. The next round is full and is numbered behind it, the facts say
+  how many lines are missing, and the total of the cohort holds the lines that can be read.
+* A finding is self-seeded when the commit in its `introduced_by` is one of the fix commits the caller hands.
+* The outline record has no member for the defect class a plan removes, so the caller hands it as a value.
+
+== Source
+
+* `RoundScope`, `RoundInput`, `RoundClosing`, `SelfReviewRound` and `ExternalConsumers` of
+  `de.planmarshall.workflow.selfreview`
+* link:../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain
+  Extensions § Pre-Submission Self-Review Surfacer Extension Point], Delta Round Narrowing and Round Accounting
+* link:../../../../doc/specification/phase-workflows/04-finalize-step-bands.adoc#_normative_step_catalogue_across_ordering_bands[Phase
+  Workflows § Normative Step Catalogue], row `8`

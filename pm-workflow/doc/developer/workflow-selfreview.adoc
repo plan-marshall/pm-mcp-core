@@ -1,0 +1,148 @@
+= `workflow.selfreview`
+:toc:
+:toclevels: 3
+:nofooter:
+
+== What the package is for
+
+The pre-submission self-review looks at the plan's own change before it is pushed (PM-WF-29, PM-EXT-5). This package is
+its deterministic half: the surfacers that find places worth a look, the reach they have over the change, the round that
+is made of them, and the rule by which a round closes the step. A model reviews the candidates; its submission and the
+facts of the task `review-requirement` are described in link:workflow-finalize.adoc#_the_self_review_facts[The
+Self-Review Facts].
+
+Everything works on values. No class reads a file, calls git, asks a language server or a model. The unit of the step
+and its routes, the adapters behind the two ports and the WARNING of a self-seeded finding are owed to
+`plan-marshall-mcp`.
+
+== The Surfacers
+
+[horizontal]
+`Surfacer`:: Belongs to one domain. It names its content classes and its detectors, widens a hunk to the passage around
+it, answers the symbols a file declares differently, and states in one sentence each what it looks at, what it cannot
+see and what a delta round of it covers.
+`Detector`:: Finds one defect class, by whose name it goes. `detect` answers what the change brought; `seed` answers
+every place at the head. A detector of what is gone also answers `removals`, the parts each candidate stands for, from
+which the round learns who removed the last one.
+`ReviewSurface`, `ChangedContent`:: The files of the footprint with their content at the base and at the head, and
+further documents as context: a file the plan did not edit is handed there.
+`SurfaceCandidate`:: A place to look at: detector, path, lines, the text that caused it and the reason. Lines that the
+head no longer has come with their text; the facts say with `lines_at` whether they are those at the base, with
+`base_path` for a renamed file, or at the last reviewed round. It is no verdict and refuses nothing.
+`SurfacerReach`:: What the detectors reached, derived from them.
+
+|===
+|Detector |What is a candidate |What is none
+
+|`stale_count` (`documentation`)
+|A count or an ordinal in a text, a heading or a caption that does not fit the list or table it describes: the one it
+links to, the one it introduces, or those of its section. A file the plan did not edit counts too.
+|A count that fits one of the lists it can mean, or whose list has a part in another file; a text that is shown as
+written; a count with a link to a document nobody handed; a mismatch the base had with the same words and sizes, each
+one for one at the head.
+
+|`closed_set_prose` (`documentation`)
+|A text that calls a set closed and gives it another number of members, or names other members, than the list it stands
+at.
+|A sentence whose named members are not in that list: it is about another set.
+
+|`removed_guard` (`java`)
+|A guard of the base the head no longer has, or has only in a weaker form of the closed list of pairs.
+|A guard that moved within the footprint to a place connected by a call that is made on every way the old guard was, in
+front of the call in every caller, or with its method to another name or file, and one that an equal or stronger one
+replaced.
+
+|`asymmetric_pair` (`java`)
+|The weaker of two guards that one edit wrote, by the closed list of pairs. A condition that throws unless a call
+matches takes the narrower call as the stronger one, and a condition that throws when it matches the wider one.
+|A pair of which one stood at the base.
+
+|`restated_set` (`java`)
+|A list of string literals that repeats an enum or a constant set of the footprint, also with one member more or less.
+|A reference to the constant, and a list the base had.
+
+|`unvalidated_boundary_input` (`java`)
+|A new parameter of a public method that no check in the body reads.
+|A checked one, a `boolean`, and one the method had at the base, also in a file that moved.
+
+|`description_vs_body` (`java`)
+|A method whose body changed under an unchanged Javadoc.
+|A method whose Javadoc changed with it, one that only inherits it, and one whose parameters alone changed.
+|===
+
+`JavaTokens` reads Java text as tokens and comments, `JavaSource` finds the types and members in them, `GuardStrength`
+holds the list of pairs of which one guard is the weaker, `CodePlace` says which branches a guard or a call lies in, and
+`ProseStructure` finds the sections, lists, tables and links of an AsciiDoc text. `CloneDetector` of `workflow.finalize`
+uses the same tokens.
+
+=== Which zero a zero is
+
+`SurfacerReach` keeps five answers apart, because each of them would read as "nothing found":
+
+* a content class with files and no detector is a `gap`;
+* a detector without a matching file is `unapplicable`;
+* a path no detector examined is `not_scanned`;
+* a path a detector examined without a candidate is `examined_zero`;
+* a round whose detectors examined nothing is `not_covered`.
+
+== A Round
+
+. `RoundScope.next(history, base, head, git)` says what the round covers. `Full` and `Delta` are `Reviewable`;
+  `Unresolvable` is an error the caller fails the step with.
+. The caller builds the `RoundInput`: the scope, the surface, the domains detected over the realized footprint, the
+  diagnostics of the plan's own runs, the versions of the files after each writer, and the defect class the outline
+  names.
+. `SelfReviewRound.open(registered, input, lookup)` selects the surfacers, runs their detectors and collects the
+  candidates. Their origin is `detected`, `seeded` (the class the plan removes), `passage` (a hunk of a delta with its
+  surroundings), `reference` (a file that names what changed) or `diagnostic`.
+. `facts(history)` are the facts of the review tasks. They say how many stored rounds cannot be read.
+. `close(closing, history)` combines the verdicts and answers the `SelfReviewRoundRecord` to append to
+  `SelfReviewRoundLog`
+  (link:../../../pm-core/doc/developer/core-store.adoc#_the_self_review_rounds[Scope Stores Developer Guide § The
+  Self-Review Rounds]). Its `mayClose` says whether the step is done.
+
+`ExternalConsumers` lists who uses a changed symbol from outside the footprint, at most 20 per symbol and 200 per round,
+with the total and the number left out. `tested` is `direct`, `via_caller` with the caller and its test, `none`, or
+`not_derived`.
+
+== Pitfalls
+
+* *A clean delta round is not the end.* It covers what changed since the last round. The next round is a full one, and
+  only that one closes the step.
+* *A finding that blocks nothing leaves the verdict to the tasks.* A criterion nobody could check is such a finding. The
+  step closes on a full round whose combined verdict is `clean` or `clean_unverified`. A task that submits `findings`
+  keeps the round open, also when none of them blocks, and a round without a verdict is `not_run`.
+* *A round is `reviewed` only with a verdict.* `coverage()` says that the detectors reached something; a review task
+  that delivered nothing leaves the round `not_run`, with the reason the task closed with where the caller hands it.
+* *An empty list of consumers is a statement.* An adapter of `ConsumerLookup` whose index is incomplete, or that timed
+  out, answers `NotDerived` with the reason and never `Found` with an empty list.
+* *A class no detector knows is said.* When the outline names one, the round stores it as `unknown_target_class`;
+  otherwise its empty result would read as "none left". A class whose surfacer has no file in the change stands in the
+  facts as `unapplicable_target_class`.
+* *Hand every version of every file, under the path it had then.* A guard can move into a helper before it is deleted
+  there, so the writer is found by rebuilding the footprint as each change left it. Without the versions, a removed
+  guard names its writer as `not_derived`. So it does when two files changed places and not exactly one change shows
+  the move, when another file took the old path and several changes can be the move, and when the guard went while no
+  version tells where its file lay.
+* *Hand the documents a changed file is counted in.* A stale count in a file that is neither in the footprint nor in the
+  context is not seen.
+
+== Tests
+
+`CountProseDetectorTest` and `ClosedSetProseDetectorTest` hold the wordings, `RemovedGuardDetectorTest` the constructs
+of the guard table with the moved and the weakened guard, `RoundScopeTest` the choice between full and delta, and
+`SelfReviewRoundTest` the scenarios over more than one round. The Java and AsciiDoc texts in them are the contract.
+
+== Specification Tracing
+
+* Requirements: link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-29[PM-WF-29],
+  link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-EXT-5[PM-EXT-5]
+* Specification: `doc/specification/domain-extensions/05-recipes-and-extension-points.adoc`,
+  `doc/specification/phase-workflows/04-finalize-step-bands.adoc`,
+  `doc/specification/store-schemas/03-findings-and-review-records.adoc`
+* Decisions: link:../adr/workflow-selfreview/001-a-surfacer-reads-values-and-its-detectors-decide-its-reach.adoc[ADR
+  workflow-selfreview/001],
+  link:../adr/workflow-selfreview/002-a-guard-is-compared-by-kind-and-subject.adoc[ADR workflow-selfreview/002],
+  link:../adr/workflow-selfreview/003-a-delta-round-starts-at-the-reviewed-head-and-never-closes.adoc[ADR
+  workflow-selfreview/003],
+  link:../../../pm-core/doc/adr/core-store/179-the-self-review-rounds-are-a-log-of-their-own.adoc[ADR core-store/179]

@@ -701,7 +701,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The security calibration
 |staged `PLAN-CL-58` (security-calibration)
-|The security-audit task's text and its facts' rendering, the removed-guard detector of the self-review surfacer (a domain-extension surfacer, not this engine), and the shipped value of the severity caps in the finalize unit; the git-blame adapter over `PLAN-PV-01`'s operation, the archive-reader adapter of that plan's deliverable 3 where it cannot be built in `pm-core`, and the git read adapter that hands the threat model's content or its absent or unreadable state as a value.
+|The security-audit task's text and its facts' rendering, and the shipped value of the severity caps in the finalize unit; the git-blame adapter over `PLAN-PV-01`'s operation, the archive-reader adapter of that plan's deliverable 3 where it cannot be built in `pm-core`, and the git read adapter that hands the threat model's content or its absent or unreadable state as a value.
 |`plan-marshall-mcp`
 |`security-audit-and-code-scanning`
 
@@ -2195,11 +2195,23 @@ Items whose recipient repository has no package for them. The operator names the
 |`pm-mcp-clients` (the launcher `pm-exec`)
 |none
 
-|The self-review step and the retrospective's report engine
+|The retrospective's report engine
 |package `finalize-pipeline-and-merge`
-|The step `self_review` with its detectors over the plan's diff, and the engine that builds the retrospective's report from the selected aspects; the submission shape, the facts it reads and the aspect selection are in `pm-workflow`.
-|this repository (`pm-workflow`), `unowned` until a package carries it
+|The engine that builds the retrospective's report from the selected aspects; the aspect selection is in `pm-workflow`.
+|this repository (`pm-workflow`), the second part of PLAN-CL-119
 |`finalize-pipeline-and-merge`
+
+|The callers of the self-review round
+|PLAN-CL-119 deliverables 1 to 3 (ADR `workflow-selfreview/003`)
+|The step `default:pre-submission-self-review` over `SelfReviewRound`: the texts and routes of its states; the adapter that hands the `RoundInput` as values (the contents of the footprint at the base and at the head, further documents as context, the versions of a file after each writer, the diagnostics of the plan's own runs); the adapter of `FixDiffReader` over git after the fetch of the base branch; the adapter of `ConsumerLookup` over the language server, which answers `NotDerived` for an incomplete index, a missing server and a timeout; the append of the closed round to `SelfReviewRoundLog` and of `Lines.selfReview()` to the landing facts; and the WARNING for a self-seeded finding.
+|`plan-marshall-mcp` (`pm-mcp-server`)
+|`finalize-pipeline-and-merge`
+
+|The defect class a plan removes, as a member of the outline
+|PLAN-CL-119 deliverable 2 (ADR `workflow-selfreview/003`)
+|`OutlineRecord` has no member that names the target defect class of _Target-Class Seeding_, so `RoundInput.targetClass` is a value the caller hands. The member, its schema and the outline task's text are open.
+|this repository (`pm-core`), `unowned` until a package carries it; the text is `plan-marshall-mcp`'s
+|none
 
 |The call that composes the event `plan` over the described tasks
 |PLAN-CL-87 landing (m5); PLAN-CL-44 deliverable 3; PLAN-CL-83 deliverable 7

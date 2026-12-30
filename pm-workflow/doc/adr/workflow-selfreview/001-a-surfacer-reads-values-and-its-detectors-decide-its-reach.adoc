@@ -1,0 +1,61 @@
+= ADR 001: A Surfacer Reads Values, and Its Detectors Decide Its Reach
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+The pre-submission self-review (PM-WF-29, PM-EXT-5) runs one compiled surfacer per domain over the realized change and
+puts its candidates before the review tasks. `SurfacerSelection` chooses the surfacers by their declared content
+classes, but nothing ran a detector, and a declaration says nothing about what a detector reached: a content class that
+is declared and has no detector, or a file no detector examined, looked like a clean one. The engine reads no git, and
+no library that parses Java or AsciiDoc is a dependency of this repository.
+
+== Decision
+
+* A `Detector` reads a `ReviewSurface`, the files of the realized footprint with their content at the base and at the
+  head and further documents as context, and answers `SurfaceCandidate` values. It reads no file and no git; the caller
+  hands the contents.
+* `detect` answers what the change brought: a place that was the same at the base is none, and each place of the base
+  stands for one of the head (`BaseOccurrences`), so a second one is a candidate. `seed` answers every place of
+  the defect class at the head, for a plan that exists to remove that class. The name of a detector is the name of its
+  defect class.
+* `SurfacerReach` is derived from the detectors and never declared: per content class the files, the files with
+  candidates and the detectors, with the state `gap` for a class that has files and no detector; per detector whether a
+  file matched it (`unapplicable`); per path `not_scanned` or `examined_zero`. A round whose detectors examined no file
+  is `not_covered`, also when the selection found a surfacer.
+* Java is read as tokens by `JavaTokens` and `JavaSource`, and AsciiDoc as lines by `ProseStructure`, all written here.
+  `CloneDetector` reads its tokens from `JavaTokens` too, so the repository has one tokenizer. It lies in the package
+  `finalize` beside `CloneDetector`, because that package stands below the engine and names none above it.
+* Two domains have a surfacer: `documentation` over `asciidoc` (`stale_count`, `closed_set_prose`) and `java`
+  (`removed_guard`, `asymmetric_pair`, `restated_set`, `unvalidated_boundary_input`, `description_vs_body`). A Python
+  or JavaScript file is `not_scanned`.
+
+== Alternatives Considered
+
+* A parser library for Java: not taken, because a new dependency is the operator's decision and the detectors need
+  members, statements and tokens, not types.
+* A reach declared by each surfacer: not taken, because a declaration and the detectors drift apart, and the zero it
+  would report is the one the specification forbids.
+* A detector for unguarded flags, which Domain Extensions names among its examples: not taken, because no text defines
+  it (operator, 2026-12-29).
+
+== Consequences
+
+* A detector is tested with two strings, without a checkout.
+* A detector sees no type and no file it was not handed. Each surfacer says so in its `structuralLimit()`, which the
+  facts of the round carry with `scopeStatement()` and `deltaCoverage()`.
+* A new domain adds a `Surfacer`; the reach, the round and the accounting do not change.
+
+== Source
+
+* Package `de.planmarshall.workflow.selfreview`
+* link:../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain
+  Extensions § Pre-Submission Self-Review Surfacer Extension Point]
+* link:../workflow-finalize/013-a-sanity-step-reads-only-values.adoc[ADR workflow-finalize/013]

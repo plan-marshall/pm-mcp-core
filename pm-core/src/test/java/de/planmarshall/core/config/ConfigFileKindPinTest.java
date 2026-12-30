@@ -413,6 +413,8 @@ class ConfigFileKindPinTest {
                 Pin.of("0b724f54f2978ca017a168e61fc63ddbdc608a50fff19b2b579b36d1eac43e4f"));
         pins.put("de/planmarshall/core/store/screen-verdict.schema.json",
                 Pin.of("d6c0f8b6e53ed8e43bccf8029735c92cdfdbf13c210a4c36d7244a95fa6c546a"));
+        pins.put("de/planmarshall/core/store/self-review-round.schema.json",
+                Pin.of("9effe329d9996f9568d8c8551784e9e0dc8bb4cac784ad4b9a12d224f2a01d12"));
         pins.put("de/planmarshall/core/store/status.schema.json",
                 Pin.changed("pm-core/doc/adr/core-store/181-main-sha-is-the-commit-of-the-base-ref-a-plan-is-made-on.adoc",
                         "1f0345ce9358680f650dc5d4d7aeb3343e0b9c5794d676bbff692d123c994ba7"));

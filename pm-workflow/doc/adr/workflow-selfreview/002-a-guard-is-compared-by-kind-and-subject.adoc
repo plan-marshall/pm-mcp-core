@@ -1,0 +1,115 @@
+= ADR 002: A Guard Is Compared by Its Kind and Its Subject
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-29
+
+== Context
+
+A guard that the plan's base has and the head no longer has is a candidate of the review, whichever writer removed it
+(PM-WF-29). A count of guards per file hides a removed one behind an added one and reports one that moved into a shared
+helper. `SecurityGuardRemoved` blames the removed lines at the base, so the detector has to answer them.
+
+== Decision
+
+* What counts as a guard is a closed table of constructs over tokens (`GuardConstructs`): a null check, an argument
+  check, a condition whose branch throws, a containment or signature check, an escape call, a constant-time compare, a
+  `catch` that handles a failure, and a test method. A comment and a string hold none. A condition guards when a
+  statement of its own branch throws, not one of a branch below it, and a test that is switched off by itself or with a
+  class around it is none.
+* A guard of the base is found again when a guard of the head has the same construct, by its kind and the call that
+  makes it, and the same subject in the same member. Two methods of one name are told apart by their parameters. Each
+  guard of the head answers for one of the base. Within its member a guard is found again wherever it stands, so one
+  that moved into a branch there is none: such a branch most often takes what the guard protects along, and a change
+  that wraps a body would bring a candidate for each of its guards. The reviewer sees the move in the lines of the
+  change.
+* These are none: a guard under the new name of its parameter, where a field or a method of that name keeps its own;
+  one that an equal or a stronger one of the closed list of pairs (`GuardStrength`) replaced; one that moved within
+  the footprint into a member its old place calls, into every member that calls its old place, or with its member to
+  another file or to another name.
+* A member of another name is the old one only when it is new and has the old body, or when a caller of the old one now
+  calls it.
+* A block runs with the class when it is `static` and with each object otherwise. The two are different members, and a
+  guard that changed from one to the other is a removed one. Several blocks of one kind are one member, because they all
+  run.
+* Nothing calls a block, so a guard that left one or came to one is held against what runs with it: the blocks and the
+  initial values of the fields of its type that are `static` as it is and, for a block that runs with each object, the
+  constructors. A guard that left a block is found again in one of them, or in a member it calls in no more branches;
+  of the constructors, each one that calls no other of its type needs it. A guard that came to a block is the old one
+  when its old place ran with the block, or when nothing but what runs with the block had called it. A parameter or a
+  local variable with a name of the guard is another value (`LocalNames`); `this.name` stays the field. The guard
+  found there is new at the head and answers for one guard of each member it came from, because a block and the
+  constructors can take over from several of the other. A call through a second member is not followed.
+* A guard at another place counts only where it is reached as the old one was (`CodePlace`). In a called member, the
+  call and the guard lie together in no more branches than the old guard did. In a caller, the guard stands in front of
+  the call and in no branch the call is not in; a `catch` has the call in its `try`. A branch is what need not run: the
+  statement behind an `if`, an `else` or the head of a loop, an arm of a `switch`, a `catch`, a lambda and the body of
+  an anonymous class. Returns in front of a call are not read, and a `catch` counts for a lambda made in its `try` even
+  where the lambda runs later.
+* Where a call can mean several members of the footprint, each of them needs the guard; a member without a body does
+  not count. Of a member and the one it overrides, the call means the nearest to the type it is made on, and
+  `super(...)` means a constructor of the nearest type that has one, whatever number of arguments it takes. A member
+  overrides one with a type parameter when a type of the hierarchy names its own type in front of its body, as
+  `extends Repo<User>` does for `put(User)`. What extends what is read from the version the call stands in
+  (`Hierarchy`), the base or the head.
+* A call counts for a member only when what it is made on fits (`MemberCalls`): the type itself, or a name the file
+  declares with that type, one it extends or one that extends it. The declaration is the nearest one in front of the
+  call whose block is still open, else a field. Where the file does not say the type, as for `var`,
+  a constant or a type parameter, it counts when the file names the member's type at all. A call without a receiver is
+  one of the own type or of a type it extends, and one of another type only when the own type has no such member.
+  `this(…)` calls a constructor of the own class only, and `super`
+  reaches only what the class extends. In a class inside a constructor, both belong to that class.
+* Which call of a pair is the stronger one depends on the condition. A guard that throws when a text matches refuses
+  more with the wider call (`contains` before `startsWith`); one that throws unless it matches refuses more with the
+  narrower one. The pair counts only for the same variables, literals, negations and comparisons beside the call, in
+  their order; the parts of an `&&` and the two sides of an equality can change places. `strip().isEmpty()` is
+  `isBlank()`; `trim().isEmpty()` is a form of its own, because `trim` removes other characters than `isBlank` matches
+  and neither refuses everything the other one does.
+* An equal guard in an unrelated member hides nothing: a move counts only where a call connects the two places.
+* A guard that a weaker one of a listed pair replaced is a candidate, and its reason names the weaker one when
+  that is asked about the same. The guards of a member the change deleted are one candidate.
+* The comparison is always base against head, in every round.
+* The writer of a removal is the one whose change was the last after which the guard went missing for good. A candidate
+  of several guards names the one whose change completed it. Each guard is told apart by its place at the base, because
+  one line can hold two of one kind and subject; two different constructs are never taken for one another. Of several
+  equal guards of a member, those are the same that leave the two members the most in common, as in a diff; between
+  equals their order decides. Only a change that lowered their number removed one, because it can have moved the one
+  that was left. The footprint is rebuilt as each handed version left it, because a guard can move to another file
+  before it is deleted there; the versions of a file that is gone again belong to it. Without such versions the writer
+  is `not_derived`; no writer is guessed.
+* A renamed file lies under its old path until a change empties that, whatever was written under the new one before.
+** Where a new file took the old path, its versions begin with the change that made the move. When several changes can
+   be that one, no removal of the round has a writer.
+** Where another file stood under the new path before, only a change that shows the move can be it: it left the old path
+   empty, or wrote both paths and left the new one empty or the text of one under the other. Without such a change, or
+   with several, nobody knows when the files changed places, and no removal of the round has a writer.
+** A file on its way over a third path is found there by its members. When no other new file shares half of its lines,
+   comments apart, no version tells where it lay, as after a deletion before it is written anew, whatever became of it
+   later. A guard that was there before and is missing after has no writer then.
+
+== Alternatives Considered
+
+* A comparison of counts per file: not taken, it is the hazard itself.
+* An equal guard anywhere in the footprint counts as moved: not taken, because two members that both check a parameter
+  `name` would hide the removal of one of the two checks.
+
+== Consequences
+
+* `RemovedGuardDetector.forBlame` hands a candidate to `SecurityGuardRemoved` with its lines at the base.
+* A guard the domain writes in a form outside the table is not seen; a new form is a row of the table with its test.
+* A guard that went into a branch of its own member, while what it protects stayed outside, is not reported.
+* A guard whose subject was rewritten to an equivalent expression is a candidate the reviewer confirms with its reason.
+
+== Source
+
+* `RemovedGuardDetector`, `GuardMatching`, `GuardStrength`, `MemberCalls`, `LocalNames`, `Hierarchy`, `CodePlace` and
+  `GuardConstructs` of `de.planmarshall.workflow.selfreview.java`; `SurfaceReplay` of
+  `de.planmarshall.workflow.selfreview`
+* link:../../../../doc/specification/domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain
+  Extensions § Pre-Submission Self-Review Surfacer Extension Point], Removed Guards
+* link:../workflow-finalize/008-the-removed-guard-finding-reads-a-blame-port.adoc[ADR workflow-finalize/008]

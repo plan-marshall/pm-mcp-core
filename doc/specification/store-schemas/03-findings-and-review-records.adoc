@@ -153,6 +153,23 @@ include::../../../pm-core/src/main/resources/de/planmarshall/core/findings/revie
 * *Refusal Capture*: A refusal is recorded with its `body` and `observed_at` when first seen; a later absence of the notice is not a refutation.
 * *No Backfill*: Missing records for already-merged pull requests are never synthesised. A post-merge reader treats an absent, unreadable, malformed, or stale record as `indeterminate` (never clean) and names the case.
 
+[#self-review-round]
+== Self-Review Round Record (`self-review-rounds.jsonl`)
+_See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-WF-29[PM-WF-29: Pre-Submission Self-Review]_
+
+The plan's `self-review-rounds.jsonl` holds one line per closed round of the pre-submission self-review (link:../domain-extensions/05-recipes-and-extension-points.adoc#self-review-surfacer[Domain Extensions Specification, Pre-Submission Self-Review Surfacer Extension Point]). The log is append-only: a round is never corrected, and a repeated one is a further line. The next delta round starts at the `head_at_completion` of the last line whose `outcome` is `reviewed`, and the landing fact `self_review` is the `outcome` of the last line.
+
+The schema of a round is the file `self-review-round.schema.json` in `pm-core/src/main/resources/de/planmarshall/core/store/`:
+
+[source,json]
+----
+include::../../../pm-core/src/main/resources/de/planmarshall/core/store/self-review-round.schema.json[]
+----
+
+* *Consistency*, checked on write and on read: `verdict` is set if and only if `outcome` is `reviewed`, and `reason` if and only if it is not; `may_close: true` requires a full round with the verdict `clean` or `clean_unverified`; a delta round names its `anchor`, and a full one has none; `findings_total` and `findings_self_seeded` are the counts of `findings`. A finding that blocks nothing leaves the verdict to the tasks, so a round that is `clean_unverified` can hold findings.
+* *Unreadable Is Not Reviewed*: The landing fact is the outcome of the last line; no line at all, a last line that is refused, and a torn one each give `not_run`. The next round is a full one when any line is refused or torn. A refused line keeps its number: the next round is numbered behind it.
+* *What a Clean Verdict Covers*: `detectors` names the detectors that examined a file, `unapplicable` those without a matching file, and `not_scanned` the paths no detector examined.
+
 [#review-bot-registry]
 == Review-Bot Registry Record
 _Implementation watch: link:../../implementation-watch/store-schemas.adoc#PM-WATCH-STORE-13[PM-WATCH-STORE-13]_

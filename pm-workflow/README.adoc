@@ -38,6 +38,8 @@ purpose, drawn from the first sentence of its `package-info.java`.
 * `report`: the operator reports' read side and the completion report of an ended plan.
 * `sanity`: the sanity check's run engine, item model, shipped steps and the surfacer selection by the realized footprint.
 * `screening`: the screening of untrusted text and the triage states.
+* `selfreview`: the surfacers of the pre-submission self-review with their detectors over documents and Java, their reach,
+  and the round that says when the step may close (PM-WF-29).
 * `setup`: the state machine of the project setup, and the setup gate that the machine scope's onboarding decides.
 * `spend`: the completion of a task and its usage.
 * `start`: the write order of `start.create-scope` and its recovery.
@@ -97,6 +99,7 @@ artifact.
 * link:doc/developer/workflow-sanity.adoc[Sanity Check (`workflow.sanity`)]
 * link:doc/developer/workflow-scenario.adoc[Scenario Replay Harness (`workflow.scenario`)]
 * link:doc/developer/workflow-screening.adoc[Evidence Gathering and Screening (`workflow.screening`)]
+* link:doc/developer/workflow-selfreview.adoc[Pre-Submission Self-Review (`workflow.selfreview`)]
 * link:doc/developer/workflow-setup.adoc[Setup Gate, Onboarding Start and Setup Run (`workflow.setup`)]
 * link:doc/developer/workflow-start.adoc[The Start Package (`workflow.start`)]
 * link:doc/developer/workflow-task.adoc[Task Protocol (`workflow.task`)]
@@ -139,6 +142,8 @@ artifact.
   bound.
 * link:doc/adr/workflow-scenario/[`doc/adr/workflow-scenario/`]: the scenario replay harness.
 * link:doc/adr/workflow-screening/[`doc/adr/workflow-screening/`]: the evidence gathering and the screening.
+* link:doc/adr/workflow-selfreview/[`doc/adr/workflow-selfreview/`]: the surfacers and their reach, the comparison of guards, and
+  the round that may close.
 * link:doc/adr/workflow-setup/[`doc/adr/workflow-setup/`]: the setup gate the machine's onboarding decides, the start
   that consults it before the checkout, and the derivation of the setup run.
 * link:doc/adr/workflow-start/[`doc/adr/workflow-start/`]: `start.create-scope` is an ordered write completed by reconcilers.

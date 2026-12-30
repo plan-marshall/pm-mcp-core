@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cuioss.de/plan-marshall-mcp/schemas/self-review-round.json",
+  "title": "SelfReviewRound",
+  "type": "object",
+  "required": ["format_version", "round", "at", "scope", "base", "head_at_completion", "anchor", "outcome", "reason", "verdict", "may_close", "domains", "detectors", "unapplicable", "not_scanned", "uncovered_content_classes", "unknown_target_class", "cohort_size", "cohort_size_total", "findings_total", "findings_self_seeded", "findings", "observed_out_of_surface", "consumers_not_derived"],
+  "additionalProperties": false,
+  "properties": {
+    "format_version": { "type": "integer", "const": 1 },
+    "round": { "type": "integer", "minimum": 1, "description": "The number of the round in the plan." },
+    "at": { "type": "string", "format": "date-time" },
+    "scope": { "type": "string", "enum": ["full", "delta"] },
+    "base": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$", "description": "The plan's base commit the hunks were measured against." },
+    "head_at_completion": { "type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$", "description": "The reviewed head, the anchor of the next delta round." },
+    "anchor": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$", "description": "The head_at_completion a delta round starts from; null for a full round." },
+    "outcome": { "type": "string", "enum": ["reviewed", "not_covered", "not_run"] },
+    "reason": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]*$", "description": "Why the round was not reviewed; null when it was." },
+    "verdict": { "type": ["string", "null"], "enum": ["clean", "clean_unverified", "findings", null], "description": "The combined verdict of the review tasks; null unless outcome is reviewed." },
+    "may_close": { "type": "boolean", "description": "True for a full round without a blocking finding, and for nothing else." },
+    "domains": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The domains detected over the realized footprint at the step." },
+    "detectors": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The detectors that examined a file: a clean verdict says nothing about another one." },
+    "unapplicable": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The detectors without a matching file." },
+    "not_scanned": { "type": "array", "items": { "type": "string", "minLength": 1 }, "description": "The paths of the footprint no detector examined." },
+    "uncovered_content_classes": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "unknown_target_class": { "type": ["string", "null"], "minLength": 1, "description": "The defect class the outline names when no detector knows it." },
+    "cohort_size": { "type": "integer", "minimum": 0, "description": "The candidates of this round, the seeded ones included." },
+    "cohort_size_total": { "type": "integer", "minimum": 0, "description": "The candidates of all rounds up to this one." },
+    "findings_total": { "type": "integer", "minimum": 0 },
+    "findings_self_seeded": { "type": "integer", "minimum": 0, "description": "The findings on a line the fix of the previous round brought." },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["finding_id", "path", "line", "self_seeded", "repeat_count"],
+        "additionalProperties": false,
+        "properties": {
+          "finding_id": { "type": "string", "minLength": 1 },
+          "path": { "type": ["string", "null"], "minLength": 1, "description": "null for a finding on the change as a whole." },
+          "line": { "type": ["integer", "null"], "minimum": 1 },
+          "self_seeded": { "type": "boolean" },
+          "repeat_count": { "type": "integer", "minimum": 0, "description": "The earlier rounds with a finding at this path and line; above 0 the finding is a repeat_site." }
+        }
+      }
+    },
+    "observed_out_of_surface": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 1000 },
+      "description": "What the review saw outside the surface; it blocks nothing, and its count reaches the summary of the step."
+    },
+    "consumers_not_derived": { "type": "integer", "minimum": 0, "description": "The changed symbols whose consumers could not be derived." }
+  }
+}
