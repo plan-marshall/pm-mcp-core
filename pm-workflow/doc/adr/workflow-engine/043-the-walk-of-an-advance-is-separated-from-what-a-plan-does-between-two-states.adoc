@@ -63,8 +63,13 @@ The split follows what an interpreter does and what the plan keeps, not the size
 
 * No behaviour changes: `status.json`, every history line and every public signature are as before.
 * The interpreter that replaces the walk has to make the two calls of `StatePassage`, to keep `Frames` current and
-  to make the three changes named above. The golden files are the comparison for it; they hold neither a composition
-  nor a raised condition nor a filled slot, which the other tests of the package cover.
+  to make the three changes named above. Beside the two calls of a transition it owes `StatePassage` the calls of an
+  advance's own life: `resumed(node)` where the advance resumes at a state, which reads the transition that led there
+  from the history so that a refused composition is asked for again; `composeStart()` for the version of the scope's
+  start; `finished()` at every stop, which writes the status of the advance and its history lines into the
+  transaction; and `ended(status, outcome)` at a terminal of the top unit.
+* The golden files are the comparison for that interpreter; they hold neither a composition nor a raised condition
+  nor a filled slot, which the other tests of the package cover.
 * `StatePassage` depends on the walk calling it for every state, in order. A walk that changed the stack twice
   between two calls, by a call and a return or by two returns, would be read wrong; the walk enters or leaves a state
   between any two changes of the stack, and the golden files cover a return that is followed by a call.

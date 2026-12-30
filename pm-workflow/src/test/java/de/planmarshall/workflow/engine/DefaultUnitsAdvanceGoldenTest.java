@@ -50,6 +50,7 @@ import de.planmarshall.core.store.PlanPauseRecord;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.ast.OutcomeTransition;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.TerminalOutcome;
@@ -112,6 +113,8 @@ class DefaultUnitsAdvanceGoldenTest {
     private static final String DELIVER = "test.deliver";
 
     private static final String DEEP = "deep";
+    private static final String INIT = "init";
+    private static final String LANE = "test.lane";
 
     private static final String MERGE_CONFLICT = "remediation.merge-conflict";
 
@@ -197,15 +200,27 @@ class DefaultUnitsAdvanceGoldenTest {
                 .toList();
     }
 
+    /** @return the lanes a plan can take: the outcomes the unit {@code init} routes for the lane primitive, in order */
+    private static List<String> lanes() {
+        var lanes = UNITS.get(INIT).states().values().stream().map(StateNode::behavior)
+                .filter(StateBehavior.AutoStep.class::isInstance).map(StateBehavior.AutoStep.class::cast)
+                .filter(auto -> LANE.equals(auto.primitiveId())).flatMap(auto -> auto.transitions().stream())
+                .map(OutcomeTransition::outcomeName).toList();
+        if (!lanes.contains(DEEP)) {
+            throw new IllegalStateException("the unit 'init' routes no lane 'deep': " + lanes);
+        }
+        return lanes;
+    }
+
     private static List<Scenario> planScenarios() {
         var plan = UNITS.get(PLAN);
         Consumer<DefaultPlanPrimitives> oneTask = primitives -> primitives.script(NEXT_TASK, DELIVERABLE_DONE);
         var scenarios = new ArrayList<Scenario>();
-        for (var lane : List.of(DEEP, "light", "land", "adopt")) {
+        for (var lane : lanes()) {
             scenarios.add(Scenario.of("lane " + lane, plan)
-                    .scripted(oneTask.andThen(primitives -> primitives.script("test.lane", lane))));
+                    .scripted(oneTask.andThen(primitives -> primitives.script(LANE, lane))));
         }
-        Consumer<DefaultPlanPrimitives> deep = primitives -> primitives.script("test.lane", DEEP);
+        Consumer<DefaultPlanPrimitives> deep = primitives -> primitives.script(LANE, DEEP);
         scenarios.add(Scenario.of("rework loop-back", plan)
                 .scripted(deep.andThen(primitives -> primitives
                         .script(NEXT_TASK, DELIVERABLE_DONE, DELIVERABLE_DONE)

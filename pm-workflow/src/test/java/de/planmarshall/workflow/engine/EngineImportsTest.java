@@ -34,9 +34,11 @@ import org.junit.jupiter.api.Test;
  * <p>
  * The scan reads the import lines of every source file of the package and compares the imports of another package of
  * the module with {@code src/test/resources/engine-caller-imports.txt}, the imports that reach back into a caller of
- * the engine as they stand. An import that is not in that file fails the test, so a removed import cannot come back
- * and no new one can be added; the file may only lose lines. The types of the walk of an advance are held to more:
- * none of them has a line in the file. The package names and the file names are the contract of this test.
+ * the engine as they stand. An import that is not in that file fails the test, so a removed import does not come back
+ * unnoticed: a line added to the file is a change of its own that a reviewer reads, as with the other scans of this
+ * repository, and the file is meant to lose lines only. The types of the walk of an advance are held to more by this
+ * test itself: none of them may have a line in the file. A wildcard import counts as an import of its package. The
+ * package names and the file names are the contract of this test.
  */
 @DisplayName("Imports of the engine package")
 class EngineImportsTest {
@@ -56,7 +58,7 @@ class EngineImportsTest {
             "EngineParts.java", "CallStack.java", "GuardEvaluator.java", "EngineStep.java", "EngineEvent.java",
             "RestingWait.java");
 
-    private static final Pattern IMPORT = Pattern.compile("^import\\s+(?:static\\s+)?([\\w.]+)\\s*;");
+    private static final Pattern IMPORT = Pattern.compile("^import\\s+(?:static\\s+)?((?:\\w+\\.)*(?:\\w+|\\*))\\s*;");
 
     @Test
     @DisplayName("an import of a caller's package is found, an import of the allowed packages is not")
@@ -77,11 +79,19 @@ class EngineImportsTest {
         assertEquals(List.of("Planted.java de.planmarshall.workflow.astx.Node"),
                 callerImports("Planted.java", "import de.planmarshall.workflow.astx.Node;"),
                 "a package that only starts like an allowed one is found");
+        assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.*"),
+                callerImports("Planted.java", "import de.planmarshall.workflow.plan.*;"),
+                "a wildcard import of a caller's package is found");
+        assertEquals(List.of("Planted.java de.planmarshall.workflow.verify.WorkflowValidator.*"),
+                callerImports("Planted.java", "import static de.planmarshall.workflow.verify.WorkflowValidator.*;"),
+                "a static wildcard import of a caller is found");
         assertTrue(callerImports("Planted.java", """
                 import de.planmarshall.workflow.ast.StateBehavior.AutoStep;
                 import de.planmarshall.workflow.engine.WorkflowEngine.Ports;
+                import de.planmarshall.workflow.ast.*;
+                import static de.planmarshall.workflow.engine.WorkflowEngine.*;
                 // import de.planmarshall.workflow.plan.CompositionEvent;
-                """).isEmpty(), "nested types of the allowed packages and a comment pass");
+                """).isEmpty(), "allowed packages, their wildcards and a comment pass");
     }
 
     @Test

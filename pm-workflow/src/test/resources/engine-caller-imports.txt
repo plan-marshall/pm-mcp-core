@@ -1,6 +1,7 @@
 # Imports of workflow.engine that name another package of pm-workflow than workflow.ast - the baseline of
 # EngineImportsTest. These lines reach back into a caller of the engine. A line that is not here fails the test,
-# and the file may only lose lines; no type of the walk of an advance (EngineImportsTest.WALK) has one.
+# and a line added here is a change a reviewer reads: the file is meant to lose lines only. No type of the walk of an
+# advance (EngineImportsTest.WALK) may have one.
 # One entry per line: <file name> <imported type>.
 CallBinding.java de.planmarshall.workflow.input.InputValidator
 EntityAddressResolver.java de.planmarshall.workflow.verify.EntityKindRegistry

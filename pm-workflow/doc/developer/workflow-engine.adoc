@@ -209,6 +209,11 @@ a state that parks, and the stamp of a pause that holds. `PrimitiveRuns` makes t
 primitive it ran. `composeOperatorEvent` and the fallback's `closeConditionHold` move no state; `WorkflowEngine` asks
 `StatePassage` for them without a walk.
 
+Beside the two calls of a transition, a walk owes `StatePassage` the calls of an advance's own life: `resumed(node)`
+where the advance resumes at a state, `composeStart()` for the version of the scope's start, `finished()` at every
+stop, which writes the status of the advance and its history lines into the transaction, and `ended(status, outcome)`
+at a terminal of the top unit. `flushed()` is the same writing for the composition of an operator event.
+
 `left(node, outcome, reason, transition)`, in this order:
 
 . where the walk popped a frame since the call before, the return through it: the phase of the calling state and its
