@@ -201,7 +201,7 @@ Four waits decide too early or never. A CI run that has not started yet is taken
 
 - Depends on: PLAN-CL-118
 - Waits outside this epic: the landing of PLAN-SE-02 of `pm-mcp-core-shared-engine` (an order, not a need of its content; proposed by that epic on 2026-12-29 and accepted here). It splits `WorkflowEngine` and pins the status and the history of every advance in golden files. Read this spec again at its merge before the emit; deliverable 5 (b) then changes the class the entry into a state stands in, and a golden line changes only where a deliverable names the change.
-- Overlaps: `WorkerSupervisor`, `AuditEvent`, the job record's schema and the pins of `pm-core` with PLAN-CL-120; `WorkflowEngine`, `InstanceComposition`, `InstanceVersionEngineTest` and `workflow-engine.adoc` with PLAN-SE-02 of `pm-mcp-core-shared-engine`, which lands first; the engine and its guide with PLAN-SE-03 and PLAN-SE-06 of the same epic, which must not run beside this plan; `WorkflowStatus` and the pins of `pm-core` with PLAN-CL-122.
+- Overlaps: `WorkerSupervisor`, `AuditEvent`, the job record's schema and the pins of `pm-core` with PLAN-CL-120; `WorkflowEngine`, `InstanceComposition`, `InstanceVersionEngineTest` and `workflow-engine.adoc` with PLAN-SE-02 of `pm-mcp-core-shared-engine`, which lands first; the engine and its guide with PLAN-SE-03 and PLAN-SE-06 of the same epic, which must not run beside this plan; `WorkflowStatus` and the pins of `pm-core` with PLAN-CL-122; `HeadlessBlock` with its test, the profile schema, `core-profile.adoc` and `WorkerSupervisor` with PLAN-CL-123, so not beside it: one after the other, in either order.
 
 ## Hand-Off Command
 
