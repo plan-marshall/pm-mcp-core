@@ -55,8 +55,8 @@ final class GuardMatching {
     private record Pair(Guard left, Guard right, int likeness) {
     }
 
-    /** How many names and values on each side of a guard are its surroundings. */
-    private static final int SURROUNDINGS = 16;
+    /** How many names and values of the head are compared on each side of a guard, which bounds the cost. */
+    private static final int SURROUNDINGS = 128;
 
     /** An emptiness after {@code strip}, which is a blankness. */
     private static final String STRIPPED_EMPTY = ". strip ( ) . isEmpty (";
@@ -114,13 +114,17 @@ final class GuardMatching {
         return head == null ? List.of() : atHead.computeIfAbsent(source, _ -> GuardConstructs.of(head));
     }
 
-    /** Pairs the guards of the two sides, those first whose surroundings are the most alike. */
+    /** Pairs the guards of the two sides; where several can be the same, those first that leave the most in common. */
     private static void match(SourcePair source, List<Guard> before, List<Guard> after,
             BiPredicate<Guard, Guard> matches) {
         var pairs = before.stream().flatMap(left -> after.stream().filter(right -> matches.test(left, right))
-                .map(right -> new Pair(left, right, likeness(source, left, right))))
+                .map(right -> new Pair(left, right, 0))).toList();
+        var isClear = pairs.stream().map(Pair::left).distinct().count() == pairs.size()
+                && pairs.stream().map(Pair::right).distinct().count() == pairs.size();
+        var ordered = isClear ? pairs : pairs.stream()
+                .map(pair -> new Pair(pair.left(), pair.right(), likeness(source, pair.left(), pair.right())))
                 .sorted(Comparator.comparingInt(Pair::likeness).reversed()).toList();
-        for (var pair : pairs) {
+        for (var pair : ordered) {
             if (before.contains(pair.left()) && after.contains(pair.right())) {
                 before.remove(pair.left());
                 after.remove(pair.right());
@@ -129,8 +133,8 @@ final class GuardMatching {
     }
 
     /**
-     * How many names and values around two guards are the same in the same order, which tells equal guards of one
-     * member apart. Equal numbers leave the order of the guards to decide.
+     * How many names and values two members have in common, in their order, when one guard is the other one, as a diff
+     * of the two counts it. That tells equal guards of one member apart; equal numbers leave their order to decide.
      */
     private static int likeness(SourcePair source, Guard left, Guard right) {
         var base = source.base();
@@ -142,13 +146,15 @@ final class GuardMatching {
         var after = head.body(right.member());
         var from = left.place().position();
         var to = right.place().position();
-        return common(nearest(before.subList(0, from).reversed()), nearest(after.subList(0, to).reversed()))
-                + common(nearest(before.subList(from, before.size())), nearest(after.subList(to, after.size())));
+        // more of the base, because it has the names of what is gone in between
+        return common(nearest(before.subList(0, from).reversed(), 2 * SURROUNDINGS),
+                nearest(after.subList(0, to).reversed(), SURROUNDINGS))
+                + common(nearest(before.subList(from, before.size()), 2 * SURROUNDINGS),
+                nearest(after.subList(to, after.size()), SURROUNDINGS));
     }
 
-    private static List<String> nearest(List<Token> tokens) {
-        return tokens.stream().filter(token -> token.kind() != Kind.SYMBOL).limit(SURROUNDINGS).map(Token::text)
-                .toList();
+    private static List<String> nearest(List<Token> tokens, int count) {
+        return tokens.stream().filter(token -> token.kind() != Kind.SYMBOL).limit(count).map(Token::text).toList();
     }
 
     /** The length of the longest sequence two lists have in common, whatever stands in between. */
