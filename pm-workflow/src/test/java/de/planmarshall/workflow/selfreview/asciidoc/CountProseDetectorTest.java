@@ -421,6 +421,18 @@ class CountProseDetectorTest {
         }
 
         @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"* a\n+\n[source]\nshown\n* b\n", ". a\n+\n[literal]\nshown\nshown\n. b\n",
+                "* a\n** n\n+\n[source]\nshown\n** m\n* b\n", "* a\n+\n[source]\n- shown\n* b\n",
+                "a:: text\n+\n[source]\nshown\nb:: text\n", "* a\n+\n--\n[source]\n* shown\n--\n* b\n"})
+        @DisplayName("the next item of the list ends a text with a verbatim style")
+        void itemBehindATextWithAStyle(String items) {
+            var text = "== A\n\nThe %s flags:\n\n" + items;
+
+            assertAll(() -> assertTrue(added(text.formatted("two")).isEmpty(), "the list goes on behind the text"),
+                    () -> assertEquals(1, added(text.formatted("three")).size(), "the list has two items"));
+        }
+
+        @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"2", " 2 ", "2*", "1,1", "1;1", "2*,", "a,", "1,>.^2e"})
         @DisplayName("each form of the columns of a table gives their number")
         void formsOfTheColumns(String columns) {
