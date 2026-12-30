@@ -226,52 +226,65 @@ class UpstreamProgramPinTest {
     }
 
     @Test
-    @DisplayName("a package below the home and below ~/.local is refused before the spawn")
+    @DisplayName("a package below the home, above the home and below ~/.local is refused before the spawn")
     void sharedHomePrefixesRefused() throws IOException {
-        var home = Path.of(System.getProperty("user.home"));
-        var name = "pm-kit-test-" + UpstreamFixture.templateId();
-        var homeBin = home.resolve("bin");
-        var homeFile = homeBin.resolve(name);
-        var localBin = home.resolve(".local").resolve("bin");
-        var localFile = localBin.resolve(name);
-        var homeBinExisted = Files.isDirectory(homeBin);
-        var localExisted = Files.isDirectory(home.resolve(".local"));
-        var localBinExisted = Files.isDirectory(localBin);
+        var previousHome = System.getProperty("user.home");
+        // Contract: InstallationDigest reads the user.home system property for the home shared prefixes
+        var home = Files.createDirectories(temp.resolve("fake-home/owner"));
         try {
-            Files.createDirectories(homeBin);
-            Files.writeString(homeFile, "#!/bin/sh\n");
-            Files.createDirectories(localBin);
-            Files.writeString(localFile, "#!/bin/sh\n");
-            var homeSpec = UpstreamFixture.templateWithPin(UpstreamFixture.templateId(), UpstreamFixture.version(),
-                    List.of(homeFile.toString()), List.of(), List.of(), ServerTemplate.State.PER_WORKER,
-                    new ServerTemplate.PackagePin("package", "server", "1.0.0", UpstreamFixture.digest()));
-            var localSpec = UpstreamFixture.templateWithPin(UpstreamFixture.templateId(), UpstreamFixture.version(),
-                    List.of(localFile.toString()), List.of(), List.of(), ServerTemplate.State.PER_WORKER,
-                    new ServerTemplate.PackagePin("package", "server", "1.0.0", UpstreamFixture.digest()));
+            System.setProperty("user.home", home.toString());
+            var homeFile = writeProgram(home.resolve("bin/server"));
+            var aboveFile = writeProgram(home.getParent().resolve("bin/server"));
+            var localFile = writeProgram(home.resolve(".local/bin/server"));
+            var homeSpec = packageSpecWithFile(homeFile);
+            var aboveSpec = packageSpecWithFile(aboveFile);
+            var localSpec = packageSpecWithFile(localFile);
 
             refused(UpstreamFixture.catalogue(pool.base, homeSpec), homeSpec);
+            refused(UpstreamFixture.catalogue(pool.base, aboveSpec), aboveSpec);
             refused(UpstreamFixture.catalogue(pool.base, localSpec), localSpec);
         } finally {
-            Files.deleteIfExists(homeFile);
-            Files.deleteIfExists(localFile);
-            if (!homeBinExisted) {
-                deleteIfEmpty(homeBin);
-            }
-            if (!localBinExisted) {
-                deleteIfEmpty(localBin);
-            }
-            if (!localExisted) {
-                deleteIfEmpty(home.resolve(".local"));
-            }
+            System.setProperty("user.home", previousHome);
         }
     }
 
-    private static void deleteIfEmpty(Path directory) throws IOException {
-        try (var entries = Files.list(directory)) {
-            if (entries.findAny().isEmpty()) {
-                Files.delete(directory);
-            }
-        }
+    private static Path writeProgram(Path file) throws IOException {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "#!/bin/sh\n");
+        return file;
+    }
+
+    private static UpstreamFixture.TemplateSpec packageSpecWithFile(Path file) {
+        return UpstreamFixture.templateWithPin(UpstreamFixture.templateId(), UpstreamFixture.version(),
+                List.of(file.toString()), List.of(), List.of(), ServerTemplate.State.PER_WORKER,
+                new ServerTemplate.PackagePin("package", "server", "1.0.0", UpstreamFixture.digest()));
+    }
+
+    @Test
+    @DisplayName("a failing refusal port leaves the primary program refusal and keeps its fault")
+    void failingRefusalPortKeepsPrimaryRefusal() throws IOException {
+        var prefix = packageFixture(0);
+        var spec = packageSpec(prefix);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
+        UpstreamProgramRefusal port = createMock(UpstreamProgramRefusal.class);
+        var fault = new IllegalStateException("the registry is unreadable");
+        port.programUnverified(spec.reference(), pin);
+        expectLastCall().andThrow(fault);
+        replay(port);
+        Files.writeString(prefix.resolve("bin/srv"), "#!/bin/sh\necho changed\n");
+
+        var refusal = assertThrows(UpstreamRefusal.class,
+                () -> pool.launcher(catalogue, port).start(spec.reference(), pin, pool.enrolment,
+                        UpstreamServerOwner.worker(UpstreamFixture.workerId())),
+                "the primary refusal still reaches the caller");
+
+        assertAll("The primary refusal",
+                () -> assertEquals(UpstreamRefusal.Reason.PROGRAM_UNVERIFIED, refusal.reason(),
+                        "the primary reason is program_unverified"),
+                () -> assertTrue(refusal.getSuppressed().length == 1 && refusal.getSuppressed()[0] == fault,
+                        "the port fault is suppressed on the refusal"),
+                () -> assertTrue(UpstreamFixture.launches(pool.argsLog).isEmpty(), "no process was started"));
     }
 
     @Test

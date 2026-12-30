@@ -193,8 +193,14 @@ class InstallationDigestTest {
         var prefix = Files.createDirectories(temp.resolve("pkg"));
         var fifo = prefix.resolve("fifo");
         // Contract: mkfifo creates a FIFO special file on Linux and macOS
-        var mkfifo = new ProcessBuilder("mkfifo", fifo.toString()).inheritIO().start();
-        assertEquals(0, mkfifo.waitFor(), "mkfifo creates the special file");
+        Process mkfifo;
+        try {
+            mkfifo = new ProcessBuilder("mkfifo", fifo.toString()).inheritIO().start();
+        } catch (IOException e) {
+            org.junit.jupiter.api.Assumptions.assumeTrue(false, "mkfifo is not available");
+            return;
+        }
+        org.junit.jupiter.api.Assumptions.assumeTrue(mkfifo.waitFor() == 0, "mkfifo creates the special file");
 
         assertEquals(InstallationDigest.SPECIAL_FILE,
                 refusal(() -> InstallationDigest.packageInstallation(prefix)),

@@ -57,16 +57,19 @@ class KitIntakeMarkerTest {
     }
 
     @Test
-    @DisplayName("a marker of an ended process, an empty marker and a missing marker are not live")
+    @DisplayName("a marker of an ended process, another start instant, an empty marker and a missing marker are not live")
     void staleAndEmptyAreNotLive() throws IOException {
         writeMarker("999999999\n-\nintake");
         var ended = KitIntakeRecorder.intakeInProgress(base, ITEM);
+        writeMarker(ProcessHandle.current().pid() + "\n1970-01-01T00:00:00Z\nintake");
+        var reusedPid = KitIntakeRecorder.intakeInProgress(base, ITEM);
         writeMarker("");
         var empty = KitIntakeRecorder.intakeInProgress(base, ITEM);
         Files.delete(marker());
 
         assertAll("the stale markers",
                 () -> assertFalse(ended, "an ended pid is no live intake"),
+                () -> assertFalse(reusedPid, "another start instant of the pid is no live intake"),
                 () -> assertFalse(empty, "an empty marker is no live intake"),
                 () -> assertFalse(KitIntakeRecorder.intakeInProgress(base, ITEM), "a missing marker is no intake"));
     }
