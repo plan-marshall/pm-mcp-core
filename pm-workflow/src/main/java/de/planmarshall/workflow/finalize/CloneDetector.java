@@ -19,8 +19,7 @@ import java.util.Objects;
 
 import lombok.experimental.UtilityClass;
 
-import de.planmarshall.workflow.selfreview.java.JavaTokens;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
 
 /**
  * The token-based clone detection the server runs before the {@code finalize.simplify} task, in-process and without a

@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
 import de.planmarshall.workflow.sanity.SurfacerSelection;
 import de.planmarshall.workflow.selfreview.Detector;
 import de.planmarshall.workflow.selfreview.ReviewSurface;
@@ -22,7 +23,6 @@ import de.planmarshall.workflow.selfreview.SurfaceCandidate;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
 import de.planmarshall.workflow.selfreview.java.JavaSource.MemberKind;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Parameter;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * Finds a new parameter of a public method that no check in the body reads. The rule is narrow and lexical: a check is

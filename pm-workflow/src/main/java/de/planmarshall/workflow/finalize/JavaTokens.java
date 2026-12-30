@@ -7,7 +7,7 @@
  * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
  * the root of this repository.
  */
-package de.planmarshall.workflow.selfreview.java;
+package de.planmarshall.workflow.finalize;
 
 import java.util.ArrayList;
 import java.util.List;

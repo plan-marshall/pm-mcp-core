@@ -19,6 +19,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import de.planmarshall.workflow.finalize.JavaTokens.Kind;
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
 import de.planmarshall.workflow.finalize.LineRange;
 import de.planmarshall.workflow.finalize.SecurityGuardRemoved;
 import de.planmarshall.workflow.sanity.SurfacerSelection;
@@ -28,8 +30,6 @@ import de.planmarshall.workflow.selfreview.SurfaceCandidate;
 import de.planmarshall.workflow.selfreview.java.GuardConstructs.Guard;
 import de.planmarshall.workflow.selfreview.java.GuardConstructs.GuardKind;
 import de.planmarshall.workflow.selfreview.java.GuardMatching.Placed;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * Finds a guard the base has and the head no longer has, by construct and never by count.

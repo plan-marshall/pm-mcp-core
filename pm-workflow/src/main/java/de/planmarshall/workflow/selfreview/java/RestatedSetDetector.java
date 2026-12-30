@@ -22,6 +22,7 @@ import java.util.stream.Collectors;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.finalize.JavaTokens.Kind;
 import de.planmarshall.workflow.finalize.LineRange;
 import de.planmarshall.workflow.sanity.SurfacerSelection;
 import de.planmarshall.workflow.selfreview.BaseOccurrences;
@@ -29,7 +30,6 @@ import de.planmarshall.workflow.selfreview.Detector;
 import de.planmarshall.workflow.selfreview.ReviewSurface;
 import de.planmarshall.workflow.selfreview.SurfaceCandidate;
 import de.planmarshall.workflow.selfreview.java.JavaSource.MemberKind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
 
 /**
  * Finds a list of string literals that restates a set the footprint declares: the constants of an enum, by their names

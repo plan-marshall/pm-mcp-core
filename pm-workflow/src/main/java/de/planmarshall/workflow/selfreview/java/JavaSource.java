@@ -23,9 +23,10 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.finalize.JavaTokens;
+import de.planmarshall.workflow.finalize.JavaTokens.Kind;
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
 import de.planmarshall.workflow.finalize.LineRange;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * The types and members of one Java text, found in its tokens by their brackets. It is no parser: it finds where a

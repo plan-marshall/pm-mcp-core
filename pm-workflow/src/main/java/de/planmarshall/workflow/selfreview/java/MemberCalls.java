@@ -20,10 +20,10 @@ import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
+import de.planmarshall.workflow.finalize.JavaTokens.Kind;
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
 import de.planmarshall.workflow.selfreview.java.JavaSource.MemberKind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * Which calls in a body can be calls of a member. A call is found by the name and the number of its arguments, and what

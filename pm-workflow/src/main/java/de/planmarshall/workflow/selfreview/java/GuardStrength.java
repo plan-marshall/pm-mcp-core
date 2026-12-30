@@ -22,8 +22,8 @@ import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
+import de.planmarshall.workflow.finalize.JavaTokens.Kind;
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
 
 /**
  * How strong a guard is, as far as the closed list of pairs says it: the call that decides, whether its answer is

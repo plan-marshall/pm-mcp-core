@@ -9055,7 +9055,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/PairS
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/RestatedSetDetector.java[RestatedSetDetector],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/BoundaryInputDetector.java[BoundaryInputDetector],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/StaleDescriptionDetector.java[StaleDescriptionDetector],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/JavaTokens.java[JavaTokens],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/finalize/JavaTokens.java[JavaTokens],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/selfreview/java/JavaSource.java[JavaSource]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/SurfacerReachTest.java[SurfacerReachTest],
@@ -9067,7 +9067,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/PairS
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/RestatedSetDetectorTest.java[RestatedSetDetectorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/BoundaryInputDetectorTest.java[BoundaryInputDetectorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/StaleDescriptionDetectorTest.java[StaleDescriptionDetectorTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/JavaTokensTest.java[JavaTokensTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/finalize/JavaTokensTest.java[JavaTokensTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/selfreview/java/JavaSourceTest.java[JavaSourceTest]
 
 Documentation: link:../pm-workflow/doc/developer/workflow-selfreview.adoc[Pre-Submission Self-Review Developer Guide],

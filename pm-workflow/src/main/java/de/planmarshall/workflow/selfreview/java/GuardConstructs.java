@@ -19,10 +19,10 @@ import java.util.stream.Collectors;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.workflow.finalize.JavaTokens.Kind;
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
 import de.planmarshall.workflow.finalize.LineRange;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * The closed table of what counts as a guard in Java. The table names constructs and not words: a method that happens

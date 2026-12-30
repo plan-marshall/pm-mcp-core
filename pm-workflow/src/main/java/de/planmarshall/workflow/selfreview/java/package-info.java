@@ -11,7 +11,7 @@
  * The self-review surfacer of the Java domain (PM-EXT-5).
  *
  * <p>
- * {@link de.planmarshall.workflow.selfreview.java.JavaTokens} is the one reader of Java text in this module: the clone
+ * {@link de.planmarshall.workflow.finalize.JavaTokens} is the one reader of Java text in this module: the clone
  * detection of the finalize step and the detectors here work on its tokens, so a comment or a string is never taken for
  * code. {@code JavaSource} finds the types and members in the tokens, {@code GuardConstructs} the
  * guards, and {@code CodePlace} the branches they lie in.

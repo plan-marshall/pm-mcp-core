@@ -24,14 +24,15 @@ import java.util.stream.Stream;
 
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.workflow.finalize.JavaTokens;
+import de.planmarshall.workflow.finalize.JavaTokens.Kind;
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
 import de.planmarshall.workflow.selfreview.ReviewSurface;
 import de.planmarshall.workflow.selfreview.java.GuardConstructs.Guard;
 import de.planmarshall.workflow.selfreview.java.GuardConstructs.GuardKind;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
 import de.planmarshall.workflow.selfreview.java.JavaSource.MemberKind;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Parameter;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * Which guards of the base the head still has, file by file and guard by guard. A guard is the same when its construct

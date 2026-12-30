@@ -16,9 +16,9 @@ import java.util.Set;
 
 import lombok.experimental.UtilityClass;
 
+import de.planmarshall.workflow.finalize.JavaTokens.Kind;
+import de.planmarshall.workflow.finalize.JavaTokens.Token;
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
-import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
 
 /**
  * Which declaration a name has inside a member. A local variable or a parameter hides a field of its name from its

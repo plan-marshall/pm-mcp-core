@@ -31,7 +31,8 @@ no library that parses Java or AsciiDoc is a dependency of this repository.
   file matched it (`unapplicable`); per path `not_scanned` or `examined_zero`. A round whose detectors examined no file
   is `not_covered`, also when the selection found a surfacer.
 * Java is read as tokens by `JavaTokens` and `JavaSource`, and AsciiDoc as lines by `ProseStructure`, all written here.
-  `CloneDetector` reads its tokens from `JavaTokens` too, so the repository has one tokenizer.
+  `CloneDetector` reads its tokens from `JavaTokens` too, so the repository has one tokenizer. It lies in the package
+  `finalize` beside `CloneDetector`, because that package stands below the engine and names none above it.
 * Two domains have a surfacer: `documentation` over `asciidoc` (`stale_count`, `closed_set_prose`) and `java`
   (`removed_guard`, `asymmetric_pair`, `restated_set`, `unvalidated_boundary_input`, `description_vs_body`). A Python
   or JavaScript file is `not_scanned`.
