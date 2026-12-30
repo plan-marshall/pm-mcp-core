@@ -13,10 +13,11 @@ import java.util.List;
 import java.util.OptionalInt;
 import java.util.Set;
 
+import lombok.experimental.UtilityClass;
+
 import de.planmarshall.workflow.selfreview.java.JavaSource.Member;
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Kind;
 import de.planmarshall.workflow.selfreview.java.JavaTokens.Token;
-import lombok.experimental.UtilityClass;
 
 /**
  * Which declaration a name has inside a member. A local variable or a parameter hides a field of its name from its
@@ -100,7 +101,7 @@ class LocalNames {
     }
 
     private static boolean isDeclaration(List<Token> code, int name) {
-        if (name + 1 < code.size() && code.get(name + 1).is("(")) {
+        if (GuardStrength.isTypeName(code.get(name).text()) || isInFrontOfAName(code, name)) {
             return false;
         }
         var before = code.get(name - 1);
@@ -110,6 +111,15 @@ class LocalNames {
         }
         return before.kind() == Kind.IDENTIFIER && !BEFORE_USE.contains(before.text()) || before.is("]")
                 || before.is(".") && code.get(name - 2).is(".") || before.is(",") && isFurtherVariable(code, name - 1);
+    }
+
+    /** Whether a word is followed as a type, an annotation or a method is; {@code when} stands behind a pattern. */
+    private static boolean isInFrontOfAName(List<Token> code, int word) {
+        if (word + 1 >= code.size()) {
+            return false;
+        }
+        var next = code.get(word + 1);
+        return next.kind() == Kind.IDENTIFIER && !next.is("when") || next.is("(") || next.is("<") || next.is("{");
     }
 
     /** Whether a comma parts the variables of one declaration: outside the brackets of a call or of values. */

@@ -29,6 +29,7 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
     /** The attributes of a block without any. */
     static final BlockAttributes NONE = new BlockAttributes(List.of(), Map.of());
 
+    private static final String OPTIONS = "options";
     private static final Pattern NAME = Pattern.compile("[\\w-]+");
     private static final Pattern SHORTHAND = Pattern.compile("([.#%])([^.#%]+)");
 
@@ -40,7 +41,8 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
 
     /**
      * @param line a further line of attributes with its brackets
-     * @return these attributes with those of the line; its named ones replace earlier ones
+     * @return these attributes with those of the line; its options are added, its other named ones replace
+     *         earlier ones
      */
     BlockAttributes and(String line) {
         var allShorthands = new ArrayList<>(shorthands);
@@ -50,7 +52,10 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
             var part = parts.get(position);
             var equals = part.indexOf('=');
             if (equals > 0 && NAME.matcher(part.substring(0, equals).strip()).matches()) {
-                allNamed.put(part.substring(0, equals).strip(), unquoted(part.substring(equals + 1).strip()));
+                var written = part.substring(0, equals).strip();
+                var name = "opts".equals(written) ? OPTIONS : written;
+                allNamed.merge(name, unquoted(part.substring(equals + 1).strip()),
+                        (earlier, later) -> OPTIONS.equals(name) ? earlier + "," + later : later);
             } else if (position == 0 && !part.isEmpty() && !isQuote(part.charAt(0))) {
                 allShorthands.add(part);
             }
@@ -68,8 +73,8 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
      * @return whether the block has it, in the shorthand or by name
      */
     boolean hasOption(String option) {
-        return shorthand("%").contains(option) || Stream.of(value("options"), value("opts"))
-                .flatMap(options -> Stream.of(options.split(","))).anyMatch(each -> each.strip().equals(option));
+        return shorthand("%").contains(option)
+                || Stream.of(value(OPTIONS).split(",")).anyMatch(each -> each.strip().equals(option));
     }
 
     /**

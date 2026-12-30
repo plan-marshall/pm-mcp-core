@@ -70,12 +70,13 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
      * @param modifiers   its modifiers
      * @param annotations the simple names of its annotations
      * @param constants   the constants of an enum, each with its first string argument or its own name
+     * @param builtAt     the positions of the brackets that open the arguments of the constants
      * @param head        its declaration up to its body, as compared between two versions
      * @param lines       its lines
      */
     @Builder
     record Type(String name, String keyword, Set<String> modifiers, Set<String> annotations, List<Constant> constants,
-    String head, LineRange lines) {
+    List<Integer> builtAt, String head, LineRange lines) {
 
         /** @return the name without its outer types */
         String simpleName() {
@@ -586,15 +587,16 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var close = closing(code, open);
             index = open + 1;
             header.keyword = keyword;
-            var constants = "enum".equals(keyword) ? readConstants(name, close) : List.<Constant>of();
+            var builtAt = new ArrayList<Integer>();
+            var constants = "enum".equals(keyword) ? readConstants(name, close, builtAt) : List.<Constant>of();
             types.add(new Type(name, keyword, Set.copyOf(header.modifiers), Set.copyOf(header.annotations), constants,
-                    GuardConstructs.text(code.subList(header.from, open)),
+                    List.copyOf(builtAt), GuardConstructs.text(code.subList(header.from, open)),
                     new LineRange(code.get(header.from).line(), code.get(close).lastLine())));
             readTypes(name, close, header);
             index = close + 1;
         }
 
-        private List<Constant> readConstants(String type, int close) {
+        private List<Constant> readConstants(String type, int close, List<Integer> builtAt) {
             var constants = new ArrayList<Constant>();
             while (index < close && !code.get(index).is(";")) {
                 if (code.get(index).is(",")) {
@@ -602,18 +604,19 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 } else if (code.get(index).is("@")) {
                     readAnnotation();
                 } else {
-                    constants.add(readConstant(type, close));
+                    constants.add(readConstant(type, close, builtAt));
                 }
             }
             return List.copyOf(constants);
         }
 
-        private Constant readConstant(String type, int end) {
+        private Constant readConstant(String type, int end, List<Integer> builtAt) {
             var name = code.get(index).text();
             var wireName = name;
             var arguments = "";
             index++;
             if (index < code.size() && code.get(index).is("(")) {
+                builtAt.add(index);
                 var close = closing(code, index);
                 wireName = code.subList(index, close).stream().filter(token -> token.kind() == Kind.TEXT)
                         .map(token -> unquoted(token.text())).findFirst().orElse(name);

@@ -38,10 +38,10 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
   initial values of the fields of its type that are `static` as it is and, for a block that runs with each object, the
   constructors. A guard that left a block is found again in one of them, or in a member it calls in no more branches;
   of the constructors, each one that calls no other of its type needs it. A guard that came to a block is the old one
-  when its old place ran with the block, or when nothing but what runs with the block had called it. A parameter
-  or a local variable with a name of the guard is another value (`LocalNames`); `this.name` stays the field. The guard found there is new at the head and answers for one guard of each
-  member it came from, because a block and the constructors can take over from several of the other. A call through a
-  second member is not followed.
+  when its old place ran with the block, or when nothing but what runs with the block had called it. A parameter or a
+  local variable with a name of the guard is another value (`LocalNames`); `this.name` stays the field. The guard
+  found there is new at the head and answers for one guard of each member it came from, because a block and the
+  constructors can take over from several of the other. A call through a second member is not followed.
 * A guard at another place counts only where it is reached as the old one was (`CodePlace`). In a called member, the
   call and the guard lie together in no more branches than the old guard did. In a caller, the guard stands in front of
   the call and in no branch the call is not in; a `catch` has the call in its `try`. A branch is what need not run: the

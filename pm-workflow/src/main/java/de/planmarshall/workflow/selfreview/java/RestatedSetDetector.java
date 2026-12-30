@@ -66,7 +66,7 @@ public final class RestatedSetDetector implements Detector {
     /** The members a set needs before a difference of one member still reads as the same set. */
     private static final int DRIFT_SIZE = 3;
 
-    /** A set the footprint declares; {@code position} is {@code null} for an enum, whose text holds no literal list. */
+    /** A set the footprint declares; {@code position} is {@code null} for an enum, whose constants are no literal list. */
     @Builder
     private record Declared(String path, String name, Set<String> members, @Nullable Integer position) {
     }
@@ -125,8 +125,7 @@ public final class RestatedSetDetector implements Detector {
             var source = side.apply(pair);
             if (source != null) {
                 declared.addAll(declared(pair.path(), source));
-                // the annotations of a declaration too, and what a constant of an enum is built from
-                literals.addAll(literalsIn(pair.path(), source, 0, source.code().size()));
+                literals.addAll(literals(pair.path(), source));
             }
         }
         var found = new ArrayList<Located>();
@@ -173,6 +172,14 @@ public final class RestatedSetDetector implements Detector {
             }
         }
         return found;
+    }
+
+    /** Those of the bodies and the annotations; what the constants of an enum are built from declares its own set. */
+    private static List<Literal> literals(String path, JavaSource source) {
+        var built = source.types().stream().flatMap(type -> type.builtAt().stream()).toList();
+        return literalsIn(path, source, 0, source.code().size()).stream().filter(literal -> built.stream()
+                .noneMatch(open -> open <= literal.position()
+                        && literal.position() <= JavaSource.closing(source.code(), open))).toList();
     }
 
     /** The brackets that hold nothing but two or more string literals. */
