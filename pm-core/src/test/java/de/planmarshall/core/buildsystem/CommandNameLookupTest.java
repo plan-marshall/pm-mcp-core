@@ -13,7 +13,10 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -108,6 +111,34 @@ class CommandNameLookupTest {
         var proposals = CommandNameLookup.propose(RECORDS.require("pyproject"), Set.of("test", "verify"), false);
 
         assertEquals(Map.of(), proposals, "A Python project without pw gets no proposal");
+    }
+
+    @Test
+    @DisplayName("the lookup proposes nothing for another package manager and names it")
+    void lookupProposesNothingForAnotherManager(@TempDir Path packageRoot) throws IOException {
+        Files.writeString(packageRoot.resolve("pnpm-lock.yaml"), "");
+        Files.writeString(packageRoot.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("npm"), Set.of("test", "check"), false);
+
+        assertAll(
+                () -> assertEquals(Map.of(), result.templates(), "No template is proposed for a pnpm package"),
+                () -> assertEquals("pnpm", result.otherPackageManager(), "The lookup names the manager it found"));
+    }
+
+    @Test
+    @DisplayName("the lookup proposes the package templates when it is npm's")
+    void lookupProposesForNpmPackage(@TempDir Path packageRoot) throws IOException {
+        Files.writeString(packageRoot.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\",\"check\":\"eslint .\"}}");
+
+        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("npm"), Set.of("test", "check"), false);
+
+        assertAll(
+                () -> assertEquals(npm("check"), result.templates().get("quality-gate"),
+                        "The lookup proposes run check for quality-gate"),
+                () -> assertEquals(npm("test"), result.templates().get("verify"),
+                        "The lookup proposes run test for verify"),
+                () -> assertNull(result.otherPackageManager(), "An npm package names no other manager"));
     }
 
     @Test

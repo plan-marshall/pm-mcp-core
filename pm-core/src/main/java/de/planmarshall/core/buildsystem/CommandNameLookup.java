@@ -9,6 +9,7 @@
  */
 package de.planmarshall.core.buildsystem;
 
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 
@@ -38,6 +40,38 @@ public class CommandNameLookup {
 
     /** The build-system id whose project names are the aliases {@code pw} runs. */
     public static final String PYPROJECT = "pyproject";
+
+    /**
+     * The lookup's answer: the proposed templates and the other package manager a package names, when it does.
+     *
+     * @param templates          the proposed canonical template per verb
+     * @param otherPackageManager the package manager other than npm the package names; {@code null} when it is npm's
+     * @since 0.1
+     */
+    public record Result(Map<String, Argv> templates, @Nullable String otherPackageManager) {
+
+        /**
+         * @throws NullPointerException if the template map is {@code null}
+         */
+        public Result {
+            templates = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(templates, "templates")));
+        }
+    }
+
+    /**
+     * Answers the proposal for a package directory: asks the one package-manager check and proposes nothing for a
+     * package of another manager, naming the manager it found.
+     *
+     * @param packageRoot the directory of the package
+     * @param record      the build-system record whose {@code command_names} are looked up
+     * @param names       the command names the project's descriptor defines
+     * @param pwEnrolled  whether the project has the wrapper {@code pw} enrolled
+     * @return the proposed templates and the other package manager found, if any
+     */
+    public static Result lookup(Path packageRoot, BuildSystemRecord record, Set<String> names, boolean pwEnrolled) {
+        var other = OtherPackageManager.check(packageRoot);
+        return new Result(other.isPresent() ? Map.of() : propose(record, names, pwEnrolled), other.orElse(null));
+    }
 
     /**
      * Answers the proposed canonical template per verb.
