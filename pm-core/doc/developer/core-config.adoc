@@ -391,9 +391,12 @@ The per-kind schema pins live in the three modules as `ConfigFileKindPinTest` (`
 `pm-workflow`) over one shared check, `SchemaPins` of `pm-core:tests`
 (link:../../../doc/adr/012-generator-artifacts.adoc[ADR 012]). Each table pins one `(path, format_version, digest)` per
 schema. An edit without a new pin fails the digest check, and a schema without a `format_version` needs a stated reason.
-The population is every `*.schema.json` of the module and the kinds the table of
-link:../../../doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds[Configuration File Kinds] assigns
-to it with a file path: a kind without a pin, a pinned schema that is not on disk and an empty table all fail.
+The population is every `*.schema.json` of the module: a pinned schema that is not on disk and an empty table all fail.
+No test reads the table of
+link:../../../doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds[Configuration File Kinds], as
+link:../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-65[PM-WATCH-STORE-65] says already: a kind the
+table names before its schema file exists is checked by no test, and the pull request that adds the schema file adds its
+pin.
 
 A pasted digest of a versioned kind does not pass either. Each module keeps `src/test/resources/schema-first-digests.txt`, one line
 `path version digest` per kind and version, begun on 2026-12-26 with the digests of that day. A new version adds a line, and
