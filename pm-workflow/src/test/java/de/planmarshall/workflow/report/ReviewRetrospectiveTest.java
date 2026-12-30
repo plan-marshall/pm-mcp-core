@@ -241,8 +241,8 @@ class ReviewRetrospectiveTest {
 
     @ParameterizedTest(name = "empty review of #{0} after {1} seconds, the other one of #{2}: {3}")
     @CsvSource({"1, 1000, 2, true", "2, 1995, 1, false"})
-    @DisplayName("looks for the next review of a finding in the pull request the finding names")
-    void nextReviewOfThePullRequest(int emptyRequest, long emptyAt, int otherRequest, boolean isContradicting) {
+    @DisplayName("compares a finding with an empty review only when both are of one pull request")
+    void emptyReviewOfThePullRequest(int emptyRequest, long emptyAt, int otherRequest, boolean isContradicting) {
         var found = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(1_990))
                 .providerRef(ofRequest(1)).build();
         var empty = review(emptyRequest, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder()
