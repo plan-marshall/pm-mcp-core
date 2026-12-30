@@ -477,9 +477,10 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
 
     /**
      * Composes the confinement of the project script that sets a new tree up. It writes the tree, the system temporary
-     * directory and the enrolled {@code write_paths}, never the project root: a {@code write_paths} entry that holds the
-     * root, or lies in it outside the tree, also by a link, is left out, and so is a temporary directory that holds the root. The git
-     * metadata is read-only as for a worker, and no build daemon is reachable, because one runs outside this set.
+     * directory and the enrolled {@code write_paths}, never the project root: a {@code write_paths} entry that holds
+     * the root, or lies in it outside the tree, also by a link, is left out, and so is a temporary directory that holds
+     * the root. The git metadata is read-only as for a worker, and no build daemon is reachable, because one runs
+     * outside this set.
      *
      * @param enrolment the verified enrolment of the project
      * @param jobId     the id of the job

@@ -1878,8 +1878,10 @@ public final class SubprocessJobRunner implements JobRunner<JobRequest, ProbeCan
 
     /** Asks for a pass over the held jobs on a thread of its own, so that no disk it reads stops the caller. */
     private void admitHeldApart() {
-        supervision.start("admit-held", failure -> LOGGER.warn(failure, WARN.HELD_JOB_NOT_ADMITTED, "of the pass",
-                failure.getMessage()), this::admitHeld);
+        if (!jobsToExamine().isEmpty()) {
+            supervision.start("admit-held", failure -> LOGGER.warn(failure, WARN.HELD_JOB_NOT_ADMITTED, "of the pass",
+                    failure.getMessage()), this::admitHeld);
+        }
     }
 
     /**

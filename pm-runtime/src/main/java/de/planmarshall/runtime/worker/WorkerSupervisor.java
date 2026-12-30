@@ -676,8 +676,8 @@ public final class WorkerSupervisor implements GradingWorkers {
     }
 
     /**
-     * Removes what was composed for a launch that has no job record: no recovery and no sweep finds its directory, and
-     * the next try composes another one. What cannot be removed is no reason to fail the start.
+     * Removes what was composed for a launch no worker was started for. Most have no job record, so no sweep finds them,
+     * and the next try composes another one. What cannot be removed is no reason to fail the start.
      */
     private void removeLaunchFiles(String generationId) {
         try {

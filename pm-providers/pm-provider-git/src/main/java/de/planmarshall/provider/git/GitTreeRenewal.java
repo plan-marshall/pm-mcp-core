@@ -178,8 +178,8 @@ public final class GitTreeRenewal implements TreeRenewalPort {
     }
 
     /**
-     * @return what git tracks and reports as unchanged without a look at its content: files so marked that are there, and
-     *         submodules
+     * @return what git tracks and reports as unchanged without a look at its content: files so marked, and submodules;
+     *         what a sparse checkout leaves out is left out here as well
      */
     private static List<String> notLookedAt(Path tree) throws IOException {
         var paths = new ArrayList<String>();
@@ -187,8 +187,9 @@ public final class GitTreeRenewal implements TreeRenewalPort {
             var index = repository.readDirCache();
             for (var position = 0; position < index.getEntryCount(); position++) {
                 var entry = index.getEntry(position);
-                var unseen = entry.isAssumeValid() || entry.isSkipWorkTree() || entry.getFileMode() == FileMode.GITLINK;
-                if (unseen && Files.exists(tree.resolve(entry.getPathString()), LinkOption.NOFOLLOW_LINKS)) {
+                var mayBeAbsent = entry.isSkipWorkTree() || entry.getFileMode() == FileMode.GITLINK;
+                if (entry.isAssumeValid() || mayBeAbsent
+                        && Files.exists(tree.resolve(entry.getPathString()), LinkOption.NOFOLLOW_LINKS)) {
                     paths.add(entry.getPathString());
                 }
             }
