@@ -4,7 +4,7 @@
 
 ## START HERE
 
-**Resume anchor**: 2026-12-30: the inbox is empty. Nothing of this epic runs. ONE OPEN QUESTION: fixed environment values that load code from outside the pin, as NODE_OPTIONS (PLAN-KIT-22, verify-first clause). EMITS: PLAN-KIT-20 after the landing of PLAN-CL-120 (#1351 is its part 1) and of this ledger; it stays at 6 deliverables, PLAN-CL-125 waits for it; then PLAN-KIT-22 (5) once its question is answered; then PLAN-KIT-21 (7), which compares the licence PLAN-KIT-22 adds to the template; PLAN-KIT-16 after PLAN-SE-02, never beside PLAN-SE-06 or PLAN-KIT-20 and 21; PLAN-KIT-18 alone, with an empty running set of all epics. parallelization_scope is 1.
+**Resume anchor**: 2026-12-30: the inbox is empty. Nothing of this epic runs. No question is open. EMITS: PLAN-KIT-20 after PLAN-CL-120 has landed in full (part 1 is #1351, merged; part 2 is #1359, open on 2026-12-30); it stays at 6 deliverables, PLAN-CL-125 waits for it; then PLAN-KIT-22 (5), whose spec with the refused loader variables must be landed on main first; then PLAN-KIT-21 (7), which compares the licence PLAN-KIT-22 adds to the template; PLAN-KIT-16 after PLAN-SE-02, never beside PLAN-SE-06 or PLAN-KIT-20 and 21; PLAN-KIT-18 alone, with an empty running set of all epics. parallelization_scope is 1.
 **Phase**: orchestrating
 **Archived**: 17 rows in queue/archive/, 17 files in plans/archive/ and 5 charters in workstreams/archive/
 **Queue** (staged, in order):
