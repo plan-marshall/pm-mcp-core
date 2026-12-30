@@ -201,6 +201,7 @@ class CountProseDetectorTest {
                 [title="See cols=1, here",cols="1,1",%header]  | two
                 [title="See cols=1, here",cols="1,1",opts=header] | two
                 [cols="1,1",options="header"]~[opts="footer"]     | one
+                [cols="1,1",options="header"]~[options="footer"]  | one
                 [cols="1,1",opts=header]~[options="autowidth"]    | two
                 """)
         @DisplayName("a quoted value names no attribute of the table, and the options of several lines add up")
