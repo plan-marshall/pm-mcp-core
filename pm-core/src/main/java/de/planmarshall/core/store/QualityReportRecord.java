@@ -70,6 +70,8 @@ Populations populations, @Nullable ReportCount repairedLandings, ReportQualityCh
         require(mode == Mode.CORPUS || plans.size() == 1, "the report of a plan covers one plan");
         require((mode == Mode.CORPUS) == (repairedLandings != null), "only a corpus counts repaired landings");
         require(populations.all().equals(new TreeSet<>(plans)), "every plan is in one of the two populations");
+        require(plans.containsAll(names(reviewMissing)) && plans.containsAll(names(spendMissing)),
+                "a section is missing for a plan of the report");
         require((names(reviewMissing).size() == plans.size()) == (reviewRetrospective == null),
                 "the reviews are missing exactly when every plan names why");
         require((names(spendMissing).size() == plans.size()) == (spend == null),

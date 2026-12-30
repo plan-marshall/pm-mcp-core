@@ -101,8 +101,14 @@ List<String> autofixPaths, List<Deliverable> deliverables) {
      */
     public record Deliverable(int deliverable, ReportCount coverage, List<String> modifyShortfall) {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if the number is negative
+         */
         public Deliverable {
+            if (deliverable < 0) {
+                throw new IllegalArgumentException("a deliverable has no negative number");
+            }
             Objects.requireNonNull(coverage, "coverage");
             modifyShortfall = List.copyOf(modifyShortfall);
         }

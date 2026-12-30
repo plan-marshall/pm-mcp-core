@@ -11,6 +11,7 @@ package de.planmarshall.workflow.report;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -22,10 +23,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 
 import lombok.Builder;
@@ -251,7 +254,7 @@ class QualityChain {
             Presence presence, List<Filed> filed) {
         var inWindow = presence == Presence.AFTER_WINDOW ? Optional.<StepRecord>empty() : recordOf(step.name(), inputs);
         var firings = inWindow.isEmpty() ? List.<Firing>of() : ran(step.name(), inputs);
-        var versions = firings.stream().map(firing -> inputs.versionAt(step.name(), firing.firedAt())).distinct()
+        var versions = firings.stream().flatMap(firing -> versions(step, firing, inputs, filed).stream()).distinct()
                 .toList();
         return StepRow.builder().planId(inputs.planId()).stepId(step.name()).presence(presence)
                 .reason(switch (presence) {
@@ -267,7 +270,8 @@ class QualityChain {
 
     /** Why a step with a record never ran: the reason it was skipped for, else the outcome of its last firing. */
     private static String reasonNotRun(StepRecord step) {
-        return Objects.requireNonNullElseGet(step.skipReason(), () -> step.firings().getLast().outcome().wireName());
+        var reason = step.skipReason();
+        return reason == null ? step.firings().getLast().outcome().wireName() : reason;
     }
 
     private static String pruneReason(ReportWindow window, FinalizeStepDescriptor step, QualityInputs inputs) {
@@ -276,15 +280,44 @@ class QualityChain {
                 .map(pruned -> pruned.reason().wireName()).findFirst().orElse(NOT_COMPOSED);
     }
 
-    /** What a step found over its firings, with the firings of each of its versions as a population of their own. */
+    /**
+     * The version of a step for a finding, with those of the reviewers when it files their comments: what it found is
+     * theirs. A reviewer the caller handed no version for is left out.
+     */
+    private static String version(FinalizeStepDescriptor step, Instant firedAt, Instant foundAt,
+            QualityInputs inputs) {
+        var reviewers = new TreeSet<String>();
+        if (step.filesFindings().contains(FindingSourceKind.REVIEW.wireName())) {
+            Optional.ofNullable(inputs.reviews().roster()).ifPresent(roster -> reviewers.addAll(roster.enabled()));
+            ledger(inputs).stream().map(Finding::botKind).filter(Objects::nonNull).forEach(reviewers::add);
+        }
+        return Stream.concat(Stream.of(inputs.versionAt(step.name(), firedAt)), reviewers.stream()
+                .filter(bot -> !QualityInputs.UNSTATED.equals(inputs.versionAt(bot, foundAt)))
+                .map(bot -> bot + "@" + inputs.versionAt(bot, foundAt))).collect(Collectors.joining("+"));
+    }
+
+    /** The versions one firing found something under, else the one it ran under. */
+    private static List<String> versions(FinalizeStepDescriptor step, Firing firing, QualityInputs inputs,
+            List<Filed> filed) {
+        var found = filed.stream().filter(each -> each.firing().equals(firing))
+                .map(each -> version(step, firing.firedAt(), each.finding().createdAt(), inputs)).distinct().sorted()
+                .toList();
+        return found.isEmpty() ? List.of(version(step, firing.firedAt(), firing.firedAt(), inputs)) : found;
+    }
+
+    /**
+     * What a step found over its firings, with the firings of each of its versions as a population of their own. A
+     * firing during which a reviewer changed counts for both versions, whose figures are never added.
+     */
     private static YieldFigures found(FinalizeStepDescriptor step, QualityInputs inputs, List<Firing> firings,
             List<Filed> filed) {
-        Function<Instant, String> version = at -> inputs.versionAt(step.name(), at);
         var populations = new TreeMap<String, Integer>();
-        firings.forEach(firing -> populations.merge(version.apply(firing.firedAt()), 1, Integer::sum));
+        firings.forEach(firing -> versions(step, firing, inputs, filed)
+                .forEach(version -> populations.merge(version, 1, Integer::sum)));
         return figures((matching, zeroReason) -> ReportCount.sumByProducer(populations.entrySet().stream()
                 .map(entry -> new Share(step.name(), entry.getKey(), counted(inputs, filed.stream()
-                        .filter(each -> version.apply(each.firing().firedAt()).equals(entry.getKey()))
+                        .filter(each -> version(step, each.firing().firedAt(), each.finding().createdAt(), inputs)
+                                .equals(entry.getKey()))
                         .map(Filed::finding).filter(matching).count(), entry.getValue(), zeroReason)))
                 .toList()), source -> step.filesFindings().contains(source.wireName()) ? ZeroReason.FIRED
                 : ZeroReason.STRUCTURAL);
@@ -339,6 +372,12 @@ class QualityChain {
         return List.of(new Share(WHOLE_PLAN, QualityInputs.UNSTATED, ReportCount.withheld(population, reason)));
     }
 
+    /** Who made the findings of some figures, each with its version; nobody for a figure of the whole plan. */
+    static Stream<String> producers(Collection<List<Share>> figures) {
+        return figures.stream().flatMap(List::stream).filter(share -> !WHOLE_PLAN.equals(share.producer()))
+                .map(Share::label);
+    }
+
     private static List<Share> secondReading(QualityInputs inputs, Map<Producer, List<Finding>> byProducer) {
         Predicate<Finding> isCounted = finding -> finding.reading() != null && isCommitted(finding);
         if (inputs.codeReadings() < 2) {
@@ -358,21 +397,13 @@ class QualityChain {
 
     /** The stage that catches findings of a source; empty for a source that has no place in their order. */
     static Optional<Stage> stageOf(Finding finding) {
-        return switch (finding.source()) {
-            case COMPILER, CI, ARCH_GATE, MUTATION -> Optional.of(Stage.BUILD);
-            case SELF_REVIEW -> Optional.of(Stage.SELF_REVIEW);
-            case REVIEW -> Optional.of(finding.botKind() == null ? Stage.HUMAN : Stage.AUTOMATIC_REVIEW);
-            case QGATE, CODE_REVIEW, SECURITY_AUDIT, ANALYSIS -> Optional.empty();
-        };
+        return Stage.of(finding.source(), finding.botKind() != null);
     }
 
     private static Set<FindingSourceKind> sources(Stage stage) {
-        return switch (stage) {
-            case BUILD -> Set.of(FindingSourceKind.COMPILER, FindingSourceKind.CI, FindingSourceKind.ARCH_GATE,
-                    FindingSourceKind.MUTATION);
-            case SELF_REVIEW -> Set.of(FindingSourceKind.SELF_REVIEW);
-            case AUTOMATIC_REVIEW, HUMAN -> Set.of(FindingSourceKind.REVIEW);
-        };
+        return Arrays.stream(FindingSourceKind.values()).filter(source -> Stream.of(true, false)
+                .anyMatch(isByBot -> Stage.of(source, isByBot).filter(stage::equals).isPresent()))
+                .collect(Collectors.toSet());
     }
 
     /** Why none of the sources filed anything: no step for it, none admitted, none run, or nothing found. */

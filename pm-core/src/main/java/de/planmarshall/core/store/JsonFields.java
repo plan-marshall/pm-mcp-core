@@ -166,7 +166,7 @@ final class JsonFields {
 
     private static long longNumber(String field, Object value) {
         long number = typed(field, value, Long.class);
-        if (number < 0 || number > Long.MAX_VALUE / 2) {
+        if (number < 0) {
             throw unreadable(OUT_OF_RANGE.formatted(field, number));
         }
         return number;

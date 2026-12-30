@@ -160,6 +160,12 @@ ReportCount coverage, ReportCount gateEscapes, ReportCount notEscapes) {
         }
     }
 
+    private static void requireNumber(int number) {
+        if (number < 0) {
+            throw new IllegalArgumentException("a pull request and a round have no negative number");
+        }
+    }
+
     /**
      * The reviews of one plan.
      *
@@ -199,9 +205,11 @@ ReportCount coverage, ReportCount gateEscapes, ReportCount notEscapes) {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if a pull request that was not merged has a merged head or a bypass
+         * @throws IllegalArgumentException if the number is negative, or a pull request that was not merged has a
+         *                                  merged head or a bypass
          */
         public PullRequestRow {
+            requireNumber(prNumber);
             Objects.requireNonNull(planId, PLAN);
             Objects.requireNonNull(reviewedTree, "reviewedTree");
             reviews = List.copyOf(reviews);
@@ -223,8 +231,12 @@ ReportCount coverage, ReportCount gateEscapes, ReportCount notEscapes) {
      */
     public record Reviewed(int round, String botKind, @Nullable String commit) {
 
-        /** @throws NullPointerException if the reviewer is {@code null} */
+        /**
+         * @throws NullPointerException     if the reviewer is {@code null}
+         * @throws IllegalArgumentException if the round is negative
+         */
         public Reviewed {
+            requireNumber(round);
             Objects.requireNonNull(botKind, REVIEWER);
         }
     }
@@ -267,12 +279,16 @@ ReportCount coverage, ReportCount gateEscapes, ReportCount notEscapes) {
     public record ReviewerRow(String planId, String botKind, boolean required, Participation participation,
     List<Integer> pullRequests, ReportCount findings, ReportCount falsePositives, List<String> contradictions) {
 
-        /** @throws NullPointerException if a component is {@code null} */
+        /**
+         * @throws NullPointerException     if a component is {@code null}
+         * @throws IllegalArgumentException if the number of a pull request is negative
+         */
         public ReviewerRow {
             Objects.requireNonNull(planId, PLAN);
             Objects.requireNonNull(botKind, REVIEWER);
             Objects.requireNonNull(participation, "participation");
             pullRequests = List.copyOf(pullRequests);
+            pullRequests.forEach(ReportReviews::requireNumber);
             Objects.requireNonNull(findings, "findings");
             Objects.requireNonNull(falsePositives, "falsePositives");
             contradictions = List.copyOf(contradictions);

@@ -77,10 +77,11 @@ class ReviewRetrospective {
      * @param reviewers    a row per reviewer of the roster
      * @param escapes      per reviewer and version, its findings an earlier gate could see
      * @param notEscapes   per reviewer and version, its findings that were released
+     * @param versions     the reviewers of the roster, each in every version it had
      */
     @Builder
     record Part(boolean isLedgerRead, PlanRow plan, List<PullRequestRow> pullRequests, List<ReviewerRow> reviewers,
-    List<Share> escapes, List<Share> notEscapes) {
+    List<Share> escapes, List<Share> notEscapes, List<String> versions) {
     }
 
     /** @return why the plan has no review section; empty when it has one */
@@ -103,7 +104,9 @@ class ReviewRetrospective {
                 .reviewers(reviewers).escapes(inputs.reviews().roster() == null ? unestablished()
                 : escapes(enabled, inputs, plan.gateVerdict()))
                 .notEscapes(inputs.reviews().roster() == null ? unestablished()
-                        : shares(enabled, inputs, QualityChain::isReleased)).build());
+                        : shares(enabled, inputs, QualityChain::isReleased))
+                .versions(enabled.stream().flatMap(bot -> versions(bot, reviews(bot, inputs), findings(bot, inputs),
+                        inputs).stream().map(version -> bot + "@" + version)).toList()).build());
     }
 
     /** Without a roster nobody knows whose findings to look at. */
@@ -153,17 +156,19 @@ class ReviewRetrospective {
     /** The findings to act on, over the reviewers that reviewed; apart for each version of a reviewer. */
     private static ReportCount actionable(QualityInputs inputs, List<String> enabled, List<String> reviewed) {
         Predicate<Finding> isActionable = finding -> !QualityChain.isReleased(finding);
-        if (inputs.findings().content() == null || inputs.reviews().participation().content() == null) {
-            return ReportCount.floor(enabled.stream().flatMap(bot -> findings(bot, inputs).stream())
-                    .filter(isActionable).count(), reviewed.size());
+        if (enabled.isEmpty() && (inputs.findings().content() == null
+                || inputs.reviews().participation().content() == null)) {
+            return ReportCount.floor(0, reviewed.size());
         }
         return ReportCount.sumByProducer(enabled.stream().flatMap(bot -> {
             var reviews = reviews(bot, inputs);
             var findings = findings(bot, inputs).stream().filter(isActionable).toList();
             return versions(bot, reviews, findings, inputs).stream().map(version -> {
                 var found = found(bot, version, reviews, findings, inputs);
-                return new Share(bot, version, found.population() == 0 ? found
-                        : ReportCount.measured(Objects.requireNonNull(found.value()), 1, ZeroReason.FIRED));
+                var value = Objects.requireNonNullElse(found.value(), 0L);
+                return new Share(bot, version, found.state() == ReportCount.State.MEASURED
+                        ? ReportCount.measured(value, 1, ZeroReason.FIRED)
+                        : ReportCount.floor(value, Math.min(found.population(), 1)));
             });
         }).toList());
     }
@@ -195,7 +200,8 @@ class ReviewRetrospective {
 
     /**
      * Whether the gates before the review ran on one commit, and after the last loop-back: a gate that ran in the
-     * newest iteration did. Steps after the gates fire in that iteration too, so no instant is compared.
+     * newest iteration did. Steps after the gates fire in that iteration too, so no instant is compared. A gate that
+     * does not say on which commit it ran leaves the verdict open, as long as another one does.
      */
     private static GateVerdict gates(ReportWindow window, QualityInputs inputs) {
         var records = inputs.steps().content();
@@ -203,9 +209,9 @@ class ReviewRetrospective {
             return GateVerdict.TREE_UNSUBSTANTIATED;
         }
         var gates = window.filing().stream().filter(step -> step.headDependent() && window.isBeforeReview(step))
-                .map(step -> QualityChain.lastRun(step.name(), inputs)).flatMap(Optional::stream)
-                .filter(firing -> firing.headAtCompletion() != null).toList();
-        if (gates.isEmpty()) {
+                .map(step -> QualityChain.lastRun(step.name(), inputs)).flatMap(Optional::stream).toList();
+        var heads = gates.stream().map(Firing::headAtCompletion).filter(Objects::nonNull).toList();
+        if (heads.isEmpty()) {
             return GateVerdict.NO_GATE;
         }
         var iteration = records.values().stream().flatMap(step -> step.firings().stream())
@@ -213,8 +219,8 @@ class ReviewRetrospective {
         if (gates.stream().allMatch(gate -> gate.loopBackIteration() < iteration)) {
             return GateVerdict.REVIEWED_TREE_NOT_COVERED;
         }
-        return gates.stream().map(Firing::headAtCompletion).distinct().count() > 1 ? GateVerdict.TREE_UNSUBSTANTIATED
-                : GateVerdict.SUBSTANTIATED;
+        return heads.size() == gates.size() && Set.copyOf(heads).size() == 1 ? GateVerdict.SUBSTANTIATED
+                : GateVerdict.TREE_UNSUBSTANTIATED;
     }
 
     private static PullRequestRow pullRequest(QualityInputs.PullRequest request, QualityInputs inputs) {

@@ -36,11 +36,16 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
 * Every figure over findings is added up per producer and version (`ReportCount.sumByProducer`), the figures over all
   findings too: the producer is the step or the review bot, and the source where no step can be named. It is named also
   when nobody knows whether the step ran, so that two versions stay apart.
+* A step that files the comments of reviewers has the versions of those reviewers beside its own
+  (`1.0+coderabbit@2`), because what it found is theirs. A firing during which a reviewer changed counts for both
+  versions. Two plans with other reviewers are of two versions in this figure and are not added either.
+* An instrument names the version of the engine and those of the steps and reviewers whose records it reads.
 * A finding of a skipped or open firing, by its task or because that firing was the last one before it, is unattributed.
   So is one of another phase, and one made before its step first fired. An earlier firing is not credited with them.
 * The gate escapes are the findings of the reviewers that were not released, an upper bound. They are withheld unless the
   gates saw the reviewed tree. A gate did when it last ran in the newest loop-back iteration; the instants of the firings
-  say nothing, because the steps after the gates fire in that iteration too.
+  say nothing, because the steps after the gates fire in that iteration too. A gate that does not say on which commit
+  it ran leaves the verdict open, and so does one that ran on another commit.
 * A pull request was reviewed at its merged head when any review covers it. The rounds are listed with the commit of
   each.
 * A merge a required reviewer did not cover is, in this order: `unreviewed_by_waiver` when a consumed waiver names the

@@ -9,13 +9,16 @@
  */
 package de.planmarshall.core.store;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
@@ -46,8 +49,8 @@ ReportCount unattributed, ReportCount secondReadingYield, Map<Stage, ReportCount
 Map<FindingSourceKind, ReportCount> apart) {
 
     /** The sources that have no place in the order of the stages. */
-    public static final Set<FindingSourceKind> SOURCES_APART = Set.of(FindingSourceKind.QGATE,
-            FindingSourceKind.CODE_REVIEW, FindingSourceKind.SECURITY_AUDIT, FindingSourceKind.ANALYSIS);
+    public static final Set<FindingSourceKind> SOURCES_APART = Arrays.stream(FindingSourceKind.values())
+            .filter(source -> Stage.of(source, true).isEmpty()).collect(Collectors.toUnmodifiableSet());
 
     private static final Pattern STEP_ID = Pattern.compile("^(default|project):[a-z][a-z0-9-]{0,63}$");
 
@@ -126,6 +129,22 @@ Map<FindingSourceKind, ReportCount> apart) {
             this.wireName = wireName;
         }
 
+        /**
+         * The one place that says at which stage a source catches its findings.
+         *
+         * @param source  the source
+         * @param isByBot whether a review bot made the finding, which only a review comment asks for
+         * @return the stage; empty for a source that has no place in the order
+         */
+        public static Optional<Stage> of(FindingSourceKind source, boolean isByBot) {
+            return switch (source) {
+                case COMPILER, CI, ARCH_GATE, MUTATION -> Optional.of(BUILD);
+                case SELF_REVIEW -> Optional.of(SELF_REVIEW);
+                case REVIEW -> Optional.of(isByBot ? AUTOMATIC_REVIEW : HUMAN);
+                case QGATE, CODE_REVIEW, SECURITY_AUDIT, ANALYSIS -> Optional.empty();
+            };
+        }
+
         @Override
         public String wireName() {
             return wireName;
@@ -144,7 +163,8 @@ Map<FindingSourceKind, ReportCount> apart) {
      * @param assuranceVerdict how far its examination went, {@link #UNADJUDICATED} when its record does not say;
      *                         {@code null} for a step without a record
      * @param structuralLimit  what the step can never find; {@code null} when it declares no limit
-     * @param versions         the versions the step had, in their order
+     * @param versions         the versions the step had, in their order, each with those of the reviewers whose
+     *                         comments it filed
      * @param found            what it found; {@code null} for a step that did not run
      */
     @Builder

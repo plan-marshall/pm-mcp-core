@@ -495,7 +495,7 @@
               "versions": {
                 "type": "array",
                 "items": { "type": "string" },
-                "description": "The versions the step had, in their order."
+                "description": "The versions the step had, in their order, each with those of the reviewers whose comments it filed."
               },
               "yield": {
                 "oneOf": [{"$ref": "#/$defs/yield"}, {"type": "null"}],

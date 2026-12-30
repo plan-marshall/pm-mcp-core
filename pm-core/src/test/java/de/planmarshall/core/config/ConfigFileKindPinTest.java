@@ -387,7 +387,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/quality-report.schema.json",
                 Pin.changed(
                         "pm-core/doc/adr/core-store/182-the-quality-report-lists-rows-and-the-figures-derived-from-them.adoc",
-                        "32208866f5c1ac8e76d2a36fb6536e24b9fab68cdb1b8de10d83f86b886d2bc3"));
+                        "f2c594fea02c1743476a2f19f4977c0935bc26017ab7006836f205c4ab485512"));
         pins.put("de/planmarshall/core/store/queue-row.schema.json",
                 Pin.changed(
                         "pm-workflow/doc/adr/workflow-epic/020-a-refused-start-holds-its-row-and-every-run-asks-again.adoc",

@@ -15,7 +15,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -36,6 +35,7 @@ import de.planmarshall.core.store.ReportReviews.Deficit;
 import de.planmarshall.core.store.ReportReviews.GateVerdict;
 import de.planmarshall.core.store.ReportReviews.Reviewed;
 import de.planmarshall.core.store.ReportReviews.ReviewedTree;
+import de.planmarshall.core.store.ReportReviews.ReviewerRow;
 
 /**
  * The instruments of a quality report (PM-WF-30, Phase Workflows § Instrument Contract): for every plan whether each
@@ -49,13 +49,13 @@ class InstrumentCensus {
      *
      * @param instrument  its name
      * @param declaration what it declares about itself
-     * @param version     its version
+     * @param versions    the versions of what produced its input and its verdict
      * @param status      whether it measured
      * @param reason      why not; {@code null} when it did
      * @param notes       what it found
      */
     @Builder
-    record Reading(String instrument, Instrument.Declaration declaration, String version, Status status,
+    record Reading(String instrument, Instrument.Declaration declaration, List<String> versions, Status status,
     @Nullable String reason, List<Note> notes) {
     }
 
@@ -67,7 +67,8 @@ class InstrumentCensus {
     static List<Reading> examine(PlanExamination plan, QualityInputs inputs, String engineVersion) {
         return Stream.of(Instrument.values()).map(instrument -> {
             var lack = lack(instrument, plan, inputs).orElseGet(() -> new Lack(Status.MEASURED, null));
-            return new Reading(instrument.wireName(), instrument.declaration(), engineVersion, lack.status(),
+            var versions = Stream.concat(Stream.of(engineVersion), producers(instrument, plan)).distinct().toList();
+            return new Reading(instrument.wireName(), instrument.declaration(), versions, lack.status(),
                     lack.reason(), notes(instrument, plan));
         }).toList();
     }
@@ -76,10 +77,23 @@ class InstrumentCensus {
     static Reading examine(RetrospectiveAspectInstrument aspect, QualityInputs inputs) {
         var result = aspect.examine(inputs);
         return new Reading(aspect.instrument(), aspect.declaration(),
-                inputs.versionAt(aspect.instrument(), inputs.measuredUntil()),
+                List.of(inputs.versionAt(aspect.instrument(), inputs.measuredUntil())),
                 result.unmeasured() == null ? Status.MEASURED : Status.UNMEASURED, result.unmeasured(),
                 result.findings().stream().map(found -> new Note(inputs.planId(), found.code(), found.detail()))
                         .toList());
+    }
+
+    /** Who made the records an instrument reads, each with its version; nobody where the engine alone wrote them. */
+    private static Stream<String> producers(Instrument instrument, PlanExamination plan) {
+        return switch (instrument) {
+            case POPULATIONS, PRESENCE, COVERAGE, FOOTPRINT, USAGE, CENSUS -> Stream.empty();
+            case YIELD -> plan.chain().steps().stream()
+                    .flatMap(step -> step.versions().stream().map(version -> step.stepId() + "@" + version));
+            case SECOND_READING -> QualityChain.producers(List.of(plan.chain().secondReading()));
+            case ESCAPE_DISTANCE -> QualityChain.producers(plan.chain().distance().values());
+            case REVIEW_DEFICIT, REVIEWER_COVERAGE, GATE_ESCAPES, FALSE_POSITIVES, REVIEWED_TREE, BYPASS_AUDIT ->
+                plan.reviews() == null ? Stream.empty() : plan.reviews().versions().stream();
+        };
     }
 
     private static Optional<Lack> lack(Instrument instrument, PlanExamination plan, QualityInputs inputs) {
@@ -98,7 +112,8 @@ class InstrumentCensus {
                     .or(() -> unmeasured(inputs.reviews().waivers().missing()));
             case REVIEWER_COVERAGE -> participation(plan, inputs)
                     .or(() -> withheld(Objects.requireNonNull(plan.reviews()).plan().coverage()));
-            case FALSE_POSITIVES -> participation(plan, inputs).or(() -> roster(inputs)).or(() -> ledger);
+            case FALSE_POSITIVES -> participation(plan, inputs).or(() -> roster(inputs)).or(() -> ledger)
+                    .or(() -> rates(Objects.requireNonNull(plan.reviews())));
             case GATE_ESCAPES -> participation(plan, inputs).or(() -> roster(inputs)).or(() -> ledger)
                     .or(() -> Optional.of(Objects.requireNonNull(plan.reviews()).plan().gateVerdict())
                             .filter(verdict -> verdict != GateVerdict.SUBSTANTIATED)
@@ -114,6 +129,16 @@ class InstrumentCensus {
     private static Optional<Lack> withheld(ReportCount count) {
         return count.state() == State.WITHHELD ? Optional.of(new Lack(Status.WITHHELD, count.withheldReason()))
                 : Optional.empty();
+    }
+
+    /** Withheld when the rate of every reviewer is; one that is published leaves something measured. */
+    private static Optional<Lack> rates(ReviewRetrospective.Part reviews) {
+        var rates = reviews.reviewers().stream().map(ReviewerRow::falsePositives).toList();
+        if (rates.isEmpty() || rates.stream().anyMatch(rate -> rate.state() != State.WITHHELD)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Lack(Status.WITHHELD, rates.stream().map(ReportCount::withheldReason).distinct()
+                .collect(Collectors.joining("; "))));
     }
 
     private static Optional<Lack> roster(QualityInputs inputs) {
@@ -178,7 +203,7 @@ class InstrumentCensus {
         var reasons = readings.stream().map(Reading::reason).filter(Objects::nonNull).distinct()
                 .collect(Collectors.joining("; "));
         return QualityReportRecord.Instrument.builder().instrument(name)
-                .versions(List.copyOf(new TreeSet<>(readings.stream().map(Reading::version).toList())))
+                .versions(readings.stream().flatMap(each -> each.versions().stream()).distinct().sorted().toList())
                 .proves(declaration.proves()).falsifiablePreconditions(declaration.falsifiablePreconditions())
                 .selfIncluded(declaration.notIncludedReason() == null)
                 .selfIncludedReason(declaration.notIncludedReason())

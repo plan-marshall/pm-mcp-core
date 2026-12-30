@@ -28,7 +28,7 @@ corpus has the same schema as that of a plan and has to equal it for one plan.
 * A plan without a pull request, or whose usage cannot be read, is named in `missing` with its reason; the section is
   `null` only when no plan has it.
 * Every object of the schema is closed and requires all its members. The schema stays version 1, because nothing wrote a
-  document of it before. Its new digest is `32208866f5c1ac8e76d2a36fb6536e24b9fab68cdb1b8de10d83f86b886d2bc3`.
+  document of it before. Its new digest is `f2c594fea02c1743476a2f19f4977c0935bc26017ab7006836f205c4ab485512`.
 * The store replaces the whole document in the caller's transaction, so the digest sidecar covers it. A report of a
   corpus or of another plan is refused: it is answered, not kept.
 

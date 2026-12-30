@@ -216,8 +216,8 @@ List<Stratum> strata) {
      * @return this figure over those stores; a lower bound when one is missing, so a zero is lost then
      */
     public ReportCount over(int reached, int expected) {
-        var counted = reached < expected && state != State.WITHHELD ? floor(value == null ? 0 : value, population)
-                : this;
+        var isBound = reached < expected && state != State.WITHHELD;
+        var counted = isBound ? floor(Objects.requireNonNullElse(value, 0L), population) : this;
         return counted.toBuilder().storesReached(reached).storesExpected(expected).build();
     }
 
@@ -280,7 +280,8 @@ List<Stratum> strata) {
             Objects.requireNonNull(count, "count");
         }
 
-        private String label() {
+        /** @return the producer and its version, as the strata of a sum name them */
+        public String label() {
             return producer + "@" + version;
         }
     }
