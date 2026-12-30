@@ -55,6 +55,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.config.LimitProperties;
@@ -230,8 +231,8 @@ class PeriodicSweepTest {
         var names = Arrays.stream(SweepStep.Name.values()).map(Enum::name).toList();
 
         assertEquals(List.of("PENDING_ENTRY_RECORDS", "WORKSPACE_ROWS", "ENDED_TASK_AND_JOB_RECORDS",
-                        "FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES", "RETIRED_LESSON_BODIES", "CLEANUP_CHECK"), names,
-                "every residue removal and the cleanup check is one step");
+                "FILESYSTEM_RESIDUE", "ROTATED_AUDIT_FILES", "RETIRED_LESSON_BODIES", "CLEANUP_CHECK",
+                "SHORT_DISK"), names, "every residue removal and both machine steps are listed");
     }
 
     @Test
@@ -248,17 +249,18 @@ class PeriodicSweepTest {
                 () -> assertFinishedLogged(2, 0, 0));
     }
 
-    @Test
-    @DisplayName("the machine-wide cleanup check runs once without enrolled projects")
-    void machineCleanupCheckRunsWithoutEnrolledProjects() {
-        var cleanup = step(SweepStep.Name.CLEANUP_CHECK, "cleanup");
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = SweepStep.Name.class, names = {"CLEANUP_CHECK", "SHORT_DISK"})
+    @DisplayName("a machine-wide step runs once without enrolled projects")
+    void machineStepRunsWithoutEnrolledProjects(SweepStep.Name name) {
+        var cleanup = step(name, "cleanup");
 
         var summary = sweep(List::of, _ -> true, cleanup).runOnce(now);
 
         assertAll("the machine-wide cleanup check",
-                () -> assertEquals(1, calls.size(), "the cleanup check runs once"),
-                () -> assertEquals("cleanup CLEANUP_CHECK machine " + now, calls.getFirst(),
-                        "the cleanup check is invoked machine-wide"),
+                () -> assertEquals(1, calls.size(), "the machine-wide step runs once"),
+                () -> assertEquals("cleanup " + name + " machine " + now, calls.getFirst(),
+                        "the step is invoked for the machine"),
                 () -> assertEquals(new PeriodicSweep.Summary(0, 0, 0), summary, "no project is counted"));
     }
 

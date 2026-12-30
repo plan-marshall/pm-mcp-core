@@ -63,6 +63,7 @@
       ],
       "wrappers": [],
       "canonical_templates": {
+        "prepare": ["ci"],
         "compile": ["run", "build"],
         "test-compile": ["run", "typecheck"],
         "module-tests": ["test", ["--workspace", "{module}"]],

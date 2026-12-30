@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
@@ -211,6 +212,20 @@ class EffectiveConfigKeysTest {
     @Nested
     @DisplayName("Table invariants")
     class TableInvariants {
+
+        @Test
+        @DisplayName("Should let a deliverable list every verb of a build but the one that prepares a tree")
+        void shouldKeepPrepareFromDeliverables() {
+            var deliverable = EffectiveConfigKeys.find("workflow.plan.phase-5-execute.per_deliverable_verbs")
+                    .orElseThrow().domain();
+
+            var verbs = new ArrayList<>(EffectiveConfigKeys.buildVerbs());
+            var hadPrepare = verbs.remove("prepare");
+
+            assertTrue(hadPrepare, "The verb should be one of a build");
+            assertEquals(new ConfigValueDomain.ListOf(new ConfigValueDomain.Enumeration(verbs)), deliverable,
+                    "A deliverable should not list the verb");
+        }
 
         @Test
         @DisplayName("Should name the three file stems and only them")

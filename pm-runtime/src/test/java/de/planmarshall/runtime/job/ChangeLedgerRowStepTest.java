@@ -343,6 +343,26 @@ class ChangeLedgerRowStepTest {
     }
 
     @Test
+    @DisplayName("a gate that never started is no baseline red, whatever its log and the base have in common")
+    void gateWithoutProcessIsNoBaselineRed() {
+        var failure = diagnostic();
+        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure)).build();
+        seedRunningJob();
+        var neverStarted = settled(Fate.FAILED).toBuilder().spawnedAt(null).childWallMs(null).exitCode(null)
+                .build();
+
+        step(input).run(new SettlementStep.Settled(neverStarted, null));
+
+        var rows = rows();
+        assertAll("gate without a process",
+                () -> assertEquals(1, rows.size(), "exactly one row is recorded"),
+                () -> assertEquals(Kind.BUILD, rows.getFirst().kind(), "the row is a build row"),
+                () -> assertEquals(ChangeLedgerRecord.Outcome.FAILED, rows.getFirst().outcome(),
+                        "the row carries the failed outcome"),
+                () -> assertNull(rows.getFirst().baseline(), "nothing is accepted as the failure of the base"));
+    }
+
+    @Test
     @DisplayName("a warnings-only baseline does not explain a red and records a failed build row")
     void warningsOnlyBaselineWritesFailedRow() {
         var warning = new Diagnostic("src/App.java", 10, null, "deprecated api", Category.DEPRECATION_WARNING,

@@ -1,0 +1,44 @@
+= ADR core-config/020: A Deliverable Cannot List the Verb That Prepares a Tree
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29.
+
+== Context
+
+ADR link:../core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc[core-buildsystem 002]
+(amendment of 2026-12-28) put `prepare` into one set of verbs for the templates of a build system and for
+`plan.phase-5-execute.per_deliverable_verbs` of `workflow.json`. Nothing ran the verb then.
+
+The runtime now runs it itself, before the first build of a tree whose build system keeps its dependencies inside the
+tree, and again when the descriptor or the lockfile changed. A caller that asks for it is refused with
+`verb_not_supported`. A project that listed it for its deliverables would therefore end every deliverable build with a
+refusal.
+
+== Decision
+
+* `per_deliverable_verbs` admits every canonical verb but `prepare`: in `EffectiveConfigKeys` and in
+  `config-workflow.schema.json`, whose definition is now called `deliverable_verb`.
+* `EffectiveConfigKeys.buildVerbs()` stays the whole set. A build-system record and an enrolment set a template for
+  `prepare` as before.
+* The schema changes in place under `format_version: 1`. No file in use can hold the verb: it was admitted on 2026-12-28
+  and could not be run. The digest of the schema is
+  `33ff52bb47cf4685ee3725c36cf14c40e413e2b2c828de9d65f9efb10fe1da05`.
+
+`mutation` stays admitted. It is not a verb of a worker either, but the engine runs it for a step a project opts into,
+and this decision does not touch that.
+
+== Consequences
+
+* A `workflow.json` that lists `prepare` is refused when it is read, and not by its first deliverable build.
+* The two sets differ in one verb and are derived from one list in the code, so a new verb is added in one place.
+
+== Source
+
+* Spec: `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-120-a-new-tree-a-short-disk-and-a-process-that-stays.md`,
+  deliverable 3.
+* Specification: `doc/specification/job-runtime/02-confinement-and-environment.adoc#prepare-verb`.
