@@ -76,7 +76,7 @@ final class TestPrimitives {
 
     /**
      * The primitive of a next-work state that may land an abort: {@code landed} ({@code SUCCESS}),
-     * {@code abort_landed} ({@code FAILURE}).
+     * {@code cancel_landed} ({@code FAILURE}).
      */
     static final String LAND_WORK = "test.land-work";
 
@@ -988,7 +988,7 @@ final class TestPrimitives {
     }
 
     enum LandOutcome implements PrimitiveOutcome {
-        LANDED("landed", OutcomeClass.SUCCESS), ABORT_LANDED("abort_landed", OutcomeClass.FAILURE);
+        LANDED("landed", OutcomeClass.SUCCESS), CANCEL_LANDED("cancel_landed", OutcomeClass.FAILURE);
 
         private final String wireName;
         private final OutcomeClass outcomeClass;

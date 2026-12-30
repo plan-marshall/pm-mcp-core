@@ -27,11 +27,13 @@ import de.planmarshall.core.store.EpicRegisterStore;
  * {@link EpicActGuard} accepted the act.
  * <p>
  * The check holds when no plan of the epic is running, pausing or paused; every row is shipped or ended; no finding is
- * {@code open}; the ledger is landed; and the completion review is done since the rows last changed. Failing conditions
- * are answered {@code not_through} with one open item per failing plan, row, open finding, the ledger or the
+ * {@code open}; the ledger is landed; and the completion review is done since the rows last changed. A missing
+ * completion review — one absent, or one that did not run since the rows last changed — answers
+ * {@link CompletionReviewPending} before {@code not_through}, carrying what else is open with it. Any other failing
+ * condition is answered {@code not_through} with one open item per failing plan, row, open finding, the ledger or the
  * completion review (a running row can appear under both plan-running and row-not-terminal), and the kept findings and
- * watches the archive carries are listed either way. The open-finding filter is {@link EpicRegisterStore#openFindings()},
- * the register read of {@code PLAN-CL-06}.
+ * watches the archive carries are listed either way. The open-finding filter is
+ * {@link EpicRegisterStore#openFindings()}, the register read of {@code PLAN-CL-06}.
  *
  * @since 0.1
  */
@@ -96,7 +98,7 @@ public final class EpicArchiveCheck {
     }
 
     /** The archive check's answer. */
-    public sealed interface Result permits Refused, Through, NotThrough {
+    public sealed interface Result permits Refused, Through, CompletionReviewPending, NotThrough {
     }
 
     /**
@@ -128,6 +130,25 @@ public final class EpicArchiveCheck {
     }
 
     /**
+     * The archive check needs the completion review first; what else is open goes along with it.
+     *
+     * @param open         what holds the archive, one item per failing condition and offending plan, row, finding,
+     *                     the ledger or the completion review, the completion review pending among them
+     * @param keptFindings the kept findings the archive carries
+     * @param watches      the watches the archive carries
+     */
+    public record CompletionReviewPending(List<OpenItem> open, List<EpicRegisterItem> keptFindings,
+    List<EpicRegisterItem> watches) implements Result {
+
+        /** Validates the non-null components and copies the collections. */
+        public CompletionReviewPending {
+            open = List.copyOf(Objects.requireNonNull(open, "open"));
+            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, "keptFindings"));
+            watches = List.copyOf(Objects.requireNonNull(watches, "watches"));
+        }
+    }
+
+    /**
      * The archive check failed with what is open.
      *
      * @param open         what holds the archive, one item per failing condition and offending plan, row, finding,
@@ -150,7 +171,8 @@ public final class EpicArchiveCheck {
      * Runs the archive check.
      *
      * @param request the check's inputs
-     * @return {@code through}, {@code not_through} with what is open, or the refusal of an ended epic
+     * @return {@code through}, {@code completion_review_pending} before {@code not_through} with what else is open, or
+     *         the refusal of an ended epic
      */
     public Result check(Request request) {
         Objects.requireNonNull(request, "request");
@@ -173,6 +195,9 @@ public final class EpicArchiveCheck {
         var keptFindings = new ArrayList<EpicRegisterItem>();
         var watches = new ArrayList<EpicRegisterItem>();
         collectCarried(registers, keptFindings, watches);
+        if (open.stream().anyMatch(item -> COMPLETION_REVIEW_PENDING.equals(item.condition()))) {
+            return new CompletionReviewPending(open, keptFindings, watches);
+        }
         return open.isEmpty()
                 ? new Through(keptFindings, watches)
                 : new NotThrough(open, keptFindings, watches);

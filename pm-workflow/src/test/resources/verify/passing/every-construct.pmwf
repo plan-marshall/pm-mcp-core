@@ -32,7 +32,7 @@ author: plan-marshall
 # the waived outcome of a remediation
 # call, the review loop rejected -> verify.review, an enqueuing primitive whose job-starting
 # outcome enters a job state, an artifact producer before its consumer, and the route
-# abort_landed of epic.next-work into epic.aborted. It is named adjudicate.decisions
+# cancel_landed of epic.next-work into epic.aborted. It is named adjudicate.decisions
 # because Rule 1 admits the form 'role each' in that unit only. It passes every check of
 # the static verifier.
 workflow adjudicate.decisions version 2 format 1
@@ -155,7 +155,7 @@ state verify.askflow
 state epic.next-work
     auto test.land-work
         landed -> verify.done
-        abort_landed -> epic.aborted
+        cancel_landed -> epic.aborted
 
 state verify.done terminal done success
 

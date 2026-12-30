@@ -21,11 +21,11 @@ state epic.next-work
     link next land ()
         do test.land-work
             landed -> verify.done
-            abort_landed -> epic.aborted
+            cancel_landed -> epic.aborted
     link alt land_again ()
         do test.land-work
             landed -> verify.done
-            abort_landed -> epic.aborted
+            cancel_landed -> epic.aborted
 
 state epic.aborted terminal aborted failure
 

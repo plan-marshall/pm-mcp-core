@@ -2,7 +2,7 @@
 violation ABORT_TERMINAL_TARGETING rule=3 state=epic.next-work at=verify/refused/abort-epic-twice.pmwf:28:13 message=the abort terminal 'epic.aborted' must be targeted by at most one declared transition
 
 ## verify/refused/abort-epic-wrong-source.pmwf
-violation ABORT_TERMINAL_TARGETING rule=3 state=verify.entry at=verify/refused/abort-epic-wrong-source.pmwf:18:9 message=the abort terminal 'epic.aborted' may only be targeted by 'abort_landed' of 'epic.next-work'
+violation ABORT_TERMINAL_TARGETING rule=3 state=verify.entry at=verify/refused/abort-epic-wrong-source.pmwf:18:9 message=the abort terminal 'epic.aborted' may only be targeted by 'cancel_landed' of 'epic.next-work'
 
 ## verify/refused/abort-terminal-not-terminal.pmwf
 violation ABORT_TERMINAL_TARGETING rule=3 state=plan.aborted at=verify/refused/abort-terminal-not-terminal.pmwf:20:1 message=the abort terminal 'plan.aborted' is no terminal state
