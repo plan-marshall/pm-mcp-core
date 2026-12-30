@@ -32,12 +32,12 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.ChangeLedger;
 import de.planmarshall.core.store.ChangeLedgerRecord.Outcome;
 import de.planmarshall.core.store.RemediationCause;
-import de.planmarshall.workflow.engine.RemediationOutcome;
 import de.planmarshall.workflow.engine.ReplanFixtures;
 import de.planmarshall.workflow.execute.LocaliseSweep.Culprit;
 import de.planmarshall.workflow.execute.LocaliseSweep.Fact;
 import de.planmarshall.workflow.execute.VerifySweepVerdict.Exit;
 import de.planmarshall.workflow.execute.VerifySweepVerdict.Verdict;
+import de.planmarshall.workflow.verify.RemediationOutcome;
 
 /**
  * The entries of {@code execute.remediate-build} from the sweep ({@link RemediationEntry}) over a real status store,

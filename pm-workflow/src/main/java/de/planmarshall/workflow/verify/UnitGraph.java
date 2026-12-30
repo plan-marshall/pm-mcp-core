@@ -40,28 +40,28 @@ import de.planmarshall.workflow.ast.WorkflowScope;
  * (interface rule 4, {@link #outcomesReachedFromEntries(WorkflowDefinition)}); {@link TransitionFuzzer} reads the
  * exits of a state from the same behaviour switches and the atoms of a guard from {@link #atomsOf(GuardExpr)}.
  */
-final class UnitGraph {
+public final class UnitGraph {
 
     /** The reserved outcome of a task state that the engine routes by default when no transition declares it. */
-    static final String LOST_OUTCOME = "lost";
+    public static final String LOST_OUTCOME = "lost";
 
     /** The atom of the built-in guard {@code in_worktree}. */
-    static final String IN_WORKTREE = "in_worktree";
+    public static final String IN_WORKTREE = "in_worktree";
 
     /** The atom of the built-in guard {@code has_open_findings}. */
-    static final String HAS_OPEN_FINDINGS = "has_open_findings";
+    public static final String HAS_OPEN_FINDINGS = "has_open_findings";
 
     /** The atom of the built-in guard {@code all_tasks_completed}. */
-    static final String ALL_TASKS_COMPLETED = "all_tasks_completed";
+    public static final String ALL_TASKS_COMPLETED = "all_tasks_completed";
 
     /** The prefix of the atom of a {@code predicate:} guard, followed by the primitive's identifier. */
-    static final String PREDICATE_PREFIX = "predicate:";
+    public static final String PREDICATE_PREFIX = "predicate:";
 
     /**
      * The largest number of simple cycles {@link #findSimpleCycles(WorkflowDefinition)} enumerates for one unit,
      * {@code 2^16}: a unit that carries more is refused by Rule 11 instead of being searched to the end (ADR 045).
      */
-    static final int CYCLE_CAP = 1 << 16;
+    public static final int CYCLE_CAP = 1 << 16;
 
     private final Map<String, Set<String>> successors;
 
@@ -76,7 +76,7 @@ final class UnitGraph {
      * @param definition the unit
      * @return the graph of the unit's states, in declaration order
      */
-    static UnitGraph of(WorkflowDefinition definition) {
+    public static UnitGraph of(WorkflowDefinition definition) {
         var successors = new LinkedHashMap<String, Set<String>>();
         var predecessors = new LinkedHashMap<String, Set<String>>();
         for (var state : definition.states().values()) {
@@ -99,7 +99,7 @@ final class UnitGraph {
      * @param predecessors the predecessors of every state, in declaration order
      * @return the graph over those edges
      */
-    static UnitGraph of(Map<String, Set<String>> successors, Map<String, Set<String>> predecessors) {
+    public static UnitGraph of(Map<String, Set<String>> successors, Map<String, Set<String>> predecessors) {
         return new UnitGraph(successors, predecessors);
     }
 
@@ -107,7 +107,7 @@ final class UnitGraph {
      * @param stateId a state of the unit
      * @return the targets of its transitions in declaration order; empty for a terminal or an unknown state
      */
-    Set<String> successors(String stateId) {
+    public Set<String> successors(String stateId) {
         return successors.getOrDefault(stateId, Set.of());
     }
 
@@ -115,7 +115,7 @@ final class UnitGraph {
      * @param stateId a state of the unit, or a target that is none
      * @return the states with a transition into it, in declaration order
      */
-    Set<String> predecessors(String stateId) {
+    public Set<String> predecessors(String stateId) {
         return predecessors.getOrDefault(stateId, Set.of());
     }
 
@@ -123,7 +123,7 @@ final class UnitGraph {
      * @param starts the identifiers to start from
      * @return every identifier reachable from them along the successor edges, the starts included
      */
-    Set<String> forwardClosure(Set<String> starts) {
+    public Set<String> forwardClosure(Set<String> starts) {
         return closure(starts, true);
     }
 
@@ -131,7 +131,7 @@ final class UnitGraph {
      * @param ends the identifiers to end in
      * @return every identifier from which one of them is reachable, the ends included
      */
-    Set<String> backwardClosure(Set<String> ends) {
+    public Set<String> backwardClosure(Set<String> ends) {
         return closure(ends, false);
     }
 
@@ -144,7 +144,7 @@ final class UnitGraph {
      * @return the outcome of every terminal reachable from an entry-bound state, in declaration order of the
      *         terminals; empty for a unit that binds no entry
      */
-    Set<String> outcomesReachedFromEntries(WorkflowDefinition definition) {
+    public Set<String> outcomesReachedFromEntries(WorkflowDefinition definition) {
         var entryStates = new LinkedHashSet<String>();
         definition.entryBindings().values().forEach(binding -> entryStates.add(binding.stateId()));
         var reached = forwardClosure(entryStates);
@@ -176,7 +176,7 @@ final class UnitGraph {
      * @param behavior what a state does
      * @return the links the state declares; empty for every behaviour but a resting link state
      */
-    static List<LinkSpec> declaredLinks(StateBehavior behavior) {
+    public static List<LinkSpec> declaredLinks(StateBehavior behavior) {
         return switch (behavior) {
             case StateBehavior.InteractiveLinks links -> links.links();
             case StateBehavior.AutoStep _, StateBehavior.JobStep _, StateBehavior.ModelJob _,
@@ -191,7 +191,7 @@ final class UnitGraph {
      *         {@code job}, {@code composite_job}, {@code job llm}, {@code call} and the resolution outcomes of a
      *         question; empty for links and terminal states
      */
-    static List<OutcomeTransition> engineTransitions(StateBehavior behavior) {
+    public static List<OutcomeTransition> engineTransitions(StateBehavior behavior) {
         return switch (behavior) {
             case StateBehavior.AutoStep auto -> auto.transitions();
             case StateBehavior.JobStep job -> job.transitions();
@@ -212,7 +212,7 @@ final class UnitGraph {
      * @return {@code true} when the state has such an implicit exit
      * @see #hasImplicitExit(WorkflowScope, StateNode, boolean)
      */
-    static boolean hasImplicitExit(WorkflowScope scope, StateNode state) {
+    public static boolean hasImplicitExit(WorkflowScope scope, StateNode state) {
         return hasImplicitExit(scope, state, true);
     }
 
@@ -227,7 +227,7 @@ final class UnitGraph {
      *                         in a plan unit and in a sub-workflow every caller chain of which ends in plan units
      * @return {@code true} when the state has such an implicit exit
      */
-    static boolean hasImplicitExit(WorkflowScope scope, StateNode state, boolean defaultLostRoute) {
+    public static boolean hasImplicitExit(WorkflowScope scope, StateNode state, boolean defaultLostRoute) {
         return switch (state.behavior()) {
             case StateBehavior.InteractiveLinks _ -> scope == WorkflowScope.SUBWORKFLOW;
             case StateBehavior.ModelJob modelJob -> defaultLostRoute && modelJob.transitions().stream()
@@ -241,7 +241,7 @@ final class UnitGraph {
      * @param expr a guard expression
      * @return the primitive of every {@code predicate:} atom of the expression, in source order
      */
-    static Stream<String> predicatesOf(GuardExpr expr) {
+    public static Stream<String> predicatesOf(GuardExpr expr) {
         return switch (expr) {
             case GuardExpr.CustomPredicate predicate -> Stream.of(predicate.primitiveId());
             case GuardExpr.And and -> Stream.concat(predicatesOf(and.left()), predicatesOf(and.right()));
@@ -261,7 +261,7 @@ final class UnitGraph {
      * @param expr a guard expression
      * @return the name of every atom of the expression, in source order, a repeated atom once per occurrence
      */
-    static Stream<String> atomsOf(GuardExpr expr) {
+    public static Stream<String> atomsOf(GuardExpr expr) {
         return switch (expr) {
             case GuardExpr.InWorktree _ -> Stream.of(IN_WORKTREE);
             case GuardExpr.HasOpenFindings _ -> Stream.of(HAS_OPEN_FINDINGS);
@@ -277,7 +277,7 @@ final class UnitGraph {
      * @param behavior what a state does
      * @return all transitions of the behavior in declaration order
      */
-    static List<OutcomeTransition> allTransitions(StateBehavior behavior) {
+    public static List<OutcomeTransition> allTransitions(StateBehavior behavior) {
         var transitions = new ArrayList<>(engineTransitions(behavior));
         for (var link : declaredLinks(behavior)) {
             transitions.addAll(link.transitions());
@@ -295,7 +295,7 @@ final class UnitGraph {
      * @param idPattern the identifier pattern of the link
      * @return {@code true} when the pattern matches an implicit link
      */
-    static boolean isImplicitLink(WorkflowScope scope, StateNode state, String idPattern) {
+    public static boolean isImplicitLink(WorkflowScope scope, StateNode state, String idPattern) {
         if ("ack".equals(idPattern) || idPattern.startsWith("consult:") || idPattern.startsWith("answer:")) {
             return true;
         }
@@ -306,7 +306,7 @@ final class UnitGraph {
      * @param definition the unit
      * @return all transition targets across all states of the unit
      */
-    static Set<String> allTargets(WorkflowDefinition definition) {
+    public static Set<String> allTargets(WorkflowDefinition definition) {
         var targets = new LinkedHashSet<String>();
         for (var state : definition.states().values()) {
             for (var transition : allTransitions(state.behavior())) {
@@ -325,7 +325,7 @@ final class UnitGraph {
      * @param producers the set of states that produce the artifact
      * @return the set of states reached without a preceding producer, the roots included
      */
-    Set<String> reachableWithoutProducers(List<String> roots, Set<String> producers) {
+    public Set<String> reachableWithoutProducers(List<String> roots, Set<String> producers) {
         var seen = new LinkedHashSet<>(roots);
         var queue = new ArrayDeque<String>();
         roots.stream().filter(root -> !producers.contains(root)).forEach(queue::add);
@@ -347,7 +347,7 @@ final class UnitGraph {
      * @return the simple cycles as {@link #findSimpleCycles(WorkflowDefinition, int)} finds them under
      *         {@link #CYCLE_CAP}; empty when the unit carries more
      */
-    static Optional<List<List<String>>> findSimpleCycles(WorkflowDefinition definition) {
+    public static Optional<List<List<String>>> findSimpleCycles(WorkflowDefinition definition) {
         return findSimpleCycles(definition, CYCLE_CAP);
     }
 
@@ -368,7 +368,7 @@ final class UnitGraph {
      * @return the list of simple cycles, each represented as a sequence of state IDs ending in the start state; empty
      *         when the unit carries more than {@code cap} of them
      */
-    static Optional<List<List<String>>> findSimpleCycles(WorkflowDefinition definition, int cap) {
+    public static Optional<List<List<String>>> findSimpleCycles(WorkflowDefinition definition, int cap) {
         var stateIds = new ArrayList<>(definition.states().keySet());
         var graph = of(definition);
         var cyclic = cyclicComponents(stateIds, graph);

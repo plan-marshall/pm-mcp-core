@@ -29,8 +29,6 @@ import org.junit.jupiter.params.provider.MethodSource;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import de.planmarshall.workflow.engine.RemediationAction;
-import de.planmarshall.workflow.engine.RemediationOutcome;
 
 /**
  * The closed action set and the per-class outcome vocabulary of the remediation policy units (Workflow DSL

@@ -1,0 +1,27 @@
+## verify/passing/every-construct.pmwf
+advisory REACHABILITY rule=3 state=verify.entry at=verify/passing/every-construct.pmwf:55:13 message=the transition 'chosen' -> 'verify.next-step' of the state 'verify.entry' is not reached under 1 of 2 combinations of the depends_on_config values: project.review.mode=lenient
+advisory REACHABILITY rule=3 state=verify.entry at=verify/passing/every-construct.pmwf:56:13 message=the transition 'declined' -> 'verify.entry' of the state 'verify.entry' is not reached under 1 of 2 combinations of the depends_on_config values: project.review.mode=lenient
+
+## verify/passing/interface-entries-and-exits.pmwf
+(none)
+
+## verify/passing/slots-and-inputs.pmwf
+(none)
+
+## verify/passing/type-instance.pmwf
+(none)
+
+## verify/passing/type-recipe.pmwf
+(none)
+
+## verify/passing/type-subworkflow.pmwf
+(none)
+
+## verify/passing/type-system.pmwf
+(none)
+
+## verify/passing/type-task.pmwf
+(none)
+
+## verify/passing/type-workflow.pmwf
+(none)

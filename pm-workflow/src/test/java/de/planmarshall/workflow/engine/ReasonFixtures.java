@@ -46,8 +46,6 @@ import de.planmarshall.core.spi.PrimitiveRegistry;
 import de.planmarshall.core.spi.PrimitiveResult;
 import de.planmarshall.core.spi.WorkflowExecutionContext;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import de.planmarshall.workflow.verify.ConfigKeyRegistry;
-import de.planmarshall.workflow.verify.FactKindRegistry;
 import de.planmarshall.workflow.verify.QuestionClassRegistry;
 import de.planmarshall.workflow.verify.SchemaRegistry;
 import de.planmarshall.workflow.verify.WorkflowCatalog;
@@ -371,8 +369,7 @@ final class ReasonFixtures {
     WorkflowEngine engine(WorkflowDefinition unit, WorkflowDefinition... callees) {
         var registry = registry();
         var validator = new WorkflowValidator(registry, List.of(), EngineFixtures.entityKinds(),
-                QuestionClassRegistry.defaults(), SchemaRegistry.defaults(), WorkflowCatalog.of(callees),
-                ConfigKeyRegistry.empty(), FactKindRegistry.empty());
+                QuestionClassRegistry.defaults(), SchemaRegistry.defaults(), WorkflowCatalog.of(callees));
         return new WorkflowEngine(unit, WorkflowCatalog.of(callees), validator, registry, binder(),
                 fixtures.ports());
     }

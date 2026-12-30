@@ -53,8 +53,8 @@ epic's settings.
 == Consequences
 
 * `ProjectMarkActsTest` and `EpicIdentityActsTest` pin the act, the refusal with the free alternatives, the old/new
-  announcement and that a refusal announces nothing; `IdentityMarkSpecificationTest` holds the specification to the
-  three names.
+  announcement and that a refusal announces nothing; they pin the name of the act as a literal, and
+  `IdentityMarkEventTest` and `IdentityMarkRulesTest` of `pm-core` the names of the events and the code of the refusal.
 * The assembly (`plan-marshall-mcp`) wires `IdentityMarkAnnouncer` to the `pm-api` event types and the routes of the
   acts; the `pm-api` event names for the two events are the clients' side of the answer.
 * Two concurrent choices can both pass the check of an act, which reads a snapshot. For a project the enrolment write

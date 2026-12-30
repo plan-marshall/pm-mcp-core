@@ -32,6 +32,7 @@ import de.planmarshall.workflow.engine.RemediationChoice.ArtifactComparison;
 import de.planmarshall.workflow.engine.RemediationChoice.Refused;
 import de.planmarshall.workflow.engine.RemediationOffer.CeilingSource;
 import de.planmarshall.workflow.engine.RemediationOffer.Counter;
+import de.planmarshall.workflow.verify.RemediationAction;
 
 /**
  * The validation of the model's remediation choice (Workflow DSL Specification § Unit Template item 6). The wire names

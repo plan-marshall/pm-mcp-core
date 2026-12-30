@@ -957,8 +957,8 @@ vocabulary in `RemediationAction`/`RemediationOutcome`, checked by `RemediationI
 server's offered remedies and conservative fallback in `RemediationOffer` with the `DecisionLog` port; the model choice
 validation in `RemediationChoice`; the call-site defaults, effective ceiling with its source, wait-region order and
 exhausted exits in `RemediationCallSites`; and the charging of every fix attempt including a no-change fix in
-`LoopBackBudget.policyFix`; a choice is held to the offered actions, and a unit to the actions of its class): link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationAction.java[RemediationAction],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOutcome.java[RemediationOutcome],
+`LoopBackBudget.policyFix`; a choice is held to the offered actions, and a unit to the actions of its class): link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationAction.java[RemediationAction],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RemediationOutcome.java[RemediationOutcome],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationOffer.java[RemediationOffer],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationChoice.java[RemediationChoice],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RemediationCallSites.java[RemediationCallSites],
@@ -2153,7 +2153,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/report/TimeSources.ja
 
 Verified by (where the time went): link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanTimeTest.java[PlanTimeTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/CatalogueWaitsTest.java[CatalogueWaitsTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TimeGroupSpecificationTest.java[TimeGroupSpecificationTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/TimeGroupTest.java[TimeGroupTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/RunningWorkTest.java[RunningWorkTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanNeedsOperatorTest.java[PlanNeedsOperatorTest],
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/task/PlanEndActsTest.java[PlanEndActsTest],
@@ -4525,7 +4525,7 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/ShippedLa
 link:../pm-core/src/test/java/de/planmarshall/core/kit/KitVocabularyTest.java[KitVocabularyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/kit/TaskLabelsTest.java[TaskLabelsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/kit/ProvidesCheckTest.java[ProvidesCheckTest],
-link:../pm-core/src/test/java/de/planmarshall/core/kit/KitSpecificationTest.java[KitSpecificationTest]
+link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java[ProjectKitTest]
 
 Documentation: link:../pm-core/doc/developer/core-kit.adoc[Core Kit Developer Guide],
 link:../pm-core/doc/adr/core-kit/001-the-kit-vocabulary-is-compiled-from-declarations-and-operator-technologies.adoc[ADR core-kit/001],
@@ -6092,8 +6092,10 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/ParamType.java[Pa
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowPrinter.java[WorkflowPrinter],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/AsciiDocTableRenderer.java[AsciiDocTableRenderer],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java[WorkflowValidator]
-(`compareType`, `checkSecretParameters`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/BindingCheck.java[BindingCheck]
+(`compareType`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanLinkCheck.java[PlanLinkCheck]
+(`checkSecretParameters`),
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine]
 (`requireSecretFits`),
@@ -7948,6 +7950,47 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/ProductRegistrie
 Documentation (the configuration value a guard names and reachability under it): link:../pm-workflow/doc/developer/workflow-verify.adoc#_rule_3_the_state_graph[Workflow Verification Developer Guide § Rule 3: The State Graph],
 link:../pm-workflow/doc/adr/workflow-verify/056-a-guard-names-the-configuration-value-it-needs.adoc[ADR workflow-verify/056]
 
+Implementation (the static verifier as a list of checks, one class for each rule and the general part of a rule apart from its plan part, each writing its findings and reading those of no other; the verifier and its checks name no package that calls them):
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java[WorkflowValidator],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/RuleCheck.java[RuleCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CheckContext.java[CheckContext],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/Findings.java[Findings],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/Exemptions.java[Exemptions],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanExemptions.java[PlanExemptions],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanVocabulary.java[PlanVocabulary],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/BindingCheck.java[BindingCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanBindingCheck.java[PlanBindingCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/StructureCheck.java[StructureCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanStructureCheck.java[PlanStructureCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/LeafTaskCheck.java[LeafTaskCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/OutcomeCoverageCheck.java[OutcomeCoverageCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanOutcomeCoverageCheck.java[PlanOutcomeCoverageCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/LinkFormCheck.java[LinkFormCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanLinkCheck.java[PlanLinkCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CallContractCheck.java[CallContractCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanCallContractCheck.java[PlanCallContractCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CallGraphCheck.java[CallGraphCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/GateProducerCheck.java[GateProducerCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/OutcomeClassCheck.java[OutcomeClassCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanStepCompletionCheck.java[PlanStepCompletionCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/OperatorLinksCheck.java[OperatorLinksCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/CycleBoundCheck.java[CycleBoundCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanCycleCheck.java[PlanCycleCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/ReleasedStateCheck.java[ReleasedStateCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/ConfigReachabilityCheck.java[ConfigReachabilityCheck],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/RosterStep.java[RosterStep],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/PipelineFinding.java[PipelineFinding]
+
+Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RuleChecksTest.java[RuleChecksTest] (every `VerificationRule` has a check of its rule number; each check alone reports only under its rules),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/VerifierGoldenTest.java[VerifierGoldenTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitGoldenTest.java[UnitGoldenTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedVersionsGoldenTest.java[ComposedVersionsGoldenTest] (the golden files of every finding, byte-identical over the split),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/VerifyImportsTest.java[VerifyImportsTest] (the packages the verifier names)
+
+Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_the_checks[Workflow Verification Developer Guide § The Checks],
+link:../pm-workflow/doc/adr/workflow-verify/057-one-check-class-for-each-rule-the-general-part-apart-from-the-plan-part.adoc[ADR workflow-verify/057],
+link:../pm-workflow/doc/adr/workflow-verify/058-the-verifier-names-no-package-that-calls-it.adoc[ADR workflow-verify/058]
+
 Implementation (the process designer's read and decide logic over the workflow DSL: the closed grammar clause table shared with the parser's keyword constants and the guard condition kinds the guard atoms read, the catalogue of building blocks generated from the registries, the validation of a unit with its dry-run composition, the placing and removal decisions, and the validate-answer structure): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GrammarClause.java[GrammarClause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/GuardKind.java[GuardKind],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
@@ -9178,7 +9221,7 @@ link:../pm-workflow/doc/adr/workflow-setup/003-the-setup-run-is-derived-from-ser
 
 Implementation (the identity mark of a project and of an epic: the closed mark values, the proposal as a read, the refusal `identity_mark_in_use` of a pair in use with the free alternatives, the act `set_identity_mark` at the onboarding's `project.identity` (`ProjectOnboardingStart`), the epic start, the project and epic settings (`EpicSettingsActs`, `ProjectMarkActs`, `EpicIdentityActs`), the machine-side records and the events `project.mark_changed` and `epic.mark_changed`): link:../pm-core/src/main/java/de/planmarshall/core/store/ProjectMark.java[ProjectMark], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicMark.java[EpicMark], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentity.java[EpicIdentity], link:../pm-core/src/main/java/de/planmarshall/core/store/EpicIdentityStore.java[EpicIdentityStore], link:../pm-core/src/main/java/de/planmarshall/core/config/ProjectMarkProposal.java[ProjectMarkProposal], link:../pm-core/src/main/java/de/planmarshall/core/config/EpicMarkProposal.java[EpicMarkProposal], link:../pm-core/src/main/java/de/planmarshall/core/config/IdentityMarkRules.java[IdentityMarkRules], link:../pm-core/src/main/java/de/planmarshall/core/config/IdentityLetters.java[IdentityLetters], link:../pm-core/src/main/java/de/planmarshall/core/store/IdentityMarkRefusal.java[IdentityMarkRefusal], link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/ProjectOnboardingStart.java[ProjectOnboardingStart], link:../pm-workflow/src/main/java/de/planmarshall/workflow/setup/ProjectMarkActs.java[ProjectMarkActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicSettingsActs.java[EpicSettingsActs], link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicIdentityActs.java[EpicIdentityActs], link:../pm-core/src/main/java/de/planmarshall/core/service/AnnouncedMark.java[AnnouncedMark], link:../pm-runtime/src/main/java/de/planmarshall/runtime/enrolment/Enrolments.java[Enrolments] (the pair refused on the write path)
 
-Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectMarkTest.java[ProjectMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicMarkTest.java[EpicMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectMarkProposalTest.java[ProjectMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/EpicMarkProposalTest.java[EpicMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/IdentityMarkRulesTest.java[IdentityMarkRulesTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIdentityStoreTest.java[EpicIdentityStoreTest], link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectEnrolmentBuilderContractTest.java[ProjectEnrolmentBuilderContractTest], link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectMarkActsTest.java[ProjectMarkActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectOnboardingStartTest.java[ProjectOnboardingStartTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicIdentityActsTest.java[EpicIdentityActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/IdentityMarkSpecificationTest.java[IdentityMarkSpecificationTest]
+Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectMarkTest.java[ProjectMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicMarkTest.java[EpicMarkTest], link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectMarkProposalTest.java[ProjectMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/EpicMarkProposalTest.java[EpicMarkProposalTest], link:../pm-core/src/test/java/de/planmarshall/core/config/IdentityMarkRulesTest.java[IdentityMarkRulesTest], link:../pm-core/src/test/java/de/planmarshall/core/store/EpicIdentityStoreTest.java[EpicIdentityStoreTest], link:../pm-core/src/test/java/de/planmarshall/core/store/ProjectEnrolmentBuilderContractTest.java[ProjectEnrolmentBuilderContractTest], link:../pm-runtime/src/test/java/de/planmarshall/runtime/enrolment/EnrolmentsTest.java[EnrolmentsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectMarkActsTest.java[ProjectMarkActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/setup/ProjectOnboardingStartTest.java[ProjectOnboardingStartTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicIdentityActsTest.java[EpicIdentityActsTest], link:../pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicSettingsActsTest.java[EpicSettingsActsTest]
 
 Documentation: link:../pm-core/doc/developer/core-store.adoc#_the_identity_marks[`core.store` Developer Guide § The Identity Marks], link:../pm-core/doc/developer/core-config.adoc#_the_identity_mark_proposals[`core.config` Developer Guide § The Identity Mark Proposals], link:../pm-workflow/doc/developer/workflow-setup.adoc#_the_identity_mark_acts[Setup Gate Developer Guide § The Identity Mark Acts], link:../pm-workflow/doc/developer/workflow-epic.adoc#_the_epics_identity_mark[Epic Package Developer Guide § The Epic's Identity Mark], link:../pm-core/doc/adr/core-store/165-the-identity-mark-lives-on-the-enrolment-and-the-epic-machine-record.adoc[ADR core-store/165], link:../pm-core/doc/adr/core-config/018-the-identity-mark-proposal-and-its-closed-sets.adoc[ADR core-config/018], link:../pm-workflow/doc/adr/workflow-setup/004-the-identity-mark-act-refusal-and-events.adoc[ADR workflow-setup/004], link:../pm-workflow/doc/adr/workflow-epic/013-the-epic-mark-is-kept-on-its-machine-record.adoc[ADR workflow-epic/013]
 

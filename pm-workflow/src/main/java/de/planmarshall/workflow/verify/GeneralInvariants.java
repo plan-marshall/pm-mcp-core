@@ -30,6 +30,7 @@ import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
+import de.planmarshall.workflow.verify.check.PlanVocabulary;
 
 /**
  * The general invariants every project unit satisfies, {@code INV-GEN-1} to {@code INV-GEN-5} (PM-IMPL-5).
@@ -256,12 +257,12 @@ final class GeneralInvariants {
     private static void conditionOverlays(Context context) {
         var id = InvariantId.INV_GEN_3;
         for (var state : context.states()) {
-            if (WorkflowValidator.isReservedTarget(state.id())) {
+            if (PlanVocabulary.isReservedTarget(state.id())) {
                 context.reportState(id, state, "the state '%s' is named after a condition or a reserved state"
                         .formatted(state.id()));
             }
             for (var transition : Context.transitions(state)) {
-                if (WorkflowValidator.isReservedTarget(transition.targetStateId())) {
+                if (PlanVocabulary.isReservedTarget(transition.targetStateId())) {
                     context.reportTransition(id, state, transition,
                             "the transition '%s' targets the condition or reserved state '%s'"
                                     .formatted(transition.outcomeName(), transition.targetStateId()));

@@ -29,8 +29,6 @@ import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.StepCompletionStatus;
 import de.planmarshall.workflow.ast.UnitType;
-import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
-import de.planmarshall.workflow.finalize.FinalizeStepDescriptor.LaneClass;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
 
@@ -102,8 +100,6 @@ final class FinalizeInvariants {
     /** The push primitives of {@code git.commit_and_push}, which only that unit runs. */
     static final Set<String> PUSH_PRIMITIVES = Set.of("git.execute-push", "git.push-with-lease");
 
-    private static final Set<LaneClass> MANDATORY_LANE_CLASSES = Set.of(LaneClass.CORE, LaneClass.DERIVED_STATE);
-
     static Map<InvariantId, Check> checks() {
         return Map.of(
                 InvariantId.INV_FIN_1, FinalizeInvariants::mandatorySteps,
@@ -117,16 +113,11 @@ final class FinalizeInvariants {
     private static void mandatorySteps(Context context) {
         var completed = completedSteps(context.allEdges());
         context.defaultRoster().stream()
-                .filter(FinalizeInvariants::isMandatory)
-                .map(FinalizeStepDescriptor::name)
+                .filter(RosterStep::mandatory)
+                .map(RosterStep::name)
                 .filter(step -> !completed.contains(step))
                 .forEach(step -> context.reportUnit(InvariantId.INV_FIN_1,
                         "the mandatory step '%s' is completed by no transition".formatted(step)));
-    }
-
-    private static boolean isMandatory(FinalizeStepDescriptor step) {
-        var lane = step.lane();
-        return lane != null && MANDATORY_LANE_CLASSES.contains(lane.laneClass());
     }
 
     private static Set<String> completedSteps(List<CompiledInvariants.Edge> edges) {
@@ -149,8 +140,8 @@ final class FinalizeInvariants {
 
     private static void orderingBands(Context context) {
         for (var violation : context.pipeline()) {
-            var message = "rule %d (%s) of the step '%s': %s".formatted(violation.rule().specificationRule(),
-                    violation.rule(), violation.stepName(), violation.message());
+            var message = "%s of the step '%s': %s".formatted(violation.rule(), violation.stepName(),
+                    violation.message());
             firstCompletingState(context.states(), violation.stepName()).ifPresentOrElse(
                     state -> context.reportState(InvariantId.INV_FIN_2, state, message),
                     () -> context.reportUnit(InvariantId.INV_FIN_2, message));

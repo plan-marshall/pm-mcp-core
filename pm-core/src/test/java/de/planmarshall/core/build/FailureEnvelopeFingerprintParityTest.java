@@ -15,15 +15,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -41,7 +38,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
  * Verifies end-to-end parity between {@link FailureFingerprint#of(Diagnostic)} and the serialized
  * {@link de.planmarshall.core.store.FailureEnvelope} emitted through real {@link FailureGathering} and round-tripped via
  * {@link FailureEnvelopeCodec} across all 15 {@link Category} values, plus the cut-then-normalise rule measured in
- * Unicode code points.
+ * Unicode code points. The build kind of each category is pinned beside them to the specification's table.
  */
 @EnableGeneratorController
 @DisplayName("FailureEnvelope and FailureFingerprint end-to-end parity")
@@ -72,64 +69,31 @@ class FailureEnvelopeFingerprintParityTest {
                 Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()));
     }
 
-    private static final Path SPECIFICATION =
-            Path.of("../doc/specification/job-runtime/03-parsers-and-gates.adoc");
+    /**
+     * The build kind of each parser category, the contract: the table of Job Runtime § Evidence Gathering per Failure
+     * Class that maps every {@code Category} onto the closed kind set
+     * ({@code doc/specification/job-runtime/03-parsers-and-gates.adoc}); {@code arch_gate} holds no parser category.
+     */
+    private static final Map<Category, String> SPECIFIED_KINDS = specifiedKinds();
 
-    private static Map<String, String> categoryToKindFromSpecification() throws IOException {
-        var lines = Files.readAllLines(SPECIFICATION);
-        int start = lines.indexOf("|Build Kind |Count |Parser `Category` values");
-        if (start < 0) {
-            throw new IllegalStateException("category-to-kind table not found in the specification");
-        }
-        var table = new LinkedHashMap<String, String>();
-        var backtick = Pattern.compile("`([^`]+)`");
-        int index = start + 1;
-        while (index < lines.size()) {
-            while (index < lines.size() && lines.get(index).isBlank()) {
-                index++;
-            }
-            if (index + 2 >= lines.size() || lines.get(index).startsWith("|===")) {
-                break;
-            }
-            if (!lines.get(index).startsWith("|")) {
-                break;
-            }
-            var kindLine = lines.get(index);
-            var countLine = lines.get(index + 1);
-            var categoriesLine = lines.get(index + 2);
-            var kindMatcher = backtick.matcher(kindLine);
-            if (!kindMatcher.find() || !countLine.startsWith("|")) {
-                throw new IllegalStateException("malformed table row at line " + (index + 1));
-            }
-            String kind = kindMatcher.group(1);
-            var categoryMatcher = Pattern.compile("`([A-Z][A-Z_]*)`").matcher(categoriesLine);
-            int count = 0;
-            while (categoryMatcher.find()) {
-                table.put(categoryMatcher.group(1), kind);
-                count++;
-            }
-            if (count != Integer.parseInt(countLine.substring(1).strip())) {
-                throw new IllegalStateException("count mismatch for " + kind);
-            }
-            index += 3;
-        }
-        return table;
+    private static Map<Category, String> specifiedKinds() {
+        var kinds = new EnumMap<Category, String>(Category.class);
+        Stream.of(Category.COMPILATION_ERROR, Category.DEPENDENCY_ERROR, Category.NPM_DEPENDENCY, Category.NPM_ERROR,
+                Category.IMPORT_ERROR).forEach(category -> kinds.put(category, "compile"));
+        kinds.put(Category.TEST_FAILURE, "test");
+        Stream.of(Category.JAVADOC_WARNING, Category.DEPRECATION_WARNING, Category.UNCHECKED_WARNING,
+                Category.OPENREWRITE_INFO, Category.LINT_ERROR, Category.TYPE_ERROR, Category.TEST_COLLECTION_ERROR)
+                .forEach(category -> kinds.put(category, "quality_gate"));
+        Stream.of(Category.UNRECOGNIZED, Category.OTHER).forEach(category -> kinds.put(category, "unparsed"));
+        return kinds;
     }
 
-    @Test
-    @DisplayName("the category-to-kind table of the specification is read as a fixture and compared entry by entry")
-    void specificationCategoryTableMatchesKindOf() throws Exception {
-        var expected = categoryToKindFromSpecification();
-
-        assertAll("specification table",
-                () -> assertEquals(Category.values().length, expected.size(),
-                        "the table names every category once"),
-                () -> {
-                    for (Category category : Category.values()) {
-                        assertEquals(expected.get(category.name()), FailureFingerprint.kindOf(category),
-                                "category " + category + " matches the specification table");
-                    }
-                });
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("allCategories")
+    @DisplayName("each category has the build kind the specification's table gives it")
+    void specificationCategoryTableMatchesKindOf(Category category) {
+        assertEquals(SPECIFIED_KINDS.get(category), FailureFingerprint.kindOf(category),
+                "the category has the kind of the specification");
     }
 
     @Test
