@@ -86,6 +86,18 @@ class RuleChecksTest {
                 "only the configuration check crosses rules");
     }
 
+    // The three lists of numbers below are the contract, and together they are every number of the enumeration: a
+    // rule with a new number fails here until it is put into the list of its kind.
+    @ParameterizedTest
+    @EnumSource(VerificationRule.class)
+    @DisplayName("Should hold the number of every rule in exactly one list of the part tests")
+    void shouldClassifyTheNumberOfEveryRule(VerificationRule rule) {
+        var lists = Stream.of(Set.of(1, 2, 3, 6, 9, 11, 12), Set.of(4, 8, 10), Set.of(5, 7))
+                .filter(numbers -> numbers.contains(rule.specificationRule())).count();
+
+        assertEquals(1, lists, "the number is in one list of the part tests");
+    }
+
     // The numbers are those of the table in cui-workflow's design, Verification: the rules with a plan part.
     @ParameterizedTest
     @ValueSource(ints = {1, 2, 3, 6, 9, 11, 12})

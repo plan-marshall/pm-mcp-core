@@ -35,7 +35,8 @@ import de.planmarshall.workflow.verify.WorkflowValidator;
 
 /**
  * Pins every finding of the static verifier over the composed versions of the plan fixtures (PM-IMPL-5): each
- * composer of {@link PlanFixtures} composes its start version for every lane and every posture, and the composed unit
+ * composer of {@link PlanFixtures} that has templates of its own (the composer without rules composes the templates of
+ * the first one and is left out) composes its start version for every lane and every posture, and the composed unit
  * is verified as {@link PlanInstanceComposer} verifies it, once without and once with what its prune records settle.
  * A composition the composer refuses is recorded with its refusal. A golden file holds every violation and every
  * advisory with its rule, its place and its message.

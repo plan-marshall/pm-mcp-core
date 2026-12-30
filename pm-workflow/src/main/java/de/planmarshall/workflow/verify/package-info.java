@@ -19,7 +19,9 @@
  * row of its type. The call contract reads the exits the callee declares, not its terminals. The checks are the
  * constants of {@link de.planmarshall.workflow.verify.VerificationRule}, the only source of the rule vocabulary. Each
  * rule is a class of {@code de.planmarshall.workflow.verify.check}, the general part of a rule apart from its plan
- * part; the verifier holds the list.</li>
+ * part; the verifier holds the list. The one check outside that package is
+ * {@code ConfigReachabilityCheck} of this package, which stands beside the analysis it runs and
+ * reports under two rules, {@code REACHABILITY} and {@code CONFIG_KEY_BINDING}.</li>
  * <li><b>Result</b>: {@link de.planmarshall.workflow.verify.VerificationResult} lists every
  * {@link de.planmarshall.workflow.verify.Violation}, each naming its rule, its state and the source location of the
  * offending node. A violation is a value, never an exception, and no check stops at the first one.</li>

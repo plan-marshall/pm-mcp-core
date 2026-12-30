@@ -6068,8 +6068,10 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/ParamType.java[Pa
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowParser.java[WorkflowParser],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dsl/WorkflowPrinter.java[WorkflowPrinter],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/diagram/AsciiDocTableRenderer.java[AsciiDocTableRenderer],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/WorkflowValidator.java[WorkflowValidator]
-(`compareType`, `checkSecretParameters`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/BindingCheck.java[BindingCheck]
+(`compareType`),
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/check/PlanLinkCheck.java[PlanLinkCheck]
+(`checkSecretParameters`),
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/unit/BuildingBlockCatalogue.java[BuildingBlockCatalogue],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java[WorkflowEngine]
 (`requireSecretFits`),
@@ -7935,8 +7937,8 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/PipelineFindin
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/RuleChecksTest.java[RuleChecksTest] (every `VerificationRule` has a check of its rule number; each check alone reports only under its rules),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/VerifierGoldenTest.java[VerifierGoldenTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/UnitGoldenTest.java[UnitGoldenTest],
-link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/ComposedVersionsGoldenTest.java[ComposedVersionsGoldenTest] (the golden files of every finding, byte-identical over the split),
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/unit/UnitGoldenTest.java[UnitGoldenTest],
+link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedVersionsGoldenTest.java[ComposedVersionsGoldenTest] (the golden files of every finding, byte-identical over the split),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/VerifyImportsTest.java[VerifyImportsTest] (the packages the verifier names)
 
 Documentation: link:../pm-workflow/doc/developer/workflow-verify.adoc#_the_checks[Workflow Verification Developer Guide § The Checks],

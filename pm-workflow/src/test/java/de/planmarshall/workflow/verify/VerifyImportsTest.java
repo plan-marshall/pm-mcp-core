@@ -32,7 +32,7 @@ import org.junit.jupiter.params.provider.ValueSource;
  * The packages of the workflow engine the verifier names (PM-IMPL-5): the main sources of
  * {@code de.planmarshall.workflow.verify} and of its check package name the syntax tree and themselves, and no package
  * that calls the verifier. The scan reads every qualified name of a source file, so an import and a qualified name in
- * a comment count alike.
+ * a comment count alike, and a name that is wrapped after a dot counts too.
  */
 @DisplayName("Packages the verifier names")
 class VerifyImportsTest {
@@ -42,7 +42,8 @@ class VerifyImportsTest {
     /** The packages of the engine the verifier may name: the syntax tree and its own. */
     private static final Set<String> BELOW = Set.of("ast", "verify");
 
-    private static final Pattern WORKFLOW_PACKAGE = Pattern.compile("de\\.planmarshall\\.workflow\\.([a-z]+)\\b");
+    private static final Pattern WORKFLOW_PACKAGE = Pattern
+            .compile("de\\s*\\.\\s*planmarshall\\s*\\.\\s*workflow\\s*\\.\\s*([a-z]+)\\b");
 
     private static List<Path> sourceFiles() {
         try (var files = Files.walk(SOURCES)) {
@@ -63,16 +64,16 @@ class VerifyImportsTest {
     /**
      * @param name  the name of the source, for the report
      * @param lines its lines
-     * @return one entry for each line that names a package of the engine outside {@link #BELOW}
+     * @return one entry for each name of a package of the engine outside {@link #BELOW}, with the line it starts on
      */
     private static List<String> outward(String name, List<String> lines) {
         var found = new ArrayList<String>();
-        for (var index = 0; index < lines.size(); index++) {
-            var matcher = WORKFLOW_PACKAGE.matcher(lines.get(index));
-            while (matcher.find()) {
-                if (!BELOW.contains(matcher.group(1))) {
-                    found.add("%s:%d names %s".formatted(name, index + 1, matcher.group(1)));
-                }
+        var source = String.join("\n", lines);
+        var matcher = WORKFLOW_PACKAGE.matcher(source);
+        while (matcher.find()) {
+            if (!BELOW.contains(matcher.group(1))) {
+                var line = 1 + source.substring(0, matcher.start()).chars().filter(c -> c == '\n').count();
+                found.add("%s:%d names %s".formatted(name, line, matcher.group(1)));
             }
         }
         return found;
@@ -112,6 +113,16 @@ class VerifyImportsTest {
 
         assertEquals(List.of("Planted.java:4 names " + caller), outward("Planted.java", planted),
                 "The import of a caller is reported at its line");
+    }
+
+    @Test
+    @DisplayName("reports an import that is wrapped after a dot, at the line it starts on")
+    void reportsAWrappedImport() {
+        var planted = List.of("package de.planmarshall.workflow.verify;", "", "import de.planmarshall.workflow.",
+                "        plan.Planted;", "import de.planmarshall", "        .workflow.engine.Planted;");
+
+        assertEquals(List.of("Planted.java:3 names plan", "Planted.java:5 names engine"),
+                outward("Planted.java", planted), "A wrapped import of a caller is reported");
     }
 
     @Test
