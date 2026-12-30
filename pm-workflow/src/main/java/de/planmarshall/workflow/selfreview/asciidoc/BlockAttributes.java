@@ -33,7 +33,9 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
 
     private static final String OPTIONS = "options";
     private static final Pattern NAME = Pattern.compile("[\\w-]+");
-    /** The styles of a text or an open block that is shown as written or not at all. */
+    /** The styles of a text that is shown as written. */
+    private static final Set<String> WHOLE_STYLES = Set.of("literal", "listing", "source");
+    /** The styles of a text or an open block that states nothing. */
     private static final Set<String> VERBATIM_STYLES = Set.of("literal", "listing", "source", "pass", "comment");
     private static final Pattern STYLE = Pattern.compile("[^.#%]*");
     private static final Pattern SHORTHAND = Pattern.compile("([.#%])([^.#%]+)");
@@ -61,8 +63,9 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
                 var name = "opts".equals(written) ? OPTIONS : written;
                 allNamed.merge(name, unquoted(part.substring(equals + 1).strip()),
                         (earlier, later) -> OPTIONS.equals(name) ? earlier + "," + later : later);
-            } else if (position == 0 && !part.isEmpty() && !isQuote(part.charAt(0))) {
-                allShorthands.add(part);
+            } else if (position == 0 && !part.contains(" ")) {
+                // with a blank it is a style of its own and no shorthand
+                allShorthands.add(unquoted(part));
             }
         }
         return new BlockAttributes(allShorthands, allNamed);
@@ -77,6 +80,11 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
     String style() {
         return shorthands.stream().map(part -> STYLE.matcher(part).results().findFirst().orElseThrow().group())
                 .filter(style -> !style.isBlank()).reduce("", (earlier, later) -> later);
+    }
+
+    /** @return whether a text of the style goes on to the next blank line, whatever its lines look like */
+    boolean isWhole() {
+        return WHOLE_STYLES.contains(style());
     }
 
     /** @return whether the style keeps the text of the block out of the prose */

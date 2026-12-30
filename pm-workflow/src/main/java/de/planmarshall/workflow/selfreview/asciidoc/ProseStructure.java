@@ -196,6 +196,8 @@ final class ProseStructure {
         private boolean attached;
         /** The delimiter of the compound block that is attached to an item of the list. */
         private @Nullable String openBlock;
+        /** The compound blocks that stand open, the outer ones first. */
+        private final List<Compound> compounds = new ArrayList<>();
         private int index;
 
         private Reader(String[] lines) {
@@ -254,6 +256,7 @@ final class ProseStructure {
 
         /** A block that is attached to no item ends the list, where it begins and where it ends. */
         private void readCompound(String delimiter) {
+            noteCompound(delimiter);
             var isAttached = isAttachedHere();
             endParagraph();
             attributes = BlockAttributes.NONE;
@@ -266,6 +269,18 @@ final class ProseStructure {
             } else {
                 endList();
             }
+        }
+
+        /** Opens a block, or closes the last one of this delimiter with all that stand open in it. */
+        private void noteCompound(String delimiter) {
+            for (var position = compounds.size() - 1; position >= 0; position--) {
+                if (compounds.get(position).delimiter().equals(delimiter)) {
+                    blocks.add(new LineRange(compounds.get(position).first(), index + 1));
+                    compounds.subList(position, compounds.size()).clear();
+                    return;
+                }
+            }
+            compounds.add(new Compound(delimiter, index + 1));
         }
 
         private void readText(String line) {
@@ -284,7 +299,7 @@ final class ProseStructure {
                 attached = true;
                 return;
             }
-            if (line.startsWith("[") && line.endsWith("]") && paragraph.isEmpty()) {
+            if (isAttributes(line) && paragraph.isEmpty()) {
                 readAttributes(line);
             } else if (isCaption(line) && paragraph.isEmpty()) {
                 breakListUnlessAttached();
@@ -329,8 +344,19 @@ final class ProseStructure {
         }
 
         private boolean endsText(String line, boolean isIndented) {
-            return line.isBlank() || "+".equals(line) || line.startsWith("[") && line.endsWith("]") || isVerbatim(line)
-                    || isTable(line) || isCompound(line) || isNextItem(line, isIndented);
+            if (line.isBlank() || "+".equals(line) || isNextItem(line, isIndented)) {
+                return true;
+            }
+            var isDelimiter = isVerbatim(line) || isTable(line) || isCompound(line);
+            if (attributes.isWhole()) {
+                // only the end of the block or of the list it stands in ends it
+                return isDelimiter && (isOpen(line) || list != null && openBlock == null);
+            }
+            return isDelimiter || isAttributes(line);
+        }
+
+        private boolean isOpen(String delimiter) {
+            return compounds.stream().anyMatch(compound -> compound.delimiter().equals(delimiter));
         }
 
         /** Whether the list goes on at the line. A marker that no item had yet is a part of the text. */
@@ -492,7 +518,7 @@ final class ProseStructure {
 
         private void readTable(String delimiter) {
             var start = index;
-            var table = new TableDraft(attributes);
+            var table = new TableDraft(attributes, delimiter.startsWith("|"));
             attributes = BlockAttributes.NONE;
             index++;
             while (index < lines.length && !lines[index].stripTrailing().equals(delimiter)) {
@@ -500,7 +526,7 @@ final class ProseStructure {
                 index++;
             }
             var range = new LineRange(start + 1, Math.min(index + 1, lines.length));
-            var rows = delimiter.startsWith("|") ? table.rows() : UNKNOWN;
+            var rows = table.rows();
             table.cells.forEach(cell -> texts.add(new Draft(Place.ITEM, List.of(cell))));
             add(new Enumeration(range, rows, rows, table.members()), start + 1);
             attached = openBlock != null;
@@ -575,6 +601,10 @@ final class ProseStructure {
                     && line.substring(1).chars().allMatch(character -> character == '=');
         }
 
+        private static boolean isAttributes(String line) {
+            return line.startsWith("[") && line.endsWith("]");
+        }
+
         private static boolean isCaption(String line) {
             return line.length() > 1 && line.charAt(0) == '.' && line.charAt(1) != '.' && line.charAt(1) != ' ';
         }
@@ -641,6 +671,10 @@ final class ProseStructure {
      * @param number its number in the document
      */
     record Line(String text, int number) {
+    }
+
+    /** A compound block that begins at a line. */
+    private record Compound(String delimiter, int first) {
     }
 
     private static final class Draft {
@@ -743,14 +777,21 @@ final class ProseStructure {
         private boolean secondLineBlank;
         private boolean secondLine;
         private boolean partial;
+        /** Whether the cells are written in another way than behind a line, so that none can be read. */
+        private final boolean foreign;
 
-        private TableDraft(BlockAttributes attributes) {
+        private TableDraft(BlockAttributes attributes, boolean isPlain) {
             this.attributes = attributes;
+            this.foreign = !isPlain || !List.of("", "psv").contains(attributes.value("format"))
+                    || !List.of("", "|").contains(attributes.value("separator"));
             this.header = attributes.hasOption("header");
             this.columns = declaredColumns(attributes);
         }
 
         private void add(String line, int number) {
+            if (foreign) {
+                return;
+            }
             if (line.isBlank()) {
                 blankInFront |= !seenContent;
                 secondLineBlank |= secondLine;
@@ -860,7 +901,7 @@ final class ProseStructure {
         }
 
         private int rows() {
-            if (partial || width() == 0) {
+            if (foreign || partial || width() == 0) {
                 return UNKNOWN;
             }
             var rows = grid().rows();

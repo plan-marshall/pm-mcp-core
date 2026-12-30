@@ -18,7 +18,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.IntStream;
 
 
 import lombok.Builder;
@@ -539,8 +538,13 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
 
         /** Whether a contextual keyword is used as a name here: a call, a type or a variable follows no modifier. */
         private boolean isName(int position) {
-            return position + 1 < code.size()
-                    && Set.of("(", "=", ";", ".", ",").contains(code.get(position + 1).text());
+            if (position + 1 >= code.size()) {
+                return false;
+            }
+            var next = code.get(position + 1);
+            // the one modifier with a hyphen; without it, the word names a type
+            return Set.of("(", "=", ";", ".", ",").contains(next.text())
+                    || code.get(position).is("non") && !next.is("-");
         }
 
         private String readAnnotation() {
@@ -723,8 +727,7 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
             var first = Math.min(behindType(index), close);
             var from = first;
             for (var declarator : split(code.subList(first, close), ",")) {
-                var equals = IntStream.range(0, declarator.size()).filter(place -> declarator.get(place).is("="))
-                        .findFirst().orElse(declarator.size());
+                var equals = assignment(declarator);
                 var name = nameBefore(declarator, equals);
                 var to = from + declarator.size();
                 if (from == first) {
@@ -736,6 +739,15 @@ record JavaSource(List<Token> code, List<Type> types, List<Member> members) {
                 from = to + 1;
             }
             index = close + 1;
+        }
+
+        /** The place of the equals sign in front of the initial value, not one in an annotation; else the end. */
+        private static int assignment(List<Token> declarator) {
+            var place = 0;
+            while (place < declarator.size() && !declarator.get(place).is("=")) {
+                place = isOpening(declarator.get(place)) ? closing(declarator, place) + 1 : place + 1;
+            }
+            return Math.min(place, declarator.size());
         }
 
         /** The position behind a type and its arguments. */
