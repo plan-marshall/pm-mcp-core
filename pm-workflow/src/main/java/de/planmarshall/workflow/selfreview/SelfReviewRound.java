@@ -267,10 +267,11 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         var unsure = new HashSet<SurfaceCandidate>();
         for (var written : replay.ends()) {
             var files = replay.after(written);
-            var missing = detector.detect(files);
-            pending.removeIf(candidate -> !replay.isUnseen(candidate.path(), files) && missing.stream()
-                    .noneMatch(each -> each.path().equals(candidate.path())
-                            && each.removed().equals(candidate.removed())));
+            // the lines of a member are one candidate or several, depending on what else was gone then
+            var missing = detector.detect(files).stream().collect(Collectors.groupingBy(SurfaceCandidate::path,
+                    Collectors.flatMapping(each -> each.removed().stream(), Collectors.toSet())));
+            pending.removeIf(candidate -> !missing.getOrDefault(candidate.path(), Set.of())
+                    .containsAll(candidate.removed()));
             for (var candidate : pending) {
                 if (replay.isUnseen(candidate.path(), files)) {
                     // nobody knows what the file held then, so only an earlier change can be named

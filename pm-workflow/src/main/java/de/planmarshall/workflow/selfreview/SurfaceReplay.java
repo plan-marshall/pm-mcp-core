@@ -18,6 +18,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -65,29 +66,24 @@ final class SurfaceReplay {
 
     /**
      * The first version of the change that moved a file. Where another file stood under its new path, an edit there
-     * says nothing, and the move is the only change that shows it. When none does, or several do, nobody knows when
-     * the files changed places. Under a free path the first change that shows the move counts, else the first that
-     * wrote there; nobody knows either when an earlier one wrote both paths, which can have been the move.
+     * says nothing, and only a change that shows the move can be it. Under a free path it can also be one that wrote
+     * both paths, or the new one alone. When several changes can be the move, nobody knows when the file moved.
      */
     private OptionalInt moveOf(String path, String before) {
         var changes = IntStream.range(0, versions.size())
                 .filter(index -> index == 0 || !isOneChange(index - 1, index)).boxed().toList();
         var moving = changes.stream().filter(start -> shows(start, path, before)).toList();
-        if (surface.footprint().stream().anyMatch(file -> path.equals(file.basePath()))) {
-            isKnown &= moving.size() == 1 || versions.stream().map(FileVersion::path)
-                    .noneMatch(each -> each.equals(path) || each.equals(before));
-            return first(moving);
+        if (surface.footprint().stream().noneMatch(file -> path.equals(file.basePath()))) {
+            var both = changes.stream().filter(start -> writes(start, path) && writes(start, before)).toList();
+            if (moving.isEmpty()) {
+                moving = both.isEmpty() ? changes.stream().filter(start -> writes(start, path)).toList() : both;
+            }
+            // an earlier change of both can have moved it and put the new file there
+            isKnown &= both.isEmpty() || moving.isEmpty() || both.getFirst() >= moving.getFirst();
         }
-        var both = changes.stream().filter(start -> writes(start, path) && writes(start, before)).toList();
-        if (moving.isEmpty()) {
-            return first(both.isEmpty() ? changes.stream().filter(start -> writes(start, path)).toList() : both);
-        }
-        isKnown &= both.isEmpty() || both.getFirst() >= moving.getFirst();
-        return first(moving);
-    }
-
-    private static OptionalInt first(List<Integer> starts) {
-        return starts.stream().mapToInt(Integer::intValue).findFirst();
+        isKnown &= moving.size() == 1 || versions.stream().map(FileVersion::path)
+                .noneMatch(each -> each.equals(path) || each.equals(before));
+        return moving.stream().mapToInt(Integer::intValue).findFirst();
     }
 
     /**
@@ -133,13 +129,26 @@ final class SurfaceReplay {
      * @param path  the path of a file at the head
      * @param files the files as some change left them
      * @return whether no version tells of the file then, though the head has it: it lay under neither of its paths,
-     *         and no other new file could be it
+     *         and no other new file has its text
      */
     boolean isUnseen(String path, ReviewSurface files) {
-        return surface.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() != null)
-                && files.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() == null)
-                && files.footprint().stream().noneMatch(file -> file.base() == null
-                        && !surface.footprintPaths().contains(file.path()));
+        return files.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() == null)
+                && surface.footprint().stream().filter(file -> file.path().equals(path) && file.head() != null)
+                        .anyMatch(file -> files.footprint().stream().noneMatch(other -> other.base() == null
+                                && !surface.footprintPaths().contains(other.path())
+                                && (isAlike(file.base(), other.head()) || isAlike(file.head(), other.head()))));
+    }
+
+    /** Whether two texts share at least half of their lines, as git asks before it calls a file renamed. */
+    private static boolean isAlike(@Nullable String left, @Nullable String right) {
+        if (left == null || right == null) {
+            return false;
+        }
+        var lines = left.lines().filter(line -> !line.isBlank()).collect(Collectors.toSet());
+        var others = right.lines().filter(line -> !line.isBlank()).collect(Collectors.toSet());
+        var size = Math.max(lines.size(), others.size());
+        lines.retainAll(others);
+        return !lines.isEmpty() && 2 * lines.size() >= size;
     }
 
     /** Whether the change that begins at a version wrote a path. */
