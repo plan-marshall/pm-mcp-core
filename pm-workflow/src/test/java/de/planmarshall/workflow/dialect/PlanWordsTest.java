@@ -96,7 +96,7 @@ class PlanWordsTest {
 
     @Test
     @DisplayName("gives every rule id of the parser of the core a refusal rule of the product")
-    void everyRuleOfTheCoreParserIsMapped() throws IllegalAccessException {
+    void everyRuleOfTheCoreParserIsMapped() throws Exception {
         var rules = new ArrayList<String>();
         for (var field : ParseRules.class.getFields()) {
             if (field.getType() == String.class && Modifier.isStatic(field.getModifiers())) {
