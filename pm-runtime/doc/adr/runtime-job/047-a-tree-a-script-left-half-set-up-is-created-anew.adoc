@@ -1,0 +1,116 @@
+= ADR runtime-job/047: A tree a script left half set up is created anew
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+A setup script that failed or was cut off leaves a tree nobody can judge: a second run in it finds the files of the
+first. The runtime has no git, and `git worktree remove` refuses a tree with changes unless it is forced.
+
+== Decision
+
+* *Before the next attempt.* The failed run leaves the tree as it is, so its files can be looked at. The next build or
+  worker that needs the tree begins the renewal: the tree is removed and added again at the same path on the same branch,
+  or at the same commit for a detached one. Then the setup starts from the beginning.
+* *Only a tree nobody worked in.* The renewal is reached only from a failed or interrupted run of the script, and the
+  script runs only in such a tree (link:046-a-project-script-sets-a-new-tree-up.adoc[ADR 046]). The runtime reads this
+  from the job records, so it holds after a restart.
+* *Nothing of somebody else is deleted.* Somebody may have put a file git ignores into the tree before the script ran,
+  or have begun to repair the tree after it failed. The job records say from when to when each installation and the
+  script ran there. The tree is moved to `.marshall/local/set-aside/<name>-<time>/` first. It is deleted there only when
+  each file git does not vouch for was written in one of these spans and nothing changed after the last; else it stays,
+  and WARN `PM_RUNTIME-195` names the place. It is looked at again after the move, because nobody finds it at its path
+  any more. The change is read from the time of the inode, which no tool sets back, so a file that was copied or moved
+  there with its old times counts as well. What cannot be read counts as somebody's, and so does a tree of which a
+  record does not name its span, or when the clock stands before the end of the script. Git does not vouch for untracked
+  and ignored files, for the files of a submodule, and for a tracked file it was told not to look at (`skip-worktree`,
+  `assume-unchanged`). A doubt therefore costs disk space, never a file and never the next attempt.
+* *An operation of git is not cut off.* A tree in which git is in the middle of a merge, a rebase, a cherry-pick, a
+  revert or a bisect is refused, since that state lies in git and not in the tree. A commit made there stays on its
+  branch. A tree whose entry in git holds the repository of a submodule is refused as well, because git does not give up
+  such an entry: its commits may be nowhere else.
+* *Nothing of the script goes on.* What the script left running is ended with it, before git reports the tree, a process
+  that left the group of the script included as far as the runtime saw it. It would otherwise write into the tree that
+  is created in its place.
+* *A port to git.* `TreeRenewalPort` of `pm-core`, with the adapter `GitTreeRenewal`. The adapter takes the directory
+  away itself, never through a symbolic link, clears the entry and adds the tree. It refuses a locked tree, one the
+  repository does not list and one that is no worktree of the product
+  (link:046-a-project-script-sets-a-new-tree-up.adoc[ADR 046]).
+* *A renewal that stops is done again.* Before anything is taken away, the branch and the commit are written to
+  `.marshall/local/renewals/<name>`, and the file goes when the tree stands again. The lock `initializing` of a stopped
+  addition is released only when the files are gone, so half a tree never counts as a whole one; the reservation of the
+  branch is released as well, and an entry of git that was half written or half deleted is removed, so the tree keeps
+  its name in git. After a failure an empty directory stays at the path.
+* *Nothing runs in half a tree.* A tree of the product without a link file or with an empty one, or one git is still
+  adding, is judged by the last record of its path: after a script that did not succeed the renewal is due, else a
+  project with such a script gets `tree_not_read`. This holds for a git job too: without a link file git would go on to
+  the checkout around the directory and work there. What a failed script left is created anew also when the script is not
+  enrolled any more. A job that is refused because the wrapper or the directory is missing begins the renewal, waits for
+  its end, and is examined again; one a short disk held does so when it is admitted.
+* *The tree is occupied meanwhile.* A build that waited already waits on. A new one waits for the end of the renewal at
+  its start, because there is no directory to verify it in; after one minute it is refused `tree_occupied`. One that
+  names its directory by a relative path waits for every renewal. A worker is put off, and a removal of the tree or of a
+  directory above it is refused `tree_occupied`, as with a process that outlives its job
+  (link:042-a-process-that-outlives-sigkill-occupies-its-tree.adoc[ADR 042]).
+* *The git metadata moves with it.* Adding a tree changes files the runtime watches. They are checked before the renewal
+  and the baseline is advanced after it, as for a `git worktree` command of the runner. In between, and as long as a
+  stopped renewal has not been done again, the files of that one tree do not count as a change, and a half written entry
+  of it does not make the metadata unreadable; every other one still holds the project (`git_metadata_changed`).
+* *A renewal that fails* refuses what waits for it with `tree_not_renewed` (WARN `PM_RUNTIME-193`); the next attempt
+  tries again.
+
+== Alternatives Considered
+
+Cleaning the tree with git:: Not taken. `git clean` with ignored files and a reset is the same deletion with more ways to
+leave something behind.
+
+`git worktree remove --force`:: Not taken. The product never forces a removal, and the command would do it for every tree
+it is given.
+
+== Consequences
+
+The directory at the path is another one afterwards. A job that was admitted for the old one is held again and gets its
+needs from the new tree.
+
+A tree in the middle of an operation of git, or whose `index.lock` is there, answers `tree_not_renewed` at every start,
+and the log names the operation or the lock. The operator ends it, or removes the worktree with git; the entry of the
+next phase then creates it again.
+
+A tree that was set aside stays until the operator deletes it. The check is careful on purpose: a file that lost its
+second hard link, or an ignored file a tool outside the runtime wrote before the script, as a language server does, sets
+a tree aside that holds nobody's work. A renewal that is stopped after the move leaves the tree, or the rest of it,
+there without a message. After a `git submodule update --init` in the tree, by the script too, no attempt goes on until
+the operator has removed the tree with git; the refusal says so. A file of somebody counts as theirs when the script or
+an installation wrote it, or changed only its inode, as a `chmod -R` does; so does one somebody wrote while they ran, or
+in the few milliseconds after their end by which the time of a file can lie before the clock. Before their start there is
+no such margin: the start is noted before the process exists, and a file with an earlier time counts as somebody's. A
+clock that was set back after the script and has passed its end again by the time of the renewal cannot be noticed: what
+somebody changed in that time counts as the script's.
+
+The end of a script that a stop of the runtime cut off is the time of the recovery. An edit made while the runtime was
+down is therefore taken for the script's and goes with the tree. So is a file that is put into a tree git has not
+finished adding.
+
+`.marshall/local/renewals/` is technical data as the worktrees beside it: when it is lost, the worktree is created again
+from its branch by the step that needs it.
+
+A process of the script that leaves its group between two looks of the runtime, or a daemon that the script only asked
+for work, is not ended.
+
+A `git worktree remove` or `git worktree move` that passed its check right before a renewal began is not held off. It
+then finds a tree that is gone or new: git reports a plain removal it cannot do, `--force` takes what is there, and a
+move takes the tree to its new path. The renewal then fails (`tree_not_renewed`), or there is no tree at the path after
+it, and the jobs there are refused until the worktree is created again.
+
+== Source
+
+* PLAN-CL-120 deliverable 4
+* `TreeRenewalPort.java`, `GitTreeRenewal.java`, `OccupiedTrees.java`, `SubprocessJobRunner.java`,
+  `GitTreeRenewalTest.java`, `TreeSetupJobTest.java`

@@ -243,6 +243,107 @@ class JobConfinementComposerTest {
     }
 
     @Nested
+    @DisplayName("the script that sets a new tree up")
+    class TreeSetupScript {
+
+        private final Path tree = Path.of("/pm-absent/project/.marshall/local/worktrees/plan");
+        private final Path root = Path.of("/pm-absent/project");
+
+        private JobConfinement confinement(List<String> writePaths, Path temp) {
+            var enrolment = ConfinementFixture.enrolment(root, null, writePaths, Map.of(), List.of());
+            return new JobConfinementComposer(base, temp, DEV, bus).forTreeSetup(enrolment,
+                    new JobId(jobIds(JobId.Kind.PROJECT_SCRIPT).next()), tree);
+        }
+
+        @Test
+        @DisplayName("writes its tree, the temporary directory, the devices and the enrolled paths, never the checkout")
+        void writeSet() {
+            var inTree = tree.resolve(words().next());
+            var inCheckout = root.resolve(words().next());
+
+            var confinement = confinement(List.of(cache.toString(), inTree.toString(), inCheckout.toString(),
+                    root.toString(), root.getParent().toString()), TMP);
+
+            assertAll(
+                    () -> assertEquals(Set.of(tree, cache, inTree, TMP, DEV), Set.copyOf(confinement.writePaths()),
+                            "the checkout and what holds it are left out"),
+                    () -> assertTrue(confinement.listedReadSet(), "the script uses a listed read set"),
+                    () -> assertTrue(confinement.readPaths().contains(root), "the checkout stays readable"),
+                    () -> assertEquals(List.of(), confinement.socketPaths(), "the script reaches no socket"));
+        }
+
+        @Test
+        @DisplayName("does not write an enrolled path in its tree that a link leads into the checkout")
+        void linkIntoCheckout(@TempDir Path directory) throws Exception {
+            var checkout = Files.createDirectory(directory.toRealPath().resolve("checkout"));
+            var worktree = Files.createDirectories(checkout.resolve(".marshall/local/worktrees/plan"));
+            var source = Files.createDirectory(checkout.resolve("src"));
+            var link = Files.createSymbolicLink(worktree.resolve("cache"), source);
+            var enrolment = ConfinementFixture.enrolment(checkout, null, List.of(link.toString()), Map.of(), List.of());
+
+            var confinement = composer().forTreeSetup(enrolment,
+                    new JobId(jobIds(JobId.Kind.PROJECT_SCRIPT).next()), worktree);
+
+            assertFalse(confinement.writePaths().contains(link), "the link into the checkout is left out");
+        }
+
+        @Test
+        @DisplayName("cannot write the link file of its tree, which lies among what it writes")
+        void gitMetadata(@TempDir Path directory) throws Exception {
+            var checkout = Files.createDirectory(directory.toRealPath().resolve("checkout"));
+            var worktree = Files.createDirectories(checkout.resolve(".marshall/local/worktrees/plan"));
+            var entry = Files.createDirectories(checkout.resolve(".git/worktrees/plan"));
+            Files.writeString(entry.resolve("commondir"), "../..\n");
+            Files.writeString(entry.resolve("gitdir"), worktree.resolve(".git") + "\n");
+            Files.writeString(worktree.resolve(".git"), "gitdir: " + entry + "\n");
+            var enrolment = ConfinementFixture.enrolment(checkout, null, List.of(), Map.of(), List.of());
+
+            var confinement = composer().forTreeSetup(enrolment,
+                    new JobId(jobIds(JobId.Kind.PROJECT_SCRIPT).next()), worktree);
+
+            assertAll(
+                    () -> assertTrue(confinement.writePaths().contains(worktree), "the script writes its tree"),
+                    () -> assertTrue(confinement.readOnlyPaths().contains(worktree.resolve(".git")),
+                            "the link file of the tree is read-only"));
+        }
+
+        @Test
+        @DisplayName("does not write a temporary directory that holds the project")
+        void projectBelowTemp() {
+            var confinement = confinement(List.of(), root.getParent());
+
+            assertEquals(Set.of(tree, DEV), Set.copyOf(confinement.writePaths()), "the temporary directory is left out");
+        }
+
+        @Test
+        @DisplayName("is refused an enrolled path that overlaps the store of the runtime")
+        void overlapsStore() {
+            var paths = List.of(base.toString());
+
+            assertThrows(IllegalArgumentException.class, () -> confinement(paths, TMP),
+                    "a write path of the store is refused");
+        }
+
+        @Test
+        @DisplayName("is refused a checkout that holds the store of the runtime or lies in a protected tree")
+        void checkoutOverlapsStore() {
+            var home = Path.of(System.getProperty("user.home"));
+            for (var checkout : List.of(base.getParent(), base, base.resolve("checkout"),
+                    home.resolve(".plan-marshall/checkout"))) {
+                var enrolment = ConfinementFixture.enrolment(checkout, null, List.of(), Map.of(), List.of());
+                var job = new JobId(jobIds(JobId.Kind.PROJECT_SCRIPT).next());
+                var composer = composer();
+                var worktree = checkout.resolve(".marshall/local/worktrees/plan");
+
+                var refusal = assertThrows(IllegalArgumentException.class,
+                        () -> composer.forTreeSetup(enrolment, job, worktree), "the checkout is refused");
+
+                assertTrue(refusal.getMessage().contains("project_root"), "the refusal names the checkout");
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("the job kinds differ")
     class Kinds {
 

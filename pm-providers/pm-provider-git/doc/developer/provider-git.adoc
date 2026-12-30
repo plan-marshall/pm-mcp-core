@@ -254,6 +254,19 @@ file, is longer than 8192 bytes or names no path fails the listing.
 It reads `WorktreeStatusReader.ignoredEntries`, a walk of names that enters no directory ignored as a whole and reads no
 content; a directory that is deleted meanwhile holds no file (link:../adr/provider-git/025-the-withheld-files-come-from-a-walk-of-names.adoc[ADR 025]).
 
+Two more adapters serve the script that sets a new working tree up
+(link:../../../../pm-runtime/doc/developer/runtime-job.adoc#_tree_setup[Job Runtime Developer Guide]). `GitTreeStatus`
+answers `TreeStatusPort` from the status of the tree: its digest, the changed tracked files, the untracked ones and the
+ignored ones whose name marks a secret; an operation that fails is an `IOException`, never an empty answer.
+`GitTreeRenewal` answers `TreeRenewalPort` for a worktree of the product, directly below `.marshall/local/worktrees/`: it
+refuses every other path, a locked tree, one in the middle of an operation of git and one that holds the repository of a
+submodule. It moves the
+tree to `.marshall/local/set-aside/` and deletes it there, without following a symbolic link, when it holds nothing but
+its commit and what was written in the spans the runtime names, one for each job. A tree stays there with a file from any
+other time that git does not track or does not look at, with a later change or with anything that cannot be read. Then it clears the entry and adds the tree again on its branch or at its commit, which it keeps in
+`.marshall/local/renewals/` until the tree stands. Called again after a stop, also by another runtime, it finishes what it began (link:../../../../pm-runtime/doc/adr/runtime-job/047-a-tree-a-script-left-half-set-up-is-created-anew.adoc[ADR
+runtime-job/047]).
+
 The four operations join the read family of the `git` local operation class; `merge-base` and `blame` are the two names the
 list did not carry (link:{spec}/timeouts/01-job-budgets-and-waits.adoc#git-local-budget[Timeouts & Budgets § `git` local
 operation class]).

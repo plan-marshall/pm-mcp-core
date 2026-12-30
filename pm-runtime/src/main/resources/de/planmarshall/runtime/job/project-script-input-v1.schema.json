@@ -20,7 +20,7 @@
     "plan_id": { "type": ["string", "null"], "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$" },
     "worker_kind": {
       "type": "string",
-      "enum": ["finalize_step", "recipe_harvester", "log_parser", "module_discovery", "edge_resolver"]
+      "enum": ["finalize_step", "recipe_harvester", "log_parser", "module_discovery", "edge_resolver", "tree_setup"]
     },
     "workspace_root": { "type": "string" },
     "worktree_path": { "type": "string" },

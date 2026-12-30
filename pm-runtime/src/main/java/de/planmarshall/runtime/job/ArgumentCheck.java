@@ -25,6 +25,7 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectEnrolment.Interpreter;
+import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
 import de.planmarshall.core.store.ProjectEnrolment.WrapperName;
 import de.planmarshall.runtime.job.JobRefusal.Reason;
 import de.planmarshall.runtime.job.JobRequest.Fields;
@@ -108,12 +109,19 @@ class ArgumentCheck {
      */
     static VerifyNotResolvePipeline.Stage<Arguments> check(ProjectEnrolment enrolment, DefaultTemplates defaults,
             JobRequest request) {
+        if (request.target() instanceof ProjectScriptCall call && call.binding().workerKind() == WorkerKind.TREE_SETUP) {
+            return refused(Reason.VERB_NOT_SUPPORTED, "a script of the kind %s is run by the runtime alone"
+                    .formatted(WorkerKind.TREE_SETUP.wireName()));
+        }
         return prepares(request.target()) ? refused(Reason.VERB_NOT_SUPPORTED,
                 "the verb %s is run by the runtime alone".formatted(TreePreparation.VERB))
                 : checkOwn(enrolment, defaults, request);
     }
 
-    /** Checks a job of the runtime itself, which may run the verb {@value TreePreparation#VERB}. */
+    /**
+     * Checks a job of the runtime itself, which may run the verb {@value TreePreparation#VERB} and the script that sets
+     * a tree up.
+     */
     static VerifyNotResolvePipeline.Stage<Arguments> checkOwn(ProjectEnrolment enrolment, DefaultTemplates defaults,
             JobRequest request) {
         return switch (request.target()) {
@@ -175,7 +183,8 @@ class ArgumentCheck {
         return enrolled != null && enrolled.containsKey(verb) || defaults.template(buildSystem, verb).isPresent();
     }
 
-    private static BuildSystem buildSystem(WrapperName wrapper) {
+    /** @return the build system a wrapper runs */
+    static BuildSystem buildSystem(WrapperName wrapper) {
         return switch (wrapper) {
             case MVNW -> BuildSystem.MAVEN;
             case GRADLEW -> BuildSystem.GRADLE;

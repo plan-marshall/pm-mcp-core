@@ -1162,6 +1162,15 @@ nothing; the task stays queued and the next pass asks again
 |`SubprocessJobRunner.startWorker` answers `disk_short`
 |The same with `DISK_SHORT` (link:../adr/runtime-job/044-a-short-disk-holds-what-writes.adoc[ADR runtime-job/044]).
 
+|A preparation of the worker's tree is due or runs
+|`SubprocessJobRunner.startWorker` answers `tree_preparing` and has begun what is due
+|The same with `TREE_PREPARING` (link:runtime-job.adoc#_tree_setup[Job Runtime Developer Guide § The Script That Sets a
+Tree Up]).
+
+|The preparation a worker waited for failed
+|`SubprocessJobRunner.startWorker` throws `TreeNotSetUpException`, once per failure
+|Declines with `LAUNCH_REFUSED` and the end of the script's output, counted by the start-failure guard.
+
 |The worker exits before its first call
 |`LossDetection.exit` answers empty and sets `startFailure`
 |The pass counts the start failure into the guard and enters `START_FAILED`

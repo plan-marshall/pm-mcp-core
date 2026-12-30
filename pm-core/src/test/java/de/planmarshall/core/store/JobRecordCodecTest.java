@@ -90,6 +90,22 @@ class JobRecordCodecTest {
     }
 
     @Test
+    @DisplayName("the tree of a job round-trips; a git job names none, and a tree is an absolute path")
+    void treeOfTheJob() {
+        var tree = "/work/" + Generators.letterStrings(3, 12).next();
+        var read = JobRecordCodec.read(FILE, JobRecordCodec.write(base(BUILD_ID, PLAN_SCOPE).tree(tree).build()));
+        var gitJob = base(new JobId("g-0123456789abcdef"), PLAN_SCOPE).tree(tree);
+        var relative = base(BUILD_ID, PLAN_SCOPE).tree("work");
+        var noPath = base(BUILD_ID, PLAN_SCOPE).tree("/work/\0");
+
+        assertAll(
+                () -> assertEquals(tree, read.tree(), "the record names the tree of its build"),
+                () -> assertThrows(IllegalArgumentException.class, gitJob::build, "a git job names no tree"),
+                () -> assertThrows(IllegalArgumentException.class, relative::build, "a relative path is refused"),
+                () -> assertThrows(IllegalArgumentException.class, noPath::build, "a text that is no path is refused"));
+    }
+
+    @Test
     @DisplayName("a build record refuses more than 64 egress hosts on construction and on decode")
     void egressHostsBounded() {
         var sixtyFour = IntStream.range(0, 64).mapToObj(index -> "h" + index + ".example:443").toList();

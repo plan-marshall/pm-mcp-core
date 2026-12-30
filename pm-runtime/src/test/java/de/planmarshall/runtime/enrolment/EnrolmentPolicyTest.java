@@ -88,6 +88,31 @@ class EnrolmentPolicyTest {
                 "a compliant enrolment has no violation");
     }
 
+    private static ProjectScript treeSetup(String target) {
+        return ProjectScript.builder().scriptPath("scripts/setup.py").sha256("0123456789abcdef".repeat(4))
+                .interpreter(Interpreter.PYTHON3).binding(new Binding(WorkerKind.TREE_SETUP, target))
+                .argumentSchema(ArgumentSchema.any()).maxTimeoutSeconds(60).build();
+    }
+
+    @Test
+    @DisplayName("at most one script sets a tree up, and its target is the tree")
+    void treeSetupScripts() {
+        var compliant = enrolment(Build.defaults(), Map.of(), List.of(), Map.of());
+
+        assertAll(
+                () -> assertTrue(violations(compliant.toBuilder()
+                                .projectScripts(new TreeMap<>(Map.of("one", treeSetup("tree")))).build()).isEmpty(),
+                        "one script for the tree is admitted"),
+                () -> assertEquals(List.of("project_scripts.one.binding: the target of tree_setup is tree, not maven"),
+                        violations(compliant.toBuilder()
+                                .projectScripts(new TreeMap<>(Map.of("one", treeSetup("maven")))).build()),
+                        "another target is refused"),
+                () -> assertEquals(List.of("project_scripts: at most one script is of the kind tree_setup: one, two"),
+                        violations(compliant.toBuilder().projectScripts(new TreeMap<>(
+                                Map.of("one", treeSetup("tree"), "two", treeSetup("tree")))).build()),
+                        "a second script is refused"));
+    }
+
     /** The three places of an argument vector, each with the name a reason gives it. */
     enum Place {
         CANONICAL("build.canonical_templates.maven.verify"),

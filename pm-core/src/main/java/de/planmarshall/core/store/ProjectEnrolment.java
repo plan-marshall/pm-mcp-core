@@ -424,7 +424,12 @@ SortedMap<String, String> buildEnvironment,
         /** A module discovery. */
         MODULE_DISCOVERY("module_discovery"),
         /** An edge resolver. */
-        EDGE_RESOLVER("edge_resolver");
+        EDGE_RESOLVER("edge_resolver"),
+        /** What a new working tree needs beside its dependencies; its target is {@link #TREE}. */
+        TREE_SETUP("tree_setup");
+
+        /** The one target of a script of the kind {@link #TREE_SETUP}. */
+        public static final String TREE = "tree";
 
         private final String wireName;
 
@@ -707,7 +712,7 @@ SortedMap<String, String> buildEnvironment,
      * What a project script serves.
      *
      * @param workerKind the kind of worker
-     * @param target     the step id, recipe key or build system the script serves
+     * @param target     the step id, recipe key or build system the script serves, or {@link WorkerKind#TREE}
      * @since 0.1
      */
     public record Binding(WorkerKind workerKind, String target) {

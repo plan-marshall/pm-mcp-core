@@ -283,11 +283,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
     /** @return the project root of an upstream server, refused when no server can be confined to it */
     private Path upstreamProjectRoot(ProjectEnrolment enrolment, Path planMarshall, Path home) {
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
-        requireOutside(projectRoot, planMarshall, "project_root");
-        if (contains(projectRoot, base) || contains(base, projectRoot)) {
-            throw new IllegalArgumentException(
-                    "A project_root entry overlaps the protected runtime base directory '" + base + "': " + projectRoot);
-        }
+        requireRootOutside(projectRoot, planMarshall);
         if (CredentialLocations.refuses(projectRoot, home)) {
             // the root is the server's working set: without it there is nothing to confine the server to, and with it
             // the write set would reach a credential location
@@ -395,13 +391,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         Objects.requireNonNull(workerReadSet, "workerReadSet");
         var planMarshall = Path.of(System.getProperty(USER_HOME), PLAN_MARSHALL).toAbsolutePath().normalize();
         var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
-        requireOutside(projectRoot, planMarshall, "project_root");
-        // the root is refused when it overlaps the base by its normalized paths or by the paths their links resolve to,
-        // in either direction: a root that is a link to the base, into it or to one of its ancestors is refused
-        if (contains(projectRoot, base) || contains(base, projectRoot)) {
-            throw new IllegalArgumentException(
-                    "A project_root entry overlaps the protected runtime base directory '" + base + "': " + projectRoot);
-        }
+        requireRootOutside(projectRoot, planMarshall);
         var writePaths = new ArrayList<Path>();
         for (var path : enrolment.writePaths()) {
             var candidate = Path.of(path).toAbsolutePath().normalize();
@@ -473,6 +463,49 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         }
         var denied = listed ? List.<Path>of() : denied(enrolment);
         return new JobConfinement(write, read, readOnly, denied, listed, sockets, withheld);
+    }
+
+    /**
+     * Composes the confinement of the project script that sets a new tree up. It writes the tree, the system temporary
+     * directory and the enrolled {@code write_paths}, never the project root: a {@code write_paths} entry that holds
+     * the root, or lies in it outside the tree, also by a link, is left out, and so is a temporary directory that holds
+     * the root. The git metadata is read-only as for a worker, and no build daemon is reachable, because one runs
+     * outside this set.
+     *
+     * @param enrolment the verified enrolment of the project
+     * @param jobId     the id of the job
+     * @param tree      the canonical root of the tree
+     * @return the confinement
+     * @throws IllegalArgumentException if the project root or a write path overlaps a protected runtime tree
+     */
+    JobConfinement forTreeSetup(ProjectEnrolment enrolment, JobId jobId, Path tree) {
+        var home = Path.of(System.getProperty(USER_HOME));
+        var planMarshall = home.resolve(PLAN_MARSHALL).toAbsolutePath().normalize();
+        var projectRoot = Path.of(enrolment.projectRoot()).toAbsolutePath().normalize();
+        requireRootOutside(projectRoot, planMarshall);
+        var write = new ArrayList<Path>();
+        write.add(tree);
+        for (var path : enrolment.writePaths()) {
+            var candidate = Path.of(path).toAbsolutePath().normalize();
+            requireOutside(candidate, base, WRITE_PATHS);
+            requireOutside(candidate, planMarshall, WRITE_PATHS);
+            // a link in the tree can lead into the checkout, so the place it leads to counts
+            var inTree = resolvedThroughExistingAncestor(candidate).startsWith(resolvedThroughExistingAncestor(tree));
+            if (!contains(candidate, projectRoot) && (!contains(projectRoot, candidate) || inTree)) {
+                write.add(candidate);
+            }
+        }
+        var writePaths = List.copyOf(write);
+        if (!projectUnderSystemTemp(projectRoot, systemTemp)) {
+            write.add(systemTemp);
+        }
+        write.add(deviceRoot);
+        var read = new ArrayList<Path>();
+        read.add(jobPrivate(jobId));
+        read.addAll(buildReadPaths(enrolment, jobId, projectRoot, writePaths, home));
+        return JobConfinement.builder().writePaths(write).readPaths(read)
+                .readOnlyPaths(gitMetadataInside(projectRoot, write)).deniedPaths(List.of()).listedReadSet(true)
+                .socketPaths(List.of()).withheldPaths(List.of()).build();
     }
 
     /**
@@ -817,7 +850,7 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
      * @param path a normalized absolute path
      * @return the resolved path
      */
-    private static Path resolvedThroughExistingAncestor(Path path) {
+    static Path resolvedThroughExistingAncestor(Path path) {
         try {
             return path.toRealPath();
         } catch (IOException _) {
@@ -938,6 +971,22 @@ public record JobConfinementComposer(Path base, Path systemTemp, Path deviceRoot
         write.add(systemTemp);
         write.add(deviceRoot);
         return BuildDaemonStore.path(base, enrolment.projectId(), write);
+    }
+
+    /**
+     * Refuses a project root that overlaps the base by its normalized paths or by the paths their links resolve to, in
+     * either direction: a root that is a link to the base, into it or to one of its ancestors is refused.
+     *
+     * @param projectRoot  the project root
+     * @param planMarshall the directory of the product in the home
+     * @throws IllegalArgumentException if the project root overlaps a protected runtime tree
+     */
+    private void requireRootOutside(Path projectRoot, Path planMarshall) {
+        requireOutside(projectRoot, planMarshall, "project_root");
+        if (contains(projectRoot, base) || contains(base, projectRoot)) {
+            throw new IllegalArgumentException(
+                    "A project_root entry overlaps the protected runtime base directory '" + base + "': " + projectRoot);
+        }
     }
 
     /**

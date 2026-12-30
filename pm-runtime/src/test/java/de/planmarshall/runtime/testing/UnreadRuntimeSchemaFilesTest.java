@@ -72,6 +72,7 @@ class UnreadRuntimeSchemaFilesTest {
             BASE + "/credentials/credential-store-move.schema.json",
             BASE + "/job/launch-report.schema.json",
             BASE + "/job/project-script-input-v1.schema.json",
+            BASE + "/job/project-script-output-v1.schema.json",
             BASE + "/kit/kit-epic-selection.schema.json",
             BASE + "/kit/kit-registry.schema.json",
             BASE + "/kit/kit-vocabulary.schema.json",
@@ -108,9 +109,6 @@ class UnreadRuntimeSchemaFilesTest {
                 new Unread("the project_script job type (roadmap.adoc:443)",
                         "domain-extensions/05-recipes-and-extension-points.adoc:154-159",
                         "the facts sub-document of the job output declares no format_version"));
-        table.put(BASE + "/job/project-script-output-v1.schema.json",
-                new Unread("the project_script job type (roadmap.adoc:443)",
-                        "domain-extensions/05-recipes-and-extension-points.adoc:144-148", ""));
         table.put(BASE + "/launch/host-tools.schema.json",
                 new Unread("none yet", "store-schemas/12-machine-stores.adoc:110-121", ""));
         table.put(BASE + "/launch/install-records.schema.json",

@@ -12,6 +12,7 @@ package de.planmarshall.core.store;
 import com.fasterxml.jackson.core.JsonToken;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -96,6 +97,8 @@ import org.jspecify.annotations.Nullable;
  *                                every job but a build job with a gate result
  * @param templateSource          the source of the argument template of a build job; {@code null} for a job that is no
  *                                build job
+ * @param tree                    the absolute root of the working tree a build, a worker or the setup of a tree works
+ *                                in; {@code null} for a job outside every tree and for every other job
  * @since 0.1
  */
 @With
@@ -108,7 +111,7 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
 @Nullable Egress egress, List<String> egressHosts, @Nullable GitMetadata gitMetadata, @Nullable Integer outcomeRow,
 @Nullable String refusalReason, boolean cancelBeforeGroup,
 @Nullable SelfReportContradiction selfReportContradiction, List<ClampedValue> clampedValues,
-@Nullable String gateFacts, @Nullable TemplateSource templateSource) {
+@Nullable String gateFacts, @Nullable TemplateSource templateSource, @Nullable String tree) {
 
     /** The format version of a job record that is read and written. */
     public static final int FORMAT_VERSION = 1;
@@ -691,6 +694,7 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
         if (templateSource != null && jobId.kind() != JobId.Kind.BUILD) {
             throw new IllegalArgumentException("Only a build job records a template source");
         }
+        requireTree(tree, jobId.kind());
         requireSettlement(status, fate, outcomeRow, refusalReason);
         requireProcessFields(execution, argvDigest, pid, processStartedAt, spawnedAt, exitCode, signal, confinement);
         if ((pid == null) != (processStartedAt == null)) {
@@ -716,6 +720,27 @@ Instant createdAt, @Nullable Instant spawnedAt, @Nullable Instant endedAt, @Null
     /** @return whether the job counts as running: its record carries the PID and the process start instant */
     public boolean isSpawnRecorded() {
         return pid != null;
+    }
+
+    /**
+     * @param kind the kind of a job
+     * @return whether the record of such a job can name the working tree it worked in
+     */
+    public static boolean namesTree(JobId.Kind kind) {
+        return kind == JobId.Kind.BUILD || kind == JobId.Kind.LLM || kind == JobId.Kind.PROJECT_SCRIPT;
+    }
+
+    private static void requireTree(@Nullable String tree, JobId.Kind kind) {
+        if (tree == null) {
+            return;
+        }
+        if (!namesTree(kind)) {
+            throw new IllegalArgumentException("Only a build, a worker and a project script record their tree");
+        }
+        // a text that is no path of this machine is refused here, before anybody makes a path of it
+        if (!Path.of(tree).isAbsolute()) {
+            throw new IllegalArgumentException("'tree' is not an absolute path: " + tree);
+        }
     }
 
     private static void requireBudget(String budgetKey, long budgetSeconds) {

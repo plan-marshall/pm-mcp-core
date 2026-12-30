@@ -54,7 +54,7 @@ class OccupiedTreesTest {
         leaderStartedAt = Instant.ofEpochSecond(Generators.integers(1, 1_000_000_000).next());
         currentLeader = Optional.empty();
         living.add(group);
-        trees = new OccupiedTrees(living::contains, _ -> currentLeader);
+        trees = new OccupiedTrees(living::contains, _ -> currentLeader, Set::of);
     }
 
     @Test
