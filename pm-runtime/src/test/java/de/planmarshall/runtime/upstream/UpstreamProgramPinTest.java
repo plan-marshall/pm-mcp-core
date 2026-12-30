@@ -110,7 +110,7 @@ class UpstreamProgramPinTest {
     }
 
     private UpstreamRefusal refused(Catalogue catalogue, UpstreamFixture.TemplateSpec spec) {
-        var port = createMock(UpstreamProgramRefusal.class);
+        UpstreamProgramRefusal port = createMock(UpstreamProgramRefusal.class);
         port.programUnverified(spec.reference(), UpstreamFixture.pin(catalogue));
         expectLastCall().once();
         replay(port);
@@ -191,14 +191,16 @@ class UpstreamProgramPinTest {
     @Test
     @DisplayName("a package below a shared system directory is refused before a file is read")
     void sharedPrefix() {
+        // Contract: /etc/hosts is a regular file whose installation prefix is the shared root
         var spec = UpstreamFixture.templateWithPin(UpstreamFixture.templateId(), UpstreamFixture.version(),
-                List.of("/usr/bin/env"), List.of(), List.of(), ServerTemplate.State.PER_WORKER,
-                new ServerTemplate.PackagePin("package", "env", "1.0.0", UpstreamFixture.digest()));
+                List.of("/etc/hosts"), List.of(), List.of(), ServerTemplate.State.PER_WORKER,
+                new ServerTemplate.PackagePin("package", "hosts", "1.0.0", UpstreamFixture.digest()));
         var catalogue = UpstreamFixture.catalogue(pool.base, spec);
 
         var refusal = refused(catalogue, spec);
 
-        assertTrue(refusal.getMessage().contains("directory of its own"), "the message says how to install it");
+        assertTrue(refusal.getMessage().contains("directory of its own"),
+                "the message says how to install it: " + refusal.getMessage());
     }
 
     @Test
@@ -270,12 +272,12 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a template the catalogue does not hold is refused template_unknown and tells no refusal port")
-    void unknownTemplate() {
+    void unknownTemplate() throws IOException {
         var held = executableSpec(executable(temp.resolve("executable/server")));
         var catalogue = UpstreamFixture.catalogue(pool.base, held);
         var unknown = de.planmarshall.core.catalogue.TemplateRef.parse(
                 UpstreamFixture.templateId() + "@" + UpstreamFixture.version());
-        var port = createMock(UpstreamProgramRefusal.class);
+        UpstreamProgramRefusal port = createMock(UpstreamProgramRefusal.class);
         replay(port);
 
         var refusal = assertThrows(UpstreamRefusal.class,

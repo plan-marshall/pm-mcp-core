@@ -11,6 +11,8 @@ package de.planmarshall.runtime.upstream;
 
 import de.cuioss.tools.logging.CuiLogger;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.InstantSource;
 import java.util.ArrayList;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.catalogue.Catalogue;
@@ -28,6 +31,7 @@ import de.planmarshall.core.catalogue.TemplateVerdict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.spi.WithheldFilesPort;
 import de.planmarshall.core.store.ProjectEnrolment;
+import de.planmarshall.runtime.job.InstallationDigest;
 import de.planmarshall.runtime.job.JobConfinementComposer;
 import de.planmarshall.runtime.job.JobEnvironmentComposer;
 import de.planmarshall.runtime.job.PmExecLauncher;
@@ -107,6 +111,7 @@ public final class UpstreamServerLauncher {
     private final WorkerEgressProxy.@Nullable Resolver resolver;
     private final WorkerEgressProxy.@Nullable TunnelConnector connector;
     private final @Nullable WithheldFilesPort withheldFiles;
+    private final UpstreamProgramRefusal programRefusal;
 
     /**
      * @param launcher        the {@code pm-exec} launcher
@@ -126,8 +131,8 @@ public final class UpstreamServerLauncher {
     public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
             JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
             InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource) {
-        this(launcher, confinement, environment, registry, termination, clock, timers, audit, catalogueSource, null,
-                null);
+        this(launcher, confinement, environment, registry, termination, clock, timers, audit, catalogueSource,
+                new Seams(null, null, null), UpstreamProgramRefusal.NONE);
     }
 
     /**
@@ -153,7 +158,30 @@ public final class UpstreamServerLauncher {
             InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource,
             WorkerEgressProxy.@Nullable Resolver resolver, WorkerEgressProxy.@Nullable TunnelConnector connector) {
         this(launcher, confinement, environment, registry, termination, clock, timers, audit, catalogueSource,
-                new Seams(resolver, connector, null));
+                new Seams(resolver, connector, null), UpstreamProgramRefusal.NONE);
+    }
+
+    /**
+     * @param launcher        the {@code pm-exec} launcher
+     * @param confinement     the confinement composer
+     * @param environment     the composer of the job environment
+     * @param registry        the registry of live instances
+     * @param termination     the termination protocol of an instance's process group
+     * @param clock           the clock of the idle timeout
+     * @param timers          the timers of the idle timeout
+     * @param audit           the sink of the egress-refused audit records
+     * @param catalogueSource the source of the effective server-template catalogue
+     * @param programRefusal  the port told about an unverified program
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    // java:S107 does not apply: the launcher is built once by the assembly from its runtime seams.
+    @SuppressWarnings("java:S107")
+    public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
+            JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
+            InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource,
+            UpstreamProgramRefusal programRefusal) {
+        this(launcher, confinement, environment, registry, termination, clock, timers, audit, catalogueSource,
+                new Seams(null, null, null), programRefusal);
     }
 
     /**
@@ -177,6 +205,32 @@ public final class UpstreamServerLauncher {
     public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
             JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
             InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource, Seams seams) {
+        this(launcher, confinement, environment, registry, termination, clock, timers, audit, catalogueSource, seams,
+                UpstreamProgramRefusal.NONE);
+    }
+
+    /**
+     * @param launcher        the {@code pm-exec} launcher
+     * @param confinement     the confinement composer
+     * @param environment     the composer of the job environment
+     * @param registry        the registry of live instances
+     * @param termination     the termination protocol of an instance's process group
+     * @param clock           the clock of the idle timeout
+     * @param timers          the timers of the idle timeout
+     * @param audit           the sink of the egress-refused audit records
+     * @param catalogueSource the source of the effective server-template catalogue
+     * @param seams           the optional seams: the egress proxy's resolver and connector, and the listing of the
+     *                        ignored secret files
+     * @param programRefusal  the port told about an unverified program
+     * @throws NullPointerException     if a required argument is {@code null}
+     * @throws IllegalArgumentException if only one of resolver and connector is given
+     */
+    // java:S107 does not apply: the launcher is built once by the assembly from its runtime seams.
+    @SuppressWarnings("java:S107")
+    public UpstreamServerLauncher(PmExecLauncher launcher, JobConfinementComposer confinement,
+            JobEnvironmentComposer environment, UpstreamServerRegistry registry, TerminationProtocol termination,
+            InstantSource clock, WorkerTimers timers, AuditSink audit, CatalogueSource catalogueSource, Seams seams,
+            UpstreamProgramRefusal programRefusal) {
         Objects.requireNonNull(seams, "seams");
         var egressResolver = seams.resolver();
         var egressConnector = seams.connector();
@@ -190,6 +244,7 @@ public final class UpstreamServerLauncher {
         this.timers = Objects.requireNonNull(timers, "timers");
         this.audit = Objects.requireNonNull(audit, "audit");
         this.catalogueSource = Objects.requireNonNull(catalogueSource, "catalogueSource");
+        this.programRefusal = Objects.requireNonNull(programRefusal, "programRefusal");
         if ((egressResolver == null) != (egressConnector == null)) {
             throw new IllegalArgumentException("The egress proxy seams are both given or both absent");
         }
@@ -267,6 +322,12 @@ public final class UpstreamServerLauncher {
         var registered = false;
         Throwable failure = null;
         try {
+            try {
+                verifyProgram(template, reference, recordedPin, project, owner);
+            } catch (UpstreamRefusal refusal) {
+                failure = refusal;
+                throw refusal;
+            }
             // the listing reads the project's git state; like the spawn it runs outside the registry monitor
             var scope = scope(instanceId, template, owner);
             var withheld = withheldFiles(project, scope);
@@ -303,6 +364,127 @@ public final class UpstreamServerLauncher {
                 }
             }
         }
+    }
+
+    /** Verifies the program against the template's pin and tells the refusal port. */
+    private void verifyProgram(ServerTemplate template, TemplateRef reference, String recordedPin,
+            ProjectEnrolment project, UpstreamServerOwner owner) {
+        try {
+            requireVerifiedProgram(template, reference, project, owner);
+        } catch (UpstreamRefusal refusal) {
+            programRefusal.programUnverified(reference, recordedPin);
+            throw refusal;
+        }
+    }
+
+    private static void requireVerifiedProgram(ServerTemplate template, TemplateRef reference,
+            ProjectEnrolment project, UpstreamServerOwner owner) {
+        if (template.argv().isEmpty()) {
+            throw unverified(reference, "the record names no program");
+        }
+        Path first;
+        try {
+            first = Path.of(template.argv().getFirst());
+        } catch (InvalidPathException _) {
+            throw unverified(reference, "the first argv element is no path");
+        }
+        if (!first.isAbsolute()) {
+            throw unverified(reference, "argv[0] '" + first + "' is no absolute path");
+        }
+        Path program;
+        try {
+            program = first.toRealPath();
+        } catch (IOException _) {
+            throw unverified(reference, "the program '" + first + "' cannot be read");
+        }
+        if (!Files.isRegularFile(program)) {
+            throw unverified(reference, "the program '" + first + "' is no regular file");
+        }
+        var pin = template.packagePin();
+        Path workingDirectory = workingDirectory(owner, project).toAbsolutePath().normalize();
+        Predicate<Path> covered;
+        if ("executable".equals(pin.kind())) {
+            var result = InstallationDigest.executable(program);
+            requireDigest(reference, pin.sha256(), result, "the executable '" + first + "'");
+            covered = program::equals;
+        } else if ("package".equals(pin.kind())) {
+            var parent = program.getParent();
+            var prefix = parent == null ? null : parent.getParent();
+            if (prefix == null) {
+                throw unverified(reference, "the program '" + first + "' names no installation prefix");
+            }
+            if (InstallationDigest.isSharedPrefix(prefix)) {
+                throw unverified(reference, "the installation prefix '" + prefix
+                        + "' is a shared directory; install the server in a directory of its own or pin the single"
+                        + " executable");
+            }
+            var result = InstallationDigest.packageInstallation(prefix);
+            if (result instanceof InstallationDigest.Result.Refused(var reason)
+                    && InstallationDigest.SHARED_PREFIX.equals(reason)) {
+                throw unverified(reference, "the installation prefix '" + prefix
+                        + "' is a shared directory; install the server in a directory of its own or pin the single"
+                        + " executable");
+            }
+            requireDigest(reference, pin.sha256(), result, "the package '" + first + "'");
+            Path resolved;
+            try {
+                resolved = prefix.toRealPath();
+            } catch (IOException _) {
+                throw unverified(reference, "the installation prefix '" + prefix + "' cannot be read");
+            }
+            covered = candidate -> candidate.startsWith(resolved);
+        } else {
+            throw unverified(reference, "the pin kind '" + pin.kind() + "' is unknown");
+        }
+        requireNoScriptOutsidePin(template, reference, workingDirectory, covered);
+    }
+
+    private static void requireDigest(TemplateRef reference, String expected, InstallationDigest.Result result,
+            String what) {
+        if (result instanceof InstallationDigest.Result.Refused(var reason)) {
+            if (InstallationDigest.SHARED_PREFIX.equals(reason)) {
+                throw unverified(reference, what + " lies in a shared directory; install the server in a directory of"
+                        + " its own or pin the single executable");
+            }
+            throw unverified(reference, what + " cannot be verified: " + reason);
+        }
+        var digest = ((InstallationDigest.Result.Digest) result).sha256();
+        if (!expected.equals(digest)) {
+            throw unverified(reference, what + " is not what the template's pin names");
+        }
+    }
+
+    private static void requireNoScriptOutsidePin(ServerTemplate template, TemplateRef reference, Path workingDirectory,
+            Predicate<Path> covered) {
+        for (var index = 1; index < template.argv().size(); index++) {
+            Path named;
+            try {
+                named = Path.of(template.argv().get(index));
+            } catch (InvalidPathException _) {
+                continue;
+            }
+            if (!named.isAbsolute()) {
+                named = workingDirectory.resolve(named);
+            }
+            named = named.normalize();
+            if (!Files.isRegularFile(named)) {
+                continue;
+            }
+            Path real;
+            try {
+                real = named.toRealPath();
+            } catch (IOException _) {
+                throw unverified(reference, "the file '" + named + "' named by argv cannot be read");
+            }
+            if (!covered.test(real)) {
+                throw unverified(reference, "the file '" + named + "' named by argv lies outside the template's pin;"
+                        + " start the server by the start script of its installation");
+            }
+        }
+    }
+
+    private static UpstreamRefusal unverified(TemplateRef reference, String detail) {
+        return UpstreamRefusal.programUnverified(reference, detail);
     }
 
     /**

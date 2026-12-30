@@ -146,15 +146,14 @@ final class UpstreamFixture {
      * @param script the fixture script
      * @return an executable copy of it whose file the template's executable pin can match
      */
-    static Path executableCopy(Path script) {
+    static synchronized Path executableCopy(Path script) {
         return EXECUTABLE_COPIES.computeIfAbsent(script.toAbsolutePath().normalize(), source -> {
             try {
-                var directory = Files.createTempDirectory("pm-upstream-fixture-");
-                directory.toFile().deleteOnExit();
-                var target = directory.resolve("mcp-server");
-                Files.copy(source, target);
+                var target = source.resolveSibling(source.getFileName() + "-executable");
+                if (!Files.exists(target)) {
+                    Files.copy(source, target);
+                }
                 Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwx------"));
-                target.toFile().deleteOnExit();
                 return target;
             } catch (IOException e) {
                 throw new UncheckedIOException("The fixture server copy cannot be written", e);
