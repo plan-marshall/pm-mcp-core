@@ -74,9 +74,9 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
 - OBSERVED: The composition rule prunes `default:analysis-roundtrip` when Sonar alone is unset.
   - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: composition-rules.json analysis-provider-unconfigured
 - OBSERVED: `host-tools.json` admits `git`, `gh` and `glab` with one digest each; an enrolled host tool has one digest of one file.
-  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: host-tools.schema.json; ProjectEnrolment.java:524
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: host-tools.schema.json; ProjectEnrolment.java:529
 - OBSERVED: The form of the budget key admits `analysis:semgrep` already.
-  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: job-record.schema.json:71
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: job-record.schema.json:71
 - HYPOTHESIS: the settlement of a job can hand the reader the file below the job's directory before that directory is removed.
   - verdict: unverifiable | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: read at the outline
 
@@ -139,7 +139,7 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
 
 - Depends on: none
 - Waits outside this epic: the landing of PLAN-KIT-20 of `pm-mcp-core-kit`, whose deliverable 4 builds the digest of an installation that deliverable 3 uses.
-- Overlaps: the job runner, `ArgumentCheck` and the enrolment with the running PLAN-CL-120, so it starts after that has landed; `EnrolmentCodec`, the form of a provider id and `analysis-result.schema.json` with PLAN-CL-122, better after it; the enrolment, `ArgumentCheck` and the pins with PLAN-CL-124, so one after the other; `host-tools.schema.json` with PLAN-CL-123; `ArgumentCheck` with PLAN-AR-37 and PLAN-AR-38; `PlanFacts` with PLAN-SE-06 of `pm-mcp-core-shared-engine`.
+- Overlaps: `EnrolmentCodec`, the form of a provider id and `analysis-result.schema.json` with PLAN-CL-122, better after it; the enrolment, `ArgumentCheck` and the pins with PLAN-CL-124, so one after the other; `host-tools.schema.json` with PLAN-CL-123; `ArgumentCheck` with PLAN-AR-37 and PLAN-AR-38; `PlanFacts` with PLAN-SE-06 of `pm-mcp-core-shared-engine`.
 
 ## Hand-Off Command
 

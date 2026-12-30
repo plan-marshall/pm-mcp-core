@@ -69,7 +69,7 @@ A harness keeps programs it starts itself in places a worker may write today: `c
 - OBSERVED: The launch composes the environment from the profile's `env` and the data home alone.
   - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: LaunchComposer.java:449-458
 - OBSERVED: A worker's start takes the profile's writable paths as they are and compares them with no program.
-  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: WorkerSupervisor.java:771
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkerSupervisor.java:804
 - OBSERVED: The shipped profile of `claude` lets a worker write `~/.local/share/claude`, that of `opencode` `~/.cache/opencode`.
   - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: pm-mcp-clients origin/main dc9ebe32, pm-api profiles/claude.json:78-80, opencode.json:76
 - OBSERVED: The stage `paths` judges the denials, the unused paths and the decoy read, and lists no file.
@@ -134,7 +134,7 @@ A harness keeps programs it starts itself in places a worker may write today: `c
 
 - Depends on: none
 - Waits outside this epic: none. The epic `ui-improvements-3` of pm-mcp-clients waits for this plan: its profiles take the two members and lose the write entries `~/.cache/opencode` and `~/.local/share/claude` only after it has landed.
-- Overlaps: `WorkerSupervisor`, Job Runtime 02 with its watch, `runtime-job.adoc` and the pins with the running PLAN-CL-120 (ten files), so it starts after that has landed; `HeadlessBlock`, its test, the profile schema and `WorkerSupervisor` with PLAN-CL-121, so not beside it: one after the other, in either order; the pins with PLAN-CL-122, PLAN-CL-124 and PLAN-CL-125; the profile schema and its validator with PLAN-CL-126, so one after the other; `host-tools.schema.json` with PLAN-CL-125.
+- Overlaps: Job Runtime 02 and `runtime-job.adoc` with PLAN-CL-124; `HeadlessBlock`, its test, the profile schema and `WorkerSupervisor` with PLAN-CL-121, so not beside it: one after the other, in either order; the pins with PLAN-CL-122, PLAN-CL-124 and PLAN-CL-125; the profile schema and its validator with PLAN-CL-126, so one after the other; `host-tools.schema.json` with PLAN-CL-125.
 
 ## Hand-Off Command
 

@@ -145,7 +145,7 @@ The reply of a chat is shown while it is written, and for one text the redactor 
 
 - Depends on: none
 - Waits outside this epic: none. The plans PLAN-UI3-21 and PLAN-UI3-9 of `ui-improvements-3` (pm-mcp-clients) wait for deliverables 2 and 3.
-- Overlaps: `JobDrainParticipant` with its test, the guides `runtime-start.adoc`, `runtime-worker.adoc` and `core-build.adoc` and the pins with the running PLAN-CL-120, so it starts after that has landed; the profile schema with its validator with PLAN-CL-121 and PLAN-CL-123, so not beside either: one after the other, in any order; the pins with PLAN-CL-122, PLAN-CL-124 and PLAN-CL-125.
+- Overlaps: the profile schema with its validator with PLAN-CL-121 and PLAN-CL-123, so not beside either: one after the other, in any order; the pins with PLAN-CL-122, PLAN-CL-124 and PLAN-CL-125.
 
 ## Hand-Off Command
 

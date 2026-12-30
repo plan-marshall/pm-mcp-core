@@ -74,3 +74,11 @@ Moved from `epic.md`. Closed by the merge of #1361 (`25aecabc7`), analyzed in `l
 - PLAN-CL-121 of `pm-mcp-core-closure` comes after part 2 of PLAN-SE-02 (history.md:65-65). Trigger: the landing of PLAN-SE-02.
   [keep: owed_outside — `pm-mcp-core-closure` owns the plan]
 - **Part 2 of PLAN-SE-02 turns less around than its spec asks.** By the text of #1361 the engine may name `ast`, `dsl`, `input`, `finalize` and `verify`, each held to name none above it, and the baseline is empty; no cycle is left, which deliverable 1 wants. The operator was asked before #1353 and not since. Trigger: its landing; read `EngineImportsTest` and ADR workflow-engine/044 then.
+
+## Settled on 2026-12-30: the landing of cui-workflow#70
+
+Moved from `epic.md`. Closed by the merge of pull request 76 there (`7f4df28`, ADR-0020 there); the watch on #73 goes on in `epic.md`.
+
+- **The core refuses a unit whose act declares a parameter `text?`** (F1). `BindingCheck.act` compares the optional flag, pm compares name, type and bounds. A unit pm admits does not run then (PLAN-SE-03, PLAN-SE-05). No declaration of the dialect fits both forms, so it is a matter of `cui-workflow`: asked at #70 on the operator's word (issuecomment-8224005552), not answered yet.
+  Answered: an act may require what its action leaves optional. PLAN-SE-09, deliverable 4, declares the parameters of an action optional.
+- **cuioss/cui-workflow#70 and #73** land. Trigger: their merge and the snapshot behind it; then compare the merged form with PLAN-SE-03 and -05 (_Waits outside_), and only then `next`.
