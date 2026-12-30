@@ -58,6 +58,15 @@ public final class TerminationProtocol {
     /** The termination grace period between {@code SIGTERM} and {@code SIGKILL} to the job's group (PM-EXEC-4). */
     public static final Duration GRACE_PERIOD = Duration.ofSeconds(GRACE_PERIOD_SECONDS);
 
+    /**
+     * The kill settle bound in seconds: how long the end of a group is waited for after its {@code SIGKILL}
+     * (PM-EXEC-4). A process in an uninterruptible system call does not end by a signal.
+     */
+    public static final long KILL_SETTLE_SECONDS = 10;
+
+    /** The kill settle bound: how long the end of a group is waited for after its {@code SIGKILL} (PM-EXEC-4). */
+    public static final Duration KILL_SETTLE = Duration.ofSeconds(KILL_SETTLE_SECONDS);
+
     /** The delay between two attempts against the group of a job cancelled before it exists, in ms (PM-EXEC-4). */
     public static final long GROUP_RETRY_INTERVAL_MILLIS = 100;
 
@@ -67,12 +76,20 @@ public final class TerminationProtocol {
     /** The most attempts against the group of a job cancelled before it exists (PM-EXEC-4). */
     public static final int GROUP_RETRY_ATTEMPTS = 10;
 
+    /**
+     * The longest time from a cancel to the end of the wait for the job's process: the attempts of step 4, the grace
+     * period and the kill settle bound. Who waits for the settlement of a cancelled job waits longer than this.
+     */
+    public static final Duration LONGEST_TERMINATION = GROUP_RETRY_INTERVAL.multipliedBy(GROUP_RETRY_ATTEMPTS)
+            .plus(GRACE_PERIOD).plus(KILL_SETTLE);
+
     /** How often the group is probed during the grace period, so a group that exits early is not waited for. */
     static final Duration LIVENESS_INTERVAL = Duration.ofMillis(100);
 
     private final ProcessGroupSignals signals;
     private final InstantSource clock;
     private final Pause pause;
+    private final Duration killSettle;
 
     /**
      * Waits in real time.
@@ -92,9 +109,18 @@ public final class TerminationProtocol {
      * @since 0.1
      */
     public TerminationProtocol(ProcessGroupSignals signals, InstantSource clock, Pause pause) {
+        this(signals, clock, pause, KILL_SETTLE);
+    }
+
+    /**
+     * @param killSettle the bound of the wait after {@code SIGKILL}; a test passes a shorter one than
+     *                   {@link #KILL_SETTLE}
+     */
+    TerminationProtocol(ProcessGroupSignals signals, InstantSource clock, Pause pause, Duration killSettle) {
         this.signals = Objects.requireNonNull(signals, "signals");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.pause = Objects.requireNonNull(pause, "pause");
+        this.killSettle = Objects.requireNonNull(killSettle, "killSettle");
     }
 
     /** @return the signalling primitive, so the process-tree sweep of a job uses the same one */
@@ -110,6 +136,31 @@ public final class TerminationProtocol {
      */
     public boolean groupAlive(long pid) {
         return !(signals.signalGroup(pid, Signal.PROBE) instanceof NoSuchProcess);
+    }
+
+    /** @return how long the end of a group is waited for after its {@code SIGKILL} */
+    Duration killSettle() {
+        return killSettle;
+    }
+
+    /**
+     * Waits until no member of a group that was sent {@code SIGKILL} exists any more, at most for the bound. An
+     * interrupt ends the wait with the answer of the moment and is kept.
+     *
+     * @param pid   the process-group id
+     * @param bound how long to wait at most
+     * @return whether the group is gone
+     */
+    boolean awaitGroupGone(long pid, Duration bound) {
+        var deadline = clock.instant().plus(bound);
+        var interrupted = false;
+        var alive = groupAlive(pid);
+        while (alive && !interrupted && clock.instant().isBefore(deadline)) {
+            interrupted = !sleep(LIVENESS_INTERVAL);
+            alive = groupAlive(pid);
+        }
+        restoreInterrupt(interrupted);
+        return !alive;
     }
 
     /**

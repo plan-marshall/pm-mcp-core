@@ -605,6 +605,16 @@ public final class RuntimeLogMessages {
                 .identifier(47)
                 .template("Ignored secret files listed for upstream server '%s', not yet withheld by the launcher: %s")
                 .build();
+
+        /**
+         * Logged when a job is recorded {@code queued} at its start and waits; the parameters are the job id and what it
+         * waits for. The component is {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord JOB_HELD = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(48)
+                .template("Job '%s' is queued at its start: %s")
+                .build();
     }
 
     /** WARN level messages. */
@@ -1131,7 +1141,8 @@ public final class RuntimeLogMessages {
 
         /**
          * Logged when the security audit record of a descendant that outlived the sweep of a probe's process tree
-         * ({@code job_descendant_survived}) cannot be written; names the job and the failure. The sweep has sent its
+         * ({@code job_descendant_survived}) or of a group that outlived its {@code SIGKILL} ({@code process_survived})
+         * cannot be written; names the job and the failure. The sweep has sent its
          * signals and the job is settled regardless.
          * <p>
          * The component is {@code SubprocessJobRunner}.
@@ -1139,7 +1150,7 @@ public final class RuntimeLogMessages {
         public static final LogRecord JOB_DESCENDANT_AUDIT_FAILED = LogRecordModel.builder()
                 .prefix(PREFIX)
                 .identifier(137)
-                .template("The surviving descendant of job '%s' could not be audited: %s")
+                .template("A surviving process of job '%s' could not be audited: %s")
                 .build();
 
         /**
@@ -1772,6 +1783,44 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(188)
                 .template("The end of upstream server '%s' failed during '%s'")
+                .build();
+
+        /**
+         * Logged when a process group still exists after its {@code SIGKILL} and the kill settle bound, or after a
+         * signal the kernel refused: names the job, the process-group id and the working tree, {@code none} for a job
+         * outside a tree. The job is settled all the same; its tree stays occupied until the group is gone, and a job
+         * that would work in it or remove it is refused with {@code tree_occupied}. The security audit record is
+         * {@code process_survived}. A process that ends by no signal waits for the kernel: look for a network mount
+         * that hangs or a disk that fails.
+         * <p>
+         * The component is {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord JOB_PROCESS_SURVIVED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(189)
+                .template("Job '%s' was settled while its process group %s still lives; occupied working tree: %s")
+                .build();
+
+        /**
+         * Logged when a held job could not be examined, recorded or started at its admission; the parameters are the job
+         * id and the failure. A job whose record is still {@code queued} is asked again at the next pass. The component is
+         * {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord HELD_JOB_NOT_ADMITTED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(190)
+                .template("Held job '%s' could not be admitted: %s")
+                .build();
+
+        /**
+         * Logged when a job ends {@code failed} without a process because its working tree could not be prepared; the
+         * parameters are the job id, the id of the job that prepared the tree and the fate of that job. The component is
+         * {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord TREE_NOT_PREPARED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(191)
+                .template("Job '%s' failed without a start: the preparation '%s' of its working tree ended %s")
                 .build();
     }
 

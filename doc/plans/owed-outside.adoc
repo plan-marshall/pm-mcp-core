@@ -1831,8 +1831,14 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The need `disk_short`
 |link:worktree-build-and-wait-gaps.adoc[`worktree-build-and-wait-gaps`]
-|The need in the summary of what needs the operator, from the free space the runtime reads.
+|The need in the summary of what needs the operator, from the free space the runtime reads: `ShortDiskStep` is its `NeedsOperatorSource`.
 |`plan-marshall-mcp` (`live-view-routes`)
+|none
+
+|The free space of the disks in the job runner and the sweep
+|PLAN-CL-120 deliverable 2 (`DiskSpace`, `ShortDiskStep`; ADR `runtime-job/044`)
+|One `DiskSpace` with `DiskSpace.Reader.SYSTEM` and the sink `MetricsRecorder::recordFreeDiskSpace`, handed to `SubprocessJobRunner.builder().diskSpace(…)` and to the `ShortDiskStep`, which stands last in the steps of the `PeriodicSweep` with `SubprocessJobRunner::admitHeld` as its admission and is one of the sources of the needs. Without it nothing is held. The resource of the metrics shows the size of each disk from `DiskSpace.last()` beside `runtime.disk.free`. Every creation of a worktree that runs in the process of the runtime and not as a job, by the adapters of `PlanWorktrees` and of the baseline worktrees and by the worktree of an epic, asks `DiskSpace.isShort(projectId, projectRoot)` first and waits for the next pass while it answers `true`; a removal does not ask.
+|`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 
 |The keep-alive of the event streams

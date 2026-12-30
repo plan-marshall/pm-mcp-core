@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -218,9 +219,15 @@ class StartSpacingInterleavingTest {
         supervisor.stopAdmitting();
         ending.end(first, EndCause.RECYCLE);
         second.join(RELEASE_WAIT_MILLIS);
+        List<String> launches;
+        try (var directories = Files.list(base.resolve("run/jobs"))) {
+            launches = directories.map(directory -> directory.getFileName().toString())
+                    .filter(name -> !name.equals(first.generationId())).toList();
+        }
 
         assertAll(
                 () -> assertTrue(reachedTheClaim, "the waiting start claims its slot first"),
+                () -> assertEquals(List.of(), launches, "the prepared launch leaves no files"),
                 () -> assertEquals(WorkerStartRefusal.STOPPED_ADMITTING,
                         assertInstanceOf(WorkerSupervisor.StartOutcome.Declined.class, waiting.get().getFirst(),
                                 "the waiting start is declined").reason(),

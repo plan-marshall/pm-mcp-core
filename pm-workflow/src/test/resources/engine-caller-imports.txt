@@ -1,0 +1,28 @@
+# Imports of workflow.engine that name another package of pm-workflow than workflow.ast - the baseline of
+# EngineImportsTest. These lines reach back into a caller of the engine. A line that is not here fails the test,
+# and a line added here is a change a reviewer reads: the file is meant to lose lines only. No type of the walk of an
+# advance (EngineImportsTest.WALK) may have one.
+# One entry per line: <file name> <imported type>.
+CallBinding.java de.planmarshall.workflow.input.InputValidator
+EntityAddressResolver.java de.planmarshall.workflow.verify.EntityKindRegistry
+ReplanDeclarations.java de.planmarshall.workflow.dsl.ParseResult
+ReplanDeclarations.java de.planmarshall.workflow.dsl.WorkflowParser
+ReplanDeclarations.java de.planmarshall.workflow.plan.UnitReference
+ReplanDeclarations.java de.planmarshall.workflow.verify.DeclarationBounds
+ReplanUnit.java de.planmarshall.workflow.plan.PlanInstanceHeader.Lane
+RevisionGuards.java de.planmarshall.workflow.plan.PlanQGateVerdict
+RevisionWindow.java de.planmarshall.workflow.finalize.PhaseExitCompleteness
+SlotFills.java de.planmarshall.workflow.input.InputValidator
+StatePassage.java de.planmarshall.workflow.plan.CompositionEvent
+StatePassage.java de.planmarshall.workflow.plan.CompositionResult
+StatePassage.java de.planmarshall.workflow.plan.InstanceComposition
+StatePassage.java de.planmarshall.workflow.plan.InstancePosition
+StatePassage.java de.planmarshall.workflow.plan.PlanInstanceComposer
+UnitsInForce.java de.planmarshall.workflow.plan.InstanceUnits
+WorkflowEngine.java de.planmarshall.workflow.plan.CompositionEvent
+WorkflowEngine.java de.planmarshall.workflow.plan.CompositionResult
+WorkflowEngine.java de.planmarshall.workflow.plan.InstanceComposition
+WorkflowEngine.java de.planmarshall.workflow.plan.InstanceUnits
+WorkflowEngine.java de.planmarshall.workflow.verify.VerificationResult
+WorkflowEngine.java de.planmarshall.workflow.verify.WorkflowCatalog
+WorkflowEngine.java de.planmarshall.workflow.verify.WorkflowValidator

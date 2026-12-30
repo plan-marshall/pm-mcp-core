@@ -409,9 +409,12 @@ class WorkerSupervisorStartFailureTest {
         fixture.refuseStart = true;
         var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
         var meanwhile = new AtomicReference<WorkerSupervisor.StartOutcome>();
+        var launches = new ArrayList<Integer>();
         fixture.closeRefusedAnswered.set(() -> {
             fixture.refuseStart = false;
+            launches.add(launchFiles());
             meanwhile.set(supervisor.start(List.of(zeroToolRequest(role, task, failure))).getFirst());
+            launches.add(launchFiles());
         });
 
         supervisor.start(List.of(zeroToolRequest(role, task, failure)));
@@ -420,9 +423,18 @@ class WorkerSupervisorStartFailureTest {
                 "no worker starts for a task that ends");
         assertAll(
                 () -> assertEquals(WorkerStartRefusal.TASK_CLOSING, declined.reason(), "the reason is task_closing"),
+                () -> assertEquals(launches.getFirst(), launches.getLast(), "the declined launch leaves no files"),
                 () -> assertTrue(supervisor.generations().isEmpty(), "no generation is registered"),
                 () -> assertEquals(List.of(task + "/" + role.artifact().name() + "/" + role.harness()),
                         fixture.closedRefused, "the task is closed once in the end"));
+    }
+
+    private int launchFiles() {
+        try (var directories = Files.list(base.resolve("run/jobs"))) {
+            return directories.toList().size();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     @Test

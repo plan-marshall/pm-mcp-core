@@ -1,0 +1,21 @@
+#### entry main
+== 0 start
+step: ended completed SUCCESS
+settled: cmd-4f450980185dc406 test.proceed -> done reason=null job=null raised=null
+settled: cmd-ec814c72a8b88bf8 test.proceed -> done reason=null job=null raised=null
+settled: cmd-9b74a8516a89391b test.proceed -> done reason=null job=null raised=null
+status: {"format_version":1,"scope_type":"plan","scope_id":"golden-plan","title":null,"created_at":"2026-10-12T10:00:00Z","phase_entered_at":"2026-10-12T10:00:00Z","pause":null,"phase":"completed","outcome":null,"terminal_reason":null,"instance_version":null,"setup_aspect":null,"state":"completed","call_stack":[],"slots":{},"loop_back_iteration":0,"retry_counters":{},"commit_attempt_caps":null,"outline_loop_backs":0,"outline_review_revisions":0,"policy_counters":{},"waiver_requests":[],"active_jobs":{},"active_job":null,"active_tasks":{},"pending_condition":null,"updated_at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":1,"event":"entered","node":"host.enter","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":2,"event":"called","node":"method.test-first","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":3,"event":"entered","node":"method-test-first.order","call_path":["method.test-first"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":4,"event":"left","node":"method-test-first.order","call_path":["method.test-first"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":5,"event":"entered","node":"method-test-first.test-task","call_path":["method.test-first"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":6,"event":"left","node":"method-test-first.test-task","call_path":["method.test-first"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":7,"event":"entered","node":"method-test-first.implement-task","call_path":["method.test-first"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":8,"event":"left","node":"method-test-first.implement-task","call_path":["method.test-first"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":9,"event":"entered","node":"method-test-first.done","call_path":["method.test-first"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":10,"event":"left","node":"method-test-first.done","call_path":["method.test-first"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":11,"event":"returned","node":"method.test-first","call_path":[],"phase":"phase-1-init","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":12,"event":"left","node":"host.enter","call_path":[],"phase":"phase-1-init","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":13,"event":"entered","node":"completed","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+

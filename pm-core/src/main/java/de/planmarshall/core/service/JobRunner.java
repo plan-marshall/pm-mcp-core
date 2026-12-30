@@ -47,8 +47,9 @@ public interface JobRunner<R, C> {
 
     /**
      * Starts a job. The job is verified, recorded and launched. While the runtime no longer admits jobs because it
-     * drains, a verified job is recorded as queued instead, never launched, and settled without a process. A start
-     * does not wait for a free build or model slot.
+     * drains, a verified job is recorded as queued instead, never launched, and settled without a process. A verified
+     * job that must wait, as one that writes does for a short disk, is recorded as queued too and launched by the
+     * runner later: the caller does not start it again. A start does not wait for a free build or model slot.
      *
      * @param request what to start
      * @return the id of the started job, or the refusal of the start
@@ -179,8 +180,8 @@ public interface JobRunner<R, C> {
     sealed interface StartResult permits StartResult.Started, StartResult.Refused {
 
         /**
-         * The job was started; or, while the runtime drains, it was recorded as queued, is never launched and is
-         * settled without a process.
+         * The job was started; or it is held and recorded as queued, and the runner launches it later; or, while the
+         * runtime drains, it was recorded as queued, is never launched and is settled without a process.
          *
          * @param jobId the id of the job
          * @since 0.1

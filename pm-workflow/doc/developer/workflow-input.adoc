@@ -242,5 +242,5 @@ one is refused.
   state-level `fills` clause, from the accepted submission or the operator's answer.
 * link:../adr/workflow-engine/017-the-bound-of-a-path-is-the-staging-set.adoc[ADR workflow-engine/017]: the bound of a
   path is the scope's staging set, not its footprint.
-* link:../adr/workflow-engine/018-the-bind-lives-in-the-call.adoc[ADR workflow-engine/018]: the bind is `WorkflowEngine.call`
+* link:../adr/workflow-engine/018-the-bind-lives-in-the-call.adoc[ADR workflow-engine/018]: the bind is `CallBinding.bind`, asked by `EngineWalk.call`,
   over the `InputBindingContext` port, and a refusal is the condition `precondition_unmet`.

@@ -1,0 +1,20 @@
+#### entry main
+== 0 start
+step: resting replan.assess awaits TASK_SETTLED
+status: {"format_version":1,"scope_type":"plan","scope_id":"golden-plan","title":null,"created_at":"2026-10-12T10:00:00Z","phase_entered_at":"2026-10-12T10:00:00Z","pause":null,"phase":"phase-1-init","outcome":null,"terminal_reason":null,"instance_version":null,"setup_aspect":null,"state":"replan.assess","call_stack":[{"caller_workflow_id":"plan","caller_state_id":"host.enter","subworkflow_id":"replan","entry":"main","bound_args":{},"arg_sources":{},"command_id":"cmd-f465b9a16a9e786e","correlation_id":"cor-afcd1d7b39a820e2","pushed_at":"2026-10-12T10:00:00Z"}],"slots":{},"loop_back_iteration":0,"retry_counters":{},"commit_attempt_caps":null,"outline_loop_backs":0,"outline_review_revisions":0,"policy_counters":{},"waiver_requests":[],"active_jobs":{},"active_job":{"state_id":"replan.assess","job_id":"replan.assess"},"active_tasks":{"change":{"queue_task_id":"qt-0000000000000001","role":"planner","state":"queued","outcome":null,"reason":null}},"pending_condition":null,"updated_at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":1,"event":"entered","node":"host.enter","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":2,"event":"called","node":"replan","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":3,"event":"entered","node":"replan.assess","call_path":["replan"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+== 1 TasksSettled
+step: ended completed SUCCESS
+settled: cmd-9b74a8516a89391b test.proceed -> done reason=null job=null raised=null
+status: {"format_version":1,"scope_type":"plan","scope_id":"golden-plan","title":null,"created_at":"2026-10-12T10:00:00Z","phase_entered_at":"2026-10-12T10:01:00Z","pause":null,"phase":"completed","outcome":null,"terminal_reason":null,"instance_version":null,"setup_aspect":null,"state":"completed","call_stack":[],"slots":{},"loop_back_iteration":0,"retry_counters":{},"commit_attempt_caps":null,"outline_loop_backs":0,"outline_review_revisions":0,"policy_counters":{},"waiver_requests":[],"active_jobs":{},"active_job":null,"active_tasks":{},"pending_condition":null,"updated_at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":4,"event":"left","node":"replan.assess","call_path":["replan"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":"approved","instance_version":1,"at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":5,"event":"entered","node":"replan.apply","call_path":["replan"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":6,"event":"left","node":"replan.apply","call_path":["replan"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":"done","instance_version":1,"at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":7,"event":"entered","node":"replan.replanned","call_path":["replan"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":8,"event":"left","node":"replan.replanned","call_path":["replan"],"caller_path":["host.enter"],"phase":"phase-1-init","outcome":"replanned","instance_version":1,"at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":9,"event":"returned","node":"replan","call_path":[],"phase":"phase-1-init","outcome":"replanned","instance_version":1,"at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":10,"event":"left","node":"host.enter","call_path":[],"phase":"phase-1-init","outcome":"replanned","instance_version":1,"at":"2026-10-12T10:01:00Z"}
+history: {"format_version":1,"seq":11,"event":"entered","node":"completed","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:01:00Z"}
+

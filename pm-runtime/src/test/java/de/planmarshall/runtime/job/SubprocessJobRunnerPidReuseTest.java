@@ -154,7 +154,7 @@ class SubprocessJobRunnerPidReuseTest {
         replay(info, handle, process);
         var launched = new PmExecLauncher.Launched(process, ProcessHandle.current().pid());
 
-        var cancelBeforeGroup = runner.terminateByHandle(JobId.random(JobId.Kind.GIT), launched);
+        var cancelBeforeGroup = runner.terminateByHandle(JobId.random(JobId.Kind.GIT), launched).cancelBeforeGroup();
 
         assertAll(
                 () -> assertFalse(cancelBeforeGroup, "an unreadable instant reaches no group"),

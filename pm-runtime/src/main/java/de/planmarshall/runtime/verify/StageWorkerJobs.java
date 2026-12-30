@@ -77,8 +77,8 @@ public final class StageWorkerJobs implements StageWorkers {
      */
     static final Duration HELD_WAIT_LEAD = TerminationProtocol.GRACE_PERIOD.plusSeconds(1);
 
-    /** How long a cancel is waited for: the grace and the drain's margin, so the workspace goes only after the end. */
-    static final Duration CANCEL_SETTLE = TerminationProtocol.GRACE_PERIOD.plusSeconds(10);
+    /** How long a cancel is waited for: the longest termination and the drain's margin, so the workspace goes last. */
+    static final Duration CANCEL_SETTLE = TerminationProtocol.LONGEST_TERMINATION.plusSeconds(10);
 
     private final WorkerJobs jobs;
 
