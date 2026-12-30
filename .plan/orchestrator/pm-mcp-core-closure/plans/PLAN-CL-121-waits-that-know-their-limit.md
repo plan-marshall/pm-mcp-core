@@ -171,7 +171,7 @@ Four waits decide too early or never. A CI run that has not started yet is taken
 
 - Depends on: PLAN-CL-118
 - Waits outside this epic: none.
-- Overlaps: `WorkflowStatus` and the pins of `pm-core` with PLAN-CL-122; `HeadlessBlock` with its test, the profile schema, `core-profile.adoc` and `WorkerSupervisor` with PLAN-CL-123 and the profile schema with its validator with PLAN-CL-126, so not beside either: one after the other, in any order; Store Schemas 12 with PLAN-CL-125; `RuntimeLogMessages` and the package document with PLAN-CL-127.
+- Overlaps: `WorkflowStatus` and the pins of `pm-core` with PLAN-CL-122; `HeadlessBlock` with its test, the profile schema, `core-profile.adoc` and `WorkerSupervisor` with PLAN-CL-123 and the profile schema with its validator with PLAN-CL-126, so not beside either: one after the other, in any order; Store Schemas 12 with PLAN-CL-125; `report-event.schema.json` with its tests and `AuditEvent` with PLAN-KIT-24 of `pm-mcp-core-kit`, `AuditEvent` also with PLAN-KIT-20: the later one reads them again; `RuntimeLogMessages` and the package document with PLAN-CL-127.
 
 ## Hand-Off Command
 

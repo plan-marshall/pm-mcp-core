@@ -163,7 +163,7 @@ A finding of an analysis tool that arrives after the push costs a commit, a CI r
 
 - Depends on: none
 - Waits outside this epic: the landing of PLAN-KIT-20 of `pm-mcp-core-kit`, whose deliverable 4 builds the digest of an installation that deliverable 3 uses.
-- Overlaps: `EnrolmentCodec`, the form of a provider id and `analysis-result.schema.json` with PLAN-CL-122, better after it; the enrolment, `ArgumentCheck` and the pins with PLAN-CL-124, so one after the other; `host-tools.schema.json` with PLAN-CL-123; `ArgumentCheck` with PLAN-AR-37 and PLAN-AR-38; `PlanFacts` with PLAN-SE-06 of `pm-mcp-core-shared-engine`; Store Schemas 12 with PLAN-CL-121; `ExecutableCheck`, `JobConfinementComposer` and `SubprocessJobRunner` with PLAN-CL-127, so one after the other; the pins of `pm-runtime` with PLAN-CL-123 and PLAN-CL-126.
+- Overlaps: `EnrolmentCodec`, the form of a provider id and `analysis-result.schema.json` with PLAN-CL-122, better after it; the enrolment, `ArgumentCheck` and the pins with PLAN-CL-124, so one after the other; `host-tools.schema.json` with PLAN-CL-123; `ArgumentCheck` with PLAN-AR-37, and with the enrolment with PLAN-AR-40 of `pm-mcp-core-architecture`; `JobEnvironmentComposer` and `UpstreamServerLauncher` with PLAN-KIT-22 of `pm-mcp-core-kit`; `CompositionRules` with PLAN-SE-06 and `PlanFacts` with PLAN-SE-14 of `pm-mcp-core-shared-engine`; Store Schemas 12 with PLAN-CL-121; `ExecutableCheck`, `JobConfinementComposer` and `SubprocessJobRunner` with PLAN-CL-127, so one after the other; the pins of `pm-runtime` with PLAN-CL-123 and PLAN-CL-126.
 
 ## Hand-Off Command
 

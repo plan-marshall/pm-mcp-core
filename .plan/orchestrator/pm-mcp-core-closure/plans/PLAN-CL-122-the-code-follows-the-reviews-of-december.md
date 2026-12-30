@@ -176,7 +176,7 @@ The document reviews between 2026-12-27 and 2026-12-29 changed or sharpened the 
 
 - Depends on: none
 - Waits outside this epic: none. PLAN-SE-04 of `pm-mcp-core-shared-engine` has landed (#1353, `729a6150d`), and this spec was read again at `8bb222261`: the rule stands in `PlanStructureCheck`, its findings in the golden files. The clients' epic `ui-improvements-3` waits for deliverable 5.
-- Overlaps: `WorkflowStatus` with its schema and the pins of `pm-core` with PLAN-CL-121 (which adds a typed read there), so not beside it without the operator's word; the pins, `core-store.adoc` and the registers with PLAN-CL-119; `EngineFixtures` alone with PLAN-SE-02 of `pm-mcp-core-shared-engine`, which holds nothing back; the pins with PLAN-CL-123 to PLAN-CL-126; `analysis-result.schema.json` and the project's `code_analysis` with PLAN-CL-125.
+- Overlaps: `WorkflowStatus` with its schema and the pins of `pm-core` with PLAN-CL-121 (which adds a typed read there), so not beside it without the operator's word; `EpicCancel` with PLAN-CL-127, which follows this plan; `EnrolmentCodec` with PLAN-CL-124 and with PLAN-AR-40 of `pm-mcp-core-architecture`; `ChangeLedgerRowStepTest` alone with PLAN-AR-38 and PLAN-AR-39; `EngineFixtures`, `WorkflowEngineTest`, `VerificationRule` and `AdditionalRulesTest` with PLAN-SE-03, PLAN-SE-05 and PLAN-SE-10 of `pm-mcp-core-shared-engine`, none of which is emitted yet; none of these holds this plan back; the pins with PLAN-CL-123 to PLAN-CL-126; `analysis-result.schema.json` and the project's `code_analysis` with PLAN-CL-125.
 
 ## Hand-Off Command
 
