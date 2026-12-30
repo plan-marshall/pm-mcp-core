@@ -66,7 +66,7 @@ public final class RestatedSetDetector implements Detector {
     /** The members a set needs before a difference of one member still reads as the same set. */
     private static final int DRIFT_SIZE = 3;
 
-    /** A set the footprint declares; {@code position} is {@code null} for an enum, whose constants are no literal list. */
+    /** A set the footprint declares; {@code position} is {@code null} for an enum, which has no literal list. */
     @Builder
     private record Declared(String path, String name, Set<String> members, @Nullable Integer position) {
     }

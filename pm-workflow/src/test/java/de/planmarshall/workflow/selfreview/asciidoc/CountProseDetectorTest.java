@@ -207,7 +207,7 @@ class CountProseDetectorTest {
         void quotedValue(String attributes, String count) {
             var table = "\n\n" + attributes.replace('~', '\n') + "\n|===\n|Name |Text\n|a |b\n|c |d\n|===\n";
 
-            assertTrue(added("== A\n\nThe " + count + " rows:" + table).isEmpty(), "the rows of data");
+            assertTrue(added("== A\n\nThe " + count + " rows:" + table).isEmpty(), "the rows of data have this count");
             assertEquals(1, added("== A\n\nThe nine rows:" + table).size(), "the size of the table is known");
         }
 
