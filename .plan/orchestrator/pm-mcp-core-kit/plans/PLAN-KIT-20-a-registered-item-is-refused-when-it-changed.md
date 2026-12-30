@@ -43,7 +43,7 @@ An item of the kit is checked once, at its intake. This plan takes it out of use
 
 - Workflow rules: tests first; R10; R13; R11 (one ADR per decision, next free number on `origin/main`); R12; no dependency or POM change without asking; assertion messages 20-60 characters; generator test data; no new hand-written test double (EasyMock).
 - Build: `verify -Ppre-commit` (rewrites reviewed and committed), then `verify`, then `verify -Pcoverage`, and `verify -Pintegration-tests` for `pm-core` and `pm-runtime` where the change touches the module. Sonar: 0 open findings and a green quality gate at the final head; a dismissal or a merge on a red gate is the operator's word.
-- The consents and the unattended update are PLAN-KIT-21; nothing here updates an item.
+- The consents are PLAN-KIT-21 and the unattended update PLAN-KIT-24; nothing here updates an item.
 - Owed outside: the relay's comparison call and `upstream_unavailable`, the caller that serves `skill://pm/ext/`, the act of `kit_refused` (`plan-marshall-mcp`).
 
 ## Claim Labels
@@ -91,7 +91,7 @@ An item of the kit is checked once, at its intake. This plan takes it out of use
 ## Dependencies and Sequencing
 
 - Depends on: none
-- Overlaps with (read 2026-12-30): PLAN-KIT-16 works in the same package `runtime.kit`: one after the other, in either order. PLAN-CL-120 of `pm-mcp-core-closure` has landed (#1351, #1359, #1365). PLAN-CL-119 of the same epic runs (part 2 is #1369) and shares `ConfigFileKindPinTest.java` of `pm-core`, `doc/Traceability.adoc` and `doc/plans/owed-outside.adoc`: the second to land merges them. No file of `pm-workflow` is touched.
+- Overlaps with (read 2026-12-30): PLAN-KIT-23 works in the same package `runtime.kit`, and a test of PLAN-KIT-16 calls `KitRegistryStore.changeStatus`: one after the other, in either order. PLAN-CL-120 of `pm-mcp-core-closure` has landed (#1351, #1359, #1365). PLAN-CL-119 of the same epic runs (part 2 is #1369) and shares `ConfigFileKindPinTest.java` of `pm-core`, `doc/Traceability.adoc` and `doc/plans/owed-outside.adoc`: the second to land merges them. No file of `pm-workflow` is touched.
 - Adjacent to: PLAN-KIT-21 builds on deliverable 1, and PLAN-CL-125 of `pm-mcp-core-closure` waits for deliverable 4. Nothing more is added to this plan, so that both can start.
 
 ## Hand-Off Command

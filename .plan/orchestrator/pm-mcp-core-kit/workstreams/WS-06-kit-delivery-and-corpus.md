@@ -29,6 +29,7 @@ corpus topics are in `pm-corpus`.
 | PLAN-KIT-16-kit-task-delivery-and-plan-kit | staged | `tools[]` producer, plan kit, adopt; PLAN-SE-02 has landed; its read of a refused skill moved to PLAN-KIT-20 |
 | PLAN-KIT-17-kit-model-work-leftovers | staged | `kit-item` topic rule, machine qualification checks; waits outside on PLAN-CL-38 |
 | PLAN-KIT-19-kit-item-corpus-items | staged | placement decided 2026-12-21: `pm-corpus` here (the 2026-12-16 decision is superseded); corrects the owed-outside row |
+| PLAN-KIT-23-the-screening-of-an-intake-and-the-kits-levels | staged | cut out of PLAN-KIT-16 on 2026-12-30; works in `runtime.kit` alone |
 
 ## Sequencing and Surface Notes
 
