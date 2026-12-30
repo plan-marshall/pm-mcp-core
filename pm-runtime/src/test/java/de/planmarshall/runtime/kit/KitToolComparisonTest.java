@@ -82,11 +82,11 @@ class KitToolComparisonTest {
     }
 
     @Test
-    @DisplayName("an added tool and a schema whose members stand in another order write nothing")
+    @DisplayName("an added tool, a reordered schema and a numeric scale write nothing")
     void addedToolAndReorderedSchema() {
         var tool = KitItemFixtures.tool("navigate");
         var reordered = KitTool.builder().name(tool.name()).description(tool.description()).inputSchema(schema(
-                "{\"properties\": {\"depth\": {\"maximum\": 3, \"type\": \"integer\"}}, \"type\": \"object\"}"))
+                "{\"properties\": {\"depth\": {\"maximum\": 3.0, \"type\": \"integer\"}}, \"type\": \"object\"}"))
                 .build();
         var added = KitItemFixtures.tool("back");
         var server = record(tool);
@@ -200,6 +200,26 @@ class KitToolComparisonTest {
                 () -> assertEquals(List.of("navigate"), result.changedTools(), "the missing tool is a change"),
                 () -> assertTrue(result.refused(), "the refusal is written"),
                 () -> assertEquals(1, events.size(), "one audit record is written"));
+    }
+
+    @Test
+    @DisplayName("a stale comparison does not refuse a readmitted server with another tool record")
+    void staleComparisonDoesNotRefuseReadmittedEntry() {
+        var base = KitItemFixtures.tool("navigate");
+        var recorded = KitTool.builder().name("navigate").description(null).inputSchema(base.inputSchema()).build();
+        var offered = KitTool.builder().name("navigate").description("").inputSchema(base.inputSchema()).build();
+        var server = record(recorded);
+        var readmitted = server.toBuilder().server(new KitServer(true, 5, null, List.of(offered))).build();
+        var revision = fixture.registry.update(readmitted, fixture.registry.read().revision()).revision();
+
+        var result = comparison.compare(server, List.of(offered));
+
+        assertAll("The stale comparison",
+                () -> assertEquals(List.of("navigate"), result.changedTools(), "the value difference is seen"),
+                () -> assertFalse(result.refused(), "the readmitted entry is not refused"),
+                () -> assertEquals(revision, fixture.registry.read().revision(), "the revision stays unchanged"),
+                () -> assertEquals(KitStatus.active(), fixture.registry.read().registered().get(serverId).status(),
+                        "the readmitted server stays active"));
     }
 
     @Test

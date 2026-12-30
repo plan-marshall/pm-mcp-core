@@ -28,6 +28,7 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import java.time.Instant;
@@ -151,7 +152,7 @@ final class UpstreamFixture {
             try {
                 var target = source.resolveSibling(source.getFileName() + "-executable");
                 if (!Files.exists(target)) {
-                    Files.copy(source, target);
+                    Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
                 }
                 Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwx------"));
                 return target;

@@ -137,13 +137,20 @@ final class KitIntakeRecorder {
         }
         try {
             var lines = Files.readAllLines(marker);
+            if (lines.size() < 3) {
+                return false;
+            }
             var pid = Long.parseLong(lines.getFirst().strip());
-            var started = lines.size() > 1 ? lines.get(1).strip() : "-";
+            var started = lines.get(1).strip();
+            var intakeId = lines.get(2).strip();
+            if (!Files.isDirectory(area(base, intakeId))) {
+                return false;
+            }
             return ProcessHandle.of(pid).filter(ProcessHandle::isAlive)
                     .filter(handle -> "-".equals(started) || handle.info().startInstant().map(Object::toString)
                             .orElse("-").equals(started))
                     .isPresent();
-        } catch (IOException | NoSuchElementException | NumberFormatException _) {
+        } catch (IOException | NoSuchElementException | IllegalArgumentException _) {
             return false;
         }
     }
@@ -429,7 +436,7 @@ final class KitIntakeRecorder {
 
     private KitRegistry revertEntry(Undo undo) {
         var reverted = undo.previous == null ? ports.registry().remove(undo.item.id(), undo.written).registry()
-                : ports.registry().update(undo.previous, undo.written);
+                : ports.registry().restoreEntry(undo.previous, undo.written);
         undo.written = reverted.revision();
         return reverted;
     }

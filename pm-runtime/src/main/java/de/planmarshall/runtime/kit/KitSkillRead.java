@@ -104,6 +104,11 @@ public final class KitSkillRead {
         if (item == null || item.kind() != KitItemKind.SKILL) {
             return Optional.empty();
         }
+        if (item.status().state() == KitStatus.State.REFUSED) {
+            var reason = Objects.requireNonNull(item.status().reason());
+            return Optional.of(new Result.Refused(reason, new KitLevelOneReport(List.of(
+                    new KitLevelOneReport.Finding(id, reason, "refused", null)))));
+        }
         var directory = KitIntakeRecorder.skillDirectory(base, id);
         if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
             var report = changed(item, Map.of());
@@ -117,12 +122,17 @@ public final class KitSkillRead {
                     new KitLevelOneReport(List.of(new KitLevelOneReport.Finding(id,
                             KitLevelOneReport.FILE_UNREADABLE, "directory", null)))));
         }
+        var currentDigests = files.digests();
+        if (item.digests().keySet().stream().anyMatch(file -> !currentDigests.containsKey(file))) {
+            var report = changed(item, currentDigests);
+            return Optional.of(refuse(item, report.findings().getFirst().reason(), report));
+        }
         var checked = levelOne.check(id, files);
         KitLevelOneReport report;
         if (checked.report().refused()) {
             report = checked.report();
-        } else if (!files.digests().equals(item.digests())) {
-            report = changed(item, files.digests());
+        } else if (!currentDigests.equals(item.digests())) {
+            report = changed(item, currentDigests);
         } else {
             return Optional.of(new Result.Served(item, checked.cleaned()));
         }

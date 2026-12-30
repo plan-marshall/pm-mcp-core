@@ -164,6 +164,21 @@ class KitSkillReadTest {
         }
 
         @Test
+        @DisplayName("a missing SKILL.md counts as content changed, not bounds exceeded")
+        void missingSkillFile() throws IOException {
+            install(skillFiles());
+            Files.delete(KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE));
+
+            var result = read();
+
+            assertAll(
+                    () -> assertEquals(KitLevelOneReport.CONTENT_CHANGED, refusalReason(result),
+                            "a missing SKILL.md counts as changed"),
+                    () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
+                            fixture.registry.read().registered().get(itemId).status(), "the entry is refused"));
+        }
+
+        @Test
         @DisplayName("a missing directory counts as changed and refuses the entry")
         void missingDirectory() {
             install(skillFiles());
@@ -257,6 +272,24 @@ class KitSkillReadTest {
     class RefusalAndEntry {
 
         @Test
+        @DisplayName("a refused skill whose files are restored by hand is still refused")
+        void restoredFilesStillRefused() throws IOException {
+            install(skillFiles());
+            var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
+            Files.writeString(installed, "# " + word() + "\n");
+            read();
+            Files.writeString(installed, skillFiles().get(KitDigests.SKILL_FILE));
+
+            var result = read();
+
+            assertAll(
+                    () -> assertEquals(KitLevelOneReport.CONTENT_CHANGED, refusalReason(result),
+                            "the recorded refusal reason is kept"),
+                    () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
+                            fixture.registry.read().registered().get(itemId).status(), "the item stays refused"));
+        }
+
+        @Test
         @DisplayName("a second read of a refused item writes nothing")
         void secondReadWritesNothing() throws Exception {
             install(skillFiles());
@@ -331,6 +364,7 @@ class KitSkillReadTest {
             var marker = KitIntakeRecorder.inProgressMarker(base, itemId);
             try {
                 Files.createDirectories(marker.getParent());
+                Files.createDirectories(KitIntakeRecorder.area(base, "intake"));
                 Files.writeString(marker, "999999999\n-\nintake");
                 var result = read();
 
@@ -363,6 +397,7 @@ class KitSkillReadTest {
             var marker = KitIntakeRecorder.inProgressMarker(base, itemId);
             try {
                 Files.createDirectories(marker.getParent());
+                Files.createDirectories(KitIntakeRecorder.area(base, "intake"));
                 var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
                 Files.writeString(marker, ProcessHandle.current().pid() + "\n" + started + "\nintake");
                 var result = read();

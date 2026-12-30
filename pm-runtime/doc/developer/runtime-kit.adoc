@@ -509,11 +509,11 @@ registry write and its file move, so the read writes no refusal in that window w
 (link:../adr/runtime-kit/021-the-read-of-a-registered-skill-refuses-it-and-yields-to-an-intake.adoc[ADR runtime-kit/021]).
 
 `KitToolComparison.compare(server, offered)` compares each recorded tool by name (description, input schema, output
-schema, annotations by JSON value; added tools and another member order are no change), refuses with `tools_changed`,
-and appends one `kit_tools_changed` audit record naming the changed tools
+schema, annotations by JSON value; added tools and another member order are no change), refuses with `tools_changed`
+when the refusal is written, and then appends one `kit_tools_changed` audit record naming the changed tools
 (link:../adr/runtime-kit/022-the-tool-comparison-compares-recorded-tools-by-value-and-audits-the-change.adoc[ADR runtime-kit/022]).
-`KitProgramRefusal` implements the upstream port: every registered server of the template and pin becomes
-`program_unverified` (link:../adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]).
+`KitProgramRefusal` implements the upstream port: every registered server of the template and pin that is not already
+refused becomes `program_unverified` (link:../adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]).
 `KitNeedsOperator(registry, origin)` contributes the kind `kit_refused` for the machine or one project.
 
 == Specification Tracing

@@ -172,6 +172,20 @@ public final class KitRegistryStore {
     }
 
     /**
+     * Restores an entry a failed confirmation wrote over, keeping the revision check and skipping the replacement
+     * check: the entry restored may be a refused replacement that no ordinary update may write.
+     *
+     * @param item     the entry to restore
+     * @param revision the revision the confirmation left
+     * @return the registry as it was written
+     * @throws SettingsConflict if the document holds another revision
+     */
+    KitRegistry restoreEntry(KitItemRecord item, long revision) {
+        Objects.requireNonNull(item, "item");
+        return change(revision, registry -> with(registry, item));
+    }
+
+    /**
      * Marks a registered item refused with the reason when it is still the entry the caller checked. A write that
      * meets another revision reads the registry again and applies the condition to the entry as it stands then; an
      * item that is refused already is not written again, so the revision stays.

@@ -333,6 +333,18 @@ class UpstreamProgramPinTest {
     }
 
     @Test
+    @DisplayName("a relative script that crosses a symbolic link is refused outside the pin")
+    void relativeScriptAcrossSymlinkRefused() throws IOException {
+        var prefix = packageFixture(0);
+        var target = Files.createDirectories(pool.projectRoot.resolve("deep/sub"));
+        writeProgram(target.getParent().resolve("server.sh"));
+        var link = Files.createSymbolicLink(pool.projectRoot.resolve("link"), pool.projectRoot.relativize(target));
+        var spec = packageSpec(prefix, link.getFileName() + "/../server.sh");
+
+        refused(UpstreamFixture.catalogue(pool.base, spec), spec);
+    }
+
+    @Test
     @DisplayName("an unchanged executable and package start, also with a directory outside the pin")
     void matchedControlsStart() throws Exception {
         var program = executable(temp.resolve("executable/server"));

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
 
+import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
 
@@ -91,8 +92,8 @@ public final class KitToolComparison {
         if (changed.isEmpty()) {
             return new Result(List.of(), false);
         }
-        Predicate<KitItemRecord> checked = entry -> entry.kind() == KitItemKind.SERVER && entry.digests()
-                .equals(server.digests());
+        Predicate<KitItemRecord> checked = entry -> entry.kind() == KitItemKind.SERVER
+                && entry.digests().equals(server.digests()) && Objects.equals(entry.server(), server.server());
         var written = registry.refuse(server.id(), TOOLS_CHANGED, checked);
         if (written) {
             audit.append(AuditEvent.kitToolsChanged(server.id(), changed));
@@ -102,8 +103,37 @@ public final class KitToolComparison {
 
     private static boolean same(KitTool recorded, KitTool now) {
         return Objects.equals(recorded.description(), now.description())
-                && Objects.equals(recorded.inputSchema(), now.inputSchema())
-                && Objects.equals(recorded.outputSchema(), now.outputSchema())
-                && Objects.equals(recorded.annotations(), now.annotations());
+                && jsonEquals(recorded.inputSchema(), now.inputSchema())
+                && jsonEquals(recorded.outputSchema(), now.outputSchema())
+                && jsonEquals(recorded.annotations(), now.annotations());
+    }
+
+    private static boolean jsonEquals(@org.jspecify.annotations.Nullable JsonValue left,
+            @org.jspecify.annotations.Nullable JsonValue right) {
+        if (left == null || right == null) {
+            return left == right;
+        }
+        if (left instanceof JsonValue.JsonObject l && right instanceof JsonValue.JsonObject r) {
+            if (!l.members().keySet().equals(r.members().keySet())) {
+                return false;
+            }
+            return l.members().entrySet().stream()
+                    .allMatch(entry -> jsonEquals(entry.getValue(), r.members().get(entry.getKey())));
+        }
+        if (left instanceof JsonValue.JsonList l && right instanceof JsonValue.JsonList r) {
+            if (l.elements().size() != r.elements().size()) {
+                return false;
+            }
+            for (var index = 0; index < l.elements().size(); index++) {
+                if (!jsonEquals(l.elements().get(index), r.elements().get(index))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        if (left instanceof JsonValue.JsonNumber l && right instanceof JsonValue.JsonNumber r) {
+            return l.value().compareTo(r.value()) == 0;
+        }
+        return left.equals(right);
     }
 }

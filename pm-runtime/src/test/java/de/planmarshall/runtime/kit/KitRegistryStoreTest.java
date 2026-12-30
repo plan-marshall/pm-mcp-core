@@ -201,6 +201,28 @@ class KitRegistryStoreTest {
         }
 
         @Test
+        @DisplayName("a restore brings back a refused replacing entry without the replacement check")
+        void restoreRefusedReplacement() {
+            var fitting = skill(id("b")).toBuilder().provides(JOB).build();
+            store.add(fitting, 0L);
+            store.replace(shipped.id(), fitting.id(), 1L);
+            store.refuse(fitting.id(), "level_1", entry -> true);
+            var refused = store.read().registered().get(fitting.id());
+            var active = refused.toBuilder().status(KitStatus.active()).build();
+            var revision = store.read().revision();
+            store.restoreEntry(active, revision);
+            revision = store.read().revision();
+
+            var restored = store.restoreEntry(refused, revision);
+
+            assertAll("The restored refused replacement",
+                    () -> assertEquals(refused, restored.registered().get(fitting.id()),
+                            "the refused replacement is restored"),
+                    () -> assertEquals(List.of(shipped.item()), restored.available(),
+                            "the shipped item is available again"));
+        }
+
+        @Test
         @DisplayName("a status change refuses the status refused, which only refuse writes")
         void changeStatusRefusesRefused() {
             var item = skill(id("b"));

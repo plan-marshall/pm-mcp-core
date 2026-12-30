@@ -40,6 +40,7 @@ class KitIntakeMarkerTest {
 
     private void writeMarker(String content) throws IOException {
         Files.createDirectories(marker().getParent());
+        Files.createDirectories(KitIntakeRecorder.area(base, "intake"));
         Files.writeString(marker(), content);
     }
 

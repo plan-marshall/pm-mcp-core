@@ -75,8 +75,8 @@ the job id of the worker job, never the stable worker name.
 wake-up reschedules the remaining time when it fires early, `callBegan()` and `callEnded()` count the calls in flight,
 during which it does not expire, and `cancel()` ends it.
 
-|`UpstreamRefusal` |The typed refusal with the closed reasons `template_unknown`, `update_available`,
-`catalogue_unreadable` and `proxy_not_allowlisted`, each carrying the refused template reference.
+|`UpstreamRefusal` |The typed refusal with the closed reasons of `UpstreamRefusal.Reason`, each carrying the refused
+template reference.
 |===
 
 == Launch, Confinement and Egress
@@ -377,7 +377,7 @@ directory and a regular file outside the pin is refused with a message naming th
 start and is not re-verified. The refusal crosses to the kit registry through the port `UpstreamProgramRefusal`; the
 kit implements it as `KitProgramRefusal` and refuses every item of the template and pin
 (link:../adr/runtime-job/048-the-installation-digest-and-the-verification-window.adoc[ADR runtime-job/048],
-link:../adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]). The `argv` allowlist
+link:../adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]). The `env` allowlist
 of the template still has to name `HTTPS_PROXY` when it names `egress_hosts` (ADR runtime-upstream/007). A forced end
 after the drain deadline names a leader that has not exited five seconds after `SIGKILL` among the failed instances, not
 among the terminated ones (ADR runtime-upstream/008).

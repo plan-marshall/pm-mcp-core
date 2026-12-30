@@ -476,7 +476,6 @@ public final class UpstreamServerLauncher {
             if (!named.isAbsolute()) {
                 named = workingDirectory.resolve(named);
             }
-            named = named.normalize();
             if (!Files.isRegularFile(named)) {
                 continue;
             }
