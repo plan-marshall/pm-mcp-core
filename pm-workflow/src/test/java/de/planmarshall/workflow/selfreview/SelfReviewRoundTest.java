@@ -548,6 +548,58 @@ class SelfReviewRoundTest {
         }
 
         @Test
+        @DisplayName("two files that changed places in several changes name the one who removed the guard before")
+        void swapOfSeveralChanges() {
+            var other = UNGUARDED.replace("write(name)", "save(name, 1)");
+            var files = List.of(new ChangedContent("B.java", "A.java", GUARDED, UNGUARDED),
+                    new ChangedContent("A.java", "B.java", UNGUARDED.replace("write(name)", "save(name)"), other));
+            var first = new FileVersion("B.java", "TASK-1", other);
+            var removal = new FileVersion("A.java", "TASK-2", UNGUARDED);
+            var away = new FileVersion("A.java", "TASK-3", null);
+            var kept = new FileVersion("tmp.java", "TASK-3", UNGUARDED);
+            var last = new FileVersion("B.java", "TASK-6", UNGUARDED);
+
+            assertEquals("TASK-2", removedBy(files, first,
+                    new FileVersion("A.java", "TASK-1", GUARDED.replace("write(name)", "write(name, 1)")), removal,
+                    away, kept, new FileVersion("B.java", "TASK-4", null), new FileVersion("A.java", "TASK-4", other),
+                    new FileVersion("tmp.java", "TASK-6", null), last), "the edit of both files moved nothing");
+            assertEquals("TASK-2", removedBy(files, first, removal, away, kept,
+                    new FileVersion("B.java", "TASK-4", null), new FileVersion("tmp2.java", "TASK-4", other),
+                    new FileVersion("tmp2.java", "TASK-5", null), new FileVersion("A.java", "TASK-5", other),
+                    new FileVersion("tmp.java", "TASK-6", null), last), "no change wrote both paths");
+        }
+
+        @Test
+        @DisplayName("two files that changed places name nobody when the only change of both shows no move")
+        void editOfBothWithoutAMove() {
+            var files = List.of(new ChangedContent("B.java", "A.java", GUARDED, UNGUARDED),
+                    new ChangedContent("A.java", "B.java", "class Old { }", "class Other { }"));
+            var edited = new FileVersion("A.java", "TASK-1", UNGUARDED.replace("write(name)", "write(name, 1)"));
+
+            assertNull(removedBy(files, new FileVersion("B.java", "TASK-1", "class Old { int a; }"), edited),
+                    "the versions do not tell of the move");
+            assertNull(removedBy(files, edited), "one edited file tells of no move either");
+        }
+
+        @Test
+        @DisplayName("a file that lay under a third path names only one who removed the guard before or after")
+        void renamedOverAThirdPath() {
+            var renamed = new ChangedContent("new/A.java", "old/A.java", GUARDED, UNGUARDED);
+            var away = new FileVersion("old/A.java", "TASK-2", null);
+            var edited = new FileVersion("tmp/A.java", "TASK-3", UNGUARDED);
+            var left = new FileVersion("tmp/A.java", "TASK-4", null);
+
+            assertNull(removedBy(renamed, away, new FileVersion("tmp/A.java", "TASK-2", GUARDED), edited, left,
+                    new FileVersion("new/A.java", "TASK-4", UNGUARDED)), "nobody follows the text to that path");
+            assertEquals("TASK-1", removedBy(renamed, new FileVersion("old/A.java", "TASK-1", UNGUARDED), away,
+                    new FileVersion("tmp/A.java", "TASK-2", UNGUARDED), left,
+                    new FileVersion("new/A.java", "TASK-4", UNGUARDED)), "the guard was gone before the moves");
+            assertEquals("TASK-5", removedBy(renamed, away, new FileVersion("tmp/A.java", "TASK-2", GUARDED), left,
+                    new FileVersion("new/A.java", "TASK-4", GUARDED),
+                    new FileVersion("new/A.java", "TASK-5", UNGUARDED)), "the guard went after the moves");
+        }
+
+        @Test
         @DisplayName("two files that changed places over a third path name the one who removed the guard before")
         void swappedOverAThirdPath() {
             var other = "class Other { }";
