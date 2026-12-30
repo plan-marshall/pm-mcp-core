@@ -115,6 +115,20 @@ class BuildLogParsersTest {
     }
 
     @Test
+    @DisplayName("a clean lint line is no success marker of an e2e gate without a pytest summary")
+    void cleanCheckLineNeedsTestsUnderE2e() {
+        var lintOnly = PARSERS.require("pyproject").parse("e2e", "All checks passed!\n", false).orElseThrow();
+        var withTests = PARSERS.require("pyproject")
+                .parse("e2e", "All checks passed!\n=== 2 passed in 0.10s ===\n", false).orElseThrow();
+
+        assertAll("the e2e gate claims tests",
+                () -> assertFalse(lintOnly.successMarker(),
+                        "a clean check alone is no success marker of e2e"),
+                () -> assertTrue(withTests.successMarker(),
+                        "a pytest summary with the clean check admits the marker"));
+    }
+
+    @Test
     @DisplayName("a measured failing Jest summary contradicts a success without a diagnostic")
     void jestSummaryWithFailingTestsContradicts() {
         var parse = PARSERS.require("npm").parse("test", "Tests: 1 failed, 1 total\n", false);

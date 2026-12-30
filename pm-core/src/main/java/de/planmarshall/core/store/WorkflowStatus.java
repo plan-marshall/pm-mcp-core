@@ -247,13 +247,13 @@ boolean postRunOnly) {
     static final Pattern SETUP_ASPECT = Pattern.compile("^[a-z][a-z0-9_]*$");
 
     private static final Pattern SCOPE_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
-    private static final Pattern SCOPE_JOB_ID = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");
+    private static final Pattern SCOPE_JOB_ID = Pattern.compile("^[bcgpv]-[0-9a-f]{16}$");
     private static final Pattern BOUND_JOB_ID = Pattern
-            .compile("^(?:[bcgp]-[0-9a-f]{16}|[a-z][a-z0-9_-]{0,31}+(?:\\.[a-z][a-z0-9_-]{0,31}+)*+)$");
+            .compile("^(?:[bcgpv]-[0-9a-f]{16}|[a-z][a-z0-9_-]{0,31}+(?:\\.[a-z][a-z0-9_-]{0,31}+)*+)$");
     private static final Pattern QUEUE_TASK_ID = Pattern.compile("^qt-[0-9a-f]{16}$");
     private static final Pattern REPLAN_ID = Pattern.compile("^RP-\\d+$");
     private static final Pattern FINGERPRINT = Pattern.compile("^[0-9a-f]{64}$");
-    private static final Set<String> JOB_KINDS = Set.of("build", "git", "ci", "project_script");
+    private static final Set<String> JOB_KINDS = Set.of("build", "git", "ci", "project_script", "probe");
     private static final Set<String> JOB_STATUSES = Set.of("queued", "running", "succeeded", "failed",
             "failed_unparsed", "refused", "cancelled", "timed_out", "killed", "indeterminate");
     private static final Set<String> TASK_STATES = Set.of("queued", "leased", "ended");
@@ -828,8 +828,8 @@ boolean postRunOnly) {
     /**
      * A job of the current job state.
      *
-     * @param jobId     the job, {@code ^[bcgp]-[0-9a-f]{16}$}
-     * @param kind      {@code build}, {@code git}, {@code ci} or {@code project_script}
+     * @param jobId     the job, {@code ^[bcgpv]-[0-9a-f]{16}$}
+     * @param kind      {@code build}, {@code git}, {@code ci}, {@code project_script} or {@code probe}
      * @param status    the job record's status while queued or running, else its fate
      * @param startedAt the instant the job was started
      * @since 0.1
