@@ -46,7 +46,6 @@ import de.planmarshall.core.store.TaskGraphValidator;
 import de.planmarshall.workflow.engine.ReplanActions.NewTask;
 import de.planmarshall.workflow.engine.ReplanActions.Revision;
 import de.planmarshall.workflow.engine.ReplanActions.Submit;
-import de.planmarshall.workflow.plan.PlanQGateVerdict;
 
 /**
  * The guards a revision of a running plan passes before anything is applied (PM-WF-17): the guards of a first plan,

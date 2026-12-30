@@ -42,7 +42,7 @@ import de.planmarshall.workflow.finalize.PhaseExitCompleteness;
  * restart, and also where a pause holds the plan before the hand-back: {@code after_task} at the terminal, {@code
  * after_phase} at the call. A returned plan never enters {@code finalize.hand-back}: a plan returned at its adoption
  * composes its post-run-only version at {@code finalize.next-step}, for which the composition port is told the state
- * left and its outcome ({@link de.planmarshall.workflow.plan.InstanceComposition.Entry}). Where that composition is
+ * left and its outcome ({@link VersionComposition.Entry}). Where that composition is
  * refused, the plan stands there with a condition and its window open until the next advance composes the version.
  * <p>
  * A step is completed on the way into the hand-back only where its firing has ended before, which is behind {@code

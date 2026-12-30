@@ -28,6 +28,8 @@ import org.junit.jupiter.api.Test;
 import de.planmarshall.core.store.PlanHistoryLine;
 import de.planmarshall.core.store.PlanHistoryLine.Event;
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 
 /**
  * The plan layout's edges, back loops and not-taken branches (Runtime &amp; Interaction Model § The Plan's Process as a

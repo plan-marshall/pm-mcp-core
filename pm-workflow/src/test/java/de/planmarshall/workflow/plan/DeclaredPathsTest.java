@@ -46,6 +46,7 @@ import de.planmarshall.core.store.PlanTaskRecord.Status;
 import de.planmarshall.core.store.PlanTaskRecord.Step;
 import de.planmarshall.core.store.PlanTaskRecord.StepStatus;
 import de.planmarshall.core.store.PlanTaskRecord.Verification;
+import de.planmarshall.workflow.engine.PlanQGateVerdict;
 import de.planmarshall.workflow.envelope.SizeTokenTable;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 import de.planmarshall.workflow.verify.DeclarationBounds;

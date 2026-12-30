@@ -49,6 +49,7 @@ import de.planmarshall.core.SchemaResource;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.CallValue;
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**

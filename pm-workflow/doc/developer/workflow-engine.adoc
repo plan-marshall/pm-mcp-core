@@ -31,8 +31,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:{docs}/R
 callable sub-workflows, the `WorkflowValidator`, the `PrimitiveRegistry`, a `ParameterBinder` that binds the
 parameter record of a primitive from the status, and the `Ports` record (`JobStarter`, `QueueTaskCreator`,
 `QuestionRecordReader`, `WorkflowClock`, the `RandomGenerator` `ids` the engine draws the command and correlation ids
-from, the optional `InputBindingContext` of a call's bind, the optional `InstanceComposition` and `InstanceUnits` of
-a plan instance, the optional `ProgressAwakeClock` `progress` and the optional `Supplier<String>` `project`). Its
+from, the optional `InputBindingContext` of a call's bind, the optional `VersionComposition` and `VersionUnits` of
+a plan instance (the engine's ports, which `InstanceComposition` and `InstanceUnits` of `workflow.plan` implement), the optional `ProgressAwakeClock` `progress` and the optional `Supplier<String>` `project`). Its
 operations are `start`, `advance` (with and without an event, each also
 in a form that writes the new status into a `ScopeTransaction`), `composeOperatorEvent`, `restingWait`, `stepOut`, `raise` and
 `unwindToFallback`. `Ports.progress` records each progress on the runtime's awake clock and `Ports.project` names the
@@ -221,7 +221,7 @@ at a terminal of the top unit. `flushed()` is the same writing for the compositi
 . where the walk popped a frame since the call before, the return through it: the phase of the calling state and its
   instant, the call stack, the dropped retry counts of every state of the left sub-workflow, and the history line
   `returned`;
-. the state and the outcome are kept for the entry they lead to (`InstanceComposition.Entry`);
+. the state and the outcome are kept for the entry they lead to (`VersionComposition.Entry`);
 . the wait the state rested in is closed in the transaction of the advance (<<_wait_attribution>>);
 . the history line `left`, with the outcome and the reason;
 . where the outcome selected a transition, the revision window: the transition that lands the plan's work records its
@@ -248,12 +248,21 @@ recorded again only with `-Dplanmarshall.engine.golden.regenerate=true`, for a c
 === Composition Events and the Version in Force
 _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-5[PM-IMPL-5], link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1]_
 
+The engine names no type of `workflow.plan`
+(link:../adr/workflow-engine/044-the-engine-names-no-package-that-names-it.adoc[ADR 044]). What it asks of a composition
+it declares itself: `VersionComposition` (the server event a state composes, `compose`, `unitsOf`, `recordOutcome`),
+`VersionOutcome` (the composed version with its number and event, or why none was composed) and `VersionUnits` (the
+units of a version in force). The plan implements them as `InstanceComposition`, `CompositionResult` and
+`InstanceUnits`, the names the rest of this section uses. In the same way `BoundUnit` is what the re-planning reads of
+a bound sub-unit (`UnitReference`) and `PlanLane` what it reads of the plan's lane (`PlanInstanceHeader.Lane`).
+`CompositionEvent`, `InstancePosition` and `PlanQGateVerdict` are types of the engine.
+
 A mounted `InstanceComposition` makes the plan compose versions (Workflow DSL § Versions & Composition Events,
 link:../adr/workflow-engine/016-the-composition-runs-in-the-entering-transactions.adoc[ADR 016]):
 
 * *A server event* (`outline`, `realized`, `plan`, `fallback`, `empty_harvest`, `replan`) is composed by the advance, in
   the transaction that enters its target state, before the state's own behaviour runs: `serverEventAt(entry)` names the
-  event, from the state entered, the state the transition left and its outcome (`InstanceComposition.Entry`; a state
+  event, from the state entered, the state the transition left and its outcome (`VersionComposition.Entry`; a state
   every plan enters, as `finalize.next-step`, composes for one way in alone), the composition reads the position of the advance, and the version takes force immediately, so the rest of the
   chain selects from it. A refused composition raises `precondition_unmet` on the composing transition with the
   refusal's reason as its facts, and the version in force stays. The next advance, once the condition is cleared, enters
@@ -1694,9 +1703,10 @@ are not allowed as any segment of a state, unit or primitive id.
 
 |`DefaultUnitsAdvanceGoldenTest` |The order of an advance of each of the 18 default units: the step, the settlements,
 the bytes of `status.json` and the history lines of every advance, compared with a golden file per unit
-|`EngineImportsTest` |The import lines of the package: of the packages of the module the engine may use `workflow.ast`
-and its own; the imports that reach back into a caller are the lines of `engine-caller-imports.txt`, which may only
-lose lines, and no type of the walk has one
+|`EngineImportsTest` |The import lines of the package: of the packages of the module the engine may use its own,
+`workflow.ast` and the packages below it (`workflow.dsl`, `workflow.input`, `workflow.finalize`, `workflow.verify`),
+each of which is held to importing none above it; `engine-caller-imports.txt`, the list of imports that reach back
+into a caller, is empty, and no type of the walk may have a line there
 |`WorkflowEngineTest` |Every kind of end, auto-chaining in one advance, refusal of an unverified unit, internal faults,
 retry counts dropped on a frame pop and kept within the frame, exactly one transition per outcome of every fixture unit
 |`SubWorkflowExecutionTest` |Frame push with bound arguments and `pushed_at`, a call through a named entry entering the
@@ -1848,6 +1858,9 @@ _Requirements: link:{docs}/Requirements.adoc#PM-WF-1[PM-WF-1], link:{docs}/Requi
   engine clears a queued revision in the write of the transition that leaves its window.
 * link:../adr/workflow-engine/037-a-prerequisite-wait-never-closes-a-cycle.adoc[ADR 037]: a wait for a prerequisite
   that closes a cycle of waiting plans is rejected `prerequisite_cycle`.
+* link:../adr/workflow-engine/044-the-engine-names-no-package-that-names-it.adoc[ADR 044]:
+  the engine imports no package of the module that imports it; what it asks of a composition is declared in the
+  engine and implemented by the plan.
 * link:../adr/workflow-engine/043-the-walk-of-an-advance-is-separated-from-what-a-plan-does-between-two-states.adoc[ADR 043]:
   the walk of an advance is a type of its own, and what a plan does between two states has one place.
 

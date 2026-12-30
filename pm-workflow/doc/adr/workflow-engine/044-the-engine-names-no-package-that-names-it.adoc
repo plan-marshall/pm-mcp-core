@@ -1,0 +1,62 @@
+= ADR 044: The Engine Names No Package That Names It
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-30
+
+== Context
+
+`workflow.engine` imported types of the packages that call it or check for it: `workflow.plan`, `workflow.verify`,
+`workflow.finalize`, `workflow.input` and `workflow.dsl`. `workflow.plan` and `workflow.verify` imported the engine in
+turn, so the engine and each of the two formed a cycle, and the interpreter of the shared core could not take the
+engine's place without the plan's types. link:043-the-walk-of-an-advance-is-separated-from-what-a-plan-does-between-two-states.adoc[ADR 043] separated the walk of an advance and recorded the imports that reached
+back in `engine-caller-imports.txt`. PLAN-SE-04 then took every import of a caller out of `workflow.verify`
+(link:../workflow-verify/058-the-verifier-names-no-package-that-calls-it.adoc[ADR workflow-verify/058]): that package names `workflow.ast` and itself.
+
+== Decision
+
+Of the packages of the module, a class of `workflow.engine` imports its own package, `workflow.ast` and the packages
+below the engine: `workflow.dsl`, `workflow.input`, `workflow.finalize` and `workflow.verify`. A package is below the
+engine as long as it imports none above it. `workflow.plan` is above the engine and the engine names none of its types:
+
+* What the engine asks of a composition is declared in the engine and implemented by the plan: `VersionComposition`
+  with `VersionOutcome` and `VersionUnits` (implemented by `InstanceComposition`, `CompositionResult` and
+  `InstanceUnits`), `BoundUnit` (by `UnitReference`) and `PlanLane` (by `PlanInstanceHeader.Lane`). The plan's
+  interfaces redeclare no method, so a test double of one of them is a double of the engine's port.
+* The types the engine itself builds or decides with are the engine's: `CompositionEvent`, `InstancePosition` and
+  `PlanQGateVerdict` moved from `workflow.plan` to `workflow.engine`. Their code is unchanged but for
+  `InstancePosition.missingFrom`, which the composer of the plan calls and which is public for it now.
+
+`EngineImportsTest` holds all of it: the baseline `engine-caller-imports.txt` is empty, an import of a package that is
+neither allowed nor below fails the test, and each package below the engine, with `workflow.sanity` that
+`workflow.finalize` uses, is held to importing only `workflow.ast` and one another.
+
+== Alternatives Considered
+
+* Turning every import around, also those of the packages below: the static functions the engine calls there
+  (`InputValidator`, `PhaseExitCompleteness.landed`, `DeclarationBounds.check`, `WorkflowParser.parse`) have no instance
+  to put an interface in front of, so their code would move into the engine or the calls the tests make would change.
+  Not taken, by the operator's decision of 2026-12-30: these packages never import the engine, so no cycle runs
+  through them.
+* Engine-owned interfaces for the verifier (`WorkflowCatalog`, `WorkflowValidator`, `VerificationResult`): written and
+  taken back. `workflow.verify` would import the engine for them, which its own import test refuses since PLAN-SE-04,
+  and with the remediation enums the engine reads from `workflow.verify` the cycle would be back.
+* Leaving `PlanQGateVerdict` in `workflow.plan` behind a port: `RevisionGuards` calls it as a static function from
+  static functions the tests call, so a port would change those calls.
+
+== Consequences
+
+* The engine and `workflow.plan`, and the engine and `workflow.verify`, form no cycle.
+* A public signature of the engine names the engine's port where it named the plan's type: `WorkflowEngine.Ports`
+  (`composition`, `units`), `WorkflowEngine.OperatorComposition` (`result`), `ReplanDeclarations.read`,
+  `ReplanUnit.GatherInput` (`lane`). A caller that passes the plan's types compiles unchanged; one that reads
+  `OperatorComposition.result()` as a `CompositionResult` narrows it, and one that kept the answer of
+  `InstanceComposition.unitsOf` as `InstanceUnits` reads it as `VersionUnits`. The assembly `plan-marshall-mcp` names
+  none of these types.
+* The import lines of the tests and of `workflow.plan` that named the three moved types name `workflow.engine`.
+* A new package of the module is above the engine until `EngineImportsTest` lists it as below.

@@ -33,6 +33,8 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.role.RoleResolution;
 import de.planmarshall.core.role.RoleResolver;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.model.CompositionRefusal;
 import de.planmarshall.workflow.model.ModelIdentity;
 import de.planmarshall.workflow.model.SkillCatalogue;

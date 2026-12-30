@@ -63,6 +63,8 @@ import de.planmarshall.core.store.PlanHistoryLine.Event;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WaitRow;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.testing.LockDoubles;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 

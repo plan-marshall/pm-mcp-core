@@ -40,6 +40,8 @@ import de.planmarshall.core.store.PlanHistoryLine.Event;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.ast.UnitOrigin;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.plan.PlanProcessStates.NodeState;
 import de.planmarshall.workflow.plan.PlanProcessStates.State;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
