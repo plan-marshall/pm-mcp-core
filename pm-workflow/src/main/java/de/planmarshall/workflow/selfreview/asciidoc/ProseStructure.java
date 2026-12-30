@@ -298,8 +298,12 @@ final class ProseStructure {
 
         /** Whether a text begins here that states nothing: one of a verbatim style, or an indented one without any. */
         private boolean isShownAsWritten(String line) {
-            return paragraph.isEmpty() && (attributes.isVerbatim() || isIndented(line) && attributes.style().isEmpty()
-                    && marker(line).isEmpty() && !isTextOfATerm());
+            if (!paragraph.isEmpty() || isNextItem(line, false)) {
+                // the next item also ends a style that got no text
+                return false;
+            }
+            return attributes.isVerbatim() || isIndented(line) && attributes.style().isEmpty()
+                    && marker(line).isEmpty() && !isTextOfATerm();
         }
 
         private static boolean isIndented(String line) {
