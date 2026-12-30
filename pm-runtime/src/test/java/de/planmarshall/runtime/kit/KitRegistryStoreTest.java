@@ -201,6 +201,21 @@ class KitRegistryStoreTest {
         }
 
         @Test
+        @DisplayName("a status change refuses the status refused, which only refuse writes")
+        void changeStatusRefusesRefused() {
+            var item = skill(id("b"));
+            store.add(item, 0L);
+
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> store.changeStatus(item.id(), KitStatus.refused("level_1"), 1L),
+                            "changeStatus rejects the refused status"),
+                    () -> assertEquals(1L, store.read().revision(), "no status is written"),
+                    () -> assertEquals(item.status(), store.read().registered().get(item.id()).status(),
+                            "the status stays active"));
+        }
+
+        @Test
         @DisplayName("a status change keeps every other member and never applies the new pin")
         void status() {
             var item = skill(id("b"));

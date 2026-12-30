@@ -137,6 +137,7 @@ class KitToolComparisonTest {
                 () -> assertTrue(result.refused(), "the refusal is written"),
                 () -> assertEquals(KitStatus.refused(KitToolComparison.TOOLS_CHANGED),
                         fixture.registry.read().registered().get(serverId).status(), "the server is refused"),
+                () -> assertEquals(1, events.size(), "one audit record is written"),
                 () -> assertEquals(List.of("navigate"), events.getFirst().details().get("tools"),
                         "the record names the tool"));
     }
@@ -158,6 +159,7 @@ class KitToolComparisonTest {
                 () -> assertTrue(result.refused(), "the refusal is written"),
                 () -> assertEquals(KitStatus.refused(KitToolComparison.TOOLS_CHANGED),
                         fixture.registry.read().registered().get(serverId).status(), "the server is refused"),
+                () -> assertEquals(1, events.size(), "one audit record is written"),
                 () -> assertEquals(List.of("navigate"), events.getFirst().details().get("tools"),
                         "the record names the tool"));
     }
@@ -179,6 +181,7 @@ class KitToolComparisonTest {
                 () -> assertTrue(result.refused(), "the refusal is written"),
                 () -> assertEquals(KitStatus.refused(KitToolComparison.TOOLS_CHANGED),
                         fixture.registry.read().registered().get(serverId).status(), "the server is refused"),
+                () -> assertEquals(1, events.size(), "one audit record is written"),
                 () -> assertEquals(List.of("navigate"), events.getFirst().details().get("tools"),
                         "the record names the tool"));
     }

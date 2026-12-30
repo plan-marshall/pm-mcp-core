@@ -60,7 +60,7 @@ A shipped skill gets its labels in the shipped domain record that lists it (link
 == The Machine Registry
 _See Requirement link:../../../../plan-marshall-documentation/doc/Requirements.adoc#PM-SKILL-6[PM-SKILL-6: Kits of Skills and MCP Servers]_
 
-The registry is the one store of items on the machine, written only by the runtime, on an operator act, on an unattended update under its consent (<<kit-unattended-update>>) or, for the status `refused`, on the read or the comparison that refuses the item (link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]). Per item it records:
+The registry is the one store of items on the machine, written only by the runtime, on an operator act, on an unattended update under its consent (<<kit-unattended-update>>) or, for the status `refused`, on the read, the comparison or the start that refuses the item (link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas Specification, Kit Registry]). Per item it records:
 
 * the item id and kind, the origin, and the source with its pin: a git repository at a commit (`<host>/<owner>/<repo>@<commit>`, with a subpath), an archive or a single file (a release asset) at an HTTPS URL with its SHA-256, a local directory with the digest of every file at intake, a checkout path at a commit (`checkout:<path>@<commit>`), an HTTPS URL for a remote server, or the template record `template_id@version` with the digest of its effective record for a local server;
 * the licence with its notice, what it was read from (xref:02-intake.adoc#kit-licence[The Licence Is the Pinned Artefact's]), and a name that may not be used where the licence has a trademark clause;

@@ -9,7 +9,9 @@
  */
 package de.planmarshall.runtime.upstream;
 
+import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
+import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
@@ -19,13 +21,18 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -39,7 +46,21 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.catalogue.Catalogue;
 import de.planmarshall.core.catalogue.ServerTemplate;
 import de.planmarshall.core.catalogue.TemplateRef;
+import de.planmarshall.core.kit.ItemLabels;
 import de.planmarshall.runtime.job.InstallationDigest;
+import de.planmarshall.runtime.kit.KitDigests;
+import de.planmarshall.runtime.kit.KitItemKind;
+import de.planmarshall.runtime.kit.KitItemRecord;
+import de.planmarshall.runtime.kit.KitItemUsers;
+import de.planmarshall.runtime.kit.KitOrigin;
+import de.planmarshall.runtime.kit.KitProgramRefusal;
+import de.planmarshall.runtime.kit.KitRegistryStore;
+import de.planmarshall.runtime.kit.KitServer;
+import de.planmarshall.runtime.kit.KitSource;
+import de.planmarshall.runtime.kit.KitSourceKind;
+import de.planmarshall.runtime.kit.KitStatus;
+import de.planmarshall.runtime.kit.KitVerdicts;
+import de.planmarshall.runtime.lock.FileLockManager;
 
 /**
  * The verification of a local upstream MCP server's program against its template pin before every start (Job Runtime
@@ -270,6 +291,44 @@ class UpstreamProgramPinTest {
                         "the unchanged executable starts"),
                 () -> assertEquals(UpstreamServerInstance.State.RUNNING, packaged.state(),
                         "the unchanged package starts"));
+    }
+
+    @Test
+    @DisplayName("a program refusal marks the registered item of the template and pin refused")
+    void refusalMarksRegisteredItemRefused() throws IOException {
+        var prefix = packageFixture(0);
+        var spec = packageSpec(prefix);
+        var catalogue = UpstreamFixture.catalogue(pool.base, spec);
+        var pin = UpstreamFixture.pin(catalogue);
+        KitItemUsers users = createMock(KitItemUsers.class);
+        expect(users.usersOf(anyString())).andStubReturn(List.of());
+        replay(users);
+        var registry = new KitRegistryStore(KitRegistryStore.file(temp.resolve("registry-base")),
+                new FileLockManager(_ -> {
+                }), List::of, users);
+        var itemId = "s" + Generators.letterStrings(3, 8).next().toLowerCase(Locale.ROOT);
+        var item = KitItemRecord.builder().id(itemId).kind(KitItemKind.SERVER).origin(KitOrigin.MACHINE)
+                .source(new KitSource(KitSourceKind.TEMPLATE, spec.reference().text(), null, pin, null))
+                .recordedAt(Instant.ofEpochSecond(Generators.longs(1_600_000_000L, 1_900_000_000L).next()))
+                .licence(null).digests(Map.of(KitDigests.TOOL_LIST, UpstreamFixture.digest()))
+                .verdicts(KitVerdicts.clean())
+                .labels(new ItemLabels("general", Set.of(), Set.of("ui"), Set.of()))
+                .provides("browser:" + UpstreamFixture.templateId()).refines(null).reference(false)
+                .status(KitStatus.active()).server(new KitServer(false, null, null, List.of())).build();
+        registry.add(item, 0L);
+        Files.writeString(prefix.resolve("bin/srv"), "#!/bin/sh\necho changed\n");
+
+        var refusal = assertThrows(UpstreamRefusal.class,
+                () -> pool.launcher(catalogue, new KitProgramRefusal(registry)).start(spec.reference(), pin,
+                        pool.enrolment, UpstreamServerOwner.worker(UpstreamFixture.workerId())),
+                "the changed package is refused");
+
+        assertAll("The registered item of the template and pin",
+                () -> assertEquals(UpstreamRefusal.Reason.PROGRAM_UNVERIFIED, refusal.reason(),
+                        "the refusal is program_unverified"),
+                () -> assertEquals(KitStatus.refused(KitProgramRefusal.PROGRAM_UNVERIFIED),
+                        registry.read().registered().get(itemId).status(), "the item reads refused"),
+                () -> assertTrue(UpstreamFixture.launches(pool.argsLog).isEmpty(), "no process was started"));
     }
 
     @Test

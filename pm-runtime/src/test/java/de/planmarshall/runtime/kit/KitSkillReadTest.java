@@ -209,6 +209,25 @@ class KitSkillReadTest {
         }
 
         @Test
+        @DisplayName("a rule checker violation refuses the read with rule_violation")
+        void ruleViolationRefused() {
+            install(skillFiles());
+            SkillRules rules = EasyMock.createMock(SkillRules.class);
+            expect(rules.check(anyString(), anyObject())).andReturn(new SkillRules.Reading(
+                    List.of(new SkillRules.Violation(KitDigests.SKILL_FILE, "frontmatter", null)), word(), List.of()))
+                    .anyTimes();
+            replay(rules);
+
+            var result = new KitSkillRead(base, fixture.registry, rules, BOUNDS).read(itemId).orElseThrow();
+
+            assertAll(
+                    () -> assertEquals(KitLevelOneReport.RULE_VIOLATION, refusalReason(result),
+                            "the rule checker reason is reported"),
+                    () -> assertEquals(KitStatus.refused(KitLevelOneReport.RULE_VIOLATION),
+                            fixture.registry.read().registered().get(itemId).status(), "the entry is refused"));
+        }
+
+        @Test
         @DisplayName("an unreadable directory refuses the read and writes no status")
         void unreadableDirectory() throws Exception {
             install(skillFiles());
@@ -296,6 +315,37 @@ class KitSkillReadTest {
                     () -> assertInstanceOf(Result.Refused.class, result, "the read still refuses"),
                     () -> assertEquals(other, fixture.registry.read().registered().get(itemId),
                             "the other writer's entry stands"));
+        }
+
+        @Test
+        @DisplayName("a stale marker of an ended process does not suppress the refusal write")
+        void staleMarkerIsIgnored() {
+            var item = install(skillFiles());
+            var updatedDigests = new LinkedHashMap<>(item.digests());
+            updatedDigests.put(KitDigests.SKILL_FILE,
+                    KitVerdictCache.digest(("# " + word() + "\n").getBytes(UTF_8)));
+            var updated = item.toBuilder().digests(updatedDigests).build();
+            fixture.registry.update(updated, fixture.registry.read().revision());
+            var marker = KitIntakeRecorder.inProgressMarker(base, itemId);
+            try {
+                Files.createDirectories(marker.getParent());
+                Files.writeString(marker, "999999999\nintake");
+                var result = read();
+
+                assertAll(
+                        () -> assertInstanceOf(Result.Refused.class, result, "the read refuses"),
+                        () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
+                                fixture.registry.read().registered().get(itemId).status(),
+                                "the stale marker lets the refusal be written"));
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            } finally {
+                try {
+                    Files.deleteIfExists(marker);
+                } catch (IOException _) {
+                    // the test's temp directory is removed by JUnit
+                }
+            }
         }
 
         @Test

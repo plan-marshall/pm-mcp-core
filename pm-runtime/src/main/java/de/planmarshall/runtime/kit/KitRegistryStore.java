@@ -154,8 +154,7 @@ public final class KitRegistryStore {
      * @param status   its new status
      * @param revision the revision the operator saw
      * @return the registry as it was written
-     * @throws KitStoreRefusal     {@code item_unknown} if the id is not registered, {@code replacement_invalid} if the
-     *                             item replaces a shipped one and would no longer fit
+     * @throws KitStoreRefusal     {@code item_unknown} if the id is not registered
      * @throws KitRefusal          if the item cannot have the status
      * @throws SettingsConflict    if the document holds another revision
      * @throws IllegalArgumentException if the status is {@code refused}; a refusal is written through

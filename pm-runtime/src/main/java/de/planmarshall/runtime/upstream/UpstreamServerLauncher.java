@@ -378,9 +378,10 @@ public final class UpstreamServerLauncher {
         } catch (UpstreamRefusal refusal) {
             try {
                 programRefusal.programUnverified(reference, recordedPin);
-            } finally {
-                throw refusal;
+            } catch (RuntimeException failure) {
+                refusal.addSuppressed(failure);
             }
+            throw refusal;
         }
     }
 

@@ -132,7 +132,8 @@ projects and epics that have it switched on.
 The store does not check that one item alone holds a `provides`; the levels of the selection do
 (link:../../../pm-core/doc/developer/core-kit.adoc#_the_levels[Core Kit Developer Guide § The Levels]).
 
-An `update` or `changeStatus` that would leave a replacement without a fitting item is refused `replacement_invalid` too.
+An `update` that would leave a replacement without a fitting item is refused `replacement_invalid` too; `refuse` is the
+one write that sets `refused` without that check.
 
 The store sees neither the projects nor the credentials. `KitItemUsers` answers who uses an item; it is asked under the
 kit's lock and must take none itself. `Removed.credentialKey()` names the server's credential, `mcp-<server_id>`, and the

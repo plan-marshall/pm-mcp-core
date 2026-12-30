@@ -18,6 +18,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
@@ -137,7 +138,7 @@ final class KitIntakeRecorder {
         try {
             var pid = Long.parseLong(Files.readAllLines(marker).getFirst().strip());
             return ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false);
-        } catch (IOException | IndexOutOfBoundsException | NumberFormatException _) {
+        } catch (IOException | NoSuchElementException | NumberFormatException _) {
             return false;
         }
     }
@@ -258,10 +259,13 @@ final class KitIntakeRecorder {
      */
     private KitIntakeStep commit(KitIntakeCase intake, KitConfirmation confirmation, Staged staged) {
         var marker = inProgressMarker(ports.base(), intake.request().itemId());
+        var stagedMarker = marker.resolveSibling(marker.getFileName() + STAGED + intake.intakeId());
         try {
             Files.createDirectories(marker.getParent());
-            Files.writeString(marker, ProcessHandle.current().pid() + "\n" + intake.intakeId());
+            Files.writeString(stagedMarker, ProcessHandle.current().pid() + "\n" + intake.intakeId());
+            Files.move(stagedMarker, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
+            tidy(stagedMarker);
             return refused(intake, REGISTRY_UNWRITABLE, e.getClass().getSimpleName());
         }
         try {

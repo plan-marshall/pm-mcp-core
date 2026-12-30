@@ -131,7 +131,7 @@ class KitIntakeTakeBackTest {
         void anotherWritersStatusSurvives() {
             var waiting = proposed(intake.add(at(address)));
             var status = KitStatus.refused(word());
-            fixture.registry.changeStatus(serverId, status, fixture.registry.read().revision());
+            fixture.registry.refuse(serverId, status.reason(), entry -> true);
 
             var step = intake.confirm(waiting, fixture.confirmation(recorded.labels(), recorded.provides()));
 
