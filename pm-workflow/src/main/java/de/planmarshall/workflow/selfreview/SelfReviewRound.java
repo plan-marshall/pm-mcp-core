@@ -196,7 +196,7 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
             }
             var head = input.surface().footprint().stream().filter(each -> each.path().equals(file.path())).findFirst()
                     .flatMap(ChangedContent::atHead).or(() -> sinceAnchor(input, file.path())
-                            .flatMap(ChangedContent::atHead));
+                    .flatMap(ChangedContent::atHead));
             if (head.isPresent()) {
                 file.hunks().stream().map(hunk -> passage(surfacers, file.path(), head.get(), hunk)).distinct()
                         .map(lines -> SurfaceCandidate.atHead(FIX_PASSAGE, file.path(), lines, "changed lines",

@@ -158,7 +158,7 @@ class ClosedSetProseDetectorTest {
                 """.formatted(second);
 
         assertEquals(expected, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
-                "== Kinds\n\nThe closed set: `build`, `job`.\n\n" + attributes + "\n" + table)))).size(),
+                        "== Kinds\n\nThe closed set: `build`, `job`.\n\n" + attributes + "\n" + table)))).size(),
                 "the descriptions are no members");
     }
 
@@ -168,7 +168,7 @@ class ClosedSetProseDetectorTest {
         var table = "|===\n// kinds\n|`x` |`job`\n|===\n";
 
         assertEquals(1, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, null,
-                "== Kinds\n\nThe closed set: `build`, `job`.\n\n* `build`\n* `run`\n\n" + table)))).size(),
+                        "== Kinds\n\nThe closed set: `build`, `job`.\n\n* `build`\n* `run`\n\n" + table)))).size(),
                 "the second column does not answer for the list");
     }
 

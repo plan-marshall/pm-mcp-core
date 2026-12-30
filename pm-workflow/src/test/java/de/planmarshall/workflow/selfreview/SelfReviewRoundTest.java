@@ -384,7 +384,7 @@ class SelfReviewRoundTest {
                     changed("Kind.java", null, "enum Kind { a, b }")));
 
             assertEquals(List.of(Origin.DETECTED), round.candidates().stream()
-                    .filter(each -> each.candidate().detector().equals(RestatedSetDetector.DETECTOR))
+                    .filter(each -> RestatedSetDetector.DETECTOR.equals(each.candidate().detector()))
                     .map(RoundCandidate::origin).toList(), "seeding the class adds no second one");
         }
 

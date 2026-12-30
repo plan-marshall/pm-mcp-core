@@ -254,8 +254,8 @@ class JavaSourceTest {
                 } }""";
 
         assertEquals(List.of(List.of(new Parameter("List<String>", "b", false),
-                        new Parameter("List<String>", "c", true), new Parameter("int", "d", false)),
-                List.of(new Parameter("String", "e", true)), List.of(new Parameter("String...", "f", true))),
+                                new Parameter("List<String>", "c", true), new Parameter("int", "d", false)),
+                        List.of(new Parameter("String", "e", true)), List.of(new Parameter("String...", "f", true))),
                 JavaSource.of(text).members().stream().map(Member::parameters).toList(),
                 "a caller hands over all but the receiver");
     }

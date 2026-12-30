@@ -812,8 +812,8 @@ class RemovedGuardDetectorTest {
                 }""";
 
         assertEquals(expected, detector.detect(new ReviewSurface(List.of(new ChangedContent(PATH, null,
-                        type(body.formatted("Objects.requireNonNull(name);")), type(body.formatted(call)))),
-                List.of(ChangedContent.unchanged(OTHER, "class Checks {\nvoid of(String id) { }\n}")))).size(),
+                                type(body.formatted("Objects.requireNonNull(name);")), type(body.formatted(call)))),
+                        List.of(ChangedContent.unchanged(OTHER, "class Checks {\nvoid of(String id) { }\n}")))).size(),
                 "the own method checks and the other does not");
     }
 
@@ -929,8 +929,8 @@ class RemovedGuardDetectorTest {
         var other = "class Other {\n" + caller + "\n}\n";
 
         assertEquals(1, detector.detect(ReviewSurface.of(List.of(new ChangedContent(PATH, null, store,
-                        type("{\n" + CHECK_NAME + "\n}\nStore() { }")),
-                new ChangedContent(OTHER, null, other, "class Other {\n}\n")))).size(),
+                                type("{\n" + CHECK_NAME + "\n}\nStore() { }")),
+                        new ChangedContent(OTHER, null, other, "class Other {\n}\n")))).size(),
                 "the block does not run for the other type");
     }
 
