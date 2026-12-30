@@ -644,7 +644,7 @@ class SelfReviewRoundTest {
                     () -> assertEquals("TASK-2", removedBy(reused, stub, removal, away, moved,
                             new FileVersion("old/A.java", "TASK-4", other)), "also when another file took that"),
                     () -> assertEquals("TASK-3", removedBy(renamed, new FileVersion("new/A.java", "TASK-1", GUARDED),
-                            new FileVersion("old/A.java", "TASK-2", null), moved), "a copy was the move"),
+                            new FileVersion("old/A.java", "TASK-2", null), moved), "the copy was the move"),
                     () -> assertNull(removedBy(reused, new FileVersion("new/A.java", "TASK-1", "class A { }"),
                             new FileVersion("old/A.java", "TASK-1", UNGUARDED), away, moved,
                             new FileVersion("old/A.java", "TASK-4", other)), "the edit of both can be the move"));
