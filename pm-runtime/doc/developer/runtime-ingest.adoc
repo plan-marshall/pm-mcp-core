@@ -115,7 +115,9 @@ fragment is not looked at, because no browser sends it. A destination that begin
 
 . A new shape of stage 2 is a case in the walk of `MarkdownCleaner` and a `visit` in refusing mode, with a stable kind; a
   caller never matches the detail.
-. A rule of stage 4 is changed in the specification's list and in `RuleTableStage` together; a test compares the two.
+. A rule of stage 4 is changed in the specification's list, in `RuleTableStage` and in the literal of
+  `RuleTableStageTest` together, in one pull request: the test holds the identifiers and the patterns itself, compares
+  the compiled rules with them and reads no specification file.
 . Add one text that trips exactly the new rule and one matched control that does not.
 
 == Testing
@@ -128,7 +130,8 @@ link:{test}/IngestionValidatorTest.java[`IngestionValidatorTest`]:: refusing mod
 link:{test}/IngestionValidatorStagesTest.java[`IngestionValidatorStagesTest`]:: the stages in composition: the order, the hidden
 characters, the clamps, the removed and the encoded instructions, the review bot's footers.
 link:{test}/RuleTableStageTest.java[`RuleTableStageTest`], link:{test}/SpotlightStageTest.java[`SpotlightStageTest`]:: the rule
-table against the specification's list and its reads over repeated characters, and the delimiters.
+table against the identifiers and patterns the test holds as literals, its reads over repeated characters, and the
+delimiters.
 
 == Specification Tracing
 

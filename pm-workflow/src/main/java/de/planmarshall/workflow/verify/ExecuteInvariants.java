@@ -21,9 +21,9 @@ import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.UnitType;
-import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.verify.CompiledInvariants.Check;
 import de.planmarshall.workflow.verify.CompiledInvariants.Context;
+import de.planmarshall.workflow.verify.check.PlanVocabulary;
 
 /**
  * The invariants of the execute phase (Phase 5) of the plan unit and its {@code land} lane, {@code INV-EXEC-1} to
@@ -178,7 +178,7 @@ final class ExecuteInvariants {
         }
         if (!context.expandedUnits().containsKey(Phase.EXECUTE.unitId())) {
             var composedAdopt = context.composedInstance()
-                    && context.lane().filter(Lane.ADOPT.wireName()::equals).isPresent();
+                    && context.lane().filter(PlanVocabulary.ADOPT_LANE::equals).isPresent();
             if (!composedAdopt && (context.reference().frontmatter().type() == UnitType.RECIPE
                     || context.referenceExpandedUnits().containsKey(Phase.EXECUTE.unitId()))) {
                 context.reportUnit(id, "the expanded call graph has no '%s' phase, where the deliverable builds, the"

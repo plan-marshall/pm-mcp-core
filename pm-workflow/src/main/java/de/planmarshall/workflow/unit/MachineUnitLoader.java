@@ -130,8 +130,8 @@ public final class MachineUnitLoader {
         ordered.putAll(units);
         var resolved = new LinkedHashMap<String, WorkflowDefinition>(defaultUnits);
         resolved.putAll(ordered);
-        var invariants = new CompiledInvariants(context.registry(), defaultUnits.values(), defaultRoster,
-                CompiledInvariants.Subject.PROJECT_REPLACEMENT);
+        var invariants = new CompiledInvariants(context.registry(), defaultUnits.values(),
+                FinalizeStepDescriptor.rosterSteps(defaultRoster), CompiledInvariants.Subject.PROJECT_REPLACEMENT);
         for (var unit : ordered.values()) {
             var callable = resolved.values().stream().filter(other -> !other.id().equals(unit.id())).toList();
             var rules = context.validator(callable, List.of()).verify(unit);
@@ -146,7 +146,7 @@ public final class MachineUnitLoader {
             pipeline.forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.PIPELINE,
                     violation.rule().name(), completingStateOrHeader(finalizeUnit, violation.stepName()),
                     "step '%s': %s".formatted(violation.stepName(), violation.message()))));
-            invariants.check(unit, callable, rules, pipeline, null).stream()
+            invariants.check(unit, callable, rules, PipelineViolation.findings(pipeline), null).stream()
                     .filter(violation -> !CompiledInvariants.reReports(violation, unit, rules))
                     .forEach(violation -> findings.add(UnitFinding.at(UnitFinding.Kind.INVARIANT,
                             violation.id().wireId(), violation.location(), violation.message())));

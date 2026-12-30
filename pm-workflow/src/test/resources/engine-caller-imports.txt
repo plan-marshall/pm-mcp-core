@@ -5,6 +5,9 @@
 # One entry per line: <file name> <imported type>.
 CallBinding.java de.planmarshall.workflow.input.InputValidator
 EntityAddressResolver.java de.planmarshall.workflow.verify.EntityKindRegistry
+RemediationCallSites.java de.planmarshall.workflow.verify.RemediationAction
+RemediationChoice.java de.planmarshall.workflow.verify.RemediationAction
+RemediationOffer.java de.planmarshall.workflow.verify.RemediationAction
 ReplanDeclarations.java de.planmarshall.workflow.dsl.ParseResult
 ReplanDeclarations.java de.planmarshall.workflow.dsl.WorkflowParser
 ReplanDeclarations.java de.planmarshall.workflow.plan.UnitReference

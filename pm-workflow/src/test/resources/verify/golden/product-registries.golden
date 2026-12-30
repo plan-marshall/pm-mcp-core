@@ -1,0 +1,21 @@
+## unit-fixtures/product-registries/config-key-derived.pmwf
+violation CONFIG_KEY_BINDING rule=1 state=verify.entry at=unit-fixtures/product-registries/config-key-derived.pmwf:1:1 message=the reads_config key 'derived.push_remote' names a derived fact; declare it with 'reads_fact'
+
+## unit-fixtures/product-registries/config-key-unknown.pmwf
+violation CONFIG_KEY_BINDING rule=1 state=verify.entry at=unit-fixtures/product-registries/config-key-unknown.pmwf:1:1 message=the reads_config key 'project.review.curency' is not a key of the closed configuration
+
+## unit-fixtures/product-registries/declared-reads-passing.pmwf
+(none)
+
+## unit-fixtures/product-registries/fact-kind-unknown.pmwf
+violation FACT_KIND_BINDING rule=1 state=verify.entry at=unit-fixtures/product-registries/fact-kind-unknown.pmwf:1:1 message=the reads_fact kind 'push_remot' is not a known fact kind
+
+## unit-fixtures/product-registries/fallback-text-domain.pmwf
+violation INPUT_DECLARATION rule=1 state=verify.entry at=unit-fixtures/product-registries/fallback-text-domain.pmwf:7:8 message=the domain no closed input type of the input_fallback 'project.base_branch' of the input 'branch' is not assignable to its type enum[main|develop]
+violation INPUT_DECLARATION rule=1 state=verify.entry at=unit-fixtures/product-registries/fallback-text-domain.pmwf:7:8 message=the input 'branch' falls back to the configuration key 'project.base_branch', which has no compiled default and no input_default
+
+## unit-fixtures/product-registries/fallback-without-compiled-default.pmwf
+violation INPUT_DECLARATION rule=1 state=verify.entry at=unit-fixtures/product-registries/fallback-without-compiled-default.pmwf:7:8 message=the input 'merge_method' falls back to the configuration key 'project.merge_method', which has no compiled default and no input_default
+
+## unit-fixtures/product-registries/workflow-key.pmwf
+(none)

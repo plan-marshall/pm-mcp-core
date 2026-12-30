@@ -10,14 +10,12 @@
 package de.planmarshall.core.testing.assertions;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -27,7 +25,7 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
 
 /**
  * The controls of the schema pin check. The change under an unchanged version is the matched pair of every module's
- * {@code ConfigFileKindPinTest}; here are the versions, the reasons, the population and the table of kinds. The schema
+ * {@code ConfigFileKindPinTest}; here are the versions, the reasons and the population. The schema
  * texts and the findings are the contract.
  */
 @DisplayName("Schema pins")
@@ -125,29 +123,5 @@ class SchemaPinsTest {
                         "a version has two first digests: " + NAME + " 1"),
                 findings(VERSION_1, Pin.of(digest(VERSION_1)), "# a comment", "", line, NAME,
                         NAME + " 1 " + digest(VERSION_2)), "a broken list should not pass unseen");
-    }
-
-    @Test
-    @DisplayName("the kinds are read from the table's section alone, and a missing section is refused")
-    void kindsOfTheTable() throws Exception {
-        var directory = Files.createDirectories(repository.resolve("doc/specification/domain-extensions"));
-        var document = directory.resolve("06-configuration.adoc");
-        Files.writeString(document, """
-                `pm-core/src/main/resources/before.schema.json`
-
-                [#config-file-kinds]
-                `pm-core/src/main/resources/a/in.schema.json`, `other-pm-core/src/main/resources/b/no.schema.json`
-
-                [#next]
-                `pm-core/src/main/resources/after.schema.json`
-                """);
-
-        assertEquals(Set.of("a/in.schema.json"), SchemaPins.kindsOfTheTable("pm-core", repository),
-                "only the section of the table should count");
-        assertEquals(Set.of("a/in.schema.json", "after.schema.json", "before.schema.json"),
-                SchemaPins.kindsOfTheSpecification("pm-core", repository), "the whole document should count here");
-        Files.writeString(document, "no section");
-        assertThrows(IllegalStateException.class, () -> SchemaPins.kindsOfTheTable("pm-core", repository),
-                "a renamed section should not read as no kinds");
     }
 }

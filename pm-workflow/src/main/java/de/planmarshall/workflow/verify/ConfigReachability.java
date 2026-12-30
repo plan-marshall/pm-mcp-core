@@ -30,6 +30,7 @@ import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.verify.check.Findings;
 
 /**
  * Rule 3, configuration reachability: the reachability of every state and every outcome transition of a unit under
@@ -73,17 +74,14 @@ final class ConfigReachability {
 
     private final Set<String> exemptStates;
 
-    private final List<Violation> violations;
-
-    private final List<Violation> advisories;
+    private final Findings findings;
 
     private ConfigReachability(WorkflowDefinition definition, ConfigKeyRegistry configKeys, Set<String> exemptStates,
-            List<Violation> violations, List<Violation> advisories) {
+            Findings findings) {
         this.definition = definition;
         this.configKeys = configKeys;
         this.exemptStates = exemptStates;
-        this.violations = violations;
-        this.advisories = advisories;
+        this.findings = findings;
     }
 
     /**
@@ -94,12 +92,11 @@ final class ConfigReachability {
      * @param graph        the unconditional graph of the unit; a state it does not reach is reported by graph
      *                     reachability and not again here
      * @param exemptStates the states that count as reachable from every state, the abort terminals
-     * @param violations   receives what refuses the unit
-     * @param advisories   receives what is reported without refusing it
+     * @param findings     receives what refuses the unit and, apart from it, what is reported without refusing it
      */
     static void check(WorkflowDefinition definition, ConfigKeyRegistry configKeys, UnitGraph graph,
-            Set<String> exemptStates, List<Violation> violations, List<Violation> advisories) {
-        new ConfigReachability(definition, configKeys, exemptStates, violations, advisories).run(graph);
+            Set<String> exemptStates, Findings findings) {
+        new ConfigReachability(definition, configKeys, exemptStates, findings).run(graph);
     }
 
     private void run(UnitGraph graph) {
@@ -153,7 +150,7 @@ final class ConfigReachability {
             domains.putIfAbsent(condition.key(), valuesOf(key.get()));
             return true;
         }
-        violations.add(violation(VerificationRule.CONFIG_KEY_BINDING, state.id(), link.location(),
+        findings.add(violation(VerificationRule.CONFIG_KEY_BINDING, state.id(), link.location(),
                 "the depends_on_config clause of the link '%s' names the key '%s', %s"
                         .formatted(link.idPattern(), condition.key(), defect)));
         return false;
@@ -187,7 +184,7 @@ final class ConfigReachability {
             count = Math.min(count * values.size(), Integer.MAX_VALUE);
         }
         if (count > COMBINATION_CAP) {
-            violations.add(violation(VerificationRule.REACHABILITY, unitStateId(), definition.location(),
+            findings.add(violation(VerificationRule.REACHABILITY, unitStateId(), definition.location(),
                     "the unit '%s' spans %s combinations of the values of its depends_on_config keys %s, more than the %d the verifier enumerates"
                             .formatted(definition.id(), count == Integer.MAX_VALUE ? "at least " + count : count,
                                     domains.keySet(), COMBINATION_CAP)));
@@ -303,7 +300,7 @@ final class ConfigReachability {
         var stranded = reached.stream().filter(index -> activeTransitions(state, combinations.get(index)).isEmpty())
                 .toArray();
         if (stranded.length > 0) {
-            violations.add(violation(VerificationRule.REACHABILITY, state.id(), state.location(),
+            findings.add(violation(VerificationRule.REACHABILITY, state.id(), state.location(),
                     "the state '%s' keeps no way on under %d of the %d combinations of the depends_on_config values that reach it: %s"
                             .formatted(state.id(), stranded.length, reached.cardinality(), Arrays.stream(stranded)
                                     .mapToObj(index -> text(combinations.get(index)))
@@ -315,13 +312,13 @@ final class ConfigReachability {
     private void judge(BitSet reached, List<Map<String, String>> combinations, String stateId,
             SourceLocation location, String subject) {
         if (reached.isEmpty()) {
-            violations.add(violation(VerificationRule.REACHABILITY, stateId, location,
+            findings.add(violation(VerificationRule.REACHABILITY, stateId, location,
                     "%s is reached under no combination of the values of the depends_on_config keys %s"
                             .formatted(subject, combinations.getFirst().keySet())));
         } else if (reached.cardinality() < combinations.size()) {
             var missed = IntStream.range(0, combinations.size()).filter(index -> !reached.get(index))
                     .mapToObj(index -> text(combinations.get(index))).collect(Collectors.joining("; "));
-            advisories.add(violation(VerificationRule.REACHABILITY, stateId, location,
+            findings.advise(violation(VerificationRule.REACHABILITY, stateId, location,
                     "%s is not reached under %d of %d combinations of the depends_on_config values: %s"
                             .formatted(subject, combinations.size() - reached.cardinality(), combinations.size(),
                                     missed)));

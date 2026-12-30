@@ -42,6 +42,7 @@ import de.planmarshall.workflow.engine.RemediationOffer.CeilingSource;
 import de.planmarshall.workflow.engine.RemediationOffer.Counter;
 import de.planmarshall.workflow.plan.CompositionRule;
 import de.planmarshall.workflow.plan.CompositionRules;
+import de.planmarshall.workflow.verify.RemediationAction;
 
 /**
  * The call sites, their default budgets, the effective ceiling with its source, the wait-region order and the

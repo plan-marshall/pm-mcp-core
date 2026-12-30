@@ -42,8 +42,6 @@ import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
-import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
-import de.planmarshall.workflow.finalize.PipelineViolation;
 
 /**
  * Checks a project-owned unit against the compiled invariants of {@link InvariantId} (PM-IMPL-5, PM-WF-16).
@@ -73,7 +71,7 @@ public final class CompiledInvariants {
     static final String REMEDIATION_PREFIX = "remediation.";
 
     /** The identifier of the commit sub-workflow. */
-    static final String GIT_UNIT = "git.commit_and_push";
+    public static final String GIT_UNIT = "git.commit_and_push";
 
     /** The reserved outcome of a task state that the engine routes to the phase's fallback when undeclared. */
     static final String LOST = UnitGraph.LOST_OUTCOME;
@@ -117,7 +115,7 @@ public final class CompiledInvariants {
 
     private final Map<String, WorkflowDefinition> defaultUnits;
 
-    private final List<FinalizeStepDescriptor> defaultRoster;
+    private final List<RosterStep> defaultRoster;
 
     private final Subject subject;
 
@@ -133,7 +131,7 @@ public final class CompiledInvariants {
      * @throws NullPointerException if an argument or one of its elements is {@code null}
      */
     public CompiledInvariants(PrimitiveRegistry registry, Collection<WorkflowDefinition> defaultUnits,
-            List<FinalizeStepDescriptor> defaultRoster, Subject subject) {
+            List<RosterStep> defaultRoster, Subject subject) {
         this.registry = Objects.requireNonNull(registry, "registry");
         var units = new LinkedHashMap<String, WorkflowDefinition>();
         for (var unit : Objects.requireNonNull(defaultUnits, "defaultUnits")) {
@@ -180,7 +178,7 @@ public final class CompiledInvariants {
      * @throws NullPointerException if the unit, the rules or the pipeline is {@code null}
      */
     public List<InvariantViolation> check(WorkflowDefinition unit, VerificationResult rules,
-            List<PipelineViolation> pipeline, @Nullable String lane) {
+            List<PipelineFinding> pipeline, @Nullable String lane) {
         return check(unit, List.of(), rules, pipeline, lane);
     }
 
@@ -204,7 +202,7 @@ public final class CompiledInvariants {
      * @throws NullPointerException if the unit, the callable units, the rules or the pipeline is {@code null}
      */
     public List<InvariantViolation> check(WorkflowDefinition unit, Collection<WorkflowDefinition> callable,
-            VerificationResult rules, List<PipelineViolation> pipeline, @Nullable String lane) {
+            VerificationResult rules, List<PipelineFinding> pipeline, @Nullable String lane) {
         Objects.requireNonNull(unit, "unit");
         var reference = defaultUnits.get(unit.id());
         if (reference == null) {
@@ -230,7 +228,7 @@ public final class CompiledInvariants {
      *                              {@code null}
      */
     public List<InvariantViolation> check(WorkflowDefinition unit, WorkflowDefinition reference,
-            Collection<WorkflowDefinition> callable, VerificationResult rules, List<PipelineViolation> pipeline,
+            Collection<WorkflowDefinition> callable, VerificationResult rules, List<PipelineFinding> pipeline,
             @Nullable String lane) {
         Objects.requireNonNull(unit, "unit");
         Objects.requireNonNull(reference, "reference");
@@ -452,11 +450,11 @@ public final class CompiledInvariants {
 
         private final VerificationResult rules;
 
-        private final List<PipelineViolation> pipeline;
+        private final List<PipelineFinding> pipeline;
 
         private final PrimitiveRegistry registry;
 
-        private final List<FinalizeStepDescriptor> defaultRoster;
+        private final List<RosterStep> defaultRoster;
 
         private final Subject subject;
 
@@ -466,8 +464,8 @@ public final class CompiledInvariants {
         private final List<InvariantViolation> found = new ArrayList<>();
 
         Context(WorkflowDefinition unit, WorkflowDefinition reference, Map<String, WorkflowDefinition> defaults,
-                Collection<WorkflowDefinition> callable, VerificationResult rules, List<PipelineViolation> pipeline,
-                PrimitiveRegistry registry, List<FinalizeStepDescriptor> defaultRoster, Subject subject,
+                Collection<WorkflowDefinition> callable, VerificationResult rules, List<PipelineFinding> pipeline,
+                PrimitiveRegistry registry, List<RosterStep> defaultRoster, Subject subject,
                 @Nullable String lane) {
             this.unit = unit;
             this.reference = reference;
@@ -532,11 +530,11 @@ public final class CompiledInvariants {
             return rules;
         }
 
-        List<PipelineViolation> pipeline() {
+        List<PipelineFinding> pipeline() {
             return pipeline;
         }
 
-        List<FinalizeStepDescriptor> defaultRoster() {
+        List<RosterStep> defaultRoster() {
             return defaultRoster;
         }
 

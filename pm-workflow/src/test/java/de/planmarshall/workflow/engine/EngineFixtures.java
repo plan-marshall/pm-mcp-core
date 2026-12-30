@@ -538,7 +538,8 @@ final class EngineFixtures {
      */
     WorkflowValidator validator(ConfigKeyRegistry configKeys, WorkflowDefinition... callees) {
         return new WorkflowValidator(registry(), List.of(), entityKinds(), QuestionClassRegistry.defaults(),
-                SchemaRegistry.defaults(), WorkflowCatalog.of(callees), configKeys, FactKindRegistry.empty());
+                SchemaRegistry.defaults(), WorkflowCatalog.of(callees),
+                new WorkflowValidator.Reads(configKeys, FactKindRegistry.empty()));
     }
 
     /**

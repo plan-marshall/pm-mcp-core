@@ -19,14 +19,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -63,6 +59,7 @@ class ChatRoutingTest {
     private static final String DECOMPOSE = "decompose";
     private static final String REFINE = "refine";
     private static final String ASKING = "implement";
+    private static final String ROLE_UNQUALIFIED = "role_unqualified";
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("routingRows")
@@ -90,7 +87,7 @@ class ChatRoutingTest {
                 () -> assertEquals(ChatRouting.DisabledReason.ROLE_UNQUALIFIED,
                         ((ChatRouting.Route.Disabled) unqualified).reason(),
                         "the disabled reason should be role_unqualified"),
-                () -> assertEquals("role_unqualified",
+                () -> assertEquals(ROLE_UNQUALIFIED,
                         ((ChatRouting.Route.Disabled) unqualified).reason().wireName(),
                         "the disabled reason should keep its wire name"),
                 () -> assertInstanceOf(ChatRouting.Route.Enabled.class, qualified,
@@ -173,7 +170,7 @@ class ChatRoutingTest {
                 "no resource tools should disable the chat");
         assertAll("the worker cannot read what it is given by URI",
                 // The literal is the State Catalogue's closed value.
-                () -> assertEquals("role_unqualified", disabled.reason().wireName(),
+                () -> assertEquals(ROLE_UNQUALIFIED, disabled.reason().wireName(),
                         "the reason should be role_unqualified"),
                 () -> assertTrue(disabled.detail().contains("'" + effective.harness() + "'"),
                         "the detail should name the harness"),
@@ -351,26 +348,16 @@ class ChatRoutingTest {
     }
 
     @Test
-    @DisplayName("the disabled reasons are the closed values of chat_disabled_reason in the State Catalogue")
-    void disabledReasonsAreTheCataloguesClosedValues() throws Exception {
-        // The sentence is the State Catalogue's list of the closed values, read from the specification itself.
-        var catalogue = Files.readString(Path.of("../doc/specification/state-catalogue.adoc"));
-        var marker = "the field `chat_disabled_reason`: ";
-        var start = catalogue.indexOf(marker);
-        var sentence = catalogue.substring(start + marker.length(), catalogue.indexOf("; a state", start));
-        var named = new TreeSet<String>();
-        var code = Pattern.compile("`([a-z_]+)` \\(").matcher(sentence);
-        while (code.find()) {
-            named.add(code.group(1));
-        }
-        var declared = Arrays.stream(ChatRouting.DisabledReason.values()).map(ChatRouting.DisabledReason::wireName)
-                .collect(Collectors.toCollection(TreeSet::new));
+    @DisplayName("the disabled reasons are the four closed values of chat_disabled_reason; the codes are the contract")
+    void disabledReasonsAreTheClosedValues() {
+        // contract: the closed values of the field chat_disabled_reason, doc/specification/state-catalogue.adoc
+        // § Chatting with the Planning Role, Routing
+        var closed = Stream.of("role_undefined", ROLE_UNQUALIFIED, "no_planning_role", "tool_set_advisory").sorted()
+                .toList();
 
-        assertAll(
-                () -> assertTrue(catalogue.contains("one of four closed reasons, " + marker),
-                        "the catalogue should count four closed reasons"),
-                () -> assertEquals(named, declared, "the routing's reasons should be the catalogue's"),
-                () -> assertTrue(declared.contains("tool_set_advisory"),
-                        "the advisory tool set should be a closed reason"));
+        var declared = Arrays.stream(ChatRouting.DisabledReason.values()).map(ChatRouting.DisabledReason::wireName)
+                .sorted().toList();
+
+        assertEquals(closed, declared, "the routing's reasons should be the closed values");
     }
 }

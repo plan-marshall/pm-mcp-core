@@ -45,6 +45,7 @@ purpose, drawn from the first sentence of its `package-info.java`.
 * `task`: the task protocol unit `worker-task`: offers, acknowledgement, leases and fencing, task outcomes and re-offers.
 * `unit`: the loaders of the workflow units (PM-IMPL-5): the default units compiled into the release and the units a project owns.
 * `verify`: the verification of workflow units.
+* `verify.check`: the checks of the static verifier, one class for each rule, the general part of a rule apart from its plan part.
 
 The test sources hold one more package:
 

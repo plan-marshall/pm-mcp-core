@@ -25,6 +25,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.StrictJson;
 import de.planmarshall.core.store.WorkflowStatus;
+import de.planmarshall.workflow.verify.check.PlanVocabulary;
 
 /**
  * The onboarding of the machine as the setup gate reads it from the machine scope's status (PM-WF-26,
@@ -48,7 +49,7 @@ public record MachineOnboarding(boolean firstRunCompleted, String state, List<St
 Set<String> completedSteps) {
 
     /** The resting state of the machine unit: the onboarding's first run is complete here. */
-    public static final String RESTING_STATE = "onboard.completed";
+    public static final String RESTING_STATE = PlanVocabulary.MACHINE_RESTING_STATE;
 
     private static final String ONBOARD_RUN = "onboard_run";
     private static final String ONBOARD_STEPS = "onboard_steps";

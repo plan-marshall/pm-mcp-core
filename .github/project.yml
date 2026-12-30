@@ -25,13 +25,20 @@ maven-build:
   maven-profiles-release: ''
   npm-cache: false
   # The docs-only skip of the reusable workflows stays on. `**/src/**` counts every source tree (and the .md and
-  # .adoc fixtures below src/test/resources) as code; the only file below a doc/ tree a test still reads is the
-  # generated log message listings, which the one glob doc/log-messages/*.adoc names (ADR doc/adr/019). Every other
-  # documentation file matches the default ignore list and skips the build, now that no test reads a specification
-  # any more: ADR doc/adr/016 supersedes the premise of ADR doc/adr/009 and the **/doc/** entry of ADR doc/adr/015.
-  # .plan/, .claude/, the README/CLAUDE.md files and .github/project.yml skip as before.
+  # .adoc fixtures below src/test/resources) as code. Three kinds of files below a doc/ tree count as code too, because
+  # tests read them: the generated log message listings (doc/log-messages/*.adoc, ADR doc/adr/019), the ADRs
+  # (**/doc/adr/**: CatchAuditAdrTest, SvgSanitiserAllowListParityTest, AdrNumberUniquenessTest, AdrLinkTargetsTest and
+  # the ADR a schema pin names, SchemaPins) and the developer guides (**/doc/developer/**: the CI operation tests of the
+  # providers). Every other documentation file matches the default ignore list and skips the build: no test opens a
+  # file below doc/specification, doc/plans or doc/implementation-watch, nor doc/Traceability.adoc, and the scan
+  # DocumentReads fails in every module for a literal that names one as a file to open; it reads text, so a path put
+  # together otherwise is not found (ADR doc/adr/016, amended 2026-12-30; ADR doc/adr/015). The build and the
+  # integration-test workflow both read this one list. .plan/, .claude/, the README/CLAUDE.md files and
+  # .github/project.yml skip as before.
   paths-code-extra:
     - 'doc/log-messages/*.adoc'
+    - '**/doc/adr/**'
+    - '**/doc/developer/**'
     - '**/src/**'
 
 # The project of the SonarCloud organisation plan-marshall; its Automatic Analysis is off, the CI build analyses.

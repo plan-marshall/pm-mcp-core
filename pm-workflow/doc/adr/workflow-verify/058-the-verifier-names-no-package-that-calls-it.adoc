@@ -1,0 +1,45 @@
+= ADR 058: The Verifier Names No Package That Calls It
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+Five classes of `workflow.verify` imported types of four packages that call the verifier: `RemediationInvariants` the enums `RemediationAction` and `RemediationOutcome` of `workflow.engine`, `CompiledInvariants` and `FinalizeInvariants` the records `FinalizeStepDescriptor` and `PipelineViolation` of `workflow.finalize`, `ExecuteInvariants` the lane of `PlanInstanceHeader` in `workflow.plan`, and the validator the resting state of `MachineOnboarding` in `workflow.setup`. The engine, the plan composer and the unit loaders import the verifier in turn, so `verify` stood in a cycle with `engine` and with `plan`. The shared engine takes the general checks out of this repository (PLAN-SE-05, PLAN-SE-06); what stays must then stand below its callers (PLAN-SE-04, deliverable 3). PLAN-SE-02 removes the same cycle from the side of the engine and leaves this side to this decision.
+
+`LaneEntryIds` already set the pattern: an id that `plan` and `verify` both read is defined in `verify`, because `plan` depends on `verify`.
+
+== Decision
+
+1. **`verify` and `verify.check` name the syntax tree and themselves.** Among the packages of the workflow engine, a main source of the two packages names `workflow.ast` and `workflow.verify` only. A caller may name the verifier; the verifier names no caller.
+2. **The remediation vocabularies move.** `RemediationAction` and `RemediationOutcome` are types of `workflow.verify`. They are closed tables of the specification that import nothing of the engine, and the invariants `INV-REM-1` to `INV-REM-7` are held against them; the engine and the execute phase import them from here. `RemediationAction.units()` is public, since the test of the engine's call sites reads it from another package now.
+3. **The finalize pipeline hands over values of the verifier.** `CompiledInvariants` takes the default roster as `List<RosterStep>` (name, order, whether every finalize unit completes the step) and the result of the pipeline validator as `List<PipelineFinding>` (the rule as it is reported, the step, the message). `FinalizeStepDescriptor.rosterStep` and `PipelineViolation.finding` derive them, with `rosterSteps` and `findings` for a list; the four callers (`UnitValidation`, `ProjectUnitLoader`, `MachineUnitLoader`, `PlanInstanceComposer`) convert where they construct and call the invariants. Which lane classes make a step mandatory (`CORE`, `DERIVED_STATE`) is decided in `FinalizeStepDescriptor`, where the classes are defined.
+4. **A name both sides read is defined once, in the verifier.** `PlanVocabulary.MACHINE_RESTING_STATE` is the definition of `onboard.completed`, and `MachineOnboarding.RESTING_STATE` is that constant; `PlanVocabulary.ADOPT_LANE` is the definition of `adopt`, and `PlanInstanceHeader.Lane.ADOPT` carries it as its wire name.
+5. **A test reads the sources.** `VerifyImportsTest` reads every main source of the two packages and reports each line that names a package of the workflow engine other than the two of point 1, an import and a qualified name in a comment alike. It needs no test dependency.
+
+== Alternatives Considered
+
+1. **A package of its own for the remediation vocabularies.** *Rejected*: it would be a package of two enums, and PLAN-SE-02 lists the packages the engine may use; `verify` is among those the engine uses already.
+2. **The tables a second time in `verify`, with a test that holds them equal.** *Rejected*: the enum is the single definition of its wire values (ADR 052); two tables are two definitions.
+3. **`FinalizeStepDescriptor` and `PipelineViolation` moved into `verify`.** *Rejected*: the descriptor is the parsed declaration of a finalize step with its lane, its inputs and its reads, of which the invariants read three facts.
+4. **A port that the caller implements.** *Rejected*: the invariants read values that are known before the check starts; two records say that without an interface and an implementation at each of four callers.
+5. **An ArchUnit rule.** *Rejected*: `pm-workflow` does not carry ArchUnit, and a dependency needs the operator's decision; the scans of this module read sources.
+
+== Consequences
+
+* `verify` no longer stands in a cycle with `engine`, `plan`, `finalize` or `setup`. `setup` and `finalize`, which imported nothing of the verifier, now do: `MachineOnboarding` reads one constant, the two finalize types name the records they hand over.
+* The messages of `INV-FIN-1` and `INV-FIN-2` are unchanged: the rule of a pipeline finding is formatted in `PipelineViolation.finding` as it was in `FinalizeInvariants`.
+* A new type that both the verifier and a caller need is defined in `verify` or below it; `VerifyImportsTest` fails for the other direction.
+* The scan reads the text of a source: a type of a caller that is reached without its package name in the source, through a nested import of another type, is not seen. No such path exists, since `workflow.ast` names no caller either.
+* ADR 052 and ADR 055 name the two enums as types of `workflow.engine`; they are records of their time and stay as written.
+
+== Source
+
+* PLAN-SE-04, deliverable 3; PLAN-SE-02, deliverable 1 (the same cycle from the side of the engine)
+* link:052-the-remediation-contract-checks-the-closed-action-set-and-the-waiver-wait-entry.adoc[ADR 052], link:055-a-remediation-unit-declares-only-actions-its-class-admits.adoc[ADR 055], link:057-one-check-class-for-each-rule-the-general-part-apart-from-the-plan-part.adoc[ADR 057]

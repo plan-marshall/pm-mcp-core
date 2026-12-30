@@ -1,0 +1,359 @@
+## template lane=light posture=minimal unsettled
+(none)
+
+## template lane=light posture=minimal settled
+(none)
+
+## template lane=light posture=standard unsettled
+(none)
+
+## template lane=light posture=standard settled
+(none)
+
+## template lane=light posture=full unsettled
+(none)
+
+## template lane=light posture=full settled
+(none)
+
+## template lane=deep posture=minimal unsettled
+(none)
+
+## template lane=deep posture=minimal settled
+(none)
+
+## template lane=deep posture=standard unsettled
+(none)
+
+## template lane=deep posture=standard settled
+(none)
+
+## template lane=deep posture=full unsettled
+(none)
+
+## template lane=deep posture=full settled
+(none)
+
+## template lane=land posture=minimal unsettled
+(none)
+
+## template lane=land posture=minimal settled
+(none)
+
+## template lane=land posture=standard unsettled
+(none)
+
+## template lane=land posture=standard settled
+(none)
+
+## template lane=land posture=full unsettled
+(none)
+
+## template lane=land posture=full settled
+(none)
+
+## template lane=adopt posture=minimal unsettled
+(none)
+
+## template lane=adopt posture=minimal settled
+(none)
+
+## template lane=adopt posture=standard unsettled
+(none)
+
+## template lane=adopt posture=standard settled
+(none)
+
+## template lane=adopt posture=full unsettled
+(none)
+
+## template lane=adopt posture=full settled
+(none)
+
+## merged lane=light posture=minimal unsettled
+(none)
+
+## merged lane=light posture=minimal settled
+(none)
+
+## merged lane=light posture=standard unsettled
+(none)
+
+## merged lane=light posture=standard settled
+(none)
+
+## merged lane=light posture=full unsettled
+(none)
+
+## merged lane=light posture=full settled
+(none)
+
+## merged lane=deep posture=minimal unsettled
+(none)
+
+## merged lane=deep posture=minimal settled
+(none)
+
+## merged lane=deep posture=standard unsettled
+(none)
+
+## merged lane=deep posture=standard settled
+(none)
+
+## merged lane=deep posture=full unsettled
+(none)
+
+## merged lane=deep posture=full settled
+(none)
+
+## merged lane=land posture=minimal unsettled
+(none)
+
+## merged lane=land posture=minimal settled
+(none)
+
+## merged lane=land posture=standard unsettled
+(none)
+
+## merged lane=land posture=standard settled
+(none)
+
+## merged lane=land posture=full unsettled
+(none)
+
+## merged lane=land posture=full settled
+(none)
+
+## merged lane=adopt posture=minimal unsettled
+(none)
+
+## merged lane=adopt posture=minimal settled
+(none)
+
+## merged lane=adopt posture=standard unsettled
+(none)
+
+## merged lane=adopt posture=standard settled
+(none)
+
+## merged lane=adopt posture=full unsettled
+(none)
+
+## merged lane=adopt posture=full settled
+(none)
+
+## per-lane lane=light posture=minimal unsettled
+(none)
+
+## per-lane lane=light posture=minimal settled
+(none)
+
+## per-lane lane=light posture=standard unsettled
+(none)
+
+## per-lane lane=light posture=standard settled
+(none)
+
+## per-lane lane=light posture=full unsettled
+(none)
+
+## per-lane lane=light posture=full settled
+(none)
+
+## per-lane lane=deep posture=minimal unsettled
+(none)
+
+## per-lane lane=deep posture=minimal settled
+(none)
+
+## per-lane lane=deep posture=standard unsettled
+(none)
+
+## per-lane lane=deep posture=standard settled
+(none)
+
+## per-lane lane=deep posture=full unsettled
+(none)
+
+## per-lane lane=deep posture=full settled
+(none)
+
+## per-lane lane=land posture=minimal unsettled
+(none)
+
+## per-lane lane=land posture=minimal settled
+(none)
+
+## per-lane lane=land posture=standard unsettled
+(none)
+
+## per-lane lane=land posture=standard settled
+(none)
+
+## per-lane lane=land posture=full unsettled
+(none)
+
+## per-lane lane=land posture=full settled
+(none)
+
+## per-lane lane=adopt posture=minimal unsettled
+(none)
+
+## per-lane lane=adopt posture=minimal settled
+(none)
+
+## per-lane lane=adopt posture=standard unsettled
+(none)
+
+## per-lane lane=adopt posture=standard settled
+(none)
+
+## per-lane lane=adopt posture=full unsettled
+(none)
+
+## per-lane lane=adopt posture=full settled
+(none)
+
+## landing lane=light posture=minimal unsettled
+(none)
+
+## landing lane=light posture=minimal settled
+(none)
+
+## landing lane=light posture=standard unsettled
+(none)
+
+## landing lane=light posture=standard settled
+(none)
+
+## landing lane=light posture=full unsettled
+(none)
+
+## landing lane=light posture=full settled
+(none)
+
+## landing lane=deep posture=minimal unsettled
+(none)
+
+## landing lane=deep posture=minimal settled
+(none)
+
+## landing lane=deep posture=standard unsettled
+(none)
+
+## landing lane=deep posture=standard settled
+(none)
+
+## landing lane=deep posture=full unsettled
+(none)
+
+## landing lane=deep posture=full settled
+(none)
+
+## landing lane=land posture=minimal unsettled
+(none)
+
+## landing lane=land posture=minimal settled
+(none)
+
+## landing lane=land posture=standard unsettled
+(none)
+
+## landing lane=land posture=standard settled
+(none)
+
+## landing lane=land posture=full unsettled
+(none)
+
+## landing lane=land posture=full settled
+(none)
+
+## landing lane=adopt posture=minimal unsettled
+(none)
+
+## landing lane=adopt posture=minimal settled
+(none)
+
+## landing lane=adopt posture=standard unsettled
+(none)
+
+## landing lane=adopt posture=standard settled
+(none)
+
+## landing lane=adopt posture=full unsettled
+(none)
+
+## landing lane=adopt posture=full settled
+(none)
+
+## merged-landing lane=light posture=minimal unsettled
+(none)
+
+## merged-landing lane=light posture=minimal settled
+(none)
+
+## merged-landing lane=light posture=standard unsettled
+(none)
+
+## merged-landing lane=light posture=standard settled
+(none)
+
+## merged-landing lane=light posture=full unsettled
+(none)
+
+## merged-landing lane=light posture=full settled
+(none)
+
+## merged-landing lane=deep posture=minimal unsettled
+(none)
+
+## merged-landing lane=deep posture=minimal settled
+(none)
+
+## merged-landing lane=deep posture=standard unsettled
+(none)
+
+## merged-landing lane=deep posture=standard settled
+(none)
+
+## merged-landing lane=deep posture=full unsettled
+(none)
+
+## merged-landing lane=deep posture=full settled
+(none)
+
+## merged-landing lane=land posture=minimal unsettled
+(none)
+
+## merged-landing lane=land posture=minimal settled
+(none)
+
+## merged-landing lane=land posture=standard unsettled
+(none)
+
+## merged-landing lane=land posture=standard settled
+(none)
+
+## merged-landing lane=land posture=full unsettled
+(none)
+
+## merged-landing lane=land posture=full settled
+(none)
+
+## merged-landing lane=adopt posture=minimal unsettled
+(none)
+
+## merged-landing lane=adopt posture=minimal settled
+(none)
+
+## merged-landing lane=adopt posture=standard unsettled
+(none)
+
+## merged-landing lane=adopt posture=standard settled
+(none)
+
+## merged-landing lane=adopt posture=full unsettled
+(none)
+
+## merged-landing lane=adopt posture=full settled
+(none)

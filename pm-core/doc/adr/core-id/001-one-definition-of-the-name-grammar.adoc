@@ -79,7 +79,7 @@ harness (`PLAN-V2-23`, `PLAN-V2-60`, `PLAN-V2-09`) take `RoleName` and `HarnessI
 The limit is stated in the test's Javadoc and in the developer guide: a grammar composed at run time and a hand-written
 character loop are not found; a reordered character class is not one of the three spellings; a text block carrying an
 escaped triple quote ends the scan's block early; and the scan looks at production source only. The specification's two
-grammar cells stay byte-stable; the parity test `IdentifierSpecificationParityTest` reads the `name` pattern of
+grammar cells stay byte-stable; the parity test `IdentifierPatternParityTest` reads the `name` pattern of
 `role-artifact-v1.schema.json` and the `harness` pattern of `metrics.schema.json` through `SchemaResource`, so a schema
 change without the code fails the build.
 

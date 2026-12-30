@@ -93,6 +93,7 @@ FactKindRegistry factKinds, List<WorkflowDefinition> compiledUnits) {
         var catalog = new ArrayList<>(compiledUnits);
         catalog.addAll(loadedUnits);
         return new WorkflowValidator(registry, releasedStates, entityKinds, questionClasses, schemas,
-                new WorkflowCatalog(catalog), configKeys, factKinds);
+                new WorkflowCatalog(catalog),
+                new WorkflowValidator.Reads(configKeys, factKinds));
     }
 }
