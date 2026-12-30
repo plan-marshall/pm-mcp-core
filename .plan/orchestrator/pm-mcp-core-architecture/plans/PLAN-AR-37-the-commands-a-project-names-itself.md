@@ -3,10 +3,9 @@
 epic: pm-mcp-core-architecture
 workstream: WS-06-recorded-red-leftovers
 lane: runbook
-runner: land-spec
 package: `worktree-build-and-wait-gaps`, task 1 without its standalone packages; the row of `doc/plans/README.adoc` stays `open`
 
-> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-AR-37-the-commands-a-project-names-itself.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-AR-37-the-commands-a-project-names-itself.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -55,7 +54,7 @@ Five deliverables, one commit per concern, in this order. The single statement o
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. "The progress note" in this spec means its progress file. One pull request. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **Runner (operator, 2026-12-30): the runbook lane** (the skill `runbook-lane` of `plan-marshall`), not `land-spec`. "The progress note" in this spec means its progress file. One pull request. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
 - **Settled (Orchestrator, 2026-12-29):** `command_names` is required, because an absent list reads like a forgotten one (~75 %). The TOML reader is extended instead of reading one table by itself, so that there is one reader (~75 %; the operator's decision 11B, no library, holds). The parser of ruff learns the full form, because an alias takes no option from us (~75 %). The package manager is read at the job's start (~80 %).
 - **The wrapper as a test input:** a copy of `pw` of pyprojectx (MIT licence, one file of about 10 KB) is a test resource of `pm-core` (operator, 2026-12-29). Its header with the copyright line stays unchanged, the full licence text lies beside it, and a note names the version and the source. It is in no JAR that is deployed, the `tests` JAR included, and the licence check of the build leaves its header alone. The test asks the argument parser of that file alone, without the network. The word covers this one file, no dependency.
 - **No Done-when asks for `succeeded`:** a clean ESLint, `tsc`, ruff or mypy run may stay `indeterminate` by ADR `runtime-job/016`. That is not changed here.
@@ -63,9 +62,9 @@ Five deliverables, one commit per concern, in this order. The single statement o
 - A schema that changes under its version: its pin becomes the changed form with the ADR and the new digest in `ConfigFileKindPinTest`; the format version stays 1 (R13).
 - ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
 - No dependency or plugin is added; no new hand-written test double. No test reads the specification (R10): the scan `DocumentReadScanTest` of each module fails for one, and a list this plan changes in the specification is changed in the test that holds it, such as the verbs of `BuildSystemRecordValidatorTest`. Quality must not fall; no assertion is weakened.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed; **run it again after the last review commit**), `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` and `verify -Pintegration-tests -pl pm-runtime -am` green, run as `land-spec` says, the full `verify` at the head included. Where this line and `land-spec` differ on how a build is started, waited for or combined, `land-spec` holds. Every assertion carries a message of 20 to 60 characters.
-- Known on `main`, not this plan's: on macOS `UnitPlacementTest` (three tests), `EpicWorktreeTest.deletedWorktreeRecreated` and `CreateScopeMovedDocumentsTest` (`completes`, `stoppedAndReconciled`) fail and pass on Linux; `land-spec` says how a full build is judged there.
-- Review: `land-spec` says when a reviewer is triggered; this plan keeps the stricter form of its First Instruction. Every thread is replied to and resolved before the merge.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed; **run it again after the last review commit**), `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` and `verify -Pintegration-tests -pl pm-runtime -am` green, beside the build gate of the lane at the head. Where this line and the lane differ on how a build is started, waited for or combined, the lane holds. Every assertion carries a message of 20 to 60 characters.
+- Known on `main`, not this plan's: on macOS `UnitPlacementTest` (three tests), `EpicWorktreeTest.deletedWorktreeRecreated` and `CreateScopeMovedDocumentsTest` (`completes`, `stoppedAndReconciled`) fail and pass on Linux. A full build on macOS whose log names these alone counts as green; any other failure is judged as the lane says.
+- Review: the lane says when a reviewer is triggered; this plan keeps the stricter form of its First Instruction. Every thread is replied to and resolved before the merge.
 - Sonar: the open-finding read at the head is `0` and the quality gate is green before the merge; `unknown` for a failed read, never `0`. Issues are fixed in a pushed commit; the run dismisses none without the operator's word.
 
 ## Claim Labels
@@ -135,7 +134,7 @@ New files the text implies: the lookup and its test in `core.buildsystem`, the c
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-37-the-commands-a-project-names-itself.md
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-37-the-commands-a-project-names-itself.md
 ```
 
 ## Write-Boundary

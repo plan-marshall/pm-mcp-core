@@ -3,10 +3,9 @@
 epic: pm-mcp-core-architecture
 workstream: WS-06-recorded-red-leftovers
 lane: runbook
-runner: land-spec
 package: `worktree-build-and-wait-gaps`, the standalone packages of task 1; the row of `doc/plans/README.adoc` stays `open`
 
-> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. Lives at `plans/PLAN-AR-38-a-gate-may-consist-of-several-jobs.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. Lives at `plans/PLAN-AR-38-a-gate-may-consist-of-several-jobs.md` and is queued as one row file in the epic ledger (lane `runbook`). The orchestrator EMITS the command below and never launches the plan inline. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief.
 
 ## First Instruction: Read The Standing Rules
 
@@ -50,16 +49,16 @@ Four deliverables, one commit per concern, in this order.
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable. "The progress note" in this spec means its progress file. One pull request. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
+- **Runner (operator, 2026-12-30): the runbook lane** (the skill `runbook-lane` of `plan-marshall`), not `land-spec`. "The progress note" in this spec means its progress file. One pull request. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
 - **Settled (Orchestrator, 2026-12-29):** the row carries the build system as a member of its own instead of a prefix in `gate_kind`, because the gate names are a closed list other readers match (~85 %). A standalone package is one with no `package.json` above it, because that is what discovery finds; a package a root package leaves out stays a reported diagnostic and no module (~75 %). A run of a build system without a module in the footprint may get a row, because the row claims nothing about another build system (~75 %).
 - **Fails closed stays:** a build system that has no command for a required verb leaves the gate not fresh, and the verdict names it. Which verbs a plan requires is the caller's decision and is not changed here.
 - Out of scope: the adapter and the start of the jobs (R24); `e2e` as a gate that claims tests (PLAN-CL-122); packages of pnpm, Yarn or Bun (PLAN-AR-37).
 - A schema that changes under its version: its pin becomes the changed form with the ADR and the new digest in `ConfigFileKindPinTest`; the format version stays 1 (R13). No reader for rows without the member: pre-1.0.
 - ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
 - No dependency or plugin is added; no new hand-written test double. No test reads the specification (R10): the scan `DocumentReadScanTest` of each module fails for one, and a list this plan changes in the specification is changed in the test that holds it. Quality must not fall; no assertion is weakened.
-- Build: `verify -Ppre-commit` (rewrites reviewed and committed; **run it again after the last review commit**), `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` and `verify -Pintegration-tests -pl pm-runtime -am` green, run as `land-spec` says, the full `verify` at the head included. Where this line and `land-spec` differ on how a build is started, waited for or combined, `land-spec` holds. Every assertion carries a message of 20 to 60 characters.
-- Known on `main`, not this plan's: on macOS `UnitPlacementTest` (three tests), `EpicWorktreeTest.deletedWorktreeRecreated` and `CreateScopeMovedDocumentsTest` (`completes`, `stoppedAndReconciled`) fail and pass on Linux; `land-spec` says how a full build is judged there.
-- Review: `land-spec` says when a reviewer is triggered; this plan keeps the stricter form of its First Instruction. Every thread is replied to and resolved before the merge.
+- Build: `verify -Ppre-commit` (rewrites reviewed and committed; **run it again after the last review commit**), `verify -Pcoverage`, `verify -Pintegration-tests -pl pm-core -am` and `verify -Pintegration-tests -pl pm-runtime -am` green, beside the build gate of the lane at the head. Where this line and the lane differ on how a build is started, waited for or combined, the lane holds. Every assertion carries a message of 20 to 60 characters.
+- Known on `main`, not this plan's: on macOS `UnitPlacementTest` (three tests), `EpicWorktreeTest.deletedWorktreeRecreated` and `CreateScopeMovedDocumentsTest` (`completes`, `stoppedAndReconciled`) fail and pass on Linux. A full build on macOS whose log names these alone counts as green; any other failure is judged as the lane says.
+- Review: the lane says when a reviewer is triggered; this plan keeps the stricter form of its First Instruction. Every thread is replied to and resolved before the merge.
 - Sonar: the open-finding read at the head is `0` and the quality gate is green before the merge; `unknown` for a failed read, never `0`. Issues are fixed in a pushed commit; the run dismisses none without the operator's word.
 
 ## Claim Labels
@@ -128,7 +127,7 @@ New files the text implies: the function that names the jobs of a gate with its 
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-38-a-gate-may-consist-of-several-jobs.md
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-38-a-gate-may-consist-of-several-jobs.md
 ```
 
 ## Write-Boundary

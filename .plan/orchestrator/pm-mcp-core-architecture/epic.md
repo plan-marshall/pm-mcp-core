@@ -16,9 +16,9 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
 
 ## Queue annotations
 
-- **Runner and land:** since 2026-12-22 every emit is `/land-spec .plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, pasted by the operator into a Claude Code session on Fable; the emit names no effort. The queue row keeps `lane: runbook`, because the vocabulary has no `land-spec` value and the skill uses the runbook-lane scripts: `next` must not print the runbook form for these rows. The ledger is landed before a run starts, because the skill reads the spec from the main checkout. `parallelization_scope` is 2.
+- **Runner and land:** since 2026-12-30 every emit is the runbook lane again, `/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-architecture/plans/PLAN-AR-NN-<slug>.md`, the form `next` prints for a row with `lane: runbook`. The lane reads the spec from the ledger worktree first, so a land is no precondition of a hand-off. It stops as blocked while the script executor is older than the installed plugin. PLAN-AR-28 to PLAN-AR-36 ran with `/land-spec` (2026-12-22 to 2026-12-30). `parallelization_scope` is 2.
 - **Shipped:** PLAN-AR-01 to PLAN-AR-36, 36 plans; the pull request of each is in `history.md:634` (PLAN-AR-30: #1219, PLAN-AR-31: #1230, PLAN-AR-32: #1247, PLAN-AR-33: #1308, PLAN-AR-34: #1313, PLAN-AR-35: #1333, PLAN-AR-36: #1358) and its record in `landings/`. **Staged:** PLAN-AR-37 (five deliverables) and PLAN-AR-38 (four), not emitted; they run one after the other. **Running:** none.
-- **Against the other epics (2026-12-30):** PLAN-AR-37 waits for PLAN-CL-120, whose first part has landed (#1351); the second is open (#1359) and changes the argument check, the pipeline and the enrolment again, and a third follows. PLAN-AR-38 waits for PLAN-CL-120 and PLAN-CL-122. Neither runs beside PLAN-KIT-16 or PLAN-KIT-18, which have not started.
+- **Against the other epics (2026-12-30):** PLAN-CL-120 has landed in full (#1351, #1359, #1365), so PLAN-AR-37 waits for no plan outside this epic; its claims were last read at `256b12047`, before the second and third part, and are read again before the emit. PLAN-AR-38 waits for PLAN-AR-37 and PLAN-CL-122. Neither runs beside PLAN-KIT-16 or PLAN-KIT-18.
 - **Closed, digested:** the waits outside this epic (R23), the edges of the grilling of 2026-12-11 and the gates of the closure epic's plans (`history.md:633`, `history.md:635`, `history.md:636`): every plan they name has landed, PLAN-PV-04 (#900) included.
 
 ## Decisions
@@ -174,6 +174,10 @@ Its code lives in `core.architecture`, `core.discovery`, `core.domain` and `core
   - PLAN-AR-37 and PLAN-AR-38 grounded again after #1351: all observed claims hold. One hypothesis of PLAN-AR-38 is refuted: the preparation of a tree knows the package at its root alone, so deliverable 3(d) now gives its key and its due check the package's folder. PLAN-AR-37 says that the npm record gets `install`, which it does not hold today.
   - Condense: no new generation of `history.md`. The file is below its size bound, and what is settled went over by cleanup.
   - handle-open at threshold 70 (knob), 7 entries, none left to the operator: the tests that read the specification retired by #1358 (95); the entries owed outside stay (90); the entries the two staged plans carry stay (90); the minors of PLAN-AR-36 accepted in `closing-register.md` (85), because none has an effect today; no check that compares the specification with the literals is asked of the documentation repository (75), because the duty stands in R10 and ADR 016 names the check as not taken.
+
+- **Operator, 2026-12-30: the runner is the runbook lane again** ("from now on, emit runbook-lanes again"). It ends the change to `land-spec` of 2026-12-22.
+  - PLAN-AR-37 and PLAN-AR-38, both unstarted, are adapted: the header, the hand-off command, and the Runner, Build, macOS and Review clauses. No deliverable and no "Done when" changed. `runbook_lane resolve` reads both.
+  - The Sonar clause and the stricter reviewer rule stay, because the lane allows both.
 
 ## Open Defects
 
