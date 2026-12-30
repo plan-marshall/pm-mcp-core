@@ -263,10 +263,10 @@ class JavaSourceTest {
     @Test
     @DisplayName("the arguments of an annotation in the head of a type are no part of it")
     void annotatedHead() {
-        var source = JavaSource.of("record A<@Tag(1 > 0) T>(String a) implements @Tag(\"x\") B, C { A { } }");
+        var annotated = JavaSource.of("record A<@Tag(1 > 0) T>(String a) implements @Tag(\"x\") B, C { A { } }");
 
-        assertEquals(Set.of("B", "C"), source.types().getFirst().supertypes(), "both types are found");
-        assertEquals(List.of(new Parameter("String", "a", false)), source.members().getFirst().parameters(),
+        assertEquals(Set.of("B", "C"), annotated.types().getFirst().supertypes(), "both types are found");
+        assertEquals(List.of(new Parameter("String", "a", false)), annotated.members().getFirst().parameters(),
                 "the component stands in the first brackets");
     }
 

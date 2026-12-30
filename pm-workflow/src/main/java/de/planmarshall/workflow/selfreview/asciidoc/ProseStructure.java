@@ -42,7 +42,7 @@ final class ProseStructure {
     private static final Pattern HEADING = Pattern.compile("={1,6} +\\S.*");
     private static final Pattern BULLET = Pattern.compile("(\\*{1,5}|-|\\.{1,5}|\\d{1,3}\\.|<\\.>|<\\d{1,2}>) +\\S.*");
     private static final Pattern ANCHOR = Pattern.compile("\\[\\[([^\\],]+)(?:,[^\\]]*)?\\]\\]");
-    private static final Pattern SHORT_ID = Pattern.compile("\\[[^\\],=\"#]*#([^\\],.%#]+).*");
+    private static final Pattern SHORT_ID = Pattern.compile("\\[[^\\],=\"#]*#([^\\],.%#]+)");
     private static final Pattern NAMED_ID = Pattern.compile("[\\[,] *id=[\"']?([^\"',\\]]+)");
     private static final Pattern COLUMN_REPEAT = Pattern.compile("(\\d{1,3})\\*.*");
     private static final Pattern NOT_IN_ID = Pattern.compile("[^\\p{L}\\p{N}_ .-]+");
@@ -308,7 +308,7 @@ final class ProseStructure {
             attributes += line;
             var shortId = SHORT_ID.matcher(line);
             var namedId = NAMED_ID.matcher(line);
-            if (shortId.matches()) {
+            if (shortId.lookingAt()) {
                 pendingIds.add(shortId.group(1));
             } else if (namedId.find()) {
                 pendingIds.add(namedId.group(1));
