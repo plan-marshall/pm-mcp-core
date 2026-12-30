@@ -36,6 +36,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 
 import org.jspecify.annotations.Nullable;
@@ -318,6 +319,28 @@ class QualityChainTest {
         assertAll(() -> assertEquals(one(2), row.found().committed(), "the comments of both are one figure"),
                 () -> assertEquals(List.of("unstated+first@1"), row.versions(),
                         "only the reviewer that commented is named"));
+    }
+
+    @Test
+    @DisplayName("dates a review that was seen again after a push by when it was made")
+    void staleReview() {
+        var loopBack = withStep(plan, AUTOMATIC_REVIEW, firing(400, sha()).build(),
+                firing(3_000, sha()).cause(Firing.Cause.LOOP_BACK).build());
+        var made = START.plusSeconds(500);
+        var stale = QualityFixtures.review(1, BOT, ReviewParticipationRecord.State.PARTICIPATED_STALE, sha())
+                .toBuilder().evidence(new ReviewParticipationRecord.Evidence(
+                        ReviewParticipationRecord.Evidence.Kind.values()[0], "review-1", made, null)).build();
+        var reviewed = QualityFixtures.reviewed(loopBack, new QualityInputs.Roster(Set.of(BOT), Set.of()), List.of(
+                new QualityInputs.PullRequest(1, null, true)), stale);
+        var comment = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(made).build();
+
+        var report = engine().report(withFindings(reviewed, comment).toBuilder().versions(Map.of(BOT, List.of(
+                new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(2_000), "2")))).build());
+
+        assertAll(() -> assertEquals(List.of("unstated+first@1"),
+                        row(report.qualityChain(), AUTOMATIC_REVIEW).versions(), "the newer version did nothing"),
+                () -> assertEquals(ReportCount.measured(1, 1, ZeroReason.FIRED), report.reviewRetrospective()
+                        .reviewers().getFirst().findings(), "nor are the findings of the reviewer split"));
     }
 
     @Test
