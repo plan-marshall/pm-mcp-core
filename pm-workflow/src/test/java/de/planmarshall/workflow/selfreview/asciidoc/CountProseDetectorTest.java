@@ -184,6 +184,7 @@ class CountProseDetectorTest {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {"[#own,cols=\"1,1\",options=\"header\"]", "[id=own,cols=\"1,1\",opts=header]",
+                "[id='own',cols='1,1',options='header']",
                 "[#own%header,cols=\"1,1\"]", "[[own]]\n[%header,cols=\"1,1\"]"})
         @DisplayName("a table with an id of its own keeps its other attributes")
         void idAndOptions(String attributes) {
@@ -408,6 +409,7 @@ class CountProseDetectorTest {
                 _flags   | [id=own]~== Flags~9~== Flags~8      | 0
                 own      | [id=own]~== Flags~9~== Flags~8      | 1
                 own      | [id="own",role=x]~== Flags~9        | 1
+                own      | [id='own']~== Flags~9               | 1
                 _flags   | [.role#own]~== Flags~9~== Flags~8   | 0
                 own      | [.role#own.other]~== Flags~9        | 1
                 _flags   | == Flags [[own]]~9~== Flags~8       | 0

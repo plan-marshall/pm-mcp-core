@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -56,6 +57,9 @@ final class GuardMatching {
     private final List<Placed> gone = new ArrayList<>();
     private final List<Placed> added = new ArrayList<>();
 
+    /** For an added guard in or beside a block, the members of the base it answers for. */
+    private final Map<Placed, List<Member>> answered = new IdentityHashMap<>();
+
     /**
      * Matches the guards of a footprint.
      *
@@ -80,6 +84,7 @@ final class GuardMatching {
             after.forEach(guard -> added.add(new Placed(source, guard)));
         }
         gone.removeIf(this::moved);
+        added.removeIf(answered::containsKey);
     }
 
     /** @return the guards of the base the footprint no longer has */
@@ -202,14 +207,18 @@ final class GuardMatching {
         var own = placed.source().headMembers().stream().filter(each -> each.type().equals(block.type())).toList();
         var constructors = own.stream().filter(each -> runsWith(each, block) && each.isExecutable()
                 && !callsOwnConstructor(placed.source(), each)).toList();
-        return own.stream().filter(each -> runsWith(each, block) && !each.isExecutable())
-                .anyMatch(each -> isGuardedIn(placed, each))
-                || !constructors.isEmpty() && constructors.stream().allMatch(each -> isGuardedIn(placed, each));
+        var beside = own.stream().filter(each -> runsWith(each, block) && !each.isExecutable()
+                && isGuardedIn(placed, each)).limit(1).toList();
+        var guarded = beside.isEmpty() && constructors.stream().allMatch(each -> isGuardedIn(placed, each))
+                ? constructors : beside;
+        guarded.forEach(each -> answer(placed, each));
+        return !guarded.isEmpty();
     }
 
     /** Whether a member at the head has a guard or calls one with it. A parameter of a name in it is another value. */
     private boolean isGuardedIn(Placed placed, Member member) {
-        return isFreeOf(placed.guard().subject(), member) && (holds(placed, member) || inCalled(placed, member));
+        return isFreeOf(placed.guard().subject(), member)
+                && (held(placed, member).isPresent() || inCalled(placed, member));
     }
 
     /**
@@ -218,9 +227,12 @@ final class GuardMatching {
      */
     private boolean isInBlock(Placed placed) {
         var old = placed.guard().member();
-        return isFreeOf(placed.guard().subject(), old) && placed.source().headMembers().stream()
-                .filter(each -> isBlock(each) && each.type().equals(old.type()) && holds(placed, each))
-                .anyMatch(block -> runsWith(old, block) || isCalledOnlyBeside(placed, block));
+        var found = isFreeOf(placed.guard().subject(), old) ? placed.source().headMembers().stream()
+                .filter(each -> isBlock(each) && each.type().equals(old.type()) && held(placed, each).isPresent())
+                .filter(block -> runsWith(old, block) || isCalledOnlyBeside(placed, block)).findFirst()
+                : Optional.<Member>empty();
+        found.ifPresent(block -> answer(placed, block));
+        return found.isPresent();
     }
 
     private boolean isCalledOnlyBeside(Placed placed, Member block) {
@@ -236,9 +248,21 @@ final class GuardMatching {
         return base != null && !calls(placed, source, base, caller).isEmpty();
     }
 
-    private boolean holds(Placed placed, Member member) {
-        return guardsAtHead(placed.source()).stream().anyMatch(other -> other.member().equals(member)
-                && same(placed.guard(), other) && other.place().depth() <= placed.guard().place().depth());
+    /**
+     * The added guard in a member that can be the old one. One block can take the guards of several constructors, and
+     * several constructors that of one block, so a guard answers once for each member of the base.
+     */
+    private Optional<Placed> held(Placed placed, Member member) {
+        var guard = placed.guard();
+        return added.stream().filter(other -> other.source() == placed.source()
+                && other.guard().member().equals(member) && same(guard, other.guard())
+                && other.guard().place().depth() <= guard.place().depth()
+                && !answered.getOrDefault(other, List.of()).contains(guard.member())).findFirst();
+    }
+
+    private void answer(Placed placed, Member member) {
+        held(placed, member).ifPresent(other -> answered.computeIfAbsent(other, _ -> new ArrayList<>())
+                .add(placed.guard().member()));
     }
 
     /** Whether a member runs when a block does: one that is static as it is, or a constructor for one that is not. */

@@ -43,7 +43,7 @@ final class ProseStructure {
     private static final Pattern BULLET = Pattern.compile("(\\*{1,5}|-|\\.{1,5}|\\d{1,3}\\.|<\\.>|<\\d{1,2}>) +\\S.*");
     private static final Pattern ANCHOR = Pattern.compile("\\[\\[([^\\],]+)(?:,[^\\]]*)?\\]\\]");
     private static final Pattern SHORT_ID = Pattern.compile("\\[[^\\],=\"#]*#([^\\],.%#]+).*");
-    private static final Pattern NAMED_ID = Pattern.compile("[\\[,] *id=\"?([^\",\\]]+)");
+    private static final Pattern NAMED_ID = Pattern.compile("[\\[,] *id=[\"']?([^\"',\\]]+)");
     private static final Pattern COLUMN_REPEAT = Pattern.compile("(\\d{1,3})\\*.*");
     private static final Pattern NOT_IN_ID = Pattern.compile("[^\\p{L}\\p{N}_ .-]+");
     private static final Pattern ID_SEPARATOR = Pattern.compile("[_ .-]+");
@@ -744,10 +744,10 @@ final class ProseStructure {
                 return "";
             }
             var value = attributes.substring(start + name.length());
-            if (!value.startsWith("\"")) {
+            if (!value.startsWith("\"") && !value.startsWith("'")) {
                 return value.substring(0, endOfPlain(value));
             }
-            var end = value.indexOf('"', 1);
+            var end = value.indexOf(value.charAt(0), 1);
             return end < 0 ? "" : value.substring(1, end);
         }
 

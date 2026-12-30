@@ -892,6 +892,31 @@ class RemovedGuardDetectorTest {
                 type(field + after.replace("#", CHECK_NAME))).size(), "the check runs for each object or it is gone");
     }
 
+    @ParameterizedTest(name = "{0} to {1}")
+    @CsvSource(delimiter = '|', textBlock = """
+            static { try { a(); } # try { b(); } # }          | static { try { a(); } # b(); }             | 1
+            { try { a(); } # } Store() { try { b(); } # }     | { try { a(); } # } Store() { b(); }        | 1
+            { try { a(); } # try { b(); } # }                 | Store() { try { a(); b(); } # }            | 1
+            { try { a(); } # try { b(); } # }                 | Store() { try { a(); } # try { b(); } # }  | 0
+            Store() { try { a(); } # } Store(int c) { try { a(); } # } | { try { a(); } # } Store() { }    | 0
+            """)
+    @DisplayName("a check beside a block answers once for each member it came from, and only where it is a new one")
+    void equalChecks(String before, String after, int expected) {
+        var handler = "catch (IOException e) { log(e); }";
+
+        assertEquals(expected, changed(type(before.replace("#", handler)), type(after.replace("#", handler))).size(),
+                "a check that was there says nothing about another one");
+    }
+
+    @Test
+    @DisplayName("a check of a local variable is not the one of a field that a block had before")
+    void localVariable() {
+        var block = "String name;\n{\n" + CHECK_NAME + "\n}\nStore() {\nvar name = load();\n%s\n}";
+
+        assertEquals(1, changed(type(block.formatted(CHECK_NAME)), type(block.formatted(""))).size(),
+                "the block checks the field");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"Other() { Store.check(); }", "static { Store.check(); }", "int size = Store.check();"})
     @DisplayName("a check that left a method for a block is gone for the callers in another type")

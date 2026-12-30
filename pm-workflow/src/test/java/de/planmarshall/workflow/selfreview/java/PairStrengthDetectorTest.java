@@ -63,6 +63,16 @@ class PairStrengthDetectorTest {
     }
 
     @Test
+    @DisplayName("a guard that moved from a block to the constructor was not written in the edit")
+    void movedGuard() {
+        var check = "{\nif (name.isEmpty()) throw x;\n}\n";
+        var added = "void write(String title) {\nif (title.isBlank()) throw x;\n}\n";
+
+        assertTrue(detector.detect(surface("class A {\n" + check + "}\n", "class A {\nA() " + check + added + "}\n"))
+                .isEmpty(), "only one of the two is new");
+    }
+
+    @Test
     @DisplayName("a pair of which one stood at the base is none, and seeding the class finds it")
     void oldPair() {
         var strong = "if (name.isBlank()) throw x;";
