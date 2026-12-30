@@ -124,7 +124,7 @@ transfer kept its log parsers and time bounds and lost that.
 Guard:: Integration tests over two fixture projects in a worktree created by the product, never in the fixture's own prepared
 directory: an npm project with one dependency and only the scripts `test` and `check` (`quality-gate`
 runs `check`; `compile` is refused `verb_not_supported`),
-an npm package in a subfolder without a root package (its `prepare` and each verb run with `--prefix`, a job at the root's templates is never started for it, and a Maven job beside it triggers no `prepare`), a package with `pnpm-lock.yaml` (refused by name, no `package-lock.json` appears), a `tree_setup` script that changes a tracked file, one that creates `.env`, and one that is killed halfway (the run fails, and the next attempt starts in a tree created anew), one that writes into the checkout (the confinement refuses it), and the control that writes an ignored directory (it runs once per tree, also across a runtime start),
+an npm package in a subfolder without a root package (its `prepare` and each verb run with `--prefix`, a job at the root's templates is never started for it, and a Maven job beside it triggers no `prepare`), a package with `pnpm-lock.yaml` (refused by name, no `package-lock.json` appears),
 and a `pw` project started through the real wrapper file (each proposed verb is accepted by its argument parser). A template
 test asserts that no record template of `npm` or `pyproject` carries a name of the project.
 Source:: plan-marshall `_npm_cmd_discover.py` and `_pyproject_cmd_discover.py` compared with `catalogues/build-systems.json`; the wrapper

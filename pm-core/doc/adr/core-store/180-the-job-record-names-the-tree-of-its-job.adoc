@@ -1,0 +1,46 @@
+= ADR core-store/180: The job record names the tree of its job
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-29
+
+== Context
+
+The project script that sets a new working tree up runs once per tree, and never in a tree somebody worked in. Both hold
+across a start of the runtime, so what happened in a tree must be read from a store. The job records say what ran and how
+it ended, but not where.
+
+== Decision
+
+* `JobRecord` and `job-record.schema.json` get the member `tree`: the absolute root of the working tree the job ran in.
+  A `build`, an `llm` and a `project_script` job may carry it; a record of another kind with a tree is refused.
+* The member is always written and is `null` for a job whose tree is not known. The format version stays 1 (R13); the
+  digest of the changed schema is `7e17c8e8c0a4029a0b240553f45bbdda12870d038004bb815348c7810815c1ab`.
+* A record written before this change has no `tree` and is unreadable, as with every change of version 1 before 1.0. The
+  recovery reports it; there is no migration.
+
+== Alternatives Considered
+
+A store of the trees that are set up:: Not taken. It would be a second place that says what a job did, and one that a
+deleted or recreated tree leaves wrong.
+
+A mark in the tree:: Not taken. The script itself, or a build, can write or delete it.
+
+== Consequences
+
+The sweep of ended records keeps one whose `tree` is a worktree of the product as long as its directory exists, whatever
+its age: without it a script could run in a tree somebody worked in, and a renewal that stopped halfway would be
+forgotten. The records of the checkout, of the shared worktree of the epics and of a worktree the operator added go after
+their retention.
+
+== Source
+
+* PLAN-CL-120 deliverable 4
+* link:../../../../doc/specification/store-schemas/10-job-and-lesson-records.adoc#job-record[Store Schemas § Job Record]
+* `JobRecord.java`, `JobRecordCodec.java`, `job-record.schema.json`, `JobRecordCodecTest.java`,
+  `JobRecordSchemaParityTest.java`

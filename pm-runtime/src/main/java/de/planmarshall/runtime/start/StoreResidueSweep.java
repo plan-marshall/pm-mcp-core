@@ -34,6 +34,7 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.BaselineWorktreePlan;
 import de.planmarshall.core.findings.Resolution;
 import de.planmarshall.core.queue.QueueStore;
 import de.planmarshall.core.queue.QueueTaskRecord;
@@ -685,12 +686,33 @@ public final class StoreResidueSweep implements SweepStep, ResidueLister {
         if (job.scope().type() == JobRecord.Scope.Type.PLAN || job.scope().type() == JobRecord.Scope.Type.EPIC) {
             return Optional.empty();
         }
+        if (tellsOfAWorktree(job)) {
+            return Optional.empty();
+        }
         var jobDirectory = base.resolve("run/jobs").resolve(job.jobId().value());
         if (Files.isDirectory(jobDirectory, LinkOption.NOFOLLOW_LINKS)) {
             skipped.add(job.jobId().value() + " (its job-private directory remains)");
             return Optional.empty();
         }
         return Optional.of(new JobCandidate(store, job));
+    }
+
+    /**
+     * Whether the job worked in a worktree of the product whose directory is still there. Its records say that somebody
+     * worked in it, or that the project script set it up or failed there, and a later start would otherwise run that
+     * script in a tree that is in use. The records go once the directory is gone and no renewal of it is under way; all
+     * others go by their age alone.
+     */
+    private static boolean tellsOfAWorktree(JobRecord job) {
+        var tree = job.tree();
+        if (tree == null) {
+            return false;
+        }
+        var directory = Path.of(tree);
+        return directory.getParent() != null && directory.getParent().endsWith(BaselineWorktreePlan.ROOT)
+                && !directory.getFileName().toString().startsWith("_")
+                && (Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)
+                || Files.exists(directory.getParent().resolveSibling("renewals").resolve(directory.getFileName())));
     }
 
     private RecoveryStep.Outcome endedRecords(String projectId, Instant at) {

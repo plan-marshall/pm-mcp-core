@@ -1,0 +1,489 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.provider.git;
+
+import de.cuioss.git.document.core.GitResult;
+import de.cuioss.tools.logging.CuiLogger;
+import java.io.IOException;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import lombok.Builder;
+import org.eclipse.jgit.lib.FileMode;
+import org.jspecify.annotations.Nullable;
+
+import de.planmarshall.core.spi.TreeRenewalPort;
+import de.planmarshall.provider.git.GitOperations.StatusInput;
+import de.planmarshall.provider.git.GitOperations.Worktree;
+import de.planmarshall.provider.git.GitOperations.WorktreeAddInput;
+
+/**
+ * The git adapter of {@link TreeRenewalPort}. {@code git.worktree-remove} is never forced and refuses a tree somebody
+ * changed, which a failed setup leaves; so the directory is taken away first, its entry is then cleared as that of a tree
+ * that is gone, and the tree is added again. A symbolic link is deleted and never followed.
+ * <p>
+ * It touches nothing but a worktree of the product, directly below {@code .marshall/local/worktrees/}. The tree is moved
+ * to {@code .marshall/local/set-aside/} first and deleted there when it holds nothing but its commit and what the
+ * installations and the script left. One that may hold somebody's work stays there until somebody deletes it: a file git
+ * does not track or does not look at that none of those jobs wrote, or anything that changed after the last. The change is
+ * read from the inode, which no tool can set back; a doubt costs a copy and never a file.
+ * <p>
+ * A renewal that stops at any point is done again by the next call: before the first deletion the branch and the commit
+ * are written to {@code .marshall/local/renewals/}; the lock git holds while it adds a tree is released only when
+ * nothing is left to be seen in it; and an entry of git that was half written or half deleted is removed. After a
+ * failure an empty directory stays at the path. What a stop leaves of a tree that was moved stays where it is.
+ *
+ * @since 0.1
+ */
+public final class GitTreeRenewal implements TreeRenewalPort {
+
+    private static final CuiLogger LOGGER = new CuiLogger(GitTreeRenewal.class);
+
+    private static final String REFS_HEADS = "refs/heads/";
+    private static final String LINK = ".git";
+    private static final String GITDIR = "gitdir:";
+
+    /** Where git keeps the repositories of the submodules of a worktree, in its administration directory. */
+    private static final String MODULES = "modules";
+
+    /** What git keeps in the administration directory of a worktree while an operation of somebody is under way. */
+    private static final List<String> OPERATIONS = List.of("rebase-merge", "rebase-apply", "MERGE_HEAD",
+            "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "sequencer");
+
+    private final GitOperations git;
+
+    /** @param git the operations the tree is listed, cleared and added with */
+    public GitTreeRenewal(GitOperations git) {
+        this.git = Objects.requireNonNull(git, "git");
+    }
+
+    @Override
+    public void renew(Path projectRoot, Path tree, List<Span> written, Consumer<Path> setAside)
+            throws IOException {
+        requireOurs(projectRoot, tree);
+        var start = start(projectRoot, tree);
+        requireNoOperation(tree, start);
+        try {
+            clear(projectRoot, tree, start, written, setAside);
+            add(projectRoot, tree, start);
+        } catch (IOException e) {
+            // the jobs of the tree are verified in it, and the next one finds the renewal due again
+            try {
+                Files.createDirectories(tree);
+            } catch (IOException missing) {
+                e.addSuppressed(missing);
+            }
+            throw e;
+        }
+    }
+
+    /** Takes away what is at the path, and then what git knows of it. */
+    private void clear(Path projectRoot, Path tree, Start start, List<Span> written, Consumer<Path> setAside)
+            throws IOException {
+        var entry = start.entry();
+        if (entry != null) {
+            write(renewalOf(projectRoot, tree), start);
+        }
+        if (Files.exists(tree, LinkOption.NOFOLLOW_LINKS)) {
+            // what git was still writing when it was stopped is nobody's
+            if (start.initializing() || isEmpty(tree)) {
+                Files.walkFileTree(tree, new Deletion(tree));
+            } else {
+                takeAway(projectRoot, tree, written, setAside);
+            }
+        }
+        if (entry != null) {
+            if (start.initializing()) {
+                require(git.releaseInitializingLock(projectRoot, entry), "unlocked", tree);
+            }
+            require(git.worktreeRemove(projectRoot, entry), "cleared", tree);
+        }
+        deleteLeftEntries(projectRoot, tree);
+    }
+
+    /**
+     * Moves the tree away, and deletes it there when every file in it is certainly the script's. It is looked at once
+     * more after the move, because nobody finds it at its path any more: what somebody saves in between stays.
+     */
+    private void takeAway(Path projectRoot, Path tree, List<Span> written, Consumer<Path> setAside)
+            throws IOException {
+        var ended = written.isEmpty() ? Instant.MAX : written.getLast().until();
+        // a clock that stands before the end was set back, and the times of the files say nothing
+        var known = !Instant.now().isBefore(ended) && holdsOnlyWritten(tree, written) && !isChangedAfter(tree, ended);
+        var moved = moveAside(projectRoot, tree);
+        try {
+            if (known && holdsOnly(moved, file -> file.equals(moved) || !isChangedAfter(file, ended))) {
+                Files.walkFileTree(moved, new Deletion(moved));
+                return;
+            }
+        } catch (IOException e) {
+            LOGGER.debug(e, "What was moved to %s cannot be deleted", moved);
+        }
+        setAside.accept(moved);
+    }
+
+    /**
+     * Whether every file git does not vouch for was written by one of the jobs. The others are the tracked files: git
+     * reported them as unchanged, or the runtime would not have started the script.
+     */
+    private boolean holdsOnlyWritten(Path tree, List<Span> written) throws IOException {
+        var status = git.status(new StatusInput(tree, true));
+        if (!status.isOk()) {
+            return false;
+        }
+        try {
+            var others = Stream.of(status.value().ignored(), status.value().untracked(), notLookedAt(tree))
+                    .flatMap(Collection::stream).map(tree::resolve).toList();
+            for (var other : others) {
+                // git may name a file by characters no path spells; it is then not found, and counts as somebody's
+                if (!holdsOnly(other, file -> Files.isDirectory(file, LinkOption.NOFOLLOW_LINKS)
+                        || isWrittenIn(file, written))) {
+                    return false;
+                }
+            }
+            return true;
+        } catch (InvalidPathException e) {
+            LOGGER.debug(e, "A file of %s has a name that is no path here", tree);
+            return false;
+        }
+    }
+
+    /**
+     * @return what git tracks and reports as unchanged without a look at its content: files so marked, and submodules;
+     *         what a sparse checkout leaves out is left out here as well
+     */
+    private static List<String> notLookedAt(Path tree) throws IOException {
+        var paths = new ArrayList<String>();
+        try (var repository = CommitPathRefusals.open(tree)) {
+            var index = repository.readDirCache();
+            for (var position = 0; position < index.getEntryCount(); position++) {
+                var entry = index.getEntry(position);
+                var mayBeAbsent = entry.isSkipWorkTree() || entry.getFileMode() == FileMode.GITLINK;
+                if (entry.isAssumeValid() || mayBeAbsent
+                        && Files.exists(tree.resolve(entry.getPathString()), LinkOption.NOFOLLOW_LINKS)) {
+                    paths.add(entry.getPathString());
+                }
+            }
+        }
+        return paths;
+    }
+
+    private static boolean isWrittenIn(Path file, List<Span> written) throws IOException {
+        for (var span : written) {
+            if (isChangedAfter(file, span.from()) && !isChangedAfter(file, span.until())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void add(Path projectRoot, Path tree, Start start) throws IOException {
+        var branch = start.branch();
+        if (branch != null) {
+            // nobody else adds a tree for this branch: it is the branch of the tree that is being renewed; a
+            // reservation that stays makes the addition fail with its own reason
+            git.releaseBranchReservation(projectRoot, branch);
+        }
+        require(git.worktreeAdd(WorktreeAddInput.builder().root(projectRoot).path(tree).branch(branch)
+                .createBranch(false).startPoint(start.commit()).build()), "added", tree);
+        try {
+            Files.deleteIfExists(renewalOf(projectRoot, tree));
+        } catch (IOException e) {
+            // it is read only for a tree git does not list, and the next renewal writes it again
+            LOGGER.debug(e, "The note of the renewal of %s stays", tree);
+        }
+    }
+
+    /**
+     * Where a tree is created again.
+     *
+     * @param branch       its branch; {@code null} for a detached one
+     * @param commit       the branch as a full reference, or the commit
+     * @param entry        the path of the tree as git lists it; {@code null} when git has no entry of it any more
+     * @param initializing whether git has not finished adding it, so that every file in it is git's
+     */
+    @Builder
+    private record Start(@Nullable String branch, String commit, @Nullable Path entry, boolean initializing) {
+    }
+
+    private Start start(Path projectRoot, Path tree) throws IOException {
+        var listed = require(git.worktreeList(projectRoot), "listed", tree).stream()
+                .filter(candidate -> !candidate.main() && samePath(candidate.path(), tree)).findFirst();
+        var start = listed.isEmpty() ? read(renewalOf(projectRoot, tree), tree) : listed(listed.get());
+        if (!git.log(projectRoot, start.commit(), 1).isOk()) {
+            throw new IOException("The working tree %s has no commit to be created at".formatted(tree));
+        }
+        return start;
+    }
+
+    private static Start listed(Worktree worktree) throws IOException {
+        if (worktree.locked() && !worktree.initializing()) {
+            throw new IOException("The working tree %s is locked".formatted(worktree.path()));
+        }
+        if (worktree.indexLocked() && !worktree.initializing()) {
+            throw new IOException(("git works in %s, or was stopped there and left its index.lock; when no git runs there, "
+                    + "remove that file").formatted(worktree.path()));
+        }
+        // git lists the commit of a detached tree only; that of the others is their branch's
+        var branch = worktree.branch();
+        var commit = branch == null ? worktree.head() : REFS_HEADS + branch;
+        if (commit == null) {
+            throw new IOException("The working tree %s has no commit".formatted(worktree.path()));
+        }
+        return new Start(branch, commit, worktree.path(), worktree.initializing());
+    }
+
+    /** @return the file that says where a tree was that git may not know any more */
+    private static Path renewalOf(Path projectRoot, Path tree) {
+        return localOf(projectRoot).resolve("renewals").resolve(tree.getFileName());
+    }
+
+    private static Path localOf(Path projectRoot) {
+        return projectRoot.resolve(".marshall").resolve("local");
+    }
+
+    private static void write(Path file, Start start) throws IOException {
+        Files.createDirectories(file.getParent());
+        var staged = file.resolveSibling(file.getFileName() + ".new");
+        Files.write(staged, List.of(start.commit(), Objects.requireNonNullElse(start.branch(), "")));
+        Files.move(staged, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static Start read(Path file, Path tree) throws IOException {
+        if (!Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("%s is no linked working tree".formatted(tree));
+        }
+        var lines = Files.readAllLines(file);
+        if (lines.size() != 2) {
+            throw new IOException("%s does not say where the working tree was".formatted(file));
+        }
+        return new Start(lines.getLast().isEmpty() ? null : lines.getLast(), lines.getFirst(), null, false);
+    }
+
+    /**
+     * Refuses a tree in which somebody has begun an operation of git that is not over, and one whose entry holds the
+     * repository of a submodule: git does not give up such an entry, because its commits may be nowhere else.
+     */
+    private static void requireNoOperation(Path tree, Start start) throws IOException {
+        var administration = administrationOf(tree);
+        if (start.initializing() || administration.isEmpty()) {
+            return;
+        }
+        if (Files.exists(administration.get().resolve(MODULES), LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("%s holds the repository of a submodule; save it and remove the tree with git"
+                    .formatted(tree));
+        }
+        for (var operation : OPERATIONS) {
+            if (Files.exists(administration.get().resolve(operation), LinkOption.NOFOLLOW_LINKS)) {
+                throw new IOException("git is in the middle of an operation in %s (%s)".formatted(tree, operation));
+            }
+        }
+    }
+
+    /** @return whether there is nothing at the path, or nothing but the link file git writes first */
+    private static boolean isEmpty(Path tree) throws IOException {
+        if (!Files.isDirectory(tree, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        try (var files = Files.list(tree)) {
+            return files.allMatch(file -> file.equals(tree.resolve(LINK))
+                    && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS));
+        }
+    }
+
+    /** @return whether everything below a path meets the condition; what cannot be read does not */
+    private static boolean holdsOnly(Path start, Condition condition) throws IOException {
+        var search = new Search(condition);
+        Files.walkFileTree(start, search);
+        return !search.found;
+    }
+
+    /**
+     * The time of the inode counts, for a directory too: it shows also what was copied or moved there with its old times.
+     */
+    private static boolean isChangedAfter(Path path, Instant instant) throws IOException {
+        var changed = (FileTime) Files.getAttribute(path, "unix:ctime", LinkOption.NOFOLLOW_LINKS);
+        return changed.toInstant().truncatedTo(ChronoUnit.MILLIS).isAfter(instant.truncatedTo(ChronoUnit.MILLIS));
+    }
+
+    /** Moves a tree to a name of its own, without the link file, because its entry of git goes to the new tree. */
+    private static Path moveAside(Path projectRoot, Path tree) throws IOException {
+        var target = localOf(projectRoot).resolve("set-aside")
+                .resolve(tree.getFileName() + "-" + System.currentTimeMillis());
+        Files.createDirectories(target.getParent());
+        if (!Files.isDirectory(tree.resolve(LINK), LinkOption.NOFOLLOW_LINKS)) {
+            Files.deleteIfExists(tree.resolve(LINK));
+        }
+        return Files.move(tree, target);
+    }
+
+    /**
+     * Deletes the entry of the tree that a stopped addition or removal left and that git does not list: the one of its
+     * name when it is not complete, and every one that names the tree. Git would otherwise take a numbered name.
+     */
+    private static void deleteLeftEntries(Path projectRoot, Path tree) throws IOException {
+        var entries = projectRoot.resolve(LINK).resolve("worktrees");
+        if (!Files.isDirectory(entries, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        List<Path> left;
+        try (var found = Files.list(entries)) {
+            left = found.filter(entry -> Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)).toList();
+        }
+        for (var entry : left) {
+            var names = Files.exists(entry.resolve("gitdir"))
+                    ? Optional.of(entry.resolve(Files.readString(entry.resolve("gitdir")).strip())) : Optional.<Path>empty();
+            if (names.isPresent() ? samePath(names.get().getParent(), tree)
+                    : entry.getFileName().equals(tree.getFileName())) {
+                Files.walkFileTree(entry, new Deletion(entry));
+            }
+        }
+    }
+
+    /** @return the directory the link file of the tree names; empty when there is no complete link file */
+    private static Optional<Path> administrationOf(Path tree) throws IOException {
+        var link = tree.resolve(LINK);
+        if (!Files.isRegularFile(link, LinkOption.NOFOLLOW_LINKS)) {
+            return Optional.empty();
+        }
+        var content = Files.readString(link).strip();
+        return content.startsWith(GITDIR) ? Optional.of(tree.resolve(content.substring(GITDIR.length()).strip()))
+                : Optional.empty();
+    }
+
+    private static void requireOurs(Path projectRoot, Path tree) throws IOException {
+        var home = localOf(projectRoot).resolve("worktrees");
+        if (!samePath(home.resolve(tree.getFileName()), tree) || tree.getFileName().toString().startsWith("_")
+                || Files.isSymbolicLink(tree)) {
+            throw new IOException("%s is no working tree the product created in %s".formatted(tree, projectRoot));
+        }
+    }
+
+    private static boolean samePath(Path left, Path right) {
+        return resolved(left).equals(resolved(right));
+    }
+
+    /** @return the path with the links of its parent resolved: the tree itself may be gone */
+    private static Path resolved(Path path) {
+        var normalized = path.toAbsolutePath().normalize();
+        var parent = normalized.getParent();
+        try {
+            return parent == null ? normalized : parent.toRealPath().resolve(normalized.getFileName());
+        } catch (IOException _) {
+            return normalized;
+        }
+    }
+
+    private static <T> T require(GitResult<T> result, String step, Path tree) throws IOException {
+        if (!result.isOk()) {
+            throw new IOException("The working tree %s cannot be %s: %s (%s)".formatted(tree, step, result.outcome(),
+                    result.detail()));
+        }
+        return Objects.requireNonNull(result.value());
+    }
+
+    /** What is asked of a file or a directory. */
+    @FunctionalInterface
+    private interface Condition {
+
+        boolean isMetBy(Path path) throws IOException;
+    }
+
+    /** Looks for anything that does not meet a condition, or that cannot be read. */
+    private static final class Search extends SimpleFileVisitor<Path> {
+
+        private final Condition condition;
+        private boolean found;
+
+        private Search(Condition condition) {
+            this.condition = condition;
+        }
+
+        @Override
+        public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) throws IOException {
+            return look(directory);
+        }
+
+        @Override
+        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+            return look(file);
+        }
+
+        @Override
+        public FileVisitResult visitFileFailed(Path file, IOException failure) {
+            found = true;
+            return FileVisitResult.TERMINATE;
+        }
+
+        private FileVisitResult look(Path path) throws IOException {
+            found = !condition.isMetBy(path);
+            return found ? FileVisitResult.TERMINATE : FileVisitResult.CONTINUE;
+        }
+    }
+
+    /** Deletes a directory with everything in it, the link file of a working tree last. */
+    private static final class Deletion extends SimpleFileVisitor<Path> {
+
+        private static final Set<PosixFilePermission> OWNER = PosixFilePermissions.fromString("rwx------");
+
+        private final Path tree;
+
+        private Deletion(Path tree) {
+            this.tree = tree;
+        }
+
+        @Override
+        public FileVisitResult preVisitDirectory(Path directory, BasicFileAttributes attributes) throws IOException {
+            // a tool may write-protect what it downloads; an entry of such a directory cannot be deleted
+            if (!Files.isWritable(directory)) {
+                Files.setPosixFilePermissions(directory, OWNER);
+            }
+            return FileVisitResult.CONTINUE;
+        }
+
+        @Override
+        public FileVisitResult visitFile(Path file, BasicFileAttributes attributes) throws IOException {
+            if (!file.equals(tree.resolve(LINK))) {
+                Files.delete(file);
+            }
+            return FileVisitResult.CONTINUE;
+        }
+
+        @Override
+        public FileVisitResult postVisitDirectory(Path directory, @Nullable IOException failure) throws IOException {
+            if (failure != null) {
+                throw failure;
+            }
+            if (directory.equals(tree)) {
+                Files.deleteIfExists(tree.resolve(LINK));
+            }
+            Files.delete(directory);
+            return FileVisitResult.CONTINUE;
+        }
+    }
+}

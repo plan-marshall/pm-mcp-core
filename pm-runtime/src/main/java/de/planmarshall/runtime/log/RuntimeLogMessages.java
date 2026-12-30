@@ -615,6 +615,16 @@ public final class RuntimeLogMessages {
                 .identifier(48)
                 .template("Job '%s' is queued at its start: %s")
                 .build();
+
+        /**
+         * Logged when a working tree was created anew after the project script failed there; the parameter is the tree.
+         * The component is {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord TREE_RENEWED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(49)
+                .template("The working tree '%s' was created anew, because its setup failed")
+                .build();
     }
 
     /** WARN level messages. */
@@ -1821,6 +1831,48 @@ public final class RuntimeLogMessages {
                 .prefix(PREFIX)
                 .identifier(191)
                 .template("Job '%s' failed without a start: the preparation '%s' of its working tree ended %s")
+                .build();
+
+        /**
+         * Logged when a job or a worker is refused in a linked worktree because git cannot say whether the project's
+         * script of the kind {@code tree_setup} is due there; the parameters are the tree and the reason. The component
+         * is {@code TreeRequirements}.
+         */
+        public static final LogRecord TREE_NOT_READ = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(192)
+                .template("Nothing starts in the working tree '%s': its state cannot be read: %s")
+                .build();
+
+        /**
+         * Logged when a working tree could not be created anew after the project script failed there; the parameters are
+         * the tree and the reason. The component is {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord TREE_NOT_RENEWED = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(193)
+                .template("The working tree '%s' could not be created anew: %s")
+                .build();
+
+        /**
+         * Logged when the project script that sets a new tree up is not run because somebody works in the tree or may
+         * have worked there; the parameters are the tree and what says so. The component is {@code TreeSetup}.
+         */
+        public static final LogRecord TREE_NOT_SET_UP = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(194)
+                .template("The script tree_setup does not run in '%s': %s")
+                .build();
+
+        /**
+         * Logged when a working tree in which the project script failed is moved aside and not deleted, because
+         * something changed there after the script had ended; the parameters are the tree and where its files are now.
+         * The component is {@code SubprocessJobRunner}.
+         */
+        public static final LogRecord TREE_SET_ASIDE = LogRecordModel.builder()
+                .prefix(PREFIX)
+                .identifier(195)
+                .template("The files of the working tree '%s' may be somebody's work and are now in '%s'")
                 .build();
     }
 

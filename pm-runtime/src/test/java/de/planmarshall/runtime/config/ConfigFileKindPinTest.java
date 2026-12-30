@@ -59,7 +59,8 @@ class ConfigFileKindPinTest {
                 Pin.unversioned("log parser facts are a type plus codec, not a versioned file kind",
                         "495b67156ee6fae9cd2d2c45975be3018ef294093d025307c0520b3338a34300"));
         pins.put("de/planmarshall/runtime/job/project-script-input-v1.schema.json",
-                Pin.of("df59103fe1192a353a18e7bc3f39149421dabd71b12299ad81137f7a4baab1ef"));
+                Pin.changed("pm-runtime/doc/adr/runtime-job/046-a-project-script-sets-a-new-tree-up.adoc",
+                        "3efa45d2ef8bb4587d5b9155f3d8a22ceaff4b0d5e33f5aa7e207dc51b712c22"));
         pins.put("de/planmarshall/runtime/job/project-script-output-v1.schema.json",
                 Pin.of("79c7f289ab25f13d1cfc0cf1922993d15885da633cfd9c751d7a9f3acb289760"));
         pins.put("de/planmarshall/runtime/kit/kit-epic-selection.schema.json",

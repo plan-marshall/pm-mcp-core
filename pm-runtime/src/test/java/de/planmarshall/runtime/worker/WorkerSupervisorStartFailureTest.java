@@ -54,6 +54,8 @@ import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.store.JobId;
+import de.planmarshall.core.store.JobRecord.Fate;
+import de.planmarshall.runtime.job.TreeNotSetUpException;
 import de.planmarshall.runtime.job.WithheldFilesUnlistedException;
 import de.planmarshall.runtime.launch.LaunchRefusal;
 import de.planmarshall.runtime.launch.LaunchRequest;
@@ -144,6 +146,40 @@ class WorkerSupervisorStartFailureTest {
                 () -> assertEquals(List.of(role.artifact().name() + "/" + role.harness()), fixture.closedUnavailable,
                         "the role's tasks are closed once"),
                 () -> assertEquals(fixture.claimed, fixture.released, "no failed start keeps its model slot"));
+    }
+
+    @Test
+    @DisplayName("a tree that cannot be set up counts one start failure and names what the script said")
+    void failedTreeSetupIsCounted() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        var cause = RuntimeGenerators.words().next();
+        fixture.startFailure = new TreeNotSetUpException(base, JobId.random(JobId.Kind.PROJECT_SCRIPT), Fate.FAILED,
+                cause);
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+
+        var declined = (WorkerSupervisor.StartOutcome.Declined) supervisor.start(List.of(fixture.freshRequest(role)))
+                .getFirst();
+
+        assertAll(
+                () -> assertEquals(WorkerStartRefusal.LAUNCH_REFUSED, declined.reason(), "the start is refused"),
+                () -> assertTrue(declined.report() != null && declined.report().detail().contains(cause),
+                        "the report has the output of the script"),
+                () -> assertEquals(1, countedFailures(), "the refusal counts one start failure"),
+                () -> assertEquals(0, launchFiles(), "the refused launch leaves no files"),
+                () -> assertEquals(fixture.claimed, fixture.released, "the failed start keeps no model slot"));
+    }
+
+    @Test
+    @DisplayName("a worker the runner refuses without a record of it leaves no launch files")
+    void refusedLaunchLeavesNoFiles() {
+        var role = fixture.role(RoleClass.WRITER, RoleForm.FRESH, 1);
+        fixture.refuseStart = true;
+        fixture.refusalReason = RuntimeGenerators.words().next();
+        var supervisor = new WorkerSupervisor(fixture.environment(guard(), OPEN_GATE));
+
+        supervisor.start(List.of(fixture.freshRequest(role)));
+
+        assertEquals(0, launchFiles(), "the refused launch leaves no files");
     }
 
     @ParameterizedTest(name = "the listing fails: {0}")

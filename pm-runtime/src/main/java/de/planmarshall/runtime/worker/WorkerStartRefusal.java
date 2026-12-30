@@ -50,6 +50,12 @@ public enum WorkerStartRefusal {
      */
     DISK_SHORT("disk_short", "the disk of the project or of the machine store is short of space"),
 
+    /**
+     * The worker's new working tree is being prepared, set up by the project's script or created anew. The task stays
+     * queued, the next pass asks again, and the start-failure guard does not count it.
+     */
+    TREE_PREPARING("tree_preparing", "the worker's new working tree is being prepared"),
+
     /** The runtime refused the launch before its spawn. */
     LAUNCH_REFUSED("launch_refused", "the runtime refused the launch before its spawn");
 

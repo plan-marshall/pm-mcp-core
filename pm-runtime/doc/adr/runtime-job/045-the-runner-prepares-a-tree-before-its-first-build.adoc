@@ -27,9 +27,9 @@ every worktree failed, and its log read like a compile error.
   given to the next one. Where it records none, the file `.git/description` tells it, which git writes once, when it
   creates the repository. A git template without that file leaves the file key alone there: a checkout created anew with
   the same key and the same files then counts as prepared until the runtime starts again. Preparing it whenever nothing
-  tells it apart would prepare it before every build. A checkout whose files were all written at the instant of its creation is prepared twice, since
-  its creation is recognised only once the directory has changed. A changed file or a tree
-  created anew under the same path makes it due again. A restart repeats it once.
+  tells it apart would prepare it before every build. A checkout whose files were all written at the instant of its
+  creation is prepared twice, since its creation is recognised only once the directory has changed. A changed file or a
+  tree created anew under the same path makes it due again. A restart repeats it once.
 * *One run for each build.* A held build takes the one run that succeeded for it, whatever the descriptor says
   afterwards. A package whose script rewrites its descriptor at every installation is prepared once for each build, not
   without end.

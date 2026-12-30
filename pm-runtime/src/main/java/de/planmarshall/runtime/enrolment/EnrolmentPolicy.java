@@ -30,6 +30,7 @@ import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
+import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
 
 /**
  * The enrolment policy (PM-EXEC-1, PM-EXEC-2): the rules the runtime applies to an enrolment before it signs it, at
@@ -62,6 +63,7 @@ import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
  * most {@value ArgumentSchema#PATTERN_MAX_LENGTH_CEILING} code points. A schema above that ceiling, at its root or in
  * one of its properties, is refused: the length the engine is given is then bounded by the schema's admission as well
  * as by the enrolling project's choice (job-runtime/03-parsers-and-gates.adoc, "Ingestion Validator").</li>
+ * <li>Project scripts: at most one has the kind {@code tree_setup}, and its target is {@code tree}.</li>
  * </ol>
  * The shell metacharacters and the forbidden free flags are not refused at enrolment: they apply to what a caller
  * supplies to a job and are refused at job time by the argument check of {@code runtime.job}, the last stage of the
@@ -107,8 +109,8 @@ class EnrolmentPolicy {
      * @param enrolment the enrolment to sign
      * @param base      the base directory of the runtime
      * @return why the enrolment violates the rules, one reason per violation, in a deterministic order (canonical
-     *         templates, discovery templates, providers, argument schemas, write paths, environment names); empty if
-     *         it complies
+     *         templates, discovery templates, providers, argument schemas, the script that sets a tree up, write paths,
+     *         environment names); empty if it complies
      */
     static List<String> violations(ProjectEnrolment enrolment, Path base) {
         Objects.requireNonNull(enrolment, "enrolment");
@@ -120,6 +122,7 @@ class EnrolmentPolicy {
                 "providers." + provider.wireName() + ".verify_argv", verification.verifyArgv(), violations));
         enrolment.projectScripts().forEach((id, script) -> schema(
                 "project_scripts." + id + ARGUMENT_SCHEMA, script.argumentSchema(), violations));
+        treeSetup(enrolment.projectScripts(), violations);
         for (var writePath : enrolment.writePaths()) {
             writePath(writePath, bases).ifPresent(violations::add);
         }
@@ -173,6 +176,23 @@ class EnrolmentPolicy {
         var properties = schema.properties();
         if (properties != null) {
             properties.forEach((name, property) -> schema(place + "." + name, property, violations));
+        }
+    }
+
+    /** A tree is set up by one script, whose binding names the tree and nothing else. */
+    private static void treeSetup(SortedMap<String, ProjectEnrolment.ProjectScript> scripts, List<String> violations) {
+        var ids = new ArrayList<String>();
+        scripts.forEach((id, script) -> {
+            if (script.binding().workerKind() == WorkerKind.TREE_SETUP) {
+                ids.add(id);
+                if (!WorkerKind.TREE.equals(script.binding().target())) {
+                    violations.add("project_scripts.%s.binding: the target of tree_setup is %s, not %s".formatted(id,
+                            WorkerKind.TREE, script.binding().target()));
+                }
+            }
+        });
+        if (ids.size() > 1) {
+            violations.add("project_scripts: at most one script is of the kind tree_setup: " + String.join(", ", ids));
         }
     }
 
