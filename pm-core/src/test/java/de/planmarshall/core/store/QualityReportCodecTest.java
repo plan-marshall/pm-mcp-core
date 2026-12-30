@@ -309,8 +309,8 @@ class QualityReportCodecTest {
     private static ReportReviews withReviewerOfAnotherPlan(QualityReportRecord report) {
         var reviews = Objects.requireNonNull(report.reviewRetrospective());
         return new ReportReviews(reviews.plans(), reviews.pullRequests(), List.of(new ReportReviews.ReviewerRow("other",
-                "bot", true, ReportReviews.Participation.UNMEASURABLE, List.of(), ReportCount.unmeasurable(),
-                ReportCount.unmeasurable(), List.of())), reviews.coverage(), reviews.gateEscapes(),
+                        "bot", true, ReportReviews.Participation.UNMEASURABLE, List.of(), ReportCount.unmeasurable(),
+                        ReportCount.unmeasurable(), List.of())), reviews.coverage(), reviews.gateEscapes(),
                 reviews.notEscapes());
     }
 
