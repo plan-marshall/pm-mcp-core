@@ -371,12 +371,16 @@ class ReviewRetrospective {
         var states = reviews.stream().filter(review -> isOfVersion.test(reviewedAt(review)))
                 .map(ReviewParticipationRecord::state).collect(Collectors.toSet());
         return states.equals(Set.of(State.PARTICIPATED_BUT_EMPTY))
-                && findings(bot, inputs).stream().map(Finding::createdAt).filter(isOfVersion)
-                .anyMatch(at -> isNextEmpty(at, reviews));
+                && findings(bot, inputs).stream().filter(finding -> isOfVersion.test(finding.createdAt()))
+                .anyMatch(finding -> isNextEmpty(finding, reviews));
     }
 
-    private static boolean isNextEmpty(Instant at, List<ReviewParticipationRecord> reviews) {
-        return reviews.stream().filter(review -> !review.observedAt().isBefore(at))
+    /** Whether the next review after a finding was empty; of its pull request, when the finding names one. */
+    private static boolean isNextEmpty(Finding finding, List<ReviewParticipationRecord> reviews) {
+        var ref = finding.providerRef();
+        var request = ref == null ? null : ref.prNumber();
+        return reviews.stream().filter(review -> request == null || review.prNumber() == request)
+                .filter(review -> !review.observedAt().isBefore(finding.createdAt()))
                 .min(Comparator.comparing(ReviewParticipationRecord::observedAt))
                 .map(next -> next.state() == State.PARTICIPATED_BUT_EMPTY).orElse(true);
     }
