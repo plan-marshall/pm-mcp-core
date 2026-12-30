@@ -66,6 +66,7 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 - 2026-12-30 — **The gap in pm's own rule for calls goes into PLAN-SE-09 as deliverable 5** (~80 %, threshold 70). It is the first plan to start, its deliverable 4 composes the versions that show it, and PLAN-SE-05 compares pm's verdict with the core's. Not taken: PLAN-SE-05, which measures that verdicts stay the same.
 - 2026-12-30 — **Operator: the plans are searched for more that `cui-workflow` should cover.** Result: one new issue, cuioss/cui-workflow#74 (two points that block, four that cost a workaround, three small ones), and a line at #70 for the conformance kit (issuecomment-8224158080). Not asked: the rows its page `open-points.adoc` holds, a trace of a step, a value in `Frame`.
 - 2026-12-30 — **PLAN-SE-03 and PLAN-SE-05 wait for #74, points 1 and 2; PLAN-SE-09 does not** (~90 %). The operator's rule, no plan before #70 and #73, stays as it is.
+- 2026-12-30 — **Operator: pm takes the core's stricter rule on characters** (no-break space, private use, unassigned, half a surrogate pair). PLAN-SE-09, deliverable 3, stays as written; nothing is asked of `cui-workflow`.
 
 ## Open Defects
 
