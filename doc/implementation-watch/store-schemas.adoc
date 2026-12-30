@@ -833,7 +833,8 @@ the pinned population equals the kinds the module's readers serve, so a new kind
 Remaining:: `ConfigFileKindPinTest` of `pm-core`, `pm-workflow` and `pm-runtime` pins every schema file of its module and
 refuses the digest of a versioned schema changed in place unless an ADR names it. A schema without a `format_version` is
 guarded by its pin alone. A kind whose schema is a type and its codec, without a schema
-file, is not in the population.
+file, is not in the population. No test reads the table of the configuration file kinds: a kind the table names before
+its schema file exists is checked by no test, and the pull request that adds the schema file adds its pin.
 Source:: Article analysis `data-contracts-executable-governance` of plan-marshall-documentation.
 
 == Metrics Store: Where the Time Went
