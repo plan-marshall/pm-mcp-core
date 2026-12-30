@@ -141,7 +141,7 @@ class KitSkillReadTest {
                     () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED), recorded.status(),
                             "the entry records the refusal"),
                     () -> assertEquals("changed", assertInstanceOf(Result.Refused.class, result,
-                            "the read is refused by the content").report().findings().getFirst().rule(),
+                                    "the read is refused by the content").report().findings().getFirst().rule(),
                             "the report names the changed file"));
         }
 
@@ -165,7 +165,7 @@ class KitSkillReadTest {
 
         @Test
         @DisplayName("a missing SKILL.md counts as content changed, not bounds exceeded")
-        void missingSkillFile() throws IOException {
+        void missingSkillFile() throws Exception {
             install(skillFiles());
             Files.delete(KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE));
 
@@ -273,7 +273,7 @@ class KitSkillReadTest {
 
         @Test
         @DisplayName("a refused skill whose files are restored by hand is still refused")
-        void restoredFilesStillRefused() throws IOException {
+        void restoredFilesStillRefused() throws Exception {
             install(skillFiles());
             var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
             Files.writeString(installed, "# " + word() + "\n");

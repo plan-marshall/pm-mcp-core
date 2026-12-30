@@ -14,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.service.AuditEvent;
@@ -108,8 +109,8 @@ public final class KitToolComparison {
                 && jsonEquals(recorded.annotations(), now.annotations());
     }
 
-    private static boolean jsonEquals(@org.jspecify.annotations.Nullable JsonValue left,
-            @org.jspecify.annotations.Nullable JsonValue right) {
+    private static boolean jsonEquals(@Nullable JsonValue left,
+            @Nullable JsonValue right) {
         if (left == null || right == null) {
             return left == right;
         }

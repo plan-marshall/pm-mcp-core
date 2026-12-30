@@ -334,7 +334,7 @@ class UpstreamProgramPinTest {
 
     @Test
     @DisplayName("a relative script that crosses a symbolic link is refused outside the pin")
-    void relativeScriptAcrossSymlinkRefused() throws IOException {
+    void relativeScriptAcrossSymlinkRefused() throws Exception {
         var prefix = packageFixture(0);
         var target = Files.createDirectories(pool.projectRoot.resolve("deep/sub"));
         writeProgram(target.getParent().resolve("server.sh"));
