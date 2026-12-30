@@ -274,6 +274,25 @@ class ReviewRetrospectiveTest {
                         "and the zero is not published"));
     }
 
+    @ParameterizedTest(name = "a finding of the commit of round {0}")
+    @CsvSource({"0, false", "1, false", "2, true"})
+    @DisplayName("takes a finding of the first round for no contradiction to an empty second one")
+    void roundsOfAPullRequest(int round, boolean isContradicting) {
+        var older = sha();
+        var first = review(1, BOT, State.PARTICIPATED, older).toBuilder().observedAt(START.plusSeconds(1_000)).build();
+        var second = review(1, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder().round(2)
+                .observedAt(START.plusSeconds(2_000)).build();
+        var commits = Map.of(1, older, 2, merged);
+        var found = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(1_001))
+                .providerRef(ofRequest(1)).reviewedCommitSha(commits.get(round)).build();
+
+        var reviewer = section(withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true)), first,
+                second), found)).reviewers().getFirst();
+
+        assertEquals(isContradicting ? List.of("empty_review_with_findings") : List.of(), reviewer.contradictions(),
+                "a finding, its fix and a clean round fit");
+    }
+
     private static Finding.ProviderRef ofRequest(int number) {
         return new Finding.ProviderRef(number, null, null, null, null);
     }
