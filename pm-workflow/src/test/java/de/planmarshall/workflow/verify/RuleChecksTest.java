@@ -26,7 +26,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.workflow.verify.check.CheckPart;
 import de.planmarshall.workflow.verify.check.RuleCheck;
@@ -47,6 +47,26 @@ class RuleChecksTest {
     /** The rules no fixture file violates: the tests of these rules write their units in the test. */
     private static final EnumSet<VerificationRule> INLINE_ONLY = EnumSet.of(VerificationRule.QUESTION_CLASS_BINDING,
             VerificationRule.FACT_KIND_BINDING, VerificationRule.INPUT_DECLARATION);
+
+    // The three sets of numbers are the contract of the part tests, from the table in cui-workflow's design,
+    // Verification: the rules with a plan part, the rules that are the plan's as a whole, the general ones.
+    private static final Set<Integer> MIXED = Set.of(1, 2, 3, 6, 9, 11, 12);
+
+    private static final Set<Integer> PLAN_AS_A_WHOLE = Set.of(4, 8, 10);
+
+    private static final Set<Integer> GENERAL_AS_A_WHOLE = Set.of(5, 7);
+
+    private static Stream<Integer> numbersOfTheEnumeration() {
+        return EnumSet.allOf(VerificationRule.class).stream().map(VerificationRule::specificationRule).distinct();
+    }
+
+    static Stream<Integer> mixedRules() {
+        return numbersOfTheEnumeration().filter(MIXED::contains);
+    }
+
+    static Stream<Integer> wholeRules() {
+        return numbersOfTheEnumeration().filter(number -> !MIXED.contains(number));
+    }
 
     private List<RuleCheck> checksOf(int specificationRule) {
         return validator.checks().stream().filter(check -> check.specificationRule() == specificationRule).toList();
@@ -86,21 +106,20 @@ class RuleChecksTest {
                 "only the configuration check crosses rules");
     }
 
-    // The three lists of numbers below are the contract, and together they are every number of the enumeration: a
-    // rule with a new number fails here until it is put into the list of its kind.
+    // The part tests take their numbers from the enumeration: a rule with a new number fails here, and in the test
+    // of the whole rules, until it is put into the set of its kind.
     @ParameterizedTest
     @EnumSource(VerificationRule.class)
-    @DisplayName("Should hold the number of every rule in exactly one list of the part tests")
+    @DisplayName("Should hold the number of every rule in exactly one set of the part tests")
     void shouldClassifyTheNumberOfEveryRule(VerificationRule rule) {
-        var lists = Stream.of(Set.of(1, 2, 3, 6, 9, 11, 12), Set.of(4, 8, 10), Set.of(5, 7))
+        var sets = Stream.of(MIXED, PLAN_AS_A_WHOLE, GENERAL_AS_A_WHOLE)
                 .filter(numbers -> numbers.contains(rule.specificationRule())).count();
 
-        assertEquals(1, lists, "the number is in one list of the part tests");
+        assertEquals(1, sets, "the number is in one set of the part tests");
     }
 
-    // The numbers are those of the table in cui-workflow's design, Verification: the rules with a plan part.
     @ParameterizedTest
-    @ValueSource(ints = {1, 2, 3, 6, 9, 11, 12})
+    @MethodSource("mixedRules")
     @DisplayName("Should split a mixed rule into a general and a plan check")
     void shouldSplitAMixedRule(int specificationRule) {
         var parts = checksOf(specificationRule).stream().map(RuleCheck::part).toList();
@@ -110,15 +129,14 @@ class RuleChecksTest {
         assertEquals(CheckPart.GENERAL, parts.getFirst(), "the general check runs first");
     }
 
-    // Rules 4, 8 and 10 are the plan's as a whole, Rules 5 and 7 general as a whole.
     @ParameterizedTest
-    @ValueSource(ints = {4, 5, 7, 8, 10})
+    @MethodSource("wholeRules")
     @DisplayName("Should keep a rule of one part whole")
     void shouldKeepARuleOfOnePartWhole(int specificationRule) {
         var whole = checksOf(specificationRule);
 
         assertEquals(1, whole.size(), "the rule is one check");
-        assertEquals(Set.of(5, 7).contains(specificationRule) ? CheckPart.GENERAL : CheckPart.PLAN,
+        assertEquals(GENERAL_AS_A_WHOLE.contains(specificationRule) ? CheckPart.GENERAL : CheckPart.PLAN,
                 whole.getFirst().part(), "the check is of the part of its rule");
     }
 
