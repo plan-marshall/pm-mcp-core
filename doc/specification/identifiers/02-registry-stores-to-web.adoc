@@ -178,7 +178,7 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |link:../../../../plan-marshall-documentation/doc/specification/mcp-tools.adoc[MCP Tools], Constraint 2
 
 |[[id-server-id]]`server_id`
-|`^[a-z][a-z0-9]{0,15}$`, 1–16.
+|`^[a-z][a-z0-9]{1,15}$`, 2–16 (every `server_id` also satisfies <<id-kit-item>>, 2–48).
 |operator (an item of kind `server` of the kit's registry, through the operator's act `pm-operator kit add` or its form in the web app, link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas, Kit Registry]); a project's `kit` names only a registered one
 |Machine
 |Immutable while configured
@@ -344,28 +344,28 @@ link:../../Specification.adoc[Specification] » link:../identifiers.adoc[Identif
 |build or operator (a record of the effective language-server catalogue; the project enrolment binds it)
 |Effective language-server catalogue; the binding per project enrolment
 |Immutable; a retired id is listed in the shipped file's `retired[]`
-|`language_servers` link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; LSP pool link:../job-runtime.adoc[Job Runtime]; the language servers a domain names; link:../domain-extensions/07-catalogues.adoc#catalogue-language-servers[Domain Extensions, Language Servers]
+|`language_servers` link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; LSP pool link:../job-runtime.adoc[Job Runtime]; the language servers a domain names; link:../domain-extensions/08-catalogue-records.adoc#catalogue-language-servers[Domain Extensions, Language Servers]
 
 |[[id-build-system-id]]`build_system_id`
 |`^[a-z][a-z0-9_-]{0,31}$`, 1–32 (shipped: `maven`, `gradle`, `npm`, `pyproject`); the `<build_system>` of a budget key and of `build.canonical_templates.<build_system>`.
 |build or operator (a record of the effective build-system catalogue)
 |Effective build-system catalogue
 |Immutable; a retired id is listed in the shipped file's `retired[]`
-|link:../domain-extensions/07-catalogues.adoc#catalogue-build-systems[Domain Extensions, Build Systems]; the canonical templates of the enrolment link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; xref:01-general-rules-and-registry.adoc#id-budget-key[budget keys]
+|link:../domain-extensions/08-catalogue-records.adoc#catalogue-build-systems[Domain Extensions, Build Systems]; the canonical templates of the enrolment link:../store-schemas/11-enrolment-store.adoc#enrolment-store[Store Schemas]; xref:01-general-rules-and-registry.adoc#id-budget-key[budget keys]
 
 |[[id-provider-id]]`provider_id`
 |`^[a-z][a-z0-9-]{0,31}$`, 1–32 (shipped: `git`, `github`, `gitlab`, `forgejo`, `sonar`).
 |build or operator (a record of the effective provider catalogue, naming an implementation compiled into the binary)
 |Effective provider catalogue
 |Immutable; a retired id is listed in the shipped file's `retired[]`
-|link:../domain-extensions/07-catalogues.adoc#catalogue-providers[Domain Extensions, Providers]; `providers` of `machine-config.json` link:../store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas, Machine Provider Defaults]; <<id-analysis-provider-id>>
+|link:../domain-extensions/08-catalogue-records.adoc#catalogue-providers[Domain Extensions, Providers]; `providers` of `machine-config.json` link:../store-schemas/12-machine-stores.adoc#provider-defaults[Store Schemas, Machine Provider Defaults]; <<id-analysis-provider-id>>
 
 |[[id-template-id]]Server template identifier (`template_id`)
 |`^[a-z][a-z0-9-]{0,31}$`, 1–32; a kit item names a template with its version as `template_id@version`.
 |build or operator (a record of the effective server-template catalogue, release and machine level only)
 |Effective server-template catalogue of the machine
 |Immutable; a retired id is listed in the shipped file's `retired[]`
-|link:../domain-extensions/07-catalogues.adoc#catalogue-server-templates[Domain Extensions, Local MCP Server Templates]; an item of kind `server` of the kit link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas, Kit Registry]
+|link:../domain-extensions/08-catalogue-records.adoc#catalogue-server-templates[Domain Extensions, Local MCP Server Templates]; an item of kind `server` of the kit link:../store-schemas/12-machine-stores.adoc#kit-registry[Store Schemas, Kit Registry]
 
 |[[id-recipe-key]]`recipe_key` (`recipe_id`)
 |`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`, 1–37, so that the recipe plan ID fits the `plan_id` bound. `recipe_id` is not a separate identifier: it is the name of `origin.source_ref`/`metadata.recipe_id` and of the descriptor file stem (`<recipe_id>.json`), and its value is the `recipe_key`.
