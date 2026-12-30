@@ -255,8 +255,8 @@ class ReviewRetrospective {
         if (reviews.stream().anyMatch(review -> covers(review, merged))) {
             return ReviewedTree.CURRENT;
         }
-        return reviews.stream().allMatch(review -> review.coveredCommitSha() == null) ? ReviewedTree.UNESTABLISHED
-                : ReviewedTree.STALE;
+        return reviews.isEmpty() || reviews.stream().anyMatch(review -> review.coveredCommitSha() == null)
+                ? ReviewedTree.UNESTABLISHED : ReviewedTree.STALE;
     }
 
     /** The required reviewers without a review of the merged head; none can be told while a record is unread. */
@@ -269,15 +269,22 @@ class ReviewRetrospective {
             return List.of();
         }
         return roster.required().stream().sorted()
-                .filter(bot -> records.stream().noneMatch(each -> each.botKind().equals(bot) && covers(each, merged)))
+                .filter(bot -> records.stream().filter(each -> each.botKind().equals(bot)).noneMatch(each ->
+                        covers(each, merged) || request.byFinalize() && mayCover(each, merged)))
                 .map(bot -> bypass(bot, request, records, waiver(bot, merged, inputs))).toList();
     }
 
     private static boolean covers(ReviewParticipationRecord review, String merged) {
-        var covered = review.coveredCommitSha();
-        return REVIEWED.contains(review.state()) && (covered == null
-                ? review.state() != State.PARTICIPATED_STALE && review.headAtObservation().equals(merged)
-                : covered.equals(merged));
+        return REVIEWED.contains(review.state()) && merged.equals(review.coveredCommitSha());
+    }
+
+    /**
+     * Whether a review that names no commit was seen at the merged head. That does not show what it covers. The barrier
+     * of the finalize phase judged it by the time of the last push, which is not recorded, so its merge is no bypass.
+     */
+    private static boolean mayCover(ReviewParticipationRecord review, String merged) {
+        return review.coveredCommitSha() == null && REVIEWED.contains(review.state())
+                && review.state() != State.PARTICIPATED_STALE && review.headAtObservation().equals(merged);
     }
 
     private static Optional<WaiverConsumptionRecord> waiver(String bot, String merged, QualityInputs inputs) {
@@ -313,7 +320,7 @@ class ReviewRetrospective {
                 .findings(total(versions(bot, reviews, findings, inputs).stream()
                         .map(version -> new Share(bot, version, found(bot, version, reviews, findings, inputs)))
                         .toList(), inputs))
-                .falsePositives(falsePositives(bot, findings, contradictions, inputs))
+                .falsePositives(falsePositives(bot, contradictions, inputs))
                 .contradictions(contradictions).build();
     }
 
@@ -332,15 +339,15 @@ class ReviewRetrospective {
                 : ReportCount.measured(value, population, ZeroReason.FIRED);
     }
 
-    private static ReportCount falsePositives(String bot, List<Finding> findings, List<String> contradictions,
-            QualityInputs inputs) {
-        var isRejected = findings.stream().anyMatch(finding -> finding.resolution() == Resolution.REJECTED);
-        if (!isRejected && !contradictions.isEmpty()) {
-            return ReportCount.withheld(findings.size(), CONTRADICTING);
-        }
-        return ReportCount.sumByProducer(shares(List.of(bot), inputs,
-                finding -> finding.resolution() == Resolution.REJECTED))
-                .over(inputs.findings().content() == null ? 0 : 1, 1);
+    /** The rejected findings of a reviewer; a version without one says nothing while the records contradict. */
+    private static ReportCount falsePositives(String bot, List<String> contradictions, QualityInputs inputs) {
+        var shares = shares(List.of(bot), inputs, finding -> finding.resolution() == Resolution.REJECTED).stream()
+                .map(share -> contradictions.isEmpty() || !Objects.equals(share.count().value(), 0L) ? share
+                        : new Share(bot, share.version(), ReportCount.withheld(share.count().population(),
+                        CONTRADICTING))).toList();
+        var rate = shares.isEmpty() && !contradictions.isEmpty() ? ReportCount.withheld(0, CONTRADICTING)
+                : ReportCount.sumByProducer(shares);
+        return rate.over(inputs.findings().content() == null ? 0 : 1, 1);
     }
 
     /** Where the participation of a reviewer and its findings say different things. */
@@ -378,16 +385,27 @@ class ReviewRetrospective {
         return shares;
     }
 
-    /** The section over the reviews of all plans that have any. */
-    static Optional<ReportReviews> derive(List<Part> parts) {
+    /**
+     * The section over the reviews of all plans that have any.
+     *
+     * @param parts  the reviews of those plans
+     * @param unread how many plans may have reviews that could not be read; every figure is a lower bound then
+     */
+    static Optional<ReportReviews> derive(List<Part> parts, int unread) {
         if (parts.isEmpty()) {
             return Optional.empty();
         }
         return Optional.of(ReportReviews.builder().plans(parts.stream().map(Part::plan).toList())
                 .pullRequests(parts.stream().flatMap(part -> part.pullRequests().stream()).toList())
                 .reviewers(parts.stream().flatMap(part -> part.reviewers().stream()).toList())
-                .coverage(ReportCount.sum(parts.stream().map(part -> part.plan().coverage()).toList()))
-                .gateEscapes(figure(parts, Part::escapes)).notEscapes(figure(parts, Part::notEscapes)).build());
+                .coverage(withUnread(ReportCount.sum(parts.stream().map(part -> part.plan().coverage()).toList()),
+                        unread)).gateEscapes(withUnread(figure(parts, Part::escapes), unread))
+                .notEscapes(withUnread(figure(parts, Part::notEscapes), unread)).build());
+    }
+
+    private static ReportCount withUnread(ReportCount figure, int unread) {
+        return unread == 0 ? figure : figure.over(Objects.requireNonNullElse(figure.storesReached(), 0),
+                Objects.requireNonNullElse(figure.storesExpected(), 0) + unread);
     }
 
     /** A figure over the findings of all plans, each plan with its one ledger. */

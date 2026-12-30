@@ -51,9 +51,12 @@ import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
 @UtilityClass
 class UsageSection {
 
-    /** The usage of one plan, without the figures of the quality chain. */
+    /**
+     * The usage of one plan, without the figures of the quality chain. Only while its step records could be read is it
+     * known which step used the tokens.
+     */
     @Builder
-    record Part(Instant measuredUntil, List<String> excluded, List<PhaseRow> perPhase,
+    record Part(Instant measuredUntil, boolean isStepKnown, List<String> excluded, List<PhaseRow> perPhase,
     List<SpendClassRow> perSpendClass, List<StepRow> perStep) {
     }
 
@@ -80,7 +83,8 @@ class UsageSection {
         }
         var perStep = window.filing().stream().filter(step -> !window.isOutside(step))
                 .map(step -> new StepRow(step.name(), null, causes(step, rows, inputs))).toList();
-        return Optional.of(Part.builder().measuredUntil(inputs.measuredUntil()).excluded(window.outside(inputs))
+        return Optional.of(Part.builder().measuredUntil(inputs.measuredUntil())
+                .isStepKnown(inputs.steps().content() != null).excluded(window.outside(inputs))
                 .perPhase(perPhase).perSpendClass(perSpendClass).perStep(perStep).build());
     }
 
@@ -139,7 +143,7 @@ class UsageSection {
 
     /**
      * The section over the usage of all plans whose rows were read. A plan whose rows were not makes every figure a
-     * lower bound.
+     * lower bound, and one whose step records were not makes those of the steps one.
      *
      * @param parts the usage of those plans
      * @param plans how many plans the report covers
@@ -150,6 +154,7 @@ class UsageSection {
             return Optional.empty();
         }
         Function<List<ReportCount>, ReportCount> sum = counts -> ReportCount.sum(counts).over(parts.size(), plans);
+        var known = (int) parts.stream().filter(Part::isStepKnown).count();
         var phases = parts.stream().flatMap(part -> part.perPhase().stream()).toList();
         var classes = parts.stream().flatMap(part -> part.perSpendClass().stream()).toList();
         var steps = parts.stream().flatMap(part -> part.perStep().stream()).toList();
@@ -174,7 +179,8 @@ class UsageSection {
                         grouped(same.stream().flatMap(row -> row.causes().stream()).toList(),
                                 row -> List.of(row.population(), row.cause()),
                                 equal -> new CauseRow(equal.getFirst().population(), equal.getFirst().cause(),
-                                        sum.apply(equal.stream().map(CauseRow::totalTokens).toList()))))))
+                                        ReportCount.sum(equal.stream().map(CauseRow::totalTokens)
+                                        .toList()).over(known, plans))))))
                 .build());
     }
 

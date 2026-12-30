@@ -192,6 +192,9 @@ Map<FindingSourceKind, ReportCount> apart) {
             if (hasFired(presence) != (found != null) || hasFired(presence) && firings < 1 || firings < 0) {
                 throw new IllegalArgumentException("a step that fired, and only that, has its yield and its firings");
             }
+            if (!hasFired(presence) && presence != Presence.INDETERMINATE && firings > 0) {
+                throw new IllegalArgumentException("a step that did not run has no firing");
+            }
             if (presence == Presence.NOT_ADMITTED && reason == null
                     || reason != null && presence != Presence.NOT_ADMITTED && presence != Presence.ADMITTED_NOT_FIRED) {
                 throw new IllegalArgumentException("a step that was not admitted names its reason, one that ran none");

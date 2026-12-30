@@ -43,7 +43,7 @@ class CorpusFold {
                 .repairedLandings(mode == Mode.CORPUS ? repairedLandings(plans) : null)
                 .qualityChain(QualityChain.derive(chains))
                 .reviewRetrospective(ReviewRetrospective.derive(plans.stream().map(PlanExamination::reviews)
-                        .filter(Objects::nonNull).toList()).orElse(null))
+                        .filter(Objects::nonNull).toList(), unreadReviews(plans)).orElse(null))
                 .reviewMissing(missing(plans, PlanExamination::noReviews))
                 .footprint(plans.stream().map(PlanExamination::footprint).toList())
                 .spend(UsageSection.derive(plans.stream().map(PlanExamination::usage).filter(Objects::nonNull)
@@ -58,6 +58,12 @@ class CorpusFold {
                 .map(why -> new Missing(plan.planId(), why)).stream()).toList();
     }
 
+    /** How many plans may have reviews nobody could read; one that has no pull request has none. */
+    private static int unreadReviews(List<PlanExamination> plans) {
+        return (int) plans.stream().map(PlanExamination::noReviews).filter(Objects::nonNull)
+                .filter(why -> !ReviewRetrospective.NO_PULL_REQUEST.equals(why)).count();
+    }
+
     private static Populations populations(List<PlanExamination> plans) {
         var byInstance = plans.stream().collect(Collectors.partitioningBy(plan -> plan.noPresence() == null,
                 Collectors.mapping(PlanExamination::planId, Collectors.toList())));
@@ -70,7 +76,8 @@ class CorpusFold {
      */
     private static ReportCount repairedLandings(List<PlanExamination> plans) {
         var landed = plans.stream().filter(plan -> plan.landing().landed()).map(PlanExamination::planId).toList();
-        var repaired = plans.stream().map(plan -> plan.landing().repairs()).filter(Objects::nonNull)
+        var repaired = plans.stream().filter(plan -> !plan.planId().equals(plan.landing().repairs()))
+                .map(plan -> plan.landing().repairs()).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         return ReportCount.floor(landed.stream().filter(repaired::contains).count(), landed.size());
     }

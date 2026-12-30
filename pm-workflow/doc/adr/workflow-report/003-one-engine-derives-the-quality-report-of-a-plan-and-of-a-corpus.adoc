@@ -53,6 +53,11 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
   gates saw the reviewed tree. A gate did when it last ran in the newest loop-back iteration; the instants of the firings
   say nothing, because the steps after the gates fire in that iteration too. A gate that does not say on which commit
   it ran leaves the verdict open, and so does one that ran on another commit.
+* A review that names no commit does not cover the head it was observed at. The tree is `unestablished` then. The bypass
+  audit accepts it for a merge of the finalize phase, whose barrier judged it by the time of the last push, and not for
+  a merge outside it: the records do not hold that time.
+* A plan whose pull requests cannot be read makes the figures of the review section lower bounds, and one whose step
+  records cannot be read those of the tokens per step. A plan without a pull request lacks nothing.
 * A pull request was reviewed at its merged head when any review covers it. The rounds are listed with the commit of
   each.
 * A merge a required reviewer did not cover is, in this order: `unreviewed_by_waiver` when a consumed waiver names the
