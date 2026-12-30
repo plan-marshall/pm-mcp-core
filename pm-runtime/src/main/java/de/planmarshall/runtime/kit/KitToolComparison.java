@@ -1,0 +1,109 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.runtime.kit;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.function.Predicate;
+
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
+
+/**
+ * The comparison of a registered server's tools with the tools it offers now (Kits § The Machine Registry; MCP Tools
+ * Specification, Only the Checked Tools): each recorded tool is compared by its name; a missing tool, or another
+ * description, input schema, output schema or annotation, is a change. A tool the server adds is none, and the order of
+ * a schema's members is none either, so the values are compared and not their text. A change refuses the server with
+ * {@code tools_changed} through {@link KitRegistryStore#refuse} and writes one audit record naming the changed tools.
+ *
+ * @since 0.1
+ */
+public final class KitToolComparison {
+
+    /** Why a registered server whose recorded tools changed is refused. */
+    public static final String TOOLS_CHANGED = "tools_changed";
+
+    /**
+     * What the comparison found and did.
+     *
+     * @param changedTools the changed tool names, in the recorded order
+     * @param refused      whether the refusal was written now
+     * @since 0.1
+     */
+    public record Result(List<String> changedTools, boolean refused) {
+
+        /** @throws NullPointerException if the changed tools are {@code null} */
+        public Result {
+            changedTools = List.copyOf(Objects.requireNonNull(changedTools, "changedTools"));
+        }
+
+        /** @return whether a recorded tool changed */
+        public boolean changed() {
+            return !changedTools.isEmpty();
+        }
+    }
+
+    private final KitRegistryStore registry;
+    private final AuditSink audit;
+
+    /**
+     * @param registry the machine's kit registry
+     * @param audit    the audit sink of the refusal record
+     */
+    public KitToolComparison(KitRegistryStore registry, AuditSink audit) {
+        this.registry = Objects.requireNonNull(registry, "registry");
+        this.audit = Objects.requireNonNull(audit, "audit");
+    }
+
+    /**
+     * Compares a registered server's recorded tools with those it offers now and refuses the server on a change.
+     *
+     * @param server  the registered server
+     * @param offered the tools the server offers now
+     * @return the changed tools and whether the refusal was written
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if the item is no server
+     */
+    public Result compare(KitItemRecord server, List<KitTool> offered) {
+        Objects.requireNonNull(server, "server");
+        Objects.requireNonNull(offered, "offered");
+        if (server.kind() != KitItemKind.SERVER || server.server() == null) {
+            throw new IllegalArgumentException("only a registered server's tools are compared");
+        }
+        var byName = new LinkedHashMap<String, KitTool>();
+        offered.forEach(tool -> byName.put(tool.name(), tool));
+        var changed = new ArrayList<String>();
+        for (var recorded : server.server().tools()) {
+            var now = byName.get(recorded.name());
+            if (now == null || !same(recorded, now)) {
+                changed.add(recorded.name());
+            }
+        }
+        if (changed.isEmpty()) {
+            return new Result(List.of(), false);
+        }
+        Predicate<KitItemRecord> checked = entry -> entry.kind() == KitItemKind.SERVER && entry.digests()
+                .equals(server.digests());
+        var written = registry.refuse(server.id(), TOOLS_CHANGED, checked);
+        if (written) {
+            audit.append(AuditEvent.kitToolsChanged(server.id(), changed));
+        }
+        return new Result(changed, written);
+    }
+
+    private static boolean same(KitTool recorded, KitTool now) {
+        return Objects.equals(recorded.description(), now.description())
+                && Objects.equals(recorded.inputSchema(), now.inputSchema())
+                && Objects.equals(recorded.outputSchema(), now.outputSchema())
+                && Objects.equals(recorded.annotations(), now.annotations());
+    }
+}

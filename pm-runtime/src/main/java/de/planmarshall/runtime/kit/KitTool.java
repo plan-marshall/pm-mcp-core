@@ -25,7 +25,7 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
  * @param annotations  the server's annotations of the tool, or {@code null} where it gives none
  * @since 0.1
  */
-@Builder
+@Builder(toBuilder = true)
 public record KitTool(String name, @Nullable String description, JsonObject inputSchema,
 @Nullable JsonObject outputSchema, @Nullable JsonObject annotations) {
 
