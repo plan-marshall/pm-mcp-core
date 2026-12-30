@@ -119,9 +119,10 @@ class KitSkillReadTest {
             var result = read();
 
             assertAll(
-                    () -> assertEquals(item, assertInstanceOf(Result.Served.class, result, "the skill is served").item(),
-                            "the served skill is the recorded item"),
-                    () -> assertEquals(revision, fixture.registry.read().revision(), "the revision stays"));
+                    () -> assertEquals(item, assertInstanceOf(Result.Served.class, result,
+                            "the registered skill is served").item(), "the served skill is the recorded item"),
+                    () -> assertEquals(revision, fixture.registry.read().revision(),
+                            "the revision stays unchanged"));
         }
 
         @Test
@@ -139,8 +140,9 @@ class KitSkillReadTest {
                             "a changed file has the content_changed reason"),
                     () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED), recorded.status(),
                             "the entry records the refusal"),
-                    () -> assertEquals("changed", assertInstanceOf(Result.Refused.class, result).report()
-                            .findings().getFirst().rule(), "the report names the changed file"));
+                    () -> assertEquals("changed", assertInstanceOf(Result.Refused.class, result,
+                            "the read is refused by the content").report().findings().getFirst().rule(),
+                            "the report names the changed file"));
         }
 
         @Test
@@ -333,7 +335,8 @@ class KitSkillReadTest {
                 var result = read();
 
                 assertAll(
-                        () -> assertInstanceOf(Result.Refused.class, result, "the read refuses"),
+                        () -> assertInstanceOf(Result.Refused.class, result,
+                                "the read refuses with a stale marker"),
                         () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
                                 fixture.registry.read().registered().get(itemId).status(),
                                 "the stale marker lets the refusal be written"));

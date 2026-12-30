@@ -354,7 +354,8 @@ class KitRegistryStoreTest {
                             "another job is refused"),
                     () -> assertTrue(written, "the refusal is written"),
                     () -> assertEquals(KitStatus.refused("level_1"),
-                            refusedRegistry.registered().get(fitting.id()).status(), "the item is refused"),
+                            refusedRegistry.registered().get(fitting.id()).status(),
+                            "the item records the refusal status"),
                     () -> assertEquals(List.of(shipped.item()), refusedRegistry.available(),
                             "the shipped item is in force again"));
         }
@@ -408,7 +409,7 @@ class KitRegistryStoreTest {
                     () -> assertEquals(KitStatus.refused("content_refused"),
                             store.read().registered().get(item.id()).status(), "the status is refused alone"),
                     () -> assertNull(store.read().registered().get(item.id()).status().newSource(),
-                            "the new pin is gone"));
+                            "the new pin is gone after refusal"));
         }
 
         @Test

@@ -74,9 +74,10 @@ class KitToolComparisonTest {
         var result = comparison.compare(server, List.of(tool));
 
         assertAll(
-                () -> assertTrue(result.changedTools().isEmpty(), "no tool is changed"),
-                () -> assertFalse(result.refused(), "nothing is refused"),
-                () -> assertEquals(revision, fixture.registry.read().revision(), "the revision stays"),
+                () -> assertTrue(result.changedTools().isEmpty(), "no recorded tool is changed"),
+                () -> assertFalse(result.refused(), "no refusal is written"),
+                () -> assertEquals(revision, fixture.registry.read().revision(),
+                        "the revision stays unchanged"),
                 () -> assertTrue(events.isEmpty(), "no audit record is written"));
     }
 
@@ -96,7 +97,8 @@ class KitToolComparisonTest {
         assertAll(
                 () -> assertTrue(result.changedTools().isEmpty(), "the schema order is no change"),
                 () -> assertFalse(result.refused(), "the added tool is no change"),
-                () -> assertEquals(revision, fixture.registry.read().revision(), "the revision stays"),
+                () -> assertEquals(revision, fixture.registry.read().revision(),
+                        "the revision stays unchanged"),
                 () -> assertTrue(events.isEmpty(), "no audit record is written"));
     }
 
@@ -111,7 +113,7 @@ class KitToolComparisonTest {
         var result = comparison.compare(server, List.of(offered));
 
         assertAll(
-                () -> assertEquals(List.of("navigate"), result.changedTools(), "the tool is named"),
+                () -> assertEquals(List.of("navigate"), result.changedTools(), "the changed tool is named"),
                 () -> assertTrue(result.refused(), "the refusal is written"),
                 () -> assertEquals(KitStatus.refused(KitToolComparison.TOOLS_CHANGED),
                         fixture.registry.read().registered().get(serverId).status(), "the server is refused"),
@@ -214,7 +216,8 @@ class KitToolComparisonTest {
 
         assertAll(
                 () -> assertFalse(result.refused(), "the already refused server is not written again"),
-                () -> assertEquals(revision, fixture.registry.read().revision(), "the revision stays"),
+                () -> assertEquals(revision, fixture.registry.read().revision(),
+                        "the revision stays unchanged"),
                 () -> assertEquals(1, events.size(), "no second audit record is written"));
     }
 }

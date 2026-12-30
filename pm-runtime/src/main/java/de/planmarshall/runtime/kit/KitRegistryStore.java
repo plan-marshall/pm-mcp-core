@@ -161,6 +161,7 @@ public final class KitRegistryStore {
      *                             {@link #refuse(String, String, Predicate)}
      */
     public KitRegistry changeStatus(String id, KitStatus status, long revision) {
+        // The status-only operator path: a refusal is written through refuse(id, reason, stillChecked).
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(status, "status");
         if (status.state() == KitStatus.State.REFUSED) {

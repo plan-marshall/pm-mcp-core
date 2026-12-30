@@ -222,7 +222,7 @@ class UpstreamProgramPinTest {
         var refusal = refused(catalogue, spec);
 
         assertTrue(refusal.getMessage().contains("directory of its own"),
-                "the message says how to install it: " + refusal.getMessage());
+                "the message says how to install it");
     }
 
     @Test
