@@ -183,8 +183,8 @@ class UsageSectionTest {
         var spend = engine().corpus(List.of(using(withStep(plan, SELF_REVIEW, firing), used), unread), READ).spend();
 
         assertAll(() -> assertEquals(List.of(ReportCount.floor(11, 1).over(1, 2)), step(spend, SELF_REVIEW).causes()
-                        .stream().filter(row -> row.population() == Population.MODEL_TASK)
-                        .map(ReportSpend.CauseRow::totalTokens).toList(),
+                                .stream().filter(row -> row.population() == Population.MODEL_TASK)
+                                .map(ReportSpend.CauseRow::totalTokens).toList(),
                         "nobody knows which step used the other tokens"),
                 () -> assertEquals(ReportCount.measured(33, 2, ZeroReason.FIRED).over(2, 2),
                         phase(spend, Phase.PHASE_6_FINALIZE).totalTokens(), "their phase is known"));

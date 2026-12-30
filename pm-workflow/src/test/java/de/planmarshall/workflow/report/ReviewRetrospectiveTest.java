@@ -185,11 +185,11 @@ class ReviewRetrospectiveTest {
         var late = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(9_000)).build();
         var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true))), early, late)
                 .toBuilder().versions(Map.of(BOT, List.of(new ProducerVersion(START, "1"),
-                        new ProducerVersion(START.plusSeconds(8_000), "2")))).build();
+                new ProducerVersion(START.plusSeconds(8_000), "2")))).build();
         var contradicting = ReportCount.withheld(1, "contradicting_records");
 
         assertEquals(List.of(new ReportCount.Stratum("first@1", resolution == Resolution.REJECTED
-                        ? ReportCount.measured(1, 1, ZeroReason.FIRED) : contradicting),
+                                ? ReportCount.measured(1, 1, ZeroReason.FIRED) : contradicting),
                         new ReportCount.Stratum("first@2", contradicting)),
                 section(inputs).reviewers().getFirst().falsePositives().strata(), "each version has its own rate");
     }
@@ -211,8 +211,8 @@ class ReviewRetrospectiveTest {
         assertAll(() -> assertEquals(List.of("empty_review_with_findings"), reviewer.contradictions(),
                         "the second version contradicts itself"),
                 () -> assertEquals(List.of(
-                        new ReportCount.Stratum("first@1", ReportCount.measured(0, 1, ZeroReason.FIRED)),
-                        new ReportCount.Stratum("first@2", ReportCount.withheld(1, "contradicting_records"))),
+                                new ReportCount.Stratum("first@1", ReportCount.measured(0, 1, ZeroReason.FIRED)),
+                                new ReportCount.Stratum("first@2", ReportCount.withheld(1, "contradicting_records"))),
                         reviewer.falsePositives().strata(), "and the first one keeps its rate"));
     }
 
@@ -226,7 +226,7 @@ class ReviewRetrospectiveTest {
                 .observedAt(START.plusSeconds(2_010)).build();
         var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true)), empty, second),
                 found).toBuilder().versions(Map.of(BOT, List.of(new ProducerVersion(START, "1"),
-                        new ProducerVersion(START.plusSeconds(2_000), "2")))).build();
+                new ProducerVersion(START.plusSeconds(2_000), "2")))).build();
 
         var reviewer = section(inputs).reviewers().getFirst();
 

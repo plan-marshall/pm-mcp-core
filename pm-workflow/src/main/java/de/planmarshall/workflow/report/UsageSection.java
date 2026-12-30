@@ -180,7 +180,7 @@ class UsageSection {
                                 row -> List.of(row.population(), row.cause()),
                                 equal -> new CauseRow(equal.getFirst().population(), equal.getFirst().cause(),
                                         ReportCount.sum(equal.stream().map(CauseRow::totalTokens)
-                                        .toList()).over(known, plans))))))
+                                                .toList()).over(known, plans))))))
                 .build());
     }
 
