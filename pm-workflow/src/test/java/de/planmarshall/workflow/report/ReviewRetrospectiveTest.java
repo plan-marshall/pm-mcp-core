@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.findings.FindingSourceKind;
@@ -193,13 +194,14 @@ class ReviewRetrospectiveTest {
                 section(inputs).reviewers().getFirst().falsePositives().strata(), "each version has its own rate");
     }
 
-    @Test
+    @ParameterizedTest(name = "observed {0} seconds after the start")
+    @ValueSource(longs = {9_500, 8_500})
     @DisplayName("finds the version of a reviewer that has findings although all its reviews were empty")
-    void emptyReviewOfAVersion() {
+    void emptyReviewOfAVersion(long observed) {
         var early = resolved(FindingSourceKind.REVIEW, Resolution.FIXED).createdAt(START.plusSeconds(100)).build();
         var late = finding(FindingSourceKind.REVIEW).createdAt(START.plusSeconds(9_000)).build();
         var empty = review(1, BOT, State.PARTICIPATED_BUT_EMPTY, merged).toBuilder()
-                .observedAt(START.plusSeconds(9_500)).build();
+                .observedAt(START.plusSeconds(observed)).build();
         var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, merged, true)),
                 review(1, BOT, State.PARTICIPATED, sha()), empty), early, late).toBuilder().versions(Map.of(BOT,
                 List.of(new ProducerVersion(START, "1"), new ProducerVersion(START.plusSeconds(8_000), "2")))).build();
