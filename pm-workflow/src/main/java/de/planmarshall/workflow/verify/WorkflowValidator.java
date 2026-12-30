@@ -92,7 +92,7 @@ public final class WorkflowValidator {
 
     /**
      * The outcome id every abort terminal declares. The engine's end phase keys on it
-     * ({@code WorkflowEngine.ended}), so a terminal of class failure with another id would end {@code completed}.
+     * ({@code StatePassage.ended}), so a terminal of class failure with another id would end {@code completed}.
      */
     private static final String ABORTED_OUTCOME = "aborted";
 

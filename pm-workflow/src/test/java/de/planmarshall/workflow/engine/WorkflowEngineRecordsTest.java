@@ -80,7 +80,7 @@ class WorkflowEngineRecordsTest {
     @Test
     @DisplayName("Pending builder builds the canonical constructor's value")
     void pendingBuilderEqualsConstructor() throws Exception {
-        var pendingClass = Class.forName("de.planmarshall.workflow.engine.WorkflowEngine$Run$Pending");
+        var pendingClass = Class.forName("de.planmarshall.workflow.engine.StatePassage$Pending");
         var event = Generators.enumValues(PlanHistoryLine.Event.class).next();
         var node = WorkflowGenerators.identifiers(1, 8).next();
         var callPath = List.of(WorkflowGenerators.identifiers(1, 8).next());

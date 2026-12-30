@@ -1,0 +1,111 @@
+#### entry start
+== 0 start
+step: ended completed SUCCESS
+settled: cmd-ec814c72a8b88bf8 test.proceed -> done reason=null job=null raised=null
+settled: cmd-9b74a8516a89391b test.proceed -> done reason=null job=null raised=null
+settled: cmd-eaa27e740c9fcb53 test.proceed -> done reason=null job=null raised=null
+settled: cmd-e132451fbe9a822c git.stage-and-commit -> committed reason=null job=null raised=null
+settled: cmd-3cab16c93a1384c5 git.execute-push -> pushed reason=null job=null raised=null
+settled: cmd-c38ac9419078e53e test.proceed -> done reason=null job=null raised=null
+settled: cmd-a6b08c368c48b8f3 test.proceed -> done reason=null job=null raised=null
+settled: cmd-093db13cddec7e65 test.proceed -> done reason=null job=null raised=null
+settled: cmd-f6de5b05e026d3c2 test.merge -> merged reason=null job=null raised=null
+settled: cmd-7bdbbbe03fa02186 test.proceed -> done reason=null job=null raised=null
+settled: cmd-2fa93a9855751f8e test.deliver -> completed reason=null job=null raised=null
+status: {"format_version":1,"scope_type":"plan","scope_id":"golden-plan","title":null,"created_at":"2026-10-12T10:00:00Z","phase_entered_at":"2026-10-12T10:00:00Z","pause":null,"phase":"completed","outcome":null,"terminal_reason":null,"instance_version":null,"setup_aspect":null,"state":"completed","call_stack":[],"slots":{},"loop_back_iteration":0,"retry_counters":{},"commit_attempt_caps":null,"outline_loop_backs":0,"outline_review_revisions":0,"policy_counters":{},"waiver_requests":[],"steps":{"default:branch-cleanup":{"outcome":"done","firings":[{"fired_at":"2026-10-12T10:00:00Z","cause":"first","loop_back_iteration":0,"outcome":"done"}]}},"active_jobs":{},"active_job":null,"active_tasks":{},"pending_condition":null,"updated_at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":1,"event":"entered","node":"host.enter","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":2,"event":"called","node":"phase-6-finalize","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":3,"event":"entered","node":"finalize.push-barrier","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":4,"event":"called","node":"git.commit_and_push","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":5,"event":"entered","node":"git.collect","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":6,"event":"left","node":"git.collect","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":7,"event":"entered","node":"git.check","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":8,"event":"left","node":"git.check","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":9,"event":"entered","node":"git.message","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":10,"event":"left","node":"git.message","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":11,"event":"entered","node":"git.commit","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":12,"event":"left","node":"git.commit","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":"committed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":13,"event":"entered","node":"git.push","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":14,"event":"left","node":"git.push","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":"pushed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":15,"event":"entered","node":"git.verify","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":16,"event":"left","node":"git.verify","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":17,"event":"entered","node":"git.done","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":18,"event":"left","node":"git.done","call_path":["phase-6-finalize","git.commit_and_push"],"caller_path":["host.enter","finalize.push-barrier"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":19,"event":"returned","node":"git.commit_and_push","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":20,"event":"left","node":"finalize.push-barrier","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":21,"event":"entered","node":"finalize.create-pr","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":22,"event":"left","node":"finalize.create-pr","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":23,"event":"entered","node":"finalize.merge-gate","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":24,"event":"left","node":"finalize.merge-gate","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":25,"event":"entered","node":"finalize.merge","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":26,"event":"left","node":"finalize.merge","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"merged","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":27,"event":"entered","node":"finalize.land","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":28,"event":"left","node":"finalize.land","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":29,"event":"entered","node":"finalize.archive-plan","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":30,"event":"left","node":"finalize.archive-plan","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":31,"event":"entered","node":"completed","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":32,"event":"left","node":"completed","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":33,"event":"returned","node":"phase-6-finalize","call_path":[],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":34,"event":"left","node":"host.enter","call_path":[],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":35,"event":"entered","node":"completed","call_path":[],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+
+#### entry adopt
+== 0 start
+step: ended completed SUCCESS
+settled: cmd-4f450980185dc406 test.proceed -> done reason=null job=null raised=null
+settled: cmd-ec814c72a8b88bf8 test.proceed -> done reason=null job=null raised=null
+settled: cmd-9b74a8516a89391b test.merge -> merged reason=null job=null raised=null
+settled: cmd-eaa27e740c9fcb53 test.proceed -> done reason=null job=null raised=null
+settled: cmd-e132451fbe9a822c test.deliver -> completed reason=null job=null raised=null
+status: {"format_version":1,"scope_type":"plan","scope_id":"golden-plan","title":null,"created_at":"2026-10-12T10:00:00Z","phase_entered_at":"2026-10-12T10:00:00Z","pause":null,"phase":"completed","outcome":null,"terminal_reason":null,"instance_version":null,"setup_aspect":null,"state":"completed","call_stack":[],"slots":{},"loop_back_iteration":0,"retry_counters":{},"commit_attempt_caps":null,"outline_loop_backs":0,"outline_review_revisions":0,"policy_counters":{},"waiver_requests":[],"steps":{"default:branch-cleanup":{"outcome":"done","firings":[{"fired_at":"2026-10-12T10:00:00Z","cause":"first","loop_back_iteration":0,"outcome":"done"}]}},"active_jobs":{},"active_job":null,"active_tasks":{},"pending_condition":null,"updated_at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":1,"event":"entered","node":"host.enter","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":2,"event":"called","node":"phase-6-finalize","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":3,"event":"entered","node":"finalize.create-pr","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":4,"event":"left","node":"finalize.create-pr","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":5,"event":"entered","node":"finalize.merge-gate","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":6,"event":"left","node":"finalize.merge-gate","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":7,"event":"entered","node":"finalize.merge","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":8,"event":"left","node":"finalize.merge","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"merged","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":9,"event":"entered","node":"finalize.land","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":10,"event":"left","node":"finalize.land","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":11,"event":"entered","node":"finalize.archive-plan","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":12,"event":"left","node":"finalize.archive-plan","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":13,"event":"entered","node":"completed","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":14,"event":"left","node":"completed","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":15,"event":"returned","node":"phase-6-finalize","call_path":[],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":16,"event":"left","node":"host.enter","call_path":[],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":17,"event":"entered","node":"completed","call_path":[],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+
+#### entry hand_back
+== 0 start
+step: ended completed SUCCESS
+settled: cmd-4f450980185dc406 test.proceed -> done reason=null job=null raised=null
+settled: cmd-ec814c72a8b88bf8 test.deliver -> completed reason=null job=null raised=null
+status: {"format_version":1,"scope_type":"plan","scope_id":"golden-plan","title":null,"created_at":"2026-10-12T10:00:00Z","phase_entered_at":"2026-10-12T10:00:00Z","pause":null,"phase":"completed","outcome":null,"terminal_reason":null,"instance_version":null,"setup_aspect":null,"state":"completed","call_stack":[],"slots":{},"loop_back_iteration":0,"retry_counters":{},"commit_attempt_caps":null,"outline_loop_backs":0,"outline_review_revisions":0,"policy_counters":{},"waiver_requests":[],"post_run_only":true,"active_jobs":{},"active_job":null,"active_tasks":{},"pending_condition":null,"updated_at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":1,"event":"entered","node":"host.enter","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":2,"event":"called","node":"phase-6-finalize","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":3,"event":"entered","node":"finalize.hand-back","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":4,"event":"left","node":"finalize.hand-back","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"done","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":5,"event":"entered","node":"finalize.archive-plan","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":6,"event":"left","node":"finalize.archive-plan","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":7,"event":"entered","node":"completed","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":8,"event":"left","node":"completed","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":9,"event":"returned","node":"phase-6-finalize","call_path":[],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":10,"event":"left","node":"host.enter","call_path":[],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":11,"event":"entered","node":"completed","call_path":[],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+
+#### entry post_run
+== 0 start
+step: ended completed SUCCESS
+settled: cmd-4f450980185dc406 test.deliver -> completed reason=null job=null raised=null
+status: {"format_version":1,"scope_type":"plan","scope_id":"golden-plan","title":null,"created_at":"2026-10-12T10:00:00Z","phase_entered_at":"2026-10-12T10:00:00Z","pause":null,"phase":"completed","outcome":null,"terminal_reason":null,"instance_version":null,"setup_aspect":null,"state":"completed","call_stack":[],"slots":{},"loop_back_iteration":0,"retry_counters":{},"commit_attempt_caps":null,"outline_loop_backs":0,"outline_review_revisions":0,"policy_counters":{},"waiver_requests":[],"active_jobs":{},"active_job":null,"active_tasks":{},"pending_condition":null,"updated_at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":1,"event":"entered","node":"host.enter","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":2,"event":"called","node":"phase-6-finalize","call_path":[],"phase":"phase-1-init","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":3,"event":"entered","node":"finalize.archive-plan","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":4,"event":"left","node":"finalize.archive-plan","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":5,"event":"entered","node":"completed","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":6,"event":"left","node":"completed","call_path":["phase-6-finalize"],"caller_path":["host.enter"],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":7,"event":"returned","node":"phase-6-finalize","call_path":[],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":8,"event":"left","node":"host.enter","call_path":[],"phase":"phase-6-finalize","outcome":"completed","instance_version":1,"at":"2026-10-12T10:00:00Z"}
+history: {"format_version":1,"seq":9,"event":"entered","node":"completed","call_path":[],"phase":"phase-6-finalize","outcome":null,"instance_version":1,"at":"2026-10-12T10:00:00Z"}
+
