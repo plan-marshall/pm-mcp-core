@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.git.document.core.RefusingFS;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -32,7 +33,6 @@ import java.util.Optional;
 import java.util.TreeMap;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.ResetCommand;
-import de.cuioss.git.document.core.RefusingFS;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -178,7 +178,7 @@ class PlanningTreeRepositoryTest extends JGitOperationsFixtures {
 
     @Test
     @DisplayName("the tree is read again while clean, created anew once dirty, and gone when the plan has a worktree")
-    void lifecycle() throws IOException {
+    void lifecycle() throws Exception {
         var tree = Path.of(ready(Need.PLANNING));
         var marker = tree.resolve(".git");
         var first = Files.getLastModifiedTime(marker);

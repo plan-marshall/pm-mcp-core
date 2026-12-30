@@ -113,7 +113,7 @@ class PlanningTreeSweepTest {
 
     @Test
     @DisplayName("removes the tree of a plan that ended, has its worktree or is gone, each with an audit record")
-    void removesWhatNoPlanReads() throws IOException {
+    void removesWhatNoPlanReads() throws Exception {
         var ended = tree("a-" + planId);
         plan("a-" + planId, PlanOutcome.CANCELLED, null);
         var working = tree("b-" + planId);
@@ -139,7 +139,7 @@ class PlanningTreeSweepTest {
 
     @Test
     @DisplayName("keeps the tree of a live plan without a worktree, of a plan it cannot read, and what is no such tree")
-    void keepsWhatIsRead() throws IOException {
+    void keepsWhatIsRead() throws Exception {
         tree(planId);
         plan(planId, null, null);
         tree("torn-" + planId);
@@ -162,7 +162,7 @@ class PlanningTreeSweepTest {
 
     @Test
     @DisplayName("a tree the port refuses is named and not recorded, and the others are removed all the same")
-    void refusedTree() throws IOException {
+    void refusedTree() throws Exception {
         var reason = Generators.letterStrings(4, 12).next();
         var refused = tree("a-" + planId);
         var foreign = tree("b-" + planId);
@@ -182,7 +182,7 @@ class PlanningTreeSweepTest {
 
     @Test
     @DisplayName("an empty directory, a missing one, a linked one and a project without a store have nothing to remove")
-    void nothingThere() throws IOException {
+    void nothingThere() throws Exception {
         var empty = sweep.run(projectId, now);
         Files.delete(root);
         var absent = sweep.run(projectId, now);

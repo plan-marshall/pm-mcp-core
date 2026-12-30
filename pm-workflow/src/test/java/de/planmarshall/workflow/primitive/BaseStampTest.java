@@ -24,7 +24,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.ZoneOffset;
 import java.util.Optional;
+
+
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -33,8 +37,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
-import java.time.Clock;
-import java.time.ZoneOffset;
 import de.planmarshall.core.spi.BaseRefPort;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.ScopeTransaction;
@@ -85,7 +87,7 @@ class BaseStampTest {
 
     @Test
     @DisplayName("is the branch of the remote, fetched before it is read")
-    void remoteBranch() throws IOException {
+    void remoteBranch() throws Exception {
         project(true, remote);
 
         assertEquals(new Found(remote, false), read(), "the fetched commit is the base");
@@ -93,7 +95,7 @@ class BaseStampTest {
 
     @Test
     @DisplayName("is the local branch in a project without a push remote, which nothing fetches")
-    void withoutRemote() throws IOException {
+    void withoutRemote() throws Exception {
         expect(refs.hasPushRemote()).andReturn(false);
         expect(refs.localTip(branch)).andReturn(Optional.of(local));
 
@@ -102,7 +104,7 @@ class BaseStampTest {
 
     @Test
     @DisplayName("is the commit fetched last after a fetch that failed, and says so")
-    void fetchFailed() throws IOException {
+    void fetchFailed() throws Exception {
         project(false, remote);
 
         assertEquals(new Found(remote, true), read(), "the last fetched commit is the base");
@@ -110,7 +112,7 @@ class BaseStampTest {
 
     @Test
     @DisplayName("is the local branch where nothing was ever fetched, and says so")
-    void neverFetched() throws IOException {
+    void neverFetched() throws Exception {
         project(false, null);
         expect(refs.localTip(branch)).andReturn(Optional.of(local));
 
@@ -119,7 +121,7 @@ class BaseStampTest {
 
     @Test
     @DisplayName("is unmet only where neither branch exists, and where git cannot say")
-    void unmet() throws IOException {
+    void unmet() throws Exception {
         project(false, null);
         expect(refs.localTip(branch)).andReturn(Optional.empty());
         BaseRefPort broken = createStrictMock(BaseRefPort.class);

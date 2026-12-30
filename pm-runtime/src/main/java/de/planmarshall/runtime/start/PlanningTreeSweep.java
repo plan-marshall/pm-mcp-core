@@ -170,7 +170,7 @@ public final class PlanningTreeSweep implements SweepStep, ResidueLister {
         try {
             return Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)
                     && root.toRealPath().equals(projectRoot.toRealPath().resolve(BaselineWorktreePlan.ROOT))
-                            ? Optional.of(root.toRealPath()) : Optional.empty();
+                    ? Optional.of(root.toRealPath()) : Optional.empty();
         } catch (IOException e) {
             throw new UncheckedIOException("The worktrees of the project %s cannot be read".formatted(projectId), e);
         }

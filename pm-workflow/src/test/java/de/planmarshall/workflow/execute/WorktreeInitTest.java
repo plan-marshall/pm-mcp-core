@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
@@ -37,8 +38,6 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
-import java.io.IOException;
-import java.nio.file.Files;
 import de.planmarshall.core.spi.PlanWorktrees;
 import de.planmarshall.core.spi.PlanWorktrees.Outcome;
 import de.planmarshall.core.spi.PlanWorktrees.PlanWorktree;
@@ -262,7 +261,7 @@ class WorktreeInitTest {
 
     @Test
     @DisplayName("leaves the worktree of the plan 'planning-<plan id>' alone, which has the name of the planning tree")
-    void worktreeOfANamesake() throws IOException {
+    void worktreeOfANamesake() throws Exception {
         var name = "planning-" + PLAN;
         var store = new WorkflowStatusStore(plan.scope().ofPlan(name)).store();
         Files.createDirectories(store.getParent());
