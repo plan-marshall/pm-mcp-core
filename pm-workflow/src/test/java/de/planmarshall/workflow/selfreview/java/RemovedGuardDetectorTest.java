@@ -1021,6 +1021,20 @@ class RemovedGuardDetectorTest {
                 candidates.stream().map(each -> each.lines().first()).toList(), "the second one is gone");
     }
 
+    @ParameterizedTest(name = "{0} is left as {1}")
+    @CsvSource({"second();, second(1);", "second();, second(); more();", "'second();\nstore.write(path, text, "
+            + "UTF_8, CREATE, SYNC, DSYNC);', 'second();\nstore.write(path, text, UTF_8, CREATE, SYNC, DSYNC);'"})
+    @DisplayName("of two equal guards the one that is gone is the candidate, also when the other one's text changed")
+    void editInFrontOfAnEqualGuard(String second, String edited) {
+        var guarded = "try {\n%s\n} catch (IOException e) {\nlog(e);\n}";
+        var first = second.replace("second", "first");
+        var both = type("void f() {\n" + guarded.formatted(first) + "\n" + guarded.formatted(second) + "\n}");
+        var candidates = changed(both, type("void f() {\n" + first + "\n" + guarded.formatted(edited) + "\n}"));
+
+        assertEquals(List.of(both.lines().toList().indexOf("} catch (IOException e) {") + 1),
+                candidates.stream().map(each -> each.lines().first()).toList(), "the first one is gone");
+    }
+
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"first", "second"})
     @DisplayName("of two equal guards of one method the one that is gone is the candidate")

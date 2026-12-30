@@ -695,6 +695,27 @@ class SelfReviewRoundTest {
                             .collect(Collectors.toSet()), "the two changes that removed a guard"));
         }
 
+        @Test
+        @DisplayName("a guard that was restored stands for no other one that is equal to it")
+        void restoredEqualGuard() {
+            var check = "Objects.requireNonNull(name);\n";
+            var body = "class A {\nvoid f(String name) {\n%srun();\n%ssave();\n}\n}\n";
+            var both = body.formatted(check, check);
+            var none = body.formatted("", "");
+            var first = new FileVersion("A.java", "TASK-1", body.formatted("", check));
+            var second = new FileVersion("A.java", "TASK-2", none);
+            var restored = new FileVersion("A.java", "TASK-3", body.formatted(check, ""));
+
+            assertAll(() -> assertEquals(List.of("5 TASK-2"), writersByLine(changed("A.java", both,
+                    body.formatted(check, "")), first, second, restored), "the first removal was undone"),
+                    () -> assertEquals(List.of("3 TASK-4", "5 TASK-2"), writersByLine(changed("A.java", both, none),
+                            first, second, restored, new FileVersion("A.java", "TASK-4", none)),
+                            "the restored one went once more"),
+                    () -> assertEquals(List.of("5 TASK-1"), writersByLine(changed("A.java", both,
+                            body.formatted(check, "")), first, new FileVersion("A.java", "TASK-2",
+                            body.formatted("", check) + "\n"), restored), "an edit and a move removed none"));
+        }
+
         private List<String> writersByLine(ChangedContent file, FileVersion... versions) {
             return candidates(List.of(file), versions).stream()
                     .map(each -> each.candidate().lines().first() + " " + each.removedBy()).sorted().toList();
