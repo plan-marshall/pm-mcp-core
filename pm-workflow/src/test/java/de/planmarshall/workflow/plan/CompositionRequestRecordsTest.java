@@ -19,6 +19,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**

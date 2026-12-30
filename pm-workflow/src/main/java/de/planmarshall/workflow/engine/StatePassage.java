@@ -30,13 +30,9 @@ import de.planmarshall.core.store.WaitReason;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.workflow.ast.CallFrame;
 import de.planmarshall.workflow.ast.OutcomeTransition;
+import de.planmarshall.workflow.ast.Phase;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateNode;
-import de.planmarshall.workflow.plan.CompositionEvent;
-import de.planmarshall.workflow.plan.CompositionResult;
-import de.planmarshall.workflow.plan.InstanceComposition;
-import de.planmarshall.workflow.plan.InstancePosition;
-import de.planmarshall.workflow.plan.PlanInstanceComposer;
 
 /**
  * What a plan keeps about the passage from one state to the next, in one place: the walk of an advance tells that a
@@ -91,7 +87,7 @@ final class StatePassage {
     private final Advance advance;
     private final UnitsInForce units;
     private final Frames frames;
-    private final @Nullable InstanceComposition composition;
+    private final @Nullable VersionComposition<?, ?> composition;
     private final @Nullable WaitSlices waits;
 
     /** The call stack as the call before saw it. */
@@ -165,7 +161,7 @@ final class StatePassage {
             unwound();
         }
         seen = stack;
-        var entry = new InstanceComposition.Entry(node.id(), leftStateId, leftOutcome);
+        var entry = new VersionComposition.Entry(node.id(), leftStateId, leftOutcome);
         leftStateId = null;
         leftOutcome = null;
         var status = advance.status();
@@ -253,16 +249,33 @@ final class StatePassage {
      * @return the composition's result
      * @throws IllegalStateException if the engine carries no instance composition, or the advance no transaction
      */
-    CompositionResult composeOperator(CompositionEvent event) {
+    VersionOutcome<?> composeOperator(CompositionEvent event) {
         if (composition == null) {
             throw new IllegalStateException("no plan instance composition is wired");
         }
         var composing = advance.transaction().orElseThrow(() -> new IllegalStateException(
                 "the event '%s' composes in a transaction".formatted(event.wireName())));
-        var result = composition.compose(event, position(), advance.status().instanceVersionInForce().orElse(0));
-        switch (result) {
-            case CompositionResult.Composed composed -> takeForce(composition, composing, composed);
-            case CompositionResult.Refused refused -> composition.recordOutcome(composing, refused);
+        return composed(composition, composing, event);
+    }
+
+    /**
+     * Composes the event at the position, puts a composed version in force and records a refused one.
+     *
+     * @param composing   the composition port
+     * @param transaction the transaction of the advance
+     * @param event       the composition event
+     * @param <R>         the result of the port
+     * @param <C>         the composed version of the port
+     * @return the outcome as the port answered it
+     */
+    private <R extends VersionOutcome<C>, C extends VersionOutcome.Version> R composed(
+            VersionComposition<R, C> composing, ScopeTransaction transaction, CompositionEvent event) {
+        var result = composing.compose(event, position(), advance.status().instanceVersionInForce().orElse(0));
+        var version = result.composedVersion();
+        if (version.isPresent()) {
+            takeForce(composing, transaction, result, version.get());
+        } else {
+            composing.recordOutcome(transaction, result);
         }
         return result;
     }
@@ -503,7 +516,7 @@ final class StatePassage {
      *
      * @return the facts of a refused composition; empty when the state composes no event or the version composed
      */
-    private Optional<Map<String, String>> composeAtEntry(InstanceComposition.Entry entry) {
+    private Optional<Map<String, String>> composeAtEntry(VersionComposition.Entry entry) {
         if (composition == null || advance.status().scopeType() != JournalScopeType.PLAN) {
             return Optional.empty();
         }
@@ -547,17 +560,7 @@ final class StatePassage {
             throw new IllegalStateException("the event '%s' composes in an advance that carries the plan's history"
                     .formatted(event.wireName()));
         }
-        var result = composing.compose(event, position(), status.instanceVersionInForce().orElse(0));
-        return switch (result) {
-            case CompositionResult.Composed composed -> {
-                takeForce(composing, transaction, composed);
-                yield Optional.empty();
-            }
-            case CompositionResult.Refused refused -> {
-                composing.recordOutcome(transaction, refused);
-                yield Optional.of(refusalFacts(event, refused));
-            }
-        };
+        return composed(composing, transaction, event).refusedBecause().map(refusal -> refusalFacts(event, refusal));
     }
 
     /**
@@ -568,26 +571,28 @@ final class StatePassage {
      *
      * @param composing   the composition port
      * @param transaction the transaction of the advance
+     * @param result      the outcome the port answered, which holds the composed version
      * @param composed    the composed version
+     * @param <R>         the result of the port
+     * @param <C>         the composed version of the port
      */
-    private void takeForce(InstanceComposition composing, ScopeTransaction transaction,
-            CompositionResult.Composed composed) {
-        var version = composed.instance().version();
+    private <R extends VersionOutcome<C>, C extends VersionOutcome.Version> void takeForce(
+            VersionComposition<R, C> composing, ScopeTransaction transaction, R result, C composed) {
+        var version = composed.version();
         instanceVersion = version;
-        composing.recordOutcome(transaction, composed);
+        composing.recordOutcome(transaction, result);
         units.switchTo(composing.unitsOf(composed));
         advance.status(advance.status().toBuilder().instanceVersion(version).build());
-        if (composed.instance().header().event().postRunOnly()) {
+        if (composed.event().postRunOnly()) {
             advance.status(RevisionWindow.left(advance.status()));
         }
-        note(PlanHistoryLine.Event.INSTANCE, PlanInstanceComposer.PLAN_UNIT,
-                composed.instance().header().event().wireName(), null, frames.stack());
+        note(PlanHistoryLine.Event.INSTANCE, Phase.PLAN_UNIT, composed.event().wireName(), null, frames.stack());
     }
 
-    private static Map<String, String> refusalFacts(CompositionEvent event, CompositionResult.Refused refused) {
+    private static Map<String, String> refusalFacts(CompositionEvent event, VersionOutcome.Declined refused) {
         var facts = new LinkedHashMap<String, String>();
         facts.put("event", event.wireName());
-        facts.put(FACT_REASON, refused.refusal().wireName());
+        facts.put(FACT_REASON, refused.reason());
         if (!refused.violations().isEmpty()) {
             facts.put("violation", String.join("; ", refused.violations()));
         }

@@ -67,6 +67,8 @@ import de.planmarshall.workflow.ast.StateNode;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.ast.UnitType;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.envelope.SizeTokenTable;
 import de.planmarshall.workflow.plan.CompositionResult.Refusal;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;

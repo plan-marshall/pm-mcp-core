@@ -24,6 +24,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dialect.PlanUnitVerifier;
 import de.planmarshall.workflow.dsl.WorkflowPrinter;
+import de.planmarshall.workflow.engine.CompositionEvent;
+import de.planmarshall.workflow.engine.InstancePosition;
 import de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;
 import de.planmarshall.workflow.verify.InvariantFixtures;
 

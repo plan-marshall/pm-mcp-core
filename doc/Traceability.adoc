@@ -1131,7 +1131,7 @@ link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskWriter.java[Pla
 link:../pm-core/src/main/java/de/planmarshall/core/spi/validation/TaskDerivation.java[TaskDerivation],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskDescriptionSubmission.java[TaskDescriptionSubmission],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskRevision.java[TaskRevision],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PlanQGateVerdict.java[PlanQGateVerdict]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/TaskGraphValidatorTest.java[TaskGraphValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/spi/validation/TaskDerivationTest.java[TaskDerivationTest],
@@ -1360,7 +1360,7 @@ members and their provenance and phase, the references store with its declared-f
 capture, and the mechanical `plan.qgate` verdict and targeted revision logic): link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesRecord.java[ReferencesRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesCodec.java[ReferencesCodec],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReferencesStore.java[ReferencesStore],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PlanQGateVerdict.java[PlanQGateVerdict],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/TaskRevision.java[TaskRevision]
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/store/ReferencesCodecTest.java[ReferencesCodecTest],
@@ -1491,7 +1491,7 @@ record, and the Q-Gate of the plan: its mechanical findings filed as findings of
 through the findings write seam, the criterion rule of an implementing or testing task, and the second
 `derive-verification` whose unverified paths are flagged and never dropped):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/classification/QgateBypass.java[QgateBypass],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PlanQGateVerdict.java[PlanQGateVerdict],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PlanQGateVerdict.java[PlanQGateVerdict],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskRecord.java[PlanTaskRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/store/PlanTaskWriter.java[PlanTaskWriter]
 
@@ -3980,7 +3980,7 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/InstancePruner.j
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRules.java[CompositionRules],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRuleEvaluator.java[CompositionRuleEvaluator],
 link:../pm-workflow/src/main/resources/de/planmarshall/workflow/plan/composition-rules.json[composition-rules.json],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionEvent.java[CompositionEvent],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/CompositionEvent.java[CompositionEvent],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/verify/DeclarationBounds.java[DeclarationBounds]
 
 Verified by: link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/PlanInstanceComposerTest.java[PlanInstanceComposerTest],
@@ -7978,13 +7978,19 @@ link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/CallBinding.ja
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/SlotFills.java[SlotFills],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PlanPause.java[PlanPause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/OperatorLinks.java[OperatorLinks],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PrimitiveRuns.java[PrimitiveRuns]
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PrimitiveRuns.java[PrimitiveRuns],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/VersionComposition.java[VersionComposition],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/VersionOutcome.java[VersionOutcome],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/VersionUnits.java[VersionUnits],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/BoundUnit.java[BoundUnit],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/PlanLane.java[PlanLane]
 
 Verified by (the parts of an advance: the order of an advance of every default unit, held in golden files, and the imports of the engine package): link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/DefaultUnitsAdvanceGoldenTest.java[DefaultUnitsAdvanceGoldenTest] (the files `engine/golden/<unit id>.txt`),
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/engine/EngineImportsTest.java[EngineImportsTest]
 
 Documentation (the parts of an advance): link:../pm-workflow/doc/developer/workflow-engine.adoc[Workflow Engine Developer Guide] (§ The Parts of an Advance),
-link:../pm-workflow/doc/adr/workflow-engine/043-the-walk-of-an-advance-is-separated-from-what-a-plan-does-between-two-states.adoc[ADR workflow-engine/043]
+link:../pm-workflow/doc/adr/workflow-engine/043-the-walk-of-an-advance-is-separated-from-what-a-plan-does-between-two-states.adoc[ADR workflow-engine/043],
+link:../pm-workflow/doc/adr/workflow-engine/044-the-engine-names-no-package-that-names-it.adoc[ADR workflow-engine/044]
 
 Implementation (the configuration value a guard names and reachability under it: the clause `depends_on_config [key=value, …]`, a link active when every named key has its value, a state or transition no combination reaches refused and one some combinations miss reported, at most 256 combinations per unit):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/ast/ConfigCondition.java[ConfigCondition],
@@ -8261,7 +8267,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/diagram/WorkflowDiagr
 Implementation (the plan instance aligned with its specification, as far as the library module `pm-workflow` carries it: the closed prune reasons, fallback causes, element kinds and composition events equal to their enumerations of the specification, `other_lane`, `merge_by_operator`, `plan_default`, `realized`, the pruned `call` and the event `override` among them, and the shipped rule file without the rules on `merge.auto_merge` and `recipe_id` and with the rule that prunes the merge execution with `merge_by_operator` where the bound asking variant declares `self_merge = false`; the realized footprint the event `realized` reads, carried by the later carrying events and masked before it; the adjudication unit `adjudicate.decisions` listed in the header's sub-units and its text stored; the `diff_summary` of every composed version after the first as five flat arrays; the pruning of the other lane's states with `other_lane` from the `outline` event on, the shared states before the split kept; the outcomes a prune record settles counted as routed by Rule 2 for the composition alone; `INV-INIT-2` per lane with the lane as an input of the compiled invariants; the empty list `[]` as a call value of the grammar): link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PruneReason.java[PruneReason],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionCause.java[CompositionCause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/PrunedElement.java[PrunedElement],
-link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionEvent.java[CompositionEvent],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/CompositionEvent.java[CompositionEvent],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/HeaderSchemaCheck.java[HeaderSchemaCheck],
 link:../pm-workflow/src/main/resources/de/planmarshall/workflow/plan/composition-rules.json[composition-rules.json],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/plan/CompositionRules.java[CompositionRules],

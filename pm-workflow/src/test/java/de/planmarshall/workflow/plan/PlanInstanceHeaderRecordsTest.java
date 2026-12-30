@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
