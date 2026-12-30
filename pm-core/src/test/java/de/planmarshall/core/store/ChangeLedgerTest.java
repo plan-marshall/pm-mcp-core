@@ -340,6 +340,8 @@ class ChangeLedgerTest {
                     .gateKind("clean").recordedAt(recordedAt);
             var badJob = ChangeLedgerRecord.builder().kind(Kind.JOB).worktreeSha(DIGEST).worktreeShaVersion(1)
                     .jobId("x-0123456789abcdef").recordedAt(recordedAt);
+            var probeJob = ChangeLedgerRecord.builder().kind(Kind.JOB).worktreeSha(DIGEST).worktreeShaVersion(1)
+                    .jobId("v-0123456789abcdef").recordedAt(recordedAt);
             var badCommit = ChangeLedgerRecord.builder().kind(Kind.CHANGE).worktreeSha(DIGEST)
                     .worktreeShaVersion(1).commitSha("abc").recordedAt(recordedAt);
             var badDuration = ChangeLedgerRecord.builder().kind(Kind.BUILD).worktreeSha(DIGEST)
@@ -362,6 +364,8 @@ class ChangeLedgerTest {
                             "A gate kind outside the vocabulary is refused"),
                     () -> assertThrows(IllegalArgumentException.class, badJob::build,
                             "A job id outside its grammar is refused"),
+                    () -> assertThrows(IllegalArgumentException.class, probeJob::build,
+                            "A probe job id is refused in the change ledger"),
                     () -> assertThrows(IllegalArgumentException.class, badCommit::build,
                             "A commit sha that is no digest is refused"),
                     () -> assertThrows(IllegalArgumentException.class, badDuration::build,

@@ -574,6 +574,32 @@ class WorkflowStatusCodecTest {
         }
 
         @Test
+        @DisplayName("a status with a probe job in active_jobs, active_job and a firing is written and read back")
+        void probeJobRoundTrips() {
+            var probe = "v-0123456789abcdef";
+            var document = DOCUMENT
+                    .replace("\"job_id\":\"g-0123456789abcdef\",\"kind\":\"git\"",
+                            "\"job_id\":\"" + probe + "\",\"kind\":\"probe\"")
+                    .replace("\"job_id\":\"g-0123456789abcdef\"}", "\"job_id\":\"" + probe + "\"}")
+                    .replace("\"loop_back_iteration\":0,\"outcome\":\"done\"",
+                            "\"loop_back_iteration\":0,\"job_id\":\"" + probe + "\",\"outcome\":\"done\"");
+            var status = read(document);
+
+            var reread = read(written(status));
+
+            assertAll("the probe job references",
+                    () -> assertEquals(probe, status.activeJobs().get("sync").jobId(),
+                            "active_jobs holds the probe job"),
+                    () -> assertEquals("probe", status.activeJobs().get("sync").kind(),
+                            "active_jobs names the probe kind"),
+                    () -> assertEquals(probe, status.activeJob().jobId(), "active_job holds the probe job"),
+                    () -> assertEquals(probe,
+                            status.steps().get("default:verify").currentFiring().orElseThrow().jobId(),
+                            "the firing holds the probe job"),
+                    () -> assertEquals(written(status), written(reread), "the status is written again the same"));
+        }
+
+        @Test
         @DisplayName("an engine update leaves every member of other components untouched")
         void engineUpdateKeepsRetained() {
             var status = read(DOCUMENT);
@@ -1241,7 +1267,8 @@ class WorkflowStatusCodecTest {
         private static final String STATE = "finalize.merge-sync";
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"g-0123456789abcdef", "finalize.merge-sync", "sync", "a.b.c", "a_b-c.d9"})
+        @ValueSource(strings = {"g-0123456789abcdef", "v-0123456789abcdef", "finalize.merge-sync", "sync", "a.b.c",
+                "a_b-c.d9"})
         @DisplayName("a job id or a dotted state identifier is accepted (grammar cases are the contract)")
         void accepted(String jobId) {
             assertDoesNotThrow(() -> new WorkflowStatus.ActiveJob(STATE, jobId), "the bound job id should be accepted");

@@ -3085,7 +3085,7 @@ class ChangeLedgerRowStepTest {
     // Contract: the notations of the gates that claim tests, each with a selection that leaves tests out and the word
     // of the report that names it.
     static Stream<Arguments> selectionsThatLeaveTestsOut() {
-        return Stream.of("test", "module-tests", "verify", "coverage", "integration-tests").flatMap(gate -> Stream.of(
+        return Stream.of("module-tests", "verify", "coverage", "integration-tests", "e2e").flatMap(gate -> Stream.of(
                 Arguments.of(gate, "a test filter", wholeTree().testFilters(List.of("SomeTest")).build(), "SomeTest"),
                 Arguments.of(gate, "a skipped-test property", wholeTree().skipTests(true).build(),
                         "skipped-test property"),
@@ -3110,26 +3110,8 @@ class ChangeLedgerRowStepTest {
                 () -> assertTrue(report(outcome).contains(MODIFIED_MODULE), "the report names the modified module"));
     }
 
-    // Contract: the ledger's closed gate_kind set holds no "test", so a red of that gate can have no row at all.
-    static Stream<Arguments> recordableSelectionsThatLeaveTestsOut() {
-        return selectionsThatLeaveTestsOut().filter(arguments -> !"test".equals(arguments.get()[0]));
-    }
-
-    @Test
-    @DisplayName("a failing gate the ledger has no kind for never gets a baseline_red row")
-    void failingTestGateWithoutItsTestsHasNoRow() {
-        gateKind = "test";
-        var failure = diagnostic();
-        var input = inputBuilder(failingBuild(List.of(failure))).baseDiagnostics(List.of(failure))
-                .selection(wholeTree().skipTests(true).build()).build();
-
-        settle(step(input), Fate.FAILED);
-
-        assertTrue(rows().isEmpty(), "no proof is recorded for tests that did not run");
-    }
-
     @ParameterizedTest(name = "{0} with {1}")
-    @MethodSource("recordableSelectionsThatLeaveTestsOut")
+    @MethodSource("selectionsThatLeaveTestsOut")
     @DisplayName("a failing gate whose selection left tests of a modified module out gets a failed row and no proof")
     void failingRunWithoutItsTestsIsNoBaselineRed(String gate, String name, TestScopeDivergence.Selection selection,
             String reason) {

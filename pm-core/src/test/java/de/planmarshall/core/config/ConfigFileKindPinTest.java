@@ -146,10 +146,14 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * for PLAN-CL-77 deliverables 2 and 7(b); and adds the optional member {@code post_run_only} in place under
  * {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/175-the-status-says-that-the-plan-left-its-run-without-landing.adoc}, for
- * PLAN-CL-114 deliverable 1; and says of {@code main_sha} which commit it is and what is read at it, in place under
+ * PLAN-CL-114 deliverable 1; says of {@code main_sha} which commit it is and what is read at it, in place under
  * {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/181-main-sha-is-the-commit-of-the-base-ref-a-plan-is-made-on.adoc}, for PLAN-CL-120
- * deliverable 5, which the pin names since.</li>
+ * deliverable 5; and admits the probe job reference ({@code v-}) in the {@code active_jobs}, {@code active_job} and
+ * firing job ids, with the {@code probe} kind of {@code active_jobs}, in place under {@code format_version: 1} per
+ * standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/183-the-status-admits-the-probe-job-reference-in-place.adoc}, for PLAN-CL-122
+ * deliverable 4, which the pin names since.</li>
  * <li>{@code de/planmarshall/core/store/decision-record.schema.json} ({@code after_chat} from a boolean to the chat and
  * the turn), {@code queue-row.schema.json} ({@code origin}, {@code promoted_from}), {@code register-item.schema.json}
  * ({@code disposition_origin}), {@code review-draft.schema.json} ({@code reviewed_version}, {@code origin}; the pin names
@@ -418,8 +422,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/self-review-round.schema.json",
                 Pin.of("9effe329d9996f9568d8c8551784e9e0dc8bb4cac784ad4b9a12d224f2a01d12"));
         pins.put("de/planmarshall/core/store/status.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/181-main-sha-is-the-commit-of-the-base-ref-a-plan-is-made-on.adoc",
-                        "1f0345ce9358680f650dc5d4d7aeb3343e0b9c5794d676bbff692d123c994ba7"));
+                Pin.changed("pm-core/doc/adr/core-store/183-the-status-admits-the-probe-job-reference-in-place.adoc",
+                        "6d8c3887f0bd2e1a189be24130848f3d506d9c1f68ae98b49cf90476391ba9d8"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 Pin.changed("pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc",
                         "dd8d993d9e4ec97de576c222252c1998ad97ec8cacf8f063152c13834b56153a"));

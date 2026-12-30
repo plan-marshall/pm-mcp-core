@@ -108,9 +108,6 @@ public class EnrolmentCodec {
     private static final String FIELD_LETTERS = "letters";
     private static final String FIELD_COLOUR = "colour";
     private static final String FIELD_GLYPH = "glyph";
-    /** The names the glyph set had before it became the set the clients draw; a record may still hold one. */
-    private static final Set<String> REMOVED_GLYPHS = Set.of("star", "sun", "snowflake", "heart", "diamond", "circle",
-            "square", "triangle", "hexagon", "shield", "bell");
     private static final String FIELD_WRAPPERS = "wrappers";
     private static final String FIELD_HOST_TOOLS = "host_tools";
     private static final String FIELD_BUILD = "build";
@@ -414,7 +411,8 @@ public class EnrolmentCodec {
                 case FIELD_LETTERS -> root.letters = string(parser, field);
                 case FIELD_COLOUR -> root.colour = enumValue(string(parser, field),
                         IdentityColour::fromWireName, field);
-                case FIELD_GLYPH -> root.glyph = glyph(string(parser, field), field);
+                case FIELD_GLYPH -> root.glyph = enumValue(string(parser, field),
+                        IdentityGlyph::fromWireName, field);
                 case FIELD_WRAPPERS -> root.wrappers = array(parser, field, EnrolmentCodec::readWrapper);
                 case FIELD_HOST_TOOLS -> root.hostTools = array(parser, field, EnrolmentCodec::readHostTool);
                 case FIELD_BUILD -> root.build = readBuild(parser);
@@ -450,11 +448,6 @@ public class EnrolmentCodec {
         } catch (IllegalArgumentException e) {
             throw unreadable(e.getMessage(), e);
         }
-    }
-
-    /** @return the glyph of the name; {@code null} for a name that left the closed set, which reads as no glyph */
-    private static @Nullable IdentityGlyph glyph(String name, String field) {
-        return REMOVED_GLYPHS.contains(name) ? null : enumValue(name, IdentityGlyph::fromWireName, field);
     }
 
     private static @Nullable ProjectMark mark(@Nullable String letters, @Nullable IdentityColour colour,
