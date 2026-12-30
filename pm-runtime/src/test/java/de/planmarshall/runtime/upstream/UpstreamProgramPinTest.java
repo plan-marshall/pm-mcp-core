@@ -226,6 +226,55 @@ class UpstreamProgramPinTest {
     }
 
     @Test
+    @DisplayName("a package below the home and below ~/.local is refused before the spawn")
+    void sharedHomePrefixesRefused() throws IOException {
+        var home = Path.of(System.getProperty("user.home"));
+        var name = "pm-kit-test-" + UpstreamFixture.templateId();
+        var homeBin = home.resolve("bin");
+        var homeFile = homeBin.resolve(name);
+        var localBin = home.resolve(".local").resolve("bin");
+        var localFile = localBin.resolve(name);
+        var homeBinExisted = Files.isDirectory(homeBin);
+        var localExisted = Files.isDirectory(home.resolve(".local"));
+        var localBinExisted = Files.isDirectory(localBin);
+        try {
+            Files.createDirectories(homeBin);
+            Files.writeString(homeFile, "#!/bin/sh\n");
+            Files.createDirectories(localBin);
+            Files.writeString(localFile, "#!/bin/sh\n");
+            var homeSpec = UpstreamFixture.templateWithPin(UpstreamFixture.templateId(), UpstreamFixture.version(),
+                    List.of(homeFile.toString()), List.of(), List.of(), ServerTemplate.State.PER_WORKER,
+                    new ServerTemplate.PackagePin("package", "server", "1.0.0", UpstreamFixture.digest()));
+            var localSpec = UpstreamFixture.templateWithPin(UpstreamFixture.templateId(), UpstreamFixture.version(),
+                    List.of(localFile.toString()), List.of(), List.of(), ServerTemplate.State.PER_WORKER,
+                    new ServerTemplate.PackagePin("package", "server", "1.0.0", UpstreamFixture.digest()));
+
+            refused(UpstreamFixture.catalogue(pool.base, homeSpec), homeSpec);
+            refused(UpstreamFixture.catalogue(pool.base, localSpec), localSpec);
+        } finally {
+            Files.deleteIfExists(homeFile);
+            Files.deleteIfExists(localFile);
+            if (!homeBinExisted) {
+                deleteIfEmpty(homeBin);
+            }
+            if (!localBinExisted) {
+                deleteIfEmpty(localBin);
+            }
+            if (!localExisted) {
+                deleteIfEmpty(home.resolve(".local"));
+            }
+        }
+    }
+
+    private static void deleteIfEmpty(Path directory) throws IOException {
+        try (var entries = Files.list(directory)) {
+            if (entries.findAny().isEmpty()) {
+                Files.delete(directory);
+            }
+        }
+    }
+
+    @Test
     @DisplayName("an unreadable file of a package is refused before the spawn")
     void unreadableFile() throws Exception {
         var prefix = packageFixture(0);

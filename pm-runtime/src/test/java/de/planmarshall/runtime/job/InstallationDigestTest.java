@@ -27,6 +27,8 @@ import java.util.HexFormat;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
@@ -182,6 +184,21 @@ class InstallationDigestTest {
         } finally {
             Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------"));
         }
+    }
+
+    @Test
+    @EnabledOnOs({OS.LINUX, OS.MAC})
+    @DisplayName("a special file below the prefix is refused")
+    void specialFileRefused() throws Exception {
+        var prefix = Files.createDirectories(temp.resolve("pkg"));
+        var fifo = prefix.resolve("fifo");
+        // Contract: mkfifo creates a FIFO special file on Linux and macOS
+        var mkfifo = new ProcessBuilder("mkfifo", fifo.toString()).inheritIO().start();
+        assertEquals(0, mkfifo.waitFor(), "mkfifo creates the special file");
+
+        assertEquals(InstallationDigest.SPECIAL_FILE,
+                refusal(() -> InstallationDigest.packageInstallation(prefix)),
+                "a special file refuses the package");
     }
 
     @Test
