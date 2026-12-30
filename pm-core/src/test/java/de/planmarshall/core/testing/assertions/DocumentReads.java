@@ -48,9 +48,11 @@ import lombok.experimental.UtilityClass;
  * {@code "doc"} as the argument after {@code ".."}), wherever it stands, and otherwise only as an argument of a call
  * that makes a path ({@code Path.of}, {@code Paths.get}, {@code resolve}, {@code resolveSibling}, {@code new File}). A
  * climbing one that ends its path is a hit too, {@code Path.of("..", "doc")}: it is a base whose rest a later call
- * adds. A segment that names no directory ({@code ./}, an empty one) is left out before a literal is read, so
- * {@code "../doc/./plans"} is read as {@code "../doc/plans"}. A comment is no code and no hit, and neither is the name
- * a test or a parameterized test displays ({@code @DisplayName}, {@code @ParameterizedTest}, {@code @RepeatedTest}).
+ * adds. A literal is read as the path it names: a segment that names no directory ({@code .}, an empty one) is left
+ * out and a step back is taken, so {@code "../doc/./plans"} and {@code "../doc/x/../plans"} are read as
+ * {@code "../doc/plans"}, and {@code "../doc/."} as {@code "../doc"}. A comment is no code and no hit, and neither is
+ * the name a test or a parameterized test displays ({@code @DisplayName}, {@code @ParameterizedTest},
+ * {@code @RepeatedTest}).
  * <p>
  * The scan reads text, not types, and these are its limits: a text block is not read; a path put together from parts
  * that are no path on their own ({@code "specif" + "ication"}, a format string, a constant that holds {@code "doc"})
@@ -89,6 +91,9 @@ public class DocumentReads {
     private static final Pattern CLIMB = Pattern.compile("(?:\\.\\./)+doc");
 
     private static final String DOC = "doc";
+
+    /** The segment that steps back to the directory above. */
+    private static final String UP = "..";
 
     private static final String JAVA_SUFFIX = ".java";
 
@@ -339,17 +344,21 @@ public class DocumentReads {
 
     /**
      * @return the content between two quotes as the path it names: a backslash of either spelling read as the
-     *         separator {@code /}, and without the segments that name no directory ({@code ./}, an empty one)
+     *         separator {@code /}, without the segments that name no directory ({@code .}, an empty one), and with a
+     *         step back ({@code ..}) taken where a directory stands before it; a first and a last {@code /} stay
      */
     private static String value(String source, int open, int close) {
         var text = source.substring(open + 1, close).replace("\\\\", "/").replace('\\', '/');
-        while (text.contains("//")) {
-            text = text.replace("//", "/");
+        var segments = new ArrayList<String>();
+        for (var segment : text.split("/")) {
+            if (UP.equals(segment) && !segments.isEmpty() && !UP.equals(segments.getLast())) {
+                segments.removeLast();
+            } else if (!segment.isEmpty() && !".".equals(segment)) {
+                segments.add(segment);
+            }
         }
-        while (text.contains("/./")) {
-            text = text.replace("/./", "/");
-        }
-        return text.startsWith("./") ? text.substring(2) : text;
+        var path = String.join("/", segments);
+        return (text.startsWith("/") ? "/" : "") + path + (text.endsWith("/") && !path.isEmpty() ? "/" : "");
     }
 
     private static String simpleName(String path) {
