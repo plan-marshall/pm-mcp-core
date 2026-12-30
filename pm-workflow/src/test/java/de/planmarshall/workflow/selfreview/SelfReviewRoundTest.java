@@ -583,30 +583,71 @@ class SelfReviewRoundTest {
         }
 
         @Test
-        @DisplayName("a file that lay under a third path names only one who removed the guard before or after")
+        @DisplayName("a file that lay under a third path names the one who removed the guard, wherever it lay then")
         void renamedOverAThirdPath() {
             var renamed = new ChangedContent("new/A.java", "old/A.java", GUARDED, UNGUARDED);
+            var before = new FileVersion("old/A.java", "TASK-1", UNGUARDED);
             var away = new FileVersion("old/A.java", "TASK-2", null);
-            var edited = new FileVersion("tmp/A.java", "TASK-3", UNGUARDED);
+            var kept = new FileVersion("tmp/A.java", "TASK-2", GUARDED);
             var left = new FileVersion("tmp/A.java", "TASK-4", null);
-
+            var moved = new FileVersion("new/A.java", "TASK-4", UNGUARDED);
             var second = "Objects.requireNonNull(name);\n        Objects.checkIndex(0, name.length());";
             var two = new ChangedContent("new/A.java", "old/A.java",
                     GUARDED.replace("Objects.requireNonNull(name);", second), GUARDED);
 
-            assertAll(() -> assertNull(removedBy(renamed, away, new FileVersion("tmp/A.java", "TASK-2", GUARDED),
-                    edited, left, new FileVersion("new/A.java", "TASK-4", UNGUARDED)),
-                    "nobody follows the text to that path"),
-                    () -> assertEquals("TASK-1", removedBy(renamed,
-                            new FileVersion("old/A.java", "TASK-1", UNGUARDED), away,
-                            new FileVersion("tmp/A.java", "TASK-2", UNGUARDED), left,
-                            new FileVersion("new/A.java", "TASK-4", UNGUARDED)), "the guard was gone before the moves"),
-                    () -> assertEquals("TASK-5", removedBy(renamed, away,
-                            new FileVersion("tmp/A.java", "TASK-2", GUARDED), left,
+            assertAll(() -> assertEquals("TASK-3", removedBy(renamed, away, kept,
+                    new FileVersion("tmp/A.java", "TASK-3", UNGUARDED), left, moved), "the guard went on the way"),
+                    () -> assertEquals("TASK-1", removedBy(renamed, before, away,
+                            new FileVersion("tmp/A.java", "TASK-2", UNGUARDED), left, moved),
+                            "the guard was gone before the moves"),
+                    () -> assertEquals("TASK-4", removedBy(renamed, before, away, kept, left, moved),
+                            "the guard was back on the way"),
+                    () -> assertEquals("TASK-5", removedBy(renamed, away, kept, left,
                             new FileVersion("new/A.java", "TASK-4", GUARDED),
                             new FileVersion("new/A.java", "TASK-5", UNGUARDED)), "the guard went after the moves"),
-                    () -> assertNull(removedBy(two, away, new FileVersion("tmp/A.java", "TASK-2", GUARDED), left,
-                            new FileVersion("new/A.java", "TASK-4", GUARDED)), "one of two guards went on the way"));
+                    () -> assertEquals("TASK-2", removedBy(two, away, kept, left,
+                            new FileVersion("new/A.java", "TASK-4", GUARDED)), "the move removed one of two guards"));
+        }
+
+        @Test
+        @DisplayName("a file that no version tells of for a while names only one who removed the guard before or after")
+        void unseenForAWhile() {
+            var renamed = new ChangedContent("new/A.java", "old/A.java", GUARDED, UNGUARDED);
+            var before = new FileVersion("old/A.java", "TASK-1", UNGUARDED);
+            var away = new FileVersion("old/A.java", "TASK-2", null);
+            var kept = new FileVersion("old/A.bak", "TASK-2", GUARDED);
+            var moved = new FileVersion("new/A.java", "TASK-4", UNGUARDED);
+
+            assertAll(() -> assertNull(removedBy(renamed, away, kept, moved), "nobody reads that file"),
+                    () -> assertEquals("TASK-1", removedBy(renamed, before, away, kept, moved),
+                            "the guard was gone before"),
+                    () -> assertEquals("TASK-5", removedBy(renamed, away, kept,
+                            new FileVersion("new/A.java", "TASK-4", GUARDED),
+                            new FileVersion("new/A.java", "TASK-5", UNGUARDED)), "the guard went after"),
+                    () -> assertNull(removedBy(new FileVersion("A.java", "TASK-1", null),
+                            new FileVersion("A.java", "TASK-2", UNGUARDED)), "one deleted it, one wrote it anew"));
+        }
+
+        @Test
+        @DisplayName("a file lies under its old path until that is emptied, whatever was written under the new one")
+        void writtenUnderTheNewPathFirst() {
+            var renamed = new ChangedContent("new/A.java", "old/A.java", GUARDED, UNGUARDED);
+            var other = "class Other { }";
+            var reused = List.of(renamed, changed("old/A.java", null, other));
+            var stub = new FileVersion("new/A.java", "TASK-1", "class A { }");
+            var removal = new FileVersion("old/A.java", "TASK-2", UNGUARDED);
+            var away = new FileVersion("old/A.java", "TASK-3", null);
+            var moved = new FileVersion("new/A.java", "TASK-3", UNGUARDED);
+
+            assertAll(() -> assertEquals("TASK-2", removedBy(renamed, stub, removal, away, moved),
+                    "the guard stood under the old path"),
+                    () -> assertEquals("TASK-2", removedBy(reused, stub, removal, away, moved,
+                            new FileVersion("old/A.java", "TASK-4", other)), "also when another file took that"),
+                    () -> assertEquals("TASK-3", removedBy(renamed, new FileVersion("new/A.java", "TASK-1", GUARDED),
+                            new FileVersion("old/A.java", "TASK-2", null), moved), "a copy was the move"),
+                    () -> assertNull(removedBy(reused, new FileVersion("new/A.java", "TASK-1", "class A { }"),
+                            new FileVersion("old/A.java", "TASK-1", UNGUARDED), away, moved,
+                            new FileVersion("old/A.java", "TASK-4", other)), "the edit of both can be the move"));
         }
 
         @Test

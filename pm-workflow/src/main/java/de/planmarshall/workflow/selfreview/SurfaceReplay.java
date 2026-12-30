@@ -66,20 +66,28 @@ final class SurfaceReplay {
     /**
      * The first version of the change that moved a file. Where another file stood under its new path, an edit there
      * says nothing, and the move is the only change that shows it. When none does, or several do, nobody knows when
-     * the files changed places.
+     * the files changed places. Under a free path the first change that shows the move counts, else the first that
+     * wrote there; nobody knows either when an earlier one wrote both paths, which can have been the move.
      */
     private OptionalInt moveOf(String path, String before) {
-        var isTaken = surface.footprint().stream().anyMatch(file -> path.equals(file.basePath()));
-        if (!isTaken) {
-            return firstWrite(path, before);
+        var changes = IntStream.range(0, versions.size())
+                .filter(index -> index == 0 || !isOneChange(index - 1, index)).boxed().toList();
+        var moving = changes.stream().filter(start -> shows(start, path, before)).toList();
+        if (surface.footprint().stream().anyMatch(file -> path.equals(file.basePath()))) {
+            isKnown &= moving.size() == 1 || versions.stream().map(FileVersion::path)
+                    .noneMatch(each -> each.equals(path) || each.equals(before));
+            return first(moving);
         }
-        var moving = IntStream.range(0, versions.size()).filter(index -> index == 0 || !isOneChange(index - 1, index))
-                .filter(start -> shows(start, path, before)).toArray();
-        if (moving.length == 1) {
-            return OptionalInt.of(moving[0]);
+        var both = changes.stream().filter(start -> writes(start, path) && writes(start, before)).toList();
+        if (moving.isEmpty()) {
+            return first(both.isEmpty() ? changes.stream().filter(start -> writes(start, path)).toList() : both);
         }
-        isKnown &= versions.stream().map(FileVersion::path).noneMatch(each -> each.equals(path) || each.equals(before));
-        return OptionalInt.empty();
+        isKnown &= both.isEmpty() || both.getFirst() >= moving.getFirst();
+        return first(moving);
+    }
+
+    private static OptionalInt first(List<Integer> starts) {
+        return starts.stream().mapToInt(Integer::intValue).findFirst();
     }
 
     /**
@@ -124,24 +132,20 @@ final class SurfaceReplay {
     /**
      * @param path  the path of a file at the head
      * @param files the files as some change left them
-     * @return whether the file lay under neither of its paths then, though the head has it; its text is not known there
+     * @return whether no version tells of the file then, though the head has it: it lay under neither of its paths,
+     *         and no other new file could be it
      */
-    boolean isElsewhere(String path, ReviewSurface files) {
+    boolean isUnseen(String path, ReviewSurface files) {
         return surface.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() != null)
-                && files.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() == null);
+                && files.footprint().stream().anyMatch(file -> file.path().equals(path) && file.head() == null)
+                && files.footprint().stream().noneMatch(file -> file.base() == null
+                        && !surface.footprintPaths().contains(file.path()));
     }
 
     /** Whether the change that begins at a version wrote a path. */
     private boolean writes(int start, String path) {
         return IntStream.range(start, versions.size()).filter(index -> isOneChange(start, index))
                 .anyMatch(index -> versions.get(index).path().equals(path));
-    }
-
-    private OptionalInt firstWrite(String path, String before) {
-        var first = IntStream.range(0, versions.size()).filter(index -> versions.get(index).path().equals(path)
-                || versions.get(index).path().equals(before) && versions.get(index).text() == null).findFirst();
-        return first.isEmpty() ? first : IntStream.rangeClosed(0, first.getAsInt())
-                .filter(index -> isOneChange(index, first.getAsInt())).findFirst();
     }
 
     private boolean isOneChange(int from, int to) {
@@ -209,20 +213,32 @@ final class SurfaceReplay {
     }
 
     /**
-     * What the last change that wrote a file left. A move writes both of its paths, and the text is under one; it
-     * counts when no other change came in between.
+     * What the last change that wrote a file left. A moved file lies under its old path until a change empties that,
+     * whatever was written under the new one before, and then under the new one. When no version tells that the old
+     * path was emptied, the last change of both counts.
      */
     private Optional<FileVersion> last(ChangedContent file, int written) {
-        var latest = Stream.of(file.path(), Objects.requireNonNullElse(file.basePath(), file.path())).distinct()
-                .map(path -> IntStream.range(0, written)
-                        .filter(index -> versions.get(index).path().equals(path) && isOf(file, index)).max())
-                .flatMapToInt(OptionalInt::stream).boxed().sorted(Comparator.reverseOrder()).toList();
-        if (latest.isEmpty()) {
-            return Optional.empty();
+        var before = file.basePath();
+        var atPath = lastUnder(file.path(), file, written);
+        if (before == null) {
+            return atPath.map(versions::get);
         }
-        var end = latest.getFirst();
-        return latest.stream().filter(index -> isOneChange(index, end)).map(versions::get)
-                .filter(version -> version.text() != null).findFirst().or(() -> Optional.of(versions.get(end)));
+        var atBefore = lastUnder(before, file, written);
+        var move = moves.get(before);
+        if (move == null && IntStream.range(0, versions.size()).noneMatch(index -> versions.get(index).text() == null
+                && versions.get(index).path().equals(before) && isOf(file, index))) {
+            return Stream.of(atPath, atBefore).flatMap(Optional::stream).max(Comparator.naturalOrder())
+                    .map(versions::get);
+        }
+        var hasLeft = move == null ? atBefore.filter(index -> versions.get(index).text() == null).isPresent()
+                : written > move;
+        return (hasLeft ? atPath.or(() -> atBefore) : atBefore).map(versions::get);
+    }
+
+    /** The last one of the first versions under a path that is one of a file. */
+    private Optional<Integer> lastUnder(String path, ChangedContent file, int written) {
+        return IntStream.range(0, written).filter(index -> versions.get(index).path().equals(path)
+                && isOf(file, index)).boxed().max(Comparator.naturalOrder());
     }
 
     private static void add(List<ChangedContent> files, ChangedContent file, @Nullable String text) {

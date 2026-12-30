@@ -268,12 +268,12 @@ List<Surfacer> surfacers, SurfacerReach reach, List<RoundCandidate> candidates, 
         for (var written : replay.ends()) {
             var files = replay.after(written);
             var missing = detector.detect(files);
-            pending.removeIf(candidate -> !replay.isElsewhere(candidate.path(), files) && missing.stream()
+            pending.removeIf(candidate -> !replay.isUnseen(candidate.path(), files) && missing.stream()
                     .noneMatch(each -> each.path().equals(candidate.path())
                             && each.removed().equals(candidate.removed())));
             for (var candidate : pending) {
-                if (replay.isElsewhere(candidate.path(), files)) {
-                    // who wrote it there is not followed, so only an earlier change can be named
+                if (replay.isUnseen(candidate.path(), files)) {
+                    // nobody knows what the file held then, so only an earlier change can be named
                     unsure.add(candidate);
                 } else if (written == 0) {
                     // missing before the first change: a file whose texts were not handed lost it

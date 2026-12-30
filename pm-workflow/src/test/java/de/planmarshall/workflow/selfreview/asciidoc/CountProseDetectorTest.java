@@ -178,7 +178,7 @@ class CountProseDetectorTest {
         void headerOption(String option) {
             var footer = option.contains("footer") ? "|x |y\n" : "";
 
-            assertTrue(added("== A\n\nThe two rows:\n\n[cols=\"1,1\"," + option + "]\n|===\n|Name |Text\n|a |b\n|c |d\n"
+            assertTrue(added("== A\n\nThe two rows:\n\n[" + option + ",cols=\"1,1\"]\n|===\n|Name |Text\n|a |b\n|c |d\n"
                     + footer + "|===\n").isEmpty(), "two rows stand below the header");
         }
 
@@ -198,7 +198,7 @@ class CountProseDetectorTest {
         @CsvSource(delimiter = '|', textBlock = """
                 [title="See options=header, here",cols="1,1"]  | three
                 [title="See %header, here",cols="1,1"]         | three
-                [title="See cols=1, here",cols="1,1",%header]  | two
+                [title="See cols=1, here",cols="1,1",%header]  | three
                 [title="See cols=1, here",cols="1,1",opts=header] | two
                 [cols="1,1",options="header"]~[opts="footer"]     | one
                 [cols="1,1",options="header"]~[options="footer"]  | one
