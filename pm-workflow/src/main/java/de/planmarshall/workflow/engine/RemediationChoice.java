@@ -18,6 +18,7 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.WorkflowStatus.LastRetry;
+import de.planmarshall.workflow.verify.RemediationAction;
 
 /**
  * The validation of a model's remediation choice (Workflow DSL Specification § Unit Template item 6; State Catalogue

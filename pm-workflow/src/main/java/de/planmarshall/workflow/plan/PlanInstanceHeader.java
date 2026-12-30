@@ -21,6 +21,7 @@ import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.engine.PlanLane;
+import de.planmarshall.workflow.verify.check.PlanVocabulary;
 
 /**
  * The header of one plan instance version (PM-IMPL-5, PM-EXT-7): which version it is, the event that composed it,
@@ -115,7 +116,7 @@ List<PrunedElement> pruned, List<PolicyCall> policyCalls, List<WaivedGate> waive
         /** The land lane: an existing change is landed, remediation only retries. */
         LAND("land"),
         /** The adopt lane: an existing pull request is adopted. */
-        ADOPT("adopt");
+        ADOPT(PlanVocabulary.ADOPT_LANE);
 
         private final String wireName;
 

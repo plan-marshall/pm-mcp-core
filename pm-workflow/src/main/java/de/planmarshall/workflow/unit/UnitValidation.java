@@ -372,8 +372,9 @@ public class UnitValidation {
         var pipeline = pipeline(request, unit, findings);
         if (defaultUnits.containsKey(unit.id())) {
             var invariants = new CompiledInvariants(context.registry(), defaultUnits.values(),
-                    request.defaultRoster(), CompiledInvariants.Subject.PROJECT_REPLACEMENT);
-            invariants.check(unit, others, rules, pipeline, null).stream()
+                    FinalizeStepDescriptor.rosterSteps(request.defaultRoster()),
+                    CompiledInvariants.Subject.PROJECT_REPLACEMENT);
+            invariants.check(unit, others, rules, PipelineViolation.findings(pipeline), null).stream()
                     .filter(violation -> !CompiledInvariants.reReports(violation, unit, rules))
                     .forEach(violation -> findings.add(invariantFinding(violation)));
         }

@@ -31,7 +31,7 @@ import org.junit.jupiter.api.Test;
 /**
  * The guard of the direction of the engine's dependencies: of the packages of this module, a class of
  * {@code workflow.engine} imports only its own package, {@code workflow.ast} and the packages below the engine, which
- * are {@code workflow.dsl}, {@code workflow.input} and {@code workflow.finalize}. A package is below the engine as
+ * are {@code workflow.dsl}, {@code workflow.input}, {@code workflow.finalize} and {@code workflow.verify}. A package is below the engine as
  * long as it imports none above it, and this test holds each of them to that: with {@code workflow.sanity}, which
  * {@code workflow.finalize} uses, they import only {@code workflow.ast} and one another.
  * <p>
@@ -52,10 +52,11 @@ class EngineImportsTest {
 
     /** The packages of this module the engine may use. */
     private static final Set<String> ALLOWED = Set.of("de.planmarshall.workflow.ast", "de.planmarshall.workflow.engine",
-            "de.planmarshall.workflow.dsl", "de.planmarshall.workflow.input", "de.planmarshall.workflow.finalize");
+            "de.planmarshall.workflow.dsl", "de.planmarshall.workflow.input", "de.planmarshall.workflow.finalize",
+            "de.planmarshall.workflow.verify");
 
     /** The packages below the engine and what they stand on; none of them may import a package that is not here. */
-    private static final List<String> BELOW = List.of("ast", "dsl", "input", "finalize", "sanity");
+    private static final List<String> BELOW = List.of("ast", "dsl", "input", "finalize", "sanity", "verify");
 
     private static final Path MAIN = Path.of("src/main/java/de/planmarshall/workflow");
 
@@ -82,8 +83,8 @@ class EngineImportsTest {
                         import de.planmarshall.workflow.ast.StateNode;
                         import de.planmarshall.workflow.plan.PlanInstance;
                         """), "the import of the plan package is found");
-        assertEquals(List.of("Planted.java de.planmarshall.workflow.verify.WorkflowValidator.Rule"),
-                callerImports("Planted.java", "import static de.planmarshall.workflow.verify.WorkflowValidator.Rule;"),
+        assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.PlanInstanceHeader.Lane"),
+                callerImports("Planted.java", "import static de.planmarshall.workflow.plan.PlanInstanceHeader.Lane;"),
                 "a static import of a caller is found");
         assertEquals(List.of("Planted.java de.planmarshall.workflow.astx.Node"),
                 callerImports("Planted.java", "import de.planmarshall.workflow.astx.Node;"),
@@ -91,8 +92,8 @@ class EngineImportsTest {
         assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.*"),
                 callerImports("Planted.java", "import de.planmarshall.workflow.plan.*;"),
                 "a wildcard import of a caller's package is found");
-        assertEquals(List.of("Planted.java de.planmarshall.workflow.verify.WorkflowValidator.*"),
-                callerImports("Planted.java", "import static de.planmarshall.workflow.verify.WorkflowValidator.*;"),
+        assertEquals(List.of("Planted.java de.planmarshall.workflow.plan.PlanInstanceHeader.*"),
+                callerImports("Planted.java", "import static de.planmarshall.workflow.plan.PlanInstanceHeader.*;"),
                 "a static wildcard import of a caller is found");
         assertTrue(callerImports("Planted.java", """
                 import de.planmarshall.workflow.ast.StateBehavior.AutoStep;

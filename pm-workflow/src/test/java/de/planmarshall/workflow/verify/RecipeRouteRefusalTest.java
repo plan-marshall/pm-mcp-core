@@ -88,8 +88,7 @@ class RecipeRouteRefusalTest {
         var caller = parse("caller.pmwf", CALLER);
         var validator = new WorkflowValidator(InvariantFixtures.registry(), List.of(), InvariantFixtures.entityKinds(),
                 QuestionClassRegistry.defaults(), SchemaRegistry.defaults(),
-                new WorkflowCatalog(List.of(InvariantFixtures.entityUnit(), recipe)), ConfigKeyRegistry.empty(),
-                FactKindRegistry.empty());
+                new WorkflowCatalog(List.of(InvariantFixtures.entityUnit(), recipe)));
 
         var result = validator.verify(caller);
 

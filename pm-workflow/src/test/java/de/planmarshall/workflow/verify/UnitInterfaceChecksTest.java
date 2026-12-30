@@ -55,7 +55,8 @@ class UnitInterfaceChecksTest {
 
     private static final WorkflowValidator VALIDATOR = new WorkflowValidator(TestPrimitives.registry(), List.of(),
             TestPrimitives.entityKinds(), QuestionClassRegistry.defaults(), SchemaRegistry.defaults(),
-            TestPrimitives.catalog(), CONFIG, FACTS);
+            TestPrimitives.catalog(),
+            new WorkflowValidator.Reads(CONFIG, FACTS));
 
     /** A plan unit whose frontmatter carries the given lines after its icon. */
     private static String source(String... declarations) {

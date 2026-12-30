@@ -1,7 +1,6 @@
 # Imports of workflow.engine that name a package of pm-workflow the engine may not use - the baseline of
-# EngineImportsTest. The engine may use workflow.ast and the packages below it (dsl, input, finalize), which the test
-# holds to importing none above them. A line that is not here fails the test, and a line added here is a change a
-# reviewer reads: the file is meant to lose lines only. No type of the walk of an advance (EngineImportsTest.WALK) may
-# have one.
+# EngineImportsTest. The engine may use workflow.ast and the packages below it (dsl, input, finalize, verify), which
+# the test holds to importing none above them. The file is empty and is meant to stay so: a line that is not here
+# fails the test, and a line added here is a change a reviewer reads. No type of the walk of an advance
+# (EngineImportsTest.WALK) may have one.
 # One entry per line: <file name> <imported type>.
-ReplanDeclarations.java de.planmarshall.workflow.verify.DeclarationBounds
