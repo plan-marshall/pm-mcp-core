@@ -543,6 +543,9 @@ public final class UpstreamServerInstance {
             var refused = (process.isAlive() || termination.groupAlive(process.pid()))
                     && termination.killGroupNow(process.pid()).ending() == TerminationProtocol.Ending.SIGNAL_REFUSED;
             awaitLeader();
+            if (process.isAlive()) {
+                throw new IllegalStateException("The leader outlived SIGKILL");
+            }
             // asked again after the leader's exit: only a member that outlives the leader is left over
             if (refused && termination.groupAlive(process.pid())) {
                 throw new IllegalStateException("The signal to the process group was refused");
