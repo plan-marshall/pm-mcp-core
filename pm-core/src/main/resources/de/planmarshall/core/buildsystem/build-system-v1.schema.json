@@ -9,6 +9,7 @@
     "classify_globs",
     "wrappers",
     "canonical_templates",
+    "command_names",
     "discovery_templates",
     "discovery",
     "log_parser"
@@ -90,6 +91,21 @@
       },
       "additionalProperties": { "$ref": "#/$defs/template" },
       "description": "The default argument template per canonical verb, in the form of the enrolled templates."
+    },
+    "command_names": {
+      "type": "object",
+      "propertyNames": {
+        "enum": ["clean", "compile", "test-compile", "module-tests", "integration-tests", "e2e", "coverage",
+          "mutation", "benchmark", "quality-gate", "arch-gate", "verify", "install", "clean-install", "package"]
+      },
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 64,
+        "uniqueItems": true,
+        "items": { "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[^-]" }
+      },
+      "description": "Per canonical verb the names a project may give it, in the order they are looked for, or empty for a build system whose commands are the same in every project; prepare carries no name."
     },
     "discovery_templates": {
       "type": "object",

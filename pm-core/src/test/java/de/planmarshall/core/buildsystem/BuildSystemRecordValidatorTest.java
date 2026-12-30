@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
@@ -110,6 +111,8 @@ class BuildSystemRecordValidatorTest {
                     () -> assertEquals(List.of("mvnw"), buildSystem.wrappers(), "The wrapper is carried"),
                     () -> assertEquals(Argv.of("verify"), buildSystem.canonicalTemplates().get("verify"),
                             "The literal template is carried"),
+                    () -> assertEquals(Map.of(), buildSystem.commandNames(),
+                            "The record's command names are carried"),
                     () -> assertTrue(buildSystem.enabled(), "The switch defaults to true when absent"));
         }
 
@@ -145,7 +148,8 @@ class BuildSystemRecordValidatorTest {
             }
             var buildSystem = BuildSystemRecord.builder().buildSystemId("maven").servedDomain("maven")
                     .classifyGlobs(List.of()).wrappers(List.of()).canonicalTemplates(canonical)
-                    .discoveryTemplates(discovery).discovery("maven").logParser("maven").enabled(true).build();
+                    .commandNames(Map.of()).discoveryTemplates(discovery).discovery("maven").logParser("maven")
+                    .enabled(true).build();
 
             assertAll(
                     () -> assertEquals(canonical.keySet().stream().sorted().toList(),
@@ -176,6 +180,16 @@ class BuildSystemRecordValidatorTest {
         void canonicalVerbsAreTheSpecificationList() {
             assertEquals(new TreeSet<>(SPECIFIED_VERBS), new TreeSet<>(BuildSystemRecordValidator.CANONICAL_VERBS),
                     "The canonical verbs are the specification's list");
+        }
+
+        @Test
+        @DisplayName("command_names carries per canonical verb the names in their order")
+        void commandNamesCarryPerVerbInOrder() {
+            var buildSystem = validate(mutated("\"command_names\": {}",
+                    "\"command_names\": {\"verify\": [\"verify\", \"test\"]}"));
+
+            assertEquals(List.of("verify", "test"), buildSystem.commandNames().get("verify"),
+                    "The command names are carried in their order");
         }
     }
 
@@ -385,6 +399,47 @@ class BuildSystemRecordValidatorTest {
         }
 
         @Test
+        @DisplayName("a command name for a verb outside the closed set is refused")
+        void commandNameForUnknownVerbRefused() {
+            assertRefused(refused(mutated("\"command_names\": {}",
+                    "\"command_names\": {\"deploy\": [\"deploy\"]}")), "command_names",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a command name for prepare is refused")
+        void commandNameForPrepareRefused() {
+            assertRefused(refused(mutated("\"command_names\": {}",
+                    "\"command_names\": {\"prepare\": [\"prepare\"]}")), "command_names",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("an empty command-name list is refused")
+        void emptyCommandNameListRefused() {
+            assertRefused(refused(mutated("\"command_names\": {}",
+                    "\"command_names\": {\"verify\": []}")), "command_names",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
+        @DisplayName("a repeated command name is refused")
+        void repeatedCommandNameRefused() {
+            assertRefused(refused(mutated("\"command_names\": {}",
+                    "\"command_names\": {\"verify\": [\"test\", \"test\"]}")), "command_names",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"-m", "--workspace", "-Dfoo"})
+        @DisplayName("a command name that npm or pw reads as an option is refused")
+        void optionLikeCommandNameRefused(String name) {
+            assertRefused(refused(mutated("\"command_names\": {}",
+                    "\"command_names\": {\"verify\": [\"" + name + "\"]}")), "command_names",
+                    Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
+
+        @Test
         @DisplayName("an unparsable document is refused as unreadable")
         void unparsableDocumentRefused() {
             assertEquals(Outcome.BUILD_SYSTEM_RECORD_UNREADABLE, refused("{\"build_system_id\":").outcome(),
@@ -524,6 +579,7 @@ class BuildSystemRecordValidatorTest {
             var classify = SchemaResource.object(SchemaResource.object(properties.get("classify_globs")).get("items"));
             var classifyProperties = SchemaResource.object(classify.get("properties"));
             var canonicalVerbs = SchemaResource.object(properties.get("canonical_templates"));
+            var commandNames = SchemaResource.object(properties.get("command_names"));
 
             assertAll(
                     () -> assertEquals(BuildSystemRecordValidator.BUILD_SYSTEM_ID_PATTERN,
@@ -545,6 +601,10 @@ class BuildSystemRecordValidatorTest {
                             Set.copyOf(SchemaResource.array(SchemaResource.object(canonicalVerbs.get("propertyNames"))
                                     .get("enum")).stream().map(String::valueOf).toList()),
                             "The canonical verbs are the schema's enum"),
+                    () -> assertEquals(BuildSystemRecordValidator.COMMAND_NAME_VERBS,
+                            Set.copyOf(SchemaResource.array(SchemaResource.object(commandNames.get("propertyNames"))
+                                    .get("enum")).stream().map(String::valueOf).toList()),
+                            "The command-name verbs are the schema's enum"),
                     () -> assertEquals(Set.copyOf(Arrays.stream(BuildMapRole.values()).map(BuildMapRole::wire).toList()),
                             Set.copyOf(SchemaResource.array(SchemaResource.object(classifyProperties.get("role"))
                                     .get("enum")).stream().map(String::valueOf).toList()),

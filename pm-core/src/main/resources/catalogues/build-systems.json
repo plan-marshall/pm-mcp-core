@@ -20,6 +20,7 @@
         "clean-install": ["clean", "install"],
         "clean": ["clean"]
       },
+      "command_names": {},
       "discovery_templates": {
         "modules": ["help:all-profiles", "dependency:tree", "-DoutputType=text"]
       },
@@ -47,6 +48,7 @@
         "clean-install": ["clean", "publishToMavenLocal"],
         "clean": ["clean"]
       },
+      "command_names": {},
       "discovery_templates": {
         "modules": ["properties", "dependencies", "tasks", "--console=plain"]
       },
@@ -64,13 +66,17 @@
       "wrappers": [],
       "canonical_templates": {
         "prepare": ["ci"],
-        "compile": ["run", "build"],
-        "test-compile": ["run", "typecheck"],
-        "module-tests": ["test", ["--workspace", "{module}"]],
-        "integration-tests": ["run", "test:integration"],
-        "verify": ["test"],
-        "quality-gate": ["run", "lint"],
-        "coverage": ["test", "--", "--coverage"]
+        "install": ["install"]
+      },
+      "command_names": {
+        "clean": ["clean"],
+        "compile": ["build", "typecheck", "type-check"],
+        "test-compile": ["typecheck", "type-check"],
+        "module-tests": ["test"],
+        "integration-tests": ["test:integration"],
+        "coverage": ["test:coverage", "coverage"],
+        "quality-gate": ["lint", "check"],
+        "verify": ["verify", "test"]
       },
       "discovery_templates": {},
       "discovery": "npm",
@@ -85,14 +91,23 @@
         { "glob": "pyproject.toml", "role": "config", "build_class": "verify" }
       ],
       "wrappers": ["pw"],
-      "canonical_templates": {
-        "compile": ["-m", "compileall", "."],
-        "module-tests": ["-m", "pytest", ["{module}"]],
-        "integration-tests": ["-m", "pytest", "-m", "integration"],
-        "verify": ["-m", "pytest"],
-        "quality-gate": ["-m", "ruff", "check", ".", "--output-format=concise"],
-        "coverage": ["-m", "pytest", "--cov"],
-        "install": ["-m", "pip", "install", "-e", "."]
+      "canonical_templates": {},
+      "command_names": {
+        "clean": ["clean"],
+        "compile": ["compile"],
+        "test-compile": ["test-compile"],
+        "module-tests": ["module-tests", "test"],
+        "integration-tests": ["integration-tests"],
+        "e2e": ["e2e"],
+        "coverage": ["coverage"],
+        "mutation": ["mutation"],
+        "benchmark": ["benchmark"],
+        "quality-gate": ["quality-gate"],
+        "arch-gate": ["arch-gate"],
+        "verify": ["verify", "test"],
+        "install": ["install"],
+        "clean-install": ["clean-install"],
+        "package": ["package"]
       },
       "discovery_templates": {},
       "discovery": "pyproject",

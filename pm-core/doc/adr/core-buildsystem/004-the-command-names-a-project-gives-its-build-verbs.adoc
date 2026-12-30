@@ -1,0 +1,74 @@
+= ADR 004: The command names a project gives its build verbs
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-30
+
+== Context
+
+npm runs the scripts a project declares in `package.json`, and `pw` runs the aliases a project declares in
+`[tool.pyprojectx.aliases]` of `pyproject.toml`. A shipped canonical template cannot know those names: one project
+names its test script `test`, another `unit-test`, and a Python project may name every verb as an alias. The old
+records guessed `lint`, `typecheck`, `test:integration`, `build` and a `-m pytest` command line; npm failed when a
+script was absent and `pw` refused `-m` outright. A project also may use a package manager other than npm
+(`pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb` or another `packageManager`), where running npm would install
+other versions and write a second lockfile.
+
+== Decision
+
+* *The record carries the names.* `build-system-v1` gains the required `command_names` member: per canonical verb
+  the names a project may give it, in the order they are looked for. Maven and Gradle carry an empty object, because
+  their commands are the same in every project. A verb outside the closed set (all canonical verbs but the
+  server-only `prepare`), an empty list, a repeated name and a name that starts with `-` (which `npm` or `pw` would
+  read as an option) are refused. The npm and pyproject records carry the lists of Domain Extensions § Commands a
+  Project Names Itself; `prepare` gets no name.
+* *The shipped records guess no name.* npm keeps only `prepare` (`ci`) and `install` (`install`); pyproject keeps no
+  canonical template. Without an enrolled template a job of a verb without a name is refused `verb_not_supported`.
+* *The lookup proposes what the project has.* A pure function of `core.buildsystem` takes the record and the names a
+  descriptor defines and answers the proposed template per verb: the first name the project has, `run <name>` with the
+  group `--workspace {module}` for npm, `<name>` with the group `{module}` for `pw`. A verb without a name is not
+  proposed; a project without an enrolled `pw` gets no Python proposal. The names come from `PackageJsonParser`
+  (`scripts`) and `PyprojectParser` (the keys of `[tool.pyprojectx.aliases]`, never the commands), the latter through
+  the extended `TomlSubsetReader`.
+* *Another package manager is refused by name.* One check reads the package directory for the four lockfiles and the
+  `packageManager` field; the lookup proposes nothing for it and reports the manager it found, and an npm job is
+  refused `verb_not_supported` naming that manager before anything starts, for every verb and every source of the
+  template. The job reads the working tree at the start of the job, because a plan can change it; a `packageManager`
+  that names npm, and a descriptor without the member, change nothing.
+
+The schema shape changes in place; it declares no `format_version`. Its digest is
+`3e79f2f3fe294070e03a15faf58322d87a0bbabe57b3eefb197258c394786ca5`, and `ConfigFileKindPinTest` names this ADR beside
+it.
+
+== Alternatives considered
+
+* *Keep guessing names in the shipped templates.* Rejected: the guess either fails on a missing script or runs a
+  wrong command; a project's naming is data, not a default.
+* *Let each project enrol every template and ship no `command_names`.* Rejected: onboarding would need its own
+  knowledge of what each build system can name, and a lookup could propose nothing from the descriptor alone.
+* *Make `command_names` optional.* Rejected: an absent list reads like a forgotten one; an empty object is the
+  answered absence for Maven and Gradle.
+* *Add a TOML library for `pyproject.toml`.* Rejected: the operator's decision 11B keeps the strict subset reader
+  with no dependency.
+* *Refuse another package manager only when npm is started.* Rejected: the lookup would still propose npm
+  templates for a pnpm package and the onboarding would not say which manager it found.
+
+== Consequences
+
+A project whose scripts or aliases differ from the record's names is proposed only the verbs it can run and receives
+`verb_not_supported` for the others. The onboarding in `plan-marshall-mcp` calls the lookup, proposes its templates
+and shows the package manager it found (owed outside; see `doc/plans/owed-outside.adoc`). A package manager other
+than npm never has a `package-lock.json` written by an npm job of this runtime. A real `pyproject.toml` carrying an
+array of tables or a multi-line string beside its aliases is readable again.
+
+== Source
+
+* PLAN-AR-37 deliverables 1 to 4 of the epic `pm-mcp-core-architecture`
+* Specification: `doc/specification/domain-extensions/08-catalogue-records.adoc#project-command-names`
+* Watch: `doc/implementation-watch/domain-extensions.adoc#PM-WATCH-EXT-51`

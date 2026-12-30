@@ -87,6 +87,16 @@ public class SchemaPins {
         public static Pin unversioned(String reason, String digest) {
             return new Pin(null, digest, reason, null);
         }
+
+        /**
+         * @param reason why the schema declares no version
+         * @param adr    the ADR that decided the change
+         * @param digest the SHA-256 of the file
+         * @return the pin of an unversioned schema whose change names its ADR
+         */
+        public static Pin unversionedChanged(String reason, String adr, String digest) {
+            return new Pin(null, digest, reason, adr);
+        }
     }
 
     /**
@@ -170,7 +180,8 @@ public class SchemaPins {
             return Optional.of("the pin names an ADR that is no file of the repository: " + adr);
         }
         if (pin.formatVersion() == null) {
-            return Optional.empty();
+            return adr == null || read(repository.resolve(adr)).contains(digest) ? Optional.empty()
+                    : Optional.of("the ADR does not name the digest " + digest);
         }
         if (first == null) {
             return Optional.of("version " + pin.formatVersion() + " has no first digest");
