@@ -4984,6 +4984,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/DefaultTemplates.ja
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ExecutableCheckTest.java[ExecutableCheckTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/WrapperVerificationTest.java[WrapperVerificationTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ArgumentCheckTest.java[ArgumentCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/PackageManagerRefusalTest.java[PackageManagerRefusalTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ArgumentSchemaValidatorTest.java[ArgumentSchemaValidatorTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/VerifyNotResolveAdversarialTest.java[VerifyNotResolveAdversarialTest]
 
@@ -9437,6 +9438,8 @@ build of `pm-mcpd` to `plan-marshall/plan-marshall-mcp`):
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecord.java[BuildSystemRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidator.java[BuildSystemRecordValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecords.java[BuildSystemRecords],
+link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/CommandNameLookup.java[CommandNameLookup],
+link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/OtherPackageManager.java[OtherPackageManager],
 link:../pm-core/src/main/resources/catalogues/build-systems.json[build-systems.json],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryParsers.java[DiscoveryParsers],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildLogParsers.java[BuildLogParsers],
@@ -9450,6 +9453,10 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.jav
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidatorTest.java[BuildSystemRecordValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordsParityTest.java[BuildSystemRecordsParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemCommandNamesTest.java[BuildSystemCommandNamesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/CommandNameLookupTest.java[CommandNameLookupTest],
+link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/OtherPackageManagerTest.java[OtherPackageManagerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/PyprojectWrapperArgumentParserTest.java[PyprojectWrapperArgumentParserTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/BuildLogParsersTest.java[BuildLogParsersTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/RecordDefaultTemplatesTest.java[RecordDefaultTemplatesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/lsp/LanguageServerRecordValidatorTest.java[LanguageServerRecordValidatorTest],
@@ -9482,6 +9489,7 @@ link:../pm-core/doc/adr/core-profile/027-the-shipped-profiles-are-found-through-
 link:../pm-core/doc/adr/core-domain/008-the-descriptor-is-validated-whole-against-the-registries-handed-in.adoc[ADR core-domain/008],
 link:../pm-core/doc/developer/core-buildsystem.adoc[Build-System Records Developer Guide],
 link:../pm-core/doc/adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
+link:../pm-core/doc/adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc[ADR core-buildsystem/004],
 link:../pm-runtime/doc/adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR runtime-lsp/003],
 link:../pm-runtime/doc/adr/runtime-config/010-the-providers-are-catalogue-records.adoc[ADR runtime-config/010],
 link:../pm-runtime/doc/adr/runtime-config/015-the-machine-configuration-is-read-under-the-lock-of-the-catalogues.adoc[ADR runtime-config/015]

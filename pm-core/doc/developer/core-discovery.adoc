@@ -108,12 +108,16 @@ read; the crawl catches it per descriptor and continues (ADR core-discovery/003)
   hierarchy. Plugins, profiles, source sets and dependencies are never parsed from it.
 * `GradleDescriptorParser` reads the subset of `settings.gradle(.kts)` that declares the `rootProject.name` and the
   `include` list, normalising `:a:b` to `a/b`. It is line-oriented; an unrecognised line declares no subproject.
-* `PackageJsonParser` reads `package.json` over the bounded `JsonTreeReader`: the name, version, `workspaces` globs (the
-  list or the object spelling), script names and the `dependencies` / `devDependencies` coordinates as `name@range`.
+* `PackageJsonParser` reads `package.json` over the bounded `JsonTreeReader`: the name, version, the `packageManager`
+  field when present, `workspaces` globs (the list or the object spelling), script names and the `dependencies` /
+  `devDependencies` coordinates as `name@range`. The script names and the `packageManager` field are the inputs of
+  `CommandNameLookup` and `OtherPackageManager` (Domain Extensions § Commands a Project Names Itself).
 * `PyprojectParser` reads `pyproject.toml` through `TomlSubsetReader`: the `[project]` metadata and dependencies, the
-  presence of the pytest, mypy and ruff tables, the declared test roots and the top-level package directories.
-  Python imports are deliberately no edges and are not scanned (Domain Extensions § What a File Declares, What the
-  Build Tool Computes).
+  presence of the pytest, mypy and ruff tables, the declared test roots, the top-level package directories and the
+  keys of `[tool.pyprojectx.aliases]` that `pw` runs as commands (with a matching `tool.pyprojectx.os.<platform>`
+  override table merged as `pw` merges it). Only an alias key is read, never its command; a key starting with `-` is an
+  option `pw` refuses, so it is no command name. Python imports are deliberately no edges and are not scanned (Domain
+  Extensions § What a File Declares, What the Build Tool Computes).
 
 `JsonTreeReader` bounds an untrusted JSON document (at most 1 MiB, nested at most 32 deep, no member twice). It is the
 one reader `PackageJsonParser` and the marketplace scan share.

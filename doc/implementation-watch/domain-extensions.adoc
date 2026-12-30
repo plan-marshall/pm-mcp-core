@@ -121,12 +121,20 @@ whose argument parser refuses `-m` (exit 2, `unrecognized arguments`): no Python
 `lint`, `typecheck` and `test:integration` whether or not the project has them. A package in a subfolder is not prepared, so its builds
 in a new worktree fail for want of `node_modules/`. plan-marshall read the names from each project; the
 transfer kept its log parsers and time bounds and lost that.
-Guard:: Integration tests over two fixture projects in a worktree created by the product, never in the fixture's own prepared
-directory: an npm project with one dependency and only the scripts `test` and `check` (`quality-gate`
-runs `check`; `compile` is refused `verb_not_supported`),
-an npm package in a subfolder without a root package (its `prepare` and each verb run with `--prefix`, a job at the root's templates is never started for it, and a Maven job beside it triggers no `prepare`), a package with `pnpm-lock.yaml` (refused by name, no `package-lock.json` appears),
-and a `pw` project started through the real wrapper file (each proposed verb is accepted by its argument parser). A template
-test asserts that no record template of `npm` or `pyproject` carries a name of the project.
+Guard:: **Built by PLAN-AR-37** (runbook lane of the epic `pm-mcp-core-architecture`): the required `command_names`
+member in `build-system-v1`, its validator and the schema pin (ADR `core-buildsystem/004`); the npm and pyproject
+records that call no project command name (npm keeps only `prepare` `ci` and `install` `install`; pyproject keeps
+none); `CommandNameLookup` proposing the first defined name per verb; `PackageJsonParser` and `PyprojectParser` reading
+the `scripts` and `[tool.pyprojectx.aliases]` keys, with `TomlSubsetReader` reading arrays of tables and multi-line
+strings; the one `OtherPackageManager` check naming pnpm, Yarn or Bun and refusing an npm job `verb_not_supported`
+before anything starts; the tests `BuildSystemCommandNamesTest`, `CommandNameLookupTest`, `OtherPackageManagerTest`,
+`PackageManagerRefusalTest`, `PyprojectWrapperArgumentParserTest` (the real pyprojectx wrapper file as a test resource
+of `pm-core`), `TomlSubsetReaderTest` and `PyprojectParserTest`, and the parity test over the shipped templates.
+Remaining:: **Not built by PLAN-AR-37**: the standalone packages in a subfolder (`build.package_templates` with
+`--prefix` and their `prepare`), owned by PLAN-AR-40, and the integration tests over fixture projects in a product
+worktree, with the language-server wait for `prepare`; the language server wait is PLAN-AR-40's. The onboarding that
+calls the lookup, proposes the templates and shows the package manager is owed to `plan-marshall-mcp`
+(`doc/plans/owed-outside.adoc`). The chain rule and the ruff full form are PLAN-AR-39.
 Source:: plan-marshall `_npm_cmd_discover.py` and `_pyproject_cmd_discover.py` compared with `catalogues/build-systems.json`; the wrapper
 `pw` of plan-marshall, its argument parser run alone.
 == A Recipe Is a Workflow
