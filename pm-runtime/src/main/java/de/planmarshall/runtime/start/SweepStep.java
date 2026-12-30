@@ -91,7 +91,17 @@ public interface SweepStep {
          * The cleanup's due check and job formation ({@link CleanupCheck}): the first pass after the start and the
          * first pass of each new UTC day compute the work history due and form one job with one report.
          */
-        CLEANUP_CHECK
+        CLEANUP_CHECK,
+        /**
+         * The free space of every disk is read again, once per pass for the whole machine, and the jobs a short disk held
+         * are admitted ({@link ShortDiskStep}).
+         */
+        SHORT_DISK;
+
+        /** @return whether the periodic sweep runs the step once per pass, after the steps of the projects */
+        boolean ofTheMachine() {
+            return this == CLEANUP_CHECK || this == SHORT_DISK;
+        }
     }
 
     /**

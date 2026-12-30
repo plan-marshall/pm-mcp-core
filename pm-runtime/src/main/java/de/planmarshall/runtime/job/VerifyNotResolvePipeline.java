@@ -108,6 +108,24 @@ public final class VerifyNotResolvePipeline {
      * @throws IllegalArgumentException if the project id is not a valid identifier
      */
     public JobVerification verify(LockTransaction transaction, JobRequest request) {
+        return verify(transaction, request, false);
+    }
+
+    /** Verifies a job that prepares a working tree, which the runtime alone asks for. */
+    JobVerification verifyPreparation(LockTransaction transaction, JobRequest request) {
+        return verify(transaction, request, true);
+    }
+
+    /**
+     * @param enrolment   the verified enrolment of a project
+     * @param buildSystem a build system
+     * @return whether the build system has a template for the verb {@value TreePreparation#VERB} there
+     */
+    boolean prepares(ProjectEnrolment enrolment, ProjectEnrolment.BuildSystem buildSystem) {
+        return ArgumentCheck.hasTemplate(enrolment, defaults, buildSystem, TreePreparation.VERB);
+    }
+
+    private JobVerification verify(LockTransaction transaction, JobRequest request, boolean preparation) {
         Objects.requireNonNull(transaction, "transaction");
         Objects.requireNonNull(request, "request");
         var projectId = request.projectId();
@@ -139,7 +157,9 @@ public final class VerifyNotResolvePipeline {
         }
 
         ArgumentCheck.Arguments arguments;
-        switch (ArgumentCheck.check(enrolment, defaults, request)) {
+        switch (preparation
+                ? ArgumentCheck.checkOwn(enrolment, TreePreparation.templates(defaults, workingDirectory), request)
+                : ArgumentCheck.check(enrolment, defaults, request)) {
             case Stage.Failed<ArgumentCheck.Arguments>(var refusal) -> {
                 return refused(projectId, refusal);
             }

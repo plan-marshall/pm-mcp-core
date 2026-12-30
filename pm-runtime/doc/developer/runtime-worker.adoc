@@ -77,8 +77,8 @@ link:{src}/WorkerStartRequest.java[`WorkerStartRequest`]:: What one start needs 
 effective role, the working-directory kind and path, the plan of a plan-worktree start, the contract envelope of a fresh
 worker's task, the prompt facts and the optional session to resume.
 link:{src}/WorkerStartRefusal.java[`WorkerStartRefusal`]:: The closed set of reasons the supervisor declines a start
-itself: `ROLE_GUARD_HELD`, `HARNESS_INELIGIBLE`, `STOPPED_ADMITTING`, `NO_MODEL_SLOT`, `TASK_CLOSING` and
-`LAUNCH_REFUSED`. The set is disjoint from the launch's own refusals, which the runtime records on the refused job.
+itself: `ROLE_GUARD_HELD`, `HARNESS_INELIGIBLE`, `STOPPED_ADMITTING`, `NO_MODEL_SLOT`, `TASK_CLOSING`,
+`TREE_OCCUPIED`, `DISK_SHORT` and `LAUNCH_REFUSED`. The set is disjoint from the launch's own refusals, which the runtime records on the refused job.
 
 == The Start Path and the Generations
 
@@ -1151,6 +1151,16 @@ _Requirements:_ link:{req}/16-model-work.adoc#PM-WORK-3[PM-WORK-3], link:{req}/1
 |Records the refused job through `WorkerStarter.refuseWorker`, releases the claimed slot and declines with
 `LAUNCH_REFUSED`. The refusal is counted by the start-failure guard, except `harness_update_unverified` and the
 supervisor's own declines (ADR `runtime-worker/025`); the task stays queued.
+
+|A process that could not be ended lives in the worker's tree
+|`SubprocessJobRunner.startWorker` answers `tree_occupied`
+|Releases the claimed slot, removes the files composed for the launch and declines with `TREE_OCCUPIED`. No job is recorded and the start-failure guard counts
+nothing; the task stays queued and the next pass asks again
+(link:../adr/runtime-job/042-a-process-that-outlives-sigkill-occupies-its-tree.adoc[ADR runtime-job/042]).
+
+|The disk of the project or of the machine store is short
+|`SubprocessJobRunner.startWorker` answers `disk_short`
+|The same with `DISK_SHORT` (link:../adr/runtime-job/044-a-short-disk-holds-what-writes.adoc[ADR runtime-job/044]).
 
 |The worker exits before its first call
 |`LossDetection.exit` answers empty and sets `startFailure`

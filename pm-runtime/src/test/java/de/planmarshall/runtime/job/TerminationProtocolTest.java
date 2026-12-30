@@ -195,6 +195,26 @@ class TerminationProtocolTest {
         }
 
         @Test
+        @DisplayName("the wait after SIGKILL ends with the group and at the latest with its bound")
+        void waitForTheKilledGroup() {
+            var vanishing = new RecordingSignals(groupAnswers(Map.of(Signal.PROBE, List.of(DELIVERED, DELIVERED, ESRCH)),
+                    DELIVERED));
+            var staying = new RecordingSignals(groupAnswers(Map.of(Signal.PROBE, List.of(DELIVERED)), DELIVERED));
+            var stayingTime = new FakeTime(time.instant());
+
+            var gone = new TerminationProtocol(vanishing, time, time).awaitGroupGone(pid,
+                    TerminationProtocol.KILL_SETTLE);
+            var stayed = new TerminationProtocol(staying, stayingTime, stayingTime).awaitGroupGone(pid,
+                    TerminationProtocol.KILL_SETTLE);
+
+            assertAll(
+                    () -> assertTrue(gone, "the group vanished during the wait"),
+                    () -> assertEquals(Duration.ofMillis(200), time.slept(), "the wait ended with the group"),
+                    () -> assertFalse(stayed, "the group outlived the whole bound"),
+                    () -> assertEquals(Duration.ofSeconds(10), stayingTime.slept(), "the bound is ten seconds"));
+        }
+
+        @Test
         @DisplayName("a group that vanishes right at the SIGKILL has exited")
         void vanishesAtKill() {
             var signals = new RecordingSignals(groupAnswers(Map.of(Signal.SIGTERM, List.of(DELIVERED),

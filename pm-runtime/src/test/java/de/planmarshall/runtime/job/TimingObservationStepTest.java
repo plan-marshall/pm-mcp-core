@@ -402,6 +402,21 @@ class TimingObservationStepTest {
         }
 
         @Test
+        @DisplayName("keeps the escalation when a job ended without a process")
+        void keepsTheEscalationOfAJobThatNeverStarted() {
+            store.escalate(KEY, 60, CAP);
+            var neverStarted = endedRun(Fate.FAILED, 60_000L, 300).toBuilder().spawnedAt(null).processStartedAt(null)
+                    .pid(null).childWallMs(null).exitCode(null).build();
+            seamsUnasked();
+
+            step().run(new Settled(neverStarted, null));
+
+            assertAll(
+                    () -> assertEquals(120L, timings().escalationSeconds(), "the next run still gets the escalation"),
+                    () -> assertEquals(Baseline.empty(), timings().clean(), "nothing was measured"));
+        }
+
+        @Test
         @DisplayName("clears the escalation when a finished run feeds nothing")
         void clearsTheEscalationOfAnIgnoredFinishedRun() {
             store.escalate(KEY, 60, CAP);

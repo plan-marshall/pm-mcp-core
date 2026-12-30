@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.planmarshall.core.buildsystem.BuildSystemRecords;
 
@@ -96,6 +98,20 @@ class BuildLogParsersTest {
                 () -> assertTrue(parse.isPresent(), "The ESLint summary selects the ESLint parser"),
                 () -> assertFalse(parse.orElseThrow().contradictingEvidence(),
                         "A summary with zero errors contradicts nothing"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"install", "clean-install", "prepare"})
+    @DisplayName("the completion line of npm is the evidence of a verb that installs, and of no other one")
+    void completionLineOfAnInstall(String verb) {
+        var output = "added 1 package, and audited 2 packages in 83ms\n";
+
+        var installed = PARSERS.require("npm").parse(verb, output, false).orElseThrow();
+        var tested = PARSERS.require("npm").parse("module-tests", output, false).orElseThrow();
+
+        assertAll(
+                () -> assertTrue(installed.successMarker(), "The install is proven by its completion line"),
+                () -> assertFalse(tested.successMarker(), "The line proves no other verb"));
     }
 
     @Test

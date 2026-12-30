@@ -254,7 +254,10 @@ class JobDrainParticipantTest {
                         "the participant must carry its drain name"),
                 () -> assertEquals("jobs", participant.name(), "the drain name must be the specified jobs"),
                 () -> assertEquals(JobDrainParticipant.TERMINATION_WAIT,
-                        TerminationProtocol.GRACE_PERIOD.plusSeconds(10),
-                        "the termination wait is the grace period plus 10 s"));
+                        TerminationProtocol.LONGEST_TERMINATION.plusSeconds(10),
+                        "the drain waits 10 s beyond the longest termination"),
+                () -> assertTrue(TerminationProtocol.LONGEST_TERMINATION.compareTo(
+                        TerminationProtocol.GRACE_PERIOD.plus(TerminationProtocol.KILL_SETTLE)) > 0,
+                        "the longest termination holds grace and kill settle"));
     }
 }

@@ -54,7 +54,7 @@ class MetricCatalogueTest {
                             "the catalogue should list every figure once"),
                     () -> assertEquals(names.stream().sorted().toList(), names,
                             "the catalogue should list the figures in name order"),
-                    () -> assertEquals(20, names.size(), "the catalogue should hold the specification's figures"),
+                    () -> assertEquals(21, names.size(), "the catalogue should hold the specification's figures"),
                     () -> {
                         for (var definition : definitions) {
                             assertFalse(definition.unit().isBlank() || definition.owner().isBlank(),

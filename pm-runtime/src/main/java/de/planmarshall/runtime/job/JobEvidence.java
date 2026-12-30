@@ -127,7 +127,7 @@ public sealed interface JobEvidence permits JobEvidence.RefusedBeforeSpawn, JobE
      *
      * @since 0.1
      */
-    sealed interface WaitStatus permits Exited, Signalled {
+    sealed interface WaitStatus permits Exited, Signalled, NotObserved {
     }
 
     /**
@@ -151,6 +151,13 @@ public sealed interface JobEvidence permits JobEvidence.RefusedBeforeSpawn, JobE
         public Signalled {
             Objects.requireNonNull(signal, "signal");
         }
+    }
+
+    /**
+     * No end was observed: the process outlived its {@code SIGKILL} for the whole kill settle bound. It was terminated,
+     * so the job is settled as a job a signal ended, with neither an exit code nor a signal.
+     */
+    record NotObserved() implements WaitStatus {
     }
 
     /**

@@ -443,5 +443,30 @@ class MetricsRecorderTest {
             assertFalse(registry.figure(MetricCatalogue.RUNTIME_DISK_MACHINE_STORE, List.of()).isMeasured(),
                     "an unmeasured store should read unavailable");
         }
+
+        @Test
+        @DisplayName("records the free space of the machine's disk without a label and of a project's with its label")
+        void freeSpace() {
+            var recorder = recorder();
+            var project = CoreGenerators.lowerCaseWords(3, 12).next();
+            var tags = List.of(new MetricTag("project", project));
+            var machineFree = Generators.longs(0, 1_000_000_000L).next();
+            var readAt = now.minusSeconds(Generators.integers(1, 600).next());
+
+            recorder.recordFreeDiskSpace(null, machineFree, readAt);
+            recorder.recordFreeDiskSpace(project, machineFree + 1, readAt);
+            var measured = registry.figure(MetricCatalogue.RUNTIME_DISK_FREE, tags);
+            recorder.recordFreeDiskSpace(project, null, now);
+
+            var machine = registry.figure(MetricCatalogue.RUNTIME_DISK_FREE, List.of());
+            assertAll(
+                    () -> assertEquals(machineFree, (long) machine.measuredValue().getAsDouble(),
+                            "the figure without a label is the machine's"),
+                    () -> assertEquals(readAt, machine.measuredAt(), "the figure carries the instant"),
+                    () -> assertEquals(machineFree + 1, (long) measured.measuredValue().getAsDouble(),
+                            "the project's figure has its own value"),
+                    () -> assertFalse(registry.figure(MetricCatalogue.RUNTIME_DISK_FREE, tags).isMeasured(),
+                            "a disk that cannot be read is unavailable"));
+        }
     }
 }

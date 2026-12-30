@@ -148,7 +148,7 @@ Learned values live in the project's `<PM_MCP_BASE>/projects/<project_id>/build-
 |—
 |every wait for the end of a job group that was sent `SIGKILL`
 |The job is settled, its slot released, the surviving group audited and its working tree occupied until the group is gone.
-|link:../job-runtime/01-pipeline-and-subprocesses.adoc#kill-settle[Job Runtime, A Process That Outlives SIGKILL]; _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH-JOB-55[PM-WATCH-JOB-55]_
+|link:../job-runtime/01-pipeline-and-subprocesses.adoc#kill-settle[Job Runtime, A Process That Outlives SIGKILL]
 
 |[[launch-report-wait]]Launch report wait
 |`10` from the spawn, and never beyond the job's budget: how long the start of a process job waits for the launch report of `pm-exec`. A cancel of the job ends the wait at once.
@@ -260,7 +260,7 @@ _Implementation watch: link:../../implementation-watch/job-runtime.adoc#PM-WATCH
 |<<model-job-budget>>; xref:02-runtime-leases-operator-web.adoc#model-slot-lease[Model slot lease]
 
 |[[disk-short-bounds]]Short disk bounds
-|Short below the smaller of 5 GiB and 5 % free; no longer short from the smaller of 8 GiB and 8 % free. The gap keeps a disk at the bound from switching back and forth.
+|Short below the smaller of 5 GiB and 5 % free; no longer short from the smaller of 8 GiB and 8 % free (link:../../../pm-runtime/doc/adr/runtime-job/044-a-short-disk-holds-what-writes.adoc[ADR runtime-job/044]).
 |fixed (compiled constants)
 |—
 |the disk of the machine store and the disk of each enrolled project
