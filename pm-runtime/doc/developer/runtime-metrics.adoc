@@ -163,7 +163,8 @@ file lock manager and mocked clock and port (`MetricsRecorderTest`), including t
 wait rows themselves are tested at their writer seam (`WaitSlicesTest` of `pm-workflow`); the windows over real
 metrics stores and a usage-aggregate row (`ModelWindowsTest`); the snapshot and the feed with a mocked clock
 (`MetricsChangesTest`). The
-interval is pinned to the specification's row by `MetricsEventIntervalTest` in `pm-core`.
+interval is pinned by `MetricsEventIntervalTest` in `pm-core`, which holds the value of the specification's row as a
+literal.
 
 == Specification Tracing
 

@@ -69,6 +69,16 @@ class ProjectKitTest {
         return SchemaResource.object(node).get("pattern");
     }
 
+    private static int occurrences(String text, String needle) {
+        var count = 0;
+        var index = text.indexOf(needle);
+        while (index >= 0) {
+            count++;
+            index = text.indexOf(needle, index + needle.length());
+        }
+        return count;
+    }
+
     @Test
     @DisplayName("the reader returns the typed kit of a valid local configuration")
     void readsTypedKit() {
@@ -171,6 +181,22 @@ class ProjectKitTest {
                         "a replaced item is a kit item id"),
                 () -> assertEquals(ProjectKit.ITEM_ID_PATTERN, pattern(replacements.get("additionalProperties")),
                         "a replacement is a kit item id"));
+    }
+
+    @Test
+    @DisplayName("the id grammar and the kit schema patterns are not widened")
+    void grammarAndSchemaPatternsAreNotWidened() {
+        var schema = SchemaResource.text(SCHEMA);
+
+        // The two pattern texts are the wire format of the schema; a shipped skill's plain name is its id, so the
+        // schema admits no shipped form.
+        assertAll("the unchanged patterns",
+                () -> assertEquals(5, occurrences(schema, "\"pattern\": \"^[a-z][a-z0-9-]{1,47}$\""),
+                        "All five kit item id patterns stay unchanged"),
+                () -> assertTrue(schema.contains("\"pattern\": \"^[A-Za-z][A-Za-z0-9_.-]{0,63}$\""),
+                        "The tool name pattern stays unchanged"),
+                () -> assertFalse(schema.contains("shipped:"),
+                        "The kit schema does not admit the shipped form"));
     }
 
     @Test

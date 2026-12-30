@@ -344,7 +344,9 @@ over the shipped catalogue belongs to the assembly's build.
 * Fresh clone without the generated `.plan/execute-script.py` executor: `./mvnw test -pl pm-core -am` (the build
   instructions are in the repository's root `README.md`).
 
-The package's tests are `KitVocabularyTest`, `TaskLabelsTest`, `ProvidesCheckTest`, `KitSpecificationTest`,
+The package's tests are `KitVocabularyTest`, `TaskLabelsTest`, `ProvidesCheckTest`,
 `TechnologyDetectorTest`, `FileAttributorTest`, `DetectedKitTest`, `DeliverableLabellerTest`, `TaskKitResolverTest`,
 `TaskKitBoundTest`, `BoundSetTest` and `KitFixtureProjectsTest` in `de.planmarshall.core.kit`,
 `ShippedLabelsCheckTest` in `de.planmarshall.core.domain` and `ModuleKitFactTest` in `de.planmarshall.core.discovery`.
+`ProjectKitTest` in `de.planmarshall.core.config` pins the kit item id and tool name patterns of
+`local-config.schema.json`, which admit no shipped form.

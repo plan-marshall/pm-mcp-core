@@ -4525,7 +4525,7 @@ Verified by: link:../pm-core/src/test/java/de/planmarshall/core/domain/ShippedLa
 link:../pm-core/src/test/java/de/planmarshall/core/kit/KitVocabularyTest.java[KitVocabularyTest],
 link:../pm-core/src/test/java/de/planmarshall/core/kit/TaskLabelsTest.java[TaskLabelsTest],
 link:../pm-core/src/test/java/de/planmarshall/core/kit/ProvidesCheckTest.java[ProvidesCheckTest],
-link:../pm-core/src/test/java/de/planmarshall/core/kit/KitSpecificationTest.java[KitSpecificationTest]
+link:../pm-core/src/test/java/de/planmarshall/core/config/ProjectKitTest.java[ProjectKitTest]
 
 Documentation: link:../pm-core/doc/developer/core-kit.adoc[Core Kit Developer Guide],
 link:../pm-core/doc/adr/core-kit/001-the-kit-vocabulary-is-compiled-from-declarations-and-operator-technologies.adoc[ADR core-kit/001],
