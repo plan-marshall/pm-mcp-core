@@ -290,7 +290,7 @@ final class ProseStructure {
                 breakListUnlessAttached();
                 texts.add(new Draft(Place.CAPTION, List.of(new Line(line.substring(1), index + 1))));
             } else if (isShownAsWritten(line)) {
-                skipAsWritten();
+                skipAsWritten(isIndented(line));
             } else {
                 marker(line).ifPresentOrElse(marker -> readItem(line, marker), () -> readPlain(line));
             }
@@ -298,9 +298,12 @@ final class ProseStructure {
 
         /** Whether a text begins here that states nothing: one of a verbatim style, or an indented one without any. */
         private boolean isShownAsWritten(String line) {
-            var isIndented = line.startsWith(" ") || line.startsWith("\t");
-            return paragraph.isEmpty() && (attributes.isVerbatim() || isIndented && attributes.style().isEmpty()
+            return paragraph.isEmpty() && (attributes.isVerbatim() || isIndented(line) && attributes.style().isEmpty()
                     && marker(line).isEmpty() && !isTextOfATerm());
+        }
+
+        private static boolean isIndented(String line) {
+            return line.startsWith(" ") || line.startsWith("\t");
         }
 
         /** Whether the item is a term without a text so far, which takes the next one also behind a blank line. */
@@ -309,8 +312,8 @@ final class ProseStructure {
         }
 
         /** Reads over a text to its end. Behind an item, also without a {@code +}, it is a part of the item. */
-        private void skipAsWritten() {
-            while (index + 1 < lines.length && !endsText(lines[index + 1].stripTrailing())) {
+        private void skipAsWritten(boolean isIndented) {
+            while (index + 1 < lines.length && !endsText(lines[index + 1].stripTrailing(), isIndented)) {
                 index++;
             }
             if (list != null) {
@@ -321,10 +324,16 @@ final class ProseStructure {
             attached = openBlock != null;
         }
 
-        private boolean endsText(String line) {
+        private boolean endsText(String line, boolean isIndented) {
             return line.isBlank() || "+".equals(line) || line.startsWith("[") && line.endsWith("]") || isVerbatim(line)
-                    || isTable(line) || isCompound(line)
-                    || list != null && isOfTerm(list.marker) && marker(line).filter(list.marker::equals).isPresent();
+                    || isTable(line) || isCompound(line) || isNextItem(line, isIndented);
+        }
+
+        /** Whether the list goes on at the line. A marker that no item had yet is a part of the text. */
+        private boolean isNextItem(String line, boolean isIndented) {
+            // an indented text takes the items behind it with it, only a term ends it
+            return list != null && openBlock == null && marker(line).filter(marker -> list.markers.contains(marker)
+                    && (!isIndented || isOfTerm(marker))).isPresent();
         }
 
         private void readPlain(String line) {
@@ -374,6 +383,7 @@ final class ProseStructure {
             list.total++;
             var isTerm = isOfTerm(marker);
             list.needsText = isTerm && line.endsWith(marker);
+            list.markers.add(marker);
             // the marker is the normalized one, and the one of the line can be longer
             var text = isTerm ? line : line.strip().substring(line.strip().indexOf(' ')).strip();
             if (marker.equals(list.marker)) {
@@ -655,6 +665,8 @@ final class ProseStructure {
         private final int first;
         private final Set<String> ids;
         private final List<String> members = new ArrayList<>();
+        /** The markers of its items on all levels. */
+        private final Set<String> markers = new HashSet<>();
         private int last;
         private int size;
         private int total;

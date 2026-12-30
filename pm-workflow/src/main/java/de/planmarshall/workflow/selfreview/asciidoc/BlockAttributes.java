@@ -34,8 +34,7 @@ record BlockAttributes(List<String> shorthands, Map<String, String> named) {
     private static final String OPTIONS = "options";
     private static final Pattern NAME = Pattern.compile("[\\w-]+");
     /** The styles of a text or an open block that is shown as written or not at all. */
-    private static final Set<String> VERBATIM_STYLES = Set.of("literal", "listing", "source", "pass", "stem",
-            "comment");
+    private static final Set<String> VERBATIM_STYLES = Set.of("literal", "listing", "source", "pass", "comment");
     private static final Pattern STYLE = Pattern.compile("[^.#%]*");
     private static final Pattern SHORTHAND = Pattern.compile("([.#%])([^.#%]+)");
 
