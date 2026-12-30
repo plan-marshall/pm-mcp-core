@@ -22,6 +22,8 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -1019,6 +1021,22 @@ class RemovedGuardDetectorTest {
 
         assertEquals(List.of(both.lines().toList().lastIndexOf("} catch (IOException e) {") + 1),
                 candidates.stream().map(each -> each.lines().first()).toList(), "the second one is gone");
+    }
+
+    @ParameterizedTest(name = "check {1} with text {0}")
+    @CsvSource({"in front, 1", "in front, 2", "behind, 1", "behind, 2", "around, 1", "around, 2"})
+    @DisplayName("of two equal guards in a long method the one that is gone is the candidate")
+    void equalGuardsOfALongMethod(String side, int gone) {
+        var text = IntStream.range(0, 40).mapToObj(line -> "var text" + line + " = store.read(path, " + line + ");\n")
+                .collect(Collectors.joining());
+        var body = ("behind".equals(side) ? "" : text) + "%srun();\n%s" + ("in front".equals(side) ? "" : text);
+        var check = "Objects.requireNonNull(name);\n";
+        var both = method(body.formatted(check, check));
+        var candidates = changed(both, method(gone == 1 ? body.formatted("", check) : body.formatted(check, "")));
+        var lines = both.lines().toList();
+
+        assertEquals(List.of((gone == 1 ? lines.indexOf(check.strip()) : lines.lastIndexOf(check.strip())) + 1),
+                candidates.stream().map(each -> each.lines().first()).toList(), "the lines are those of the guard");
     }
 
     @ParameterizedTest(name = "{0} is left as {1}")
