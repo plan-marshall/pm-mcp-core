@@ -11,6 +11,7 @@ package de.planmarshall.runtime.kit;
 
 import static de.planmarshall.runtime.kit.KitRegistry.ShippedState.REPLACED;
 
+import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -19,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 
 import de.planmarshall.core.config.SettingsConflict;
@@ -158,8 +160,59 @@ public final class KitRegistryStore {
     public KitRegistry changeStatus(String id, KitStatus status, long revision) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(status, "status");
-        return change(revision, registry -> withReplacing(registry,
-                registered(registry, id).toBuilder().status(status).build()));
+        return change(revision, registry -> {
+            var item = registered(registry, id).toBuilder().status(status).build();
+            return status.state() == KitStatus.State.REFUSED ? with(registry, item) : withReplacing(registry, item);
+        });
+    }
+
+    /**
+     * Marks a registered item refused with the reason when it is still the entry the caller checked. A write that
+     * meets another revision reads the registry again and applies the condition to the entry as it stands then; an
+     * item that is refused already is not written again, so the revision stays.
+     *
+     * @param id           the item
+     * @param reason       why the item is refused
+     * @param stillChecked whether the entry is still the one that was checked
+     * @return whether this call wrote the refusal
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public boolean refuse(String id, String reason, Predicate<KitItemRecord> stillChecked) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(reason, "reason");
+        Objects.requireNonNull(stillChecked, "stillChecked");
+        while (true) {
+            var registry = read();
+            var item = registry.registered().get(id);
+            if (item == null || item.status().state() == KitStatus.State.REFUSED || !stillChecked.test(item)) {
+                return false;
+            }
+            try {
+                change(registry.revision(), current -> {
+                    var entry = registered(current, id);
+                    if (entry.status().state() == KitStatus.State.REFUSED || !stillChecked.test(entry)) {
+                        throw new Unchanged();
+                    }
+                    return with(current, entry.toBuilder().status(KitStatus.refused(reason)).build());
+                });
+                return true;
+            } catch (SettingsConflict _) {
+                // another writer changed the registry meanwhile: read it again and judge the entry as it stands
+            } catch (Unchanged _) {
+                return false;
+            }
+        }
+    }
+
+    /** Stops a change without writing the document. */
+    private static final class Unchanged extends RuntimeException {
+
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        Unchanged() {
+            super(null, null, false, false);
+        }
     }
 
     /**

@@ -106,7 +106,8 @@ public final class KitIntake {
     public KitIntakeStep add(KitIntakeRequest request) {
         Objects.requireNonNull(request, "request");
         var recorded = ports.registry().read().registered().get(request.itemId());
-        var again = recorded != null && recorded.kind() == KitItemKind.SERVER && request.kind() == KitItemKind.SERVER;
+        var again = recorded != null && recorded.kind() == request.kind()
+                && (recorded.kind() == KitItemKind.SERVER || !recorded.status().usable());
         return run(request, again ? recorded : null);
     }
 
@@ -276,8 +277,8 @@ public final class KitIntake {
             return refused(KitRefusal.Reason.PIN_INVALID.wire(), "the content is not the one the pin names");
         }
         var source = source(request, pin);
-        if (recorded != null && recorded.digests().equals(digests) && statesNothingNew(request, source, recorded)
-                && installed(recorded)) {
+        if (recorded != null && recorded.status().usable() && recorded.digests().equals(digests)
+                && statesNothingNew(request, source, recorded) && installed(recorded)) {
             return refused(PIN_UNCHANGED, "the source is at the recorded pin, and the request states nothing new");
         }
         if (!storedUnscreened(area, content)) {
