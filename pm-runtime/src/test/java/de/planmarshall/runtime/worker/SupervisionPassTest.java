@@ -1594,17 +1594,59 @@ class SupervisionPassTest {
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure);
     }
 
+    @Test
+    @DisplayName("a pending report that always throws still lets a settled job append its attempt end")
+    void aPendingReportThatAlwaysThrowsStillAppendsTheSettledEnd() throws Exception {
+        var failure = Generators.letterStrings(8, 24).next();
+        writeRunning(generation, ProcessHandle.current().pid());
+        lease();
+        calls.callHeartbeat(generation.generationId(), fixture.clock.instant());
+        var journal = journal("settled-pending-report");
+        seedEditChurn(journal, RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold() - 1);
+        append("{\"type\":\"file\",\"path\":\"churn.java\"}");
+        var pass = new SupervisionPass(supervisor, calls, ending, recycling, tasks, silentDetector(),
+                pumps(journal, tasks, offTrackAlwaysFailing(failure)));
+        pass.run();
+        ending.end(generation, EndCause.DRAIN);
+        settle(generation);
+
+        pass.run();
+        var endsAfterCompletion = attemptEnds(journal.entries(task));
+        pass.run();
+
+        assertAll("a settled job with a pending report that keeps failing",
+                () -> assertEquals(1, endsAfterCompletion.size(), "the completion appends the attempt end"),
+                () -> assertEquals("drain", endsAfterCompletion.getFirst().end(),
+                        "the attempt end names the requested drain"),
+                () -> assertEquals(1, attemptEnds(journal.entries(task)).size(),
+                        "the repeated completion appends no second attempt end"));
+        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure);
+    }
+
     private static List<ActivityEntry> attemptEnds(List<ActivityEntry> entries) {
         return entries.stream().filter(entry -> entry.kind() == ActivityEntry.Kind.ATTEMPT_END).toList();
     }
 
     /** Seeds the journal with the compiled edit-churn threshold of one path, without evaluating a signal. */
     private void seedEditChurn(ActivityJournal journal) {
-        for (var index = 1; index <= RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold(); index++) {
+        seedEditChurn(journal, RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold());
+    }
+
+    private void seedEditChurn(ActivityJournal journal, double count) {
+        for (var index = 1; index <= count; index++) {
             journal.appendNext(task, seq -> ActivityEntry.builder().seq(seq).attempt(1)
                     .source(ActivityEntry.Source.RUNTIME).kind(ActivityEntry.Kind.FILE_CHANGED).path("churn.java")
                     .at(AT).build());
         }
+    }
+
+    /** @return the protocol double whose every off-track report fails with the message */
+    private static WorkerProtocol offTrackAlwaysFailing(String message) {
+        WorkerProtocol mock = createMock(WorkerProtocol.class);
+        mock.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().andThrow(new IllegalStateException(message)).anyTimes();
+        replay(mock);
+        return mock;
     }
 
     /** @return the protocol double whose first off-track report fails, and which takes every later one */

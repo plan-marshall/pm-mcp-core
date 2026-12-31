@@ -460,7 +460,12 @@ public final class SupervisionPass {
             if (task != null) {
                 // The log's tail is read before the monitor is taken: a pump writes the journal, not the generation,
                 // and the monitor must not hold the supervisor's timer thread for the length of a log read.
-                pump(generation, task, jobs);
+                try {
+                    pump(generation, task, jobs);
+                } catch (IllegalStateException _) {
+                    // A pending off-track report that keeps failing must not keep the attempt's end out of the
+                    // journal: finish appends the end first and retries the report.
+                }
             } else {
                 // The task closed before the job settled: the tail and the attempt's end still belong to that task.
                 closeAttempt(generation, jobs);
