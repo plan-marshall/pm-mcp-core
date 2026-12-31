@@ -292,8 +292,8 @@ class WorkflowPrinterTest {
         var reparsed = parse("demo.inputs.pmwf", printed);
 
         assertAll(
-                () -> assertTrue(printed.contains("input_default: \"[a, b]\""),
-                        "the non-empty list default prints double-quoted"),
+                () -> assertTrue(printed.contains("input_default: [a, b]"),
+                        "the non-empty list default prints in list form"),
                 () -> assertEquals(parse("demo.inputs.pmwf", source), reparsed,
                         "the printed list default reads back"));
     }

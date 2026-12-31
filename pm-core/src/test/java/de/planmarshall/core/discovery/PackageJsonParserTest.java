@@ -40,6 +40,7 @@ class PackageJsonParserTest {
                 {
                   "name": "@fixture/app",
                   "version": "1.2.3",
+                  "packageManager": "pnpm@9.0.0",
                   "workspaces": ["packages/*"],
                   "scripts": { "build": "tsc", "test": "jest" },
                   "dependencies": { "left-pad": "^1.0.0" },
@@ -50,6 +51,8 @@ class PackageJsonParserTest {
         assertAll(
                 () -> assertEquals("@fixture/app", descriptor.name(), "The package name is read literally"),
                 () -> assertEquals("1.2.3", descriptor.version(), "The package version is read literally"),
+                () -> assertEquals("pnpm@9.0.0", descriptor.packageManager(),
+                        "The package manager field is read literally"),
                 () -> assertEquals(List.of("packages/*"), descriptor.workspaces(), "The workspaces are read"),
                 () -> assertEquals(Set.of("build", "test"), descriptor.scripts(), "The scripts are read"),
                 () -> assertEquals(List.of("left-pad@^1.0.0"), descriptor.dependencies(),

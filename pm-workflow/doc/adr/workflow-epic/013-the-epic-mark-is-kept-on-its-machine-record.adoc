@@ -4,6 +4,8 @@
 == Status
 
 Accepted. Amended 2026-12-28 (PLAN-CL-118): an epic whose machine directory holds its mark alone is adopted.
+Amended 2026-12-31 (PLAN-CL-122): the settings act takes the released-project fact and refuses `epic_ended` or, before
+it, `project_released`.
 
 == Date
 
@@ -20,13 +22,14 @@ to this machine's records, not to the git-tracked epic ledger (ADR core-store/16
 * `EpicIdentityActs` owns the epic's identity mark: `propose(epicTitle, epics)` is the read the form calls before the act;
   `setAtStart(epicId, title, requested, epics, write, events)` sets the mark at the start, where the epic does not exist
   yet: the write it is given keeps the mark with the start's entry, and `start.create-scope` writes it to the record;
-  `changeInSettings(store, headers, machineTerminalReason, requested, epics, events)` writes the epic's
+  `changeInSettings(store, headers, machineTerminalReason, projectReleased, requested, epics, events)` writes the epic's
   machine-side record `epics/<epic_id>/identity.json` through `EpicIdentityStore` and leaves the previous mark in its
-  answer. It takes the epic lock via `EpicIdentityStore.underLock`, reads the header there and refuses an ended
-  header or a non-null `machineTerminalReason` snapshot (`act_not_available`, the stored mark untouched) before
-  reading or writing the record, so the header guard and the write are one atomic step. The machine terminal reason
-  is the caller's snapshot as in `EpicSettingsActs` (a released epic keeps its ledger header), so the engine lock
-  covers the header and the record, not the machine status store; the assembly reads the status and runs the act
+  answer. It takes the epic lock via `EpicIdentityStore.underLock`, reads the header there and refuses `epic_ended` on
+  an ended header or a non-null `machineTerminalReason` snapshot, and `project_released` before it when the caller
+  hands in that the project is released now (the stored mark untouched) before reading or writing the record, so the
+  header guard and the write are one atomic step. The machine terminal reason and the released-project fact are the
+  caller's snapshots as in `EpicSettingsActs` (a released epic keeps its ledger header), so the engine lock covers the
+  header and the record, not the machine status store; the assembly reads the status and the enrolment and runs the act
   under its shared project serialization. `EpicSettingsActs.setIdentityMark` delegates to
   the act. The act wire name is `set_identity_mark`.
 * The pair of the letters is unique among the active epics of the project; a pair in use is refused

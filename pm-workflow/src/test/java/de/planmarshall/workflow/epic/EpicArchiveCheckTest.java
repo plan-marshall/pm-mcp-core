@@ -53,11 +53,13 @@ import de.planmarshall.core.store.EpicRegisterItem.Trigger;
 import de.planmarshall.core.store.EpicRegisterItem.TriggerKind;
 import de.planmarshall.core.store.EpicRegisterStore;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.workflow.epic.EpicArchiveCheck.CompletionReviewPending;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.NotThrough;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.OpenItem;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Refused;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Request;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Through;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -182,7 +184,7 @@ class EpicArchiveCheckTest {
     class Guard {
 
         @Test
-        @DisplayName("refuses a terminal and a released epic and offers the active one")
+        @DisplayName("refuses a terminal and a released epic with epic_ended and offers the active one")
         void refusesEndedEpics() throws Exception {
             var check = new EpicArchiveCheck();
             var register = newRegister();
@@ -196,12 +198,32 @@ class EpicArchiveCheckTest {
 
             assertAll("the act guard",
                     () -> assertInstanceOf(Refused.class, terminal, "a terminal epic refuses the archive"),
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, ((Refused) terminal).refusal(),
-                            "the terminal refusal is act_not_available"),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), ((Refused) terminal).refusal(),
+                            "the terminal refusal is epic_ended"),
                     () -> assertInstanceOf(Refused.class, released, "a released epic refuses the archive"),
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, ((Refused) released).refusal(),
-                            "the released refusal is act_not_available"),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), ((Refused) released).refusal(),
+                            "the released refusal is epic_ended"),
                     () -> assertInstanceOf(Through.class, active, "an active epic passes the check"));
+        }
+
+        @Test
+        @DisplayName("a released project refuses the archive with project_released before epic_ended")
+        void refusesReleasedProject() throws Exception {
+            var check = new EpicArchiveCheck();
+            var register = newRegister();
+            var active = check.check(Request.builder().header(activeCompleted()).projectReleased(true)
+                    .rows(endedRows()).register(register).ledgerLanded(true).build());
+            var terminal = check.check(Request.builder().header(header(Lifecycle.TERMINAL,
+                    new CompletionReview(AT, Verdict.COMPLETE))).projectReleased(true)
+                    .rows(endedRows()).register(register).ledgerLanded(true).build());
+
+            assertAll("the released project guard",
+                    () -> assertInstanceOf(Refused.class, active, "an active epic of a released project is refused"),
+                    () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), ((Refused) active).refusal(),
+                            "the active epic refusal is project_released"),
+                    () -> assertInstanceOf(Refused.class, terminal, "a terminal epic of a released project is refused"),
+                    () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), ((Refused) terminal).refusal(),
+                            "the terminal epic refusal is project_released"));
         }
     }
 
@@ -292,22 +314,72 @@ class EpicArchiveCheckTest {
         }
 
         @Test
-        @DisplayName("a missing completion review or a continue verdict holds it")
-        void completionReviewHolds() throws Exception {
+        @DisplayName("a missing completion review answers completion_review_pending before not_through")
+        void completionReviewPending() throws Exception {
             var register = newRegister();
+            var kept = keep(register, open(register, Register.FINDINGS));
+            var watch = open(register, Register.WATCHES);
             var missing = Request.builder().header(header(Lifecycle.ACTIVE, null)).rows(endedRows())
                     .register(register).ledgerLanded(true).build();
             var continued = Request.builder().header(header(Lifecycle.ACTIVE,
                     new CompletionReview(AT.plusSeconds(10), Verdict.CONTINUE))).rows(endedRows())
                     .register(register).ledgerLanded(true).build();
 
-            assertAll("the completion review condition",
-                    () -> assertTrue(notThrough(missing).open().stream().anyMatch(item ->
+            var pending = assertInstanceOf(CompletionReviewPending.class, new EpicArchiveCheck().check(missing),
+                    "no completion review answers its own result");
+            var pendingContinue = assertInstanceOf(CompletionReviewPending.class, new EpicArchiveCheck().check(continued),
+                    "a continue review is no completion either");
+
+            assertAll("the completion review pending result",
+                    () -> assertTrue(pending.open().stream().anyMatch(item ->
                                     EpicArchiveCheck.COMPLETION_REVIEW_PENDING.equals(item.condition())),
-                            "no completion review holds the archive"),
-                    () -> assertTrue(notThrough(continued).open().stream().anyMatch(item ->
+                            "the open list names the missing review"),
+                    () -> assertTrue(pendingContinue.open().stream().anyMatch(item ->
                                     EpicArchiveCheck.COMPLETION_REVIEW_PENDING.equals(item.condition())),
-                            "a continue review is no completion"));
+                            "the continue review is named as pending"),
+                    () -> assertEquals(List.of(kept), pending.keptFindings(), "the kept finding is carried"),
+                    () -> assertEquals(List.of(watch), pending.watches(), "the watch is carried"));
+        }
+
+        @Test
+        @DisplayName("a missing completion review carries what else is open with it")
+        void completionReviewPendingCarriesOtherOpen() throws Exception {
+            var register = newRegister();
+            var open = open(register, Register.FINDINGS);
+            var missingWithFinding = Request.builder().header(header(Lifecycle.ACTIVE, null)).rows(endedRows())
+                    .register(register).ledgerLanded(true).build();
+
+            var pending = assertInstanceOf(CompletionReviewPending.class,
+                    new EpicArchiveCheck().check(missingWithFinding), "the missing review answers its result");
+
+            assertAll("what else is open goes along",
+                    () -> assertTrue(pending.open().stream().anyMatch(item ->
+                                    EpicArchiveCheck.COMPLETION_REVIEW_PENDING.equals(item.condition())),
+                            "the pending review stays listed"),
+                    () -> assertTrue(pending.open().stream().anyMatch(item ->
+                                    EpicArchiveCheck.OPEN_FINDING.equals(item.condition())
+                                            && item.detail().equals(open.itemId())),
+                            "the open finding travels beside it"));
+        }
+
+        @Test
+        @DisplayName("with the review done a finding open holds it not_through")
+        void completionDoneWithAnOpenFindingIsNotThrough() throws Exception {
+            var register = newRegister();
+            var open = open(register, Register.FINDINGS);
+            var request = Request.builder().header(activeCompleted()).rows(endedRows())
+                    .register(register).ledgerLanded(true).build();
+
+            var result = notThrough(request);
+
+            assertAll("the completion review done keeps not_through",
+                    () -> assertTrue(result.open().stream().anyMatch(item ->
+                                    EpicArchiveCheck.OPEN_FINDING.equals(item.condition())
+                                            && item.detail().equals(open.itemId())),
+                            "the open finding holds the archive"),
+                    () -> assertTrue(result.open().stream().noneMatch(item ->
+                                    EpicArchiveCheck.COMPLETION_REVIEW_PENDING.equals(item.condition())),
+                            "no pending review is listed"));
         }
 
         @Test

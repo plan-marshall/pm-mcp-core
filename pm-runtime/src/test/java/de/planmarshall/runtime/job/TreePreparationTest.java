@@ -225,7 +225,7 @@ class TreePreparationTest {
                 () -> assertEquals(Argv.of("install", "--no-package-lock"), without.template(), "no lockfile is written"),
                 () -> assertEquals(JobRecord.TemplateSource.RELEASE, without.source(), "the level is the record's"),
                 () -> assertEquals(Argv.of("ci"), with.template(), "the lockfile is installed"),
-                () -> assertEquals(shipped.template(BuildSystem.NPM, "verify"), verify, "another verb is untouched"));
+                () -> assertTrue(verify.isEmpty(), "no shipped npm verify default remains"));
     }
 
     @Test

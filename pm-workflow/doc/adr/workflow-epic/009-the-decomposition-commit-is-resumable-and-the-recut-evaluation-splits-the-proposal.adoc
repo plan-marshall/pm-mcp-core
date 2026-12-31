@@ -28,7 +28,7 @@ the draft, with the operator guards `operator_edited` and `operator_dropped`, an
 `DecompositionCommit` writes the header through `EpicHeaderStore.update`, then the rows through `EpicQueueStore`
 idempotently, retires dropped staged rows, writes the sections through `EpicSpec`, and deletes the draft last; every
 step is idempotent so a crash between two writes resumes to the same ledger. A later run changes staged rows only and
-keeps the committed intent when the draft carries none. `decomposeAgainRefusal` answers through `EpicActGuard`.
+keeps the committed intent when the draft carries none. `decomposeAgainRefusal` answers `epic_ended` or, before it, `project_released` through `EpicActGuard`.
 
 `RecutEvaluation` classifies the proposal: only re-orders and amendments proceed once the staging and cycle checks pass,
 the position rewrite is row-local through `EpicQueueStore.replace` so it is crash-resumable row by row, and

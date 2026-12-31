@@ -11,7 +11,8 @@ package de.planmarshall.core.discovery;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,9 +23,9 @@ import lombok.experimental.UtilityClass;
  * Reads a strict subset of TOML (Domain Extensions § Server-Owned Module Discovery, Python row; operator decision
  * 2026-10-29, decision 11B: a strict subset reader in {@code pm-core}, no library and no new dependency).
  * <p>
- * The supported constructs are tables ({@code [a.b]}), dotted keys, basic and literal strings, integers, floats,
- * booleans, arrays (also across lines) and inline tables. Everything else — an array of tables ({@code [[a]]}), a
- * multi-line string, a date or time, hexadecimal, octal or binary integers, {@code inf} or {@code nan} — is an
+ * The supported constructs are tables ({@code [a.b]}), arrays of tables ({@code [[a]]}), dotted keys, basic and
+ * literal strings (single-line and multi-line), integers, floats, booleans, arrays (also across lines) and inline
+ * tables. Everything else — a date or time, hexadecimal, octal or binary integers, {@code inf} or {@code nan} — is an
  * unsupported construct: the reader reports {@code unsupported TOML construct} for the file and reads nothing from it,
  * never a guess. Container nesting is bounded so a hostile document cannot exhaust the stack.
  *
@@ -40,6 +41,10 @@ public final class TomlSubsetReader {
     private static final byte INTEGER = 1;
     private static final byte FLOAT = 2;
     private static final int MAX_DEPTH = 32;
+    private static final String BARE_CARRIAGE_RETURN = "a bare carriage return";
+    private static final String BARE_CARRIAGE_RETURN_IN_STRING = "a bare carriage return in a string";
+    private static final String EMPTY_TABLE_NAME = "an empty table name";
+    private static final String TABLE_OVER_SCALAR = "a table over the scalar key '%s'";
 
     /**
      * Parses a TOML document.
@@ -53,12 +58,12 @@ public final class TomlSubsetReader {
         var text = new String(content, StandardCharsets.UTF_8);
         var root = new LinkedHashMap<String, Object>();
         Map<String, Object> current = root;
-        var declared = new HashSet<List<String>>();
-        var keyTables = new HashSet<List<String>>();
+        var declared = Collections.newSetFromMap(new IdentityHashMap<Map<String, Object>, Boolean>());
+        var dottedTables = Collections.newSetFromMap(new IdentityHashMap<Map<String, Object>, Boolean>());
         for (var raw : logicalLines(text, fileName)) {
             var statement = raw.strip();
             if (!statement.isEmpty()) {
-                current = line(root, current, statement, fileName, declared, keyTables);
+                current = line(root, current, statement, fileName, declared, dottedTables);
             }
         }
         return (TomlValue.TomlTable) convert(root);
@@ -72,20 +77,120 @@ public final class TomlSubsetReader {
      * @param fileName the file, as a refusal names it
      * @return the logical statements
      */
+    // One single-pass lexer keeps the quote and bracket state; splitting it would obscure the state machine.
+    @SuppressWarnings({"java:S3776", "java:S135"})
     private static List<String> logicalLines(String text, String fileName) {
         var statements = new ArrayList<String>();
         var current = new StringBuilder();
-        var balance = new Balance(0, 0);
-        for (var line : text.split("\\R", -1)) {
-            var stripped = stripComment(line);
-            current.append(stripped).append('\n');
-            balance = balance(stripped, balance);
-            if (balance.depth() <= 0 && balance.quote() == 0) {
+        var depth = 0;
+        var quote = 0;
+        var triple = false;
+        var start = 0;
+        while (start <= text.length()) {
+            var newline = text.indexOf('\n', start);
+            var end = newline < 0 ? text.length() : newline;
+            var contentEnd = end;
+            if (newline >= 0 && contentEnd > start && text.charAt(contentEnd - 1) == '\r') {
+                contentEnd--;
+            }
+            var line = text.substring(start, contentEnd);
+            var kept = new StringBuilder();
+            var index = 0;
+            while (index < line.length()) {
+                var character = line.charAt(index);
+                if (character == '\r') {
+                    throw unsupported(fileName, 0,
+                            quote == 0 ? BARE_CARRIAGE_RETURN : BARE_CARRIAGE_RETURN_IN_STRING);
+                }
+                if (quote == 0) {
+                    if (character == '#') {
+                        break;
+                    }
+                    if (character == '"' || character == '\'') {
+                        quote = character;
+                        triple = index + 2 < line.length() && line.charAt(index + 1) == character
+                                && line.charAt(index + 2) == character;
+                        kept.append(character);
+                        index++;
+                        if (triple) {
+                            kept.append(character).append(character);
+                            index += 2;
+                        }
+                        continue;
+                    }
+                    if (character == '[' || character == '{') {
+                        depth++;
+                    } else if (character == ']' || character == '}') {
+                        depth--;
+                    }
+                    kept.append(character);
+                    index++;
+                    continue;
+                }
+                if (triple) {
+                    if (character == '\\' && quote == '"') {
+                        kept.append(character);
+                        if (index + 1 < line.length()) {
+                            var next = line.charAt(index + 1);
+                            if (next == '\r') {
+                                throw unsupported(fileName, 0, BARE_CARRIAGE_RETURN_IN_STRING);
+                            }
+                            kept.append(next);
+                            index += 2;
+                        } else {
+                            index++;
+                        }
+                        continue;
+                    }
+                    if (character == quote) {
+                        var run = 0;
+                        while (index + run < line.length() && line.charAt(index + run) == quote) {
+                            run++;
+                        }
+                        kept.append(line, index, index + run);
+                        index += run;
+                        if (run >= 3) {
+                            quote = 0;
+                            triple = false;
+                        }
+                        continue;
+                    }
+                    kept.append(character);
+                    index++;
+                    continue;
+                }
+                if (character == '\\' && quote == '"') {
+                    kept.append(character);
+                    if (index + 1 < line.length()) {
+                        var next = line.charAt(index + 1);
+                        if (next == '\r') {
+                            throw unsupported(fileName, 0, BARE_CARRIAGE_RETURN_IN_STRING);
+                        }
+                        kept.append(next);
+                        index += 2;
+                    } else {
+                        index++;
+                    }
+                    continue;
+                }
+                if (character == quote) {
+                    quote = 0;
+                }
+                kept.append(character);
+                index++;
+            }
+            current.append(kept).append('\n');
+            if (quote == 0 && depth <= 0) {
                 statements.add(current.toString());
                 current.setLength(0);
+                depth = 0;
             }
+            if (newline < 0) {
+                break;
+            }
+            start = newline + 1;
         }
-        if (balance.quote() != 0) {
+        if (quote != 0) {
             throw unsupported(fileName, 0, "an unterminated string");
         }
         if (!current.isEmpty()) {
@@ -94,88 +199,40 @@ public final class TomlSubsetReader {
         return statements;
     }
 
-    private static Balance balance(String text, Balance balance) {
-        var depth = balance.depth();
-        var quote = balance.quote();
-        var index = 0;
-        while (index < text.length()) {
-            var character = text.charAt(index);
-            if (quote == 0) {
-                if (character == '[' || character == '{') {
-                    depth++;
-                } else if (character == ']' || character == '}') {
-                    depth--;
-                } else if (character == '"' || character == '\'') {
-                    quote = character;
-                }
-            } else if (character == '\\' && quote == '"') {
-                index++;
-            } else if (character == quote) {
-                quote = 0;
-            }
-            index++;
-        }
-        return new Balance(depth, quote);
-    }
-
-    private record Balance(int depth, int quote) {
-    }
-
     private static Map<String, Object> line(Map<String, Object> root, Map<String, Object> current,
-            String statement, String fileName, Set<List<String>> declared, Set<List<String>> keyTables) {
+            String statement, String fileName, Set<Map<String, Object>> declared,
+            Set<Map<String, Object>> dottedTables) {
         if (statement.startsWith("[[")) {
-            throw unsupported(fileName, 0, "an array of tables");
+            return arrayTable(root, statement, fileName);
         }
         if (statement.startsWith("[")) {
-            return header(root, statement, fileName, declared, keyTables);
+            return header(root, statement, fileName, declared, dottedTables);
         }
-        pair(current, statement, fileName, keyTables);
+        pair(current, statement, fileName, declared, dottedTables);
         return current;
     }
 
     private static Map<String, Object> header(Map<String, Object> root, String statement, String fileName,
-            Set<List<String>> declared, Set<List<String>> keyTables) {
+            Set<Map<String, Object>> declared, Set<Map<String, Object>> dottedTables) {
         if (!statement.endsWith("]")) {
             throw unsupported(fileName, 0, "an unterminated table header");
         }
         var header = statement.substring(1, statement.length() - 1).strip();
         var keys = keys(header, fileName);
-        if (keyTables.contains(keys) || !declared.add(keys)) {
+        var table = navigateForHeader(root, keys, fileName);
+        if (dottedTables.contains(table) || !declared.add(table)) {
             throw unsupported(fileName, 0, "the table '%s' declared twice".formatted(header));
         }
-        return navigate(root, keys, fileName);
+        return table;
     }
 
-    private static void pair(Map<String, Object> current, String statement, String fileName,
-            Set<List<String>> keyTables) {
-        var equals = indexOutsideQuotes(statement, EQUALS);
-        if (equals < 0) {
-            throw unsupported(fileName, 0, "a line that is neither a table nor a key/value pair");
-        }
-        var declaredKey = keys(statement.substring(0, equals).strip(), fileName);
-        var valueText = statement.substring(equals + 1).strip();
-        if (valueText.isEmpty()) {
-            throw unsupported(fileName, 0, "a key without a value");
-        }
-        if (declaredKey.size() > 1) {
-            for (var length = 1; length < declaredKey.size(); length++) {
-                keyTables.add(List.copyOf(declaredKey.subList(0, length)));
-            }
-        }
-        var parent = declaredKey.size() == 1 ? current
-                : navigate(current, declaredKey.subList(0, declaredKey.size() - 1), fileName);
-        var leaf = declaredKey.getLast();
-        if (parent.containsKey(leaf)) {
-            throw unsupported(fileName, 0, "the key '%s' declared twice".formatted(leaf));
-        }
-        parent.put(leaf, value(valueText, fileName, 0));
-    }
-
-    private static Map<String, Object> navigate(Map<String, Object> root, List<String> keys, String fileName) {
+    private static Map<String, Object> navigateForHeader(Map<String, Object> root, List<String> keys,
+            String fileName) {
         Map<String, Object> table = root;
-        for (var key : keys) {
+        for (var index = 0; index < keys.size(); index++) {
+            var key = keys.get(index);
             if (key.isEmpty()) {
-                throw unsupported(fileName, 0, "an empty table name");
+                throw unsupported(fileName, 0, EMPTY_TABLE_NAME);
             }
             var member = table.get(key);
             if (member == null) {
@@ -186,8 +243,119 @@ public final class TomlSubsetReader {
                 @SuppressWarnings("unchecked")
                 var cast = (Map<String, Object>) existing;
                 table = cast;
+            } else if (member instanceof List<?> list && !list.isEmpty()
+                    && list.getLast() instanceof Map<?, ?> last) {
+                if (index == keys.size() - 1) {
+                    throw unsupported(fileName, 0, "a table over the array of tables '%s'".formatted(key));
+                }
+                @SuppressWarnings("unchecked")
+                var cast = (Map<String, Object>) last;
+                table = cast;
             } else {
-                throw unsupported(fileName, 0, "a table over the scalar key '%s'".formatted(key));
+                throw unsupported(fileName, 0, TABLE_OVER_SCALAR.formatted(key));
+            }
+        }
+        return table;
+    }
+
+    private static Map<String, Object> arrayTable(Map<String, Object> root, String statement, String fileName) {
+        if (!statement.endsWith("]]")) {
+            throw unsupported(fileName, 0, "an unterminated array-of-tables header");
+        }
+        var header = statement.substring(2, statement.length() - 2).strip();
+        var keys = keys(header, fileName);
+        var parent = navigate(root, keys.subList(0, keys.size() - 1), fileName);
+        var leaf = keys.getLast();
+        var existing = parent.get(leaf);
+        List<Map<String, Object>> tables;
+        if (existing == null) {
+            tables = new ArrayList<>();
+            parent.put(leaf, tables);
+        } else if (existing instanceof List<?>) {
+            @SuppressWarnings("unchecked")
+            var cast = (List<Map<String, Object>>) existing;
+            tables = cast;
+        } else {
+            throw unsupported(fileName, 0, "an array of tables over the key '%s'".formatted(leaf));
+        }
+        var table = new LinkedHashMap<String, Object>();
+        tables.add(table);
+        return table;
+    }
+
+    private static void pair(Map<String, Object> current, String statement, String fileName,
+            Set<Map<String, Object>> declared, Set<Map<String, Object>> dottedTables) {
+        var equals = indexOutsideQuotes(statement, EQUALS);
+        if (equals < 0) {
+            throw unsupported(fileName, 0, "a line that is neither a table nor a key/value pair");
+        }
+        var declaredKey = keys(statement.substring(0, equals).strip(), fileName);
+        var valueText = statement.substring(equals + 1).strip();
+        if (valueText.isEmpty()) {
+            throw unsupported(fileName, 0, "a key without a value");
+        }
+        var parent = declaredKey.size() == 1 ? current
+                : navigateDotted(current, declaredKey.subList(0, declaredKey.size() - 1), fileName, declared,
+                dottedTables);
+        var leaf = declaredKey.getLast();
+        if (parent.containsKey(leaf)) {
+            throw unsupported(fileName, 0, "the key '%s' declared twice".formatted(leaf));
+        }
+        parent.put(leaf, value(valueText, fileName, 0));
+    }
+
+    private static Map<String, Object> navigateDotted(Map<String, Object> from, List<String> keys,
+            String fileName, Set<Map<String, Object>> declared, Set<Map<String, Object>> dottedTables) {
+        Map<String, Object> table = from;
+        for (var key : keys) {
+            if (key.isEmpty()) {
+                throw unsupported(fileName, 0, EMPTY_TABLE_NAME);
+            }
+            var member = table.get(key);
+            Map<String, Object> next;
+            if (member == null) {
+                next = new LinkedHashMap<>();
+                table.put(key, next);
+            } else if (member instanceof Map<?, ?> existing) {
+                @SuppressWarnings("unchecked")
+                var cast = (Map<String, Object>) existing;
+                next = cast;
+                if (declared.contains(next)) {
+                    throw unsupported(fileName, 0, "the table '%s' is declared by a header".formatted(key));
+                }
+            } else if (member instanceof List<?>) {
+                throw unsupported(fileName, 0, "a dotted key over the array of tables '%s'".formatted(key));
+            } else {
+                throw unsupported(fileName, 0, TABLE_OVER_SCALAR.formatted(key));
+            }
+            dottedTables.add(next);
+            table = next;
+        }
+        return table;
+    }
+
+    private static Map<String, Object> navigate(Map<String, Object> root, List<String> keys, String fileName) {
+        Map<String, Object> table = root;
+        for (var key : keys) {
+            if (key.isEmpty()) {
+                throw unsupported(fileName, 0, EMPTY_TABLE_NAME);
+            }
+            var member = table.get(key);
+            if (member == null) {
+                var created = new LinkedHashMap<String, Object>();
+                table.put(key, created);
+                table = created;
+            } else if (member instanceof Map<?, ?> existing) {
+                @SuppressWarnings("unchecked")
+                var cast = (Map<String, Object>) existing;
+                table = cast;
+            } else if (member instanceof List<?> list && !list.isEmpty()
+                    && list.getLast() instanceof Map<?, ?> last) {
+                @SuppressWarnings("unchecked")
+                var cast = (Map<String, Object>) last;
+                table = cast;
+            } else {
+                throw unsupported(fileName, 0, TABLE_OVER_SCALAR.formatted(key));
             }
         }
         return table;
@@ -199,6 +367,13 @@ public final class TomlSubsetReader {
             members.forEach((name, member) -> converted.put(String.valueOf(name), convert(member)));
             return new TomlValue.TomlTable(converted);
         }
+        if (value instanceof List<?> elements) {
+            var converted = new ArrayList<TomlValue>();
+            for (var element : elements) {
+                converted.add(convert(element));
+            }
+            return new TomlValue.TomlArray(converted);
+        }
         return (TomlValue) value;
     }
 
@@ -207,7 +382,7 @@ public final class TomlSubsetReader {
             throw unsupported(fileName, 0, "nested deeper than the %d of a document".formatted(MAX_DEPTH));
         }
         if (text.startsWith("\"\"\"") || text.startsWith("'''")) {
-            throw unsupported(fileName, 0, "a multi-line string");
+            return new TomlValue.TomlString(multiLineString(text, text.charAt(0), fileName));
         }
         if (text.startsWith("\"")) {
             return new TomlValue.TomlString(string(text, '"', fileName, true));
@@ -352,6 +527,88 @@ public final class TomlSubsetReader {
         return new TomlValue.TomlTable(members);
     }
 
+    // One single-pass lexer keeps the quote and continuation state; splitting it would obscure the state machine.
+    @SuppressWarnings({"java:S3776", "java:S135"})
+    private static String multiLineString(String text, char quote, String fileName) {
+        rejectControlCharacters(text, fileName);
+        var result = new StringBuilder();
+        var index = 3;
+        if (index < text.length() && text.charAt(index) == '\r') {
+            index++;
+            if (index < text.length() && text.charAt(index) == '\n') {
+                index++;
+            }
+        } else if (index < text.length() && text.charAt(index) == '\n') {
+            index++;
+        }
+        while (index < text.length()) {
+            var character = text.charAt(index);
+            if (character == quote) {
+                var run = 0;
+                while (index + run < text.length() && text.charAt(index + run) == quote) {
+                    run++;
+                }
+                if (run >= 3) {
+                    if (run > 5) {
+                        throw unsupported(fileName, 0, "a closing quote run longer than five quotes");
+                    }
+                    if (!text.substring(index + run).isBlank()) {
+                        throw unsupported(fileName, 0, "content after a multi-line string");
+                    }
+                    result.append(String.valueOf(quote).repeat(run - 3));
+                    return result.toString();
+                }
+                result.append(String.valueOf(quote).repeat(run));
+                index += run;
+                continue;
+            }
+            if (quote == '"' && character == '\\') {
+                if (index + 1 >= text.length()) {
+                    throw unsupported(fileName, 0, "an unterminated escape");
+                }
+                var probe = index + 1;
+                while (probe < text.length() && (text.charAt(probe) == ' ' || text.charAt(probe) == '\t')) {
+                    probe++;
+                }
+                if (probe < text.length() && (text.charAt(probe) == '\n'
+                        || text.charAt(probe) == '\r' && probe + 1 < text.length()
+                        && text.charAt(probe + 1) == '\n')) {
+                    var skip = probe;
+                    if (text.charAt(skip) == '\r') {
+                        skip += 2;
+                    } else {
+                        skip++;
+                    }
+                    while (skip < text.length()) {
+                        var next = text.charAt(skip);
+                        if (next == ' ' || next == '\t' || next == '\n') {
+                            skip++;
+                        } else if (next == '\r' && skip + 1 < text.length() && text.charAt(skip + 1) == '\n') {
+                            skip += 2;
+                        } else {
+                            break;
+                        }
+                    }
+                    index = skip;
+                    continue;
+                }
+                index = escape(text, index, result, fileName);
+                continue;
+            }
+            if (character == '\r') {
+                if (index + 1 < text.length() && text.charAt(index + 1) == '\n') {
+                    result.append('\n');
+                    index += 2;
+                    continue;
+                }
+                throw unsupported(fileName, 0, BARE_CARRIAGE_RETURN_IN_STRING);
+            }
+            result.append(character);
+            index++;
+        }
+        throw unsupported(fileName, 0, "an unterminated multi-line string");
+    }
+
     private static String string(String text, char quote, String fileName, boolean escapes) {
         var closing = closing(text, quote);
         if (closing < 0 || closing != text.length() - 1) {
@@ -361,6 +618,7 @@ public final class TomlSubsetReader {
         if (body.indexOf('\n') >= 0 || body.indexOf('\r') >= 0) {
             throw unsupported(fileName, 0, "a physical newline in a string");
         }
+        rejectControlCharacters(body, fileName);
         if (!escapes) {
             return body;
         }
@@ -425,30 +683,13 @@ public final class TomlSubsetReader {
         }
         try {
             var codePoint = Integer.parseInt(body.substring(from, from + length), 16);
+            if (codePoint >= 0xD800 && codePoint <= 0xDFFF) {
+                throw unsupported(fileName, 0, "a unicode escape naming a surrogate");
+            }
             return new String(Character.toChars(codePoint));
         } catch (IllegalArgumentException _) {
             throw unsupported(fileName, 0, "a unicode escape outside the code point range");
         }
-    }
-
-    private static String stripComment(String line) {
-        var quote = 0;
-        var index = 0;
-        while (index < line.length()) {
-            var character = line.charAt(index);
-            if (quote == 0 && character == '#') {
-                return line.substring(0, index);
-            }
-            if (quote == 0 && (character == '"' || character == '\'')) {
-                quote = character;
-            } else if (quote != 0 && character == '\\' && quote == '"') {
-                index++;
-            } else if (quote != 0 && character == quote) {
-                quote = 0;
-            }
-            index++;
-        }
-        return line;
     }
 
     private static int indexOutsideQuotes(String text, char wanted) {
@@ -471,29 +712,63 @@ public final class TomlSubsetReader {
         return -1;
     }
 
+    private static void rejectControlCharacters(String text, String fileName) {
+        for (var index = 0; index < text.length(); index++) {
+            var character = text.charAt(index);
+            if ((character < 0x20 && character != '\t' && character != '\n' && character != '\r')
+                    || character == 0x7f) {
+                throw unsupported(fileName, 0, "a control character in a string");
+            }
+        }
+    }
+
     // One single-pass lexer keeps the quote and bracket state; splitting it would obscure the state machine.
-    @SuppressWarnings("java:S3776")
+    @SuppressWarnings({"java:S3776", "java:S135"})
     private static List<String> split(String body, char separator, String fileName) {
         var parts = new ArrayList<String>();
         var from = 0;
         var depth = 0;
         var quote = 0;
+        var triple = false;
         var index = 0;
         while (index < body.length()) {
             var character = body.charAt(index);
-            if (quote == 0 && (character == '[' || character == '{')) {
-                depth++;
-            } else if (quote == 0 && (character == ']' || character == '}')) {
-                depth--;
-            } else if (quote == 0 && (character == '"' || character == '\'')) {
-                quote = character;
-            } else if (quote != 0 && character == '\\' && quote == '"') {
+            if (quote == 0) {
+                if (character == '[' || character == '{') {
+                    depth++;
+                } else if (character == ']' || character == '}') {
+                    depth--;
+                } else if (character == '"' || character == '\'') {
+                    quote = character;
+                    triple = index + 2 < body.length() && body.charAt(index + 1) == character
+                            && body.charAt(index + 2) == character;
+                    index += triple ? 3 : 1;
+                    continue;
+                } else if (character == separator && depth == 0) {
+                    parts.add(body.substring(from, index));
+                    from = index + 1;
+                }
                 index++;
-            } else if (quote != 0 && character == quote) {
+                continue;
+            }
+            if (character == '\\' && quote == '"') {
+                index += index + 1 < body.length() ? 2 : 1;
+                continue;
+            }
+            if (character == quote) {
+                if (triple) {
+                    var run = 0;
+                    while (index + run < body.length() && body.charAt(index + run) == quote) {
+                        run++;
+                    }
+                    index += run;
+                    if (run >= 3) {
+                        quote = 0;
+                        triple = false;
+                    }
+                    continue;
+                }
                 quote = 0;
-            } else if (quote == 0 && character == separator && depth == 0) {
-                parts.add(body.substring(from, index));
-                from = index + 1;
             }
             index++;
         }

@@ -51,14 +51,8 @@ final class Mutations {
      */
     static final Map<String, String> GAPS = Map.of(
             "workflow plan version 3 format 2", "dsl.format-version",
-            "entry state -> git.stage", "dsl.reserved-word",
-            "    link next state ()", "dsl.reserved-word",
-            "detour:state", "dsl.reserved-word",
             "detour:<other>", "dsl.unknown-word",
-            "input_type: text[1..20]\n", "dsl.unknown-word",
-            "Mirror]>\ninput_default: []\n", "dsl.frontmatter",
-            "Mirror]>\ninput_default: [origin]\n", "dsl.frontmatter",
-            "Mirror]>\ninput_default: [origin, Mirror]\n", "dsl.frontmatter");
+            "input_type: text[1..20]\n", "dsl.unknown-word");
 
     private Mutations() {
     }

@@ -3,9 +3,8 @@
 epic: pm-mcp-core-closure
 workstream: WS-11-worker-and-job-runtime
 lane: runbook
-runner: land-spec
 
-> Staged plan spec, one shippable unit of work, ready for the `/land-spec` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to eight deliverables (R22 item 3).
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. A later leftover on a similar location is added here while it is staged, up to six deliverables (R22 item 3).
 
 ## First Instruction: Read The Standing Rules
 
@@ -55,7 +54,7 @@ The document reviews between 2026-12-27 and 2026-12-29 changed or sharpened the 
 
 ## Standing Constraints
 
-- **Runner (operator, 2026-12-22): the project skill `land-spec`** (`.claude/skills/land-spec/SKILL.md`), started by the operator on Fable; it replaces the runbook lane for this plan. "The lane" in this spec means that run, "the first progress note" its progress file, and "at outline" or "at refine" before the code that builds on the point is written. "One pull request" holds unless the 100-file limit of `land-spec` (Setup 1) forces a split. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- **Runner (operator, 2026-12-30): the runbook lane** (`plan-marshall:runbook-lane`). "At outline" or "at refine" in this spec means before the code that builds on the point is written; "the first progress note" is the lane's progress file. One pull request; if the change would pass the 100 files a review covers, the lane asks the operator before it splits it. No deliverable is left out: where a "Done when" cannot be met as written, the lane asks the operator before the merge; "reported as not built" applies only after the operator's answer.
 - **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
 - **Settled (Orchestrator, 2026-12-29):** the outcome is called `cancel_landed`, as the engine, State Catalogue 06 and Model Work 08 have it; `abort_landed` is the old name (~97 %). The missing completion review is asked first and is an outcome of its own, also where something else is open, because Model Work 08 has the check do so (~85 %). A record of the project store with a glyph that left the set is refused like any other unknown name: the specification dropped the exception, and there is no shim before 1.0 (~80 %). `expected_overrides` is compared under the lock the change holds already (~90 %). An occupied sidecar path makes the level `refused` also without a file, because the reading and the refusal of the change have to agree (~75 %). *(2026-12-30)* An epic ended by the release of its project answers `project_released` only where the project is released now: a project can be enrolled again, and its old epics are then ended and nothing more (~80 %). A provider id that starts with a digit was possible in a finding and is refused now; no shipped provider has one (~90 %).
 - **Operator decisions owed (R07):** none.
@@ -63,8 +62,8 @@ The document reviews between 2026-12-27 and 2026-12-29 changed or sharpened the 
 - **A schema that changes under its version:** its pin becomes `Pin.changed(adr, digest)` in the `ConfigFileKindPinTest` of its module, and that ADR names the new digest; no line of `schema-first-digests.txt` changes (`CLAUDE.md`, Code Standards). A new schema adds its line.
 - ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number, and look at the open pull requests for one that takes it.
 - Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin. No `catch` of `Exception` or `RuntimeException` in production code beyond the sites ADR 035 records; a cited line that moves is derived again. No test writes below the real home of the machine it runs on, and no test opens a document R10 names.
-- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (`land-spec`, _Run on your own_; for this plan this replaces the dismissal clause of R18).
-- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gates run as `land-spec` says (Builds, Gates 1), the full `verify` at the head included and with no `--timeout`; targeted `-Dtest` and per-module runs serve the work between the gates and replace none. With the build server down a build runs in-process: one that outlasts the 600 s Bash bound is started in the background and its log read to the end.
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (for this plan this replaces the dismissal clause of R18).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gate run as the lane says (its section _Build gate_): a full `verify` outlasts the shell's bound on this host, so its split form is used where the bound expires. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
 - **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
 
 ## Claim Labels
@@ -177,12 +176,12 @@ The document reviews between 2026-12-27 and 2026-12-29 changed or sharpened the 
 
 - Depends on: none
 - Waits outside this epic: none. PLAN-SE-04 of `pm-mcp-core-shared-engine` has landed (#1353, `729a6150d`), and this spec was read again at `8bb222261`: the rule stands in `PlanStructureCheck`, its findings in the golden files. The clients' epic `ui-improvements-3` waits for deliverable 5.
-- Overlaps: `WorkflowStatus` with its schema and the pins of `pm-core` with PLAN-CL-121 (which adds a typed read there), so not beside it without the operator's word; the pins, `core-store.adoc` and the registers with PLAN-CL-119; `EngineFixtures` alone with PLAN-SE-02 of `pm-mcp-core-shared-engine`, which holds nothing back; the pins with PLAN-CL-123 to PLAN-CL-126; `analysis-result.schema.json` and the project's `code_analysis` with PLAN-CL-125.
+- Overlaps: `WorkflowStatus` with its schema and the pins of `pm-core` with PLAN-CL-121 (which adds a typed read there), so not beside it without the operator's word; `EpicCancel` with PLAN-CL-127, which follows this plan; `EnrolmentCodec` with PLAN-CL-124 and with PLAN-AR-40 of `pm-mcp-core-architecture`; `ChangeLedgerRowStepTest` alone with PLAN-AR-38 and PLAN-AR-39; `EngineFixtures`, `WorkflowEngineTest`, `VerificationRule` and `AdditionalRulesTest` with PLAN-SE-03, PLAN-SE-05 and PLAN-SE-10 of `pm-mcp-core-shared-engine`, none of which is emitted yet; none of these holds this plan back; the pins with PLAN-CL-123 to PLAN-CL-126; `analysis-result.schema.json` and the project's `code_analysis` with PLAN-CL-125.
 
 ## Hand-Off Command
 
 ```text
-/land-spec .plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-122-the-code-follows-the-reviews-of-december.md
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-122-the-code-follows-the-reviews-of-december.md
 ```
 
 ## Write-Boundary

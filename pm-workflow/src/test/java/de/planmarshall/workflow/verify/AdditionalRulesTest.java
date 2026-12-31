@@ -9,18 +9,25 @@
  */
 package de.planmarshall.workflow.verify;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.workflow.ast.WorkflowDefinition;
+import de.planmarshall.workflow.epic.EpicNextWork;
 
 // Every datum in this class is a contract: inline DSL sources, primitive ids, rule names and refusal messages.
 @DisplayName("Additional Rules Coverage")
@@ -462,9 +469,115 @@ class AdditionalRulesTest {
 
         assertEquals(violationsOf(VerificationRule.ABORT_TERMINAL_TARGETING, "verify.entry",
                 "the abort terminal 'plan.aborted' must not be targeted by any declared transition",
-                "the abort terminal 'epic.aborted' may only be targeted by 'abort_landed' of 'epic.next-work'"),
+                "the abort terminal 'epic.aborted' may only be targeted by 'cancel_landed' of 'epic.next-work'"),
                 found(def),
                 "targeting both abort terminals by a transition is refused");
+    }
+
+    @Test
+    @DisplayName("ABORT_TERMINAL_TARGETING: abort_landed is refused and every epic-ending outcome is admitted")
+    void abortTerminalTargetingAdmitsCancelLanded() {
+        var admitted = unit("plan", """
+                state verify.entry
+                    auto test.prepare
+                        done -> epic.next-work
+                        skipped -> verify.done
+
+                state epic.next-work
+                    auto test.land-work
+                        landed -> verify.done
+                        cancel_landed -> epic.aborted
+
+                state epic.aborted terminal aborted failure
+                """ + DONE_TERMINAL);
+        var refusedAbort = unit("plan", """
+                state verify.entry
+                    auto test.prepare
+                        done -> epic.next-work
+                        skipped -> verify.done
+
+                state epic.next-work
+                    auto test.land-work
+                        landed -> verify.done
+                        abort_landed -> epic.aborted
+
+                state epic.aborted terminal aborted failure
+                """ + DONE_TERMINAL);
+
+        var refused = validator.verify(refusedAbort).violations();
+        var ending = Arrays.stream(EpicNextWork.Outcome.values())
+                .filter(outcome -> EpicNextWork.terminalState(cancelledHeader(), outcome)
+                        .filter("epic.aborted"::equals).isPresent())
+                .map(EpicNextWork.Outcome::wireName).toList();
+
+        assertAll("the abort terminal admits cancel_landed only",
+                () -> assertEquals(List.of("cancel_landed"), ending,
+                        "EpicNextWork names cancel_landed for epic.aborted"),
+                () -> assertEquals(List.of(), validator.verify(admitted).violations(),
+                        "cancel_landed of epic.next-work is admitted"),
+                () -> assertTrue(refused.stream().anyMatch(violation ->
+                                violation.rule() == VerificationRule.ABORT_TERMINAL_TARGETING
+                                        && violation.message().contains("'cancel_landed'")),
+                        "abort_landed is refused with the rule's name"));
+    }
+
+    @Test
+    @DisplayName("ABORT_TERMINAL_TARGETING: every outcome of EpicNextWork ending an epic is admitted")
+    void everyEpicEndingOutcomeIsAdmitted() {
+        var endings = new LinkedHashMap<String, String>();
+        for (var outcome : EpicNextWork.Outcome.values()) {
+            EpicNextWork.terminalState(completedHeader(), outcome)
+                    .or(() -> EpicNextWork.terminalState(cancelledHeader(), outcome))
+                    .ifPresent(target -> endings.put(outcome.wireName(), target));
+        }
+        var routes = endings.entrySet().stream()
+                .map(entry -> "        " + entry.getKey() + " -> " + entry.getValue())
+                .collect(Collectors.joining("\n"));
+        var admitted = unit("plan", """
+                state verify.entry
+                    auto test.prepare
+                        done -> epic.next-work
+                        skipped -> verify.done
+
+                state epic.next-work
+                    auto test.land-work
+%s
+                state epic.archived terminal done success
+                state epic.aborted terminal aborted failure
+                """.formatted(routes) + DONE_TERMINAL);
+        var ending = List.copyOf(endings.keySet());
+
+        assertAll("the epic-ending outcomes are admitted",
+                () -> assertEquals(List.of("archive_landed", "cancel_landed"), ending,
+                        "EpicNextWork names the two epic-ending outcomes"),
+                () -> assertTrue(validator.verify(admitted).violations().stream()
+                                .noneMatch(violation ->
+                                        violation.rule() == VerificationRule.ABORT_TERMINAL_TARGETING),
+                        "the abort-terminal rule admits every epic-ending outcome"));
+    }
+
+    private static EpicHeader cancelledHeader() {
+        return epicEndingHeader("epic-cancelled", EpicHeader.TerminalReason.CANCELLED);
+    }
+
+    private static EpicHeader completedHeader() {
+        return epicEndingHeader("epic-completed", EpicHeader.TerminalReason.COMPLETED);
+    }
+
+    private static EpicHeader epicEndingHeader(String epicId, EpicHeader.TerminalReason reason) {
+        return EpicHeader.builder()
+                .formatVersion(EpicHeader.FORMAT_VERSION)
+                .epicId(epicId)
+                .title("An ended epic")
+                .createdAt(Instant.parse("2026-12-30T00:00:00Z"))
+                .sources(List.of())
+                .workstreams(List.of())
+                .parallelizationScope(1)
+                .autoStart(false)
+                .overlapMaxFiles(0)
+                .lifecycle(EpicHeader.Lifecycle.TERMINAL)
+                .terminalReason(reason)
+                .build();
     }
 
     @Test

@@ -51,8 +51,8 @@ Accepted by the operator on 2026-12-26 ("yes" to the recommendation of the orche
 - **The weak tests** (operator, 2026-12-26), PLAN-AR-34, landed (#1313): deliverable 2 takes PLAN-AR-01 L2-3 and L2-4, PLAN-AR-02 L2-5, L2-6, L2-8 and the seed, PLAN-AR-07 L2-5, PLAN-AR-12 the read guard, PLAN-AR-13 the keys and the stored value; deliverable 3 PLAN-AR-04 L2-4, PLAN-AR-05 L2-3 and L2-5, PLAN-AR-20 the nested table and the recorded output, PLAN-AR-26 L2-2 to L2-5, PLAN-AR-27 M-1 and M-4; deliverable 4 the literals of PLAN-AR-06, 10, 11, 12, 21 and 26.
 
 - **PLAN-AR-33 L3-1 to L3-3, L2-1 to L2-6** and the two false sentences of **PLAN-AR-34 (L2-1, L2-2)**: PLAN-AR-35, landed (#1333).
-- **PLAN-AR-36 L2-1** (false claim), L2-2, L2-3, L1-4, L3-1 and L3-2: PLAN-AR-37 deliverable 5, staged 2026-12-30.
-- **PLAN-AR-35 L3-1** (older major), L1-3 and L3-3: PLAN-AR-37 deliverable 4, staged 2026-12-29. **L3-2 and L2-1** (`e2e`): PLAN-CL-122 deliverable 4(d).
+- **PLAN-AR-36 L2-1** (false claim), L2-2, L2-3, L1-4, L3-1 and L3-2: PLAN-AR-39 deliverables 4 and 5, staged 2026-12-30.
+- **PLAN-AR-35 L3-1** (older major), L1-3 and L3-3: PLAN-AR-39 deliverables 2 and 3, staged 2026-12-30. **L3-2 and L2-1** (`e2e`): PLAN-CL-122 deliverable 4(d).
 
 ## Dropped
 

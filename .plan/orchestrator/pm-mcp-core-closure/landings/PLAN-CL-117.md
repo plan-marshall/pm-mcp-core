@@ -32,7 +32,7 @@ The run claims 5 of 5. All five are met in the code.
 
 ## Follow-Ups
 
-- False statement 1, minors 1 and 3 and the unstable test: **PLAN-CL-121 D5**.
+- False statement 1, minors 1 and 3 and the unstable test: **PLAN-CL-127 D4** (until the cut of 2026-12-30 PLAN-CL-121 D5).
 - Minors 2, 4 and 5: kept here; `closing-register.md`.
 - The two new rows of the register (the facts of a guard, the open firings at a fallback state) wait for plan-marshall-mcp.
 

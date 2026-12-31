@@ -14,6 +14,8 @@ Part of the `land-spec` runbook (`../SKILL.md`); _Gates_ names that section of i
   the note restores those files before anything is committed. Restore them only when that build has a terminal result: a
   call that returned `running` has a build behind it that may still wait in the queue, and it then tests the restored
   sources. One such run proved nothing and was made again.
+- In the run without the fix, read the result of every new test, not only that the run failed: a new test that passes
+  there proves nothing and is corrected first. In a run with 27 failing tests, one of the new ones had passed.
 - When a "Done when" compares durations, measure the base and the head one after the other, on the same machine under
   the same load, and not the base at the start of the run and the head at its end: the same build of the same commit
   took 131 s in the afternoon and 91 s in the evening, so the base had to be measured again.
@@ -49,6 +51,10 @@ Part of the `land-spec` runbook (`../SKILL.md`); _Gates_ names that section of i
 - A fix that adds a path of its own is new code: test it as you test the first version, with a repeated call, a write
   that stopped half way and a neighbour it cannot read. A lookup added for one finding answered a half-written entry as
   complete and failed on an unreadable one: it cost a further review and another round of all gates.
+- When a second counterexample breaks the same rule of your own (a heuristic, a classification), do not patch the rule
+  for that case. Write down in one sentence what it is to decide and from which facts, and replace it by the simplest
+  rule that follows. A rule that paired findings with reviews was patched case by case: it cost about five rounds of
+  tests and readings, and one simpler rule then replaced it.
 - A lock order, stated by the spec, an ADR or you, is checked against every place that takes one of the locks, also in
   the classes called while a lock is held. A deadlock fix and its ADR rested on an order the job runner broke at every
   start: it cost a major review finding, a second design and another round of all gates.

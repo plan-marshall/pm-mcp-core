@@ -146,7 +146,8 @@ public final class PlanActivityActs {
      * @param point    where the plan holds: {@code now}, {@code after_task} or {@code after_phase}
      * @param channel  the channel of the act: {@code cli} or {@code web}
      * @param deviceId the paired device of a {@code web} act; {@code null} on the {@code cli} channel
-     * @param at       the instant of the act
+     * @param at              the instant of the act
+     * @param projectReleased whether the project is released now, handed in by the caller
      * @return the act carried out, or its refusal naming the plan's current activity
      * @throws NullPointerException     if a required argument is {@code null}
      * @throws IllegalArgumentException if the point, the channel or the device lies outside the schema; the schema is
@@ -154,13 +155,14 @@ public final class PlanActivityActs {
      *                                  plan's activity
      * @throws IllegalStateException    if the plan has no status document, so it has no activity to act on
      */
-    public Result pause(String planId, String point, String channel, @Nullable String deviceId, Instant at) {
-        return pause(planId, point, channel, deviceId, at, ScopeTransaction.StepHook.NONE);
+    public Result pause(String planId, String point, String channel, @Nullable String deviceId, Instant at,
+            boolean projectReleased) {
+        return pause(planId, point, channel, deviceId, at, projectReleased, ScopeTransaction.StepHook.NONE);
     }
 
     /** The pause with the crash-consistency seam of the transaction, which the crash test stops at a boundary. */
     Result pause(String planId, String point, String channel, @Nullable String deviceId, Instant at,
-            ScopeTransaction.StepHook hook) {
+            boolean projectReleased, ScopeTransaction.StepHook hook) {
         Objects.requireNonNull(planId, "planId");
         Objects.requireNonNull(at, "at");
         // The schema is checked before the plan is read, so both acts answer a malformed act the same way.
@@ -179,6 +181,9 @@ public final class PlanActivityActs {
             recover(lock, scope, planId);
             var status = requireStatus(store, planId);
             var activity = status.activity();
+            if (projectReleased) {
+                return new Result.Refused(PlanActRefusal.PROJECT_RELEASED, activity.orElse(null));
+            }
             if (activity.isEmpty()) {
                 return new Result.Refused(PlanActRefusal.PLAN_ENDED, null);
             }
@@ -225,13 +230,14 @@ public final class PlanActivityActs {
      * @param planId   the plan
      * @param channel  the channel of the act: {@code cli} or {@code web}
      * @param deviceId the paired device of a {@code web} act; {@code null} on the {@code cli} channel
-     * @param at       the instant of the act
+     * @param at              the instant of the act
+     * @param projectReleased whether the project is released now, handed in by the caller
      * @return the act carried out, or its refusal naming the plan's current activity
      * @throws NullPointerException     if a required argument is {@code null}
      * @throws IllegalArgumentException if the channel or the device lies outside the schema
      * @throws IllegalStateException    if the plan has no status document, so it has no activity to act on
      */
-    public Result start(String planId, String channel, @Nullable String deviceId, Instant at) {
+    public Result start(String planId, String channel, @Nullable String deviceId, Instant at, boolean projectReleased) {
         Objects.requireNonNull(planId, "planId");
         Objects.requireNonNull(at, "at");
         requireChannel(channel, deviceId);
@@ -242,6 +248,9 @@ public final class PlanActivityActs {
             recover(lock, scope, planId);
             var status = requireStatus(store, planId);
             var activity = status.activity();
+            if (projectReleased) {
+                return new Result.Refused(PlanActRefusal.PROJECT_RELEASED, activity.orElse(null));
+            }
             if (activity.isEmpty()) {
                 return new Result.Refused(PlanActRefusal.PLAN_ENDED, null);
             }

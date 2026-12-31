@@ -288,7 +288,7 @@ class WorkflowEngineTest {
 
                     state epic.next-work
                         auto test.next-work
-                            abort_landed -> epic.aborted
+                            cancel_landed -> epic.aborted
 
                     state epic.aborted terminal aborted failure
                     """));
