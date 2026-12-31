@@ -16,8 +16,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -522,6 +524,15 @@ class AdditionalRulesTest {
     @Test
     @DisplayName("ABORT_TERMINAL_TARGETING: every outcome of EpicNextWork ending an epic is admitted")
     void everyEpicEndingOutcomeIsAdmitted() {
+        var endings = new LinkedHashMap<String, String>();
+        for (var outcome : EpicNextWork.Outcome.values()) {
+            EpicNextWork.terminalState(completedHeader(), outcome)
+                    .or(() -> EpicNextWork.terminalState(cancelledHeader(), outcome))
+                    .ifPresent(target -> endings.put(outcome.wireName(), target));
+        }
+        var routes = endings.entrySet().stream()
+                .map(entry -> "        " + entry.getKey() + " -> " + entry.getValue())
+                .collect(Collectors.joining("\n"));
         var admitted = unit("plan", """
                 state verify.entry
                     auto test.prepare
@@ -530,16 +541,11 @@ class AdditionalRulesTest {
 
                 state epic.next-work
                     auto test.land-work
-                        archive_landed -> epic.archived
-                        cancel_landed -> epic.aborted
-
+%s
                 state epic.archived terminal done success
                 state epic.aborted terminal aborted failure
-                """ + DONE_TERMINAL);
-        var ending = Arrays.stream(EpicNextWork.Outcome.values())
-                .filter(outcome -> EpicNextWork.terminalState(completedHeader(), outcome).isPresent()
-                        || EpicNextWork.terminalState(cancelledHeader(), outcome).isPresent())
-                .map(EpicNextWork.Outcome::wireName).toList();
+                """.formatted(routes) + DONE_TERMINAL);
+        var ending = List.copyOf(endings.keySet());
 
         assertAll("the epic-ending outcomes are admitted",
                 () -> assertEquals(List.of("archive_landed", "cancel_landed"), ending,

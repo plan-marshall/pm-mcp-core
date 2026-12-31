@@ -462,6 +462,8 @@ class ReviewProposalsTest {
         assertAll("the released project",
                 () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), refused.code(),
                         "the refusal is project_released"),
+                () -> assertEquals("the project is released", refused.reason(),
+                        "the detail names the released project"),
                 () -> assertEquals(Optional.empty(), drafts.read(), "a refused submit writes no draft"));
     }
 
@@ -494,7 +496,7 @@ class ReviewProposalsTest {
         drafts.write(draft);
         var view = new WorkspaceView(Set.of(), Map.of(), Set.of());
 
-        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view);
 
         assertAll("the finished review",
                 () -> assertEquals(State.KEPT, registerStore.item(keep.itemId()).orElseThrow().state(),

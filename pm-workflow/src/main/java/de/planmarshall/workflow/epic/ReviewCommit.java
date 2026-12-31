@@ -145,31 +145,6 @@ public final class ReviewCommit {
     private final Path specFile;
 
     /**
-     * @param ledgerDirectory the epic's ledger directory, {@code epics/<epic_id>/} of the shared epic worktree
-     * @param epicScope       the epic's machine scope, {@link JournalScope#epic}
-     * @param lockManager     the lock manager of the runtime
-     * @param auditSink       where the audit records of the writes are handed over
-     * @param clock           the clock of the commit's instants
-     */
-    public ReviewCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager, AuditSink auditSink,
-            Clock clock) {
-        this(ledgerDirectory, epicScope, lockManager, auditSink, clock, null, false, null);
-    }
-
-    /**
-     * @param ledgerDirectory       the epic's ledger directory
-     * @param epicScope             the epic's machine scope
-     * @param lockManager           the lock manager of the runtime
-     * @param auditSink             where the audit records of the writes are handed over
-     * @param clock                 the clock of the commit's instants
-     * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
-     */
-    public ReviewCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager, AuditSink auditSink,
-            Clock clock, @Nullable String machineTerminalReason) {
-        this(ledgerDirectory, epicScope, lockManager, auditSink, clock, machineTerminalReason, false, null);
-    }
-
-    /**
      * @param ledgerDirectory       the epic's ledger directory
      * @param epicScope             the epic's machine scope
      * @param lockManager           the lock manager of the runtime

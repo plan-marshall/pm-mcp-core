@@ -84,7 +84,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`workflow_header`
 |Text format of the core; clause `derived_from` (`PlanClause.DERIVED_FROM`, header line)
-|The core reads id, version and format; a format other than 1 has no place (gap 4).
+|The core reads id, version and format; a format other than 1 has no place (gap 2).
 
 |`scope_decl`
 |Word: scope (`PlanWords`)
@@ -124,7 +124,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`entry_name`
 |Text format of the core
-|A reserved word as the name has no place (gap 1).
+|A reserved word as the name is refused by the core; `consult` stays the dialect's exception (ADR workflow-dialect/001).
 
 |`migrate_decl`
 |Text format of the core
@@ -200,7 +200,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`input_type`
 |Core types; words: input types `commit_message`, `path`, `list<path>`
-|`text[…]` has no place (gap 2). The typed frontmatter comes from `UnitFrontmatterReader`.
+|`text[…]` has no place (gap 1). The typed frontmatter comes from `UnitFrontmatterReader`.
 
 |`question_clause`
 |Step kind `question` (`PlanStepKind`)
@@ -224,11 +224,11 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`link_id_pattern`
 |Text format of the core
-|A reserved word as the id or its suffix has no place (gap 1).
+|A reserved word as the id or its suffix is refused by the core; `consult` stays the dialect's exception (ADR workflow-dialect/001).
 
 |`entity_placeholder`
 |Word: placeholder `entity`
-|Another placeholder has no place (gap 5).
+|Another placeholder has no place (gap 3).
 
 |`param_list`
 |Text format of the core
@@ -344,7 +344,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`identifier`
 |Text format of the core; `TokenCursor`
-|The reserved words of the product are `Words.reserved` (see gap 1).
+|The reserved words of the product are `Words.reserved`, read from `PlanWords`.
 
 |`param_name`
 |Text format of the core; `TokenCursor`
