@@ -3093,6 +3093,14 @@ class ChangeLedgerRowStepTest {
                         "skipped-test property")));
     }
 
+    @Test
+    @DisplayName("the gates of the selection cases are the verbs that claim tests")
+    void selectionCasesCoverEveryTestVerb() {
+        var gates = Set.copyOf(selectionsThatLeaveTestsOut().map(arguments -> (String) arguments.get()[0]).toList());
+
+        assertEquals(BuildLogParsers.TEST_VERBS, gates, "the cases cover exactly the verbs of TEST_VERBS");
+    }
+
     @ParameterizedTest(name = "{0} with {1}")
     @MethodSource("selectionsThatLeaveTestsOut")
     @DisplayName("a passing gate whose selection left tests of a modified module out stamps no row")

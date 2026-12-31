@@ -366,10 +366,20 @@ public class CatalogueChange {
         var pair = CatalogueLoader.pair(catalogue.base(), file);
         var occupied = pair.occupied();
         if (occupied.isPresent()) {
+            var findings = onTheFile(before, level);
+            if (findings.isEmpty()) {
+                var reason = CatalogueLoader.sidecar(file).equals(occupied.get())
+                        ? "the path of the sidecar holds something other than a regular file"
+                        : "the path of the level file holds something other than a regular file";
+                findings = List.of(CatalogueFinding.builder()
+                        .code(CatalogueFinding.Code.CATALOGUE_RECORD_INVALID)
+                        .catalogue(before.name()).level(level).file(CatalogueLoader.fileName(catalogue, level))
+                        .reason(reason).build());
+            }
             return Refused.builder().reason(Refusal.FILE_REFUSED)
                     .detail("%s in the directory of %s is no regular file, and no change replaces it".formatted(
                             occupied.get().getFileName(), CatalogueLoader.fileName(catalogue, level)))
-                    .members(List.of()).findings(onTheFile(before, level)).rewritable(false).build();
+                    .members(List.of()).findings(findings).rewritable(false).build();
         }
         var start = base(request, state, file, new Read(before, read.get(level)));
         if (start instanceof Stopped(var refusal)) {
@@ -683,6 +693,9 @@ public class CatalogueChange {
         }
         var effective = catalogueRecord.get();
         if (effective.memberLevels().get(member) == CatalogueLevel.PROJECT) {
+            return effective.overrides(member).orElse(JsonNode.nullValue());
+        }
+        if (!effective.members().containsKey(member)) {
             return effective.overrides(member).orElse(JsonNode.nullValue());
         }
         return effective.members().getOrDefault(member, JsonNode.nullValue());

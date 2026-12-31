@@ -49,6 +49,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
  * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the repository
  * {@code pm-mcp-verification} (ADR 001 of that repository, which supersedes ADR 036).</li>
+ * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: describes the verdict-less
+ * check's {@code judge_no_verdict} refusal in place under {@code format_version: 1} — decided by ADR
+ * {@code pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc} and PLAN-CL-122 deliverable 3, which
+ * the pin names since.</li>
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds the worker endpoints, profile source and digest,
  * build egress and hosts, in place under {@code format_version: 1} per PLAN-CL-73 and R13; {@code lease-owner.schema.json}
  * names the recording build in the entry description.</li>
@@ -284,8 +288,8 @@ class ConfigFileKindPinTest {
                 Pin.unversioned("a judge score is a type plus codec, not a versioned file kind",
                         "79a2fb70f83d4bde520d7157620b1014fe8bf72e4e739a112a24688770879291"));
         pins.put("de/planmarshall/core/role/qualification/qualification-record.schema.json",
-                Pin.changed("pm-core/doc/adr/core-role/012-the-kit-item-topic.adoc",
-                        "89afe47b3477d10b50c6cd0908ac866a0a47307b5df534a54c190c5902b1aa8a"));
+                Pin.changed("pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc",
+                        "bc88851d641f18c0eb113c96a5177d440b34807b31b2e070ec2d901e6454e2c9"));
         pinStore(pins);
         return Map.copyOf(pins);
     }

@@ -35,7 +35,10 @@ finding, so the read and the refusal disagreed.
 . `CatalogueChange.Refused` carries `rewritable`: false for an occupied path or any other refusal, true for a refused
   file whose paths are free. Every `FILE_REFUSED` refusal carries the findings of the file.
 . A catalogue level whose file path or sidecar path holds something other than a regular file reads `refused` with a
-  finding and not `absent`; this holds also where the level has no file and its sidecar path is occupied.
+  finding and not `absent`; this holds also where the level has no file and its sidecar path is occupied. The one
+  exception is a stopped write whose waiting companion belongs to the file in place: the loader reads the level with
+  that companion, and a change that cannot replace the occupied path still refuses `FILE_REFUSED` with an occupied-path
+  finding.
 
 == Alternatives Considered
 
@@ -53,8 +56,8 @@ finding, so the read and the refusal disagreed.
   `INVALID_ARGUMENTS`.
 * A refusal for a changed lower value names the members and writes nothing, so the client can re-read the published
   view and present the new value to the operator.
-* A level whose file or sidecar path is occupied now reads `refused` with a finding; the check that found the path free
-  and the read now agree.
+* A level whose file or sidecar path is occupied now reads `refused` with a finding, except where a stopped write's
+  waiting companion lets the loader read it; the check that found the path free and the read now agree.
 * The route mapping and the rendering of `rewritable` are the assembly's (`doc/plans/owed-outside.adoc`).
 
 == Source

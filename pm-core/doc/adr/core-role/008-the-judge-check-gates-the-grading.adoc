@@ -54,6 +54,9 @@ the role is offered and before its qualification record is written:
 * A corpus without a `judge/` item runs no check and records no result, whatever a stored record holds; the grading
   proceeds.
 
+The description of `judge_check` in `qualification-record.schema.json` states this refusal rule; the file's digest is
+`bc88851d641f18c0eb113c96a5177d440b34807b31b2e070ec2d901e6454e2c9`, pinned through this ADR.
+
 == Alternatives Considered
 
 * *One reason code for both refusals.* Refused by the specification's wording of 2026-12-29, which names
@@ -82,7 +85,8 @@ the role is offered and before its qualification record is written:
   judge configuration and corpus revision, not only of the role the next grading was asked for.
 * A measured check without a verdict is stored with its figures and refuses the grading `judge_no_verdict`; a stored
   record without a verdict decides nothing, so the next grading measures the check again, one measurement per attempt.
-  A stale record the store held before stays, so the next grading measures the check as stale.
+  The store replaces any stale record it held with the measured record, so the next grading measures because that
+  record has no verdict, not because a stale record remains.
 * No caller-side act is needed to leave a verdict-less record: the next grading treats it as one without a verdict and
   measures again. A failed check still stands until the judge configuration or the corpus revision changes.
 * A changed judge configuration or corpus revision makes the stored check stale, so the next grading runs it again.

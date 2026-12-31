@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.Builder;
 import lombok.With;
 import org.jspecify.annotations.Nullable;
@@ -35,6 +36,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.id.CommandId;
 import de.planmarshall.core.id.CorrelationId;
 import de.planmarshall.core.id.RoleName;
+import de.planmarshall.core.profile.JsonDocument;
 
 /**
  * The status document {@code mcp/status.json} of one plan, epic, workspace or machine scope (PM-ARCH-6: the persisted
@@ -253,7 +255,8 @@ boolean postRunOnly) {
     private static final Pattern QUEUE_TASK_ID = Pattern.compile("^qt-[0-9a-f]{16}$");
     private static final Pattern REPLAN_ID = Pattern.compile("^RP-\\d+$");
     private static final Pattern FINGERPRINT = Pattern.compile("^[0-9a-f]{64}$");
-    private static final Set<String> JOB_KINDS = Set.of("build", "git", "ci", "project_script", "probe");
+    private static final String STATUS_SCHEMA = "de/planmarshall/core/store/status.schema.json";
+    private static final Set<String> JOB_KINDS = jobKindsFromSchema();
     private static final Set<String> JOB_STATUSES = Set.of("queued", "running", "succeeded", "failed",
             "failed_unparsed", "refused", "cancelled", "timed_out", "killed", "indeterminate");
     private static final Set<String> TASK_STATES = Set.of("queued", "leased", "ended");
@@ -273,6 +276,25 @@ boolean postRunOnly) {
     private static final Set<String> CONDITION_KINDS = Set.of(INTEGRITY_BREACH, FOOTPRINT_VIOLATION,
             "job_incomplete", "config_drift", "guard_indeterminate", PRECONDITION_UNMET);
     private static final Set<String> RETRY_REASONS = Set.of("flaky", "infra", "timeout");
+
+    private static Set<String> jobKindsFromSchema() {
+        try (var stream = WorkflowStatus.class.getClassLoader().getResourceAsStream(STATUS_SCHEMA)) {
+            if (stream == null) {
+                throw new IllegalStateException("The status schema is absent: " + STATUS_SCHEMA);
+            }
+            var root = JsonDocument.parse(stream.readAllBytes(), STATUS_SCHEMA);
+            return root.member("properties").flatMap(value -> value.member("active_jobs"))
+                    .flatMap(value -> value.member("additionalProperties"))
+                    .flatMap(value -> value.member("properties"))
+                    .flatMap(value -> value.member("kind")).flatMap(value -> value.member("enum"))
+                    .map(value -> value.elements().stream().map(node -> node.text().orElseThrow())
+                            .collect(Collectors.toUnmodifiableSet()))
+                    .orElseThrow(() -> new IllegalStateException(
+                            "The status schema names no active_jobs kind enum"));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Cannot read the status schema", e);
+        }
+    }
 
     /**
      * @throws NullPointerException     if a required component is {@code null}

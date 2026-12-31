@@ -92,7 +92,9 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
   `absent`, or `refused` for a file refused whole (a wrong level, an unreadable or oversized file, a sidecar that does
   not verify, a path that holds something other than a regular file, a shape that is not a level file), whose finding
   is among the refused entries. A path of the sidecar that holds something other than a regular file refuses the level
-  with a finding, also where the level has no file at all; that level reads `refused` and not `absent`. Only a file
+  with a finding, also where the level has no file at all; that level reads `refused` and not `absent`. A stopped write
+  whose waiting companion belongs to the file in place is the exception: the loader reads the file with that companion,
+  and a change that cannot replace the occupied path refuses `FILE_REFUSED` with an occupied-path finding. Only a file
   that was read gives a number; a load without a project names no project file. A client that changes a level names the
   revision it read here.
 * *Degrade*: an invalid record of a level is refused with its finding (`catalogue_record_invalid`,
