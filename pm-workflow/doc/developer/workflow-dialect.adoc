@@ -400,36 +400,25 @@ own fields; the typed frontmatter of the tree is the one `UnitFrontmatterReader`
 [#gaps]
 === Productions without a Place
 
-Five productions have no place in a dialect of the core today. They are reported as
+Three productions have no place in a dialect of the core today. They are reported as
 https://github.com/cuioss/cui-workflow/issues/73[cuioss/cui-workflow#73] and not built around; no unit of the test
-resources writes one, except the first, as named there. `PlanUnitReaderTest` pins each: the parser of the product
-reads the line, the core refuses it.
+resources writes one. `PlanUnitReaderTest` pins each: the parser of the product reads the line, the core refuses it.
+The reserved-word and list-default gaps closed with the current workflow-core snapshot.
 
 [cols="1,3,2"]
 |===
 |Gap |Production |Rule of the core
 
 |1
-|A reserved word as the id of a link, as its suffix or as the name of an entry (`link next consult:review ()`). The
-product admits it there. One unit of the test resources writes `consult` as a link id, so the dialect leaves
-`consult` out of the reserved words of the core, and `Projection` refuses it wherever the product does.
-|`dsl.reserved-word`
-
-|2
 |`input_type: text[low..high]`: `text` is a keyword of the core and no type of an input.
 |`dsl.unknown-word`
 
-|3
-|A list as an `input_default` (`input_default: [origin]`): the frontmatter of the core admits no value that starts
-with a bracket.
-|`dsl.frontmatter`
-
-|4
+|2
 |A format other than 1 on the header line: the parser of the product reads the number, and `UnitValidation` answers
 an older and a newer format differently.
 |`dsl.format-version`
 
-|5
+|3
 |A placeholder other than `<entity>` in the id of a link: the parser of the product admits any identifier.
 |`dsl.unknown-word`
 |===
