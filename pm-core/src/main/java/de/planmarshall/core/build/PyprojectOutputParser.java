@@ -406,15 +406,12 @@ public class PyprojectOutputParser {
 
     private static List<String> ruffModules(List<String> lines) {
         var modules = new ArrayList<String>();
-        for (String line : lines) {
-            Matcher matcher = RUFF.matcher(line);
+        for (int index = 0; index < lines.size(); index++) {
+            Matcher matcher = RUFF.matcher(lines.get(index));
             if (matcher.matches()) {
                 modules.add(SkippedTest.moduleOf(matcher.group(1)));
             }
-            Matcher full = RUFF_FULL_LOCATION.matcher(line);
-            if (full.matches()) {
-                modules.add(SkippedTest.moduleOf(full.group(1)));
-            }
+            fullRuffFile(lines, index).ifPresent(file -> modules.add(SkippedTest.moduleOf(file)));
         }
         return modules;
     }
@@ -614,18 +611,29 @@ public class PyprojectOutputParser {
 
     private static void addFullRuffDiagnostics(List<String> lines, List<Diagnostic> diagnostics, Set<String> seen) {
         for (int index = 1; index < lines.size(); index++) {
-            Matcher location = RUFF_FULL_LOCATION.matcher(lines.get(index));
-            if (location.matches()) {
+            if (fullRuffFile(lines, index).isPresent()) {
+                Matcher location = RUFF_FULL_LOCATION.matcher(lines.get(index));
+                location.matches();
                 String title = lines.get(index - 1).strip();
                 Integer number = integer(location.group(2));
-                if (RUFF_FULL_TITLE.matcher(title).matches() && number != null) {
-                    add(diagnostics, seen, Diagnostic.builder().file(location.group(1)).line(number)
-                            .column(integer(location.group(3)))
-                            .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
-                            .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
-                }
+                add(diagnostics, seen, Diagnostic.builder().file(location.group(1)).line(number)
+                        .column(integer(location.group(3)))
+                        .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
+                        .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
             }
         }
+    }
+
+    private static Optional<String> fullRuffFile(List<String> lines, int index) {
+        if (index < 1) {
+            return Optional.empty();
+        }
+        Matcher location = RUFF_FULL_LOCATION.matcher(lines.get(index));
+        return location.matches()
+                && RUFF_FULL_TITLE.matcher(lines.get(index - 1).strip()).matches()
+                && integer(location.group(2)) != null
+                        ? Optional.of(location.group(1))
+                        : Optional.empty();
     }
 
     /**

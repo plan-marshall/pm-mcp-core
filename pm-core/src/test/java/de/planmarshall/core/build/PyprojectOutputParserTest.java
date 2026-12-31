@@ -370,4 +370,19 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
                 () -> assertTrue(full.everyFailureFiled(), "The full count agrees with the findings"),
                 () -> assertEquals(BuildStatus.FAILURE, full.status(), "The recorded red log has failure status"));
     }
+
+    @Test
+    @DisplayName("a ruff location without its title names no ruff module")
+    void fullRuffDetectionNeedsTitleForModulePopulation() {
+        ParsedBuild build = PyprojectOutputParser.parse("""
+                 --> mod_b/example.py:1:1
+                PASSED mod_a/test_example.py::test_ok
+                === 1 passed in 0.01s ===
+                """);
+
+        assertAll("the title gates the ruff module",
+                () -> assertEquals(List.of(), build.diagnostics(), "A location without a title is no ruff finding"),
+                () -> assertEquals(ExaminedPopulation.of(List.of("mod_a")), build.examinedPopulation(),
+                        "Only the pytest module is examined"));
+    }
 }
