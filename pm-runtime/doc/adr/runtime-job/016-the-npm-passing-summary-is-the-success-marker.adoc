@@ -81,8 +81,8 @@ PLAN-AR-33). Unlike `tsc` and ESLint, ruff and mypy print a line for a clean che
   runs ruff alone, settles `succeeded`. A tool killed without any line beside the clean line of another is not seen. A cut log has no such marker,
   because its kept tail is not the whole log, and neither has a log with a line that was shortened at the line bound.
   Pytest's passing summary is the marker it was.
-* They are markers only for a job whose verb claims no tests. For `test`, `module-tests`, `verify`, `coverage` and
-  `integration-tests` the adapter admits the marker of the parse only where pytest's passing summary is in the log
+* They are markers only for a job whose verb claims no tests. For `module-tests`, `verify`, `coverage`,
+  `integration-tests` and `e2e` (`test` is no canonical verb) the adapter admits the marker of the parse only where pytest's passing summary is in the log
   (`BuildLogParsers.pyproject`, `PyprojectOutputParser.printsPassingTestSummary`), so those verbs settle as before.
   This is the means of ADR `runtime-job/018`: the parser stays a pure function of the log and the adapter, which knows
   the verb, withholds the marker. `ParsedBuild` gains no member.

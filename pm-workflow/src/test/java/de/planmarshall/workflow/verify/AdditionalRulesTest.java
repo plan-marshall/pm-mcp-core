@@ -519,11 +519,50 @@ class AdditionalRulesTest {
                         "abort_landed is refused with the rule's name"));
     }
 
+    @Test
+    @DisplayName("ABORT_TERMINAL_TARGETING: every outcome of EpicNextWork ending an epic is admitted")
+    void everyEpicEndingOutcomeIsAdmitted() {
+        var admitted = unit("plan", """
+                state verify.entry
+                    auto test.prepare
+                        done -> epic.next-work
+                        skipped -> verify.done
+
+                state epic.next-work
+                    auto test.land-work
+                        archive_landed -> epic.archived
+                        cancel_landed -> epic.aborted
+
+                state epic.archived terminal done success
+                state epic.aborted terminal aborted failure
+                """ + DONE_TERMINAL);
+        var ending = Arrays.stream(EpicNextWork.Outcome.values())
+                .filter(outcome -> EpicNextWork.terminalState(completedHeader(), outcome).isPresent()
+                        || EpicNextWork.terminalState(cancelledHeader(), outcome).isPresent())
+                .map(EpicNextWork.Outcome::wireName).toList();
+
+        assertAll("the epic-ending outcomes are admitted",
+                () -> assertEquals(List.of("archive_landed", "cancel_landed"), ending,
+                        "EpicNextWork names the two epic-ending outcomes"),
+                () -> assertTrue(validator.verify(admitted).violations().stream()
+                                .noneMatch(violation ->
+                                        violation.rule() == VerificationRule.ABORT_TERMINAL_TARGETING),
+                        "the abort-terminal rule admits every epic-ending outcome"));
+    }
+
     private static EpicHeader cancelledHeader() {
+        return epicEndingHeader("epic-cancelled", EpicHeader.TerminalReason.CANCELLED);
+    }
+
+    private static EpicHeader completedHeader() {
+        return epicEndingHeader("epic-completed", EpicHeader.TerminalReason.COMPLETED);
+    }
+
+    private static EpicHeader epicEndingHeader(String epicId, EpicHeader.TerminalReason reason) {
         return EpicHeader.builder()
                 .formatVersion(EpicHeader.FORMAT_VERSION)
-                .epicId("epic-cancelled")
-                .title("A cancelled epic")
+                .epicId(epicId)
+                .title("An ended epic")
                 .createdAt(Instant.parse("2026-12-30T00:00:00Z"))
                 .sources(List.of())
                 .workstreams(List.of())
@@ -531,7 +570,7 @@ class AdditionalRulesTest {
                 .autoStart(false)
                 .overlapMaxFiles(0)
                 .lifecycle(EpicHeader.Lifecycle.TERMINAL)
-                .terminalReason(EpicHeader.TerminalReason.CANCELLED)
+                .terminalReason(reason)
                 .build();
     }
 

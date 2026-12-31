@@ -24,7 +24,7 @@ Until this decision the check blocked no grading. `RoleGrader` recorded `JudgeCh
 measurements, so the record could carry `judge_check: failed`, which the schema now forbids.
 
 The check is run by `RoleGrader` alone in this repository; the specification's "caller" that runs a verdict-less check
-again is the gap the Consequences name once. `JudgeCheck.Verdict.of` decides from a stored record whether it
+again is the grading run of the next attempt itself. `JudgeCheck.Verdict.of` decides from a stored record whether it
 passes for the current judge qualification digest and corpus revision, and reports `unscored` among its reasons when an
 answer is missing. The judge-check record is project-set wide: one `qualification/judge-check.json` serves every role, so
 a current record that does not pass refuses the grading of every role graded against that judge configuration and corpus

@@ -43,8 +43,8 @@ an ended epic, and the only distinction is that chat writes nothing.
 
 == Consequences
 
-A caller passes the header, the machine scope's terminal reason, whether the project is released now, or the ended fact
-it already read, and the guard is stateless. A new writing act joins the enum and the rule set together; the
+A caller passes the header, the machine scope's terminal reason and whether the project is released now, and the guard
+is stateless. A new writing act joins the enum and the rule set together; the
 completeness test is the guard that keeps the two in step. The route registration of the refusal codes is owed to the
 assembly and the client error table, not built here.
 

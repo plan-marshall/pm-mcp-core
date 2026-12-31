@@ -103,9 +103,8 @@ An epic has ended when its header's lifecycle is `terminal` or its machine scope
 (`completed`, `cancelled` or `released`). The header alone is not the test: a released epic keeps its ledger header
 unchanged, and the archive move sets `lifecycle` `terminal` with `archived_at` before it lands, so an archive committed
 but not yet landed already reads ended. The guard is stateless: a caller passes the header, the machine scope's terminal
-reason and whether the project is released now, handed in like `StartGate`'s lifecycle fact, or the ended fact it
-already read. A project that was released and enrolled again hands in no released project: its old epic stays ended and
-answers `epic_ended`.
+reason and whether the project is released now, handed in like `StartGate`'s lifecycle fact. A project that was
+released and enrolled again hands in no released project: its old epic stays ended and answers `epic_ended`.
 
 The acts refused on an ended epic are the explicit rule set `EpicActGuard.refusedWhenEnded`; the completeness test
 derives its expected set from `EpicAct` at run time, so an act added without its rule fails the test. This package

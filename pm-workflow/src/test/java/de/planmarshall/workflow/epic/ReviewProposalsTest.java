@@ -184,7 +184,11 @@ class ReviewProposalsTest {
     }
 
     private ReviewProposals proposals() {
-        return new ReviewProposals(ledgerDirectory, scope, locks, auditSink, clock, null);
+        return proposals(false);
+    }
+
+    private ReviewProposals proposals(boolean projectReleased) {
+        return new ReviewProposals(ledgerDirectory, scope, locks, auditSink, clock, null, projectReleased);
     }
 
     private static Submitted proposal(EpicRegisterItem item, String kind) {
@@ -444,6 +448,20 @@ class ReviewProposalsTest {
         assertAll("the ended epic",
                 () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), refused.code(),
                         "the refusal is epic_ended"),
+                () -> assertEquals(Optional.empty(), drafts.read(), "a refused submit writes no draft"));
+    }
+
+    @Test
+    @DisplayName("a submit in a released project is refused project_released")
+    void submitInAReleasedProjectIsRefused() throws Exception {
+        var item = openFinding();
+
+        var result = proposals(true).submit(Register.FINDINGS, List.of(proposal(item, KEEP)));
+
+        var refused = assertInstanceOf(Refused.class, result, "the released project refuses the submit");
+        assertAll("the released project",
+                () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), refused.code(),
+                        "the refusal is project_released"),
                 () -> assertEquals(Optional.empty(), drafts.read(), "a refused submit writes no draft"));
     }
 
