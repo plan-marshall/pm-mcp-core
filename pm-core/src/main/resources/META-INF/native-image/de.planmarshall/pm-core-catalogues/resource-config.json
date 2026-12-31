@@ -9,7 +9,8 @@
       { "pattern": "\\Qde/planmarshall/core/role/corpus/verification-item.schema.json\\E" },
       { "pattern": "\\Qde/planmarshall/core/store/fact-module-discovery.schema.json\\E" },
       { "pattern": "\\Qde/planmarshall/core/store/sanity-dependencies.schema.json\\E" },
-      { "pattern": "\\Qde/planmarshall/core/store/sanity-markers.schema.json\\E" }
+      { "pattern": "\\Qde/planmarshall/core/store/sanity-markers.schema.json\\E" },
+      { "pattern": "\\Qde/planmarshall/core/store/status.schema.json\\E" }
     ]
   }
 }

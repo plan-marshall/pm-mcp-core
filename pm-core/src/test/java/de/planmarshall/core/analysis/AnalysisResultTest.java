@@ -300,7 +300,7 @@ class AnalysisResultTest {
         }
 
         @ParameterizedTest(name = "\"{0}\"")
-        @ValueSource(strings = {"Sonar", "so", "-sonar", "sonar-", "son_ar"})
+        @ValueSource(strings = {"Sonar", "1sonar", "-sonar", "son_ar"})
         @DisplayName("a provider outside the provider id pattern is refused")
         void provider(String provider) {
             assertRefused("provider", () -> passed().provider(provider).build());

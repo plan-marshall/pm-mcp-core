@@ -1,0 +1,39 @@
+= ADR core-store 184: The Plan Overrides Provider Grammar Is `provider_id`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-31
+
+== Context
+
+`plan-overrides.schema.json` and `PlanOverridesCodec` validated `providers.code_analysis` by the project-identifier
+grammar `[a-z0-9][a-z0-9-]{1,62}[a-z0-9]`, while the Identifier Registry's `provider_id` grammar is
+`^[a-z][a-z0-9-]{0,31}$` and the findings and analysis records of the same provider id already use the registry form.
+The codec carried its own compiled form of the grammar beside `FindingSourceKey`.
+
+== Decision
+
+`plan-overrides.schema.json` uses `^[a-z][a-z0-9-]{0,31}$` for an item of `providers.code_analysis` under
+`format_version` 1. `PlanOverridesCodec` validates and writes the names with the one public constant
+`FindingSourceKey.PROVIDER_ID`; its old `CODE_ANALYSIS` pattern is removed. The digest of the schema is
+`d031f8841f252e4bd87307f42c807108ae21e6099432e5dc131e07e23b7e56e2`; the pin of `ConfigFileKindPinTest` names this ADR.
+
+== Alternatives Considered
+
+Keeping an alias of the old pattern in the codec was rejected: there is no shim before 1.0 and two spellings of one
+identifier grammar drift.
+
+== Consequences
+
+A provider of one, two or 32 characters passes in the codec and in the schema's `code_analysis` list; one starting with
+a digit or of 33 characters is refused in both.
+
+== Source
+
+PLAN-CL-122 deliverable 6; Identifier Registry § `provider_id` and analysis provider identifier; Store Schemas § Plan
+Overrides.

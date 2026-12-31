@@ -119,7 +119,7 @@ class CodeAnalysisProviderRegistryTest {
     }
 
     @ParameterizedTest(name = "\"{0}\"")
-    @ValueSource(strings = {"", "so", "Sonar", "-sonar", "sonar-", "son_ar", "sonar.cloud"})
+    @ValueSource(strings = {"", "1sonar", "Sonar", "-sonar", "son_ar", "sonar.cloud"})
     @DisplayName("an id outside the provider id pattern is refused")
     void invalidId(String id) {
         var providers = List.of(new NamedProvider(id));

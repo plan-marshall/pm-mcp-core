@@ -12,7 +12,7 @@ lane: runbook
 
 Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R14, R15, R18, R19, R20, R24.
 
-**Then read the design of the move** at `cuioss/cui-workflow`, commit `7f4df28` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `7f4df28` and changes a point, report it before you build on it.
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `60b736b` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `60b736b` and changes a point, report it before you build on it.
 
 Plan parameters:
 
@@ -36,7 +36,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 3. **The compiled invariants read the core's model (tests unchanged).** They lose the projection too, all ten classes of them.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-4. **`WorkflowStructure` moves with them (tests unchanged).** It stands in `verify` and reads the old tree too; it names the line of each entry, which the core does not hold (cuioss/cui-workflow#74 point 6).
+4. **`WorkflowStructure` moves with them (tests unchanged).** It stands in `verify` and reads the old tree too; it names the line of each entry, which the core holds since cuioss/cui-workflow#74 (`EntryDeclaration.location`), so no line is searched in the text.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 
@@ -62,7 +62,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 - OBSERVED: 48 main classes outside the five packages and `dialect` import `workflow.ast`.
   - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: git grep at 614279637: 48 without dialect, 54 with it
 - OBSERVED: A client's rule can add a finding and take none away.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@7f4df28 open-points.adoc:136
+  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b open-points.adoc:136
 
 ## Expected Surface
 
@@ -100,7 +100,6 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-14
-- Not waited for: cuioss/cui-workflow#74 point 6 (the line of an entry); without it the text answers the line, as today.
 - PLAN-KIT-16 of `pm-mcp-core-kit` lands before or starts after: both change `plan/` and the instance header.
 - Overlaps: broad: it is emitted when no other plan of any epic runs in `pm-workflow`.
 

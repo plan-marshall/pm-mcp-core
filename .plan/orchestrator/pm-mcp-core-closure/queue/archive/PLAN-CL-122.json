@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-CL-122",
+  "slug": "the-code-follows-the-reviews-of-december",
+  "workstream": "WS-11",
+  "status": "shipped",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "rb-cl-122-the-code-follows-the-reviews-of-december",
+  "pr": "#1379, #1380",
+  "landing": "landings/PLAN-CL-122.md",
+  "seq": 122
+}

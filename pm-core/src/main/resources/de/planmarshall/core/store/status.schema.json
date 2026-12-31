@@ -468,7 +468,7 @@
                 "fired_at": { "type": "string", "format": "date-time" },
                 "cause": { "type": "string", "enum": ["first", "loop_back", "failure", "error", "input_changed"] },
                 "loop_back_iteration": { "type": "integer", "minimum": 0 },
-                "job_id": { "type": ["string", "null"], "pattern": "^[bcgp]-[0-9a-f]{16}$", "description": "The job of the firing (build, ci, git, project_script), when the step runs one; null otherwise." },
+                "job_id": { "type": ["string", "null"], "pattern": "^[bcgpv]-[0-9a-f]{16}$", "description": "The job of the firing (build, ci, git, project_script or probe), when the step runs one; null otherwise." },
                 "queue_task_ids": { "type": "array", "items": { "type": "string", "pattern": "^qt-[0-9a-f]{16}$" }, "description": "The queue tasks of the firing's model states (Queue Task Record), in creation order; empty when the step runs none." },
                 "outcome": { "type": "string", "enum": ["running", "done", "failed", "skipped", "waived"], "description": "running from the firing's opening until its single completion (Rule 9 per firing); re-entry continues an open firing." },
                 "head_at_completion": { "type": ["string", "null"], "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$" },
@@ -517,13 +517,13 @@
     },
     "active_jobs": {
       "type": "object",
-      "description": "The jobs of the scope's current job state (build, ci, git, project_script); for a composite_job state its constituent jobs. A job llm state binds queue tasks (active_tasks), never jobs: its workers are jobs of the task queue, not of the scope.",
+      "description": "The jobs of the scope's current job state (build, ci, git, project_script or probe); for a composite_job state its constituent jobs. A job llm state binds queue tasks (active_tasks), never jobs: its workers are jobs of the task queue, not of the scope.",
       "additionalProperties": {
         "type": "object",
         "required": ["job_id", "kind", "status", "started_at"],
         "properties": {
-          "job_id": { "type": "string", "pattern": "^[bcgp]-[0-9a-f]{16}$" },
-          "kind": { "type": "string", "enum": ["build", "git", "ci", "project_script"] },
+          "job_id": { "type": "string", "pattern": "^[bcgpv]-[0-9a-f]{16}$" },
+          "kind": { "type": "string", "enum": ["build", "git", "ci", "project_script", "probe"] },
           "status": {
             "type": "string",
             "enum": ["queued", "running", "succeeded", "failed", "failed_unparsed", "refused", "cancelled", "timed_out", "killed", "indeterminate"],
@@ -540,7 +540,7 @@
       "additionalProperties": false,
       "properties": {
         "state_id": { "type": "string", "description": "The job, composite_job, or job llm state the binding belongs to; equals state while set." },
-        "job_id": { "type": "string", "pattern": "^([bcgp]-[0-9a-f]{16}|[a-z][a-z0-9_-]{0,31}(\\.[a-z][a-z0-9_-]{0,31})*)$", "description": "The bound job_id (identifiers.adoc, job_id), or the state's own identifier (the state_id) for a composite_job state and for a job llm state." }
+        "job_id": { "type": "string", "pattern": "^([bcgpv]-[0-9a-f]{16}|[a-z][a-z0-9_-]{0,31}(\\.[a-z][a-z0-9_-]{0,31})*)$", "description": "The bound job_id (identifiers.adoc, job_id), or the state's own identifier (the state_id) for a composite_job state and for a job llm state." }
       }
     },
     "active_tasks": {

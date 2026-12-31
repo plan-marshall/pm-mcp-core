@@ -267,7 +267,10 @@ non-empty `firings[]` list. A `Firing` carries `fired_at`, `cause` (`first`, `lo
 `input_changed`), `loop_back_iteration`, `job_id`, `queue_task_ids`, the firing outcome, its optional completion head,
 `productive`, `refused` and the simplify `proposals`. The compact constructors own the schema's closed enumerations,
 patterns, proposal bounds and the schema's forty-or-sixty-four lowercase hex head form (the Identifier Registry's
-commit-id form, shared by `head_at_completion`, `h_rec` and `h_cur`).
+commit-id form, shared by `head_at_completion`, `h_rec` and `h_cur`). The job references of the workflow state — a
+firing's `job_id`, the `active_jobs` entries and the `active_job` binding — admit the probe form `v-`, and
+`active_jobs` has the kind `probe`; every other non-worker reference keeps the `[bcgp]-` form
+(link:../adr/core-store/183-the-status-admits-the-probe-job-reference-in-place.adoc[ADR core-store/183]).
 
 `WorkflowStatus` holds `steps` as an ordered map (empty when absent) and `watchRestarts` as a non-negative count (0 when
 absent); the codec reads both strictly, writes a non-empty map and a non-zero count in schema order, and omits an empty
@@ -4440,7 +4443,8 @@ document strictly; it checks
 the schema's own rules — an axis value carries its axis as prefix (`asking` is `ask.*`), an integration variant is `native`
 or `cli`, a role object sets at least one value — while the closed list of each axis's variants is checked where the axis
 binds (`PlanFacts.Axis`). Each name is checked by the grammar of what it names: a role key by `RoleName`, a role's
-`harness` by `HarnessId`, an integration key by `IntegrationName`; the three agree today and stay apart. A `maxLength`
+`harness` by `HarnessId`, an integration key by `IntegrationName`, a `code_analysis` provider by the one constant
+`FindingSourceKey.PROVIDER_ID` (the `provider_id` grammar); the three short names agree today and stay apart. A `maxLength`
 of the schema counts code points, so the codec counts them too (`codePointCount`), never UTF-16 units.
 
 `PlanOverridesStore` is the reader and writer of `plans/<plan_id>/overrides.json`. The specification words the server's
@@ -5409,7 +5413,8 @@ write that fails announce nothing.
 `Enrolments.enrol` of `pm-runtime` enforces the uniqueness on the write path as well: the pair of an active project is
 refused `identity_mark_in_use`
 (link:../../../pm-runtime/doc/developer/runtime-enrolment.adoc#_the_identity_mark_of_an_enrolment[Enrolments § The Identity
-Mark of an Enrolment]). A glyph of the earlier list that the clients no longer draw is read as no glyph.
+Mark of an Enrolment]). A glyph that left the set is refused like any other unknown name; `EnrolmentCodec` names it
+`unreadable` and carries no list of former glyphs.
 
 Tests: `ProjectMarkTest`, `EpicMarkTest`, `EnrolmentCodecTest` (the mark members), `EpicIdentityStoreTest`,
 `ProjectMarkProposalTest`, `EpicMarkProposalTest`, `IdentityMarkRulesTest`; design decisions

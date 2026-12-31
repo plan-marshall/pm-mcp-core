@@ -30,7 +30,7 @@
     },
     "provider": {
       "type": ["string", "null"],
-      "pattern": "^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$",
+      "pattern": "^[a-z][a-z0-9-]{0,31}$",
       "description": "Required (non-null) iff source is analysis or review: for analysis the id of the code analysis provider that reported the finding (for example sonar), the same id as in its analysis result record; for review the id of the provider whose pull request or merge request the comment is on (for example github, gitlab, forgejo); null otherwise. No source value names a single provider."
     },
     "ci_failure": {

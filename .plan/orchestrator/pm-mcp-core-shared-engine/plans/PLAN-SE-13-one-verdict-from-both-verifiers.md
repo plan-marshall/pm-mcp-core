@@ -12,7 +12,7 @@ lane: runbook
 
 Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R15, R18, R19, R20, R24.
 
-**Then read the design of the move** at `cuioss/cui-workflow`, commit `7f4df28` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `7f4df28` and changes a point, report it before you build on it.
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `60b736b` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `60b736b` and changes a point, report it before you build on it.
 
 Plan parameters:
 
@@ -27,19 +27,19 @@ The general rules come from the core. Every fixture gets the verdict it gets tod
 
 One pull request. One commit per deliverable, unless one says otherwise. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
-1. **A settled outcome is no finding (tests first).** An outcome settled by a prune record goes through the fourth argument of `Verifier.verify` (`SettledOutcomes`, cuioss/cui-workflow#70, merged), for a state that runs an action and for a call; the outcomes of a link are not handed over, because pm settles none (PLAN-SE-10, deliverable 5), and a step state is answered by its step kind (PLAN-SE-12, deliverable 4). pm's rule keeps refusing an unrouted outcome that no record settles.
+1. **A settled outcome is no finding (tests first).** An outcome settled by a prune record goes through the fourth argument of `Verifier.verify` (`SettledOutcomes`, cuioss/cui-workflow#70, merged), for a state that runs an action and for a call; the outcomes of a link are not handed over, because pm settles none (PLAN-SE-10, deliverable 5), and a step state is answered by its step kind (PLAN-SE-12, deliverable 3). pm's rule keeps refusing an unrouted outcome that no record settles.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-2. **Rules of pm restore a verdict the core does not give (tests first).** Of the rows of cui-workflow's `open-points.adoc` § _Where the verifier and pm's validator differ_, the depth of calls, a call without entries, a `submit` act without parameters, a unit with very many cycles, a cycle through a call that rests and a chain of migrations get a rule of pm that restores the verdict.
+2. **Rules of pm restore a verdict the core does not give (tests first).** Of the rows of cui-workflow's `open-points.adoc` § _Where the verifier and pm's validator differ_, the depth of calls, a call without entries, a `submit` act without parameters, a unit with very many cycles, a cycle through a call that rests and a chain of migrations get a rule of pm that restores the verdict. **The arguments of a call are a further row, which that page does not name:** since the resolver binds every input (PLAN-SE-11, deliverable 4), the core admits a call that leaves out a required input without default and fallback, and a `slot.<name>` that is not declared or whose type does not fit; it also admits a literal for a `text`, `commit_message`, `path` or `list<path>` input and an empty list. pm refuses each in `CallContractCheck`, and those parts stay rules of pm.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-3. **Where the core refuses more than pm, the plan shows whether a unit is hit.** No rule can take a refusal back. (a) A bounding action whose state has no route out of the cycle; the other migrations. (b) pm admits an abort terminal that nothing reaches (`PlanExemptions.engineEntered`), the core's graph check refuses each state that nothing reaches (read, not run; `open-points.adoc` does not name it). The default units of the tests declare none, but the specification of the plan unit does (`state plan.aborted terminal aborted failure`, state-catalogue/04): asked as cuioss/cui-workflow#74 point 2. (c) An exit with the name of a state, which pm admits and the core refuses (`verify.graph`); no unit of the product is named so by its specification, a unit of a project can be. If a unit of pm is hit, the plan asks `cui-workflow` and does not change the unit.
+3. **Where the core refuses more than pm, the plan shows whether a unit is hit.** No rule can take a refusal back. (a) A bounding action whose state has no route out of the cycle; the other migrations. (b) An exit with the name of a state, which the core refuses (`verify.graph`) unless the state is a terminal whose outcome is that exit; pm admits every one. No unit of the product is hit by its specification, a unit of a project can be. The abort terminal that nothing reaches is no case any more (PLAN-SE-09, deliverable 4). If a unit of pm is hit, the plan asks `cui-workflow` and does not change the unit.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-4. **The ids of the core are mapped back to pm's rules (tests first).** The core reports under ids of its own (`verify.graph`, `verify.outcomes` and others), so pm maps them back; the map is one table with a test over all ids (`PlanRules.CORE_RULES` maps the ids of the parser alone). An id of the core covers several rules of pm (`verify.graph`, `verify.calls`, `verify.binding`), and its message is no contract; cuioss/cui-workflow#74 point 3 asks for a reason and the id of the element. Without it the table needs the place too, which does not tell the cases of `verify.calls` apart, and the plan says how it does.
+4. **The ids of the core are mapped back to pm's rules (tests first).** The core reports under ids of its own (`verify.graph`, `verify.outcomes` and others), and one id covers several rules of pm. Each finding of a generic rule names its case and what it is about (`Finding.cause`, one of `VerifyCauses`, and `Finding.element`, cuioss/cui-workflow#74), so the map is one table from rule and cause to pm's rule, with a test over every constant of `VerifyCauses`: a new one fails it. The findings of the parser carry no cause; for them `PlanRules.CORE_RULES` stays. No message is read.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-5. **One verdict for every fixture (the measure of P2).** Over all units of the golden files of PLAN-SE-04 the new pass refuses exactly those the old one refuses, with pm's rule id and the same state (the core names the line of the step where pm names that of the state, 43:5 against 42:1 in `remediation-merge-conflict`), and reports the same advisories. `PlanUnitVerifierTest` and the guide call `verify.outcomes` at `remediation-merge-conflict` a difference of the two verifiers; it comes from the registry of the test, pm refuses the unit there too, and both are corrected. A difference of the wording or of the number of findings is allowed and listed. The conformance kit runs over the 18 default units in pm's own build, and over the composed versions with their settled outcomes (`Conformance.verifies(units, baseline, settled)`). The landing states the result for P2.
+5. **One verdict for every fixture (the measure of P2).** Over all units of the golden files of PLAN-SE-04 the new pass refuses exactly those the old one refuses, with pm's rule id and the same state, taken from `Finding.element` (for a finding about a name of the header it is that name, and the core names the line of the step where pm names that of the state, 43:5 against 42:1 in `remediation-merge-conflict`), and reports the same advisories. `PlanUnitVerifierTest` and the guide call `verify.outcomes` at `remediation-merge-conflict` a difference of the two verifiers; it comes from the registry of the test, pm refuses the unit there too, and both are corrected. A difference of the wording or of the number of findings is allowed and listed. The conformance kit runs over the 18 default units in pm's own build, and over the composed versions with their settled outcomes (`Conformance.verifies(units, baseline, settled)`). The landing states the result for P2.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: module-tester
 
@@ -63,9 +63,11 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: A client's rule can add a finding and take none away.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@7f4df28 open-points.adoc:136
+  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b open-points.adoc:136
 - HYPOTHESIS: no unit of pm is refused by the stricter rule on cycles; confirm with the list of PLAN-SE-01 deliverable 5.
   - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: PlanUnitVerifierTest and ComposedUnitsGenericRulesTest list no verify.cycles; default units and START versions alone
+- OBSERVED: `CallContractCheck` refuses a required input that a call omits, an undeclared or unfitting slot, a literal for a typed input and an empty list; the core refuses none of them for an input the dialect binds, or for a value of a type of the dialect.
+  - verdict: corroborated | checked_at: 9799d9192 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: CallContractCheck.java:264-450; InputDecl.java:44; cui-workflow@60b736b CallsCheck.java isOwed, fits; Fit.java fits(ArgValue, InputType)
 
 ## Expected Surface
 
@@ -85,8 +87,8 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-05, PLAN-SE-12
-- Waits outside this epic: cuioss/cui-workflow#74, points 1 and 2 (a call that leaves out an input with a default; a state only the client enters); point 3 makes deliverable 4 simpler and is not waited for. cuioss/cui-workflow#73, through PLAN-SE-09.
-- Read again at `f6eb2576a` (2026-12-30), with PLAN-SE-04 (#1353) and PLAN-SE-01 (#1352) on `main`. Compared with the merged #70 on 2026-12-30. To be read once more when #73 and #74 have landed.
+- Waits outside this epic: none. cuioss/cui-workflow#74 has landed (`60b736b`).
+- Compared with the merged #70, #73 and #74 (`60b736b`) and with `main` at `9799d9192` on 2026-12-31: read, not run.
 - Overlaps: the package `dialect` and its guide with PLAN-SE-11 and PLAN-SE-03; they run one after the other, in any order.
 
 ## Hand-Off Command

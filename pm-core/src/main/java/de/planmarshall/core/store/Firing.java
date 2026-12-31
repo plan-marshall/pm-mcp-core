@@ -32,8 +32,8 @@ import org.jspecify.annotations.Nullable;
  * @param firedAt           the instant the firing opened
  * @param cause             why the firing opened
  * @param loopBackIteration the loop-back iteration the firing belongs to, at least 0
- * @param jobId             the job of the firing (build, ci, git or project script); {@code null} when the step runs
- *                          none
+ * @param jobId             the job of the firing (build, ci, git, project script or probe); {@code null} when the step
+ *                          runs none
  * @param queueTaskIds      the queue tasks of the firing's model states, in creation order
  * @param outcome           the firing outcome; {@code running} while open, settled once
  * @param headAtCompletion  the head at completion; {@code null} until settled with a head
@@ -48,7 +48,7 @@ public record Firing(Instant firedAt, Cause cause, long loopBackIteration, @Null
 List<String> queueTaskIds, Outcome outcome, @Nullable String headAtCompletion, @Nullable Boolean productive,
 @Nullable String refused, List<Proposal> proposals) {
 
-    static final Pattern JOB_ID = Pattern.compile("^[bcgp]-[0-9a-f]{16}$");
+    static final Pattern JOB_ID = Pattern.compile("^[bcgpv]-[0-9a-f]{16}$");
     static final Pattern QUEUE_TASK_ID = Pattern.compile("^qt-[0-9a-f]{16}$");
     static final Pattern HEAD = CommitIdFormat.FULL_COMMIT_ID;
 
