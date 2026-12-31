@@ -64,17 +64,18 @@ public class CommandNameLookup {
      * it found; another record, such as pyproject, is not selected by the JavaScript package manager.
      *
      * @param packageRoot       the directory of the package
+     * @param workspaceRoot     the root the npm package directory may resolve its workspace owner within
      * @param buildSystemRecord the build-system record whose {@code command_names} are looked up
      * @param names             the command names the project's descriptor defines
      * @param pwEnrolled        whether the project has the wrapper {@code pw} enrolled
      * @return the proposed templates and the other package manager found, if any
      */
-    public static Result lookup(Path packageRoot, BuildSystemRecord buildSystemRecord, Set<String> names,
-            boolean pwEnrolled) {
+    public static Result lookup(Path packageRoot, Path workspaceRoot, BuildSystemRecord buildSystemRecord,
+            Set<String> names, boolean pwEnrolled) {
         if (!NPM.equals(buildSystemRecord.buildSystemId())) {
             return new Result(propose(buildSystemRecord, names, pwEnrolled), null);
         }
-        return switch (OtherPackageManager.inspect(packageRoot)) {
+        return switch (OtherPackageManager.inspectInWorkspace(packageRoot, workspaceRoot)) {
             case OtherPackageManager.Inspection.Other(var manager) ->
                 new Result(Map.of(), manager);
             case OtherPackageManager.Inspection.Unchecked _ -> new Result(Map.of(), null);

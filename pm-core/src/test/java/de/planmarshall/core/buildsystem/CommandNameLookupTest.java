@@ -118,7 +118,8 @@ class CommandNameLookupTest {
         Files.writeString(packageRoot.resolve("pnpm-lock.yaml"), "");
         Files.writeString(packageRoot.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
 
-        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("npm"), Set.of("test", "check"), false);
+        var result = CommandNameLookup.lookup(packageRoot, packageRoot, RECORDS.require("npm"), Set.of("test", "check"),
+                false);
 
         assertAll(
                 () -> assertEquals(Map.of(), result.templates(), "No template is proposed for a pnpm package"),
@@ -131,7 +132,8 @@ class CommandNameLookupTest {
         Files.writeString(packageRoot.resolve("yarn.lock"), "");
         Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":\"yarn@4.1.0\"}");
 
-        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("pyproject"), Set.of("test"), true);
+        var result = CommandNameLookup.lookup(packageRoot, packageRoot, RECORDS.require("pyproject"), Set.of("test"),
+                true);
 
         assertAll(
                 () -> assertEquals(pw("test"), result.templates().get("verify"),
@@ -145,7 +147,8 @@ class CommandNameLookupTest {
     void pyprojectLookupIgnoresUncheckedNpmDescriptor(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":");
 
-        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("pyproject"), Set.of("test"), true);
+        var result = CommandNameLookup.lookup(packageRoot, packageRoot, RECORDS.require("pyproject"), Set.of("test"),
+                true);
 
         assertAll(
                 () -> assertEquals(pw("test"), result.templates().get("verify"),
@@ -159,7 +162,8 @@ class CommandNameLookupTest {
     void lookupProposesNothingForUncheckedDescriptor(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":");
 
-        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("npm"), Set.of("test", "check"), false);
+        var result = CommandNameLookup.lookup(packageRoot, packageRoot, RECORDS.require("npm"), Set.of("test", "check"),
+                false);
 
         assertAll(
                 () -> assertEquals(Map.of(), result.templates(), "No template is proposed for an unchecked package"),
@@ -171,7 +175,8 @@ class CommandNameLookupTest {
     void lookupProposesForNpmPackage(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\",\"check\":\"eslint .\"}}");
 
-        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("npm"), Set.of("test", "check"), false);
+        var result = CommandNameLookup.lookup(packageRoot, packageRoot, RECORDS.require("npm"), Set.of("test", "check"),
+                false);
 
         assertAll(
                 () -> assertEquals(npm("check"), result.templates().get("quality-gate"),
@@ -179,6 +184,21 @@ class CommandNameLookupTest {
                 () -> assertEquals(npm("test"), result.templates().get("verify"),
                         "The lookup proposes run test for verify"),
                 () -> assertNull(result.otherPackageManager(), "An npm package names no other manager"));
+    }
+
+    @Test
+    @DisplayName("an npm lookup in a declared pnpm workspace names pnpm and proposes nothing")
+    void npmLookupInPnpmWorkspace(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages:\n- 'packages/*'\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\",\"check\":\"eslint .\"}}");
+
+        var result = CommandNameLookup.lookup(child, root, RECORDS.require("npm"), Set.of("test", "check"), false);
+
+        assertAll(
+                () -> assertEquals(Map.of(), result.templates(), "No template is proposed for a workspace member"),
+                () -> assertEquals("pnpm", result.otherPackageManager(),
+                        "The lookup names the pnpm workspace manager"));
     }
 
     @Test
