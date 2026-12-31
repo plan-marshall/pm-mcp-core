@@ -15,17 +15,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The intake-in-progress marker: a marker whose confirmation holds its lock is live, a marker without the lock or with
- * an invalid body is not (Kits § Intake; ADR runtime-kit/021).
+ * The intake-in-progress marker: a marker whose confirmation holds its lock in another process is live, a marker
+ * without the lock or with an invalid body is not (Kits § Intake; ADR runtime-kit/021).
  */
 @EnableGeneratorController
 @DisplayName("Kit intake marker")
@@ -51,17 +49,18 @@ class KitIntakeMarkerTest {
         return ProcessHandle.current().pid() + "\n" + started + "\nintake";
     }
 
-    private FileChannel openMarker() throws IOException {
-        return FileChannel.open(marker(), StandardOpenOption.READ, StandardOpenOption.WRITE);
-    }
-
     @Test
-    @DisplayName("a marker locked by a live confirmation is live")
-    void lockedMarkerIsLive() throws Exception {
+    @DisplayName("a marker locked by another process's live confirmation is live")
+    void lockedByAnotherProcessIsLive() throws Exception {
         writeMarker(liveContent());
-        try (var channel = openMarker(); var lock = channel.lock()) {
-            assertTrue(KitIntakeRecorder.intakeInProgress(base, ITEM), "the locked marker is an intake in progress");
-        }
+        var holder = KitIntakeMarkerProcess.lock(marker());
+        var live = KitIntakeRecorder.intakeInProgress(base, ITEM);
+        KitIntakeMarkerProcess.unlock(holder);
+        var stale = KitIntakeRecorder.intakeInProgress(base, ITEM);
+
+        assertAll("the locked marker",
+                () -> assertTrue(live, "the locked marker is an intake in progress"),
+                () -> assertFalse(stale, "the released marker is stale"));
     }
 
     @Test
@@ -77,11 +76,14 @@ class KitIntakeMarkerTest {
     @DisplayName("a locked marker whose intake area is missing is not live")
     void missingIntakeAreaIsNotLive() throws Exception {
         writeMarker(liveContent());
-        try (var channel = openMarker(); var lock = channel.lock()) {
+        var holder = KitIntakeMarkerProcess.lock(marker());
+        try {
             KitIntakeRecorder.delete(KitIntakeRecorder.area(base, "intake"));
 
             assertFalse(KitIntakeRecorder.intakeInProgress(base, ITEM),
                     "the missing intake area leaves no live window");
+        } finally {
+            KitIntakeMarkerProcess.unlock(holder);
         }
     }
 

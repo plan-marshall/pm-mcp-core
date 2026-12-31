@@ -30,10 +30,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -398,25 +396,27 @@ class KitSkillReadTest {
             var updated = item.toBuilder().digests(updatedDigests).build();
             var revision = fixture.registry.update(updated, fixture.registry.read().revision()).revision();
             var marker = KitIntakeRecorder.inProgressMarker(base, itemId);
+            Process holder = null;
             try {
                 Files.createDirectories(marker.getParent());
                 Files.createDirectories(KitIntakeRecorder.area(base, "intake"));
                 var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
                 Files.writeString(marker, ProcessHandle.current().pid() + "\n" + started + "\nintake");
-                try (var channel = FileChannel.open(marker, StandardOpenOption.READ, StandardOpenOption.WRITE);
-                        var lock = channel.lock()) {
-                    var result = read();
+                holder = KitIntakeMarkerProcess.lock(marker);
+                var result = read();
 
-                    assertAll(
-                            () -> assertInstanceOf(Result.Refused.class, result, "the read refuses in the window"),
-                            () -> assertEquals(revision, fixture.registry.read().revision(),
-                                    "the intake's revision stands"),
-                            () -> assertEquals(updated, fixture.registry.read().registered().get(itemId),
-                                    "the entry stays as the intake recorded it"));
-                }
+                assertAll(
+                        () -> assertInstanceOf(Result.Refused.class, result, "the read refuses in the window"),
+                        () -> assertEquals(revision, fixture.registry.read().revision(),
+                                "the intake's revision stands"),
+                        () -> assertEquals(updated, fixture.registry.read().registered().get(itemId),
+                                "the entry stays as the intake recorded it"));
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             } finally {
+                if (holder != null) {
+                    KitIntakeMarkerProcess.unlock(holder);
+                }
                 try {
                     Files.deleteIfExists(marker);
                 } catch (IOException _) {
@@ -457,12 +457,14 @@ class KitSkillReadTest {
             var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
                     intake.update(directoryRequest(itemId, directory)), "the active item reaches the confirmation");
             var seen = new AtomicBoolean();
+            var otherProcessSeen = new AtomicBoolean();
             var readDuring = new AtomicReference<Result>();
             var statusDuring = new AtomicReference<KitStatus>();
             fixture.storeWritesBeforeTheFailure = 0;
             fixture.nextStoreWriteFails = true;
             fixture.beforeStoreWriteFails = () -> {
                 seen.set(KitIntakeRecorder.intakeInProgress(base, itemId));
+                otherProcessSeen.set(KitIntakeMarkerProcess.probe(base, itemId));
                 readDuring.set(new KitSkillRead(base, fixture.registry, fixture.rules, BOUNDS).read(itemId).orElseThrow());
                 statusDuring.set(fixture.registry.read().registered().get(itemId).status());
             };
@@ -471,6 +473,7 @@ class KitSkillReadTest {
 
             assertAll("The intake marker",
                     () -> assertTrue(seen.get(), "the marker is present during the commit"),
+                    () -> assertTrue(otherProcessSeen.get(), "another process sees the marker live"),
                     () -> assertInstanceOf(Result.Refused.class, readDuring.get(),
                             "a read in the window refuses without writing"),
                     () -> assertEquals(KitStatus.active(), statusDuring.get(),
@@ -498,10 +501,12 @@ class KitSkillReadTest {
             Files.writeString(installed, "# " + word() + "\n");
 
             var result = readWithFixture();
+            var otherProcessLive = KitIntakeMarkerProcess.probe(base, itemId);
 
             assertAll("The leftover marker",
                     () -> assertInstanceOf(Result.Refused.class, result, "the read refuses the changed skill"),
                     () -> assertFalse(KitIntakeRecorder.intakeInProgress(base, itemId), "the leftover marker is stale"),
+                    () -> assertFalse(otherProcessLive, "another process sees the leftover marker stale"),
                     () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
                             fixture.registry.read().registered().get(itemId).status(),
                             "the refusal is written despite the leftover marker"));
