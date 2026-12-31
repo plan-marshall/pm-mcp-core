@@ -61,12 +61,12 @@ would read as an option) are refused. `COMMAND_NAME_VERBS` is the single compile
 `BuildSystemRecordValidatorTest` ties it to the schema's enumeration. The map keeps `TreeMap` order behind an
 unmodifiable view, and each list is immutable.
 
-|`CommandNameLookup` |The pure lookup: `propose(record, names, pwEnrolled)` answers the first defined name per verb as an
-`Argv` template — `run <name>` with `--workspace {module}` for npm, `<name>` with `{module}` for `pw`; a verb without a
-name is absent, and no enrolled `pw` means no proposal for `pyproject`. `lookup(packageRoot, workspaceRoot, record,
-names, pwEnrolled)` asks the package-manager check and answers `Result(templates, otherPackageManager)`, proposing
-nothing for a package of another manager or one whose descriptor cannot be checked; the manager's name stands in
-`otherPackageManager`.
+|`CommandNameLookup` |The pure lookup: `propose(buildSystemRecord, names, pwEnrolled)` answers the first defined name per
+verb as an `Argv` template — `run <name>` with `--workspace {module}` for npm, `<name>` with `{module}` for `pw`; a verb
+without a name is absent, and no enrolled `pw` means no proposal for `pyproject`. `lookup(packageRoot, workspaceRoot,
+buildSystemRecord, names, pwEnrolled)` asks the package-manager check and answers `Result(templates,
+otherPackageManager)`, proposing nothing for a package of another manager or one whose descriptor cannot be checked;
+the manager's name stands in `otherPackageManager`.
 
 |`OtherPackageManager` |The one package-manager check both the lookup and an npm job ask: `inspect(packageRoot)` and
 `inspect(packageDirectory, workspaceRoot)` answer an `Inspection` — `Npm`, `Other(manager)` or `Unchecked(reason)` —

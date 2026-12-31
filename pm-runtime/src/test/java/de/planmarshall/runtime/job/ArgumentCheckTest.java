@@ -672,6 +672,25 @@ class ArgumentCheckTest {
         }
 
         @Test
+        @DisplayName("the root package is recognised by the module id discovery derives from its name")
+        void rootPackageSanitizedModuleIds() throws Exception {
+            assertRootModuleId("@scope/app", "scope-app");
+            assertRootModuleId("", "module-");
+            var longName = "a".repeat(60);
+            assertRootModuleId(longName, longName.substring(0, 57));
+        }
+
+        private void assertRootModuleId(String name, String module) throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"" + name + "\"}");
+            var enrolled = withNpmTemplate();
+
+            var arguments = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, module);
+
+            assertEquals(List.of("run", "test"), arguments.arguments(),
+                    "the derived root module id omits the group");
+        }
+
+        @Test
         @DisplayName("a member job keeps the module-argument group")
         void memberKeepsGroup() throws Exception {
             Files.writeString(fixture.root.resolve("package.json"),

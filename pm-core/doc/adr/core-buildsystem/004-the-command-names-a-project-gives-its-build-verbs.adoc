@@ -84,9 +84,10 @@ array of tables or a multi-line string beside its aliases is readable again.
   package name with an optional version after a non-leading `@`, so `@pnpm/exe@9` is `@pnpm/exe`; any other text
   answers `another package manager` without repeating it. The reason a `package.json` is refused names why: `not valid
   JSON` is kept for text that is none, and a member that occurs twice is named as such with bounded text.
-* *The package at the root.* A job of npm scoped to the package at the root of the tree leaves the module-argument group
-  out for every source of the template, so npm runs the script of the package it stands in; a job scoped to a member
-  keeps the group. The job's record, budget key and ledger row name the module as before.
+* *The package at the root.* A job of npm scoped to the package at the root of the tree — named by its path `.` or by
+  the module id discovery derives from the name its descriptor declares — leaves the module-argument group out for
+  every source of the template, so npm runs the script of the package it stands in; a job scoped to a member keeps the
+  group. The job's record, budget key and ledger row name the module as before.
 
 == Source
 

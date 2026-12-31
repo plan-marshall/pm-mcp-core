@@ -86,7 +86,10 @@ import de.planmarshall.core.store.JobRecord.Status;
 import de.planmarshall.core.store.JobRecordStore;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
+import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.Binding;
+import de.planmarshall.core.store.ProjectEnrolment.Build;
+import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 import de.planmarshall.core.store.ProjectEnrolment.Interpreter;
 import de.planmarshall.core.store.ProjectEnrolment.ProjectScript;
@@ -975,6 +978,7 @@ class TreeSetupJobTest {
     private void assertNpmStopsAlone(String packageJson, @Nullable String lockfile) throws IOException {
         npmInstalled();
         for (var directory : List.of(fixture.root, tree)) {
+            Files.writeString(directory.resolve("pom.xml"), "<project/>");
             Files.writeString(directory.resolve("package.json"), packageJson);
             if (lockfile != null) {
                 Files.writeString(directory.resolve(lockfile), "");
@@ -1006,6 +1010,53 @@ class TreeSetupJobTest {
     @DisplayName("an uncheckable package.json at the root stops npm alone: script, Maven build and worker run")
     void uncheckablePackageJsonStopsNpmAlone() throws Exception {
         assertNpmStopsAlone("{\"packageManager\":", null);
+    }
+
+    // Contract: the canonical budget key grammar and the TAP lines of the npm parser.
+    @Test
+    @DisplayName("an npm job scoped to the root package records the module and runs without --workspace")
+    void npmRootRecordNamesModule() throws Exception {
+        Files.writeString(fixture.tools.get(HostToolName.NPM), inFixture("""
+                #!/bin/sh
+                case "$1" in
+                  ci|install) echo "added 1 package, and audited 2 packages in 83ms"; exit 0 ;;
+                esac
+                echo "$*" >> @BESIDE@/npm-args
+                echo "TAP version 13"
+                echo "ok 1 - it works"
+                echo "1..1"
+                echo "# tests 1"
+                echo "# pass 1"
+                echo "# fail 0"
+                """));
+        enrolment = fixture.enrolment();
+        enrol(WorkerKind.TREE_SETUP);
+        var npmTemplate = new Argv(List.of(new Argv.Literal("run"), new Argv.Literal("test"),
+                new Argv.ModuleGroup(List.of("--workspace", "{module}"))));
+        enrolment = fixture.enrol(JobEnrolmentFixture.withBuild(enrolment,
+                new Build(Map.of(BuildSystem.NPM, new TreeMap<>(Map.of("module-tests", npmTemplate))), Map.of())));
+        Files.writeString(tree.resolve("package.json"), "{\"name\":\"app\"}");
+
+        var root = settled(started(runner.start(new JobRunner.StartRequest<>(JobId.Kind.BUILD, WORKSPACE,
+                "npm:module-tests@app", 60, new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null),
+                new JobRequest(fixture.project, tree.toString(), live, Set.of("app", "child"),
+                        new JobRequest.HostToolBuild("module-tests", "app")), null))));
+        var member = settled(started(runner.start(new JobRunner.StartRequest<>(JobId.Kind.BUILD, WORKSPACE,
+                "npm:module-tests@child", 60, new BudgetDerivation(BudgetDerivation.Kind.FLOOR_DEFAULT, null),
+                new JobRequest(fixture.project, tree.toString(), live, Set.of("app", "child"),
+                        new JobRequest.HostToolBuild("module-tests", "child")), null))));
+        var calls = Files.readAllLines(fixture.beside.resolve("npm-args"));
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, root.fate(), "the root npm job runs to its end"),
+                () -> assertEquals("npm:module-tests@app", root.budgetKey(),
+                        "the root job record names the module"),
+                () -> assertEquals(Fate.SUCCEEDED, member.fate(), "the member npm job runs to its end"),
+                () -> assertEquals("npm:module-tests@child", member.budgetKey(),
+                        "the member job record names the module"),
+                () -> assertTrue(calls.contains("run test"), "the root job ran without the workspace flag"),
+                () -> assertTrue(calls.contains("run test --workspace child"),
+                        "the member job keeps the workspace flag"));
     }
 
     @Test

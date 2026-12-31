@@ -225,14 +225,13 @@ public class OtherPackageManager {
      *
      * @param packageDirectory the directory of the package
      * @param workspaceRoot    the root the descriptor's real path must lie in
-     * @return the declared name; empty where the descriptor is missing, unreadable or names no package
+     * @return the declared name, possibly blank; empty where the descriptor is missing, unreadable or declares none
      */
     public static Optional<String> packageName(Path packageDirectory, Path workspaceRoot) {
         Objects.requireNonNull(packageDirectory, "packageDirectory");
         Objects.requireNonNull(workspaceRoot, "workspaceRoot");
         return switch (readPackageJson(packageDirectory, workspaceRoot)) {
-            case DescriptorRead.Read(var descriptor) ->
-                Optional.ofNullable(descriptor.name()).filter(name -> !name.isBlank());
+            case DescriptorRead.Read(var descriptor) -> Optional.ofNullable(descriptor.name());
             default -> Optional.empty();
         };
     }

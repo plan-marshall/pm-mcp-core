@@ -328,7 +328,7 @@ class OtherPackageManagerTest {
                 "a throwing YAML reader is reported unchecked");
     }
 
-    // Contract: pattern forms named in Domain Extensions § Commands a Project Names Itself.
+    // Contract: the pattern forms the check treats as unknown (ADR core-buildsystem/004, build-system guide).
     @ParameterizedTest(name = "{0}")
     @CsvSource({"packages/[ab]", "packages/+(a|b)"})
     @DisplayName("an unknown workspace pattern form under another manager is reported unchecked")
