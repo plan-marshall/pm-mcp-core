@@ -24,4 +24,4 @@ The validator becomes a list of checks, and pm's own run as a rule set in the co
 
 ## Sequencing and Surface Notes
 
-- SE-05 needs SE-10, SE-13 needs SE-05 and SE-12 and waits outside for cuioss/cui-workflow#74, points 1 and 2. Disjoint from WS-02 but for the package `dialect`, which both extend.
+- SE-05 needs SE-10, SE-13 needs SE-05 and SE-12. Disjoint from WS-02 but for the package `dialect`, which both extend.

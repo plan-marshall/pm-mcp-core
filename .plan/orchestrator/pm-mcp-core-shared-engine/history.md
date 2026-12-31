@@ -82,3 +82,12 @@ Moved from `epic.md`. Closed by the merge of pull request 76 there (`7f4df28`, A
 - **The core refuses a unit whose act declares a parameter `text?`** (F1). `BindingCheck.act` compares the optional flag, pm compares name, type and bounds. A unit pm admits does not run then (PLAN-SE-03, PLAN-SE-05). No declaration of the dialect fits both forms, so it is a matter of `cui-workflow`: asked at #70 on the operator's word (issuecomment-8224005552), not answered yet.
   Answered: an act may require what its action leaves optional. PLAN-SE-09, deliverable 4, declares the parameters of an action optional.
 - **cuioss/cui-workflow#70 and #73** land. Trigger: their merge and the snapshot behind it; then compare the merged form with PLAN-SE-03 and -05 (_Waits outside_), and only then `next`.
+
+## Settled on 2026-12-31: the landing of cui-workflow#73 and #74
+
+Answered by the pull requests 77 and 79 of `cuioss/cui-workflow` (`60b736b`), and for the red build by PLAN-CL-122 (#1379). The entries as they stood in `epic.md`:
+
+- **The new snapshot of #73 turns a test of `main` red.** `version.cui-workflow` is a `SNAPSHOT` that each build fetches anew (`.mvn/settings.xml`, `updatePolicy` `always`), and `Mutations.GAPS` pins nine lines the core refuses; #73 admits six of them without a change here (`entry state`, `link next state`, `detour:state`, three lists as a default). From its publication `PlanUnitReaderTest` fails in every pull request of the repository. PLAN-SE-09 takes it as the first plan after the wait.
+- **The core cannot bind an input with a default or a slot, and refuses `plan.aborted`** (they block PLAN-SE-11 and PLAN-SE-12, and through them PLAN-SE-03 and PLAN-SE-13; read on 2026-12-30, not run). `CallsCheck.isOwed` and `Passage.call` ask the resolver only for a type of the dialect; `GraphCheck` refuses a state that no route reaches. Asked as cuioss/cui-workflow#74, points 1 and 2.
+- **cuioss/cui-workflow#74** is answered and lands. Trigger: an answer there, or its merge; then PLAN-SE-11, -12, -03 and -13 are compared with it, PLAN-SE-10 for point 5, PLAN-SE-15 for point 6 and PLAN-SE-17 for the diagram.
+- **cuioss/cui-workflow#73** lands. Trigger: its merge and the snapshot behind it; then compare the merged form with PLAN-SE-09, and with -10, -11, -12, -03, -05 and -13 (_Waits outside_), and only then `next`.
