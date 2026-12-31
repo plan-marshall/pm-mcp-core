@@ -179,8 +179,8 @@ logs of ESLint and `tsc` name no module, so their population is `Unknown` by des
 name the source folder (`src`) of a module whose label comes from the path of its tests (`tests`). A passing run of such
 a gate therefore got no fresh row, and a red that stood on the base never a `baseline_red` row.
 
-For a gate that claims no tests — every gate that is not `test`, `module-tests`, `verify`, `coverage` or
-`integration-tests` — whose footprint modules are all of the npm family, or all of the Python family, the scope of the
+For a gate that claims no tests — every gate that is not `module-tests`, `verify`, `coverage`, `integration-tests` or
+`e2e` (`test` is no canonical verb) — whose footprint modules are all of the npm family, or all of the Python family, the scope of the
 command now decides in place of the log:
 
 * a command that names no module covers every module of the footprint;

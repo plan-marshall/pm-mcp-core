@@ -2105,9 +2105,9 @@ The shared workflow core `de.cuioss:workflow-core`, which `pm-workflow` alone co
 |===
 |Item |Source |What is owed |Recipient (repository / package) |Waits on it
 
-|Five productions of the workflow language without a place in a dialect
+|Three productions of the workflow language without a place in a dialect
 |PLAN-SE-01 deliverable 3
-|A place in the core for five productions the parser of the product reads and the core refuses: a reserved word as the id of a link, as its suffix and as the name of an entry; `text[low..high]` as the type of an input; a list as an `input_default`; a format other than 1 handed to the dialect; and a placeholder other than `<entity>` in the id of a link (link:../../pm-workflow/doc/developer/workflow-dialect.adoc#gaps[Plan Dialect Developer Guide § Productions without a Place]). `PlanUnitReaderTest` pins each as a difference until then.
+|A place in the core for three productions the parser of the product reads and the core refuses: `text[low..high]` as the type of an input; a format other than 1 handed to the dialect; and a placeholder other than `<entity>` in the id of a link (link:../../pm-workflow/doc/developer/workflow-dialect.adoc#gaps[Plan Dialect Developer Guide § Productions without a Place]). `PlanUnitReaderTest` pins each as a difference until then. The reserved-word and list-default gaps closed with the current workflow-core snapshot.
 |`cuioss/cui-workflow`, issue 73
 |none of the index; the plan of the shared-engine epic that removes the parser of the product
 |===
