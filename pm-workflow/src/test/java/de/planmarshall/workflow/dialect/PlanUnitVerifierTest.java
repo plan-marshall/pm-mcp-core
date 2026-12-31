@@ -9,11 +9,14 @@
  */
 package de.planmarshall.workflow.dialect;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -25,6 +28,43 @@ import org.junit.jupiter.api.Test;
 class PlanUnitVerifierTest {
 
     private static final String DEFAULTS = "unit-fixtures/defaults/";
+
+    // The rule id, the state ids of the plan vocabulary and the fixture are contracts of the workflow language.
+    private static final String ABORT_TERMINALS = """
+            ---
+            name: Demo
+            description: A unit that declares the abort terminals without a route to them.
+            type: workflow
+            icon: workflow.default
+            modification_date: 2026-01-15
+            version: 0.1.0
+            author: plan-marshall
+            ---
+            workflow demo version 1 format 1
+            scope plan
+            start demo.begin
+            state demo.begin
+                auto test.proceed
+                    done -> demo.done
+            state demo.done terminal done success
+            state plan.aborted terminal aborted failure
+            state epic.aborted terminal aborted failure
+            state demo.stray
+                auto test.proceed
+                    done -> demo.done
+            """;
+
+    @Test
+    @DisplayName("takes the abort terminals for states the engine enters and refuses another unreached state")
+    void abortTerminalsAreEnteredByTheEngine() {
+        var findings = PlanUnitVerifier.verify(Map.of("demo.pmwf", ABORT_TERMINALS), PlanDialectTest.context())
+                .stream().filter(finding -> finding.rule().equals("verify.graph")).toList();
+
+        assertAll(
+                () -> assertEquals(1, findings.size(), "only the stray state is unreached"),
+                () -> assertTrue(findings.getFirst().message().contains("'demo.stray'"),
+                        "the finding names the stray state"));
+    }
 
     @Test
     @DisplayName("find, in the default units the product admits, two unrouted outcomes")

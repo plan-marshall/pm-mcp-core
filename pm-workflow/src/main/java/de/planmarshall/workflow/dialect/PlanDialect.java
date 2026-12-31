@@ -23,6 +23,7 @@ import de.cuioss.workflow.spi.ClauseSpec;
 import de.cuioss.workflow.spi.Dialect;
 import de.cuioss.workflow.spi.Finding;
 import de.planmarshall.workflow.unit.VerificationContext;
+import de.planmarshall.workflow.verify.check.PlanVocabulary;
 
 /**
  * The plan dialect: the one value that tells the shared workflow core what the workflow language of the product adds
@@ -74,7 +75,8 @@ public class PlanDialect {
         var builder = Dialect.<Object, Object>builder()
                 .words(PlanWords.words())
                 .options(PlanWords.options())
-                .otherFormat(PlanDialect::otherFormat);
+                .otherFormat(PlanDialect::otherFormat)
+                .enteredByClient((unit, state) -> PlanVocabulary.ABORT_TERMINALS.contains(state.id()));
         clauses.forEach(builder::clause);
         for (var kind : PlanStepKind.Kind.values()) {
             builder.stepKind(new PlanStepKind(kind, context));
