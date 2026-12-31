@@ -21,6 +21,7 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -136,6 +137,7 @@ public class BuildSystemRecordValidator {
      * @param mutationParsers  the ids of the compiled mutation report parsers
      * @since 0.1
      */
+    @Builder
     public record Registries(Set<String> discoveryParsers, Set<String> logParsers, Set<String> coverageParsers,
     Set<String> mutationParsers) {
 

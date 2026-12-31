@@ -14,6 +14,7 @@ de.planmarshall.core.build.ParsedBuild=validated
 de.planmarshall.core.build.TestCounts$Measured=validated
 de.planmarshall.core.build.TestScopeDivergence$Resolution=validated
 de.planmarshall.core.build.UncoveredChanges=validated
+de.planmarshall.core.buildsystem.BuildSystemRecordValidator$Registries=validated
 de.planmarshall.core.catalogue.CatalogueChange$Request=null
 de.planmarshall.core.catalogue.CatalogueDescriptor=validated
 de.planmarshall.core.catalogue.CatalogueRequest=null
