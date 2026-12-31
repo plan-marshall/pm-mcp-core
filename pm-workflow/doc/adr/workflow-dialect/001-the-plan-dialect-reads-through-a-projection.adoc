@@ -48,7 +48,7 @@ has no place for.
 * The core prints a unit as it was read, the printer of the product in the order of the grammar. `Canonical` brings
   a unit into that order before the core prints it; the text is then the one `WorkflowPrinter` writes.
 * A production the core has no place for is reported to `cuioss/cui-workflow` and pinned in a test as a difference;
-  it is not built around. Five are known
+  it is not built around. Three are known
   (link:../../developer/workflow-dialect.adoc#gaps[Productions without a Place]). The one exception is the word
   `consult`, which a unit of the test resources writes as the id of a link: the dialect leaves it out of the reserved
   words it hands the core and refuses it itself wherever the product does.
@@ -64,7 +64,7 @@ has no place for.
   product does not, and the comparison would depend on which primitives a test registers.
 * *Rebuild the typed frontmatter from the fields of the core.* The field rules of the product (the icon, the caps of
   a range, the place of a description) would exist twice. They stay in their one reader.
-* *Work around the five productions in the dialect*, for example by rewriting the text before the core reads it. The
+* *Work around the productions without a place in the dialect*, for example by rewriting the text before the core reads it. The
   places of every finding would move, and the core would never learn that a second consumer needs them.
 
 == Consequences
