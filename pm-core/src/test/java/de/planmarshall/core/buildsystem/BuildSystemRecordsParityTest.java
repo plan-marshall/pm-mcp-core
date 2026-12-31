@@ -143,15 +143,21 @@ class BuildSystemRecordsParityTest {
                 "Gradle omits the integration-tests default");
     }
 
-    // Contract: the arguments of the shipped Python quality gate; the parser reads the concise format of ruff alone.
+    // Contract: Domain Extensions § Commands a Project Names Itself names these two literals and no template name.
     @Test
-    @DisplayName("the pyproject quality gate asks ruff for the format the parser reads")
-    void pyprojectQualityGateAsksForTheConciseFormat() {
-        var template = RECORDS.require("pyproject").canonicalTemplates().get("quality-gate");
+    @DisplayName("no shipped template of npm or pyproject calls a project command name")
+    void noShippedTemplateCallsAProjectCommandName() {
+        var npm = RECORDS.require("npm").canonicalTemplates();
+        var pyproject = RECORDS.require("pyproject").canonicalTemplates();
 
-        assertEquals(List.of("-m", "ruff", "check", ".", "--output-format=concise"),
-                template.elements().stream().map(Argv.Literal.class::cast).map(Argv.Literal::value).toList(),
-                "The quality gate asks for the concise format");
+        assertAll(
+                () -> assertEquals(Set.of("prepare", "install"), npm.keySet(),
+                        "npm keeps only prepare and install templates"),
+                () -> assertEquals(Argv.of("ci"), npm.get("prepare"), "npm prepare stays the literal ci"),
+                () -> assertEquals(Argv.of("install"), npm.get("install"),
+                        "npm install is the literal install command"),
+                () -> assertEquals(Set.of(), pyproject.keySet(),
+                        "pyproject ships no default template that guesses a name"));
     }
 
     @Test

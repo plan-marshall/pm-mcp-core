@@ -102,7 +102,7 @@ class BuildOutputParserTest {
                 {"format_version":1,"records":[
                   {"build_system_id":"maven","served_domain":"maven",
                    "classify_globs":[{"glob":"pom.xml","role":"config","build_class":"verify"}],
-                   "wrappers":["mvnw"],"canonical_templates":{"verify":["verify"]},
+                   "wrappers":["mvnw"],"canonical_templates":{"verify":["verify"]},"command_names":{},
                    "discovery_templates":{"modules":["help:all-profiles"]},
                    "discovery":"maven","log_parser":"maven","coverage_parser":"jacoco","enabled":false}
                 ],"retired":[]}

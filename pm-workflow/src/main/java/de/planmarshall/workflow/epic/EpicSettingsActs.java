@@ -26,6 +26,7 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicIdentityStore;
 import de.planmarshall.core.store.EpicMark;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * The operator's settings acts on an epic (Model Work § An Epic's Actions; PM-WF-23): the automatic toggle, a change of
@@ -59,14 +60,17 @@ public final class EpicSettingsActs {
     private final EpicHeaderStore store;
     @Nullable
     private final String machineTerminalReason;
+    private final boolean projectReleased;
 
     /**
      * @param store                 the header store of the epic
      * @param machineTerminalReason the machine scope's terminal reason, or {@code null} while the epic lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
      */
-    public EpicSettingsActs(EpicHeaderStore store, @Nullable String machineTerminalReason) {
+    public EpicSettingsActs(EpicHeaderStore store, @Nullable String machineTerminalReason, boolean projectReleased) {
         this.store = Objects.requireNonNull(store, "store");
         this.machineTerminalReason = machineTerminalReason;
+        this.projectReleased = projectReleased;
     }
 
     /**
@@ -135,8 +139,8 @@ public final class EpicSettingsActs {
      * Changes the epic's identity mark in its settings. The guard of an ended epic (its header lifecycle terminal or
      * its machine scope recording a terminal reason), the pair check among the active epics of the project and the
      * write of the epic's machine-side record are one atomic step under the epic lock in
-     * {@link EpicIdentityActs#changeInSettings}; an ended epic refuses with {@code act_not_available} and keeps its
-     * stored mark.
+     * {@link EpicIdentityActs#changeInSettings}; an ended epic refuses with {@code epic_ended}, a released project with
+     * {@code project_released} before it, and keeps its stored mark.
      *
      * @param identity    the store of the epic's machine-side identity record
      * @param requested   the new identity mark
@@ -152,7 +156,8 @@ public final class EpicSettingsActs {
         Objects.requireNonNull(requested, "requested");
         Objects.requireNonNull(epics, "epics");
         Objects.requireNonNull(events, "events");
-        return EpicIdentityActs.changeInSettings(identity, store, machineTerminalReason, requested, epics, events);
+        return EpicIdentityActs.changeInSettings(identity, store, machineTerminalReason, projectReleased, requested,
+                epics, events);
     }
 
     private Result apply(EpicAct act, String operation, String channel, @Nullable String deviceId, Instant at,
@@ -161,8 +166,9 @@ public final class EpicSettingsActs {
         Objects.requireNonNull(at, "at");
         try {
             var updated = store.update(current -> {
-                if (!EpicActGuard.offers(current, machineTerminalReason, act)) {
-                    throw new ActRefused();
+                var refusal = EpicActGuard.refusal(current, machineTerminalReason, projectReleased, act);
+                if (refusal.isPresent()) {
+                    throw new ActRefused(refusal.get());
                 }
                 return change.apply(current);
             });
@@ -184,8 +190,8 @@ public final class EpicSettingsActs {
                     .details(Map.copyOf(details))
                     .build();
             return new Applied(updated, audit, OPERATOR_ACTION);
-        } catch (ActRefused _) {
-            return new Refused(EpicActGuard.ACT_NOT_AVAILABLE);
+        } catch (ActRefused refused) {
+            return new Refused(refused.refusal.wireName());
         }
     }
 
@@ -226,10 +232,14 @@ public final class EpicSettingsActs {
     }
 
     private static final class ActRefused extends RuntimeException {
+
         private static final long serialVersionUID = 1L;
 
-        private ActRefused() {
+        private final PlanActRefusal refusal;
+
+        private ActRefused(PlanActRefusal refusal) {
             super(null, null, false, false);
+            this.refusal = refusal;
         }
     }
 }

@@ -65,7 +65,9 @@ A build without a process feeds nothing that measures: no baseline, no escalatio
 diagnostics with those of the base.
 
 The root package alone is prepared. A package in a subfolder with a lockfile of its own is not, until the enrolment
-knows its templates (PLAN-CL-121). The start of a language server does not wait for a preparation.
+knows its templates (`build.package_templates` with their `prepare`). The right owner of those templates is this epic,
+the epic `pm-mcp-core-architecture` (PLAN-AR-40), not PLAN-CL-121. The start of a language server does not wait for a
+preparation.
 
 == Source
 

@@ -12,6 +12,7 @@ package de.planmarshall.workflow.epic;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 
@@ -19,16 +20,23 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * Answers whether an epic offers an act of Model Work § An Epic's Actions: an epic that has ended refuses every writing
- * act, while chat stays read-only and offered, and an active or a decomposing epic offers them all.
+ * act with {@code epic_ended}, an act of a released project with {@code project_released} before it, while chat stays
+ * read-only and offered, and an active or a decomposing epic offers them all.
  * <p>
  * An epic has ended when its header's lifecycle is {@code terminal} or its machine scope records a terminal reason
  * ({@code completed}, {@code cancelled} or {@code released}). The header alone is not the test: a released epic keeps
  * its ledger header unchanged and records {@code released} in the machine store only, and the archive move sets
  * {@code lifecycle} {@code terminal} with {@code archived_at} before it lands, so an archive committed but not yet
  * landed already reads ended here.
+ * <p>
+ * Whether the project is released is a fact the caller hands in, as {@link
+ * de.planmarshall.workflow.primitive.StartGate} has its lifecycle fact; the guard reads no enrolment. An epic ended by
+ * a release answers {@code project_released} only while the project is released now: a project can be enrolled again,
+ * and its old epic is then ended and nothing more.
  * <p>
  * The acts refused on an ended epic are the closed list {@link #refusedWhenEnded()}; the completeness test asserts that
  * it covers {@link EpicAct} at run time, so a writing act added without its rule fails the test rather than opening a
@@ -38,9 +46,6 @@ import de.planmarshall.core.store.EpicHeader;
  */
 @UtilityClass
 public class EpicActGuard {
-
-    /** The refusal of an act an epic does not offer. */
-    public static final String ACT_NOT_AVAILABLE = "act_not_available";
 
     private static final EnumSet<EpicAct> REFUSED_WHEN_ENDED = EnumSet.of(
             EpicAct.NEXT_PLAN,
@@ -70,22 +75,36 @@ public class EpicActGuard {
     }
 
     /**
-     * @param ended whether the epic has ended, as {@link #ended(EpicHeader, String)} answers it
-     * @param act   the act
-     * @return whether the epic offers the act
+     * Why the epic refuses the act, or empty when it offers it.
+     *
+     * @param header                the epic's ledger header
+     * @param machineTerminalReason the terminal reason the machine scope records, or {@code null} while it lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
+     * @param act                   the act
+     * @return {@code project_released} and then {@code epic_ended} for a writing act, empty while offered
      */
-    public static boolean offers(boolean ended, EpicAct act) {
+    public static Optional<PlanActRefusal> refusal(EpicHeader header, @Nullable String machineTerminalReason,
+            boolean projectReleased, EpicAct act) {
+        Objects.requireNonNull(header, "header");
         Objects.requireNonNull(act, "act");
-        return !ended || !REFUSED_WHEN_ENDED.contains(act);
+        if (!REFUSED_WHEN_ENDED.contains(act)) {
+            return Optional.empty();
+        }
+        if (projectReleased) {
+            return Optional.of(PlanActRefusal.PROJECT_RELEASED);
+        }
+        return ended(header, machineTerminalReason) ? Optional.of(PlanActRefusal.EPIC_ENDED) : Optional.empty();
     }
 
     /**
      * @param header                the epic's ledger header
      * @param machineTerminalReason the terminal reason the machine scope records, or {@code null} while it lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
      * @param act                   the act
      * @return whether the epic offers the act
      */
-    public static boolean offers(EpicHeader header, @Nullable String machineTerminalReason, EpicAct act) {
-        return offers(ended(header, machineTerminalReason), act);
+    public static boolean offers(EpicHeader header, @Nullable String machineTerminalReason, boolean projectReleased,
+            EpicAct act) {
+        return refusal(header, machineTerminalReason, projectReleased, act).isEmpty();
     }
 }

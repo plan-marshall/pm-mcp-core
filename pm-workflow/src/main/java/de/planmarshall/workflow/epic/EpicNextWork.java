@@ -32,6 +32,7 @@ import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.ReportFrom;
 import de.planmarshall.core.store.ReportKind;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * The decision of {@code epic.next-work} (Model Work § Epic Workflow, {@code state epic.next-work}): a pending operator
@@ -262,6 +263,7 @@ public final class EpicNextWork {
      *
      * @param header                 the epic header
      * @param machineTerminalReason  the machine scope's terminal reason, or {@code null}
+     * @param projectReleased        whether the project is released now, handed in by the caller
      * @param settings               the epic's settings
      * @param rows                   the epic's queue rows
      * @param duplicatePositions     the duplicate positions the listing reports
@@ -274,8 +276,8 @@ public final class EpicNextWork {
      * @param deviceId               the paired device, or {@code null}
      */
     @Builder
-    public record NextPlanRequest(EpicHeader header, @Nullable String machineTerminalReason, EpicSettings settings,
-    List<EpicQueueRow> rows, List<Integer> duplicatePositions, EpicLaunchability.Facts launchFacts,
+    public record NextPlanRequest(EpicHeader header, @Nullable String machineTerminalReason, boolean projectReleased,
+    EpicSettings settings, List<EpicQueueRow> rows, List<Integer> duplicatePositions, EpicLaunchability.Facts launchFacts,
     Map<String, Set<String>> declaredSurfaces, Map<String, EpicAdmission.Footprint> footprints,
     boolean confirmedOverScope, Instant at, String channel, @Nullable String deviceId) {
 
@@ -550,9 +552,13 @@ public final class EpicNextWork {
      */
     public NextPlanResult nextPlan(NextPlanRequest request) {
         Objects.requireNonNull(request, "request");
-        if (request.header().archivedAt() != null
-                || !EpicActGuard.offers(request.header(), request.machineTerminalReason(), EpicAct.NEXT_PLAN)) {
-            return new Refused(EpicActGuard.ACT_NOT_AVAILABLE);
+        var refusal = EpicActGuard.refusal(request.header(), request.machineTerminalReason(),
+                request.projectReleased(), EpicAct.NEXT_PLAN);
+        if (refusal.isPresent()) {
+            return new Refused(refusal.get().wireName());
+        }
+        if (request.header().archivedAt() != null) {
+            return new Refused(PlanActRefusal.ACT_NOT_AVAILABLE.wireName());
         }
         var effectiveFacts = request.launchFacts().withExistingPlanIds(plannedStarts);
         var decision = EpicAdmission.admit(admissionRequest(request.rows(), request.duplicatePositions(),

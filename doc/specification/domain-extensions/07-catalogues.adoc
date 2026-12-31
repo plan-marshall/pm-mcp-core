@@ -17,7 +17,7 @@ language servers, local MCP server templates, and providers (git hosts, CI, code
 records in a closed, versioned schema. The release ships the records, the operator adds, changes and switches off records
 at the levels of the machine and of a project, and a team file only selects. A record is data: the code it needs is
 compiled into the binary and chosen by an id. This part is the one statement of that contract; the specifications of
-the single catalogues link here and state only what is their own.
+the single catalogues link here and state only what is their own, and the `core.catalogue` store and loader primitives are described in link:../../../pm-core/doc/developer/core-catalogue.adoc[Core Catalogue Developer Guide].
 
 [#catalogue-contract]
 === The Record Contract

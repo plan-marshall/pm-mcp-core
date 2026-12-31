@@ -36,6 +36,7 @@ public final class PackageJsonParser {
      *
      * @param name            the package name, {@code null} where the file declares none
      * @param version         the package version, {@code null} where the file declares none
+     * @param packageManager  the declared {@code packageManager} field, {@code null} where the file declares none
      * @param workspaces      the declared {@code workspaces} globs, in document order
      * @param scripts         the declared script names
      * @param dependencies    the {@code dependencies} coordinates as {@code name@range}
@@ -43,12 +44,14 @@ public final class PackageJsonParser {
      * @since 0.1
      */
     @Builder
-    public record PackageJsonDescriptor(@Nullable String name, @Nullable String version, List<String> workspaces,
-    Set<String> scripts, List<String> dependencies, List<String> devDependencies) {
+    public record PackageJsonDescriptor(@Nullable String name, @Nullable String version,
+    @Nullable String packageManager, List<String> workspaces, Set<String> scripts, List<String> dependencies,
+    List<String> devDependencies) {
 
         /**
          * @param name            the package name
          * @param version         the package version
+         * @param packageManager  the declared package manager field
          * @param workspaces      the declared workspace globs
          * @param scripts         the declared script names
          * @param dependencies    the declared dependencies
@@ -89,8 +92,9 @@ public final class PackageJsonParser {
 
     private static PackageJsonDescriptor descriptor(Map<?, ?> members) {
         return new PackageJsonDescriptor(text(members.get("name")), text(members.get("version")),
-                workspaces(members.get("workspaces")), keys(members.get("scripts")),
-                coordinates(members.get("dependencies")), coordinates(members.get("devDependencies")));
+                text(members.get("packageManager")), workspaces(members.get("workspaces")),
+                keys(members.get("scripts")), coordinates(members.get("dependencies")),
+                coordinates(members.get("devDependencies")));
     }
 
     private static List<String> workspaces(Object value) {

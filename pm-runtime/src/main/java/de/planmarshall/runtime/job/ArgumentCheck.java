@@ -9,6 +9,8 @@
  */
 package de.planmarshall.runtime.job;
 
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -19,6 +21,8 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator;
+import de.planmarshall.core.buildsystem.OtherPackageManager;
+import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
@@ -109,13 +113,24 @@ class ArgumentCheck {
      */
     static VerifyNotResolvePipeline.Stage<Arguments> check(ProjectEnrolment enrolment, DefaultTemplates defaults,
             JobRequest request) {
+        return check(enrolment, defaults, request, Path.of(request.workingDirectory()));
+    }
+
+    static VerifyNotResolvePipeline.Stage<Arguments> check(ProjectEnrolment enrolment, DefaultTemplates defaults,
+            JobRequest request, Path workingDirectory) {
         if (request.target() instanceof ProjectScriptCall call && call.binding().workerKind() == WorkerKind.TREE_SETUP) {
             return refused(Reason.VERB_NOT_SUPPORTED, "a script of the kind %s is run by the runtime alone"
                     .formatted(WorkerKind.TREE_SETUP.wireName()));
         }
-        return prepares(request.target()) ? refused(Reason.VERB_NOT_SUPPORTED,
-                "the verb %s is run by the runtime alone".formatted(TreePreparation.VERB))
-                : checkOwn(enrolment, defaults, request);
+        if (prepares(request.target())) {
+            var managerRefusal = packageManagerRefusal(enrolment, request, workingDirectory);
+            if (managerRefusal.isPresent()) {
+                return managerRefusal.get();
+            }
+            return refused(Reason.VERB_NOT_SUPPORTED,
+                    "the verb %s is run by the runtime alone".formatted(TreePreparation.VERB));
+        }
+        return checkOwn(enrolment, defaults, request, workingDirectory);
     }
 
     /**
@@ -124,6 +139,15 @@ class ArgumentCheck {
      */
     static VerifyNotResolvePipeline.Stage<Arguments> checkOwn(ProjectEnrolment enrolment, DefaultTemplates defaults,
             JobRequest request) {
+        return checkOwn(enrolment, defaults, request, Path.of(request.workingDirectory()));
+    }
+
+    static VerifyNotResolvePipeline.Stage<Arguments> checkOwn(ProjectEnrolment enrolment, DefaultTemplates defaults,
+            JobRequest request, Path workingDirectory) {
+        var managerRefusal = packageManagerRefusal(enrolment, request, workingDirectory);
+        if (managerRefusal.isPresent()) {
+            return managerRefusal.get();
+        }
         return switch (request.target()) {
             case WrapperBuild(var wrapper, var verb, var module) -> build(enrolment, defaults, buildSystem(wrapper),
                     verb, module, request.modules());
@@ -132,6 +156,42 @@ class ArgumentCheck {
             case HostToolCall call -> hostToolCall(enrolment, call);
             case ProjectScriptCall call -> projectScript(enrolment, call);
         };
+    }
+
+    private static Optional<VerifyNotResolvePipeline.Stage<Arguments>> packageManagerRefusal(
+            ProjectEnrolment enrolment, JobRequest request, Path workingDirectory) {
+        if (request.target() instanceof HostToolBuild) {
+            var root = workspaceRoot(enrolment, request, workingDirectory);
+            return switch (OtherPackageManager.inspectInWorkspace(workingDirectory, root)) {
+                case Inspection.Other other -> Optional.of(refused(Reason.VERB_NOT_SUPPORTED,
+                        "the package manager %s is not npm".formatted(other.manager())));
+                case Inspection.Unchecked unchecked -> Optional.of(refused(Reason.VERB_NOT_SUPPORTED,
+                        "the package manager could not be checked: " + unchecked.reason()));
+                case Inspection.Npm _ -> Optional.empty();
+            };
+        }
+        return Optional.empty();
+    }
+
+    private static Path workspaceRoot(ProjectEnrolment enrolment, JobRequest request, Path workingDirectory) {
+        var directory = workingDirectory.toAbsolutePath().normalize();
+        Path selected = null;
+        var candidates = new ArrayList<Path>();
+        candidates.add(Path.of(enrolment.projectRoot()));
+        candidates.addAll(request.liveWorktrees());
+        for (var candidate : candidates) {
+            Path root;
+            try {
+                root = candidate.toRealPath();
+            } catch (IOException _) {
+                root = candidate.toAbsolutePath().normalize();
+            }
+            if (directory.startsWith(root)
+                    && (selected == null || root.getNameCount() > selected.getNameCount())) {
+                selected = root;
+            }
+        }
+        return selected == null ? directory : selected;
     }
 
     /**

@@ -280,7 +280,7 @@ final class EngineFixtures {
     /** An {@code auto} primitive with an attempt cap: {@code again}, and {@code spent} once the cap is reached. */
     final Scripted<CapOutcome> cap = new Scripted<>("test.cap", CapOutcome.class, AwaitedEvent.NONE);
 
-    /** The {@code auto} primitive of {@code epic.next-work}: {@code abort_landed}. */
+    /** The {@code auto} primitive of {@code epic.next-work}: {@code cancel_landed}. */
     final Scripted<LandedOutcome> nextWork = new Scripted<>("test.next-work", LandedOutcome.class, AwaitedEvent.NONE);
 
     /** A {@code job} primitive whose outcomes are every fate of a job record. */
@@ -867,11 +867,11 @@ final class EngineFixtures {
 
     /** The one outcome of {@code test.next-work}. */
     enum LandedOutcome implements PrimitiveOutcome {
-        ABORT_LANDED;
+        CANCEL_LANDED;
 
         @Override
         public String wireName() {
-            return "abort_landed";
+            return "cancel_landed";
         }
 
         @Override

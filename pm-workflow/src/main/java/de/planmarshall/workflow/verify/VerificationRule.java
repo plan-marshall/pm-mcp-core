@@ -66,7 +66,7 @@ public enum VerificationRule {
      * than the verifier enumerates.
      */
     REACHABILITY(3),
-    /** {@code plan.aborted} is never targeted, and {@code epic.aborted} only by {@code abort_landed} of {@code epic.next-work}. */
+    /** {@code plan.aborted} is never targeted, and {@code epic.aborted} only by {@code cancel_landed} of {@code epic.next-work}. */
     ABORT_TERMINAL_TARGETING(3),
     /** Transitions must not target condition kinds or reserved state identifiers. */
     TARGET_NOT_RESERVED(3),

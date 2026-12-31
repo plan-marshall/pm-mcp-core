@@ -140,7 +140,7 @@ final class Projection {
             declaration(clause, declarations, decisions);
         }
         var entries = entryBindings();
-        @Nullable String start = unit.entries().isEmpty() ? name(unit.start(), startLine()) : null;
+        @Nullable String start = unit.entries().isEmpty() ? name(unit.start(), unit.startsAt()) : null;
         var migrations = new ArrayList<StateMigration>();
         for (var migration : unit.migrations()) {
             migrations.add(new StateMigration(name(migration.from(), migration.location()),
@@ -203,17 +203,6 @@ final class Projection {
         }
     }
 
-    /** Finds the line of the start state, which the core keeps no place for. */
-    private Location startLine() {
-        var last = unit.states().isEmpty() ? lines.length : unit.states().getFirst().location().line() - 1;
-        for (var number = unit.location().line() + 1; number <= last; number++) {
-            if (PlanUnitReader.startsWithWord(lines[number - 1], "start")) {
-                return new Location(unit.location().resource(), number, 1);
-            }
-        }
-        return unit.location();
-    }
-
     /**
      * Refuses parentheses after a name that takes no argument: the core reads an empty pair as no argument, and the
      * product admits none.
@@ -250,9 +239,9 @@ final class Projection {
             }
         }
         var index = 0;
-        for (var entry : unit.entries().entrySet()) {
+        for (var entry : unit.entries()) {
             var place = index < places.size() ? places.get(index) : Clauses.location(unit.location());
-            bindings.put(entry.getKey(), new WorkflowDefinition.EntryBinding(name(entry.getValue(),
+            bindings.put(entry.name(), new WorkflowDefinition.EntryBinding(name(entry.state(),
                     new Location(unit.location().resource(), place.line(), place.column())), place));
             index++;
         }

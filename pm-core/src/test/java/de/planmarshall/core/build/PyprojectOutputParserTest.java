@@ -300,7 +300,7 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
 
     /**
      * Recorded: what ruff 0.17.8 printed on 2026-12-27 for {@code python -m ruff check . --output-format=concise}, the
-     * shipped arguments of the quality gate.
+     * format the parser reads a located row from.
      */
     private static final String RUFF_CONCISE = """
             src/main.py:1:1: I001 [*] Import block is un-sorted or un-formatted
@@ -327,8 +327,8 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
             """;
 
     @Test
-    @DisplayName("the log of the shipped ruff arguments leaves a located diagnostic for each finding")
-    void shippedRuffArgumentsLeaveLocatedFindings() {
+    @DisplayName("the log of the concise ruff arguments leaves a located diagnostic for each finding")
+    void conciseRuffArgumentsLeaveLocatedFindings() {
         ParsedBuild concise = PyprojectOutputParser.parse(RUFF_CONCISE);
         ParsedBuild byDefault = PyprojectOutputParser.parse(RUFF_DEFAULT);
 

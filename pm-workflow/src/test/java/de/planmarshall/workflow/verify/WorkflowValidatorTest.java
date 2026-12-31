@@ -139,7 +139,7 @@ class WorkflowValidatorTest {
                     VerificationRule.REACHABILITY, "unreachable-state.pmwf"),
             new Check("Rule 3: plan.aborted is never targeted",
                     VerificationRule.ABORT_TERMINAL_TARGETING, "abort-terminal-targeted.pmwf"),
-            new Check("Rule 3: epic.aborted is targeted only by abort_landed of epic.next-work",
+            new Check("Rule 3: epic.aborted is targeted only by cancel_landed of epic.next-work",
                     VerificationRule.ABORT_TERMINAL_TARGETING, "abort-epic-wrong-source.pmwf"),
             new Check("Rule 3: epic.aborted is targeted by at most one transition",
                     VerificationRule.ABORT_TERMINAL_TARGETING, "abort-epic-twice.pmwf"),
@@ -501,7 +501,7 @@ class WorkflowValidatorTest {
 
         static Stream<Arguments> controls() {
             return Stream.of(
-                    Arguments.of("epic.aborted targeted by abort_landed of epic.next-work, matched with "
+                    Arguments.of("epic.aborted targeted by cancel_landed of epic.next-work, matched with "
                             + "abort-epic-wrong-source.pmwf", "verify.inline", "plan", """
                             state verify.entry
                                 auto test.prepare
@@ -511,7 +511,7 @@ class WorkflowValidatorTest {
                             state epic.next-work
                                 auto test.land-work
                                     landed -> verify.done
-                                    abort_landed -> epic.aborted
+                                    cancel_landed -> epic.aborted
 
                             state epic.aborted terminal aborted failure
                             """ + DONE_TERMINAL),

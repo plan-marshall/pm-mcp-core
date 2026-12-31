@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -71,6 +72,7 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.DecompositionCommit.CommitCrash;
 import de.planmarshall.workflow.epic.DecompositionCommit.Step;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -224,8 +226,8 @@ class DecompositionCommitTest {
 
     private DecompositionCommit commit(@Nullable Step crashAt) {
         return crashAt == null
-                ? new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK)
-                : new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK,
+                ? new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, null, false)
+                : new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, null, false,
                 step -> {
                     if (step == crashAt) {
                         throw new CommitCrash(step);
@@ -601,15 +603,17 @@ class DecompositionCommitTest {
                 sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of(dropped));
         new DecompositionDraftStore(cleanScope, cleanLocks, cleanSink, CLOCK).write(draft);
         new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK).write(draft);
-        new DecompositionCommit(cleanLedger, cleanScope, cleanLocks, cleanSink, CLOCK).commit(draft, view);
-        var crashed = new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK,
+        new DecompositionCommit(cleanLedger, cleanScope, cleanLocks, cleanSink, CLOCK, null, false)
+                .commit(draft, view);
+        var crashed = new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, null, false,
                 step -> {
                     if (step == crashAt) {
                         throw new CommitCrash(step);
                     }
                 });
         assertThrows(CommitCrash.class, () -> crashed.commit(draft, view), "the crash stops the commit");
-        new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK).commit(draft, view);
+        new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, null, false)
+                .commit(draft, view);
 
         assertAll("the resumed ledger at " + crashAt,
                 () -> assertSameLedger(cleanLedger, crashLedger),
@@ -661,17 +665,54 @@ class DecompositionCommitTest {
     }
 
     @Test
-    @DisplayName("decompose again is refused on a terminal or released epic and offered on an active one")
+    @DisplayName("a released project refuses the commit with project_released")
+    void releasedProjectRefusesCommit() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var commit = new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, null, true);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "a released project refuses the commit");
+
+        assertAll("the released project refusal",
+                () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), refusal.getMessage(),
+                        "the refusal is project_released"),
+                () -> assertEquals(Lifecycle.DECOMPOSING, headers.read().orElseThrow().lifecycle(),
+                        "the header stays decomposing"));
+    }
+
+    @Test
+    @DisplayName("a commit on an epic ended in the machine scope refuses epic_ended")
+    void machineEndedEpicRefusesCommit() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var commit = new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, "released", false);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "an epic ended in the machine scope refuses the commit");
+
+        assertEquals("epic_ended", refusal.getMessage(), "the refusal is epic_ended");
+    }
+
+    @Test
+    @DisplayName("decompose again is refused epic_ended on an ended epic and project_released first")
     void decomposeAgainGuard() {
         var active = header(Lifecycle.ACTIVE, intent());
         var terminal = active.terminated(TerminalReason.COMPLETED, AT);
 
         assertAll("the decompose-again guard",
-                () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(terminal, null).isPresent(),
-                        "a terminal epic refuses decompose again"),
-                () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(active, "released").isPresent(),
-                        "a released epic refuses decompose again"),
-                () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(active, null).isEmpty(),
+                () -> assertEquals(Optional.of(PlanActRefusal.EPIC_ENDED.wireName()),
+                        DecompositionCommit.decomposeAgainRefusal(terminal, null, false),
+                        "a terminal epic refuses decompose again with epic_ended"),
+                () -> assertEquals(Optional.of(PlanActRefusal.EPIC_ENDED.wireName()),
+                        DecompositionCommit.decomposeAgainRefusal(active, "released", false),
+                        "a released epic refuses decompose again with epic_ended"),
+                () -> assertEquals(Optional.of(PlanActRefusal.PROJECT_RELEASED.wireName()),
+                        DecompositionCommit.decomposeAgainRefusal(terminal, null, true),
+                        "a released project refuses with project_released"),
+                () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(active, null, false).isEmpty(),
                         "an active epic offers decompose again"),
                 () -> assertFalse(DecompositionCommit.firstDecompositionCommitted(
                                 header(Lifecycle.DECOMPOSING, null)),
