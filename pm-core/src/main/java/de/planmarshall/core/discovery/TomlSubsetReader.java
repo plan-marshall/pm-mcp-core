@@ -296,7 +296,7 @@ public final class TomlSubsetReader {
         }
         var parent = declaredKey.size() == 1 ? current
                 : navigateDotted(current, declaredKey.subList(0, declaredKey.size() - 1), fileName, declared,
-                        dottedTables);
+                dottedTables);
         var leaf = declaredKey.getLast();
         if (parent.containsKey(leaf)) {
             throw unsupported(fileName, 0, "the key '%s' declared twice".formatted(leaf));
