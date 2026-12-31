@@ -203,4 +203,31 @@ class PackageManagerRefusalTest {
                 () -> assertTrue(refusal.detail().contains("could not be checked"),
                         "The refusal says the package manager was unchecked"));
     }
+
+    @Test
+    @DisplayName("a scoped packageManager field with a version refuses the npm job")
+    void scopedManagerFieldRefuses() throws Exception {
+        writePackageJson("{\"packageManager\":\"@pnpm/exe@9\"}");
+        var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
+
+        assertPipelineRefused("@pnpm/exe", fixture.verify(fixture.pipeline(), request));
+    }
+
+    @Test
+    @DisplayName("arbitrary manager text leaves no line break and no repeated text in the refusal detail")
+    void arbitraryManagerTextIsNotInDetail() throws Exception {
+        writePackageJson("{\"packageManager\":\"x\\nWARN forged@1\"}");
+        var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
+
+        var outcome = fixture.verify(fixture.pipeline(), request);
+
+        var refusal = assertInstanceOf(JobVerification.Refused.class, outcome,
+                "the arbitrary manager text refuses the npm job").refusal();
+        assertAll(
+                () -> assertEquals(Reason.VERB_NOT_SUPPORTED, refusal.reason(),
+                        "arbitrary manager text is verb_not_supported"),
+                () -> assertFalse(refusal.detail().contains("\n"), "the refusal detail has no line break"),
+                () -> assertFalse(refusal.detail().contains("forged"),
+                        "the refusal detail does not repeat the text"));
+    }
 }

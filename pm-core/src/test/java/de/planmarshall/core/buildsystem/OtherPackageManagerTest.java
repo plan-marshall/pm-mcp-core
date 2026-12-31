@@ -11,11 +11,14 @@ package de.planmarshall.core.buildsystem;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -296,5 +299,128 @@ class OtherPackageManagerTest {
 
         assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(root, root),
                 "The parent lockfile above the workspace is not read");
+    }
+
+    @Test
+    @DisplayName("a workspace pattern beyond the brace bound is refused within a second")
+    void workspacePatternBeyondBoundIsRefused(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var pattern = "packages/" + "{a,b}".repeat(30);
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"" + pattern + "\"]}");
+        var child = Files.createDirectories(root.resolve("packages/a"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        var inspection = assertTimeout(Duration.ofSeconds(1),
+                () -> OtherPackageManager.inspectInWorkspace(child, root));
+
+        assertInstanceOf(Unchecked.class, inspection, "a pattern beyond the bound is unchecked");
+    }
+
+    @Test
+    @DisplayName("a pnpm packages value the YAML reader throws on is reported unchecked")
+    void pnpmPackagesReaderFailureIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: !!int x\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "a throwing YAML reader is reported unchecked");
+    }
+
+    // Contract: pattern forms named in Domain Extensions § Commands a Project Names Itself.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({"packages/[ab]", "packages/+(a|b)"})
+    @DisplayName("an unknown workspace pattern form under another manager is reported unchecked")
+    void unknownPatternUnderAnotherManagerIsUnchecked(String pattern, @TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: ['" + pattern + "']\n");
+        var child = Files.createDirectories(root.resolve("packages/a"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "an unknown pattern form is reported unchecked");
+    }
+
+    @Test
+    @DisplayName("an unknown workspace pattern of an npm root changes nothing")
+    void unknownPatternOfNpmRootChangesNothing(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/[ab]\"]}");
+        var child = Files.createDirectories(root.resolve("packages/a"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "an unknown pattern of an npm root changes nothing");
+    }
+
+    @Test
+    @DisplayName("a scoped manager name with a version is another package manager")
+    void scopedManagerNameIsAnotherManager(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"),
+                "{\"packageManager\":\"@pnpm/exe@9\"}");
+
+        assertEquals(new Other("@pnpm/exe"), OtherPackageManager.inspect(packageRoot),
+                "a scoped package name names another manager");
+    }
+
+    @Test
+    @DisplayName("text that is no npm package name answers another package manager without repeating it")
+    void invalidManagerTextIsNotRepeated(@TempDir Path packageRoot) throws Exception {
+        var text = "x\nWARN forged@1";
+        Files.writeString(packageRoot.resolve("package.json"),
+                "{\"packageManager\":\"" + jsonEscaped(text) + "\"}");
+
+        assertEquals(new Other("another package manager"), OtherPackageManager.inspect(packageRoot),
+                "invalid manager text is not repeated back");
+    }
+
+    @Test
+    @DisplayName("a manager field beyond the bound is another package manager")
+    void longManagerFieldIsAnotherManager(@TempDir Path packageRoot) throws Exception {
+        var text = "a".repeat(1000);
+        Files.writeString(packageRoot.resolve("package.json"),
+                "{\"packageManager\":\"" + text + "\"}");
+
+        assertEquals(new Other("another package manager"), OtherPackageManager.inspect(packageRoot),
+                "a manager field beyond the bound is refused");
+    }
+
+    @Test
+    @DisplayName("a member that occurs twice is named in the reason")
+    void duplicateMemberIsNamed(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"), "{\"name\":\"a\",\"name\":\"b\"}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "a duplicate member cannot be checked");
+
+        assertAll(
+                () -> assertTrue(inspection.reason().contains("occurs twice"),
+                        "the reason says the member occurs twice"),
+                () -> assertTrue(inspection.reason().contains("'name'"),
+                        "the reason names the duplicated member"),
+                () -> assertFalse(inspection.reason().contains("not valid JSON"),
+                        "the reason is not plain invalid JSON"));
+    }
+
+    @Test
+    @DisplayName("a duplicated member whose name is long or has a line break is bounded in the reason")
+    void duplicateMemberNameIsBounded(@TempDir Path packageRoot) throws Exception {
+        var name = "a".repeat(200) + "\nforged";
+        var escaped = jsonEscaped(name);
+        Files.writeString(packageRoot.resolve("package.json"),
+                "{\"" + escaped + "\":1,\"" + escaped + "\":2}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "a long duplicate name cannot be checked");
+
+        assertAll(
+                () -> assertFalse(inspection.reason().contains("\n"), "the reason has no line break"),
+                () -> assertFalse(inspection.reason().contains(name), "the reason does not keep the long name"),
+                () -> assertTrue(inspection.reason().contains("occurs twice"),
+                        "the reason still says the member occurs twice"));
+    }
+
+    private static String jsonEscaped(String text) {
+        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
     }
 }
