@@ -126,6 +126,18 @@ class CommandNameLookupTest {
     }
 
     @Test
+    @DisplayName("the lookup proposes nothing when the descriptor cannot be checked")
+    void lookupProposesNothingForUncheckedDescriptor(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":");
+
+        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("npm"), Set.of("test", "check"), false);
+
+        assertAll(
+                () -> assertEquals(Map.of(), result.templates(), "No template is proposed for an unchecked package"),
+                () -> assertNull(result.otherPackageManager(), "An unchecked package names no other manager"));
+    }
+
+    @Test
     @DisplayName("the lookup proposes the package templates when it is npm's")
     void lookupProposesForNpmPackage(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\",\"check\":\"eslint .\"}}");

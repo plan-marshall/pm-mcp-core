@@ -11,16 +11,20 @@ package de.planmarshall.core.buildsystem;
 
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+
+import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection.Npm;
+import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection.Other;
+import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection.Unchecked;
 
 /**
  * The one package-manager check names pnpm, Yarn and Bun from their lockfiles or the {@code packageManager} field
@@ -36,7 +40,7 @@ class OtherPackageManagerTest {
     void lockfileNamesManager(String lockfile, String manager, @TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve(lockfile), "");
 
-        assertEquals(Optional.of(manager), OtherPackageManager.check(packageRoot),
+        assertEquals(new Other(manager), OtherPackageManager.inspect(packageRoot),
                 "The lockfile names the other package manager");
     }
 
@@ -47,7 +51,7 @@ class OtherPackageManagerTest {
         Files.writeString(packageRoot.resolve("package.json"),
                 "{\"name\":\"fixture\",\"packageManager\":\"" + field + "\"}");
 
-        assertEquals(Optional.of(manager), OtherPackageManager.check(packageRoot),
+        assertEquals(new Other(manager), OtherPackageManager.inspect(packageRoot),
                 "The packageManager field names the other manager");
     }
 
@@ -58,7 +62,7 @@ class OtherPackageManagerTest {
         Files.writeString(packageRoot.resolve("package.json"),
                 "{\"packageManager\":\"npm@11.0.0\",\"scripts\":{\"test\":\"jest\"}}");
 
-        assertEquals(Optional.empty(), OtherPackageManager.check(packageRoot),
+        assertEquals(new Npm(), OtherPackageManager.inspect(packageRoot),
                 "A packageManager naming npm is no other manager");
     }
 
@@ -67,27 +71,103 @@ class OtherPackageManagerTest {
     void plainPackageIsNpms(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
 
-        assertTrue(OtherPackageManager.check(packageRoot).isEmpty(), "No lockfile and no field name no other manager");
+        assertEquals(new Npm(), OtherPackageManager.inspect(packageRoot),
+                "No lockfile and no field name no other manager");
     }
 
     @Test
-    @DisplayName("a malformed or unreadable package.json names no other manager")
-    void malformedPackageJsonNamesNothing(@TempDir Path packageRoot) throws Exception {
+    @DisplayName("a malformed package.json is reported as unchecked")
+    void malformedPackageJsonIsUnchecked(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":");
 
-        assertEquals(Optional.empty(), OtherPackageManager.check(packageRoot),
-                "A malformed descriptor yields no manager name");
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "A malformed descriptor cannot be checked");
+
+        assertTrue(inspection.reason().contains("not valid JSON"),
+                "The unchecked reason names the malformed descriptor");
     }
 
     @Test
-    @DisplayName("a missing directory names no other manager")
+    @DisplayName("a symlinked descriptor inside the package names its manager")
+    void symlinkedDescriptorInsidePackageIsFollowed(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("descriptor.base.json"), "{\"packageManager\":\"yarn@4.1.0\"}");
+        Files.createSymbolicLink(packageRoot.resolve("package.json"), packageRoot.resolve("descriptor.base.json"));
+
+        assertEquals(new Other("yarn"), OtherPackageManager.inspect(packageRoot),
+                "The confined descriptor symlink names yarn");
+    }
+
+    @Test
+    @DisplayName("a symlinked descriptor outside the package is reported as unchecked")
+    void symlinkedDescriptorOutsidePackageIsUnchecked(@TempDir Path outer) throws Exception {
+        var packageRoot = Files.createDirectories(outer.resolve("package"));
+        var outside = outer.resolve("outside.json");
+        Files.writeString(outside, "{\"packageManager\":\"yarn@4.1.0\"}");
+        Files.createSymbolicLink(packageRoot.resolve("package.json"), outside);
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "A descriptor leaving the package cannot be checked");
+
+        assertTrue(inspection.reason().contains("outside the workspace"),
+                "The unchecked reason names the unconfined target");
+    }
+
+    @Test
+    @DisplayName("an oversized descriptor is reported as unchecked")
+    void oversizedDescriptorIsUnchecked(@TempDir Path packageRoot) throws Exception {
+        var descriptor = "{\"packageManager\":\"yarn@4.1.0\",\"padding\":\""
+                + "a".repeat(1024 * 1024) + "\"}";
+        Files.writeString(packageRoot.resolve("package.json"), descriptor);
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "An oversized descriptor cannot be checked");
+
+        assertTrue(inspection.reason().contains("larger than 1 MiB"),
+                "The unchecked reason names the size bound");
+    }
+
+    @Test
+    @DisplayName("a missing directory or an empty directory names no other manager")
     void missingDirectoryNamesNothing(@TempDir Path packageRoot) {
         var missing = packageRoot.resolve("missing");
 
         assertAll(
-                () -> assertEquals(Optional.empty(), OtherPackageManager.check(missing),
+                () -> assertEquals(new Npm(), OtherPackageManager.inspect(missing),
                         "A missing directory yields no manager name"),
-                () -> assertEquals(Optional.empty(), OtherPackageManager.check(packageRoot),
+                () -> assertEquals(new Npm(), OtherPackageManager.inspect(packageRoot),
                         "An empty directory yields no manager name"));
+    }
+
+    @Test
+    @DisplayName("a subfolder of a pnpm project resolves to the pnpm package root")
+    void subfolderResolvesToAncestorPackage(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
+                "The subfolder resolves to the pnpm package root");
+    }
+
+    @Test
+    @DisplayName("an independent npm subpackage does not inherit an ancestor lockfile")
+    void independentSubpackageKeepsItsOwnManager(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "The independent npm subpackage is npm's own");
+    }
+
+    @Test
+    @DisplayName("the walk stops at the workspace root")
+    void walkStopsAtWorkspaceRoot(@TempDir Path outer) throws Exception {
+        var root = Files.createDirectories(outer.resolve("workspace"));
+        Files.writeString(outer.resolve("yarn.lock"), "");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(root, root),
+                "The parent lockfile above the workspace is not read");
     }
 }

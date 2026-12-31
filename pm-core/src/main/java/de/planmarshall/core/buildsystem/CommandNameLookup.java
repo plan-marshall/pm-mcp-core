@@ -60,7 +60,7 @@ public class CommandNameLookup {
 
     /**
      * Answers the proposal for a package directory: asks the one package-manager check and proposes nothing for a
-     * package of another manager, naming the manager it found.
+     * package of another manager or one whose descriptor cannot be checked, naming the manager it found.
      *
      * @param packageRoot the directory of the package
      * @param record      the build-system record whose {@code command_names} are looked up
@@ -69,8 +69,13 @@ public class CommandNameLookup {
      * @return the proposed templates and the other package manager found, if any
      */
     public static Result lookup(Path packageRoot, BuildSystemRecord record, Set<String> names, boolean pwEnrolled) {
-        var other = OtherPackageManager.check(packageRoot);
-        return new Result(other.isPresent() ? Map.of() : propose(record, names, pwEnrolled), other.orElse(null));
+        return switch (OtherPackageManager.inspect(packageRoot)) {
+            case OtherPackageManager.Inspection.Other other ->
+                new Result(Map.of(), other.manager());
+            case OtherPackageManager.Inspection.Unchecked _ -> new Result(Map.of(), null);
+            case OtherPackageManager.Inspection.Npm _ ->
+                new Result(propose(record, names, pwEnrolled), null);
+        };
     }
 
     /**
