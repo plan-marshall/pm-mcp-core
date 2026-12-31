@@ -125,7 +125,11 @@ public final class TomlSubsetReader {
                     if (character == '\\' && quote == '"') {
                         kept.append(character);
                         if (index + 1 < line.length()) {
-                            kept.append(line.charAt(index + 1));
+                            var next = line.charAt(index + 1);
+                            if (next == '\r') {
+                                throw unsupported(fileName, 0, "a bare carriage return in a string");
+                            }
+                            kept.append(next);
                             index += 2;
                         } else {
                             index++;
@@ -152,7 +156,11 @@ public final class TomlSubsetReader {
                 if (character == '\\' && quote == '"') {
                     kept.append(character);
                     if (index + 1 < line.length()) {
-                        kept.append(line.charAt(index + 1));
+                        var next = line.charAt(index + 1);
+                        if (next == '\r') {
+                            throw unsupported(fileName, 0, "a bare carriage return in a string");
+                        }
+                        kept.append(next);
                         index += 2;
                     } else {
                         index++;
@@ -513,6 +521,7 @@ public final class TomlSubsetReader {
     }
 
     private static String multiLineString(String text, char quote, String fileName) {
+        rejectControlCharacters(text, fileName);
         var result = new StringBuilder();
         var index = 3;
         if (index < text.length() && text.charAt(index) == '\r') {
@@ -552,15 +561,24 @@ public final class TomlSubsetReader {
                 while (probe < text.length() && (text.charAt(probe) == ' ' || text.charAt(probe) == '\t')) {
                     probe++;
                 }
-                if (probe < text.length() && (text.charAt(probe) == '\n' || text.charAt(probe) == '\r')) {
+                if (probe < text.length() && (text.charAt(probe) == '\n'
+                        || text.charAt(probe) == '\r' && probe + 1 < text.length()
+                                && text.charAt(probe + 1) == '\n')) {
                     var skip = probe;
-                    if (text.charAt(skip) == '\r' && skip + 1 < text.length() && text.charAt(skip + 1) == '\n') {
+                    if (text.charAt(skip) == '\r') {
                         skip += 2;
                     } else {
                         skip++;
                     }
-                    while (skip < text.length() && isTomlWhitespace(text.charAt(skip))) {
-                        skip++;
+                    while (skip < text.length()) {
+                        var next = text.charAt(skip);
+                        if (next == ' ' || next == '\t' || next == '\n') {
+                            skip++;
+                        } else if (next == '\r' && skip + 1 < text.length() && text.charAt(skip + 1) == '\n') {
+                            skip += 2;
+                        } else {
+                            break;
+                        }
                     }
                     index = skip;
                     continue;
@@ -591,6 +609,7 @@ public final class TomlSubsetReader {
         if (body.indexOf('\n') >= 0 || body.indexOf('\r') >= 0) {
             throw unsupported(fileName, 0, "a physical newline in a string");
         }
+        rejectControlCharacters(body, fileName);
         if (!escapes) {
             return body;
         }
@@ -681,8 +700,14 @@ public final class TomlSubsetReader {
         return -1;
     }
 
-    private static boolean isTomlWhitespace(char character) {
-        return character == ' ' || character == '\t' || character == '\n' || character == '\r';
+    private static void rejectControlCharacters(String text, String fileName) {
+        for (var index = 0; index < text.length(); index++) {
+            var character = text.charAt(index);
+            if ((character < 0x20 && character != '\t' && character != '\n' && character != '\r')
+                    || character == 0x7f) {
+                throw unsupported(fileName, 0, "a control character in a string");
+            }
+        }
     }
 
     // One single-pass lexer keeps the quote and bracket state; splitting it would obscure the state machine.
