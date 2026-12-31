@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -466,9 +467,44 @@ class UpstreamServerRegistryTest {
         assertAll("the pending reservation",
                 () -> assertTrue(running.isPresent(), "the registry is readable"),
                 () -> assertEquals(
-                        List.of(new DrainParticipant.Running(DrainParticipant.Kind.SERVER, spec.reference().text(),
+                        List.of(new DrainParticipant.Running(DrainParticipant.Kind.SERVER, reservation.instanceId(),
                                 owner.id())),
                         running.orElseThrow(), "the pending reservation is listed with its owner's scope"));
+    }
+
+    @Test
+    @DisplayName("two pending reservations of one template carry distinct ids")
+    void twoPendingReservationsOfOneTemplateAreListedDistinctly() {
+        var spec = fixtureSpec(State.PER_WORKER, "--stdio");
+        var pin = UpstreamFixture.digest();
+        var firstOwner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var secondOwner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var firstMark = pool.registry.beginStart(firstOwner);
+        var firstClaim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(firstOwner, spec.reference(), pin,
+                firstMark);
+        pool.registry.endStart(firstMark);
+        var secondMark = pool.registry.beginStart(secondOwner);
+        var secondClaim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(secondOwner, spec.reference(),
+                pin, secondMark);
+        pool.registry.endStart(secondMark);
+        var first = firstClaim.reservation();
+        var second = secondClaim.reservation();
+
+        var running = pool.registry.running();
+        pool.registry.cancel(first, null);
+        pool.registry.cancel(second, null);
+
+        assertAll("two pending reservations of one template",
+                () -> assertTrue(running.isPresent(), "the registry is readable"),
+                () -> assertEquals(2, running.orElseThrow().size(), "both reservations are listed"),
+                () -> assertTrue(running.orElseThrow().contains(new DrainParticipant.Running(
+                                DrainParticipant.Kind.SERVER, first.instanceId(), firstOwner.id())),
+                        "the first reservation carries its own id"),
+                () -> assertTrue(running.orElseThrow().contains(new DrainParticipant.Running(
+                                DrainParticipant.Kind.SERVER, second.instanceId(), secondOwner.id())),
+                        "the second reservation carries its own id"),
+                () -> assertNotEquals(first.instanceId(), second.instanceId(),
+                        "the two reservations have distinct ids"));
     }
 
     @Test
@@ -481,7 +517,7 @@ class UpstreamServerRegistryTest {
         var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, spec.reference(), pin, mark);
         pool.registry.endStart(mark);
         var reservation = claim.reservation();
-        var id = UpstreamServerInstance.newId();
+        var id = reservation.instanceId();
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var spawned = new AtomicReference<Process>();

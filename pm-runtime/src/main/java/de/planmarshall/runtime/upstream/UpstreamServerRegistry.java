@@ -807,7 +807,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         private final Key key;
         private final CompletableFuture<UpstreamServerInstance> started = new CompletableFuture<>();
         private @Nullable Spawned spawned;
-        private @Nullable String instanceId;
+        private String instanceId = UpstreamServerInstance.newId();
         private boolean ended;
 
         private Reservation(UpstreamServerOwner owner, Key key) {
@@ -815,12 +815,14 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             this.key = key;
         }
 
-        /** @return the reserved instance id when its launch assigned one, else its template reference as the id */
+        /** @return the instance id reserved for this start, before its launch as behind it */
+        String instanceId() {
+            return instanceId;
+        }
+
+        /** @return the reserved instance id, or the spawned process's id once launch bound one */
         private String runningId() {
-            if (spawned != null) {
-                return spawned.instanceId();
-            }
-            return instanceId != null ? instanceId : key.reference().text();
+            return spawned != null ? spawned.instanceId() : instanceId;
         }
 
         private Key key() {

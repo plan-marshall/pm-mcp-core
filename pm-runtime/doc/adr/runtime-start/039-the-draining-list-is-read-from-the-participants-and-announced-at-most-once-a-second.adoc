@@ -27,9 +27,9 @@ a poll storm and never after the drain ends.
 participant cannot be read: it marks the list incomplete and holds no drain up. No item carries a command line or a
 path: `JobDrainParticipant` reports its job id and scope as `type` or `type:id`, `WorkerDrainParticipant` the task id
 and plan id where the generation has one, and `UpstreamServerRegistry` each tracked instance and each unfinished
-reservation (a spawned reservation by its reserved instance id, one before its launch by its template reference) with
-its id and the worker generation id for a worker owner, with no scope for a worktree owner so the worktree path never
-leaves the registry.
+reservation (which carries its reserved instance id from its claim on, the same id its instance takes) with its id and
+the worker generation id for a worker owner, with no scope for a worktree owner so the worktree path never leaves the
+registry.
 
 `RuntimeLifecycle.Draining` carries the list, the full count (`runningTotal`) and `runningIncomplete`. Its constructor
 sorts the items by kind, scope with nulls first and id, and cuts the list at `Draining.MAX_RUNNING` (50) entries while

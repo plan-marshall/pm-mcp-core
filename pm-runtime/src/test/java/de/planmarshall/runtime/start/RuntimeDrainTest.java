@@ -826,6 +826,7 @@ class RuntimeDrainTest {
         var participant = new FakeParticipant(jobs, true) {
             @Override
             public Optional<List<Running>> running() {
+                var snapshot = items.get();
                 if (blockNextRunning.getAndSet(false)) {
                     runningEntered.countDown();
                     try {
@@ -837,7 +838,7 @@ class RuntimeDrainTest {
                         return Optional.empty();
                     }
                 }
-                return Optional.of(items.get());
+                return Optional.of(snapshot);
             }
 
             @Override

@@ -740,9 +740,9 @@ the drain waits for, and a job created after it is among the queued jobs `close(
 The other participants name what they still run the same way (link:../adr/runtime-start/039-the-draining-list-is-read-from-the-participants-and-announced-at-most-once-a-second.adoc[ADR
 runtime-start/039]): `WorkerDrainParticipant.running()` lists each non-terminal generation holding a leased task as
 kind `task`, the task id and the plan id where it has one; `UpstreamServerRegistry.running()` lists each tracked
-instance and each reservation not yet registered as kind `server`, with its instance id (a spawned reservation uses the
-reserved instance id and a reservation before its launch names its template reference) and, for a worker owner, the
-worker generation id, while a worktree-owned item carries no scope so no worktree path leaves the registry. A
+instance and each reservation not yet registered as kind `server`, with its reserved instance id (assigned when the
+reservation is claimed and used by the instance it starts) and, for a worker owner, the worker generation id, while a
+worktree-owned item carries no scope so no worktree path leaves the registry. A
 participant that cannot be read answers `Optional.empty()`: the list is then marked incomplete and the drain is held by
 nothing.
 
