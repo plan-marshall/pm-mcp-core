@@ -39,7 +39,6 @@ state epic.decompose
   call decomposition
     done                -> epic.next-work    # agreed by the operator and committed
     held                -> epic.active       # the draft task fell back; held until the next epic event re-enters it
-    stepped_out         -> epic.active       # operator stepped out of the decomposition review
 
 state epic.next-work
   auto epic.next-work            # operator requests first; with automatic on starts launchable plans; while archiving only the archive's outcomes and idle
@@ -100,7 +99,6 @@ state epic.recheck-watches
 state epic.review
   call review                  # the register the operator chose; its dispositions written to the ledger in one write
     done                -> epic.next-work
-    stepped_out         -> epic.active
 
 state epic.review-completion
   job llm completion role coordinate
