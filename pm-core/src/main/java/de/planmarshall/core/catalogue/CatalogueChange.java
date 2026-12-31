@@ -366,20 +366,7 @@ public class CatalogueChange {
         var pair = CatalogueLoader.pair(catalogue.base(), file);
         var occupied = pair.occupied();
         if (occupied.isPresent()) {
-            var findings = onTheFile(before, level);
-            if (findings.isEmpty()) {
-                var reason = CatalogueLoader.sidecar(file).equals(occupied.get())
-                        ? "the path of the sidecar holds something other than a regular file"
-                        : "the path of the level file holds something other than a regular file";
-                findings = List.of(CatalogueFinding.builder()
-                        .code(CatalogueFinding.Code.CATALOGUE_RECORD_INVALID)
-                        .catalogue(before.name()).level(level).file(CatalogueLoader.fileName(catalogue, level))
-                        .reason(reason).build());
-            }
-            return Refused.builder().reason(Refusal.FILE_REFUSED)
-                    .detail("%s in the directory of %s is no regular file, and no change replaces it".formatted(
-                            occupied.get().getFileName(), CatalogueLoader.fileName(catalogue, level)))
-                    .members(List.of()).findings(findings).rewritable(false).build();
+            return occupiedRefusal(before, catalogue, level, file, occupied.get());
         }
         var start = base(request, state, file, new Read(before, read.get(level)));
         if (start instanceof Stopped(var refusal)) {
@@ -658,6 +645,24 @@ public class CatalogueChange {
 
     private static List<String> sorted(Set<String> names) {
         return List.copyOf(new TreeSet<>(names));
+    }
+
+    private static Refused occupiedRefusal(Catalogue before, CatalogueRequest catalogue, CatalogueLevel level,
+            Path file, Path occupied) {
+        var findings = onTheFile(before, level);
+        if (findings.isEmpty()) {
+            var reason = CatalogueLoader.sidecar(file).equals(occupied)
+                    ? "the path of the sidecar holds something other than a regular file"
+                    : "the path of the level file holds something other than a regular file";
+            findings = List.of(CatalogueFinding.builder()
+                    .code(CatalogueFinding.Code.CATALOGUE_RECORD_INVALID)
+                    .catalogue(before.name()).level(level).file(CatalogueLoader.fileName(catalogue, level))
+                    .reason(reason).build());
+        }
+        return Refused.builder().reason(Refusal.FILE_REFUSED)
+                .detail("%s in the directory of %s is no regular file, and no change replaces it".formatted(
+                        occupied.getFileName(), CatalogueLoader.fileName(catalogue, level)))
+                .members(List.of()).findings(findings).rewritable(false).build();
     }
 
     private static Stopped conflict(String detail, @Nullable Long currentRevision) {
