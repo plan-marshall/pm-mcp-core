@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import de.planmarshall.core.config.EffectiveConfigKeys;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 import de.planmarshall.core.store.ProjectEnrolment.Build;
@@ -42,10 +43,7 @@ import de.planmarshall.runtime.job.JobRequest.HostToolBuild;
 @DisplayName("Other package manager job refusal")
 class PackageManagerRefusalTest {
 
-    // Contract: the canonical build verb set, prepare included.
-    private static final List<String> VERBS = List.of("prepare", "clean", "compile", "test-compile", "module-tests",
-            "integration-tests", "e2e", "coverage", "mutation", "benchmark", "quality-gate", "arch-gate", "verify",
-            "install", "clean-install", "package");
+    private static final Set<String> VERBS = EffectiveConfigKeys.buildVerbs();
 
     private JobEnrolmentFixture fixture;
     private ProjectEnrolment enrolment;
@@ -137,5 +135,59 @@ class PackageManagerRefusalTest {
         var outcome = fixture.verify(fixture.pipeline(), request);
 
         assertInstanceOf(JobVerification.Verified.class, outcome, "A packageManager naming npm still verifies");
+    }
+
+    @Test
+    @DisplayName("a subfolder of a pnpm project is refused with pnpm's name")
+    void subfolderOfPnpmProjectRefused() throws IOException {
+        writePackageJson("{\"scripts\":{\"test\":\"jest\"}}");
+        Files.writeString(fixture.root.resolve("pnpm-lock.yaml"), "");
+        var subfolder = Files.createDirectories(fixture.root.resolve("packages/child"));
+        var request = fixture.request(subfolder.toString(), new HostToolBuild("verify", null));
+
+        assertPipelineRefused("pnpm", fixture.verify(fixture.pipeline(), request));
+        assertFalse(Files.exists(fixture.root.resolve("package-lock.json")), "No package-lock file appears");
+    }
+
+    @Test
+    @DisplayName("an independent npm subpackage still runs beside a pnpm root")
+    void independentNpmSubpackageRuns() throws IOException {
+        writePackageJson("{\"scripts\":{\"test\":\"jest\"}}");
+        Files.writeString(fixture.root.resolve("pnpm-lock.yaml"), "");
+        var subfolder = Files.createDirectories(fixture.root.resolve("packages/child"));
+        Files.writeString(subfolder.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+        var request = fixture.request(subfolder.toString(), new HostToolBuild("verify", null));
+
+        var outcome = fixture.verify(fixture.pipeline(), request);
+
+        assertInstanceOf(JobVerification.Verified.class, outcome, "The independent npm subpackage verifies");
+    }
+
+    @Test
+    @DisplayName("a symlinked yarn descriptor refuses every npm verb")
+    void symlinkedYarnDescriptorRefused() throws IOException {
+        Files.writeString(fixture.root.resolve("descriptor.base.json"), "{\"packageManager\":\"yarn@4.1.0\"}");
+        Files.createSymbolicLink(fixture.root.resolve("package.json"), fixture.root.resolve("descriptor.base.json"));
+        var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
+
+        assertPipelineRefused("yarn", fixture.verify(fixture.pipeline(), request));
+    }
+
+    @Test
+    @DisplayName("an oversized descriptor refuses the npm job as unchecked")
+    void oversizedDescriptorRefused() throws IOException {
+        writePackageJson("{\"packageManager\":\"yarn@4.1.0\",\"padding\":\""
+                + "a".repeat(1024 * 1024) + "\"}");
+        var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
+
+        var outcome = fixture.verify(fixture.pipeline(), request);
+
+        var refusal = assertInstanceOf(JobVerification.Refused.class, outcome,
+                "The oversized descriptor refuses the npm job").refusal();
+        assertAll(
+                () -> assertEquals(Reason.VERB_NOT_SUPPORTED, refusal.reason(),
+                        "The unchecked package manager is verb_not_supported"),
+                () -> assertTrue(refusal.detail().contains("could not be checked"),
+                        "The refusal says the package manager was unchecked"));
     }
 }
