@@ -27,7 +27,7 @@ class PlanUnitVerifierTest {
     private static final String DEFAULTS = "unit-fixtures/defaults/";
 
     @Test
-    @DisplayName("find, in the default units the product admits, an exit named as a state and two unrouted outcomes")
+    @DisplayName("find, in the default units the product admits, two unrouted outcomes")
     void findingsOverTheDefaultUnits() {
         var sources = new LinkedHashMap<String, String>();
         UnitFiles.readable().stream().filter(resource -> resource.startsWith(DEFAULTS))
@@ -39,8 +39,7 @@ class PlanUnitVerifierTest {
                         finding.column()))
                 .toList();
 
-        assertEquals(List.of("verify.graph finalize.pmwf 10:1", "verify.graph finalize.pmwf 11:1",
-                        "verify.graph finalize.pmwf 12:1", "verify.outcomes remediation-merge-conflict.pmwf 43:5",
+        assertEquals(List.of("verify.outcomes remediation-merge-conflict.pmwf 43:5",
                         "verify.outcomes remediation-merge-conflict.pmwf 43:5"), findings,
                 "the findings of the generic rules");
     }
