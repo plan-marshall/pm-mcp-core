@@ -59,8 +59,9 @@ public class CommandNameLookup {
     }
 
     /**
-     * Answers the proposal for a package directory: asks the one package-manager check and proposes nothing for a
-     * package of another manager or one whose descriptor cannot be checked, naming the manager it found.
+     * Answers the proposal for a package directory. For the npm record it asks the one package-manager check and
+     * proposes nothing for a package of another manager or one whose descriptor cannot be checked, naming the manager
+     * it found; another record, such as pyproject, is not selected by the JavaScript package manager.
      *
      * @param packageRoot the directory of the package
      * @param record      the build-system record whose {@code command_names} are looked up
@@ -69,6 +70,9 @@ public class CommandNameLookup {
      * @return the proposed templates and the other package manager found, if any
      */
     public static Result lookup(Path packageRoot, BuildSystemRecord record, Set<String> names, boolean pwEnrolled) {
+        if (!NPM.equals(record.buildSystemId())) {
+            return new Result(propose(record, names, pwEnrolled), null);
+        }
         return switch (OtherPackageManager.inspect(packageRoot)) {
             case OtherPackageManager.Inspection.Other other ->
                 new Result(Map.of(), other.manager());

@@ -162,6 +162,30 @@ class OtherPackageManagerTest {
     }
 
     @Test
+    @DisplayName("a declared workspace member resolves to the workspace root manager")
+    void workspaceMemberResolvesToWorkspaceRoot(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/*\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
+                "The declared workspace member resolves to pnpm");
+    }
+
+    @Test
+    @DisplayName("a lockfile directory does not stop the workspace walk")
+    void lockfileDirectoryDoesNotStopWalk(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.createDirectories(child.resolve("yarn.lock"));
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
+                "The lockfile directory is skipped by the walk");
+    }
+
+    @Test
     @DisplayName("the walk stops at the workspace root")
     void walkStopsAtWorkspaceRoot(@TempDir Path outer) throws Exception {
         var root = Files.createDirectories(outer.resolve("workspace"));

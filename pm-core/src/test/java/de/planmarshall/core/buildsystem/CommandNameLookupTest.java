@@ -126,6 +126,35 @@ class CommandNameLookupTest {
     }
 
     @Test
+    @DisplayName("a pyproject lookup ignores another npm package manager at the root")
+    void pyprojectLookupIgnoresNpmPackageManager(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("yarn.lock"), "");
+        Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":\"yarn@4.1.0\"}");
+
+        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("pyproject"), Set.of("test"), true);
+
+        assertAll(
+                () -> assertEquals(pw("test"), result.templates().get("verify"),
+                        "The pyproject lookup still proposes its template"),
+                () -> assertNull(result.otherPackageManager(),
+                        "The npm package manager does not select Python"));
+    }
+
+    @Test
+    @DisplayName("a pyproject lookup ignores an unchecked npm descriptor")
+    void pyprojectLookupIgnoresUncheckedNpmDescriptor(@TempDir Path packageRoot) throws Exception {
+        Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":");
+
+        var result = CommandNameLookup.lookup(packageRoot, RECORDS.require("pyproject"), Set.of("test"), true);
+
+        assertAll(
+                () -> assertEquals(pw("test"), result.templates().get("verify"),
+                        "The pyproject lookup ignores the invalid npm descriptor"),
+                () -> assertNull(result.otherPackageManager(),
+                        "An unchecked npm descriptor names no Python manager"));
+    }
+
+    @Test
     @DisplayName("the lookup proposes nothing when the descriptor cannot be checked")
     void lookupProposesNothingForUncheckedDescriptor(@TempDir Path packageRoot) throws Exception {
         Files.writeString(packageRoot.resolve("package.json"), "{\"packageManager\":");
