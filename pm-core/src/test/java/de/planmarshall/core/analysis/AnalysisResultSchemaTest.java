@@ -136,10 +136,11 @@ class AnalysisResultSchemaTest {
                             AnalysisStatus.PASSED, null, CountStatus.MEASURED, 0L, 0, false, null, AT).provider(),
                             "the record accepts " + name));
         } else {
+            var commit = FindingScope.commit(SHA_1);
             assertAll(
                     () -> assertFalse(validate(candidate).isEmpty(), "the schema refuses " + name),
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> new AnalysisResult(1, provider, FindingScope.commit(SHA_1), AnalysisStatus.PASSED,
+                            () -> new AnalysisResult(1, provider, commit, AnalysisStatus.PASSED,
                                     null, CountStatus.MEASURED, 0L, 0, false, null, AT),
                             "the record refuses " + name));
         }
