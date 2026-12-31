@@ -49,6 +49,7 @@ import de.planmarshall.core.store.PlanOverrides.Channel;
 import de.planmarshall.core.store.PlanOverrides.Integration;
 import de.planmarshall.core.store.PlanOverrides.Posture;
 import de.planmarshall.core.store.PlanOverrides.Providers;
+import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.store.PlanOverrides.Role;
 import de.planmarshall.core.store.PlanOverrides.UpdatedBy;
 
@@ -91,9 +92,6 @@ public class PlanOverridesCodec {
 
     /** The length bounds of a base branch, from the schema. */
     static final int BASE_BRANCH_MAX_LENGTH = 255;
-
-    /** The grammar of a code-analysis provider name, from the schema. */
-    static final Pattern CODE_ANALYSIS = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
 
     /** The grammar of a review-bot name, from the schema. */
     static final Pattern REVIEW_BOT = Pattern.compile("[a-z0-9][a-z0-9-]{0,31}");
@@ -198,7 +196,7 @@ public class PlanOverridesCodec {
 
     private static void writeProviders(JsonGenerator generator, Providers providers) throws IOException {
         generator.writeObjectFieldStart(FIELD_PROVIDERS);
-        writeNames(generator, FIELD_CODE_ANALYSIS, providers.codeAnalysis(), CODE_ANALYSIS);
+        writeNames(generator, FIELD_CODE_ANALYSIS, providers.codeAnalysis(), FindingSourceKey.PROVIDER_ID);
         writeNames(generator, FIELD_REVIEW_BOTS, providers.reviewBots(), REVIEW_BOT);
         generator.writeEndObject();
     }
@@ -375,8 +373,8 @@ public class PlanOverridesCodec {
         while (parser.nextToken() == JsonToken.FIELD_NAME) {
             var field = nextField(parser, seen);
             switch (field) {
-                case FIELD_CODE_ANALYSIS -> codeAnalysis.addAll(
-                        array(parser, FIELD_CODE_ANALYSIS, (reader, element) -> name(reader, element, CODE_ANALYSIS)));
+                case FIELD_CODE_ANALYSIS -> codeAnalysis.addAll(array(parser, FIELD_CODE_ANALYSIS,
+                        (reader, element) -> name(reader, element, FindingSourceKey.PROVIDER_ID)));
                 case FIELD_REVIEW_BOTS -> reviewBots.addAll(
                         array(parser, FIELD_REVIEW_BOTS, (reader, element) -> name(reader, element, REVIEW_BOT)));
                 default -> throw undeclared(field);

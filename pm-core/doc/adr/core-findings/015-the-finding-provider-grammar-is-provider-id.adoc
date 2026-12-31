@@ -1,0 +1,39 @@
+= ADR core-findings 015: The Finding Provider Grammar Is `provider_id`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-31
+
+== Context
+
+The provider of a finding of source `analysis` or `review` had the pattern `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`
+in `finding-record.schema.json` and `FindingSourceKey`, while the Identifier Registry (`provider_id`) specifies
+`^[a-z][a-z0-9-]{0,31}$`: one to 32 characters, starting with a lower-case letter. The finding schema therefore refused
+a valid one- or two-character provider and accepted a provider starting with a digit or longer than 32 characters, and
+the engine did not share one compiled form of the grammar.
+
+== Decision
+
+`finding-record.schema.json` uses `^[a-z][a-z0-9-]{0,31}$` for `provider` under `format_version` 1. `FindingSourceKey`
+holds the one compiled constant `PROVIDER_ID` and `isProviderId` reads it; `Finding`, `AnalysisResult` and the other
+provider-id readers of the repository use that constant or its method. The digest of the schema is
+`9ac00ccf8cd593264e7232103c8f093956608b6c169287a94b81d4decf0d2ce2`; the pin of `ConfigFileKindPinTest` names this ADR.
+
+== Alternatives Considered
+
+Keeping the old 3 to 64 character grammar was rejected: it is the grammar of a project identifier, not of the
+Identifier Registry's `provider_id`. A second compiled pattern in each reader was rejected: the forms drift.
+
+== Consequences
+
+A provider of one, two or 32 characters passes in a finding and in the schema, and one starting with a digit or of 33
+characters is refused there and in every other place that reads provider ids. A shipped provider id keeps working.
+
+== Source
+
+PLAN-CL-122 deliverable 6; Identifier Registry § `provider_id`; Store Schemas § Findings Ledger Record.

@@ -35,6 +35,7 @@ import de.planmarshall.core.catalogue.CatalogueLoader;
 import de.planmarshall.core.catalogue.CatalogueRequest;
 import de.planmarshall.core.catalogue.CatalogueValidator;
 import de.planmarshall.core.catalogue.EffectiveRecord;
+import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.service.LockManager;
@@ -77,8 +78,6 @@ public final class ProviderCatalogue {
     private static final List<String> REQUIRED = List.of(KEY_MEMBER, IMPLEMENTATION_MEMBER, "cli_variant", "origins",
             "display_name");
     private static final Set<String> CLI_VARIANTS = Set.of("git", "gh", "glab");
-    private static final Pattern PROVIDER_ID = Pattern
-            .compile("^[a-z][a-z0-9-]{0,31}$");
     private static final Pattern ORIGIN = Pattern
             .compile("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$");
 
@@ -281,7 +280,7 @@ public final class ProviderCatalogue {
             }
         }
         var id = record.member(KEY_MEMBER).flatMap(JsonNode::text);
-        if (id.isEmpty() || !PROVIDER_ID.matcher(id.get()).matches()) {
+        if (id.isEmpty() || !FindingSourceKey.isProviderId(id.get())) {
             return Optional.of(CatalogueValidator.Violation.at("/" + KEY_MEMBER, "not a provider_id"));
         }
         var implementation = record.member(IMPLEMENTATION_MEMBER).flatMap(JsonNode::text);
