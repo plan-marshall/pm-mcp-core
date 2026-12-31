@@ -174,6 +174,59 @@ class OtherPackageManagerTest {
     }
 
     @Test
+    @DisplayName("a workspace member retains its own other-manager refusal")
+    void workspaceMemberKeepsItsOwnRefusal(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/*\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"packageManager\":\"yarn@4.1.0\"}");
+
+        assertEquals(new Other("yarn"), OtherPackageManager.inspectInWorkspace(child, root),
+                "The member's own yarn declaration is preserved");
+    }
+
+    @Test
+    @DisplayName("a pnpm workspace file resolves the member to the pnpm root")
+    void pnpmWorkspaceFileResolvesMember(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages:\n  - 'packages/*'\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
+                "The pnpm workspace file owns its declared member");
+    }
+
+    @Test
+    @DisplayName("an excluded workspace member stays independent")
+    void excludedWorkspaceMemberIsIndependent(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"),
+                "{\"workspaces\":[\"packages/*\",\"!packages/child\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
+                "The excluded child keeps its own npm descriptor");
+    }
+
+    @Test
+    @DisplayName("an unreadable ancestor descriptor reports unchecked")
+    void unreadableAncestorDescriptorIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"),
+                "{\"workspaces\":[\"packages/*\"],\"padding\":\"" + "a".repeat(1024 * 1024) + "\"}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "An unreadable ancestor descriptor cannot be checked");
+
+        assertTrue(inspection.reason().contains("larger than 1 MiB"),
+                "The unchecked reason names the unreadable ancestor");
+    }
+
+    @Test
     @DisplayName("a lockfile directory does not stop the workspace walk")
     void lockfileDirectoryDoesNotStopWalk(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");

@@ -10,10 +10,12 @@
 package de.planmarshall.core.buildsystem;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -24,6 +26,7 @@ import lombok.experimental.UtilityClass;
 
 import de.planmarshall.core.discovery.DescriptorParseException;
 import de.planmarshall.core.discovery.PackageJsonParser;
+import de.planmarshall.core.discovery.PackageJsonParser.PackageJsonDescriptor;
 
 /**
  * The one check for a package that is not npm's (Domain Extensions § Commands a Project Names Itself): a lockfile of
@@ -47,6 +50,8 @@ public class OtherPackageManager {
     private static final long MAX_PACKAGE_JSON_BYTES = 1024L * 1024L;
 
     private static final String PACKAGE_JSON = "package.json";
+
+    private static final String PNPM_WORKSPACE = "pnpm-workspace.yaml";
 
     private static final List<Map.Entry<String, String>> LOCKFILES = List.of(
             Map.entry("pnpm-lock.yaml", "pnpm"),
@@ -98,6 +103,31 @@ public class OtherPackageManager {
         }
     }
 
+    private sealed interface DescriptorRead permits DescriptorRead.Missing, DescriptorRead.Unchecked,
+            DescriptorRead.Read {
+
+        record Missing() implements DescriptorRead {
+        }
+
+        record Unchecked(String reason) implements DescriptorRead {
+        }
+
+        record Read(PackageJsonDescriptor descriptor) implements DescriptorRead {
+        }
+    }
+
+    private sealed interface Owner permits Owner.Found, Owner.Missing, Owner.Unchecked {
+
+        record Found(Path directory) implements Owner {
+        }
+
+        record Missing() implements Owner {
+        }
+
+        record Unchecked(String reason) implements Owner {
+        }
+    }
+
     /**
      * Answers what the package directory names, confining a descriptor symbolic link to that directory.
      *
@@ -125,7 +155,11 @@ public class OtherPackageManager {
                 return new Inspection.Other(lockfile.getValue());
             }
         }
-        return declaredManager(packageDirectory, workspaceRoot);
+        return switch (readPackageJson(packageDirectory, workspaceRoot)) {
+            case DescriptorRead.Missing _ -> new Inspection.Npm();
+            case DescriptorRead.Unchecked(String reason) -> new Inspection.Unchecked(reason);
+            case DescriptorRead.Read(var descriptor) -> declaredManager(descriptor);
+        };
     }
 
     /**
@@ -145,13 +179,7 @@ public class OtherPackageManager {
         var boundary = realOrNormalized(workspaceRoot);
         while (true) {
             if (hasPackageIndicator(directory)) {
-                if (present(directory.resolve(PACKAGE_JSON))) {
-                    var owner = workspaceOwner(directory, boundary);
-                    if (owner.isPresent()) {
-                        return inspect(owner.get(), boundary);
-                    }
-                }
-                return inspect(directory, boundary);
+                return inspectPackage(directory, boundary);
             }
             if (directory.equals(boundary) || directory.getParent() == null || !directory.startsWith(boundary)) {
                 return new Inspection.Npm();
@@ -160,39 +188,186 @@ public class OtherPackageManager {
         }
     }
 
-    private static Optional<Path> workspaceOwner(Path packageDirectory, Path boundary) {
-        var current = packageDirectory.getParent();
-        while (current != null && (current.equals(boundary) || current.startsWith(boundary))) {
-            var descriptor = descriptorOf(current, boundary);
-            if (descriptor.isPresent() && matchesWorkspace(packageDirectory, current, descriptor.get().workspaces())) {
-                return Optional.of(current);
-            }
-            if (current.equals(boundary)) {
-                break;
-            }
-            current = current.getParent();
+    private static Inspection inspectPackage(Path directory, Path boundary) {
+        var member = inspect(directory, boundary);
+        if (member instanceof Inspection.Npm && present(directory.resolve(PACKAGE_JSON))) {
+            return switch (workspaceOwner(directory, boundary)) {
+                case Owner.Found(var owner) -> inspect(owner, boundary);
+                case Owner.Unchecked(var reason) -> new Inspection.Unchecked(reason);
+                case Owner.Missing _ -> member;
+            };
         }
-        return Optional.empty();
+        return member;
     }
 
-    private static Optional<PackageJsonParser.PackageJsonDescriptor> descriptorOf(Path directory, Path boundary) {
+    private static Owner workspaceOwner(Path member, Path boundary) {
+        var current = member.getParent();
+        while (current != null && (current.equals(boundary) || current.startsWith(boundary))) {
+            var packageJsonOwner = ownerFromPackageJson(member, current, boundary);
+            if (!(packageJsonOwner instanceof Owner.Missing)) {
+                return packageJsonOwner;
+            }
+            var pnpmOwner = ownerFromPnpmWorkspace(member, current, boundary);
+            if (!(pnpmOwner instanceof Owner.Missing)) {
+                return pnpmOwner;
+            }
+            current = current.equals(boundary) ? null : current.getParent();
+        }
+        return new Owner.Missing();
+    }
+
+    private static Owner ownerFromPackageJson(Path member, Path owner, Path boundary) {
+        return switch (readPackageJson(owner, boundary)) {
+            case DescriptorRead.Missing _ -> new Owner.Missing();
+            case DescriptorRead.Unchecked(String reason) -> new Owner.Unchecked(reason);
+            case DescriptorRead.Read(var descriptor) -> matchesWorkspace(member, owner, descriptor.workspaces())
+                    ? new Owner.Found(owner)
+                    : new Owner.Missing();
+        };
+    }
+
+    private static Owner ownerFromPnpmWorkspace(Path member, Path owner, Path boundary) {
+        var workspaceFile = owner.resolve(PNPM_WORKSPACE);
+        if (!present(workspaceFile)) {
+            return new Owner.Missing();
+        }
+        try {
+            if (!Files.isRegularFile(workspaceFile)) {
+                return new Owner.Unchecked("pnpm-workspace.yaml is not a regular file");
+            }
+            var real = workspaceFile.toRealPath();
+            var root = boundary.toAbsolutePath().normalize().toRealPath();
+            if (!real.startsWith(root)) {
+                return new Owner.Unchecked("pnpm-workspace.yaml resolves outside the workspace");
+            }
+            if (Files.size(real) > MAX_PACKAGE_JSON_BYTES) {
+                return new Owner.Unchecked("pnpm-workspace.yaml is larger than 1 MiB");
+            }
+            var packages = pnpmWorkspacePackages(new String(Files.readAllBytes(real), StandardCharsets.UTF_8));
+            return matchesWorkspace(member, owner, packages) ? new Owner.Found(owner) : new Owner.Missing();
+        } catch (IOException _) {
+            return new Owner.Unchecked("pnpm-workspace.yaml cannot be read");
+        }
+    }
+
+    private static DescriptorRead readPackageJson(Path directory, Path boundary) {
         var packageJson = directory.resolve(PACKAGE_JSON);
         if (!present(packageJson)) {
-            return Optional.empty();
+            return new DescriptorRead.Missing();
         }
         try {
             if (!Files.isRegularFile(packageJson)) {
-                return Optional.empty();
+                return new DescriptorRead.Unchecked("package.json is not a regular file");
             }
             var real = packageJson.toRealPath();
             var root = boundary.toAbsolutePath().normalize().toRealPath();
-            if (!real.startsWith(root) || Files.size(real) > MAX_PACKAGE_JSON_BYTES) {
-                return Optional.empty();
+            if (!real.startsWith(root)) {
+                return new DescriptorRead.Unchecked("package.json resolves outside the workspace");
             }
-            return Optional.of(PackageJsonParser.parse(Files.readAllBytes(real), PACKAGE_JSON));
-        } catch (IOException | DescriptorParseException _) {
-            return Optional.empty();
+            if (Files.size(real) > MAX_PACKAGE_JSON_BYTES) {
+                return new DescriptorRead.Unchecked("package.json is larger than 1 MiB");
+            }
+            return new DescriptorRead.Read(PackageJsonParser.parse(Files.readAllBytes(real), PACKAGE_JSON));
+        } catch (IOException _) {
+            return new DescriptorRead.Unchecked("package.json cannot be read");
+        } catch (DescriptorParseException _) {
+            return new DescriptorRead.Unchecked("package.json is not valid JSON");
         }
+    }
+
+    private static Inspection declaredManager(PackageJsonDescriptor descriptor) {
+        var field = descriptor.packageManager();
+        if (field == null || field.isBlank()) {
+            return new Inspection.Npm();
+        }
+        var declared = field.trim();
+        var separator = declared.indexOf('@');
+        var name = (separator >= 0 ? declared.substring(0, separator) : declared).trim().toLowerCase(Locale.ROOT);
+        return name.isEmpty() || NPM.equals(name) ? new Inspection.Npm() : new Inspection.Other(name);
+    }
+
+    private static List<String> pnpmWorkspacePackages(String yaml) {
+        var packages = new ArrayList<String>();
+        var inPackages = false;
+        var packagesIndent = -1;
+        for (var rawLine : yaml.split("\\R", -1)) {
+            var stripped = stripYamlComment(rawLine).strip();
+            if (!stripped.isEmpty()) {
+                if (!inPackages) {
+                    if (stripped.startsWith("packages:")) {
+                        var inline = stripped.substring("packages:".length()).strip();
+                        if (inline.isEmpty()) {
+                            inPackages = true;
+                            packagesIndent = yamlIndent(rawLine);
+                        } else {
+                            addYamlList(inline, packages);
+                            return packages;
+                        }
+                    }
+                } else if (yamlIndent(rawLine) <= packagesIndent) {
+                    return packages;
+                } else if (stripped.startsWith("-")) {
+                    var item = yamlScalar(stripped.substring(1));
+                    if (!item.isEmpty()) {
+                        packages.add(item);
+                    }
+                }
+            }
+        }
+        return packages;
+    }
+
+    private static void addYamlList(String text, List<String> packages) {
+        var body = text.strip();
+        if (body.startsWith("[") && body.endsWith("]")) {
+            body = body.substring(1, body.length() - 1);
+            for (var item : body.split(",", -1)) {
+                var value = yamlScalar(item);
+                if (!value.isEmpty()) {
+                    packages.add(value);
+                }
+            }
+        }
+    }
+
+    private static String stripYamlComment(String line) {
+        var quote = 0;
+        for (var index = 0; index < line.length(); index++) {
+            var character = line.charAt(index);
+            if (quote == 0 && character == '#') {
+                return line.substring(0, index);
+            }
+            if (quote == 0 && (character == '\'' || character == '"')) {
+                quote = character;
+            } else if (quote != 0 && character == quote) {
+                quote = 0;
+            } else if (character == '\\' && quote == '"') {
+                index++;
+            }
+        }
+        return line;
+    }
+
+    private static int yamlIndent(String line) {
+        var indent = 0;
+        while (indent < line.length() && line.charAt(indent) == ' ') {
+            indent++;
+        }
+        return indent;
+    }
+
+    private static String yamlScalar(String raw) {
+        var value = raw.strip();
+        if (value.length() >= 2) {
+            var first = value.charAt(0);
+            var last = value.charAt(value.length() - 1);
+            if (first == last && (first == '\'' || first == '"')) {
+                value = value.substring(1, value.length() - 1);
+                value = first == '"' ? value.replace("\\\"", "\"").replace("\\\\", "\\")
+                        : value.replace("''", "'");
+            }
+        }
+        return value;
     }
 
     private static boolean matchesWorkspace(Path member, Path owner, List<String> globs) {
@@ -201,30 +376,40 @@ public class OtherPackageManager {
             return false;
         }
         var separator = FileSystems.getDefault().getSeparator();
-        for (var glob : globs) {
-            if (glob == null || glob.isBlank()) {
-                continue;
-            }
-            var normalized = glob.replace('\\', '/');
-            while (normalized.startsWith("./")) {
-                normalized = normalized.substring(2);
-            }
-            while (normalized.endsWith("/")) {
-                normalized = normalized.substring(0, normalized.length() - 1);
-            }
-            if (normalized.isEmpty()) {
-                continue;
-            }
-            normalized = normalized.replace("/", separator);
-            try {
-                if (FileSystems.getDefault().getPathMatcher("glob:" + normalized).matches(relative)) {
-                    return true;
+        var matched = false;
+        for (var raw : globs) {
+            if (raw != null && !raw.isBlank()) {
+                var pattern = raw.strip();
+                var excluded = pattern.startsWith("!");
+                if (excluded) {
+                    pattern = pattern.substring(1);
                 }
-            } catch (PatternSyntaxException _) {
-                // a malformed workspace glob matches no member
+                var normalized = normalizeGlob(pattern, separator);
+                if (!normalized.isEmpty() && matchesPattern(normalized, relative)) {
+                    matched = !excluded;
+                }
             }
         }
-        return false;
+        return matched;
+    }
+
+    private static String normalizeGlob(String raw, String separator) {
+        var normalized = raw.replace('\\', '/');
+        while (normalized.startsWith("./")) {
+            normalized = normalized.substring(2);
+        }
+        while (normalized.endsWith("/")) {
+            normalized = normalized.substring(0, normalized.length() - 1);
+        }
+        return normalized.replace("/", separator);
+    }
+
+    private static boolean matchesPattern(String pattern, Path relative) {
+        try {
+            return FileSystems.getDefault().getPathMatcher("glob:" + pattern).matches(relative);
+        } catch (PatternSyntaxException _) {
+            return false;
+        }
     }
 
     private static boolean hasPackageIndicator(Path directory) {
@@ -249,38 +434,6 @@ public class OtherPackageManager {
             return path.toAbsolutePath().normalize().toRealPath();
         } catch (IOException _) {
             return path.toAbsolutePath().normalize();
-        }
-    }
-
-    private static Inspection declaredManager(Path packageDirectory, Path workspaceRoot) {
-        var packageJson = packageDirectory.resolve(PACKAGE_JSON);
-        if (!present(packageJson)) {
-            return new Inspection.Npm();
-        }
-        try {
-            if (!Files.isRegularFile(packageJson)) {
-                return new Inspection.Unchecked("package.json is not a regular file");
-            }
-            var real = packageJson.toRealPath();
-            var root = workspaceRoot.toAbsolutePath().normalize().toRealPath();
-            if (!real.startsWith(root)) {
-                return new Inspection.Unchecked("package.json resolves outside the workspace");
-            }
-            if (Files.size(real) > MAX_PACKAGE_JSON_BYTES) {
-                return new Inspection.Unchecked("package.json is larger than 1 MiB");
-            }
-            var field = PackageJsonParser.parse(Files.readAllBytes(real), PACKAGE_JSON).packageManager();
-            if (field == null || field.isBlank()) {
-                return new Inspection.Npm();
-            }
-            var declared = field.trim();
-            var separator = declared.indexOf('@');
-            var name = (separator >= 0 ? declared.substring(0, separator) : declared).trim().toLowerCase(Locale.ROOT);
-            return name.isEmpty() || NPM.equals(name) ? new Inspection.Npm() : new Inspection.Other(name);
-        } catch (IOException _) {
-            return new Inspection.Unchecked("package.json cannot be read");
-        } catch (DescriptorParseException _) {
-            return new Inspection.Unchecked("package.json is not valid JSON");
         }
     }
 }
