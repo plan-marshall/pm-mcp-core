@@ -152,6 +152,8 @@ final class KitDocumentFile<D> {
             }
             try {
                 storeFile.write(transaction, written);
+                // the store write can throw after replacing the file; the replacement decides whether to keep intent
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException failure) {
                 if (storeReplaced(transaction, written)) {
                     runSuppressing(afterWrite, transaction, failure);
@@ -178,6 +180,8 @@ final class KitDocumentFile<D> {
         }
         try {
             action.accept(transaction);
+            // a hook failure never replaces the failure of the write
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
         } catch (RuntimeException suppressed) {
             failure.addSuppressed(suppressed);
         }

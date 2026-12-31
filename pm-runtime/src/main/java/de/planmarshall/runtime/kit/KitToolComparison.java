@@ -11,6 +11,7 @@ package de.planmarshall.runtime.kit;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -88,11 +89,16 @@ public final class KitToolComparison {
             throw new IllegalArgumentException("only a registered server's tools are compared");
         }
         var byName = new LinkedHashMap<String, KitTool>();
-        offered.forEach(tool -> byName.put(tool.name(), tool));
+        var duplicates = new HashSet<String>();
+        offered.forEach(tool -> {
+            if (byName.put(tool.name(), tool) != null) {
+                duplicates.add(tool.name());
+            }
+        });
         var changed = new ArrayList<String>();
         for (var recorded : server.server().tools()) {
             var now = byName.get(recorded.name());
-            if (now == null || !same(recorded, now)) {
+            if (duplicates.contains(recorded.name()) || now == null || !same(recorded, now)) {
                 changed.add(recorded.name());
             }
         }

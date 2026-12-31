@@ -508,10 +508,8 @@ final class KitIntakeRecorder {
         KitRegistry restored;
         if (before == null) {
             restored = ports.registry().restore(shippedId, undo.written);
-        } else if (before.replacement() == null) {
-            restored = ports.registry().switchOff(shippedId, undo.written);
         } else {
-            restored = ports.registry().replace(shippedId, before.replacement(), undo.written);
+            restored = ports.registry().restoreOverride(before, undo.written);
         }
         undo.written = restored.revision();
         return restored;

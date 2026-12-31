@@ -269,6 +269,30 @@ class KitSkillReadTest {
         }
 
         @Test
+        @DisplayName("a read-only skill directory refuses the read and writes no status")
+        void readOnlyDirectory() throws Exception {
+            install(skillFiles());
+            var directory = KitIntakeRecorder.skillDirectory(base, itemId);
+            var original = Files.getPosixFilePermissions(directory);
+            var revision = fixture.registry.read().revision();
+            Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("r--------"));
+            try {
+                var result = read();
+
+                assertAll("The read-only skill directory",
+                        () -> assertEquals(KitLevelOneReport.FILE_UNREADABLE, refusalReason(result),
+                                "a directory without file metadata is refused"),
+                        () -> assertEquals(revision, fixture.registry.read().revision(),
+                                "no status is written for the read-only directory"),
+                        () -> assertEquals(KitStatus.active(),
+                                fixture.registry.read().registered().get(itemId).status(),
+                                "the entry stays active for the read-only directory"));
+            } finally {
+                Files.setPosixFilePermissions(directory, original);
+            }
+        }
+
+        @Test
         @DisplayName("an unsearchable skills directory refuses the read and writes no status")
         void unsearchableSkillsDirectory() throws Exception {
             install(skillFiles());

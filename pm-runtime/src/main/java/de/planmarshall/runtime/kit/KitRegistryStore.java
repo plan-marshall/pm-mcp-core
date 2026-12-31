@@ -194,6 +194,25 @@ public final class KitRegistryStore {
     }
 
     /**
+     * Restores a shipped item's override a failed confirmation replaced, keeping the revision check and skipping the
+     * replacement check: the replacement may be a refused item that no ordinary replace may name.
+     *
+     * @param override the override to restore
+     * @param revision the revision the confirmation left
+     * @return the registry as it was written
+     * @throws NullPointerException if the override is {@code null}
+     * @throws SettingsConflict if the document holds another revision
+     */
+    KitRegistry restoreOverride(ShippedOverride override, long revision) {
+        Objects.requireNonNull(override, "override");
+        return change(revision, registry -> {
+            var shipped = new HashMap<>(registry.document().shipped());
+            shipped.put(override.id(), override);
+            return next(registry, registry.registered(), shipped);
+        });
+    }
+
+    /**
      * Marks a registered item refused with the reason when it is still the entry the caller checked. A write that
      * meets another revision reads the registry again and applies the condition to the entry as it stands then; an
      * item that is refused already is not written again, so the revision stays.

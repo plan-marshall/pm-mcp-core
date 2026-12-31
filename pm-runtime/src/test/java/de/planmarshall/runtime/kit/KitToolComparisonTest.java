@@ -16,12 +16,14 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.cuioss.test.juli.LogAsserts;
 import de.cuioss.test.juli.TestLogLevel;
 import de.cuioss.test.juli.junit5.EnableTestLogger;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -233,6 +235,38 @@ class KitToolComparisonTest {
     }
 
     @Test
+    @DisplayName("a recorded tool offered twice after a changed one refuses the server")
+    void duplicateOfferedToolChangedFirstIsChanged() {
+        var recorded = KitItemFixtures.tool("navigate");
+        var changed = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
+                .build();
+        var server = registeredServer(recorded);
+
+        var result = comparison.compare(server, List.of(changed, recorded));
+
+        assertAll("The duplicate offered tool",
+                () -> assertEquals(List.of("navigate"), result.changedTools(), "the duplicate changed tool is named"),
+                () -> assertTrue(result.refused(), "the duplicate refuses the server"),
+                () -> assertEquals(1, events.size(), "one audit record is written"));
+    }
+
+    @Test
+    @DisplayName("a recorded tool offered twice before a changed one refuses the server")
+    void duplicateOfferedToolRecordedFirstIsChanged() {
+        var recorded = KitItemFixtures.tool("navigate");
+        var changed = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
+                .build();
+        var server = registeredServer(recorded);
+
+        var result = comparison.compare(server, List.of(recorded, changed));
+
+        assertAll("The duplicate offered tool in recorded order",
+                () -> assertEquals(List.of("navigate"), result.changedTools(), "the duplicate changed tool is named"),
+                () -> assertTrue(result.refused(), "the duplicate refuses the server"),
+                () -> assertEquals(1, events.size(), "one audit record is written"));
+    }
+
+    @Test
     @DisplayName("a stale comparison does not refuse a readmitted server with another source")
     void staleComparisonDoesNotRefuseReadmittedSource() {
         var recorded = KitItemFixtures.tool("navigate");
@@ -355,6 +389,49 @@ class KitToolComparisonTest {
                 () -> assertEquals(KitStatus.active(), fixture.registry.read().registered().get(serverId).status(),
                         "the readmitted server is active"),
                 () -> assertFalse(Files.exists(intent), "the intent is closed"));
+    }
+
+    @Test
+    @DisplayName("a prepared record survives a failed promotion before a second server's comparison")
+    void preparedRecordSurvivesFailedPromotionForTwoServers() throws Exception {
+        var firstId = id("s");
+        var first = KitItemFixtures.server(firstId, KitSourceKind.REMOTE);
+        fixture.registry.add(first, fixture.registry.read().revision());
+        var secondId = id("t");
+        var second = fixture.registry.add(KitItemFixtures.server(secondId, KitSourceKind.REMOTE),
+                fixture.registry.read().revision()).registered().get(secondId);
+        fixture.registry.refuse(firstId, KitToolComparison.TOOLS_CHANGED, entry -> true);
+        var firstEventId = "018f0000-0000-7000-8000-000000000011";
+        var intent = fixture.registry.auditIntentFile();
+        var prepared = intent.resolveSibling(intent.getFileName() + ".prepared");
+        Files.writeString(prepared, "{\"format_version\":1,\"owed_events\":[{\"event\":\"kit_tools_changed\","
+                + "\"category\":\"security\",\"outcome\":\"refused\",\"details\":{\"item_id\":\"" + firstId
+                + "\",\"tools\":[\"navigate\"],\"transaction_id\":\"" + firstEventId + "\"}}]}");
+        Files.createDirectories(intent);
+        Files.writeString(intent.resolve("blocker"), "blocks the promotion");
+        var changedTool = KitTool.builder().name("navigate").description(word())
+                .inputSchema(KitItemFixtures.tool("navigate").inputSchema()).build();
+        var offered = List.of(changedTool);
+
+        var failure = assertThrows(UncheckedIOException.class, () -> comparison.compare(second, offered),
+                "the failed promotion is reported");
+        assertAll("The failed promotion",
+                () -> assertTrue(Files.exists(prepared), "the prepared record survives the failed promotion"),
+                () -> assertFalse(failure.getMessage() == null, "the failure carries its message"));
+
+        KitIntakeRecorder.delete(intent);
+        var result = comparison.compare(second, offered);
+
+        assertAll("The retried comparison",
+                () -> assertTrue(result.refused(), "the second server is refused on the retry"),
+                () -> assertEquals(2, events.size(), "both committed records are delivered"),
+                () -> assertTrue(events.stream().map(event -> event.details().get(AuditEvent.DETAIL_ITEM_ID))
+                        .toList().containsAll(List.of(firstId, secondId)), "both servers are named in the records"),
+                () -> assertTrue(events.stream().anyMatch(event -> firstEventId
+                        .equals(event.details().get(AuditEvent.DETAIL_TRANSACTION_ID))),
+                        "the first committed record is preserved"),
+                () -> assertFalse(Files.exists(prepared), "the prepared intent is closed"),
+                () -> assertFalse(Files.exists(intent), "the committed intent is closed"));
     }
 
     @Test

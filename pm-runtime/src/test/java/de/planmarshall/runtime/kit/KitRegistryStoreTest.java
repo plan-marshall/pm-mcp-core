@@ -223,6 +223,27 @@ class KitRegistryStoreTest {
         }
 
         @Test
+        @DisplayName("a restore puts back the previous override of a refused replacement")
+        void restoreOverrideOfRefusedReplacement() {
+            var fitting = skill(id("b")).toBuilder().provides(JOB).build();
+            store.add(fitting, 0L);
+            store.replace(shipped.id(), fitting.id(), 1L);
+            store.refuse(fitting.id(), "level_1", entry -> true);
+            var previous = ShippedOverride.replacedBy(shipped.id(), fitting.id());
+            var revision = store.read().revision();
+            store.restore(shipped.id(), revision);
+            revision = store.read().revision();
+
+            var restored = store.restoreOverride(previous, revision);
+
+            assertAll("The restored refused override",
+                    () -> assertEquals(previous, restored.document().shipped().get(shipped.id()),
+                            "the previous override is restored"),
+                    () -> assertEquals(KitStatus.refused("level_1"), restored.registered().get(fitting.id()).status(),
+                            "the replacement stays refused"));
+        }
+
+        @Test
         @DisplayName("a status change refuses the status refused, which only refuse writes")
         void changeStatusRefusesRefused() {
             var item = skill(id("b"));
