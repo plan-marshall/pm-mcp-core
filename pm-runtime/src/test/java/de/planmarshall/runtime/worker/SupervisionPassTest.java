@@ -1594,10 +1594,11 @@ class SupervisionPassTest {
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure);
     }
 
-    @Test
+    @ParameterizedTest
+    @MethodSource("alwaysFailingReports")
     @DisplayName("a pending report that always throws still lets a settled job append its attempt end")
-    void aPendingReportThatAlwaysThrowsStillAppendsTheSettledEnd() throws Exception {
-        var failure = Generators.letterStrings(8, 24).next();
+    void aPendingReportThatAlwaysThrowsStillAppendsTheSettledEnd(RuntimeException reportFailure) throws Exception {
+        var failure = reportFailure.getMessage();
         writeRunning(generation, ProcessHandle.current().pid());
         lease();
         calls.callHeartbeat(generation.generationId(), fixture.clock.instant());
@@ -1605,7 +1606,7 @@ class SupervisionPassTest {
         seedEditChurn(journal, RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold() - 1);
         append("{\"type\":\"file\",\"path\":\"churn.java\"}");
         var pass = new SupervisionPass(supervisor, calls, ending, recycling, tasks, silentDetector(),
-                pumps(journal, tasks, offTrackAlwaysFailing(failure)));
+                pumps(journal, tasks, offTrackAlwaysFailing(reportFailure)));
         pass.run();
         ending.end(generation, EndCause.DRAIN);
         settle(generation);
@@ -1621,6 +1622,12 @@ class SupervisionPassTest {
                 () -> assertEquals(1, attemptEnds(journal.entries(task)).size(),
                         "the repeated completion appends no second attempt end"));
         LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure);
+    }
+
+    private static Stream<RuntimeException> alwaysFailingReports() {
+        var message = Generators.letterStrings(8, 24).next();
+        return Stream.of(new IllegalStateException(message),
+                new UncheckedIOException(message, new IOException("write failed")));
     }
 
     private static List<ActivityEntry> attemptEnds(List<ActivityEntry> entries) {
@@ -1640,11 +1647,11 @@ class SupervisionPassTest {
         }
     }
 
-    /** @return the protocol double whose every off-track report fails with the message */
-    private static WorkerProtocol offTrackAlwaysFailing(String message) {
+    /** @return the protocol double whose every off-track report fails with the given failure */
+    private static WorkerProtocol offTrackAlwaysFailing(RuntimeException failure) {
         WorkerProtocol mock = createMock(WorkerProtocol.class);
         mock.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
-        expectLastCall().andThrow(new IllegalStateException(message)).anyTimes();
+        expectLastCall().andThrow(failure).anyTimes();
         replay(mock);
         return mock;
     }

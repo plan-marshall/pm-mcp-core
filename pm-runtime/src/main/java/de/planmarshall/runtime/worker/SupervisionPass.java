@@ -462,7 +462,7 @@ public final class SupervisionPass {
                 // and the monitor must not hold the supervisor's timer thread for the length of a log read.
                 try {
                     pump(generation, task, jobs);
-                } catch (IllegalStateException _) {
+                } catch (OffTrackReportFailure _) {
                     // A pending off-track report that keeps failing must not keep the attempt's end out of the
                     // journal: finish appends the end first and retries the report.
                 }

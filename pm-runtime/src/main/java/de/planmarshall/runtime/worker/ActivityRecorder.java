@@ -162,17 +162,23 @@ public final class ActivityRecorder {
         }
     }
 
+    @SuppressWarnings("java:S1181")
     private void report(String queueTaskId, String generationId, int attempt, ActivitySignal signal) {
-        protocol.offTrack(WorkerProtocol.OffTrackReport.builder()
-                .generationId(generationId)
-                .queueTaskId(queueTaskId)
-                .attempt(attempt)
-                .signal(signal.signal().wireName())
-                .action(signal.action().wireName())
-                .measurement(signal.measurement())
-                .threshold(signal.threshold())
-                .at(clock.instant())
-                .build());
+        try {
+            protocol.offTrack(WorkerProtocol.OffTrackReport.builder()
+                    .generationId(generationId)
+                    .queueTaskId(queueTaskId)
+                    .attempt(attempt)
+                    .signal(signal.signal().wireName())
+                    .action(signal.action().wireName())
+                    .measurement(signal.measurement())
+                    .threshold(signal.threshold())
+                    .at(clock.instant())
+                    .build());
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException failure) {
+            throw new OffTrackReportFailure(failure.getMessage(), failure);
+        }
         reported.computeIfAbsent(queueTaskId + "#" + attempt,
                 ignored -> EnumSet.noneOf(RoleArtifact.OffTrackSignal.class)).add(signal.signal());
     }
