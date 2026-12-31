@@ -510,7 +510,7 @@ class AdditionalRulesTest {
 
         assertAll("the abort terminal admits cancel_landed only",
                 () -> assertEquals(List.of("cancel_landed"), ending,
-                        "EpicNextWork names cancel_landed as the outcome ending in epic.aborted"),
+                        "EpicNextWork names cancel_landed for epic.aborted"),
                 () -> assertEquals(List.of(), validator.verify(admitted).violations(),
                         "cancel_landed of epic.next-work is admitted"),
                 () -> assertTrue(refused.stream().anyMatch(violation ->

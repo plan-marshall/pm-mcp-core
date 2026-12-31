@@ -72,8 +72,8 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.workflow.epic.EpicIdentityActs.ActRefused;
 import de.planmarshall.workflow.epic.EpicIdentityActs.Applied;
 import de.planmarshall.workflow.epic.EpicIdentityActs.ProjectEpic;
-import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.epic.EpicIdentityActs.Refused;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**

@@ -288,7 +288,7 @@ class RoleGraderTest {
 
             var graded = assertInstanceOf(GradingOutcome.Graded.class,
                     fixtures.grader.grade(plan, GradingConsent.GRANTED),
-                    "the next grading measures again and proceeds once the check has a verdict");
+                    "the next grading measures again and proceeds");
 
             assertAll(
                     () -> assertEquals(GradingOutcome.Refused.JUDGE_NO_VERDICT, refused.reason(),

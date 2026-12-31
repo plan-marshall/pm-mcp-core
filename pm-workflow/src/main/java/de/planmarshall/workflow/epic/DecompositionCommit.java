@@ -31,10 +31,10 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
-import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * The agreement of a decomposition draft: writes the agreed intent and workstreams into the header in one
