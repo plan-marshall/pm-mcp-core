@@ -94,8 +94,9 @@ public final class ChatReply implements ChatReplySink {
          * @param chatId the chat's id
          * @param turnId the reply turn's id
          * @param piece  the masked piece appended
+         * @param offset the length of the text announced before the piece, in UTF-16 code units
          */
-        void delta(ChatId chatId, TurnId turnId, String piece);
+        void delta(ChatId chatId, TurnId turnId, String piece, int offset);
 
         /**
          * A step was derived from the worker's activity.
@@ -344,8 +345,9 @@ public final class ChatReply implements ChatReplySink {
         persist(turn.toBuilder().text(stable).build());
         if (stable.length() > emitted.length() && stable.startsWith(emitted)) {
             var piece = stable.substring(emitted.length());
+            var offset = emitted.length();
             emitted = stable;
-            events.delta(chat.chatId(), turn.turnId(), piece);
+            events.delta(chat.chatId(), turn.turnId(), piece, offset);
         }
     }
 

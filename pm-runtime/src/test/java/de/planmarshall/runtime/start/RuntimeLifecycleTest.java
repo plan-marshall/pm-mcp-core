@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.Generators;
@@ -30,6 +31,9 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
@@ -117,6 +121,56 @@ class RuntimeLifecycleTest {
     }
 
     @Test
+    @DisplayName("the draining list is sorted by kind, scope and id, cut at fifty, and keeps the full count")
+    void drainingListIsSortedAndCutAtFifty() {
+        var prefix = Generators.letterStrings(3, 8).next();
+        var items = new ArrayList<DrainParticipant.Running>();
+        for (var index = 0; index < 55; index++) {
+            items.add(new DrainParticipant.Running(DrainParticipant.Kind.JOB, prefix + index,
+                    "plan:" + prefix + (54 - index)));
+        }
+        items.add(new DrainParticipant.Running(DrainParticipant.Kind.SERVER, prefix + "s", null));
+        items.add(new DrainParticipant.Running(DrainParticipant.Kind.TASK, prefix + "t", prefix));
+        var expected = items.stream()
+                .sorted(Comparator
+                        .comparingInt((DrainParticipant.Running item) -> item.kind().ordinal())
+                        .thenComparing(DrainParticipant.Running::scope,
+                                Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(DrainParticipant.Running::id))
+                .limit(RuntimeLifecycle.Draining.MAX_RUNNING)
+                .toList();
+        var draining = RuntimeLifecycle.Draining.builder().askedBy(RuntimeLifecycle.AskedBy.OPERATOR)
+                .withdrawable(true).then(PostStopAction.EXIT).startedAt(now).deadline(now.plus(timeout))
+                .running(items).runningTotal(items.size()).runningIncomplete(false).build();
+
+        assertAll(
+                () -> assertEquals(RuntimeLifecycle.Draining.MAX_RUNNING, draining.running().size(),
+                        "the list is cut at fifty entries"),
+                () -> assertEquals(50, RuntimeLifecycle.Draining.MAX_RUNNING, "the cut is the specified fifty"),
+                () -> assertEquals(items.size(), draining.runningTotal(), "the full count rides beside the list"),
+                () -> assertEquals(expected, draining.running(),
+                        "the list is sorted by kind, scope with nulls first, then id"));
+    }
+
+    @Test
+    @DisplayName("a draining record refuses a total below its list and a list with a null item")
+    void drainingRecordRefusesInconsistentList() {
+        var item = new DrainParticipant.Running(DrainParticipant.Kind.JOB, Generators.letterStrings(3, 8).next(),
+                null);
+        var builder = RuntimeLifecycle.Draining.builder().askedBy(RuntimeLifecycle.AskedBy.OPERATOR)
+                .withdrawable(true).then(PostStopAction.EXIT).startedAt(now).deadline(now.plus(timeout));
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> builder.running(List.of(item)).runningTotal(0).runningIncomplete(false).build(),
+                        "a total below the list size is refused"),
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> builder.running(Collections.singletonList(null)).runningTotal(1)
+                                .runningIncomplete(false).build(),
+                        "a null running item is refused"));
+    }
+
+    @Test
     @DisplayName("the installed version is that of state/runtime.json")
     void versionComesFromRuntimeJson() throws Exception {
         writeRecord(version);
@@ -133,6 +187,7 @@ class RuntimeLifecycleTest {
         var release = new CountDownLatch(1);
         DrainParticipant participant = createMock(DrainParticipant.class);
         expect(participant.name()).andReturn("jobs").anyTimes();
+        expect(participant.running()).andReturn(Optional.of(List.of())).anyTimes();
         participant.stopAdmitting();
         expectLastCall();
         participant.endIdle();
@@ -174,6 +229,7 @@ class RuntimeLifecycleTest {
         var release = new CountDownLatch(1);
         DrainParticipant participant = createMock(DrainParticipant.class);
         expect(participant.name()).andReturn("jobs").anyTimes();
+        expect(participant.running()).andReturn(Optional.of(List.of())).anyTimes();
         participant.stopAdmitting();
         expectLastCall();
         participant.endIdle();

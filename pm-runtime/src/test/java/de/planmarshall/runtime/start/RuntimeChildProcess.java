@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
 
@@ -505,6 +506,11 @@ final class RuntimeChildProcess {
      * @param name    the generated name of the participant
      */
     private record NeverQuiet(PrintStream markers, String name) implements DrainParticipant {
+
+        @Override
+        public Optional<List<Running>> running() {
+            return Optional.of(List.of());
+        }
 
         @Override
         public void stopAdmitting() {

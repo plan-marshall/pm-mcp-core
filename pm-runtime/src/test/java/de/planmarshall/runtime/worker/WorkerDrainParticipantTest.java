@@ -38,6 +38,7 @@ import org.junit.jupiter.api.io.TempDir;
 import de.planmarshall.core.role.RoleClass;
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.core.service.JobRunner;
+import de.planmarshall.runtime.start.DrainParticipant;
 import de.planmarshall.runtime.worker.WorkerSupervisor.StartOutcome;
 
 /**
@@ -209,6 +210,24 @@ class WorkerDrainParticipantTest {
         participant.close();
 
         assertTrue(closed.get(), "the drain closes the supervisor's timers");
+    }
+
+    @Test
+    @DisplayName("the running list names each leased task by its id and plan scope, not the idle workers")
+    void runningListNamesLeasedTasks() {
+        var task = fixture.plan + "-task";
+        var leased = started(RoleForm.FRESH).advanceTo(WorkerLifecycle.WAITING).withLeasedTask(task);
+        supervisor.replaced(leased);
+        started(RoleForm.WARM);
+        var participant = new WorkerDrainParticipant(supervisor, ending);
+
+        var running = participant.running();
+
+        assertAll(
+                () -> assertTrue(running.isPresent(), "the worker participant is readable"),
+                () -> assertEquals(List.of(new DrainParticipant.Running(DrainParticipant.Kind.TASK, task,
+                        fixture.plan)), running.orElseThrow(),
+                        "only the leased task is listed, scoped by its plan"));
     }
 
     private WorkerGeneration started(RoleForm form) {

@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.Builder;
@@ -109,31 +111,54 @@ public record RuntimeLifecycle(String version, State state, @Nullable Draining d
     /**
      * The details of a running drain.
      *
-     * @param askedBy      who asked the drain
-     * @param withdrawable whether the drain can still be withdrawn
-     * @param then         what follows the drain: exit or restart
-     * @param startedAt    the instant the drain started
-     * @param deadline     the instant the drain timeout ends
+     * @param askedBy           who asked the drain
+     * @param withdrawable      whether the drain can still be withdrawn
+     * @param then              what follows the drain: exit or restart
+     * @param startedAt         the instant the drain started
+     * @param deadline          the instant the drain timeout ends
+     * @param running           what still runs, sorted by kind, scope and id, and cut at {@link #MAX_RUNNING} entries
+     * @param runningTotal      the full count of what still runs, before the cut
+     * @param runningIncomplete whether a participant could not be read, so the list is incomplete
      * @since 0.1
      */
     @Builder
     public record Draining(AskedBy askedBy, boolean withdrawable, PostStopAction then, Instant startedAt,
-    Instant deadline) {
+    Instant deadline, List<DrainParticipant.Running> running, int runningTotal, boolean runningIncomplete) {
+
+        /** The largest number of running items the status carries; the full count rides beside the list. */
+        public static final int MAX_RUNNING = 50;
+
+        private static final Comparator<DrainParticipant.Running> ORDER =
+                Comparator.comparingInt((DrainParticipant.Running item) -> item.kind().ordinal())
+                        .thenComparing(DrainParticipant.Running::scope, Comparator.nullsFirst(Comparator.naturalOrder()))
+                        .thenComparing(DrainParticipant.Running::id);
 
         /**
-         * Validates the drain details.
+         * Sorts the running list by its kind, scope and id, cuts it at {@link #MAX_RUNNING} entries and validates the
+         * drain details.
          *
          * @throws NullPointerException     if a component is {@code null}
-         * @throws IllegalArgumentException if the deadline lies before the start instant
+         * @throws IllegalArgumentException if the deadline lies before the start instant, a running item is null, or
+         *                                  the full count is below the number of items given
          */
         public Draining {
             Objects.requireNonNull(askedBy, "askedBy");
             Objects.requireNonNull(then, "then");
             Objects.requireNonNull(startedAt, "startedAt");
             Objects.requireNonNull(deadline, "deadline");
+            Objects.requireNonNull(running, "running");
             if (deadline.isBefore(startedAt)) {
                 throw new IllegalArgumentException("the drain deadline lies before its start: " + deadline);
             }
+            if (running.stream().anyMatch(Objects::isNull)) {
+                throw new IllegalArgumentException("A running item is not null");
+            }
+            var items = List.copyOf(running);
+            if (runningTotal < items.size()) {
+                throw new IllegalArgumentException(
+                        "The running total %d is below the %d items".formatted(runningTotal, items.size()));
+            }
+            running = items.stream().sorted(ORDER).limit(MAX_RUNNING).toList();
         }
     }
 
@@ -171,7 +196,7 @@ public record RuntimeLifecycle(String version, State state, @Nullable Draining d
                 : startedAt.plus(timeout);
         return new RuntimeLifecycle(version, State.DRAINING,
                 Draining.builder().askedBy(askedBy).withdrawable(withdrawable).then(then).startedAt(startedAt)
-                        .deadline(deadline).build());
+                        .deadline(deadline).running(List.of()).runningTotal(0).runningIncomplete(false).build());
     }
 
     /**

@@ -159,6 +159,8 @@ public final class RuntimeControl {
         this.audit = Objects.requireNonNull(audit, "audit");
         this.events = Objects.requireNonNull(events, "events");
         this.privilege = Objects.requireNonNull(privilege, "privilege");
+        // a changed list of what still runs is announced again under the same runtime.draining event
+        drain.setListener(_ -> events.announce(EventName.RUNTIME_DRAINING));
     }
 
     /**

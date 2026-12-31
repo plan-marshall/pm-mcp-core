@@ -574,6 +574,19 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     }
 
     @Override
+    public synchronized Optional<List<Running>> running() {
+        var items = new ArrayList<Running>();
+        tracked.forEach((id, instance) -> items.add(new Running(Kind.SERVER, id, scopeOf(instance.owner()))));
+        unended.keySet().forEach(id -> items.add(new Running(Kind.SERVER, id, null)));
+        return Optional.of(List.copyOf(items));
+    }
+
+    /** A worker owner scopes its server by its generation id; a worktree owner has no scope that is no path. */
+    private static String scopeOf(UpstreamServerOwner owner) {
+        return owner.type() == UpstreamServerOwner.Type.WORKER ? owner.id() : null;
+    }
+
+    @Override
     public synchronized void stopAdmitting() throws IOException {
         admitting = false;
         for (var reservation : reservations) {

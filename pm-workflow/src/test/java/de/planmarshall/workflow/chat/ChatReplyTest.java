@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.chat;
 
+import static org.easymock.EasyMock.anyInt;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createMock;
@@ -549,7 +550,7 @@ class ChatReplyTest {
             started.add((TurnId) getCurrentArguments()[1]);
             return null;
         }).anyTimes();
-        events.delta(anyObject(), anyObject(), anyString());
+        events.delta(anyObject(), anyObject(), anyString(), anyInt());
         expectLastCall().andAnswer(() -> null).anyTimes();
         events.progress(anyObject(), anyObject(), anyString());
         expectLastCall().andAnswer(() -> null).anyTimes();
@@ -582,12 +583,39 @@ class ChatReplyTest {
         assertTrue(turn.untrusted(), "an untrusted reply should be marked untrusted");
     }
 
+    @Test
+    @DisplayName("a delta carries the offset of its piece in UTF-16 code units")
+    void deltaCarriesOffset() {
+        var pieces = new ArrayList<String>();
+        var offsets = new ArrayList<Integer>();
+        ChatReply.Events events = createNiceMock(ChatReply.Events.class);
+        events.delta(anyObject(), anyObject(), anyString(), anyInt());
+        expectLastCall().andAnswer(() -> {
+            pieces.add((String) getCurrentArguments()[2]);
+            offsets.add((Integer) getCurrentArguments()[3]);
+            return null;
+        }).anyTimes();
+        replay(events);
+        var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
+        reply.begin();
+        var first = "a\ud83d\ude00 ";
+        var second = "next ";
+
+        reply.text(first);
+        reply.text(second);
+
+        assertAll("the deltas and their offsets",
+                () -> assertEquals(List.of(first, second), pieces, "the pieces are announced in order"),
+                () -> assertEquals(List.of(0, first.length()), offsets,
+                        "the offset is the length of the text announced before the piece in UTF-16 code units"));
+    }
+
     private static ChatReply.Events capturingEvents(List<String> deltas, List<String> progress,
             List<ChatTurn> completed) {
         ChatReply.Events events = createMock(ChatReply.Events.class);
         events.started(anyObject(), anyObject());
         expectLastCall().andAnswer(() -> null).anyTimes();
-        events.delta(anyObject(), anyObject(), anyString());
+        events.delta(anyObject(), anyObject(), anyString(), anyInt());
         expectLastCall().andAnswer(() -> {
             deltas.add((String) getCurrentArguments()[2]);
             return null;

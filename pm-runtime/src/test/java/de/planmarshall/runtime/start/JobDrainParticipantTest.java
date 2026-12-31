@@ -260,4 +260,18 @@ class JobDrainParticipantTest {
                         TerminationProtocol.GRACE_PERIOD.plus(TerminationProtocol.KILL_SETTLE)) > 0,
                         "the longest termination holds grace and kill settle"));
     }
+
+    @Test
+    @DisplayName("the running list names each job by its kind, id and scope")
+    void runningListNamesJobKindIdAndScope() {
+        var jobId = start(longSleep());
+
+        var running = participant.running();
+
+        assertAll(
+                () -> assertTrue(running.isPresent(), "the job participant is readable"),
+                () -> assertEquals(List.of(new DrainParticipant.Running(DrainParticipant.Kind.JOB, jobId.value(),
+                        "machine")), running.orElseThrow(),
+                        "the running job is named by its job kind, id and machine scope"));
+    }
 }

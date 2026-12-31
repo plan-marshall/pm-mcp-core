@@ -1,0 +1,74 @@
+= ADR runtime-start/039: The draining list is read from the participants and announced at most once a second
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-31.
+
+== Context
+
+The status of a draining runtime named who asked the drain, whether it can be withdrawn, what follows and the deadline,
+but not what the drain still waits for. A `DrainParticipant` named its work only when it terminated it
+(`terminateRemaining()`), after the timeout; the clients could not show what was still running or when it ended.
+
+The participants already know their work: `JobDrainParticipant` its running jobs, `WorkerDrainParticipant` the queue
+tasks leased to non-terminal worker generations, `UpstreamServerRegistry` its tracked and starting instances. The
+draining status must carry that work as a stable list, and the clients must be told when it becomes another one without
+a poll storm and never after the drain ends.
+
+== Decision
+
+`DrainParticipant` gains `Kind` (`job`, `task`, `server`) and the tiny record `Running(Kind kind, String id,
+@Nullable String scope)`, and the method `Optional<List<Running>> running()`. An `Optional.empty()` answer means the
+participant cannot be read: it marks the list incomplete and holds no drain up. No item carries a command line or a
+path: `JobDrainParticipant` reports its job id and scope as `type` or `type:id`, `WorkerDrainParticipant` the task id
+and plan id where the generation has one, and `UpstreamServerRegistry` the instance id and the worker generation id for
+a worker owner, with no scope for a worktree owner so the worktree path never leaves the registry.
+
+`RuntimeLifecycle.Draining` carries the list, the full count (`runningTotal`) and `runningIncomplete`. Its constructor
+sorts the items by kind, scope with nulls first and id, and cuts the list at `Draining.MAX_RUNNING` (50) entries while
+keeping the full count; it refuses a null item and a total below the list size. `RuntimeDrain.runningSnapshot()` reads
+every participant once and builds that record; `RuntimeDrain.lifecycle(version)` and the listener use the same
+snapshot.
+
+`RuntimeDrain` keeps a `Listener` that is told of a changed list at most once a second while the phase is `DRAINING`:
+a virtual watcher polls about every second, and `pollRunning()` (package-private, also for the tests) announces only
+when the snapshot differs from the last one and at least a second has passed since the start or the previous
+announcement. The phase guard runs under the drain's monitor, so no announcement follows the end of the drain or a
+withdrawal. `RuntimeControl` wires the listener to `EventAnnouncer.announce(EventName.RUNTIME_DRAINING)` without
+details; the event stays `runtime.draining` and the status read carries the new list, so no second event name is
+needed.
+
+== Alternatives Considered
+
+* *Have each participant push its changes to the runtime.* Rejected: the participants would need a callback and their
+  own throttling, while a periodic snapshot is one place to bound the rate and to mark an unreadable participant.
+* *Include the full list in every `runtime.draining` event.* Rejected: the event details stay as they are; the status
+  read is the one carrier of the list, and the event tells the clients to read it again.
+* *Name paths and command lines.* Rejected: the list reaches every client and the status is not the place for
+  command lines or filesystem paths; ids and scopes suffice to identify each piece of work.
+* *Keep the unary `Events.delta` field set by position.* Rejected: the clients concatenate pieces in arrival order,
+  which misplaces text after a repeated or dropped delivery; an explicit UTF-16 `offset` makes each piece's place a
+  property of the event.
+
+== Consequences
+
+* A draining status lists what still runs, sorted and cut at 50 with the full count and the incomplete flag.
+* The status event `runtime.draining` is repeated at most once a second while the list changes and stops with the
+  drain; a client that missed a list reads the status.
+* `ChatReply.Events.delta` carries `offset`, the length of the text announced before the piece in UTF-16 code units;
+  the pieces of a reply laid at their offsets give the whole text, also beyond the basic plane. The specification
+  (`State Catalogue`, *The reply as it is written*) and the chat developer guide state it.
+* The assembly in `plan-marshall-mcp` maps `RuntimeLifecycle.Draining.running()`, `runningTotal()` and
+  `runningIncomplete()` into its status resource; `doc/plans/owed-outside.adoc` keeps that mapping where it is owed.
+
+== Source
+
+PLAN-CL-126 deliverable 4; `doc/specification/runtime-lifecycle/01-startup-recovery-drain.adoc` (Lifecycle state,
+Drain); `doc/specification/state-catalogue.adoc` (*The reply as it is written*); `ChatReplyTest`; `RuntimeDrainTest`,
+`RuntimeLifecycleTest`, `RuntimeControlTest`, `JobDrainParticipantTest`, `WorkerDrainParticipantTest` and
+`UpstreamServerRegistryTest`.

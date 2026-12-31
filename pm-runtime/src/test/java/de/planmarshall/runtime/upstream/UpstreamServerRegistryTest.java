@@ -48,6 +48,7 @@ import de.planmarshall.runtime.job.FakePmExec;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
 import de.planmarshall.runtime.job.TerminationProtocol;
+import de.planmarshall.runtime.start.DrainParticipant;
 import de.planmarshall.runtime.start.IncompleteTerminationException;
 
 /**
@@ -419,6 +420,33 @@ class UpstreamServerRegistryTest {
                 () -> assertTrue(quiet, "the drain waits until both processes ended"));
         UpstreamFixture.awaitProcessExit(first);
         UpstreamFixture.awaitProcessExit(second);
+    }
+
+    @Test
+    @DisplayName("the running list names each server by kind, id and worker scope, never by the worktree path")
+    void runningListNamesServersWithoutPaths() throws Exception {
+        var worktree = Files.createDirectories(pool.projectRoot.resolve("worktree"));
+        var perWorker = fixtureSpec(State.PER_WORKER, "--stdio");
+        var shared = fixtureSpec(State.SHARED, "--stdio");
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var worktreeOwner = UpstreamServerOwner.worktree(worktree);
+        recordingSignals();
+        var first = pool.start(UpstreamFixture.catalogue(pool.base, perWorker), perWorker, owner);
+        var second = pool.start(UpstreamFixture.catalogue(pool.base, shared), shared, worktreeOwner);
+
+        var running = pool.registry.running();
+
+        assertAll(
+                () -> assertTrue(running.isPresent(), "the registry is readable"),
+                () -> assertTrue(running.orElseThrow().contains(
+                        new DrainParticipant.Running(DrainParticipant.Kind.SERVER, first.id(), owner.id())),
+                        "the per_worker server is scoped by its worker id"),
+                () -> assertTrue(running.orElseThrow().contains(
+                        new DrainParticipant.Running(DrainParticipant.Kind.SERVER, second.id(), null)),
+                        "the shared server carries no scope, so no worktree path"),
+                () -> assertFalse(running.orElseThrow().stream()
+                        .anyMatch(item -> item.scope() != null && item.scope().contains(worktree.toString())),
+                        "no running item names the worktree path"));
     }
 
     @Test

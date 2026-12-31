@@ -30,11 +30,14 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
 import org.junit.jupiter.api.AfterEach;
@@ -189,6 +192,7 @@ class RuntimeControlTest {
         var closed = new CountDownLatch(1);
         DrainParticipant participant = createMock(DrainParticipant.class);
         expect(participant.name()).andReturn("jobs").anyTimes();
+        expect(participant.running()).andReturn(Optional.of(List.of())).anyTimes();
         participant.stopAdmitting();
         expectLastCall();
         participant.endIdle();
@@ -240,6 +244,7 @@ class RuntimeControlTest {
         var release = new CountDownLatch(1);
         DrainParticipant participant = createMock(DrainParticipant.class);
         expect(participant.name()).andReturn("jobs").anyTimes();
+        expect(participant.running()).andReturn(Optional.of(List.of())).anyTimes();
         participant.stopAdmitting();
         expectLastCall();
         participant.endIdle();
@@ -291,6 +296,7 @@ class RuntimeControlTest {
         var readmitFailure = Generators.letterStrings(5, 20).next();
         DrainParticipant participant = createMock(DrainParticipant.class);
         expect(participant.name()).andReturn(participantName).anyTimes();
+        expect(participant.running()).andReturn(Optional.of(List.of())).anyTimes();
         participant.stopAdmitting();
         expectLastCall();
         participant.endIdle();
@@ -356,9 +362,80 @@ class RuntimeControlTest {
         verify(audit, events, privilege, participant);
     }
 
+    @Test
+    @DisplayName("a changed running list during the drain announces runtime.draining again")
+    void changedRunningListAnnouncesDrainingAgain() throws Exception {
+        var instant = new AtomicReference<>(now);
+        var mutable = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return instant.get();
+            }
+        };
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var closed = new CountDownLatch(1);
+        var jobId = Generators.letterStrings(4, 8).next();
+        var plan = Generators.letterStrings(4, 8).next();
+        var taskId = Generators.letterStrings(4, 8).next();
+        var items = new AtomicReference<List<DrainParticipant.Running>>(
+                List.of(new DrainParticipant.Running(DrainParticipant.Kind.JOB, jobId, plan)));
+        DrainParticipant participant = createMock(DrainParticipant.class);
+        expect(participant.name()).andReturn("jobs").anyTimes();
+        expect(participant.running()).andAnswer(() -> Optional.of(items.get())).anyTimes();
+        participant.stopAdmitting();
+        expectLastCall();
+        participant.endIdle();
+        expectLastCall();
+        expect(participant.awaitQuiet(anyObject(Instant.class))).andAnswer(() -> {
+            entered.countDown();
+            release.await(10, TimeUnit.SECONDS);
+            return true;
+        });
+        participant.close();
+        expectLastCall().andAnswer(() -> {
+            closed.countDown();
+            return null;
+        });
+        AuditSink audit = createMock(AuditSink.class);
+        audit.append(anyObject(AuditEvent.class));
+        expectLastCall().anyTimes();
+        RuntimeControl.EventAnnouncer events = createMock(RuntimeControl.EventAnnouncer.class);
+        events.announce(EventName.RUNTIME_DRAINING);
+        expectLastCall().times(2);
+        RuntimeControl.OperatorChannelCheck privilege = createMock(RuntimeControl.OperatorChannelCheck.class);
+        expect(privilege.permitted(new RuntimeControl.Caller(CLI, null))).andReturn(true);
+        replay(audit, events, privilege, participant);
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, mutable,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+        var control = new RuntimeControl(drain, audit, events, privilege);
+
+        var result = control.stop(new RuntimeControl.Caller(CLI, null), StopAction.DRAIN, PostStopAction.EXIT);
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+        instant.set(now.plusSeconds(2));
+        items.set(List.of(new DrainParticipant.Running(DrainParticipant.Kind.TASK, taskId, null)));
+        drain.pollRunning();
+        release.countDown();
+        awaitClosed(closed);
+
+        assertTrue(result.accepted(), "the privileged stop is accepted");
+        verify(audit, events, privilege, participant);
+    }
+
     private static DrainParticipant quietParticipant(CountDownLatch closed) throws IOException, InterruptedException {
         DrainParticipant participant = createMock(DrainParticipant.class);
         expect(participant.name()).andReturn("jobs").anyTimes();
+        expect(participant.running()).andReturn(Optional.of(List.of())).anyTimes();
         participant.stopAdmitting();
         expectLastCall();
         participant.endIdle();
