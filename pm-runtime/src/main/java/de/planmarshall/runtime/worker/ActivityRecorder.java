@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.worker;
 
+import java.io.UncheckedIOException;
 import java.time.InstantSource;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -120,7 +121,7 @@ public final class ActivityRecorder {
                         committed[0] = entry;
                         onWritten.accept(entry);
                     });
-        } catch (RuntimeException failure) {
+        } catch (UncheckedIOException failure) {
             if (committed[0] != null && !detected.isEmpty()) {
                 pendingSignals.put(queueTaskId, new PendingSignals(generationId, facts.attempt(), detected));
             }

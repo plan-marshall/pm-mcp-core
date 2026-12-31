@@ -1531,7 +1531,7 @@ class WorkerActivityPumpTest {
         LockTransaction first = createNiceMock(LockTransaction.class);
         LockTransaction second = createNiceMock(LockTransaction.class);
         second.close();
-        expectLastCall().andThrow(new IllegalStateException("close failed")).once();
+        expectLastCall().andThrow(new UncheckedIOException(new IOException("close failed"))).once();
         replay(first, second);
         LockManager locks = createMock(LockManager.class);
         expect(locks.openTransaction()).andReturn(first).once();
@@ -1544,7 +1544,7 @@ class WorkerActivityPumpTest {
         var pump = blockPump(journal, null);
         var jobLog = new JobLog(log);
 
-        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+        assertThrows(UncheckedIOException.class, () -> pump.pump(task, generation, 1, jobLog),
                 "the lock cleanup of the second entry fails after its write");
         pump.pump(task, generation, 1, jobLog);
 
@@ -1564,7 +1564,7 @@ class WorkerActivityPumpTest {
         var threshold = RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold();
         LockTransaction closeFailing = createNiceMock(LockTransaction.class);
         closeFailing.close();
-        expectLastCall().andThrow(new IllegalStateException("close failed")).once();
+        expectLastCall().andThrow(new UncheckedIOException(new IOException("close failed"))).once();
         replay(closeFailing);
         var opens = new AtomicInteger();
         LockManager locks = createMock(LockManager.class);
@@ -1586,7 +1586,7 @@ class WorkerActivityPumpTest {
         var pump = blockPump(journal, _ -> Optional.empty(), null, protocol);
         var jobLog = new JobLog(log);
 
-        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+        assertThrows(UncheckedIOException.class, () -> pump.pump(task, generation, 1, jobLog),
                 "the lock cleanup of the file entry fails after the write");
         pump.pump(task, generation, 1, jobLog);
 
