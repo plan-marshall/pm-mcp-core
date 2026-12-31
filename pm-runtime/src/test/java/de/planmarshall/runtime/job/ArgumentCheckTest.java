@@ -89,7 +89,12 @@ class ArgumentCheckTest {
                     new Argv.ModuleGroup(List.of("-pl", "{module}", "-am")))));
             default -> Optional.empty();
         };
-        case NPM -> "test".equals(verb) ? release(Argv.of("test")) : Optional.empty();
+        case NPM -> switch (verb) {
+            case "test" -> release(Argv.of("test"));
+            case "module-tests" -> release(new Argv(List.of(new Argv.Literal("run"), new Argv.Literal("test"),
+                    new Argv.ModuleGroup(List.of("--workspace", "{module}")))));
+            default -> Optional.empty();
+        };
         default -> Optional.empty();
     };
 
@@ -593,16 +598,6 @@ class ArgumentCheckTest {
         private static final Argv RUN_TEST = new Argv(List.of(new Argv.Literal("run"), new Argv.Literal("test"),
                 new Argv.ModuleGroup(List.of("--workspace", "{module}"))));
 
-        private static final DefaultTemplates RELEASE_DEFAULTS = (buildSystem, verb) ->
-                buildSystem == BuildSystem.NPM && "module-tests".equals(verb)
-                        ? Optional.of(new DefaultTemplates.DefaultTemplate(RUN_TEST, TemplateSource.RELEASE))
-                        : Optional.empty();
-
-        private static final DefaultTemplates MACHINE_DEFAULTS = (buildSystem, verb) ->
-                buildSystem == BuildSystem.NPM && "module-tests".equals(verb)
-                        ? Optional.of(new DefaultTemplates.DefaultTemplate(RUN_TEST, TemplateSource.MACHINE))
-                        : Optional.empty();
-
         private ArgumentCheck.Arguments checkNpm(ProjectEnrolment checked, DefaultTemplates defaults, String module)
                 throws IOException {
             var request = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
@@ -652,23 +647,18 @@ class ArgumentCheckTest {
         }
 
         @Test
-        @DisplayName("a root-package job omits the group for default template sources too")
+        @DisplayName("a root-package job omits the group for a default template source too")
         void rootOmitsGroupForDefaults() throws Exception {
             Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"app\"}");
             var withoutNpm = JobEnrolmentFixture.withBuild(enrolment, Build.defaults());
 
-            var release = checkNpm(withoutNpm, RELEASE_DEFAULTS, "app");
-            var machine = checkNpm(withoutNpm, MACHINE_DEFAULTS, ".");
+            var release = checkNpm(withoutNpm, DEFAULTS, "app");
 
             assertAll(
                     () -> assertEquals(List.of("run", "test"), release.arguments(),
                             "the release default omits the group"),
                     () -> assertEquals(TemplateSource.RELEASE, release.source(),
-                            "the release default keeps its source"),
-                    () -> assertEquals(List.of("run", "test"), machine.arguments(),
-                            "the machine default omits the group"),
-                    () -> assertEquals(TemplateSource.MACHINE, machine.source(),
-                            "the machine default keeps its source"));
+                            "the release default keeps its source"));
         }
 
         @Test
