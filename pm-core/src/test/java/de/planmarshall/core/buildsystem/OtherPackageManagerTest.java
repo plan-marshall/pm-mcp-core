@@ -311,7 +311,8 @@ class OtherPackageManagerTest {
         Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
 
         var inspection = assertTimeoutPreemptively(Duration.ofSeconds(1),
-                () -> OtherPackageManager.inspectInWorkspace(child, root));
+                () -> OtherPackageManager.inspectInWorkspace(child, root),
+                "the bounded workspace pattern settles in time");
 
         assertInstanceOf(Unchecked.class, inspection, "a pattern beyond the bound is unchecked");
     }

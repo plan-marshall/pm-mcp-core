@@ -380,13 +380,13 @@ public class OtherPackageManager {
         if (detail.startsWith("not JSON")) {
             return "package.json is not valid JSON";
         }
-        if (detail.equals("the document is not a JSON object")) {
+        if ("the document is not a JSON object".equals(detail)) {
             return "package.json is not a JSON object";
         }
-        if (detail.equals("the document is empty")) {
+        if ("the document is empty".equals(detail)) {
             return "package.json is empty";
         }
-        if (detail.equals("content after the document")) {
+        if ("content after the document".equals(detail)) {
             return "package.json has content after the document";
         }
         if (detail.startsWith("nested deeper than")) {
