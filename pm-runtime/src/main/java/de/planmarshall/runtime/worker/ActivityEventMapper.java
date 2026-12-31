@@ -205,7 +205,7 @@ public final class ActivityEventMapper {
             JsonNode fieldRoot) {
         var rawPath = kind == ActivityEntry.Kind.FILE_CHANGED
                 ? resolve(fieldRoot, declaration.pathPointer()).flatMap(JsonNode::text)
-                        .map(path -> cutChars(path, ActivityEntry.PATH_BOUND)).orElse(null)
+                .map(path -> cutChars(path, ActivityEntry.PATH_BOUND)).orElse(null)
                 : null;
         return new Admitted(entry, rawPath);
     }
