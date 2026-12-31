@@ -44,7 +44,9 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
  * refused as {@code unknown_implementation}, naming the member and the id. The {@code log_parser} member may also name
  * {@code project-script}, the operator's enrolled script; the other implementation members admit only a compiled
  * parser. The template checks are those of {@link ArgumentTemplateRules}, shared with the enrolment policy and the job's
- * argument check.
+ * argument check. A mutation template's literals and change group may begin with {@code -D}, which carries the
+ * mutation tool's own options; the other forbidden free flags stay refused in every canonical template, and {@code -D}
+ * stays refused in every other canonical template.
  *
  * @since 0.1
  */
@@ -112,8 +114,11 @@ public class BuildSystemRecordValidator {
     /** The reserved file-tree system ids, which are no build-system record ids. */
     public static final Set<String> RESERVED_IDS = Set.of("none", "documentation", "marshall-plugin");
 
+    /** The system-property flag that carries a mutation template's own tool options. */
+    private static final String PROPERTY_DEFINITION_FLAG = "-D";
+
     /** The forbidden short free flags of a canonical template, matched as prefixes. */
-    public static final List<String> FORBIDDEN_SHORT_FLAGS = List.of("-D", "-f", "-s");
+    public static final List<String> FORBIDDEN_SHORT_FLAGS = List.of(PROPERTY_DEFINITION_FLAG, "-f", "-s");
 
     /** The forbidden long free flags of a canonical template, matched alone or with {@code =value}. */
     public static final List<String> FORBIDDEN_LONG_FLAGS = List.of("--file", "--settings", "--init-script");
@@ -380,6 +385,7 @@ public class BuildSystemRecordValidator {
         }
 
         private Argv template(JsonNode node, String pointer, @Nullable String verb, boolean canonical) {
+            var mutation = ArgumentTemplateRules.MUTATION_VERB.equals(verb);
             var elements = array(node, pointer, "template", 1, 64);
             var argv = new ArrayList<Argv.Element>();
             for (var index = 0; index < elements.size(); index++) {
@@ -392,11 +398,12 @@ public class BuildSystemRecordValidator {
                                 "an argument is not empty");
                     }
                     if (canonical) {
-                        rejectForbiddenFlag(value, elementPointer);
+                        rejectForbiddenFlag(value, elementPointer, mutation);
                     }
                     argv.add(new Argv.Literal(value));
                 } else if (element.isArray()) {
-                    argv.add(ArgumentTemplateRules.group(argumentGroup(element, elementPointer, canonical)));
+                    argv.add(ArgumentTemplateRules.group(
+                            argumentGroup(element, elementPointer, canonical, mutation)));
                 } else {
                     throw BuildSystemRecordRefusal.invalid(document, elementPointer,
                             "a template element is a string or an argument group");
@@ -418,7 +425,7 @@ public class BuildSystemRecordValidator {
             return template;
         }
 
-        private List<String> argumentGroup(JsonNode node, String pointer, boolean canonical) {
+        private List<String> argumentGroup(JsonNode node, String pointer, boolean canonical, boolean mutation) {
             var elements = node.elements();
             if (elements.isEmpty()) {
                 throw BuildSystemRecordRefusal.invalid(document, pointer, "an argument group is not empty");
@@ -432,15 +439,18 @@ public class BuildSystemRecordValidator {
                             "a group argument is not empty");
                 }
                 if (canonical) {
-                    rejectForbiddenFlag(value, elementPointer);
+                    rejectForbiddenFlag(value, elementPointer, mutation);
                 }
                 arguments.add(value);
             }
             return arguments;
         }
 
-        private void rejectForbiddenFlag(String value, String pointer) {
+        private void rejectForbiddenFlag(String value, String pointer, boolean mutation) {
             for (var flag : FORBIDDEN_SHORT_FLAGS) {
+                if (mutation && PROPERTY_DEFINITION_FLAG.equals(flag)) {
+                    continue;
+                }
                 if (value.startsWith(flag)) {
                     throw BuildSystemRecordRefusal.invalid(document, pointer,
                             "a canonical template argument is the forbidden free flag '%s'".formatted(flag));

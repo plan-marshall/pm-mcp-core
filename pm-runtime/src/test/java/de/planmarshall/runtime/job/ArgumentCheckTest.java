@@ -705,6 +705,33 @@ class ArgumentCheckTest {
         }
 
         @Test
+        @DisplayName("the shipped Maven mutation template renders a two-class change element by element")
+        void shippedMavenMutationVector() {
+            var input = new MutationRenderInput(
+                    "src/main/java/com/example/Second.java:4-5,src/main/java/com/example/First.java:1-2",
+                    List.of("src/main/java"), "/tmp/job-9", 4);
+            var stage = ArgumentCheck.checkOwn(enrolment, new RecordDefaultTemplates(), mutationRequest(input));
+            var passed = assertInstanceOf(VerifyNotResolvePipeline.Stage.Passed.class, stage,
+                    "The shipped Maven mutation template passes the check");
+            var arguments = ((ArgumentCheck.Arguments) passed.value()).arguments();
+            var expected = List.of("test-compile", "org.pitest:pitest-maven:mutationCoverage",
+                    "-DtargetClasses=com.example.First,com.example.Second", "-DmutationThreshold=0",
+                    "-DcoverageThreshold=0", "-DtestStrengthThreshold=0", "-DfailWhenNoMutations=false",
+                    "-DwithHistory=false", "-DtimestampedReports=false", "-DoutputFormats=XML",
+                    "-DreportsDirectory=/tmp/job-9/pit-reports", "-Dthreads=4");
+
+            assertAll("The shipped Maven mutation vector matches element by element",
+                    () -> assertEquals(expected.size(), arguments.size(), "the vector has the expected length"),
+                    () -> {
+                        for (var index = 0; index < expected.size(); index++) {
+                            assertEquals(expected.get(index), arguments.get(index),
+                                    "the argument at the same index matches");
+                        }
+                    },
+                    () -> assertEquals(expected, arguments, "the whole vector matches in order"));
+        }
+
+        @Test
         @DisplayName("a job renders no invalid template for another verb")
         void invalidOtherTemplateRefusedAtJob() {
             var checked = JobEnrolmentFixture.withBuild(enrolment,

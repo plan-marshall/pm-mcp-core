@@ -94,8 +94,10 @@ renders them in `## Surviving Mutants`. Beside the survivors it must list the ch
 
 == Consequences
 
-* The mutation step is built as a decision, a start request and a result value; the assembly still owes the unit text,
-  the mutation build verb mapping in its `PrimitiveJobs` and the canonical PIT template.
+* The mutation step is built as a decision, a start request and a result value; the assembly still owes the unit text
+  and the mutation build verb mapping in its `PrimitiveJobs`. The Maven mutation template and its `pit-xml` parser
+  binding ship in the build-system record (ADR `core-buildsystem/005`); npm, pyproject and Gradle ship none and a
+  project enrols its own.
 * A surviving mutant or not-mutated entry is always a non-blocking finding; no mutation result can fail the sweep.
 * A long, non-ASCII or malformed change list never escapes as an exception; the step answers `not_derived` with its
   reason and starts no job. A failed or indeterminate run is rendered with its status, never omitted as if it were a

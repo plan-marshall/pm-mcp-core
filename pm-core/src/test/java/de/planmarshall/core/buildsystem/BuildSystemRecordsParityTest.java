@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -143,6 +145,44 @@ class BuildSystemRecordsParityTest {
     void compiledMutationParserIdsAreTheSpecifiedIds() {
         assertEquals(Set.of("pit-xml", "mutation-report-json"), BuildSystemRecords.COMPILED_MUTATION_PARSERS,
                 "The mutation parser registry carries the two ids");
+    }
+
+    // Contract: Domain Extensions § Build Systems and Phase Workflows § Mutation Step: only Maven ships a mutation
+    // template, and it names the PIT XML parser.
+    @Test
+    @DisplayName("only Maven ships a mutation template and it names pit-xml")
+    void mavenAloneShipsAMutationTemplate() {
+        var maven = RECORDS.require("maven");
+        var arguments = arguments(maven.canonicalTemplates().get("mutation"));
+
+        assertAll("Only Maven ships a mutation template",
+                () -> assertEquals(Set.of("maven"), RECORDS.records().stream()
+                        .filter(buildSystem -> buildSystem.canonicalTemplates().containsKey("mutation"))
+                        .map(BuildSystemRecord::buildSystemId).collect(Collectors.toSet()),
+                        "Maven alone carries the mutation template"),
+                () -> assertEquals("pit-xml", maven.mutationParser(), "Maven names the PIT XML parser"),
+                () -> assertEquals("test-compile", arguments.getFirst(), "Maven compiles before PIT runs"),
+                () -> assertTrue(arguments.contains("org.pitest:pitest-maven:mutationCoverage"),
+                        "Maven calls the PIT plugin by coordinates"),
+                () -> assertTrue(arguments.contains("-DtargetClasses={changed_classes}"),
+                        "Maven renders changed classes into targetClasses"),
+                () -> assertTrue(arguments.contains("-DmutationThreshold=0"), "The mutation threshold is zero"),
+                () -> assertTrue(arguments.contains("-DcoverageThreshold=0"), "The coverage threshold is zero"),
+                () -> assertTrue(arguments.contains("-DtestStrengthThreshold=0"), "The strength threshold is zero"),
+                () -> assertTrue(arguments.contains("-DfailWhenNoMutations=false"),
+                        "A run without mutants does not fail"),
+                () -> assertTrue(arguments.contains("-DwithHistory=false"), "No earlier result is reused"),
+                () -> assertTrue(arguments.contains("-DtimestampedReports=false"),
+                        "The report has no timestamped subdirectory"),
+                () -> assertTrue(arguments.contains("-DoutputFormats=XML"), "PIT writes its XML report"),
+                () -> assertTrue(arguments.contains("-DreportsDirectory={job_dir}/pit-reports"),
+                        "The report is written below the job directory"),
+                () -> assertTrue(arguments.contains("-Dthreads={workers}"), "Workers follow the job allowance"),
+                () -> assertNull(RECORDS.require("gradle").mutationParser(),
+                        "Gradle names no mutation parser"),
+                () -> assertNull(RECORDS.require("npm").mutationParser(), "npm names no mutation parser"),
+                () -> assertNull(RECORDS.require("pyproject").mutationParser(),
+                        "pyproject names no mutation parser"));
     }
 
     @Test

@@ -183,8 +183,10 @@ Step). `MutationStep` is a pure step decision over recorded values:
   `indeterminate`), never as the clean output of a fully killed run.
 
 The prune of the step for a change without production source is the composition rule `no-production-delta` of
-`workflow.plan` (ADR `workflow-plan/034`); the assembly still owes the unit text, the mutation verb mapping in its
-`PrimitiveJobs` and the canonical PIT template (ADR `workflow-finalize/006`).
+`workflow.plan` (ADR `workflow-plan/034`); the assembly still owes the unit text and the mutation verb mapping in its
+`PrimitiveJobs` (ADR `workflow-finalize/006`). The shipped Maven record carries the `mutation` template and names the
+`pit-xml` parser (ADR `core-buildsystem/005`), and the request carries the change list, source roots, job directory and
+worker allowance the template renders (ADR `workflow-finalize/006`).
 
 == The Change-Size Writer
 

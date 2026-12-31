@@ -610,10 +610,18 @@ killed; the same fixture without a language server records `not_mutated: not_der
 control: a plan whose changed methods are all judged by killed mutants has no `not_mutated` finding. A second fixture
 whose report locates mutants by line range: a changed range without a mutant is `no_mutant` with no language server
 asked, and a mutant no test covers is a `surviving_mutant` with `reason: no_coverage`, never killed and never absent.
-Remaining:: `MutationStepTest` covers the verdict over given values: the four `not_mutated` kinds with their findings
-and the pull-request section, a timed-out mutant never counted as killed, `not_derived`, and the matched control. Owed to
-`plan-marshall-mcp`: the derivation of the changed members, the parser of the mutation tool's result, the binding of the
-findings to the ledger, the unit that calls the step, and the fixture module's run over them.
+Remaining:: Built here: `MutationStep` asks with the changed production files and their line ranges as the `changes`
+argument (`<path>:<start>-<end>` entries, `MutationStep.startRequest`); a surviving mutant carries its file, line,
+mutator, the class where the report names one and its `reason` (`survived` or `no_coverage`); `MutationStep.complete`
+files surviving mutants and not-mutated entries with their `file_path` where known as non-blocking findings of type
+`surviving_mutant` or `not_mutated`, and renders `## Surviving Mutants` with file and reason. A report that locates
+mutants by line range is judged per changed range with no language server asked (`RangeMembers`, `RangeRun`,
+`no_mutant` for a range without a mutant), while a class-and-line report uses `ChangedMember` and `MethodRun`.
+`MutationStepTest`, `SurvivingMutantsSectionTest` and `MutationReportConversionTest` cover the four `not_mutated` kinds
+with their findings and the pull-request section, a timed-out mutant never counted as killed, `not_derived`, the
+range-based second fixture and the matched control. Owed to `plan-marshall-mcp`: the derivation of the changed members
+from `pm_lsp` document symbols and the diff, the binding of `FindingFiler` to `FindingLedger.append`, the unit that
+calls the step, and the fixture module's run over them.
 Source:: Article analysis `software-engineering-in-2027` of plan-marshall-documentation (charpente's verdict design).
 
 == Phase 6 Finalize Step Ordering Bands & Descriptor Contract
@@ -1856,4 +1864,17 @@ release ships is run against a fixture below the tool's threshold, without mutan
 present: the job exits zero, reports the mutants of this run only, and writes nothing into the tracked tree. After a
 job killed in the middle of a run `git status` of the plan's worktree shows nothing of the run. Matched control: a
 green run with a complete report files its survivors the same way.
+Remaining:: Built here: the two compiled parsers `pit-xml` and `mutation-report-json` read the report within the
+coverage reports' byte bound, XML without a DTD and skipping embedded source text, map every status of the
+specification's table (a timed-out mutant is never counted as killed), and refuse a missing, cut, old or unknown report
+naming the format whatever the job's exit code was; `MutationStep.fromReport` is the one conversion into `MutationRun`.
+`PitReportParserTest`, `MutationReportJsonParserTest` and `MutationReportConversionTest` cover the parser refusals, the
+freshness and bound checks and the conversion over report fixtures. The shipped Maven record names `mutation_parser:
+pit-xml` and carries the `mutation` template that calls `org.pitest:pitest-maven:mutationCoverage` after `test-compile`
+with the change group `-DtargetClasses={changed_classes}`, zero score thresholds, `failWhenNoMutations=false`,
+`withHistory=false`, `timestampedReports=false`, `outputFormats=XML`, `reportsDirectory={job_dir}/pit-reports` and
+`threads={workers}`; `ArgumentCheckTest` compares its vector for a two-class change element by element and
+`BuildSystemRecordsParityTest` pins that only Maven ships a template and the `pit-xml` parser. npm, pyproject and Gradle
+ship none. Owed to `plan-marshall-mcp`: wiring the report path and exit-independent read into the job outcome, the
+cleanup of the job's directory, and the fixture job runs of the shipped template and both parsers end to end.
 Source:: Article analysis `stryker-mutator` of plan-marshall-documentation.

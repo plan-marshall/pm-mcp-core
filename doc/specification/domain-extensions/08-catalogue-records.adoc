@@ -110,7 +110,8 @@ ships `maven`, `gradle`, `npm` and `pyproject`.
   modules like a compiled one (a Maven-compatible launcher) is therefore a record, never code.
 * *Compiled checks*: the argument checks of a template — `{module}` the only module placeholder, at most one
   module-argument group, the one change group and the `{job_dir}` and `{workers}` placeholders of a `mutation`
-  template, the forbidden free flags — are compiled and apply to every level's template alike.
+  template, the forbidden free flags (with `-D` admitted only in a `mutation` template, whose literals carry the
+  mutation tool's own options) — are compiled and apply to every level's template alike.
 
 [#catalogue-language-servers]
 == Language Servers

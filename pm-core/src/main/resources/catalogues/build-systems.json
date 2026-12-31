@@ -18,7 +18,12 @@
         "coverage": ["verify", "-Pcoverage"],
         "install": ["install"],
         "clean-install": ["clean", "install"],
-        "clean": ["clean"]
+        "clean": ["clean"],
+        "mutation": ["test-compile", "org.pitest:pitest-maven:mutationCoverage",
+          ["-DtargetClasses={changed_classes}"],
+          "-DmutationThreshold=0", "-DcoverageThreshold=0", "-DtestStrengthThreshold=0",
+          "-DfailWhenNoMutations=false", "-DwithHistory=false", "-DtimestampedReports=false",
+          "-DoutputFormats=XML", "-DreportsDirectory={job_dir}/pit-reports", "-Dthreads={workers}"]
       },
       "command_names": {},
       "discovery_templates": {
@@ -27,6 +32,7 @@
       "discovery": "maven",
       "log_parser": "maven",
       "coverage_parser": "jacoco",
+      "mutation_parser": "pit-xml",
       "enabled": true
     },
     {

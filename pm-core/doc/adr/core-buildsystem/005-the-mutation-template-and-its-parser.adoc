@@ -42,6 +42,20 @@ command `mutation`, from which the command-name lookup would propose a template 
   derived from each path below its longest matching source root. A change list that does not parse, a path outside every
   source root when classes are asked, or a path that yields no valid ASCII binary class name is refused before any job
   starts.
+* *The Maven record ships the mutation template.* The shipped Maven record names `mutation_parser: pit-xml` and carries
+  `test-compile`, `org.pitest:pitest-maven:mutationCoverage`, the change group `["-DtargetClasses={changed_classes}"]`,
+  `-DmutationThreshold=0`, `-DcoverageThreshold=0`, `-DtestStrengthThreshold=0`, `-DfailWhenNoMutations=false`,
+  `-DwithHistory=false`, `-DtimestampedReports=false`, `-DoutputFormats=XML`, `-DreportsDirectory={job_dir}/pit-reports`
+  and `-Dthreads={workers}`. Every option is a documented PIT Maven plugin parameter: the three score thresholds are
+  zero, a run without mutants does not fail, historical results are not reused, reports are not timestamped, only XML
+  is written below the job's own directory, and the worker count comes from `{workers}`. PIT is class-scoped, so the
+  change group carries `{changed_classes}` into `targetClasses`. The shipped Gradle, npm and pyproject records carry
+  neither a `mutation` template nor a `mutation_parser`: their call has a name only the project knows, so a project
+  enrols its own template.
+* *The forbidden free-flag rule admits the mutation template's `-D` options.* The record validator continues to refuse
+  `-D`, `-f`, `-s`, `--file`, `--settings` and `--init-script` in every other canonical template, and refuses `-f`,
+  `-s`, `--file`, `--settings` and `--init-script` in a mutation template. A mutation template is the release's or the
+  operator's declaration of the tool's own options, and Maven passes PIT's parameters only as `-D` properties.
 * *Server-only verb.* `mutation` joins `prepare` in `ArgumentTemplateRules.SERVER_ONLY_VERBS`: the job's argument check
   refuses it for every caller (a worker's `pm_build` request included) with `verb_not_supported`, and only the
   runtime's own check renders it. `command_names` admits no server-only verb; the validator and the schema refuse a
@@ -60,13 +74,17 @@ it.
   drift on the change group and on the job placeholders; one rule set and one message serve all three.
 * *Render `{changed_classes}` in the mutation step.* Rejected: the step knows only the changed paths and line ranges;
   the source roots belong to the build map the runtime's template renderer reads.
+* *Ship a mutation template for every build system or refuse `-D` in a mutation template.* Rejected: Gradle, npm and
+  pyproject call a name only the project knows, and a Maven mutation template cannot switch PIT's thresholds, history,
+  report directory or threads without `-D` properties.
 
 == Consequences
 
 A record carrying a `mutation` template names one of the two compiled parsers, and every level of template obeys the
-same rules. The job request carries the change list, source roots, job directory and processor allowance a mutation
-template renders. A project naming an alias `mutation` is proposed no template. The source roots are supplied by the
-caller of the job runtime, because `pm-runtime` has no build map or discovery of its own.
+same rules. The shipped Maven record carries the PIT template and names `pit-xml`; the other shipped records carry
+none. The job request carries the change list, source roots, job directory and processor allowance a mutation template
+renders. A project naming an alias `mutation` is proposed no template. The source roots are supplied by the caller of
+the job runtime, because `pm-runtime` has no build map or discovery of its own.
 
 == Source
 

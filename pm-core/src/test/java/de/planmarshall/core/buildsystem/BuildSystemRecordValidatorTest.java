@@ -645,6 +645,35 @@ class BuildSystemRecordValidatorTest {
             assertEquals(Argv.of("verify", "-Past"), buildSystem.canonicalTemplates().get("verify"),
                     "The non-forbidden flag is accepted");
         }
+
+        @Test
+        @DisplayName("a mutation template carries the tool's own -D options and placeholders")
+        void mutationTemplateCarriesPropertyOptions() {
+            var document = withMutationParser(withMutation("[\"test-compile\", "
+                    + "\"org.pitest:pitest-maven:mutationCoverage\", [\"-DtargetClasses={changed_classes}\"], "
+                    + "\"-DmutationThreshold=0\", \"-DreportsDirectory={job_dir}/pit-reports\", "
+                    + "\"-Dthreads={workers}\"]"), "\"pit-xml\"");
+
+            var buildSystem = validate(document);
+
+            assertEquals(new Argv(List.of(new Argv.Literal("test-compile"),
+                    new Argv.Literal("org.pitest:pitest-maven:mutationCoverage"),
+                    new Argv.ChangeGroup(List.of("-DtargetClasses={changed_classes}")),
+                    new Argv.Literal("-DmutationThreshold=0"),
+                    new Argv.Literal("-DreportsDirectory={job_dir}/pit-reports"),
+                    new Argv.Literal("-Dthreads={workers}"))), buildSystem.canonicalTemplates().get("mutation"),
+                    "The mutation template keeps its -D options");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"-f", "-fother.xml", "-s", "--file", "--settings", "--init-script"})
+        @DisplayName("a mutation template still refuses a forbidden flag other than -D")
+        void mutationTemplateRefusesOtherForbiddenFlags(String flag) {
+            var document = withMutationParser(withMutation("[\"mutation\", [\"{changed_classes}\"], \""
+                    + flag + "\"]"), "\"pit-xml\"");
+
+            assertRefused(refused(document), "canonical_templates", Outcome.BUILD_SYSTEM_RECORD_INVALID);
+        }
     }
 
     @Nested

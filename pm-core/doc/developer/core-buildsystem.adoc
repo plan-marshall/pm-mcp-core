@@ -54,7 +54,10 @@ records; the role is the config role. The templates are `ProjectEnrolment.Argv` 
 `ArgumentTemplateRules` of `core.store`: at most one module-argument group with `{module}` only inside it, exactly one
 change group with exactly one change placeholder in the `mutation` template, `{job_dir}` and `{workers}` only in its
 literals, and at least one literal outside the groups; a canonical template argument carrying a forbidden free flag
-(`-D`, `-f`, `-s`, `--file`, `--settings`, `--init-script`) is refused. The `canonical_templates` keys are checked
+(`-D`, `-f`, `-s`, `--file`, `--settings`, `--init-script`) is refused. A `mutation` template is the one exception for
+`-D`: its literals declare the mutation tool's own options (`-DmutationThreshold=0` and the like), while `-f`, `-s`,
+`--file`, `--settings` and `--init-script` stay refused there and `-D` stays refused in every other canonical
+template. The `canonical_templates` keys are checked
 against `BuildSystemRecordValidator.CANONICAL_VERBS`, which is `EffectiveConfigKeys.buildVerbs()` — the effective
 configuration's closed build-verb set, one source for both. It holds the server-only verbs `prepare` and `mutation`
 too. The runtime runs `prepare` itself, before the first build of a tree, and `mutation` itself behind the opt-in
@@ -117,8 +120,17 @@ The npm and pyproject records carry no default template that assumes a project's
 PLAN-CL-120 (`ci`) and gains `install` (`install`); pyproject keeps none. The command names live in `command_names`:
 npm's eight verbs and their ordered lists, and for pyproject each verb's own name with `verify` and `module-tests`
 also reading `test`; neither names the server-only `prepare` or `mutation`. Maven and Gradle carry the answered empty
-object. A record that carries a `mutation` template names its `mutation_parser`. The ruff parser still reads concise
-rows; the full form and the chain rule are PLAN-AR-39's.
+object. A record that carries a `mutation` template names its `mutation_parser`.
+
+The Maven record is the only shipped record with a `mutation` template; it names `mutation_parser: pit-xml` and
+carries `test-compile`, `org.pitest:pitest-maven:mutationCoverage`, the change group `["-DtargetClasses={changed_classes}"]`,
+`-DmutationThreshold=0`, `-DcoverageThreshold=0`, `-DtestStrengthThreshold=0`, `-DfailWhenNoMutations=false`,
+`-DwithHistory=false`, `-DtimestampedReports=false`, `-DoutputFormats=XML`, `-DreportsDirectory={job_dir}/pit-reports`
+and `-Dthreads={workers}`. The flags settle what Job Runtime § Server-only `mutation` verb lists: no score
+threshold, no failure when no mutant is generated, no reuse of an earlier run, the job's workers and its XML report
+under the job's own directory. npm, pyproject and Gradle ship neither a `mutation` template nor a `mutation_parser`:
+their mutation call has a name only the project knows, so a project enrols one (ADR `core-buildsystem/005`). The ruff
+parser still reads concise rows; the full form and the chain rule are PLAN-AR-39's.
 
 The consumers read the records: `ModuleDiscovery` takes its descriptor names from `classify_globs` (skipping a
 disabled record) and its parser from the record's `discovery` id; `DiscoveryTemplates` takes the record's
@@ -159,7 +171,8 @@ that calls `CommandNameLookup`, proposes its templates and shows the package man
   without a `mutation_parser`, unknown mutation parser id, command names for an unknown verb, `prepare` or `mutation`,
   an empty, repeated or option-like command name, unknown classify member, unknown discovery, log-parser and
   coverage-parser ids, non-boolean switch, unreadable document), with schema parity including the conditional
-  `mutation_parser` requirement and the two template definitions.
+  `mutation_parser` requirement and the two template definitions. A mutation template carrying the tool's `-D`
+  options is accepted while `-f`, `-s`, `--file`, `--settings` and `--init-script` stay refused there.
 * `BuildSystemCommandNamesTest` — the shipped `command_names`: Maven and Gradle carry the empty object, npm and
   pyproject carry the specification's ordered lists and no `prepare` or `mutation` name.
 * `CommandNameLookupTest` — npm's `test` and `check` propose `run check` and `run test` and no compile, the first
@@ -173,7 +186,8 @@ that calls `CommandNameLookup`, proposes its templates and shows the package man
 * `BuildSystemRecordsParityTest` — the shipped catalogue ids are tied to `DiscoveryParsers.compiled().ids()`,
   `DiscoveryTemplates.compiledDefault` resolves the records, the wrappers are tied to `WrapperName`, the classify
   globs are bare file names with the config role, the parser ids resolve in the compiled registries, the mutation
-  parser ids are the two specified literals, and the discovery and coverage registries refuse an unknown id naming
+  parser ids are the two specified literals, only Maven carries a `mutation` template naming `pit-xml` while Gradle,
+  npm and pyproject carry none, and the discovery and coverage registries refuse an unknown id naming
   it. The tautological coverage-id comparison and the literal discovery-template copy are gone: the registry ids are
   tied to the record ids there and the `CoverageFormat` ids are pinned by `CoverageFormatTest`.
 * `BuildLogParsersTest` — the registry ids tied to `BuildSystemRecords.COMPILED_LOG_PARSERS`
