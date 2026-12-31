@@ -13,9 +13,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.NavigableSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.Supplier;
 
 
@@ -23,6 +26,7 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.build.ChangedLineSet;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
@@ -41,24 +45,29 @@ import de.planmarshall.core.spi.JobStarter;
  * other steps of the sweep passed; its prune for a change without production source is the composition rule
  * {@code no-production-delta} (deliverable 1 of the plan). A domain without a {@code mutation} verb records
  * {@code not_run}. Otherwise the step starts the verb {@code mutation} as a build job through the existing
- * {@link JobStarter} ({@code build.mutation}, the build kind): the changed production classes are the arguments of the
- * widened {@link JobStarter.StartRequest} (the job arguments are {@code verb=mutation} and {@code classes} in natural
- * order, comma-separated; the server selects no tests), and the parsed result is taken as a value. The class names are
- * an ASCII Java binary name each, and the joined value is bounded by the request's argument value bound; a class list
- * that breaks the grammar or the bound is answered as {@code not_derived} with its reason and never reaches the
- * request.
+ * {@link JobStarter} ({@code build.mutation}, the build kind): the changed lines per production file are the arguments
+ * of the widened {@link JobStarter.StartRequest} (the job arguments are {@code verb=mutation} and {@code changes}, the
+ * sorted files with their changed line numbers compressed into contiguous inclusive ranges as
+ * {@code <path>:<start>-<end>} entries joined by commas; the server selects no tests), and the parsed result is taken
+ * as a value. A path must be printable ASCII without a comma or a colon, and the joined value is bounded by the
+ * request's argument value bound; a change set that breaks that grammar or the bound is answered as
+ * {@code not_derived} with its reason and never reaches the request. The Java class-name grammar is not asked here; it
+ * is asked where classes are rendered.
  * <p>
  * The step is non-blocking: no result of it fails the sweep or calls a remediation policy. That property is carried by
  * every filed finding's {@code blocking: false} and by a failed or indeterminate run filing nothing. Each surviving
  * mutant is
  * filed as a non-blocking finding of type {@code surviving_mutant} through the findings write seam
- * ({@link FindingFiler}, bound to the assembly's {@code FindingLedger.append}); the step's result offers the mutants as
- * a value for the {@code review-code} facts. Beside the survivors the result names the changed code no mutant judged: a
- * changed method with no mutant ({@code no_mutant}), one with no viable mutant ({@code no_viable_mutant}), each
- * timed-out mutant ({@code timed_out}, never counted as killed) and each changed class or method the project's
- * mutation configuration excluded ({@code excluded}, naming the setting), each a non-blocking finding of type
- * {@code not_mutated}. Where the changed members cannot be derived the result carries {@code not_mutated: not_derived}
- * with its reason and never an empty list.
+ * ({@link FindingFiler}, bound to the assembly's {@code FindingLedger.append}) with its file path, line, mutator, the
+ * class where the report names one and its reason ({@code survived} or {@code no_coverage}); the step's result offers
+ * the mutants as a value for the {@code review-code} facts. Beside the survivors the result names the changed code no
+ * mutant judged by the unit the report locates: a changed line range where the report gives ranges ({@code no_mutant},
+ * {@code no_viable_mutant}; no language server asked and no member derived) or a changed method where it gives class
+ * and line ({@code no_mutant}, {@code no_viable_mutant}), each timed-out mutant ({@code timed_out}, never counted as
+ * killed) and each excluded changed class, method, range or mutant ({@code excluded}, naming the setting or the
+ * comment), each a non-blocking finding of type {@code not_mutated} carrying its {@code file_path} where known. Where
+ * the changed members cannot be derived the result carries {@code not_mutated: not_derived} with its reason and never
+ * an empty list.
  *
  * @since 0.1
  */
@@ -80,40 +89,23 @@ public final class MutationStep {
     /** The argument name of the build verb. */
     public static final String ARGUMENT_VERB = "verb";
 
-    /** The argument name of the changed production classes. */
-    public static final String ARGUMENT_CLASSES = "classes";
+    /** The argument name of the changed production files and their line ranges. */
+    public static final String ARGUMENT_CHANGES = "changes";
 
     /** The marker of a run whose changed members could not be derived. */
     public static final String NOT_DERIVED = "not_derived";
 
-    /** The ASCII Java binary name grammar of one changed production class. */
-    private static boolean isAsciiJavaBinaryName(String value) {
-        if (value.isEmpty() || value.startsWith(".") || value.endsWith(".") || value.contains("..")) {
+    private static boolean isPrintableAsciiPath(String path) {
+        if (path.isEmpty()) {
             return false;
         }
-        var segmentStart = true;
-        for (var index = 0; index < value.length(); index++) {
-            var c = value.charAt(index);
-            if (c == '.') {
-                segmentStart = true;
-            } else if (segmentStart) {
-                if (!isAsciiJavaNameStart(c)) {
-                    return false;
-                }
-                segmentStart = false;
-            } else if (!isAsciiJavaNamePart(c)) {
+        for (var index = 0; index < path.length(); index++) {
+            var c = path.charAt(index);
+            if (c < 0x20 || c > 0x7E || c == ',' || c == ':') {
                 return false;
             }
         }
-        return !segmentStart;
-    }
-
-    private static boolean isAsciiJavaNameStart(char c) {
-        return c == '_' || c == '$' || c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z';
-    }
-
-    private static boolean isAsciiJavaNamePart(char c) {
-        return isAsciiJavaNameStart(c) || c >= '0' && c <= '9';
+        return true;
     }
 
     private static final String CLASS_NAME = "className";
@@ -212,9 +204,9 @@ public final class MutationStep {
     }
 
     /**
-     * The class list could not be turned into a start request; the reason names the rule it broke.
+     * The change list could not be turned into a start request; the reason names the rule it broke.
      *
-     * @param reason why the class list is not derived, non-blank and starting with {@value #NOT_DERIVED}
+     * @param reason why the change list is not derived, non-blank and starting with {@value #NOT_DERIVED}
      * @since 0.1
      */
     public record NotDerivedRequest(String reason) implements RequestOutcome {
@@ -232,33 +224,43 @@ public final class MutationStep {
     }
 
     /**
-     * Prepares the start request of the mutation build job. It never throws for a malformed, non-ASCII or long class
-     * list: an empty list, a class name outside the ASCII Java binary name grammar {@code
-     * ^[A-Za-z_$][A-Za-z0-9_$]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)*$}, or a joined class list longer than the argument
-     * value bound is answered as {@value #NOT_DERIVED} with its reason and never reaches the argument.
+     * Prepares the start request of the mutation build job. It never throws for a malformed, non-ASCII or long change
+     * list: a null or empty change set, a path that is not printable ASCII or holds a comma or a colon, or a joined
+     * list of changed ranges longer than the argument value bound is answered as {@value #NOT_DERIVED} with its reason
+     * and never reaches the argument.
      *
-     * @param scopeId           the scope of the plan
-     * @param productionClasses the production classes the plan changed; {@code null} is answered not_derived
+     * @param scopeId      the scope of the plan
+     * @param changedLines the changed production lines per file; {@code null} or empty is answered not_derived
      * @return the prepared request or the not-derived refusal with its reason
      */
-    public static RequestOutcome startRequest(@Nullable String scopeId, @Nullable List<String> productionClasses) {
-        if (productionClasses == null) {
-            return new NotDerivedRequest(NOT_DERIVED + ": the mutation step needs a list of changed production classes");
+    public static RequestOutcome startRequest(@Nullable String scopeId, @Nullable ChangedLineSet changedLines) {
+        if (changedLines == null) {
+            return new NotDerivedRequest(NOT_DERIVED + ": the mutation step needs a set of changed lines");
         }
-        if (productionClasses.isEmpty()) {
-            return new NotDerivedRequest(NOT_DERIVED + ": the mutation step needs at least one changed production class");
+        var byFile = changedLines.changedLinesByFile();
+        if (byFile.isEmpty()) {
+            return new NotDerivedRequest(NOT_DERIVED + ": the mutation step needs at least one changed line");
         }
-        for (var className : productionClasses) {
-            if (className == null || !isAsciiJavaBinaryName(className)) {
-                return new NotDerivedRequest(NOT_DERIVED + ": a class name '"
-                        + (className == null ? "null" : className) + "' is not an ASCII Java binary name");
+        var sorted = new TreeMap<String, NavigableSet<Integer>>();
+        for (var file : byFile.entrySet()) {
+            var path = file.getKey();
+            if (path == null || !isPrintableAsciiPath(path)) {
+                return new NotDerivedRequest(NOT_DERIVED + ": the path '" + (path == null ? "null" : path)
+                        + "' is not printable ASCII without a comma or a colon");
             }
+            sorted.put(path, file.getValue());
         }
-        var classes = productionClasses.stream().distinct().sorted().toList();
-        var joined = String.join(",", classes);
+        var entries = new ArrayList<String>();
+        for (var file : sorted.entrySet()) {
+            appendRanges(entries, file.getKey(), file.getValue());
+        }
+        if (entries.isEmpty()) {
+            return new NotDerivedRequest(NOT_DERIVED + ": the mutation step needs at least one changed line");
+        }
+        var joined = String.join(",", entries);
         if (joined.length() > JobStarter.StartRequest.ARGUMENT_VALUE_MAX) {
-            return new NotDerivedRequest(NOT_DERIVED + ": " + classes.size()
-                    + " changed classes exceed the argument value bound of "
+            return new NotDerivedRequest(NOT_DERIVED + ": " + entries.size()
+                    + " changed ranges exceed the argument value bound of "
                     + JobStarter.StartRequest.ARGUMENT_VALUE_MAX + " characters");
         }
         return new PreparedRequest(JobStarter.StartRequest.builder()
@@ -266,22 +268,43 @@ public final class MutationStep {
                 .stateId(STATE_ID)
                 .primitiveId(PRIMITIVE_ID)
                 .argument(ARGUMENT_VERB, VERB)
-                .argument(ARGUMENT_CLASSES, joined)
+                .argument(ARGUMENT_CHANGES, joined)
                 .build());
     }
 
+    private static void appendRanges(List<String> entries, String path, @Nullable NavigableSet<Integer> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return;
+        }
+        var rangeStart = -1;
+        var previous = -1;
+        for (var line : new TreeSet<>(lines)) {
+            if (rangeStart < 0) {
+                rangeStart = line;
+                previous = line;
+            } else if (line == previous + 1) {
+                previous = line;
+            } else {
+                entries.add(path + ":" + rangeStart + "-" + previous);
+                rangeStart = line;
+                previous = line;
+            }
+        }
+        entries.add(path + ":" + rangeStart + "-" + previous);
+    }
+
     /**
-     * @param starter           the engine port that starts the job
-     * @param scopeId           the scope of the plan
-     * @param productionClasses the production classes the plan changed
+     * @param starter      the engine port that starts the job
+     * @param scopeId      the scope of the plan
+     * @param changedLines the changed production lines per file
      * @return the port's answer to the start, or a refusal carrying the {@code not_derived} reason; the port is called
      *         only when the request was prepared
      * @throws NullPointerException if the starter is {@code null}
      */
     public static JobStarter.StartResult start(JobStarter starter, @Nullable String scopeId,
-            @Nullable List<String> productionClasses) {
+            @Nullable ChangedLineSet changedLines) {
         Objects.requireNonNull(starter, "starter");
-        return switch (startRequest(scopeId, productionClasses)) {
+        return switch (startRequest(scopeId, changedLines)) {
             case PreparedRequest(var request) -> starter.start(request);
             case NotDerivedRequest(var reason) -> new JobStarter.StartResult.Refused(reason);
         };
@@ -317,6 +340,7 @@ public final class MutationStep {
     /**
      * One changed method of a changed class, with the line range the changed lines lie in.
      *
+     * @param filePath   the repository-relative path of the changed file, non-blank
      * @param className  the class of the method
      * @param methodName the name of the method
      * @param startLine  the first line of the method's range, at least 1
@@ -326,18 +350,19 @@ public final class MutationStep {
      * @since 0.1
      */
     @Builder
-    public record ChangedMember(String className, String methodName, int startLine, int endLine,
+    public record ChangedMember(String filePath, String className, String methodName, int startLine, int endLine,
     @Nullable String signature) {
 
         /**
-         * @throws NullPointerException     if the class or method name is {@code null}
+         * @throws NullPointerException     if the file, class or method name is {@code null}
          * @throws IllegalArgumentException if a name is blank or the range is invalid
          */
         public ChangedMember {
+            Objects.requireNonNull(filePath, "filePath");
             Objects.requireNonNull(className, CLASS_NAME);
             Objects.requireNonNull(methodName, METHOD_NAME);
-            if (className.isBlank() || methodName.isBlank()) {
-                throw new IllegalArgumentException("the class and method names must not be blank");
+            if (filePath.isBlank() || className.isBlank() || methodName.isBlank()) {
+                throw new IllegalArgumentException("the file, class and method names must not be blank");
             }
             if (startLine < 1 || endLine < startLine) {
                 throw new IllegalArgumentException("the range must be a valid line range");
@@ -346,12 +371,12 @@ public final class MutationStep {
     }
 
     /**
-     * The changed members derived from the document symbols of {@code pm_lsp}, or the reason they could not be
-     * derived.
+     * The changed members derived from the document symbols of {@code pm_lsp}, the changed line ranges a report that
+     * locates mutants by range is judged in, or the reason they could not be derived.
      *
      * @since 0.1
      */
-    public sealed interface ChangedMembers permits DerivedMembers, NotDerivedMembers {
+    public sealed interface ChangedMembers permits DerivedMembers, RangeMembers, NotDerivedMembers {
     }
 
     /**
@@ -367,6 +392,22 @@ public final class MutationStep {
          */
         public DerivedMembers {
             members = List.copyOf(Objects.requireNonNull(members, "members"));
+        }
+    }
+
+    /**
+     * The changed lines are known as line ranges, so no language server is asked and no member is derived.
+     *
+     * @param ranges the changed line ranges of the production files
+     * @since 0.1
+     */
+    public record RangeMembers(List<ChangedRange> ranges) implements ChangedMembers {
+
+        /**
+         * @throws NullPointerException if the list or an element is {@code null}
+         */
+        public RangeMembers {
+            ranges = List.copyOf(Objects.requireNonNull(ranges, "ranges"));
         }
     }
 
@@ -423,23 +464,70 @@ public final class MutationStep {
     }
 
     /**
-     * A changed class or method the project's own mutation configuration excluded from the run.
+     * A changed class, method, range or mutant the project's own mutation configuration or a comment excluded from the
+     * run. The setting, the comment or both may be absent (the status alone when both are absent); the file path is
+     * known where the report names one.
      *
-     * @param target  the class or {@code class#method} that was excluded, non-blank
-     * @param setting the configuration setting that excluded it, non-blank
+     * @param target   the class, {@code class#method}, file path or {@code path:start-end} entry that was excluded,
+     *                 non-blank
+     * @param filePath the repository-relative path of the excluded file where known; {@code null} otherwise
+     * @param setting  the configuration setting that excluded it, non-blank when present; {@code null} otherwise
+     * @param comment  the comment that excluded it, non-blank when present; {@code null} otherwise
      * @since 0.1
      */
-    public record Exclusion(String target, String setting) {
+    @Builder
+    public record Exclusion(String target, @Nullable String filePath, @Nullable String setting,
+    @Nullable String comment) {
 
         /**
-         * @throws NullPointerException     if the target or setting is {@code null}
-         * @throws IllegalArgumentException if either is blank
+         * @throws NullPointerException     if the target is {@code null}
+         * @throws IllegalArgumentException if the target or a present file path, setting or comment is blank
          */
         public Exclusion {
             Objects.requireNonNull(target, "target");
-            Objects.requireNonNull(setting, "setting");
-            if (target.isBlank() || setting.isBlank()) {
-                throw new IllegalArgumentException("the target and setting must not be blank");
+            if (target.isBlank()) {
+                throw new IllegalArgumentException("the target must not be blank");
+            }
+            if (filePath != null && filePath.isBlank()) {
+                throw new IllegalArgumentException("the file path must not be blank");
+            }
+            if (setting != null && setting.isBlank()) {
+                throw new IllegalArgumentException("the setting must not be blank");
+            }
+            if (comment != null && comment.isBlank()) {
+                throw new IllegalArgumentException("the comment must not be blank");
+            }
+        }
+    }
+
+    /**
+     * The parsed mutant counts of one changed line range.
+     *
+     * @param filePath        the repository-relative path of the changed file, non-blank
+     * @param startLine       the first line of the range, at least 1
+     * @param endLine         the last line of the range, at least {@code startLine}
+     * @param generatedMutants how many mutants the run generated for the range, at least 0
+     * @param viableMutants   how many of them compiled and ran to an outcome, at least 0 and at most
+     *                        {@code generatedMutants}
+     * @since 0.1
+     */
+    @Builder
+    public record RangeRun(String filePath, int startLine, int endLine, int generatedMutants, int viableMutants) {
+
+        /**
+         * @throws NullPointerException     if the file path is {@code null}
+         * @throws IllegalArgumentException if the file path is blank, the range is invalid or a count is invalid
+         */
+        public RangeRun {
+            Objects.requireNonNull(filePath, "filePath");
+            if (filePath.isBlank()) {
+                throw new IllegalArgumentException("the file path must not be blank");
+            }
+            if (startLine < 1 || endLine < startLine) {
+                throw new IllegalArgumentException("the range must be a valid line range");
+            }
+            if (generatedMutants < 0 || viableMutants < 0 || viableMutants > generatedMutants) {
+                throw new IllegalArgumentException("the mutant counts must be 0 <= viable <= generated");
             }
         }
     }
@@ -451,17 +539,20 @@ public final class MutationStep {
      * @param killedMutants    the killed count the build tool reported, including any timed-out mutant it counted as
      *                         killed (the PIT killed count includes them); {@link #complete} subtracts every timed-out
      *                         mutant from this figure
-     * @param survivingMutants the surviving mutants of the run, each with its class, line and mutator
+     * @param survivingMutants the surviving mutants of the run, each with its file, line, mutator, optional class and
+     *                         reason
      * @param timedOutMutants  the mutants that timed out; they are never counted as killed
      * @param methodRuns       the per-method mutant counts of the tool
-     * @param exclusions       the changed classes or methods the project's mutation configuration excluded
-     * @param changedMembers   the changed members derived from the document symbols or the reason they are not
+     * @param rangeRuns        the per-range mutant counts of the tool
+     * @param exclusions       the changed classes, methods, ranges or mutants the project's mutation configuration
+     *                         excluded
+     * @param changedMembers   the changed members or changed ranges, or the reason they are not derived
      * @since 0.1
      */
     @Builder
     public record MutationRun(RunStatus status, int killedMutants, List<SurvivingMutant> survivingMutants,
-    List<SurvivingMutant> timedOutMutants, List<MethodRun> methodRuns, List<Exclusion> exclusions,
-    ChangedMembers changedMembers) {
+    List<TimedOutMutant> timedOutMutants, List<MethodRun> methodRuns, List<RangeRun> rangeRuns,
+    List<Exclusion> exclusions, ChangedMembers changedMembers) {
 
         /**
          * @throws NullPointerException     if a component or an element is {@code null}
@@ -475,6 +566,7 @@ public final class MutationStep {
             survivingMutants = List.copyOf(Objects.requireNonNull(survivingMutants, "survivingMutants"));
             timedOutMutants = List.copyOf(Objects.requireNonNull(timedOutMutants, "timedOutMutants"));
             methodRuns = List.copyOf(Objects.requireNonNull(methodRuns, "methodRuns"));
+            rangeRuns = List.copyOf(Objects.requireNonNull(rangeRuns, "rangeRuns"));
             exclusions = List.copyOf(Objects.requireNonNull(exclusions, "exclusions"));
             Objects.requireNonNull(changedMembers, "changedMembers");
         }
@@ -486,13 +578,13 @@ public final class MutationStep {
      * @since 0.1
      */
     public enum NotMutatedKind {
-        /** The run generated no mutant for the changed method. */
+        /** The run generated no mutant for the changed unit (method or range). */
         NO_MUTANT("no_mutant"),
         /** The run generated mutants, but none compiled and ran to an outcome. */
         NO_VIABLE_MUTANT("no_viable_mutant"),
         /** A mutant timed out; it is never counted as killed. */
         TIMED_OUT("timed_out"),
-        /** The project's mutation configuration excluded the changed class or method. */
+        /** The project's mutation configuration or a comment excluded the changed unit or mutant. */
         EXCLUDED("excluded"),
         /** The changed members could not be derived; the entry carries the reason and no class or method. */
         NOT_DERIVED(MutationStep.NOT_DERIVED);
@@ -512,48 +604,75 @@ public final class MutationStep {
     }
 
     /**
-     * One changed class, method or mutant no mutation run judged, or the marker that the changed members could not be
-     * derived.
+     * One changed class, method, range or mutant no mutation run judged, or the marker that the changed members could
+     * not be derived.
      *
      * @param kind       the kind of the entry
-     * @param className  the class of the target; {@code null} for the {@code not_derived} marker
-     * @param methodName the method of the target; {@code null} for a class-level entry
-     * @param line       the line of a timed-out mutant, or the start line of a changed method for {@code no_mutant} and
-     *                   {@code no_viable_mutant}; {@code null} otherwise
+     * @param filePath   the repository-relative path of the target where known; {@code null} for a class-level
+     *                   exclusion without a file path and for the {@code not_derived} marker
+     * @param className  the class of the target; {@code null} for a range-based entry and for the {@code not_derived}
+     *                   marker
+     * @param methodName the method of the target; {@code null} for a class-level or range-based entry
+     * @param line       the line of a timed-out mutant, the start line of a changed method or the first line of a
+     *                   changed range for {@code no_mutant} and {@code no_viable_mutant}; {@code null} otherwise
+     * @param endLine    the last line of a changed range for a range-based entry; {@code null} otherwise
      * @param mutator    the mutator of a timed-out mutant; {@code null} otherwise
      * @param setting    the configuration setting of an exclusion; {@code null} otherwise
+     * @param comment    the comment of an exclusion; {@code null} otherwise
      * @param reason     the reason the changed members could not be derived; {@code null} unless the kind is
      *                   {@link NotMutatedKind#NOT_DERIVED}
      * @param signature  the declaration signature of a changed method when known; {@code null} otherwise
      * @since 0.1
      */
     @Builder
-    public record NotMutated(NotMutatedKind kind, @Nullable String className, @Nullable String methodName,
-    @Nullable Integer line, @Nullable String mutator, @Nullable String setting, @Nullable String reason,
-    @Nullable String signature) {
+    public record NotMutated(NotMutatedKind kind, @Nullable String filePath, @Nullable String className,
+    @Nullable String methodName, @Nullable Integer line, @Nullable Integer endLine, @Nullable String mutator,
+    @Nullable String setting, @Nullable String comment, @Nullable String reason, @Nullable String signature) {
 
         /**
-         * @throws NullPointerException if the kind is {@code null}, or a class name is {@code null} for a kind other
-         *                              than {@link NotMutatedKind#NOT_DERIVED}
+         * @throws NullPointerException if the kind is {@code null}, or neither the class nor the file path is present
+         *                              for a kind other than {@link NotMutatedKind#NOT_DERIVED}
          */
         public NotMutated {
             Objects.requireNonNull(kind, "kind");
-            if (kind != NotMutatedKind.NOT_DERIVED) {
-                Objects.requireNonNull(className, CLASS_NAME);
+            if (kind != NotMutatedKind.NOT_DERIVED && className == null && filePath == null) {
+                throw new NullPointerException("className or filePath");
             }
         }
 
         /**
          * @return the method target: {@code className#signature} when a signature is known, else
-         *         {@code className#methodName}
+         *         {@code className#methodName}; for an entry without a class, the {@link #target()}
          */
         public String methodTarget() {
+            if (className == null) {
+                return target();
+            }
             var name = methodName == null ? "" : methodName;
             if (signature != null && !signature.isBlank()) {
                 var shown = signature.startsWith(name) ? signature : name + signature;
                 return className + "#" + shown;
             }
             return className + "#" + name;
+        }
+
+        /**
+         * @return the rendered target: a class or method target prefixed by the file path when known, or a range
+         *         unit as {@code file:start-end}
+         */
+        public String target() {
+            if (className != null) {
+                var base = methodName == null ? className : methodTarget();
+                var located = line == null ? base : base + ":" + line;
+                return filePath == null ? located : filePath + " " + located;
+            }
+            if (filePath != null) {
+                if (line == null) {
+                    return filePath;
+                }
+                return filePath + ":" + line + (endLine == null ? "" : "-" + endLine);
+            }
+            return "";
         }
     }
 
@@ -681,6 +800,7 @@ public final class MutationStep {
         switch (run.changedMembers()) {
             case NotDerivedMembers(var reason) -> notMutated.add(notDerivedEntry(reason));
             case DerivedMembers(var members) -> collectDerived(run, members, consumed, notMutated);
+            case RangeMembers(var ranges) -> collectRanges(run, ranges, consumed, notMutated);
         }
         collectUnmatchedExclusions(run.exclusions(), consumed, notMutated);
         for (var mutant : run.timedOutMutants()) {
@@ -693,6 +813,13 @@ public final class MutationStep {
             List<NotMutated> notMutated) {
         for (var member : members) {
             addMemberExclusionOrClassification(run, member, consumed, notMutated);
+        }
+    }
+
+    private static void collectRanges(MutationRun run, List<ChangedRange> ranges, Set<Integer> consumed,
+            List<NotMutated> notMutated) {
+        for (var range : ranges) {
+            addRangeExclusionOrClassification(run, range, consumed, notMutated);
         }
     }
 
@@ -709,17 +836,36 @@ public final class MutationStep {
             Set<Integer> consumed, List<NotMutated> notMutated) {
         var exclusion = exclusionFor(run.exclusions(), member, consumed);
         if (exclusion.isPresent()) {
-            notMutated.add(excluded(member.className(), member.methodName(), exclusion.get().setting()));
+            notMutated.add(excluded(member, exclusion.get()));
         } else {
             classifyMethod(run.methodRuns(), member, notMutated);
         }
     }
 
+    private static void addRangeExclusionOrClassification(MutationRun run, ChangedRange range,
+            Set<Integer> consumed, List<NotMutated> notMutated) {
+        var exclusion = exclusionForRange(run.exclusions(), range, consumed);
+        if (exclusion.isPresent()) {
+            notMutated.add(excludedRange(range, exclusion.get()));
+        } else {
+            classifyRange(run.rangeRuns(), range, notMutated);
+        }
+    }
+
     private static NotMutated unmatchedExclusion(Exclusion exclusion) {
-        var hash = exclusion.target().indexOf('#');
-        var className = hash < 0 ? exclusion.target() : exclusion.target().substring(0, hash);
-        var methodName = hash < 0 ? null : exclusion.target().substring(hash + 1);
-        return excluded(className, methodName, exclusion.setting());
+        var filePath = exclusion.filePath();
+        var target = exclusion.target();
+        var hash = target.indexOf('#');
+        var className = filePath == null ? hash < 0 ? target : target.substring(0, hash) : null;
+        var methodName = filePath == null && hash >= 0 ? target.substring(hash + 1) : null;
+        return NotMutated.builder()
+                .kind(NotMutatedKind.EXCLUDED)
+                .filePath(filePath)
+                .className(className)
+                .methodName(methodName)
+                .setting(exclusion.setting())
+                .comment(exclusion.comment())
+                .build();
     }
 
     private static NotMutated notDerivedEntry(String reason) {
@@ -729,9 +875,10 @@ public final class MutationStep {
                 .build();
     }
 
-    private static NotMutated timedOutEntry(SurvivingMutant mutant) {
+    private static NotMutated timedOutEntry(TimedOutMutant mutant) {
         return NotMutated.builder()
                 .kind(NotMutatedKind.TIMED_OUT)
+                .filePath(mutant.filePath())
                 .className(mutant.className())
                 .line(mutant.line())
                 .mutator(mutant.mutator())
@@ -749,9 +896,21 @@ public final class MutationStep {
         }
     }
 
+    private static void classifyRange(List<RangeRun> runs, ChangedRange range, List<NotMutated> notMutated) {
+        var rangeRun = rangeRunFor(runs, range);
+        var generated = rangeRun.map(RangeRun::generatedMutants).orElse(0);
+        var viable = rangeRun.map(RangeRun::viableMutants).orElse(0);
+        if (generated == 0) {
+            notMutated.add(rangeEntry(NotMutatedKind.NO_MUTANT, range));
+        } else if (viable == 0) {
+            notMutated.add(rangeEntry(NotMutatedKind.NO_VIABLE_MUTANT, range));
+        }
+    }
+
     private static NotMutated methodEntry(NotMutatedKind kind, ChangedMember member) {
         return NotMutated.builder()
                 .kind(kind)
+                .filePath(member.filePath())
                 .className(member.className())
                 .methodName(member.methodName())
                 .line(member.startLine())
@@ -759,12 +918,34 @@ public final class MutationStep {
                 .build();
     }
 
-    private static NotMutated excluded(String className, @Nullable String methodName, String setting) {
+    private static NotMutated rangeEntry(NotMutatedKind kind, ChangedRange range) {
+        return NotMutated.builder()
+                .kind(kind)
+                .filePath(range.filePath())
+                .line(range.startLine())
+                .endLine(range.endLine())
+                .build();
+    }
+
+    private static NotMutated excluded(ChangedMember member, Exclusion exclusion) {
         return NotMutated.builder()
                 .kind(NotMutatedKind.EXCLUDED)
-                .className(className)
-                .methodName(methodName)
-                .setting(setting)
+                .filePath(exclusion.filePath())
+                .className(member.className())
+                .methodName(member.methodName())
+                .setting(exclusion.setting())
+                .comment(exclusion.comment())
+                .build();
+    }
+
+    private static NotMutated excludedRange(ChangedRange range, Exclusion exclusion) {
+        return NotMutated.builder()
+                .kind(NotMutatedKind.EXCLUDED)
+                .filePath(exclusion.filePath() == null ? range.filePath() : exclusion.filePath())
+                .line(range.startLine())
+                .endLine(range.endLine())
+                .setting(exclusion.setting())
+                .comment(exclusion.comment())
                 .build();
     }
 
@@ -773,8 +954,7 @@ public final class MutationStep {
         var findings = new ArrayList<Finding>();
         for (var mutant : run.survivingMutants()) {
             var finding = building(findingIds.get(), createdAt, FindingType.SURVIVING_MUTANT,
-                    "Surviving mutant in " + mutant.className() + ":" + mutant.line() + " (" + mutant.mutator() + ")",
-                    mutant.line())
+                    survivorSummary(mutant), mutant.line(), mutant.filePath())
                     .build();
             filer.file(finding);
             findings.add(finding);
@@ -783,7 +963,8 @@ public final class MutationStep {
             if (entry.kind() == NotMutatedKind.NOT_DERIVED) {
                 continue;
             }
-            var finding = building(findingIds.get(), createdAt, FindingType.NOT_MUTATED, summaryOf(entry), entry.line())
+            var finding = building(findingIds.get(), createdAt, FindingType.NOT_MUTATED, summaryOf(entry),
+                    entry.line(), entry.filePath())
                     .build();
             filer.file(finding);
             findings.add(finding);
@@ -805,31 +986,66 @@ public final class MutationStep {
         return Optional.empty();
     }
 
+    private static Optional<Exclusion> exclusionForRange(List<Exclusion> exclusions, ChangedRange range,
+            Set<Integer> consumed) {
+        var path = range.filePath();
+        var entry = range.entry();
+        for (var index = 0; index < exclusions.size(); index++) {
+            var exclusion = exclusions.get(index);
+            if (exclusion.target().equals(path) || exclusion.target().equals(entry)) {
+                consumed.add(index);
+                return Optional.of(exclusion);
+            }
+        }
+        return Optional.empty();
+    }
+
     private static Optional<MethodRun> methodRunFor(List<MethodRun> runs, ChangedMember member) {
         return runs.stream().filter(run -> run.className().equals(member.className())
                 && run.methodName().equals(member.methodName())
                 && signatureMatches(member.signature(), run.signature())).findFirst();
     }
 
+    private static Optional<RangeRun> rangeRunFor(List<RangeRun> runs, ChangedRange range) {
+        return runs.stream().filter(run -> run.filePath().equals(range.filePath())
+                && run.startLine() == range.startLine()
+                && run.endLine() == range.endLine()).findFirst();
+    }
+
     private static boolean signatureMatches(@Nullable String memberSignature, @Nullable String runSignature) {
         return memberSignature == null || runSignature == null || memberSignature.equals(runSignature);
+    }
+
+    private static String survivorSummary(SurvivingMutant mutant) {
+        return "Surviving mutant in " + mutant.filePath() + ":" + mutant.line()
+                + (mutant.className() == null ? "" : " (class " + mutant.className() + ")")
+                + " (" + mutant.mutator() + "): " + mutant.reason().wireName();
     }
 
     private static String summaryOf(NotMutated entry) {
         return switch (entry.kind()) {
             case NO_MUTANT, NO_VIABLE_MUTANT -> "not_mutated (" + entry.kind().wireName() + "): "
-                    + entry.methodTarget() + (entry.line() == null ? "" : ":" + entry.line());
-            case TIMED_OUT -> "not_mutated (timed_out): " + entry.className() + ":" + entry.line()
+                    + entry.target();
+            case TIMED_OUT -> "not_mutated (timed_out): " + entry.filePath() + ":" + entry.line()
+                    + (entry.className() == null ? "" : " (class " + entry.className() + ")")
                     + " (" + entry.mutator() + ")";
-            case EXCLUDED -> "not_mutated (excluded): " + entry.className()
-                    + (entry.methodName() == null ? "" : "#" + entry.methodName())
-                    + " (setting " + entry.setting() + ")";
+            case EXCLUDED -> "not_mutated (excluded): " + entry.target() + exclusionSummaryClause(entry);
             case NOT_DERIVED -> "not_mutated (not_derived): " + entry.reason();
         };
     }
 
+    private static String exclusionSummaryClause(NotMutated entry) {
+        if (entry.setting() != null) {
+            return " (setting " + entry.setting() + ")";
+        }
+        if (entry.comment() != null) {
+            return " (comment " + entry.comment() + ")";
+        }
+        return "";
+    }
+
     private static Finding.FindingBuilder building(String findingId, Instant createdAt, FindingType findingType,
-            String summary, @Nullable Integer line) {
+            String summary, @Nullable Integer line, @Nullable String filePath) {
         return Finding.builder()
                 .formatVersion(Finding.FORMAT_VERSION)
                 .findingId(findingId)
@@ -841,6 +1057,7 @@ public final class MutationStep {
                 .resolution(Resolution.PENDING)
                 .summary(summary)
                 .line(line)
+                .filePath(filePath)
                 .transmitOutcome(TransmitOutcome.PENDING)
                 .resolveState(ResolveState.NOT_APPLICABLE)
                 .createdAt(createdAt);

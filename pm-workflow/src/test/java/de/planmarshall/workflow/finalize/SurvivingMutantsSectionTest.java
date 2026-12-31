@@ -32,7 +32,7 @@ import de.planmarshall.workflow.testing.generators.WorkflowGenerators;
 
 /**
  * The pure renderer of {@code ## Surviving Mutants} (Phase Workflows § Pull-Request Body Sections): every surviving
- * mutant with its class, line and mutator and the not-mutated entries with their markers, omitted when there is
+ * mutant with its file, line, mutator and reason, the not-mutated entries with their markers, omitted when there is
  * nothing to state.
  */
 @EnableGeneratorController
@@ -45,6 +45,10 @@ class SurvivingMutantsSectionTest {
 
     private static int line() {
         return Generators.integers(1, 500).next();
+    }
+
+    private static String path() {
+        return "src/main/java/" + word() + "/" + word() + ".java";
     }
 
     private static Result result(List<SurvivingMutant> survivors, List<NotMutated> notMutated,
@@ -65,23 +69,29 @@ class SurvivingMutantsSectionTest {
     }
 
     @Test
-    @DisplayName("renders the heading and two surviving mutants with their class, line and mutator")
+    @DisplayName("renders the heading and two surviving mutants with file, line, mutator, class and reason")
     void rendersTwoMutants() {
         var className = word() + "." + word();
-        var first = new SurvivingMutant(className, line(), word());
-        var second = new SurvivingMutant(className, line(), word());
+        var filePath = path();
+        var first = new SurvivingMutant(filePath, line(), word(), className, SurvivingMutant.Reason.SURVIVED);
+        var second = new SurvivingMutant(path(), line(), word(), null, SurvivingMutant.Reason.NO_COVERAGE);
 
         var section = SurvivingMutantsSection.render(result(List.of(first, second), List.of(), null)).orElseThrow();
 
         assertAll(
                 () -> assertTrue(section.startsWith(SurvivingMutantsSection.HEADING),
                         "the section starts with its heading"),
-                () -> assertTrue(section.contains(first.className() + ":" + first.line())
-                        && section.contains(first.mutator()),
-                        "the first mutant names its class, line and mutator"),
-                () -> assertTrue(section.contains(second.className() + ":" + second.line())
-                        && section.contains(second.mutator()),
-                        "the second mutant names its class, line and mutator"),
+                () -> assertTrue(section.contains(first.filePath() + ":" + first.line())
+                        && section.contains(first.mutator())
+                        && section.contains("survived")
+                        && section.contains(first.className()),
+                        "the first mutant names file, line, mutator, reason and class"),
+                () -> assertTrue(section.contains(second.filePath() + ":" + second.line())
+                        && section.contains(second.mutator())
+                        && section.contains("no_coverage"),
+                        "the second mutant names file, line, mutator and reason"),
+                () -> assertFalse(section.contains("class `null`"),
+                        "a mutant without a class renders no class marker"),
                 () -> assertEquals(3, section.split("\n").length, "the section has the heading and two lines"));
     }
 
@@ -109,33 +119,48 @@ class SurvivingMutantsSectionTest {
     }
 
     @Test
-    @DisplayName("renders the not-mutated kinds with their markers and a not_derived reason")
+    @DisplayName("renders the not-mutated kinds with their markers, range forms and exclusion clauses")
     void rendersNotMutatedKinds() {
         var className = word() + "." + word();
+        var filePath = path();
         var setting = word() + "." + word();
-        var mutant = new SurvivingMutant(className, line(), word());
+        var comment = word() + " " + word();
+        var mutant = new TimedOutMutant(filePath, line(), word(), className);
         var entries = List.of(
-                NotMutated.builder().kind(NotMutatedKind.NO_MUTANT).className(className).methodName(word())
-                        .build(),
-                NotMutated.builder().kind(NotMutatedKind.NO_VIABLE_MUTANT).className(className)
-                        .methodName(word()).build(),
-                NotMutated.builder().kind(NotMutatedKind.TIMED_OUT).className(className).line(mutant.line())
-                        .mutator(mutant.mutator()).build(),
-                NotMutated.builder().kind(NotMutatedKind.EXCLUDED).className(className).methodName(word())
-                        .setting(setting).build());
+                NotMutated.builder().kind(NotMutatedKind.NO_MUTANT).filePath(filePath).className(className)
+                        .methodName(word()).line(11).build(),
+                NotMutated.builder().kind(NotMutatedKind.NO_VIABLE_MUTANT).filePath(filePath)
+                        .line(30).endLine(40).build(),
+                NotMutated.builder().kind(NotMutatedKind.TIMED_OUT).filePath(filePath).className(className)
+                        .line(mutant.line()).mutator(mutant.mutator()).build(),
+                NotMutated.builder().kind(NotMutatedKind.EXCLUDED).filePath(filePath).className(className)
+                        .methodName(word()).setting(setting).build(),
+                NotMutated.builder().kind(NotMutatedKind.EXCLUDED).filePath(filePath).className(className)
+                        .methodName(word()).comment(comment).build(),
+                NotMutated.builder().kind(NotMutatedKind.EXCLUDED).filePath(filePath).className(className)
+                        .methodName(word()).build());
         var reason = "no document symbols for " + word();
 
         var section = SurvivingMutantsSection.render(result(List.of(), entries, reason)).orElseThrow();
 
         assertAll(
-                () -> assertTrue(section.contains("not_mutated: no_mutant"),
-                        "the no_mutant marker is rendered"),
-                () -> assertTrue(section.contains("not_mutated: no_viable_mutant"),
-                        "the no_viable_mutant marker is rendered"),
-                () -> assertTrue(section.contains("not_mutated: timed_out"),
-                        "the timed_out marker is rendered"),
-                () -> assertTrue(section.contains("not_mutated: excluded") && section.contains(setting),
-                        "the excluded marker names its setting"),
+                () -> assertTrue(section.contains("not_mutated: no_mutant")
+                        && section.contains(filePath + " " + className),
+                        "the no_mutant marker names the file and method"),
+                () -> assertTrue(section.contains("not_mutated: no_viable_mutant")
+                        && section.contains(filePath + ":30-40"),
+                        "the range not_mutated marker renders file:start-end"),
+                () -> assertTrue(section.contains("not_mutated: timed_out")
+                        && section.contains(mutant.mutator()) && section.contains(className),
+                        "the timed_out marker names its mutator and class"),
+                () -> assertTrue(section.contains("not_mutated: excluded")
+                        && section.contains("(setting `" + setting + "`)"),
+                        "the excluded marker names its setting in parentheses"),
+                () -> assertTrue(section.contains("(comment `" + comment + "`)"),
+                        "the comment-named exclusion renders its comment"),
+                () -> assertTrue(section.lines().anyMatch(line -> line.startsWith("- not_mutated: excluded:")
+                        && !line.contains("(setting") && !line.contains("(comment")),
+                        "the status-alone exclusion renders no parenthetical"),
                 () -> assertTrue(section.contains("not_mutated: not_derived") && section.contains(reason),
                         "the not_derived marker carries its reason"));
     }
