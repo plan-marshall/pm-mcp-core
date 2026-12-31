@@ -200,6 +200,71 @@ class TomlSubsetReaderTest {
         }
 
         @Test
+        @DisplayName("reads a multi-line string that ends with two quote characters")
+        void readsMultiLineStringEndingInTwoQuotes() {
+            var table = parse("quoted = \"\"\"a\"\"\"\"\"\n");
+
+            assertEquals(new TomlString("a\"\""), table.member("quoted").orElseThrow(),
+                    "Two quotes before the closing delimiter are content");
+        }
+
+        @Test
+        @DisplayName("reads multi-line strings inside arrays and inline tables")
+        void readsMultiLineStringsInsideArraysAndInlineTables() {
+            var table = parse("""
+                    values = [\"\"\"a "b, c" d\"\"\"]
+                    quoted = [\"\"\"a\"\"\"\"]
+                    owner = { text = \"\"\"one, two\"\"\", active = true }
+                    """);
+
+            var owner = table.member("owner").orElseThrow().asTable().orElseThrow();
+            assertAll(
+                    () -> assertEquals(new TomlArray(List.of(new TomlString("a \"b, c\" d"))),
+                            table.member("values").orElseThrow(),
+                            "The array holds the multi-line basic string"),
+                    () -> assertEquals(new TomlArray(List.of(new TomlString("a\""))),
+                            table.member("quoted").orElseThrow(),
+                            "The array keeps the quote before the closing run"),
+                    () -> assertEquals(new TomlString("one, two"), owner.member("text").orElseThrow(),
+                            "The inline table keeps the comma inside the string"));
+        }
+
+        @Test
+        @DisplayName("keeps Unicode characters in a multi-line string and after a continuation")
+        void keepsUnicodeContentInMultiLineStrings() {
+            var table = parse("long = \"\"\"a\u2028b\"\"\"\ncontinued = \"\"\"a\\\n\u2003b\"\"\"\n");
+
+            assertAll(
+                    () -> assertEquals(new TomlString("a\u2028b"), table.member("long").orElseThrow(),
+                            "The line separator stays a content character"),
+                    () -> assertEquals(new TomlString("a\u2003b"), table.member("continued").orElseThrow(),
+                            "The continuation keeps the em space as content"));
+        }
+
+        @Test
+        @DisplayName("scopes table declarations to each array-of-tables element")
+        void scopesDeclarationsToArrayElements() {
+            var table = parse("""
+                    [[a]]
+                    [a.b]
+                    x = 1
+                    [[a]]
+                    [a.b]
+                    x = 2
+                    """);
+
+            var elements = table.member("a").orElseThrow().asArray().orElseThrow().elements();
+            assertAll(
+                    () -> assertEquals(2, elements.size(), "Both array-of-tables elements are read"),
+                    () -> assertEquals(new TomlInteger(1),
+                            elements.getFirst().asTable().orElseThrow().table("b").orElseThrow()
+                                    .member("x").orElseThrow(), "The first element keeps its child table"),
+                    () -> assertEquals(new TomlInteger(2),
+                            elements.getLast().asTable().orElseThrow().table("b").orElseThrow()
+                                    .member("x").orElseThrow(), "The second element keeps its child table"));
+        }
+
+        @Test
         @DisplayName("reads arrays and inline tables")
         void readsArraysAndInlineTables() {
             var table = parse("""
@@ -232,7 +297,10 @@ class TomlSubsetReaderTest {
                     Arguments.of("project.name = \"x\"\n[project]\nversion = \"1\"\n", "declared twice"),
                     Arguments.of("owner = {a = 1,, b = 2}\n", "an empty inline table member"),
                     Arguments.of("name = \"a\nb\"\n", "a physical newline in a string"),
-                    Arguments.of("name = \"a\"\nname = \"b\"\n", "declared twice"));
+                    Arguments.of("name = \"a\"\nname = \"b\"\n", "declared twice"),
+                    Arguments.of("[[a]]\n[a]\nx = 1\n", "array of tables"),
+                    Arguments.of("quoted = \"\"\"a\"\"\"\"\"\"\n", "longer than five quotes"),
+                    Arguments.of("long = \"\"\"a\rb\"\"\"\n", "bare carriage return"));
         }
 
         @ParameterizedTest(name = "{1}")
