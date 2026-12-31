@@ -229,8 +229,17 @@ public final class CatalogueLoader {
             Map<String, Working> effective, List<CatalogueFinding> refused) {
         var level = site.level();
         var fileName = site.fileName();
-        if (source.candidate() == null && !Files.exists(source.file(), LinkOption.NOFOLLOW_LINKS)) {
-            return CatalogueLevelFile.absent(level);
+        if (source.candidate() == null) {
+            var fileExists = Files.exists(source.file(), LinkOption.NOFOLLOW_LINKS);
+            var sidecarBlocked = blockedBySidecar(request, source.file());
+            if (!fileExists && !sidecarBlocked) {
+                return CatalogueLevelFile.absent(level);
+            }
+            if (sidecarBlocked) {
+                refused.add(finding(Code.CATALOGUE_RECORD_INVALID, request.descriptor(), level, fileName, null,
+                        "the path of the sidecar holds something other than a regular file"));
+                return CatalogueLevelFile.refused(level);
+            }
         }
         var before = refused.size();
         var revision = readLevelFile(request, site, source, effective, refused);
@@ -471,6 +480,19 @@ public final class CatalogueLoader {
 
     static Path sidecar(Path file) {
         return file.resolveSibling(file.getFileName() + HMAC_SUFFIX);
+    }
+
+    private static boolean occupied(Path path) {
+        return Files.exists(path, LinkOption.NOFOLLOW_LINKS)
+                && !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS);
+    }
+
+    /**
+     * Whether an occupied sidecar path blocks the read of a level: a stopped write whose waiting companion belongs to
+     * the file in place is read with that companion, not refused.
+     */
+    private static boolean blockedBySidecar(CatalogueRequest request, Path file) {
+        return occupied(sidecar(file)) && pair(request.base(), file).waitingCompanion().isEmpty();
     }
 
     /**

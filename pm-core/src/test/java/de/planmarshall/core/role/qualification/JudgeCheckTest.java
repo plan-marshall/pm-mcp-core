@@ -280,9 +280,10 @@ class JudgeCheckTest {
         assertAll("The predicates agree with the verdict's reasons",
                 () -> assertEquals(built.reasons(), verdict.reasons(), "the verdict reports the case's reasons"),
                 () -> assertEquals(
-                        !built.reasons().contains("stale_digest") && !built.reasons().contains("stale_corpus"),
+                        !built.reasons().contains("stale_digest") && !built.reasons().contains("stale_corpus")
+                                && !built.reasons().contains("unscored"),
                         built.entry().current(built.digest(), built.corpus()),
-                        "current is the absence of both staleness reasons"),
+                        "current needs no staleness reason and a verdict"),
                 () -> assertEquals(!built.reasons().contains("unscored"), built.entry().hasVerdict(),
                         "hasVerdict is the absence of the unscored reason"));
     }

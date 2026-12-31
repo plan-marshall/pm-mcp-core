@@ -23,6 +23,7 @@ import lombok.Builder;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.profile.JsonDocument;
 import de.planmarshall.core.profile.JsonNode;
 import de.planmarshall.core.profile.ProfileRefusal;
@@ -336,8 +337,6 @@ public class ConfigFileReader {
                 .consequenceClass(kind.consequenceClass()).build());
     }
 
-    private static final Pattern PROVIDER_ID = Pattern
-            .compile("^[a-z][a-z0-9-]{0,31}$");
     private static final Pattern CREDENTIAL_KEY = Pattern
             .compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
 
@@ -378,7 +377,7 @@ public class ConfigFileReader {
         }
         return switch (key) {
             case "project.ci_provider" -> Optional.of(
-                    value.isString() && PROVIDER_ID.matcher(value.text().orElse("")).matches());
+                    value.isString() && FindingSourceKey.isProviderId(value.text().orElse("")));
             case "project.integrations.github-code-scanning.tools" -> Optional.of(isCodeScanningTools(value));
             default -> Optional.empty();
         };

@@ -49,6 +49,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
  * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the repository
  * {@code pm-mcp-verification} (ADR 001 of that repository, which supersedes ADR 036).</li>
+ * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: describes the verdict-less
+ * check's {@code judge_no_verdict} refusal in place under {@code format_version: 1} — decided by ADR
+ * {@code pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc} and PLAN-CL-122 deliverable 3, which
+ * the pin names since.</li>
  * <li>{@code de/planmarshall/core/store/job-record.schema.json}: adds the worker endpoints, profile source and digest,
  * build egress and hosts, in place under {@code format_version: 1} per PLAN-CL-73 and R13; {@code lease-owner.schema.json}
  * names the recording build in the entry description.</li>
@@ -146,10 +150,14 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * for PLAN-CL-77 deliverables 2 and 7(b); and adds the optional member {@code post_run_only} in place under
  * {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/175-the-status-says-that-the-plan-left-its-run-without-landing.adoc}, for
- * PLAN-CL-114 deliverable 1; and says of {@code main_sha} which commit it is and what is read at it, in place under
+ * PLAN-CL-114 deliverable 1; says of {@code main_sha} which commit it is and what is read at it, in place under
  * {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/181-main-sha-is-the-commit-of-the-base-ref-a-plan-is-made-on.adoc}, for PLAN-CL-120
- * deliverable 5, which the pin names since.</li>
+ * deliverable 5; and admits the probe job reference ({@code v-}) in the {@code active_jobs}, {@code active_job} and
+ * firing job ids, with the {@code probe} kind of {@code active_jobs}, in place under {@code format_version: 1} per
+ * standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/183-the-status-admits-the-probe-job-reference-in-place.adoc}, for PLAN-CL-122
+ * deliverable 4, which the pin names since.</li>
  * <li>{@code de/planmarshall/core/store/decision-record.schema.json} ({@code after_chat} from a boolean to the chat and
  * the turn), {@code queue-row.schema.json} ({@code origin}, {@code promoted_from}), {@code register-item.schema.json}
  * ({@code disposition_origin}), {@code review-draft.schema.json} ({@code reviewed_version}, {@code origin}; the pin names
@@ -211,7 +219,8 @@ class ConfigFileKindPinTest {
     private static Map<String, Pin> pins() {
         var pins = new LinkedHashMap<String, Pin>();
         pins.put("de/planmarshall/core/analysis/analysis-result.schema.json",
-                Pin.of("49e5cd75ced06572b0800d65c40c4d65c8f2da2a078feb561e7f8fa68c280d25"));
+                Pin.changed("pm-core/doc/adr/core-analysis/003-the-analysis-provider-grammar-is-provider-id.adoc",
+                        "96ed0abe31d9c8c5a8067ba3007a231744366bfff58b74f87d291e978c2692b3"));
         pins.put("de/planmarshall/core/architecture/enriched.schema.json",
                 Pin.changed("pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc",
                         "18c0b966cb5eab06a3d52623c5f2683d24329949de8212d75263363c4887e6bc"));
@@ -246,8 +255,8 @@ class ConfigFileKindPinTest {
                 Pin.changed("pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc",
                         "7fe9f1da2db55bd55f5902a5de47db72e0b27f5d0cf997676df8b9db51b118db"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
-                Pin.changed("pm-core/doc/adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc",
-                        "6dc75751aedcd358eca21a39f9db5b63456ff5592e32b439604713fa592ab3f3"));
+                Pin.changed("pm-core/doc/adr/core-findings/015-the-finding-provider-grammar-is-provider-id.adoc",
+                        "9ac00ccf8cd593264e7232103c8f093956608b6c169287a94b81d4decf0d2ce2"));
         pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
                 Pin.unversioned("the registry is a shipped reference list, a type plus codec without format_version",
                         "c47ade5bd7d1ce4e18846ed4e722d4e39cc87a0a67af3e68005eab8d85be8643"));
@@ -255,7 +264,7 @@ class ConfigFileKindPinTest {
                 Pin.of("196694fc2f919dd62340d76b78c00f7a7072493954a5be36ffd4bf32745edd63"));
         pins.put("de/planmarshall/core/profile/endpoint-profile.schema.json",
                 Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version",
-                        "89242b3ce7356736ff94032b5b8e5dfc7508978cff069b01888f5f2ede682145"));
+                        "8fcb517bd0b0ce190ebe7ade29abd3614b437c0a68b524f334c51f259a5e44bb"));
         pins.put("de/planmarshall/core/profile/harness-profile-v1.schema.json",
                 Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version",
                         "7eb888ddcfc28e8bb0f0b9d7e3b8f46981f2260b7822a155cf99959c5b0bad1f"));
@@ -283,8 +292,8 @@ class ConfigFileKindPinTest {
                 Pin.unversioned("a judge score is a type plus codec, not a versioned file kind",
                         "79a2fb70f83d4bde520d7157620b1014fe8bf72e4e739a112a24688770879291"));
         pins.put("de/planmarshall/core/role/qualification/qualification-record.schema.json",
-                Pin.changed("pm-core/doc/adr/core-role/012-the-kit-item-topic.adoc",
-                        "89afe47b3477d10b50c6cd0908ac866a0a47307b5df534a54c190c5902b1aa8a"));
+                Pin.changed("pm-core/doc/adr/core-role/008-the-judge-check-gates-the-grading.adoc",
+                        "bc88851d641f18c0eb113c96a5177d440b34807b31b2e070ec2d901e6454e2c9"));
         pinStore(pins);
         return Map.copyOf(pins);
     }
@@ -384,7 +393,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/pending-entry.schema.json",
                 Pin.of("8f6bdd8e8ab72778b2fa3609347db59980501da66b7a838032c3298b799693e3"));
         pins.put("de/planmarshall/core/store/plan-overrides.schema.json",
-                Pin.of("342e77c131693097ab881f57ce2c92e054caa220fd119bcbdaf7865928751e27"));
+                Pin.changed("pm-core/doc/adr/core-store/184-the-plan-overrides-provider-grammar-is-provider-id.adoc",
+                        "d031f8841f252e4bd87307f42c807108ae21e6099432e5dc131e07e23b7e56e2"));
         pins.put("de/planmarshall/core/store/policy-counter.schema.json",
                 Pin.unversioned("a policy counter is a type plus codec, not a versioned file kind",
                         "579dadfc50d082efea6bcc8698ac4d3567d0eae44804acf24c3de56dab6778de"));
@@ -422,8 +432,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/self-review-round.schema.json",
                 Pin.of("9effe329d9996f9568d8c8551784e9e0dc8bb4cac784ad4b9a12d224f2a01d12"));
         pins.put("de/planmarshall/core/store/status.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/181-main-sha-is-the-commit-of-the-base-ref-a-plan-is-made-on.adoc",
-                        "1f0345ce9358680f650dc5d4d7aeb3343e0b9c5794d676bbff692d123c994ba7"));
+                Pin.changed("pm-core/doc/adr/core-store/183-the-status-admits-the-probe-job-reference-in-place.adoc",
+                        "6d8c3887f0bd2e1a189be24130848f3d506d9c1f68ae98b49cf90476391ba9d8"));
         pins.put("de/planmarshall/core/store/task-record.schema.json",
                 Pin.changed("pm-workflow/doc/adr/workflow-engine/038-an-answered-infeasible-task-is-settled-by-its-re-planning-record.adoc",
                         "dd8d993d9e4ec97de576c222252c1998ad97ec8cacf8f063152c13834b56153a"));

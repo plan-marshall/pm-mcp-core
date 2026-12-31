@@ -17,7 +17,7 @@ Plan parameters:
 
 - R06 developer documentation: `core-store.adoc`, `core-build.adoc`, `runtime-job.adoc`, `runtime-enrolment.adoc`. ADRs: a new one in `core-store` (the templates of a package in the enrolment), which names the new digest where a schema changes; the ADR of PLAN-AR-38 on the gate of several jobs amended.
 - **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
-- **Verify first.** Every claim below was read again at `main` `6e1fbab64` (2026-12-30), after PLAN-CL-120 had landed in full (#1351, #1359, #1365). Re-read them at your start. PLAN-AR-37, PLAN-AR-38 and PLAN-CL-122 change files of this plan and have to be on `main`; re-read them there.
+- **Verify first.** Every claim below was read again at `main` `04f9c027c` (2026-12-31), after PLAN-AR-37 (#1376) and PLAN-CL-122 (#1379, #1380) had landed. Re-read them at your start. PLAN-AR-38 and PLAN-AR-41 change files of this plan and have to be on `main`; re-read them there.
 
 ## Objective
 
@@ -39,7 +39,7 @@ Five deliverables, one commit per concern, in this order. The single statement o
 2. **A job of the package takes its own command (tests first, R10).** (a) A job scoped to a standalone package takes the templates of that package and never falls back to the project's; without an entry it is refused `verb_not_supported`, naming `pm-operator project add`. (b) The lookup of PLAN-AR-37 proposes these templates with the path written in (`--prefix <path>`).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
-3. **The package is prepared by itself (tests first, R10).** `prepare` runs for a standalone package under a budget key with its module. `TreePreparation` knows only the package at the root of a tree today: it keeps a run apart by the tree and the step, the step names the build system alone, and `needOf` reads the descriptor and the lockfiles at the root. Step and need get the folder of the package, so that a changed lockfile of `web-app` prepares `web-app` alone and a build of it waits for that run and no other. The choice between `ci` and an install without a lockfile looks at the folder of the package too.
+3. **The package is prepared by itself (tests first, R10).** `prepare` runs for a standalone package under a budget key with its module. `TreePreparation` knows only the package at the root of a tree today: it keeps a run apart by the tree and the step, the step names the build system alone, and `needOf` reads the descriptor and the lockfiles at the root. Step and need get the folder of the package, so that a changed lockfile of `web-app` prepares `web-app` alone and a build of it waits for that run and no other. The choice between `ci` and an install without a lockfile looks at the folder of the package too, and so does the check for another package manager: a standalone package of Yarn, pnpm or Bun is not prepared and stops nobody else (PLAN-AR-41 deliverable 1).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
    - Persona: implementer
 4. **The gate over standalone packages (tests first, R10).** (a) A command of npm that names no module covers every npm module of the footprint except the standalone packages; `FootprintLabels` and `FreshnessGate` are told which those are. (b) The function of PLAN-AR-38 that names the jobs of a gate gets the standalone packages: for npm one job for the package at the root, where there is one, and one per standalone package.
@@ -68,13 +68,13 @@ Five deliverables, one commit per concern, in this order. The single statement o
 ## Claim Labels
 
 - OBSERVED: a command of npm without a module covers every module of the footprint — read at `FootprintLabels.evaluateCommandScope`.
-  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 256b12047, where the claim was read, and 6e1fbab64
+  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 6e1fbab64, where the claim was read, and 04f9c027c
 - OBSERVED: no source names `package_templates`, and the enrolment holds canonical and discovery templates alone — read at `EnrolmentPolicy.java` and by a search.
-  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: searched at 6e1fbab64: only Domain Extensions 08, Store Schemas 11 and the package name it; #1359 added the check of tree_setup alone
+  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: searched at 04f9c027c: only documents name it; #1376 and #1380 changed no member of the enrolment
 - OBSERVED: Domain Extensions 08 counts a package that no `workspaces` glob above it names as standalone, while the Module Set Rule makes a package below a root package that does not name it no module — read at both sections and at `ModuleDiscovery.exclusion`.
-  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the section moved to 08-catalogue-records.adoc with #1363 and still says it
+  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the section is unchanged since #1363; #1376 changed another bullet of it
 - OBSERVED: `TreePreparation` keeps a run apart by the tree and the step, a step names its build system alone, and `needOf` reads the descriptor and the lockfiles at the root of the tree — read at `Place`, `Step.Install` and `needOf`.
-  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: read at 6e1fbab64 after #1359 and #1365
+  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 6e1fbab64, where the claim was read, and 04f9c027c
 
 ## Expected Surface
 
@@ -96,8 +96,8 @@ New files the text implies: one ADR. The lookup of PLAN-AR-37 and the function o
 
 ## Dependencies and Sequencing
 
-- Depends on: PLAN-AR-37, PLAN-AR-38
-- Waits outside this epic (R23, checked by hand before the emit): PLAN-CL-122 of `pm-mcp-core-closure`, which changes `EnrolmentCodec`.
+- Depends on: PLAN-AR-38, PLAN-AR-41
+- Waits outside this epic (R23): none. PLAN-CL-122 of `pm-mcp-core-closure` has landed (#1379, #1380), and so has PLAN-AR-37 (#1376).
 - Overlaps with: PLAN-KIT-23 (`03-parsers-and-gates.adoc`). The pairing is checked at the emit.
 
 ## Hand-Off Command

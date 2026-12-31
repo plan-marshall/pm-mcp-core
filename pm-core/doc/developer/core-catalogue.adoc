@@ -90,9 +90,13 @@ closed schema `server-template-v1.schema.json`, its validator and its shipped `c
 * *The revision of a level file*: `Catalogue.levelFiles` says for the machine's level and, where the load names a
   project, for the project's what the load found of the file (`CatalogueLevelFile`): `read` with the file's `revision`,
   `absent`, or `refused` for a file refused whole (a wrong level, an unreadable or oversized file, a sidecar that does
-  not verify, a path that holds something other than a regular file, a shape that is not a level file), whose finding is among the refused entries. Only a file that was read
-  gives a number; a load without a project names no project file. A client that changes a level names the revision it
-  read here.
+  not verify, a path that holds something other than a regular file, a shape that is not a level file), whose finding
+  is among the refused entries. A path of the sidecar that holds something other than a regular file refuses the level
+  with a finding, also where the level has no file at all; that level reads `refused` and not `absent`. A stopped write
+  whose waiting companion belongs to the file in place is the exception: the loader reads the file with that companion,
+  and a change that cannot replace the occupied path refuses `FILE_REFUSED` with an occupied-path finding. Only a file
+  that was read gives a number; a load without a project names no project file. A client that changes a level names the
+  revision it read here.
 * *Degrade*: an invalid record of a level is refused with its finding (`catalogue_record_invalid`,
   `unknown_implementation`) and the record of the level below stays in force; a refusal is never total and never
   silent.
@@ -136,6 +140,12 @@ It runs under `locks/catalogues.lock` and writes nothing unless all of this hold
   in `confirmed`, and `confirmed` names nothing else. An unset counts, because it puts the value of the level below
   back in force. A list that names every host-deciding member "to be safe" is
   refused as well, so a confirmation always stands for a value the operator was shown.
+* *What an unset brings into force*: a change at the project level that unsets a host-deciding member carries
+  `expectedOverrides`: per such member the value of the level below the operator saw, or none (`null`). It is compared
+  under the lock, after the lower level is read there; a difference is refused `conflict`, naming the mismatched
+  members, and nothing is written. A missing entry and an entry for a member the change does not unset are refused
+  `invalid_arguments`. The machine level takes no such entry, and a member that decides nothing needs none. No refusal,
+  log line or audit record shows a value.
 * *The loader's own rules*: the file the change would write is handed to `CatalogueLoader` in the place of the file,
   and the change is refused with the loader's findings when the loader refuses anything it did not refuse before, at
   this level or at the one above. So nothing is stored that the next read would refuse. Two findings are the same
@@ -147,13 +157,14 @@ It runs under `locks/catalogues.lock` and writes nothing unless all of this hold
 * *An entry of the key that was refused*: it goes, and nothing of it is joined into the entry the change writes.
   `Applied.dropped` names the members that went with it.
 * *A regular file*: the paths of the level file and of its sidecar hold a regular file or nothing. A directory or a
-  symbolic link is not replaced; the change is refused `FILE_REFUSED` before anything is staged, also when it names the
-  refused file.
+  symbolic link is not replaced; the change is refused `FILE_REFUSED` with `rewritable` false before anything is
+  staged, also when it names the refused file.
 * *A refused file*: a level file the loader refuses as a whole (one that reads as tampered, or one that is no level
   file) is written again only by a change that names it (`rewritesRefusedFile`) and names no revision. That change is
   the re-baseline: the records of the refused file are not trusted and not kept, the new file holds the record of the
   change alone, and its revision follows the one the refused file still shows, so that it does not go back. Without
-  the naming the change is refused `FILE_REFUSED` with the loader's finding, and the file is left as found.
+  the naming the change is refused `FILE_REFUSED` with `rewritable` true and the loader's findings, and the file is
+  left as found. Every `FILE_REFUSED` refusal carries the findings of the file.
 
 The file is written in canonical JSON. One that holds a host-deciding member is written with its HMAC sidecar; one
 that holds none is written without, and a sidecar in place is removed.
@@ -251,4 +262,5 @@ in the assembly through the accessor, registers it and removes its exemption in 
 * link:../adr/core-catalogue/005-a-schema-only-named-in-src-main-is-exempt-from-registration-with-a-reason.adoc[ADR core-catalogue/005]
 * link:../adr/core-catalogue/006-an-unreadable-catalogue-is-one-whose-refused-entry-could-be-the-template.adoc[ADR core-catalogue/006]
 * link:../adr/core-catalogue/007-a-level-file-is-written-by-one-act-as-a-staged-pair.adoc[ADR core-catalogue/007]
-* link:../adr/core-catalogue/008-the-server-template-pin-description-states-what-it-hashes.adoc[ADR core-catalogue/008]
+* link:../adr/core-catalogue/008-an-unset-names-the-lower-value-and-a-refusal-says-whether-it-is-rewritable.adoc[ADR core-catalogue/008]
+* link:../adr/core-catalogue/009-the-server-template-pin-description-states-what-it-hashes.adoc[ADR core-catalogue/009]

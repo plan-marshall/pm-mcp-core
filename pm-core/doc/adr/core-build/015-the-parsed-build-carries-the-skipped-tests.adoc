@@ -51,8 +51,8 @@ port; the difference is recorded here.
   specification's question from the invocation's `Selection`: a skipped-test property, a test-name filter, or a module
   scope that leaves a modified module out is a divergence; a whole-tree run with no filter and no skip property is the
   matched control.
-* `ChangeLedgerRowStep` asks `detectExclusion` for the gates that claim tests (`test`, `module-tests`, `verify`,
-  `coverage`, `integration-tests`) before it writes a row. The `Selection` of the invocation is a required member of its
+* `ChangeLedgerRowStep` asks `detectExclusion` for the gates that claim tests (`module-tests`, `verify`,
+  `coverage`, `integration-tests`, `e2e`; `test` is no canonical verb) before it writes a row. The `Selection` of the invocation is a required member of its
   `GateInput`, so no adapter can leave it out unnoticed. A passing run that left tests of a modified module out gets no
   row; a failing one gets a failed `build` row and never a `baseline_red` one.
 * A run scoped to one module whose row names that module and no other is no divergence for its scope, because the row

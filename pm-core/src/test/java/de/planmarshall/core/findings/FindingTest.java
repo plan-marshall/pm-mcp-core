@@ -522,7 +522,7 @@ class FindingTest {
         }
 
         @ParameterizedTest(name = "\"{0}\"")
-        @ValueSource(strings = {"ab", "Upper", "-leading", "trailing-", "with space"})
+        @ValueSource(strings = {"1ab", "Upper", "-leading", "with space"})
         @DisplayName("a provider outside the provider id pattern is refused")
         void providerPattern(String provider) {
             assertRefused(analysis().provider(provider), "provider must match");

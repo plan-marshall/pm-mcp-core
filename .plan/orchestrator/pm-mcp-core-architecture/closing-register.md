@@ -53,6 +53,7 @@ Accepted by the operator on 2026-12-26 ("yes" to the recommendation of the orche
 - **PLAN-AR-33 L3-1 to L3-3, L2-1 to L2-6** and the two false sentences of **PLAN-AR-34 (L2-1, L2-2)**: PLAN-AR-35, landed (#1333).
 - **PLAN-AR-36 L2-1** (false claim), L2-2, L2-3, L1-4, L3-1 and L3-2: PLAN-AR-39 deliverables 4 and 5, staged 2026-12-30.
 - **PLAN-AR-35 L3-1** (older major), L1-3 and L3-3: PLAN-AR-39 deliverables 2 and 3, staged 2026-12-30. **L3-2 and L2-1** (`e2e`): PLAN-CL-122 deliverable 4(d).
+- **PLAN-AR-37 L1-1 to L1-3, L2-1 to L2-8, L3-1 to L3-7** (three majors, false claims, two tests that cannot fail): PLAN-AR-41, staged 2026-12-31.
 
 ## Dropped
 
@@ -79,6 +80,12 @@ The operator accepted all seven groups as they are (handle-open, question 3, opt
 Decided in handle-open above the threshold (85), read at `256b12047`; the operator can overrule it. No plan carries them.
 
 - **PLAN-AR-36, residue and minors:** L1-1, a literal of a test that no production code can contradict, because it guards the fixture units; L1-2, the CI list asks each row for a link or a citation; L1-3 and L2-4, two enumerations that are one class short while the rule beside them covers it; L1-5, how the proof was made; L3-3 and L3-4, forms of a path no test uses and two classes of one name, of which there are none; L3-5, a document an ADR links to that is moved by a pull request without a build, which ADR 016 and `land-spec` name; a time limit of two seconds in `RuleTableStageTest` that a loaded machine missed once.
+
+## Accepted by the orchestrator on 2026-12-31
+
+Decided in handle-open above the threshold (85), read at `04f9c027c`; the operator can overrule it. No plan carries them.
+
+- **PLAN-AR-37, minors:** L1-4, a wrong rule number in a spec that has landed; L2-9, a landing message that lists changes another plan had brought; L3-8, a direct npm call that nothing here builds; L3-9, three spellings TOML refuses and the reader accepts, older than the plan and without an effect on a name; an old constructor in the test class `SchemaPins`.
 
 ## Open (to be dispositioned)
 

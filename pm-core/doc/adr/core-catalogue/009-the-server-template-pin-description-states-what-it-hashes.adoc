@@ -1,4 +1,4 @@
-= ADR core-catalogue/008: The server-template pin description states what it hashes
+= ADR core-catalogue/009: The server-template pin description states what it hashes
 :nofooter:
 
 == Status

@@ -14,6 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.networknt.schema.Schema;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -22,11 +23,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.SchemaResource;
+import de.planmarshall.core.SchemaValidation;
+import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.id.HarnessId;
 import de.planmarshall.core.id.IntegrationName;
 import de.planmarshall.core.id.RoleName;
@@ -129,7 +136,7 @@ class PlanOverridesSchemaParityTest {
                         ((Number) SchemaResource.object(properties.get("base_branch")).get("maxLength")).intValue(),
                         "the base branch bound is the schema's"),
                 () -> assertEquals(codeAnalysis.get("pattern"),
-                        "^" + PlanOverridesCodec.CODE_ANALYSIS.pattern() + "$",
+                        FindingSourceKey.PROVIDER_ID.pattern(),
                         "the code-analysis grammar is the schema's"),
                 () -> assertEquals(reviewBots.get("pattern"),
                         "^" + PlanOverridesCodec.REVIEW_BOT.pattern() + "$",
@@ -137,6 +144,28 @@ class PlanOverridesSchemaParityTest {
                 () -> assertEquals(SchemaResource.object(deviceId).get("pattern"),
                         "^" + PlanOverridesCodec.DEVICE_ID.pattern() + "$",
                         "the device id grammar is the schema's"));
+    }
+
+    static Stream<Arguments> providerGrammarCases() {
+        return Stream.of(
+                Arguments.of("one character", "a", true),
+                Arguments.of("two characters", "ab", true),
+                Arguments.of("32 characters", "a".repeat(32), true),
+                Arguments.of("leading digit", "1abc", false),
+                Arguments.of("33 characters", "a".repeat(33), false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("providerGrammarCases")
+    @DisplayName("the plan-overrides schema admits a code_analysis provider exactly as provider_id does")
+    void codeAnalysisProviderGrammar(String name, String provider, boolean accepted) {
+        Schema schema = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+        var base = new String(PlanOverridesCodec.write(overridesWithProviders(
+                new Providers(List.of("sonar"), List.of()))), UTF_8);
+        var candidate = base.replace("\"sonar\"", "\"" + provider + "\"");
+
+        assertEquals(accepted, SchemaValidation.validate(schema, candidate).isEmpty(),
+                "the schema admits provider_id exactly for " + name);
     }
 
     @Test
@@ -196,6 +225,18 @@ class PlanOverridesSchemaParityTest {
                         .updatedAt(Instant.EPOCH)
                         .updatedBy(new UpdatedBy(Channel.CLI, null))
                         .build()), UTF_8)));
+    }
+
+    private static PlanOverrides overridesWithProviders(Providers providers) {
+        return PlanOverrides.builder()
+                .revision(1)
+                .roles(Map.of())
+                .axes(Map.of())
+                .integrations(Map.of())
+                .providers(providers)
+                .updatedAt(Instant.EPOCH)
+                .updatedBy(new UpdatedBy(Channel.CLI, null))
+                .build();
     }
 
     private static List<String> names(Collection<?> values) {

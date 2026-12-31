@@ -281,7 +281,7 @@ class WaiverLookupTest {
                             "an empty bot kind has no lookup"),
                     () -> assertFalse(WaiverLookup.isWaivableGate("ci_check:"),
                             "an empty check name has no lookup"),
-                    () -> assertFalse(WaiverLookup.isWaivableGate("analysis_gate:no"),
+                    () -> assertFalse(WaiverLookup.isWaivableGate("analysis_gate:1no"),
                             "an invalid provider has no lookup"),
                     () -> assertFalse(WaiverLookup.isWaivableGate(""),
                             "a blank gate has no lookup"));

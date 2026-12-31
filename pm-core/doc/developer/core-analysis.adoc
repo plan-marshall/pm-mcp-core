@@ -62,7 +62,8 @@ _Requirements: link:{docs}/Requirements.adoc#PM-IMPL-1[PM-IMPL-1]_
 
 A provider module implements `CodeAnalysisProvider` and the assembly registers it:
 
-* `id()` returns the provider id, which matches the provider-id pattern and is not the wire name of a finding source
+* `id()` returns the provider id, which matches `provider_id` (`^[a-z][a-z0-9-]{0,31}$`, held by the one constant
+  `FindingSourceKey.PROVIDER_ID`) and is not the wire name of a finding source
   (`FindingSourceKind`): `findings:<class>` and `findings:<provider>` share one grammar, so a provider named `review`
   would be waived with the review findings. It is also the `provider` of every finding of
   the source `analysis` the provider reports, and the provider named by the gate `analysis_gate:<id>`.

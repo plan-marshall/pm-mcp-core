@@ -155,9 +155,11 @@ pull request only and is at least 1. The same type is the scope of `FindingSourc
 `FindingSourceKey(kind, provider)` is built through `FindingSourceKey.of(kind)`,
 `FindingSourceKey.analysis(providerId)` or `FindingSourceKey.review(providerId)`. `kind` is a `FindingSourceKind`, the
 closed `source` vocabulary of the findings store; `provider` is set for the two kinds that carry one
-(`FindingSourceKind.carriesProvider()`: `analysis` and `review`) and matches the provider-id pattern, which
-`FindingSourceKey.isProviderId(value)` checks and which the analysis result, the finding and the analysis registry
-share. The key mirrors the store's invariant (`provider` iff `source` is `analysis` or `review`): a finding is fetched
+(`FindingSourceKind.carriesProvider()`: `analysis` and `review`) and matches `provider_id` (`^[a-z][a-z0-9-]{0,31}$`,
+one to 32 characters, a lower-case letter first), the one compiled constant `FindingSourceKey.PROVIDER_ID` that
+`FindingSourceKey.isProviderId(value)` checks and that the analysis result, the finding, the analysis registry and the
+plan's `code_analysis` overrides share (link:../adr/core-findings/015-the-finding-provider-grammar-is-provider-id.adoc[ADR
+core-findings/015]). The key mirrors the store's invariant (`provider` iff `source` is `analysis` or `review`): a finding is fetched
 and answered under the key it is stored under, two code analysis providers are two keys, and so are two forges.
 
 A review comment has the one source `review`, whatever forge it came from; the forge is the provider id beside it

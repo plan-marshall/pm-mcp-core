@@ -12,7 +12,7 @@ lane: runbook
 
 Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R14, R15, R18, R19, R20, R24.
 
-**Then read the design of the move** at `cuioss/cui-workflow`, commit `7f4df28` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `7f4df28` and changes a point, report it before you build on it.
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `60b736b` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `60b736b` and changes a point, report it before you build on it.
 
 Plan parameters:
 
@@ -27,7 +27,7 @@ The differences between the dialect and the product that PLAN-SE-01 left are clo
 
 One pull request. One commit per deliverable, unless one says otherwise. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
-1. **The dialect prints the blanks of the product (tests first).** The core keeps the distance the tokens of a clause had in the text, `WorkflowPrinter` writes the canonical one: `declare wait_after=[]` and bounds written with blanks come out differently, and another text is another digest. `Canonical` gives the tokens the canonical distance before the core prints them. The altered lines of `Mutations` that both parsers read are printed by both and compared, so the next difference shows; one that is found and not closed here is named in the landing.
+1. **The dialect prints the blanks of the product (tests first).** Without a word of the dialect the core keeps the distance the tokens of a clause had in the text, `WorkflowPrinter` writes the canonical one: `declare wait_after=[]` and bounds written with blanks come out differently, and another text is another digest. The dialect gets a `Spelling` (`Dialect.Builder.spelling`, cuioss/cui-workflow#74): the tokens of a clause, those of the body of a step and the argument of a type are written as `WorkflowPrinter` writes them, and no column of a token is rewritten. `Canonical` keeps the order of fields, clauses and guards, which the core does not know. The core checks nothing of what a `Spelling` answers, so a test reads each printed text back. The altered lines of `Mutations` that both parsers read are printed by both and compared, so the next difference shows; one that is found and not closed here is named in the landing.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **pm and the core refuse the same characters (tests first).** The core refuses a space other than the blank (a no-break space), a character of private use, one that is not assigned and half a surrogate pair, in the frontmatter and in a comment. pm refuses only control and format characters and the two separators. pm takes the rule of the core: `UnitFrontmatterReader` and `WorkflowLexer` refuse the same kinds, comments included, with pm's rule id and the place of the character. The specification (_Admitted characters_) and ADR workflow-dsl/007 say so. No unit in the repository holds such a character; the run repeats that search over the units of `plan-marshall-mcp`. The core checks the `instance` line too, whose JSON pm writes: the run shows that no value of a header can hold such a character, or reports the one that can before it changes the reader. A project unit that holds one is refused from then on, with a message that names the character.
@@ -43,7 +43,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: module-tester
 
-**Done when:** (1) the printed texts are equal for every line both parsers read, and the new cases fail without the change of `Canonical`; (2) for each kind of character one case in a description and one in a comment is refused by both parsers at the same place, and every unit of the test resources is still read; (3) no unit is refused for a parameter written `text?`; (4) the version after `START` composes in the lanes LAND and ADOPT over the plan unit with the specified router, and an exit no record settles is still refused, both without and beside a record of another state; (5) every composition is verified in every lane and posture, no finding is left for an outcome of an action or a call of the plan unit that its record settles, and the test fails when the settled outcomes are not handed over.
+**Done when:** (1) the printed texts are equal for every line both parsers read, and the new cases fail without the `Spelling`; (2) for each kind of character one case in a description and one in a comment is refused by both parsers at the same place, and every unit of the test resources is still read; (3) no unit is refused for a parameter written `text?`; (4) the version after `START` composes in the lanes LAND and ADOPT over the plan unit with the specified router, and an exit no record settles is still refused, both without and beside a record of another state; (5) every composition is verified in every lane and posture, no finding is left for an outcome of an action or a call of the plan unit that its record settles, and the test fails when the settled outcomes are not handed over.
 
 ## Standing Constraints
 
@@ -63,12 +63,12 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 
 ## Claim Labels
 
-- OBSERVED: The printer of the core writes a blank between two tokens only where the text had one; `Canonical` sorts fields and clauses and leaves the tokens as they are.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@7f4df28 UnitPrinter.java, unchanged since 280eeb8; Canonical.java, no token is changed
+- OBSERVED: The printer of the core writes a blank between two tokens only where the text had one, unless the dialect has a `Spelling`; the plan dialect has none, and `Canonical` sorts fields and clauses and leaves the tokens as they are.
+  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b UnitPrinter.java:218,254,292,353; spi/Spelling.java; Canonical.java, no token is changed
 - OBSERVED: `BindingCheck` of the core lets an act require a parameter its action leaves optional and refuses the reverse; `verify.check.BindingCheck` of pm compares name, type and bounds, and `PrimitiveAction` declares every parameter as required.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@7f4df28 BindingCheck.java:109-132; verify/check/BindingCheck.java:148-205; PrimitiveAction.java:104
+  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b BindingCheck.java:109-135; verify/check/BindingCheck.java:148-205; PrimitiveAction.java:104
 - OBSERVED: `UnitFrontmatterReader` refuses control, format, line separator and paragraph separator characters; the core refuses also a space other than the blank, private use, surrogates and unassigned characters.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: UnitFrontmatterReader.java:1055-1064; cui-workflow@7f4df28 Characters.java:40-56
+  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: UnitFrontmatterReader.java:1055-1064; cui-workflow@60b736b Characters.java:40-56
 - OBSERVED: `ComposedUnitsGenericRulesTest` composes the merged fixture alone, at one posture; `ComposedVersionsGoldenTest` knows five compositions and every posture.
   - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: ComposedUnitsGenericRulesTest.java:46-57; ComposedVersionsGoldenTest.java:60-73
 - OBSERVED: `CallContractCheck` never reads `CheckContext.settledOutcomes`, and `InstancePruner.settledOutcomes` lists the outcomes of a call too.
@@ -76,7 +76,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 - OBSERVED: No test composes the lanes LAND or ADOPT after `START` over a plan unit that calls the phases.
   - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: ComposedVersionsGoldenTest START only; the four composition tests changed in import lines alone since dd738b959
 - OBSERVED: The merged form of #70 has an overload of `Verifier.verify` that takes the settled outcomes by unit and state, for actions, acts and calls; the outcomes of a step are left to its step kind.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@7f4df28 Verifier.java:85-104; SettledOutcomes.java; OutcomesCheck.java:77-81; CallsCheck.java:77-86
+  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Verifier.java:85-104; SettledOutcomes.java; OutcomesCheck.java:61-82; CallsCheck.java:77-86
 
 ## Expected Surface
 
@@ -106,7 +106,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-09
-- Not waited for: cuioss/cui-workflow#74. Its point 5 (the spacing of tokens the printer does not read) would replace the column rewriting of `Canonical`; deliverable 1 is built without it.
+- Compared with the merged #70, #73 and #74 (`60b736b`) and with `main` at `9799d9192` on 2026-12-31: read, not run.
 - Changes `ComposedUnitsGenericRulesTest` and `ComposedVersionsGoldenTest`, whose imports part 2 of PLAN-SE-02 (#1361, landed 2026-12-30) changed.
 - Before PLAN-SE-11, PLAN-SE-12 and PLAN-SE-05, which change the package `dialect` too.
 

@@ -279,13 +279,16 @@ class EnrolmentCodecTest {
         @ParameterizedTest
         @ValueSource(strings = {"star", "sun", "snowflake", "heart", "diamond", "circle", "square", "triangle",
                 "hexagon", "shield", "bell"})
-        @DisplayName("a glyph that was removed from the set reads as a mark without a glyph")
-        void removedGlyphReadsAsNone(String removed) {
+        @DisplayName("a glyph that left the set is refused like any other unknown name")
+        void removedGlyphIsRefused(String removed) {
             var document = mutate(FULL, "\"released_at\":null,",
                     "\"released_at\":null,\"letters\":\"CR\",\"colour\":\"indigo\",\"glyph\":\"" + removed + "\",");
 
-            assertEquals(new ProjectMark("CR", IdentityColour.INDIGO, null), read(document).mark(),
-                    "The mark should keep its letters and colour");
+            var refusal = assertThrows(StoreRefusal.class, () -> read(document),
+                    "A glyph that left the set should be refused");
+
+            assertTrue(refusal.getMessage().contains("'glyph' has the undeclared value '" + removed + "'"),
+                    "The refusal names the unknown glyph");
         }
 
         @Test

@@ -17,6 +17,8 @@ import java.util.regex.Pattern;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.FindingSourceKey;
+
 /**
  * One remembered consent of {@code consents.json} (PM-SEC-8, Store Schemas § Consent Before Acting): the kind the
  * operator allowed, the project it belongs to where the kind is remembered for a project, the scripts it covers where
@@ -54,8 +56,6 @@ Channel channel, @Nullable String deviceId, @Nullable ProviderBinding provider) 
      */
     public record ProviderBinding(String providerId, String baseUrl) {
 
-        private static final Pattern PROVIDER_ID = Pattern.compile("[a-z][a-z0-9-]{0,31}");
-
         /**
          * @throws NullPointerException     if either component is {@code null}
          * @throws IllegalArgumentException if the provider id is outside its grammar or the base URL is not an
@@ -64,7 +64,7 @@ Channel channel, @Nullable String deviceId, @Nullable ProviderBinding provider) 
         public ProviderBinding {
             Objects.requireNonNull(providerId, "providerId");
             Objects.requireNonNull(baseUrl, "baseUrl");
-            if (!PROVIDER_ID.matcher(providerId).matches()) {
+            if (!FindingSourceKey.isProviderId(providerId)) {
                 throw new IllegalArgumentException("Not a provider id of a consent: " + providerId);
             }
             if (!ProviderUrl.isHttpsBaseUrl(baseUrl)) {

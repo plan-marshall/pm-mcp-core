@@ -325,7 +325,7 @@ has no such marker: its kept tail can hold the clean line alone while the part c
 for a log with a line as long as `BuildLogText.MAX_LINE_LENGTH`: the parsers do not see what stood behind the bound.
 Pytest's passing summary is the marker it was and is held to none of this, also in a cut log, because it ends the run.
 The line of a clean check says nothing about tests, so the runtime adapter admits the marker of a job whose verb
-claims tests (`test`, `module-tests`, `verify`, `coverage`, `integration-tests`) only where pytest's passing summary is
+claims tests (`module-tests`, `verify`, `coverage`, `integration-tests`, `e2e`) only where pytest's passing summary is
 in the log (`PyprojectOutputParser.printsPassingTestSummary`), the same means by which the install line is a marker
 for an install verb alone; `noTestsRan` reads pytest's marker alone, as before. ADR
 link:../../../pm-runtime/doc/adr/runtime-job/016-the-npm-passing-summary-is-the-success-marker.adoc[`runtime-job/016`] records the decision.
@@ -749,8 +749,8 @@ population, and returns `UNKNOWN` whenever `population` is `Unknown`.
 ==== The scope of the command
 
 For one kind of run the log is not asked at all (ADR `core-build/019`, amendments of 2026-12-27 and 2026-12-28; the
-operator's decision of 2026-12-26). A gate that claims no tests — every gate that is not `test`, `module-tests`,
-`verify`, `coverage` or `integration-tests` — examined what its command was scoped to
+operator's decision of 2026-12-26). A gate that claims no tests — every gate that is not `module-tests`, `verify`,
+`coverage`, `integration-tests` or `e2e` (`test` is no canonical verb) — examined what its command was scoped to
 (`FootprintLabels.evaluateCommandScope`) where the build system that ran it is the one of the footprint
 (`FootprintLabels.isCommandScoped`): npm over modules that are all of the npm family, or `pyproject` over modules that
 are all of the Python family. The step reads the build system from the budget key of the job
@@ -836,8 +836,8 @@ run did not. `detectExclusion` decides the specification's question from the inv
 property, a test-name filter, or a module scope that leaves a modified module out excludes that module's tests; a
 whole-tree run with no filter and no skip property is the matched control.
 
-`ChangeLedgerRowStep` asks `detectExclusion` before it writes a row of a gate that claims tests (`test`,
-`module-tests`, `verify`, `coverage`, `integration-tests`), with the `Selection` its `GateInput` carries: a passing run
+`ChangeLedgerRowStep` asks `detectExclusion` before it writes a row of a gate that claims tests (`module-tests`,
+`verify`, `coverage`, `integration-tests`, `e2e`), with the `Selection` its `GateInput` carries: a passing run
 that left tests of a modified module out gets no row, a failing one a failed `build` row and never a `baseline_red`
 one. A run scoped to one module whose row names that module is not rejected for the scope, because the row states it and
 `FreshnessGate` reads it there; a scope the row does not state is a divergence
@@ -1352,8 +1352,8 @@ failure the base explains is taken for the base's.
   the log names none of them: a test that would fail there is not seen.
 
 The member is one condition of the row and not the only one: the examined population is asked first (_The examined
-population_, _The scope of the command_). Under a gate that claims tests (`test`, `module-tests`, `verify`, `coverage`,
-`integration-tests`) the log has to name the modules of the footprint. The TypeScript and the ESLint log name none (ADR
+population_, _The scope of the command_). Under a gate that claims tests (`module-tests`, `verify`, `coverage`,
+`integration-tests`, `e2e`) the log has to name the modules of the footprint. The TypeScript and the ESLint log name none (ADR
 `core-build/019`), so their red under such a gate stays a failed `build` row, also where every failure is filed, and a
 gate of Jest or pytest gets its `baseline_red` row when its log names the modules of the footprint. Under a gate that
 claims no tests, as `quality-gate`, the scope of an npm command decides for a footprint of npm modules alone and that of

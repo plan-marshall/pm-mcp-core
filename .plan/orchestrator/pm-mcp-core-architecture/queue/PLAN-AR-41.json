@@ -1,0 +1,11 @@
+{
+  "id": "PLAN-AR-41",
+  "slug": "the-package-manager-check-stops-npm-alone",
+  "workstream": "WS-06",
+  "status": "running",
+  "lane": "runbook",
+  "plan_marshall_plan_id": "",
+  "pr": "",
+  "landing": "",
+  "seq": 41
+}

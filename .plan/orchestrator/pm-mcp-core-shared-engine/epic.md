@@ -34,10 +34,10 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 
 - **The order.** SE-09, SE-10; then two arms: the engine (SE-11 and SE-12 in any order, then SE-03) and the verifier (SE-05, then SE-13, which also needs SE-12); then the switch (SE-06, SE-14, SE-15, SE-16), the deletion (SE-17, SE-07, SE-18) and the rename (SE-08, SE-19, SE-20), strictly one after the other.
 - **One plan, one pull request, at most six deliverables** (operator, 2026-12-30, a soft cap for the runbook lane). The one exception is SE-08: three pull requests of the same mechanical step.
-- **No plan is emitted before cuioss/cui-workflow#70 and #73 have landed** (operator, 2026-12-30). #70 has landed on 2026-12-30 (`7f4df28`); #73 is open. PLAN-SE-01 has landed (#1352, `landings/PLAN-SE-01.md`), PLAN-SE-04 (#1353, `landings/PLAN-SE-04.md`) and PLAN-SE-02 (#1354, #1361, `landings/PLAN-SE-02.md`) too. Until PLAN-SE-16 the product runs on pm's own engine (history.md:37-38).
-- PLAN-SE-09 — the first to start when #73 has landed and its snapshot is published (#70 has). It makes the builds of the repository green again and waits for nothing else. It changes the package `dialect` alone, so of the open plans of other epics it meets only PLAN-KIT-18 there (read 2026-12-30).
+- **The outside wait is over.** cuioss/cui-workflow#70, #73 and #74 have landed (`60b736b`, snapshot `0.1.0-20261231.071036-35`); no staged plan waits for another repository. PLAN-SE-01 (#1352), PLAN-SE-04 (#1353) and PLAN-SE-02 (#1354, #1361) have landed, records in `landings/`. Until PLAN-SE-16 the product runs on pm's own engine (history.md:37-38).
+- PLAN-SE-09 — the first to start; it waits for nothing. The build is green without it: PLAN-CL-122 repaired the dialect for the new snapshot (#1379). It changes the package `dialect` alone, so of the open plans of other epics it meets only PLAN-KIT-18 there (staged, read 2026-12-31).
 - PLAN-SE-10 — shares files with PLAN-KIT-18 (15), PLAN-KIT-16 (6) and PLAN-CL-122 (5), so not beside one of them without the operator's word.
-- What waits for cuioss/cui-workflow#74: PLAN-SE-11 for point 1, PLAN-SE-12 for point 2, PLAN-SE-13 for both. PLAN-SE-05 does not wait for it any more.
+- Deliverables since 2026-12-31: SE-03 five (the clause of a guard went to SE-11), SE-12 four (the states of `finalize.pmwf` keep their names), SE-09 five (the state `plan.aborted` came to it).
 - PLAN-SE-03 — the plan that can end the move: it shows P1, P3 and P4, and SE-13 shows P2. If the core would have to know a job, the decision "one core" goes back to the operator (history.md:39-39).
 - PLAN-SE-06, -14, -15, -16, -17, -07 and -18 — broad; no other plan of any epic runs in `pm-workflow` beside them. PLAN-KIT-16 lands before SE-06 or starts after SE-16 (history.md:40-40).
 - PLAN-SE-08, -19, -20 — mechanical; last (history.md:41-41).
@@ -80,27 +80,31 @@ The standing rules are those of `pm-mcp-core-closure` (`standing-rules.md` there
 - 2026-12-30 — **The switch is four plans** (~80 %); this replaces "one plan and not two" of 2026-12-27. A class is switched as a whole, the projection stands where a switched class hands a unit to one that is not, and each plan is taken back by one revert, the last first. Not taken: two plans with the cut behind the composition, because the second would still hold about 130 classes.
 - 2026-12-30 — **The choice on `[retry]` in the lane LAND is asked in PLAN-SE-12**, not in the verifier's plan (~85 %): without it no version of that lane gives a `Runtime`, which SE-12 has to show.
 
+- 2026-12-31 — **cuioss/cui-workflow#73 and #74 have landed, every point of them built** (pull requests 77 and 79, `60b736b`). Compared in code with the seventeen staged specs and with `main` at `9799d9192`: read, not run. The operator's rule, no plan before these issues, is fulfilled.
+- 2026-12-31 — **The clause `depends_on_config` goes to the dialect, in PLAN-SE-11** (~90 %, threshold 70). The core asks a `GuardClause` as one more term of the condition, with the same result as pm's `GuardEvaluator`. The check before the call in PLAN-SE-03 falls away.
+- 2026-12-31 — **The resolver says yes for every input, and pm keeps its rules for the arguments of a call** (~85 %, by reading). The core asks `InputResolver.binds` for the input and not for the call, and any input can be bound to a slot; so it no longer refuses a required input that a call leaves out. PLAN-SE-13, deliverable 2, keeps that part of `CallContractCheck`.
+- 2026-12-31 — **The fixture `finalize.pmwf` keeps its state names** (~95 %); this replaces the decision of 2026-12-30. The core now admits an exit with the name of a state when the state is a terminal with that outcome, and the three findings are gone on `main`.
+- 2026-12-31 — **`plan.aborted` is named by the dialect in PLAN-SE-09** (~90 %), with `enteredByClient`. It is one line of the dialect and no matter of the composition, so it left PLAN-SE-12.
+
 ## Open Defects
 
 - **pm's own rule for calls does not read the settled outcomes** (major; pointed out by `cui-workflow` at #70, confirmed by reading on 2026-12-30, not run). `CallContractCheck` refuses an exit whose routes were all pruned with a record. By the specified plan unit no version after `START` composes in the lanes LAND and ADOPT: `phases.finalize` routes `loop_back_outline` into a pruned call. The fixture `defaults/plan.pmwf` cannot show it, because Rule 3 refuses it there already (`phases.execute`, or `phases.finalize`, is reached from pruned states alone); the test needs the specified router. No test has the case, and `plan-marshall-mcp` ships no unit yet, so no plan is hit today. PLAN-SE-10, deliverable 4.
   [keep: open_item — PLAN-SE-10 closes it]
-- **The new snapshot of #73 turns a test of `main` red.** `version.cui-workflow` is a `SNAPSHOT` that each build fetches anew (`.mvn/settings.xml`, `updatePolicy` `always`), and `Mutations.GAPS` pins nine lines the core refuses; #73 admits six of them without a change here (`entry state`, `link next state`, `detour:state`, three lists as a default). From its publication `PlanUnitReaderTest` fails in every pull request of the repository. PLAN-SE-09 takes it as the first plan after the wait.
-  [keep: open_item — PLAN-SE-09 closes it]
-- **The core cannot bind an input with a default or a slot, and refuses `plan.aborted`** (they block PLAN-SE-11 and PLAN-SE-12, and through them PLAN-SE-03 and PLAN-SE-13; read on 2026-12-30, not run). `CallsCheck.isOwed` and `Passage.call` ask the resolver only for a type of the dialect; `GraphCheck` refuses a state that no route reaches. Asked as cuioss/cui-workflow#74, points 1 and 2.
-  [keep: open_item — owed to cui-workflow, asked as #74]
 
 ## Watches
 
-- **cuioss/cui-workflow#74** is answered and lands. Trigger: an answer there, or its merge; then PLAN-SE-11, -12, -03 and -13 are compared with it, PLAN-SE-10 for point 5, PLAN-SE-15 for point 6 and PLAN-SE-17 for the diagram.
-  [keep: owed_outside — `cui-workflow` owns the issue]
-- **cuioss/cui-workflow#73** lands. Trigger: its merge and the snapshot behind it; then compare the merged form with PLAN-SE-09, and with -10, -11, -12, -03, -05 and -13 (_Waits outside_), and only then `next`.
 - The version of the core is a snapshot until `cui-workflow` releases 0.1.0, which waits for this epic (history.md:62-62). Trigger: the landing of PLAN-SE-07; then one change of the property.
-- The core moves: the specs cite `7f4df28`, the merge of #70, compared on 2026-12-30 (history.md:63-63). Trigger: every emit; re-read what changed since.
-- PLAN-SE-03, -05, -11, -12 and -13 are read once more before their emit. PLAN-KIT-16 of `pm-mcp-core-kit` is staged and must not run beside PLAN-SE-06 to PLAN-SE-16 (history.md:64-64).
+- The core moves: the specs cite `60b736b`, compared on 2026-12-31. Trigger: every emit; re-read what changed since.
+- **Collected for one later issue at `cui-workflow`** (operator, 2026-12-31); none of it blocks a staged plan. (a) `InputResolver.binds` is asked for the input, not for the call: a dialect that admits a slot for every input loses the finding on a required input a call leaves out. (b) `open-points.adoc` does not name the arguments of a call as a difference to pm's validator: a left-out required input, a slot that is not declared or does not fit, a literal for a typed input, an empty list. (c) `Step.Held` does not tell the hold of a primitive from that of the state. (d) Only if a plan shows the need: an opaque value in `Frame` (PLAN-SE-11, deliverable 1), an exit with the name of a state that is no such terminal (PLAN-SE-13, deliverable 3). Trigger: the landing of PLAN-SE-03 and PLAN-SE-13, whose answers on P1 to P4 go there anyway; a point that blocks a plan is asked at once.
+  [keep: open_item — collected until the landing of PLAN-SE-03 and PLAN-SE-13]
+- **A merge in `cui-workflow` can break the build here without a change here**: `version.cui-workflow` is a `SNAPSHOT` with `updatePolicy` `always`. On 2026-12-31 #1374, #1375 and #1377 turned red that way until #1379. Trigger: a change of the public types there; then the dialect follows before other pull requests are judged red.
+- PLAN-KIT-16 of `pm-mcp-core-kit` is staged and must not run beside PLAN-SE-06 to PLAN-SE-16 (history.md:64-64).
   [keep: owed_outside — `pm-mcp-core-kit` owns PLAN-KIT-16]
 
 > ↪ Archived to history.md § "Settled on 2026-12-30: the landing of PLAN-SE-02" — two watches and one annotation, answered by the landing
 
 > ↪ Archived to history.md § "Settled on 2026-12-30: the landing of cui-workflow#70" — one defect and one watch, answered by the merge
+
+> ↪ Archived to history.md § "Settled on 2026-12-31: the landing of cui-workflow#73 and #74" — two defects and two watches, answered by the merges
 
 <!-- condensed: history.md -->
