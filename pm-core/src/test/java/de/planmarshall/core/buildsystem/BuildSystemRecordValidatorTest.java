@@ -657,8 +657,8 @@ class BuildSystemRecordValidatorTest {
                                     commandNames.get("propertyNames")).get("allOf")).getFirst()).get("$ref"),
                             "The command-name verbs reference the canonical verbs"),
                     () -> assertEquals("prepare", SchemaResource.object(SchemaResource.object(
-                            SchemaResource.array(SchemaResource.object(commandNames.get("propertyNames"))
-                                    .get("allOf")).getLast()).get("not")).get("const"),
+                                    SchemaResource.array(SchemaResource.object(commandNames.get("propertyNames"))
+                                            .get("allOf")).getLast()).get("not")).get("const"),
                             "The command-name verbs exclude prepare alone"),
                     () -> assertEquals(Set.copyOf(Arrays.stream(BuildMapRole.values()).map(BuildMapRole::wire).toList()),
                             Set.copyOf(SchemaResource.array(SchemaResource.object(classifyProperties.get("role"))
