@@ -860,10 +860,10 @@ class SecretRedactorTest {
 
         assertAll("key-block spans found in joined parts",
                 () -> assertEquals(List.of("before " + SecretRedactor.REDACTED,
-                        SecretRedactor.REDACTED + " " + after, ""), split,
+                                SecretRedactor.REDACTED + " " + after, ""), split,
                         "a split begin marker masks both parts and the body"),
                 () -> assertEquals(List.of(SecretRedactor.REDACTED,
-                        SecretRedactor.REDACTED + "\n\n" + after), continued,
+                                SecretRedactor.REDACTED + "\n\n" + after), continued,
                         "an open continuation masks the parts up to its end"),
                 () -> assertEquals(List.of(SecretRedactor.REDACTED), openUnclosed,
                         "an open block without an end masks the rest of the parts"),

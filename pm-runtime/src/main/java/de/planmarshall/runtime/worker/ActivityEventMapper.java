@@ -218,8 +218,8 @@ public final class ActivityEventMapper {
         var textDeclaration = mapping.kinds().get(ActivityEntry.Kind.TEXT);
         var keyBlocked = kinds.contains(ActivityEntry.Kind.TEXT)
                 ? reportedText(root, textDeclaration).map(BuildLogText::stripAnsi)
-                        .map(text -> SecretRedactor.redactKeyBlockParts(List.of(text), keyBlockOpen).getFirst())
-                        .orElse(null)
+                .map(text -> SecretRedactor.redactKeyBlockParts(List.of(text), keyBlockOpen).getFirst())
+                .orElse(null)
                 : null;
         var admitted = new ArrayList<Admitted>();
         for (var kind : kinds) {
