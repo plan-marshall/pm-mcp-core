@@ -93,7 +93,8 @@ the value the admission compares with the epic's `overlap_max_files`.
 
 `EpicAct` is the closed list of the operator's acts on an epic (Model Work § An Epic's Actions): next plan, decompose
 again, the automatic switch, the overlap and parallelization settings, review, archive and cancel, with chat listed
-read-only because it writes nothing. `EpicActGuard.refusal` answers the closed refusal list `PlanActRefusal`: an ended epic refuses every writing act with
+read-only because it writes nothing. `EpicActGuard.refusal` answers the closed refusal list
+link:../../src/main/java/de/planmarshall/workflow/task/PlanActRefusal.java[`PlanActRefusal`]: an ended epic refuses every writing act with
 `epic_ended`, an act of a released project with `project_released` before it, and chat stays read-only and offered
 (State Catalogue § Chatting with the Planning Role;
 link:../adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]).

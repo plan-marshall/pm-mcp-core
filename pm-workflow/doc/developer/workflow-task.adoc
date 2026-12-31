@@ -138,8 +138,8 @@ The activity decides which act is offered, derived on read from the record: a ru
 paused plan offers `start`, and an ended plan offers neither. The caller hands in whether the project is released now, as
 `StartGate` takes its lifecycle fact. An act the activity does not offer or a released project is a
 `PlanActivityActs.Result.Refused` naming the current activity and a `PlanActRefusal` from the closed list
-`PlanActRefusal`: `act_not_available` with the activity, `plan_ended` for an ended plan, or `project_released` before
-both for a released project; a refused act writes nothing
+link:../../src/main/java/de/planmarshall/workflow/task/PlanActRefusal.java[`PlanActRefusal`]: `act_not_available` with the
+activity, `plan_ended` for an ended plan, or `project_released` before both for a released project; a refused act writes nothing
 and is not audited. The act announces nothing — the `activity.changed` event and the operator endpoints belong to the
 assembly. The reasoning behind both choices is recorded in
 link:../adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task 007].

@@ -18,8 +18,10 @@ An Epic's Actions). An epic that has ended offers none of its writing acts; chat
 Catalogue § Chatting with the Planning Role). The test of "ended" is not the ledger header alone: a released epic keeps
 its header unchanged and records `released` in the machine store only, and the archive move sets `lifecycle` `terminal`
 with `archived_at` before it lands, so an archive committed but not yet landed already reads ended. The disabled-act
-reason is the closed list `PlanActRefusal`, with the reason of a released project before the other two (Runtime Model
-§ Actions and their availability; Hypermedia Format § Following a Link; Runtime Lifecycle § Plan Pause and Start).
+reason is the closed list
+link:../../../src/main/java/de/planmarshall/workflow/task/PlanActRefusal.java[`PlanActRefusal`], with the reason of a
+released project before the other two (Runtime Model § Actions and their availability; Hypermedia Format § Following a
+Link; Runtime Lifecycle § Plan Pause and Start).
 
 == Decision
 
