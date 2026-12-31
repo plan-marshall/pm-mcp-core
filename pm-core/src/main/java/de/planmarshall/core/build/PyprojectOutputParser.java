@@ -632,8 +632,8 @@ public class PyprojectOutputParser {
         return location.matches()
                 && RUFF_FULL_TITLE.matcher(lines.get(index - 1).strip()).matches()
                 && integer(location.group(2)) != null
-                        ? Optional.of(location.group(1))
-                        : Optional.empty();
+                ? Optional.of(location.group(1))
+                : Optional.empty();
     }
 
     /**
