@@ -29,8 +29,6 @@ public enum CanonicalBuildVerb {
     COMPILE("compile"),
     /** The test compile, which produces the test classes without running them. */
     TEST_COMPILE("test-compile"),
-    /** The test run. */
-    TEST("test"),
     /** The package of the owning module. */
     PACKAGE("package"),
     /** The module-tests of the owning module. */

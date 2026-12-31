@@ -143,8 +143,14 @@ class CatalogueChangeTest {
 
     private CatalogueChange.Request change(CatalogueLevel level, Long revision, Map<String, JsonNode> set,
             Set<String> unset, Set<String> confirmed) {
+        return change(level, revision, set, unset, confirmed, Map.of());
+    }
+
+    private CatalogueChange.Request change(CatalogueLevel level, Long revision, Map<String, JsonNode> set,
+            Set<String> unset, Set<String> confirmed, Map<String, JsonNode> expectedOverrides) {
         return CatalogueChange.Request.builder().catalogue(catalogue(CatalogueAudit.NONE)).level(level).key(key)
-                .revision(revision).set(set).unset(unset).confirmed(confirmed).clock(Clock.systemUTC()).build();
+                .revision(revision).set(set).unset(unset).confirmed(confirmed).expectedOverrides(expectedOverrides)
+                .clock(Clock.systemUTC()).build();
     }
 
     private Applied applied(CatalogueLevel level, Long revision, Map<String, JsonNode> set, Set<String> unset,
@@ -856,6 +862,119 @@ class CatalogueChangeTest {
     }
 
     @Nested
+    @DisplayName("A project-level unset of a host-deciding member names the value that comes into force")
+    class ExpectedOverrides {
+
+        @Test
+        @DisplayName("writes the unset when the lower value is the one the operator saw")
+        void writesWhenTheLowerValueMatches() {
+            var below = "below.example";
+            applied(CatalogueLevel.MACHINE, null, Map.of(HOST, JsonNode.string(below)), Set.of(), Set.of(HOST));
+            applied(CatalogueLevel.PROJECT, null, Map.of(HOST, JsonNode.string("project.example")), Set.of(),
+                    Set.of(HOST));
+
+            var result = CatalogueChange.apply(change(CatalogueLevel.PROJECT, 1L, Map.of(), Set.of(HOST),
+                    Set.of(HOST), Map.of(HOST, JsonNode.string(below))));
+
+            var loaded = load();
+            assertAll("the expected lower value admits the unset",
+                    () -> assertInstanceOf(Applied.class, result, "the change is written"),
+                    () -> assertEquals(JsonNode.string(below), member(loaded, HOST),
+                            "the lower value is in force again"),
+                    () -> assertEquals(CatalogueLevel.MACHINE,
+                            loaded.record(key).orElseThrow().memberLevels().get(HOST),
+                            "the machine level sets the member again"));
+        }
+
+        @Test
+        @DisplayName("writes the unset when the operator saw no value below")
+        void writesWhenNoLowerValueExists() {
+            applied(CatalogueLevel.PROJECT, null, Map.of(HOST, JsonNode.string("project.example")), Set.of(),
+                    Set.of(HOST));
+
+            var result = CatalogueChange.apply(change(CatalogueLevel.PROJECT, 1L, Map.of(), Set.of(HOST),
+                    Set.of(HOST), Map.of(HOST, JsonNode.nullValue())));
+
+            var loaded = load();
+            assertAll("the answered absence admits the unset",
+                    () -> assertInstanceOf(Applied.class, result, "the change is written"),
+                    () -> assertFalse(loaded.record(key).orElseThrow().members().containsKey(HOST),
+                            "no level sets the member any more"));
+        }
+
+        @Test
+        @DisplayName("answers a conflict naming the member and writes nothing when the lower value changed")
+        void conflictsWhenTheLowerValueChanged() throws Exception {
+            var seen = "seen.example";
+            var changed = "changed.example";
+            applied(CatalogueLevel.MACHINE, null, Map.of(HOST, JsonNode.string(seen)), Set.of(), Set.of(HOST));
+            applied(CatalogueLevel.PROJECT, null, Map.of(HOST, JsonNode.string("project.example")), Set.of(),
+                    Set.of(HOST));
+            applied(CatalogueLevel.MACHINE, 1L, Map.of(HOST, JsonNode.string(changed)), Set.of(), Set.of(HOST));
+            var before = Files.readAllBytes(file(CatalogueLevel.PROJECT));
+
+            var refused = refused(change(CatalogueLevel.PROJECT, 1L, Map.of(), Set.of(HOST), Set.of(HOST),
+                    Map.of(HOST, JsonNode.string(seen))));
+
+            assertAll("a changed lower value refuses the unset",
+                    () -> assertEquals(Refusal.CONFLICT, refused.reason(), "the change is refused conflict"),
+                    () -> assertEquals(List.of(HOST), refused.members(), "the refusal names the member"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.PROJECT)),
+                            "the level file is byte for byte the same"),
+                    () -> assertFalse(refused.detail().contains(seen) || refused.detail().contains(changed),
+                            "the refusal shows no value"),
+                    () -> assertFalse(refused.toString().contains(seen) || refused.toString().contains(changed),
+                            "the refusal record holds no value"));
+        }
+
+        @Test
+        @DisplayName("refuses a missing entry and one for a member the change does not unset")
+        void refusesMissingAndSurplusEntries() throws Exception {
+            applied(CatalogueLevel.MACHINE, null, Map.of(HOST, JsonNode.string("below.example")), Set.of(),
+                    Set.of(HOST));
+            applied(CatalogueLevel.PROJECT, null,
+                    Map.of(HOST, JsonNode.string("project.example"), COUNT, JsonNode.integer(3)), Set.of(),
+                    Set.of(HOST));
+            var before = Files.readAllBytes(file(CatalogueLevel.PROJECT));
+
+            var missing = refused(change(CatalogueLevel.PROJECT, 1L, Map.of(), Set.of(HOST), Set.of(HOST),
+                    Map.of()));
+            var surplus = refused(change(CatalogueLevel.PROJECT, 1L, Map.of(), Set.of(HOST), Set.of(HOST),
+                    Map.of(HOST, JsonNode.string("below.example"), COUNT, JsonNode.integer(3))));
+            var machineEntry = refused(change(CatalogueLevel.MACHINE, 1L, Map.of(), Set.of(HOST), Set.of(HOST),
+                    Map.of(HOST, JsonNode.string("below.example"))));
+
+            assertAll("the named lower values are checked by name",
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, missing.reason(),
+                            "a missing entry is invalid arguments"),
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, surplus.reason(),
+                            "a surplus entry is invalid arguments"),
+                    () -> assertEquals(Refusal.INVALID_ARGUMENTS, machineEntry.reason(),
+                            "the machine level takes no expected override"),
+                    () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.PROJECT)),
+                            "the level file is byte for byte the same"));
+        }
+
+        @Test
+        @DisplayName("the machine level and a member that decides nothing need no entry")
+        void machineAndOrdinaryMemberNeedNoEntry() {
+            applied(CatalogueLevel.MACHINE, null,
+                    Map.of(HOST, JsonNode.string("below.example"), COUNT, JsonNode.integer(4)), Set.of(),
+                    Set.of(HOST));
+            applied(CatalogueLevel.PROJECT, null, Map.of(COUNT, JsonNode.integer(2)), Set.of(), Set.of());
+
+            var machineUnset = CatalogueChange.apply(change(CatalogueLevel.MACHINE, 1L, Map.of(), Set.of(HOST),
+                    Set.of(HOST)));
+            var projectUnset = CatalogueChange.apply(change(CatalogueLevel.PROJECT, 1L, Map.of(), Set.of(COUNT),
+                    Set.of()));
+
+            assertAll("only a project-level host-deciding unset needs an entry",
+                    () -> assertInstanceOf(Applied.class, machineUnset, "the machine unset is written"),
+                    () -> assertInstanceOf(Applied.class, projectUnset, "the ordinary member unset is written"));
+        }
+    }
+
+    @Nested
     @DisplayName("A path that holds something other than a regular file")
     class NoRegularFile {
 
@@ -884,6 +1003,7 @@ class CatalogueChangeTest {
             var loaded = load();
             assertAll(
                     () -> assertEquals(Refusal.FILE_REFUSED, refused.reason(), "the path refuses the change"),
+                    () -> assertFalse(refused.rewritable(), "an occupied path is not rewritable"),
                     () -> assertEquals(1, refused.findings().size(), "the loader's finding is handed out"),
                     () -> assertTrue(refused.detail().contains(CATALOGUE + ".json"), "the refusal names the path"),
                     () -> assertEquals(List.of(CATALOGUE + ".json"), names(), "nothing is staged beside it"),
@@ -893,22 +1013,30 @@ class CatalogueChangeTest {
                     () -> assertEquals(JsonNode.integer(1), member(loaded, COUNT), "the release is in force"));
         }
 
-        @Test
-        @DisplayName("in the place of the sidecar refuses the change, and the file is read as before")
-        void inThePlaceOfTheSidecar() throws Exception {
+        @ParameterizedTest(name = "the change names the refused file: {0}")
+        @ValueSource(booleans = {true, false})
+        @DisplayName("in the place of the sidecar refuses the change and the level reads refused")
+        void inThePlaceOfTheSidecar(boolean rewrites) throws Exception {
             applied(CatalogueLevel.MACHINE, null, Map.of(COUNT, JsonNode.integer(2)), Set.of(), Set.of());
             directoryAt(sidecar(CatalogueLevel.MACHINE));
+            var request = CatalogueChange.Request.builder().catalogue(catalogue(withoutOperatorRecord()))
+                    .level(CatalogueLevel.MACHINE).key(key).revision(1L).set(Map.of(COUNT, JsonNode.integer(3)))
+                    .rewritesRefusedFile(rewrites).clock(Clock.systemUTC()).build();
 
-            var refused = refused(change(CatalogueLevel.MACHINE, 1L, Map.of(COUNT, JsonNode.integer(3)), Set.of(),
-                    Set.of()));
+            var refused = refused(request);
 
+            var loaded = load();
             assertAll(
                     () -> assertEquals(Refusal.FILE_REFUSED, refused.reason(), "the path refuses the change"),
+                    () -> assertFalse(refused.rewritable(), "the occupied sidecar path is not rewritable"),
                     () -> assertTrue(refused.detail().contains(CATALOGUE + ".json.hmac"),
                             "the refusal names the sidecar"),
                     () -> assertEquals(List.of(CATALOGUE + ".json", CATALOGUE + ".json.hmac"), names(),
                             "nothing is staged beside them"),
-                    () -> assertEquals(JsonNode.integer(2), member(load(), COUNT), "the file is read as before"));
+                    () -> assertEquals(CatalogueLevelFile.State.REFUSED,
+                            loaded.levelFile(CatalogueLevel.MACHINE).orElseThrow().state(),
+                            "the level reads refused while the sidecar path is occupied"),
+                    () -> assertFalse(loaded.refused().isEmpty(), "the refused level carries its finding"));
         }
 
         @Test
@@ -924,7 +1052,11 @@ class CatalogueChangeTest {
 
             assertAll(
                     () -> assertEquals(Refusal.FILE_REFUSED, refused.reason(), "the link refuses the change"),
-                    () -> assertTrue(Files.isSymbolicLink(file(CatalogueLevel.MACHINE)), "the symbolic link is kept"));
+                    () -> assertFalse(refused.rewritable(), "a symbolic link path is not rewritable"),
+                    () -> assertTrue(Files.isSymbolicLink(file(CatalogueLevel.MACHINE)), "the symbolic link is kept"),
+                    () -> assertEquals(CatalogueLevelFile.State.REFUSED,
+                            load().levelFile(CatalogueLevel.MACHINE).orElseThrow().state(),
+                            "the level reads refused while the link stands there"));
         }
 
         @Test
@@ -1146,6 +1278,7 @@ class CatalogueChangeTest {
 
             assertAll(
                     () -> assertEquals(Refusal.FILE_REFUSED, refused.reason(), "the refused file stops the change"),
+                    () -> assertTrue(refused.rewritable(), "a refused file with a free path is rewritable"),
                     () -> assertEquals(List.of(Code.CATALOGUE_TAMPERED),
                             refused.findings().stream().map(CatalogueFinding::code).toList(),
                             "the refusal names catalogue_tampered"),

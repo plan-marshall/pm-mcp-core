@@ -1,0 +1,37 @@
+= ADR core-profile 029: The Endpoint Profile Admits a Pre-Release Daemon Version
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-31
+
+== Context
+
+`endpoint-profile.schema.json` required `min_daemon_version` to match `^[0-9]+\.[0-9]+\.[0-9]+$`, while
+`ProfileValidator.VERSION` and `harness-profile-v1.schema.json` already admit a pre-release suffix such as
+`1.2.0-rc.1`. A valid endpoint profile could therefore be refused by its own schema.
+
+== Decision
+
+`endpoint-profile.schema.json` uses the harness profile's `min_daemon_version` pattern,
+`^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$`, for `min_daemon_version` under `schema_version` 1; the validator is
+unchanged and accepts the same form. The digest of the schema is
+`8fcb517bd0b0ce190ebe7ade29abd3614b437c0a68b524f334c51f259a5e44bb`; the pin of `ConfigFileKindPinTest` carries it.
+
+== Alternatives Considered
+
+Restricting the validator instead was rejected: the harness profile schema and Harness Profiles § `min_daemon_version`
+already admit the pre-release form, and the endpoint profile is a profile of the same kind.
+
+== Consequences
+
+The schema and the validator accept `1.2.0-rc.1` and refuse `1.2`; the two checks agree.
+
+== Source
+
+PLAN-CL-122 deliverable 6; Harness Profiles § Profile Schema (`min_daemon_version`); Client Profiles § Endpoint Profile
+Schema.

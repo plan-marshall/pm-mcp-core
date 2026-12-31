@@ -12,7 +12,7 @@ lane: runbook
 
 Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R15, R18, R19, R20, R24.
 
-**Then read the design of the move** at `cuioss/cui-workflow`, commit `7f4df28` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `7f4df28` and changes a point, report it before you build on it.
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `60b736b` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `60b736b` and changes a point, report it before you build on it.
 
 Plan parameters:
 
@@ -27,7 +27,7 @@ pm's rules about a plan and its compiled invariants run as the rule set of the d
 
 One pull request. One commit per deliverable, unless one says otherwise. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
-1. **A rule set is built for one verification (tests first).** `Projection.project` needs the text, the typed frontmatter and the origin besides the unit, and a `Check` gets the unit and the lookup alone: the rule set (`Dialect.Builder.ruleSet`) is built for one verification, with these and the settled outcomes. Each check reads the unit through the projection of PLAN-SE-01, so no check is written twice. The classes that implement `Check` stand in `dialect` (`CoreTypesStayInTheDialectTest`). An advisory of pm is a finding of the severity `WARNING` there, which refuses nothing. Baseline, configuration keys, fact kinds, schemas and entity kinds enter as today.
+1. **A rule set is built for one verification (tests first).** `Projection.project` needs the text, the typed frontmatter and the origin besides the unit, and a `Check` gets the unit and the lookup alone: the rule set (`Dialect.Builder.ruleSet`) is built for one verification, with these and the settled outcomes. Each check reads the unit through the projection of PLAN-SE-01, so no check is written twice. The classes that implement `Check` stand in `dialect` (`CoreTypesStayInTheDialectTest`). An advisory of pm is a finding of the severity `WARNING` there, which refuses nothing. A finding of pm names its state (`Finding.element`), which PLAN-SE-13 compares. Baseline, configuration keys, fact kinds, schemas and entity kinds enter as today.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **The plan checks are checks of the dialect (tests first).** The classes of PLAN-SE-04 that know a plan, `ConfigReachability` among them, and Rules 4, 8 and 10 are given to the rule set. In the code of PLAN-SE-04 these are the ten plan checks of `verify.check` and `ConfigReachabilityCheck`, in the order of the list in `WorkflowValidator`.
@@ -61,7 +61,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: The verifier of the core takes further checks with their own rule ids and reports them in the same pass.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@7f4df28 spi/Dialect.java:384; Verifier.java:130
+  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b spi/Dialect.java:447; Verifier.java:131
 
 ## Expected Surface
 
@@ -94,8 +94,8 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-01, PLAN-SE-04, PLAN-SE-10
-- Waits outside this epic: cuioss/cui-workflow#73, through PLAN-SE-09. #74 is not waited for: no general rule is touched here.
-- Read again at `f6eb2576a` (2026-12-30), with PLAN-SE-04 (#1353) and PLAN-SE-01 (#1352) on `main`. Compared with the merged #70 on 2026-12-30. To be read once more when #73 and #74 have landed.
+- Waits outside this epic: none.
+- Compared with the merged #70, #73 and #74 (`60b736b`) and with `main` at `9799d9192` on 2026-12-31: read, not run.
 - Overlaps: the package `dialect` and its guide with PLAN-SE-11, PLAN-SE-12 and PLAN-SE-03; they run one after the other, in any order.
 
 ## Hand-Off Command

@@ -12,7 +12,7 @@ lane: runbook
 
 Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R14, R15, R18, R19, R20, R24.
 
-**Then read the design of the move** at `cuioss/cui-workflow`, commit `7f4df28` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `7f4df28` and changes a point, report it before you build on it.
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `60b736b` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `60b736b` and changes a point, report it before you build on it.
 
 Plan parameters:
 
@@ -21,7 +21,7 @@ Plan parameters:
 
 ## Objective
 
-PLAN-SE-01 wrote primitives, atoms and step kinds for reading: `PrimitiveAction.run`, `PlanAtom.evaluate`, `PlanStepKind.enter` and `on` throw. This plan lets them do their work and carries the status into the core's instance and back. Each part is tested on its own; no engine walks with them before PLAN-SE-03, and nothing in the product changes.
+PLAN-SE-01 wrote primitives, atoms, clauses and step kinds for reading: `PrimitiveAction.run`, `PlanAtom.evaluate`, `PlanStepKind.enter` and `on` throw. This plan lets them do their work and carries the status into the core's instance and back. Each part is tested on its own; no engine walks with them before PLAN-SE-03, and nothing in the product changes.
 
 ## Deliverables
 
@@ -33,17 +33,17 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 2. **A primitive runs through its action (tests first).** `PrimitiveAction.run` settles the command of the primitive as today; one that raises a condition answers `Held`; an exception is not turned into an outcome.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-3. **The atoms read the facts (tests first).** `PlanAtom.evaluate` reads the facts of the subject and gives its reason keys; `reasonKeys()` is empty today. `result.<f>` reads what the primitives of the called unit returned in this advance. The configuration clause of a guard, `depends_on_config`, is no atom: the core keeps it as an opaque `Clause`, and PLAN-SE-03 evaluates it.
+3. **The atoms and the clause `depends_on_config` read the facts (tests first; #1332).** `PlanAtom.evaluate` reads the facts of the subject and gives its reason keys; `reasonKeys()` is empty today. `result.<f>` reads what the primitives of the called unit returned in this advance. The clause becomes a `GuardClause` (`Dialect.Builder.guardClause`, cuioss/cui-workflow#74): each of its entries is one more operand of an `and`, as in `GuardEvaluator.evaluate`, and the core takes the answer as one more term beside the expression, so an entry that does not hold decides also where the expression is undecided. A `NotHeld` of an atom or of the clause names a declared key: the core takes one without for a fault. What pm does without guard facts stays: a guard without the clause lets the act pass, one with it is a fault (`OperatorLinks.undecidedGuard`).
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-4. **The input resolver binds what a call leaves out (tests first).** `PlanDialect` has no input resolver today. It binds slot, configuration key and default with the same source marks, and never a value that pm refuses. The core asks it today only for an input of a type of the dialect that the call leaves out; an input of another type with a default or a fallback, and a written `slot.<name>`, need cuioss/cui-workflow#74 point 1 (`InputBindingTest` has both).
+4. **The input resolver binds as `CallBinding` does (tests first).** `PlanDialect` has no input resolver today. `binds` answers yes for every input, because it is asked for the input and not for the call, and any input can be written `slot.<name>`; what the core then no longer refuses is a rule of pm (PLAN-SE-13, deliverable 2). `dereference` gives the value of the slot, `resolve` that of the configuration key and then the default, each with the source marks of today. `declines` answers every refusal of `CallBinding` (`missing_param`, `input_unbound`, `input_refused` with its rule, the confinement of a path among them) with a key from which its facts can be told, so that a refused call holds and never ends `Unsettled`. One point gets a case of its own: a slot is consumed by the first input that binds it, so a second input of the same call finds none.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
-5. **The step kinds enter and take their events (tests first, P1).** `PlanStepKind.enter` and `on` throw today. `job` parks its job or routes `refused` at once, `job llm` parks its tasks, `question` waits; the events job settled, tasks settled, question resolved and time elapsed give the outcomes of today, the implicit route of `lost` included.
+5. **The step kinds enter and take their events (tests first, P1).** `PlanStepKind.enter` and `on` throw today. `job` parks its job or routes `refused` at once, `job llm` parks its tasks, `question` waits; the events job settled, tasks settled, question resolved and time elapsed give the outcomes of today, the implicit route of `lost` included. What a step stamps with a time takes the `now` both methods get, and no clock.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 
-**Done when:** (1) the round trip is byte-identical for every status of the suite; (2) to (5) each new case fails without the part it tests, and the cases take their expectation from the test of the old interpreter for the same primitive, atom, input or step.
+**Done when:** (1) the round trip is byte-identical for every status of the suite; (2) to (5) each new case fails without the part it tests, and the cases take their expectation from the test of the old interpreter for the same primitive, atom, input or step. (3) An undecided entry of the clause beside an expression that does not hold refuses the act, and an entry that does not hold beside an undecided expression too; (4) every case of `InputBindingTest` and `SlotFillTest` that refuses a call holds with the facts of today.
 
 ## Standing Constraints
 
@@ -52,7 +52,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 - **A dead end is reported and not built around.** If the core would have to know what a job, a role or a phase is, the plan stops and the decision "one core" goes back to the operator (cui-workflow ADR-0001). A missing piece of the core is asked for in `cuioss/cui-workflow` and named in the landing.
 - **Settled (Orchestrator, 2026-12-27):** no effect type is needed (`Void`), because pm's primitives act themselves; the outline checks this once more, because `Step.Held` does not say whether a primitive raised a condition or the hold answered, nor which outcome was routed (PLAN-SE-03 needs both).
 - **Operator decisions owed (R07):** none.
-- Out of scope: the hold and the walk from state to state, the clause `depends_on_config` (PLAN-SE-03); the way to `VerifiedUnits` and the outcomes of a step state (PLAN-SE-12); a change of the core itself, which is a pull request in `cui-workflow`.
+- Out of scope: the hold and the walk from state to state (PLAN-SE-03); the rules of pm for the arguments of a call (PLAN-SE-13); the way to `VerifiedUnits` and the outcomes of a step state (PLAN-SE-12); a change of the core itself, which is a pull request in `cui-workflow`.
 - Where this spec asks that a test fails without the change, the failing run is made at the merge base with `origin/main`; no old commit is built.
 - ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
 - **One pull request.** The 100 files a review covers are its limit: where the estimate passes them, the lane asks the operator before the first commit.
@@ -63,8 +63,12 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: A step of the core returns the instance and the effects, and no list of the states it passed.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@7f4df28 Step.java:45-132
+  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Step.java:47-149
 - OBSERVED: `PrimitiveAction.run`, `PlanAtom.evaluate`, `PlanStepKind.enter` and `PlanStepKind.on` throw, because PLAN-SE-01 wrote them for reading (`landings/PLAN-SE-01.md`).
+- OBSERVED: The core asks the input resolver, for each input it binds that the call leaves out or writes as a name, first whether it declines and then for the value, and holds the value against the type; a value of another type ends the step `Unsettled`.
+  - verdict: corroborated | checked_at: 9799d9192 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Passage.java:358-390; CallsCheck.java isOwed, fits, binds; CallBinding.java resolve, resolveSlot, validate
+- OBSERVED: The core takes the grant of a `GuardClause` as one more term of an `and` with the expression, and a `NotHeld` without a declared reason key as a fault.
+  - verdict: corroborated | checked_at: 9799d9192 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b GuardDecision.java of, clause, all; GuardEvaluator.java evaluate(GuardSpec, GuardFacts)
 
 ## Expected Surface
 
@@ -75,15 +79,16 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/InputBindingTest.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/SlotFillTest.java`
 - OBSERVED: `pm-workflow/src/test/java/de/planmarshall/workflow/engine/SecretParameterEngineTest.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/CallBinding.java`
+- OBSERVED: `pm-workflow/src/main/java/de/planmarshall/workflow/engine/GuardEvaluator.java`
 - `doc/Traceability.adoc` [append]
 - `doc/plans/owed-outside.adoc` [append]
 
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-01, PLAN-SE-02, PLAN-SE-10
-- Waits outside this epic: **cuioss/cui-workflow#74, point 1** (2026-12-30, read, not run): inputs with a default or bound to a slot. Without it deliverable 4 cannot be met.
-- Waits outside this epic: cuioss/cui-workflow#73, through PLAN-SE-09.
-- Read again at `f6eb2576a` (2026-12-30), with PLAN-SE-01 (#1352) and part 1 of PLAN-SE-02 (#1354) on `main`, and at `614279637` with part 2 of PLAN-SE-02 (#1361), `landings/PLAN-SE-02.md`. Compared with the merged #70 on 2026-12-30. To be read once more when #73 and #74 have landed.
+- Waits outside this epic: none. cuioss/cui-workflow#74 has landed (`60b736b`).
+- Compared with the merged #70, #73 and #74 (`60b736b`) and with `main` at `9799d9192` on 2026-12-31: read, not run.
 - Overlaps: the package `dialect` and its guide with PLAN-SE-12 and PLAN-SE-05; they run one after the other, in any order.
 
 ## Hand-Off Command

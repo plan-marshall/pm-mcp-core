@@ -12,7 +12,7 @@ lane: runbook
 
 Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R13, R15, R18, R19, R20, R24.
 
-**Then read the design of the move** at `cuioss/cui-workflow`, commit `7f4df28` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `7f4df28` and changes a point, report it before you build on it.
+**Then read the design of the move** at `cuioss/cui-workflow`, commit `60b736b` or later: `doc/clients/pm-design.adoc`, `doc/clients/pm-requirements.adoc` (WFP-1 to WFP-14), and `workflow-core/doc/design.adoc`, `types.adoc`, `usage.adoc`, `extending.adoc`. Where a page and this spec disagree, this spec says so and holds; where the page is newer than `60b736b` and changes a point, report it before you build on it.
 
 Plan parameters:
 
@@ -27,7 +27,7 @@ The last users of the old code let go of it: the diagrams, the rules that only p
 
 One pull request. One commit per deliverable, unless one says otherwise. Each deliverable first re-reads its points at the head of `main` and says in the progress note what it found.
 
-1. **The Mermaid text of a unit without a phase is the core's (tests unchanged).** Every golden file is byte-identical (WFP-4).
+1. **The Mermaid text of a unit without a phase is the core's (tests unchanged).** Every golden file is byte-identical (WFP-4). Where the diagram in force shows the clause `depends_on_config` of a guard by then, the clause of the dialect gives that text (`ClauseSpec.guardLabel`, cuioss/cui-workflow#74), which the core writes after the condition.
    - Skills: pm-dev-java:java-core, pm-dev-java:java-null-safety, pm-dev-java:java-lombok, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing
    - Persona: implementer
 2. **The other diagrams read the core's model (tests unchanged).** The grouping by phase, the forms of an instance, the table for a terminal with its four columns, the AsciiDoc tables and the positioned layouts stay pm's and read the core's model. The import of `plan` in `diagram` goes.
@@ -85,7 +85,7 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Dependencies and Sequencing
 
 - Depends on: PLAN-SE-16
-- Waits outside this epic: none that blocks. PLAN-CL-121 of `pm-mcp-core-closure`, deliverable 5 (c), shows `depends_on_config` in the Mermaid diagram; the diagram of the core draws no clause (cuioss/cui-workflow#74, _Smaller_). If it has landed and the core has no way for it, the Mermaid text of a unit without a phase stays pm's, and deliverable 1 says so.
+- Waits outside this epic: none. PLAN-CL-127 of `pm-mcp-core-closure`, deliverable 4, shows `depends_on_config` in the text table and the Mermaid diagram; if it has landed, deliverable 1 takes its text over through `guardLabel`.
 - Overlaps: broad: it is emitted when no other plan of any epic runs in `pm-workflow`.
 
 ## Hand-Off Command

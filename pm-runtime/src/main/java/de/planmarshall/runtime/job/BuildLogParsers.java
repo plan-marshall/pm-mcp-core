@@ -82,12 +82,13 @@ public final class BuildLogParsers {
     private static final String CLEAN_INSTALL_VERB = "clean-install";
 
     /**
-     * The verbs that claim tests, by their notation; the last two are no canonical verb of a build system. A gate of
-     * such a verb is asked for its tests ({@link ChangeLedgerRowStep}), and the passing line of a check that runs no
-     * test is no success marker of its job.
+     * The verbs that claim tests, by their notation; the last three are no canonical verb of the enum
+     * {@link CanonicalBuildVerb}, whose test path is carried by {@code module-tests}. A gate of such a verb is asked
+     * for its tests ({@link ChangeLedgerRowStep}), and the passing line of a check that runs no test is no success
+     * marker of its job.
      */
-    static final Set<String> TEST_VERBS = Set.of(CanonicalBuildVerb.TEST.wire(),
-            CanonicalBuildVerb.MODULE_TESTS.wire(), CanonicalBuildVerb.VERIFY.wire(), "coverage", "integration-tests");
+    static final Set<String> TEST_VERBS = Set.of(CanonicalBuildVerb.MODULE_TESTS.wire(),
+            CanonicalBuildVerb.VERIFY.wire(), "coverage", "integration-tests", "e2e");
 
     private final Map<String, Parser> parsers;
 

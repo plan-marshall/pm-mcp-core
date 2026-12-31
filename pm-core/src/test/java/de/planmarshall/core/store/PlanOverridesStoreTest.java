@@ -163,7 +163,7 @@ class PlanOverridesStoreTest {
     @DisplayName("a value the schema does not admit stages nothing")
     void refusedValueStagesNothing() {
         var invalid = values().toBuilder()
-                .providers(new Providers(List.of("x"), List.of()))
+                .providers(new Providers(List.of("1x"), List.of()))
                 .build();
         var stamp = new UpdatedBy(Channel.CLI, null);
         var now = clock.instant();

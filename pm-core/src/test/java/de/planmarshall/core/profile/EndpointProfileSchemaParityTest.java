@@ -158,6 +158,26 @@ class EndpointProfileSchemaParityTest {
     }
 
     @Test
+    @DisplayName("a pre-release min_daemon_version is admitted by the schema and the validator and a two-part one refused")
+    void minDaemonVersionPrerelease() {
+        var prerelease = EndpointProfileFixtures.variant("\"min_daemon_version\": \"0.1.0\"",
+                "\"min_daemon_version\": \"1.2.0-rc.1\"");
+        var shortVersion = EndpointProfileFixtures.variant("\"min_daemon_version\": \"0.1.0\"",
+                "\"min_daemon_version\": \"1.2\"");
+        var refusal = assertThrows(ProfileRefusal.class,
+                () -> EndpointProfileFixtures.validate(shortVersion),
+                "the validator refuses a two-part version");
+
+        assertAll(
+                () -> assertTrue(schemaValid(prerelease), "the schema admits a pre-release version"),
+                () -> assertDoesNotThrow(() -> EndpointProfileFixtures.validate(prerelease),
+                        "the validator admits a pre-release version"),
+                () -> assertFalse(schemaValid(shortVersion), "the schema refuses a two-part version"),
+                () -> assertEquals("/min_daemon_version", refusal.pointer(),
+                        "the validator refuses a two-part version at its pointer"));
+    }
+
+    @Test
     @DisplayName("the id member is the file's and the reader's, and the former name is read beside it")
     void idMemberParity() {
         var properties = names(SchemaResource.object(SchemaResource.load(SCHEMA).get("properties")).keySet());
