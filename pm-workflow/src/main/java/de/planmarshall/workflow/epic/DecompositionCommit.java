@@ -111,33 +111,37 @@ public final class DecompositionCommit {
     private final LockManager lockManager;
     private final LockKey epicLock;
     private final Clock clock;
+    private final @Nullable String machineTerminalReason;
     private final boolean projectReleased;
     private final @Nullable CrashHook hook;
 
     /**
-     * @param ledgerDirectory the epic's ledger directory, {@code epics/<epic_id>/} of the shared epic worktree
-     * @param epicScope       the epic's machine scope, {@link JournalScope#epic}
-     * @param lockManager     the lock manager of the runtime
-     * @param auditSink       where the scope transaction hands its audit records
-     * @param clock           the clock of the commit's instants
-     * @param projectReleased whether the project is released now, handed in by the caller
+     * @param ledgerDirectory       the epic's ledger directory, {@code epics/<epic_id>/} of the shared epic worktree
+     * @param epicScope             the epic's machine scope, {@link JournalScope#epic}
+     * @param lockManager           the lock manager of the runtime
+     * @param auditSink             where the scope transaction hands its audit records
+     * @param clock                 the clock of the commit's instants
+     * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
      */
     public DecompositionCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager,
-            AuditSink auditSink, Clock clock, boolean projectReleased) {
-        this(ledgerDirectory, epicScope, lockManager, auditSink, clock, projectReleased, null);
+            AuditSink auditSink, Clock clock, @Nullable String machineTerminalReason, boolean projectReleased) {
+        this(ledgerDirectory, epicScope, lockManager, auditSink, clock, machineTerminalReason, projectReleased, null);
     }
 
     /**
-     * @param ledgerDirectory the epic's ledger directory
-     * @param epicScope       the epic's machine scope
-     * @param lockManager     the lock manager of the runtime
-     * @param auditSink       where the scope transaction hands its audit records
-     * @param clock           the clock of the commit's instants
-     * @param projectReleased whether the project is released now, handed in by the caller
-     * @param hook            a hook called after each step, or {@code null}
+     * @param ledgerDirectory       the epic's ledger directory
+     * @param epicScope             the epic's machine scope
+     * @param lockManager           the lock manager of the runtime
+     * @param auditSink             where the scope transaction hands its audit records
+     * @param clock                 the clock of the commit's instants
+     * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
+     * @param hook                  a hook called after each step, or {@code null}
      */
     public DecompositionCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager,
-            AuditSink auditSink, Clock clock, boolean projectReleased, @Nullable CrashHook hook) {
+            AuditSink auditSink, Clock clock, @Nullable String machineTerminalReason, boolean projectReleased,
+            @Nullable CrashHook hook) {
         Objects.requireNonNull(ledgerDirectory, "ledgerDirectory");
         Objects.requireNonNull(epicScope, "epicScope");
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
@@ -147,6 +151,7 @@ public final class DecompositionCommit {
         this.drafts = new DecompositionDraftStore(epicScope, lockManager, auditSink, clock);
         this.specFile = ledgerDirectory.resolve("spec.md");
         this.clock = Objects.requireNonNull(clock, "clock");
+        this.machineTerminalReason = machineTerminalReason;
         this.projectReleased = projectReleased;
         this.hook = hook;
     }
@@ -245,11 +250,10 @@ public final class DecompositionCommit {
 
     private EpicHeader writeHeader(DecompositionDraft draft) {
         return headers.update(current -> {
-            if (projectReleased) {
-                throw new IllegalStateException(PlanActRefusal.PROJECT_RELEASED.wireName());
-            }
-            if (current.lifecycle() == EpicHeader.Lifecycle.TERMINAL) {
-                throw new IllegalStateException(PlanActRefusal.EPIC_ENDED.wireName());
+            var refusal = EpicActGuard.refusal(current, machineTerminalReason, projectReleased,
+                    EpicAct.DECOMPOSE_AGAIN);
+            if (refusal.isPresent()) {
+                throw new IllegalStateException(refusal.get().wireName());
             }
             var intent = draft.intent() != null ? draft.intent() : current.intent();
             var workstreams = mergedWorkstreams(current.workstreams(), draft.workstreams());

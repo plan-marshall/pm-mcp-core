@@ -226,8 +226,8 @@ class DecompositionCommitTest {
 
     private DecompositionCommit commit(@Nullable Step crashAt) {
         return crashAt == null
-                ? new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, false)
-                : new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, false,
+                ? new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, null, false)
+                : new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, null, false,
                 step -> {
                     if (step == crashAt) {
                         throw new CommitCrash(step);
@@ -603,16 +603,17 @@ class DecompositionCommitTest {
                 sections, List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of(dropped));
         new DecompositionDraftStore(cleanScope, cleanLocks, cleanSink, CLOCK).write(draft);
         new DecompositionDraftStore(crashScope, crashLocks, crashSink, CLOCK).write(draft);
-        new DecompositionCommit(cleanLedger, cleanScope, cleanLocks, cleanSink, CLOCK, false)
+        new DecompositionCommit(cleanLedger, cleanScope, cleanLocks, cleanSink, CLOCK, null, false)
                 .commit(draft, view);
-        var crashed = new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, false,
+        var crashed = new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, null, false,
                 step -> {
                     if (step == crashAt) {
                         throw new CommitCrash(step);
                     }
                 });
         assertThrows(CommitCrash.class, () -> crashed.commit(draft, view), "the crash stops the commit");
-        new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, false).commit(draft, view);
+        new DecompositionCommit(crashLedger, crashScope, crashLocks, crashSink, CLOCK, null, false)
+                .commit(draft, view);
 
         assertAll("the resumed ledger at " + crashAt,
                 () -> assertSameLedger(cleanLedger, crashLedger),
@@ -669,7 +670,7 @@ class DecompositionCommitTest {
         var planA = planId("plan-a");
         var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
-        var commit = new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, true);
+        var commit = new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, null, true);
 
         var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
                 "a released project refuses the commit");
@@ -679,6 +680,20 @@ class DecompositionCommitTest {
                         "the refusal is project_released"),
                 () -> assertEquals(Lifecycle.DECOMPOSING, headers.read().orElseThrow().lifecycle(),
                         "the header stays decomposing"));
+    }
+
+    @Test
+    @DisplayName("a commit on an epic ended in the machine scope refuses epic_ended")
+    void machineEndedEpicRefusesCommit() {
+        var planA = planId("plan-a");
+        var draft = draft(intent(), List.of(row(planA, null, FILE_A)), Map.of(planA, PARSED),
+                List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)), List.of());
+        var commit = new DecompositionCommit(ledgerDirectory, scope, locks, auditSink, CLOCK, "released", false);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "an epic ended in the machine scope refuses the commit");
+
+        assertEquals("epic_ended", refusal.getMessage(), "the refusal is epic_ended");
     }
 
     @Test
