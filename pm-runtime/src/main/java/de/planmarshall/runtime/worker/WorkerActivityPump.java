@@ -630,16 +630,18 @@ public final class WorkerActivityPump {
             batchEntries = 0;
             return appended;
         }
-        var open = keyBlockOpenBehind(mapped, line);
+        var open = keyBlockOpenBehind(line);
         for (var position = batchEntries; position < mapped.size(); position++) {
             var entry = builder(mapped.get(position));
+            var committed = position + 1;
             if (closed) {
                 recorder.appendClosed(queueTaskId, attempt, entry);
+                // Committed: a retry of a failed line resumes behind this entry.
+                batchEntries = committed;
             } else {
-                recorder.append(queueTaskId, generationId, entry);
+                // Committed: a retry of a failed line resumes behind this entry, before any off-track report can throw.
+                recorder.append(queueTaskId, generationId, entry, _ -> batchEntries = committed);
             }
-            // Committed: a retry of a failed line resumes behind this entry.
-            batchEntries = position + 1;
             appended++;
         }
         // Every entry of the line stands: mark the line done and the key-block mark behind it. A pass repeated after
@@ -660,11 +662,11 @@ public final class WorkerActivityPump {
         return appended;
     }
 
-    /** Whether a key block is open behind the line: only a text opens, continues or closes one. */
-    private boolean keyBlockOpenBehind(List<ActivityEventMapper.Mapped> mapped, String line) {
-        if (mapped.stream().noneMatch(entry -> entry.kind() == ActivityEntry.Kind.TEXT)) {
-            return keyBlockOpen;
-        }
+    /**
+     * Whether a key block is open behind the line: only a text opens, continues or closes one. The whole line is read,
+     * so a text the per-line entry bound excluded still updates the state for the lines behind it.
+     */
+    private boolean keyBlockOpenBehind(String line) {
         // The markers are looked for in the text the entries are masked from, without its escape sequences.
         return mapper.wholeText(line).map(BuildLogText::stripAnsi)
                 .map(text -> SecretRedactor.leavesKeyBlockOpen(text, keyBlockOpen))
@@ -683,16 +685,21 @@ public final class WorkerActivityPump {
         if (reply == null) {
             return;
         }
+        var text = mapper.wholeText(line);
         var textFed = false;
         for (var entry : mapped) {
             if (entry.kind() == ActivityEntry.Kind.TEXT) {
                 if (!textFed) {
-                    mapper.wholeText(line).ifPresent(reply::text);
+                    text.ifPresent(reply::text);
                     textFed = true;
                 }
             } else {
                 reply.step(entry.kind());
             }
+        }
+        // The per-line entry bound can drop every text entry; the reply still gets the whole text of the line.
+        if (!textFed) {
+            text.ifPresent(reply::text);
         }
     }
 

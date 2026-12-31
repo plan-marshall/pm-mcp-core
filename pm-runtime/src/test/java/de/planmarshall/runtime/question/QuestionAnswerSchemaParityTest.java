@@ -54,8 +54,8 @@ class QuestionAnswerSchemaParityTest {
     @DisplayName("the root members and required members are the schema's, in its order")
     void rootMembersEqualSchema() {
         assertAll("the answer body root equals the schema",
-                () -> assertEquals(List.of("revision", "parts", "none_fits", "later"), names(properties.keySet()),
-                        "the root properties follow the schema order"),
+                () -> assertEquals(AnswerBodyReader.rootMembers(), names(properties.keySet()),
+                        "the root properties are the reader's, in schema order"),
                 () -> assertEquals(List.of("revision"), names(SchemaResource.array(schema.get("required"))),
                         "the revision is required"),
                 () -> assertEquals(Boolean.FALSE, schema.get("additionalProperties"),
@@ -69,8 +69,8 @@ class QuestionAnswerSchemaParityTest {
     void partMembersEqualSchema() {
         var part = SchemaResource.object(SchemaResource.object(schema.get("$defs")).get("part"));
         assertAll("the answer part equals the schema",
-                () -> assertEquals(List.of("question_id", "branch_keys", "value", "own_words", "note"),
-                        names(partProperties.keySet()), "the part properties follow the schema order"),
+                () -> assertEquals(AnswerBodyReader.partMembers(), names(partProperties.keySet()),
+                        "the part properties are the reader's, in schema order"),
                 () -> assertEquals(List.of("question_id"), names(SchemaResource.array(part.get("required"))),
                         "the question id is required"),
                 () -> assertEquals(Boolean.FALSE, part.get("additionalProperties"),

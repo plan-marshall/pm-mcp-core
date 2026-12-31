@@ -1244,13 +1244,15 @@ activity kinds through the profile's `headless.events` projection (`core.queue.A
 `launch.HeadlessBlock`). A line whose kind value matches several kinds gives one entry per kind in the closed order
 `text`, `tool_call`, `tool_result`, `file_changed`, `turn`, and a kind whose required pointer resolves to nothing gives no
 entry. The optional `blocks` member of the events block names a pointer to an array in the line and the kind pointer
-relative to one element: on a line in which that array stands the kind is read per element and the pointers of a kind
-are read in the element, while a turn's usage and stop reason stay pointers into the line; a line without the array is
+relative to one element: on a line in which that array stands the elements give the entries in the array's order and
+the pointers of a kind are read in the element; the line's own kind still gives its `turn` once behind the elements
+when it matches the turn kind and no element gave one, because a turn's usage and stop reason stay pointers into the
+line; a line without the array is
 read as a whole through the line's own kind pointer, and so is a profile without the member (ADR `core-profile/029`,
 link:../../../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR `core-queue/007`]). `map` answers
 the entries in the order of the line, at most `ActivityEventMapper.MAX_ENTRIES_PER_LINE` (256) of them;
-`changedPaths(line)` answers the paths of the line's `file_changed` entries, and `wholeText(line)` joins the texts of
-its text blocks uncut. The mapper reads only the declared pointers: the tool's name and its target, never its arguments,
+`changedPaths(line)` answers the paths of the line's `file_changed` entries from the same admitted entry sequence (a
+path whose entry the bound drops is not registered), and `wholeText(line)` joins the texts of its text blocks uncut. The mapper reads only the declared pointers: the tool's name and its target, never its arguments,
 and the size and failure of a tool result, never its content. A line that matches no mapping is counted, never shown.
 The text of an entry is cut to `ActivityEntry.TEXT_BOUND`; `wholeText(line)` gives the text a line reports uncut, for the
 reply of a chat, which masks and bounds it itself. The mapper is given a line as the worker wrote it. It masks the
@@ -1266,7 +1268,8 @@ only when it gave no entry; an append that fails in the middle of a line resumes
 entry stands twice; the reply of a chat is fed the joined text of the line's text blocks once and the steps of its
 other entries in order, and the file-change observation runs once behind a line, not once per tool result. The
 `batchEntries` of the pump remembers how many entries of the line after `batchSkipped` were committed before a failed
-pass. The pump reads the lines
+pass; it advances from the recorder's write callback once the journal holds the entry and before an off-track report
+can throw, so a retry resumes behind that entry too. The pump reads the lines
 unmasked (`JobLog.readRawLines`), because the stream is one JSON document per line: a mask laid over a line can break
 its document, and a mask over the read window let a quote that one event opened behind a credential label
 (`grep "password='"`) hide every event up to the next quote, uncounted. A raw line does not leave `runtime.worker`. What
@@ -1274,14 +1277,16 @@ leaves is a value: the entry of a line, whose text, targets and model identifier
 by part (`SecretRedactor.redact(ActivityEntry)`), and whose text the pump masks up to the end of a key block that an
 earlier text of the same attempt left open (`SecretRedactor.leavesKeyBlockOpen`, `redactKeyBlockContinuation`), because a
 stream gives the lines of one block as events of their own and two reads of the log can part them anywhere: the mark
-belongs to the attempt, lasts until a text closes the block or the attempt ends, and is kept only behind the append of
-its line, so a repeated pass reads it as it was. A block that never closes masks the later texts of that attempt
+belongs to the attempt, lasts until a text closes the block or the attempt ends, is read from the whole line even when
+the entry bound dropped its text entry, and is kept only behind the append of its line, so a repeated pass reads it as
+it was. A block that never closes masks the later texts of that attempt
 (link:../../../pm-core/doc/adr/core-build/009-the-redactor-shapes-the-diagnostic-redaction-and-the-input-bounds.adoc[ADR core-build/009]); a path for the file-change observation, which
 compares it and writes nothing of it; a model identifier for the watch, which the pump masks before it hands it on; and the whole text of a line for the reply of a chat. A line that matches no mapping is counted, and its content
 is never logged. The feed of a reply is the pump's as well: the composition gives the pump a `ReplyFeed`, which names the
 `core.spi.ChatReplySink` of the reply a `chat-reply` task writes, and the pump calls `text` once with the joined whole
-text of the line's text blocks, neither cut nor masked, and `step` with the kind of every other entry of the line, in
-the order of the lines and entries and after the journal's entries of the line. The reply masks its own text; a piece masked before it reached the reply
+text of the line's text blocks, neither cut nor masked, also when the entry bound drops every text entry, and `step`
+with the kind of every other entry of the line, in the order of the lines and entries and after the journal's entries
+of the line. The reply masks its own text; a piece masked before it reached the reply
 could lose its line, and with it a part of the reply. A line is fed once: it counts as appended before the sink is
 called, so a pass repeated after a sink threw goes on behind it. The offset belongs to the
 attempt it was read for: the pump closes that attempt — its tail and its end — before it reads another task. The

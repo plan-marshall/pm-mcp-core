@@ -41,6 +41,8 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -719,6 +721,165 @@ class RuntimeDrainTest {
                 () -> assertTrue(changes.getFirst().running().contains(second), "the new item is listed"),
                 () -> assertEquals(2, afterSecondChange, "a change within a second is held back"),
                 () -> assertEquals(2, changes.size(), "no announcement follows the end of the drain"));
+    }
+
+    @Test
+    @DisplayName("a failed announcement is logged, retried, and does not end the drain")
+    void failedAnnouncementIsLoggedAndRetried() throws Exception {
+        var instant = new AtomicReference<>(now);
+        var clock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return instant.get();
+            }
+        };
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var first = new DrainParticipant.Running(DrainParticipant.Kind.JOB, job1, "plan:fix-relay");
+        var second = new DrainParticipant.Running(DrainParticipant.Kind.TASK, job2, null);
+        var items = new AtomicReference<List<DrainParticipant.Running>>(List.of(first));
+        var participant = new FakeParticipant(jobs, true) {
+            @Override
+            public Optional<List<Running>> running() {
+                return Optional.of(items.get());
+            }
+
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                entered.countDown();
+                release.await(10, TimeUnit.SECONDS);
+                return true;
+            }
+        };
+        var announced = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
+        var calls = new AtomicInteger();
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+        drain.setListener(changed -> {
+            if (calls.getAndIncrement() == 0) {
+                throw new IllegalStateException(failure);
+            }
+            announced.add(changed);
+        });
+        var thread = Thread.ofVirtual().start(drain::drain);
+        assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
+
+        items.set(List.of(first, second));
+        instant.set(now.plusSeconds(1));
+        drain.pollRunning();
+        var afterFailed = announced.size();
+        drain.pollRunning();
+        var afterRetried = announced.size();
+        release.countDown();
+        thread.join(TimeUnit.SECONDS.toMillis(10));
+        items.set(List.of());
+        instant.set(now.plusSeconds(30));
+        drain.pollRunning();
+
+        assertAll("a failed running-list announcement",
+                () -> assertEquals(0, afterFailed, "a failed announcement records nothing"),
+                () -> assertEquals(1, afterRetried, "the retry announces the changed list"),
+                () -> assertEquals(2, announced.getFirst().running().size(), "the retried list holds both items"),
+                () -> assertEquals(1, announced.size(), "no announcement follows the drain's end"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.RUNNING_LIST_ANNOUNCEMENT_FAILED.format(failure)));
+    }
+
+    @Test
+    @DisplayName("a snapshot read during an earlier drain cannot replace the next drain's baseline")
+    void staleSnapshotDoesNotReplaceTheNextBaseline() throws Exception {
+        var instant = new AtomicReference<>(now);
+        var clock = new Clock() {
+            @Override
+            public ZoneId getZone() {
+                return ZoneOffset.UTC;
+            }
+
+            @Override
+            public Clock withZone(ZoneId zone) {
+                return this;
+            }
+
+            @Override
+            public Instant instant() {
+                return instant.get();
+            }
+        };
+        var first = new DrainParticipant.Running(DrainParticipant.Kind.JOB, job1, "plan:fix-relay");
+        var second = new DrainParticipant.Running(DrainParticipant.Kind.JOB, job2, "plan:fix-relay");
+        var items = new AtomicReference<List<DrainParticipant.Running>>(List.of(first));
+        var blockNextRunning = new AtomicBoolean();
+        var runningEntered = new CountDownLatch(1);
+        var runningRelease = new CountDownLatch(1);
+        var awaitEntered = new AtomicReference<>(new CountDownLatch(1));
+        var awaitRelease = new AtomicReference<>(new CountDownLatch(1));
+        var participant = new FakeParticipant(jobs, true) {
+            @Override
+            public Optional<List<Running>> running() {
+                if (blockNextRunning.getAndSet(false)) {
+                    runningEntered.countDown();
+                    try {
+                        if (!runningRelease.await(10, TimeUnit.SECONDS)) {
+                            return Optional.empty();
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        return Optional.empty();
+                    }
+                }
+                return Optional.of(items.get());
+            }
+
+            @Override
+            public boolean awaitQuiet(Instant deadline) throws InterruptedException {
+                awaitEntered.get().countDown();
+                return awaitRelease.get().await(10, TimeUnit.SECONDS);
+            }
+        };
+        var changes = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+                RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
+        drain.setListener(changes::add);
+        var threadA = Thread.ofVirtual().start(drain::drain);
+        assertTrue(awaitEntered.get().await(10, TimeUnit.SECONDS), "the first drain must reach its wait");
+
+        blockNextRunning.set(true);
+        var stale = Thread.ofVirtual().start(drain::pollRunning);
+        assertTrue(runningEntered.await(10, TimeUnit.SECONDS), "the stale poll must read the running list");
+        assertTrue(drain.withdraw().withdrawn(), "the first drain is withdrawn");
+        threadA.join(TimeUnit.SECONDS.toMillis(10));
+
+        awaitEntered.set(new CountDownLatch(1));
+        awaitRelease.set(new CountDownLatch(1));
+        items.set(List.of(first, second));
+        var threadB = Thread.ofVirtual().start(drain::drain);
+        assertTrue(awaitEntered.get().await(10, TimeUnit.SECONDS), "the second drain must reach its wait");
+        instant.set(now.plusSeconds(1));
+        runningRelease.countDown();
+        stale.join(TimeUnit.SECONDS.toMillis(10));
+        var afterStale = changes.size();
+        items.set(List.of(first));
+        instant.set(now.plusSeconds(2));
+        drain.pollRunning();
+        var afterActual = changes.size();
+        awaitRelease.get().countDown();
+        threadB.join(TimeUnit.SECONDS.toMillis(10));
+
+        assertAll("the stale snapshot of the withdrawn drain",
+                () -> assertEquals(0, afterStale, "the stale snapshot changes nothing"),
+                () -> assertEquals(1, afterActual, "the real change is announced"),
+                () -> assertEquals(List.of(first), changes.getFirst().running(),
+                        "the announcement carries the shorter list"));
     }
 
     @Test

@@ -148,7 +148,11 @@ class AnswerBodyReaderTest {
                 () -> assertEquals(new AnswerBody.NoneFits(1), read("{\"revision\":1,\"none_fits\":true}"),
                         "none_fits reads as the whole-decision answer"),
                 () -> assertEquals(new AnswerBody.Later(3), read("{\"revision\":3,\"later\":true}"),
-                        "later reads as the whole-decision answer"));
+                        "later reads as the whole-decision answer"),
+                () -> assertEquals(new AnswerBody.NoneFits(1), read("{\"revision\":1.0,\"none_fits\":true}"),
+                        "an integral decimal revision reads as the integer"),
+                () -> assertEquals(new AnswerBody.NoneFits(1), read("{\"revision\":1e0,\"none_fits\":true}"),
+                        "an integral exponent revision reads as the integer"));
     }
 
     static List<Arguments> refusals() {
@@ -167,6 +171,9 @@ class AnswerBodyReaderTest {
                         "a missing revision"),
                 Arguments.of("{\"revision\":0,\"none_fits\":true}", "/revision", "a revision below one"),
                 Arguments.of("{\"revision\":\"1\",\"none_fits\":true}", "/revision", "a revision that is no integer"),
+                Arguments.of("{\"revision\":1.5,\"none_fits\":true}", "/revision", "a fractional revision"),
+                Arguments.of("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"value\":1,\"value\":2}]}",
+                        "/parts/0/value", "a repeated member keeps the parser's pointer"),
                 Arguments.of("{\"revision\":1}", "", "a body naming no answer"),
                 Arguments.of("{\"revision\":1,\"none_fits\":true,\"later\":true}", "/later",
                         "two whole-decision answers together"),

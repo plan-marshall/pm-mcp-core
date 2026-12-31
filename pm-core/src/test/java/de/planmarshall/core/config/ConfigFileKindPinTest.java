@@ -255,7 +255,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/profile/harness-profile-v1.schema.json",
                 Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version;"
                         + " amended by ADR core-profile/029",
-                        "f91cd2dc76836368f5f148bc6fb921fbea9b050b873bb0eec84641a0fdcfeee4"));
+                        "d57dac85464ff512df28f57acfe5335ccbf51aff51ecd491a2a52a6838e472c3"));
         pins.put("de/planmarshall/core/queue/activity-entry.schema.json",
                 Pin.changed("pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc",
                         "280cc03652a95bf17ebfa32d2bd84ef5e240477f6119c7a1403624a43a9c192a"));

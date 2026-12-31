@@ -26,8 +26,10 @@ a poll storm and never after the drain ends.
 @Nullable String scope)`, and the method `Optional<List<Running>> running()`. An `Optional.empty()` answer means the
 participant cannot be read: it marks the list incomplete and holds no drain up. No item carries a command line or a
 path: `JobDrainParticipant` reports its job id and scope as `type` or `type:id`, `WorkerDrainParticipant` the task id
-and plan id where the generation has one, and `UpstreamServerRegistry` the instance id and the worker generation id for
-a worker owner, with no scope for a worktree owner so the worktree path never leaves the registry.
+and plan id where the generation has one, and `UpstreamServerRegistry` each tracked instance and each unfinished
+reservation (a spawned reservation by its reserved instance id, one before its launch by its template reference) with
+its id and the worker generation id for a worker owner, with no scope for a worktree owner so the worktree path never
+leaves the registry.
 
 `RuntimeLifecycle.Draining` carries the list, the full count (`runningTotal`) and `runningIncomplete`. Its constructor
 sorts the items by kind, scope with nulls first and id, and cuts the list at `Draining.MAX_RUNNING` (50) entries while
@@ -38,10 +40,13 @@ snapshot.
 `RuntimeDrain` keeps a `Listener` that is told of a changed list at most once a second while the phase is `DRAINING`:
 a virtual watcher polls about every second, and `pollRunning()` (package-private, also for the tests) announces only
 when the snapshot differs from the last one and at least a second has passed since the start or the previous
-announcement. The phase guard runs under the drain's monitor, so no announcement follows the end of the drain or a
-withdrawal. `RuntimeControl` wires the listener to `EventAnnouncer.announce(EventName.RUNTIME_DRAINING)` without
-details; the event stays `runtime.draining` and the status read carries the new list, so no second event name is
-needed.
+announcement. The run current before the snapshot is captured and checked under the drain's monitor with the phase, so
+a snapshot read during an earlier drain cannot become the baseline of its successor, and no announcement follows the
+end of the drain or a withdrawal. A listener that throws is logged (`PM_RUNTIME-196`) and leaves the last announced
+snapshot unchanged, so the watcher survives and announces the changed list on a later poll; `EventAnnouncer.announce`
+states that its implementation may fail with any runtime exception. `RuntimeControl` wires the listener to
+`EventAnnouncer.announce(EventName.RUNTIME_DRAINING)` without details; the event stays `runtime.draining` and the
+status read carries the new list, so no second event name is needed.
 
 == Alternatives Considered
 

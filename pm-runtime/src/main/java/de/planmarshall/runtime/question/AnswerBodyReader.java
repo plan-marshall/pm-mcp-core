@@ -73,6 +73,20 @@ public class AnswerBodyReader {
     private static final List<String> PART_MEMBERS = List.of(QUESTION_ID_MEMBER, BRANCH_KEYS, VALUE, OWN_WORDS, NOTE);
 
     /**
+     * @return the closed root members, in schema order
+     */
+    static List<String> rootMembers() {
+        return ROOT_MEMBERS;
+    }
+
+    /**
+     * @return the closed part members, in schema order
+     */
+    static List<String> partMembers() {
+        return PART_MEMBERS;
+    }
+
+    /**
      * The answer a body carries: the parts of an {@link AnswerRequest}, or the whole decision's _none fits_ or
      * _later_.
      *
@@ -171,8 +185,8 @@ public class AnswerBodyReader {
         JsonNode root;
         try {
             root = JsonDocument.parse(body, "answer body");
-        } catch (ProfileRefusal _) {
-            throw refused("", "the body is not readable JSON");
+        } catch (ProfileRefusal refusal) {
+            throw refused(refusal.pointer(), "the body is not readable JSON");
         }
         if (!root.isObject()) {
             throw refused("", "the body is not a JSON object");
@@ -208,14 +222,17 @@ public class AnswerBodyReader {
         if (node.isEmpty()) {
             throw refused("/" + REVISION, "is missing");
         }
-        if (!node.get().isInteger()) {
+        if (!node.get().isNumber()) {
             throw refused("/" + REVISION, "is not an integer");
         }
-        var value = node.get().integerValue().orElse(-1L);
-        if (value < 1 || value > Integer.MAX_VALUE) {
+        var number = node.get().decimalValue().orElseThrow();
+        if (number.stripTrailingZeros().scale() > 0) {
+            throw refused("/" + REVISION, "is not an integer");
+        }
+        if (number.compareTo(BigDecimal.ONE) < 0 || number.compareTo(BigDecimal.valueOf(Integer.MAX_VALUE)) > 0) {
             throw refused("/" + REVISION, "is not a positive revision");
         }
-        return (int) value;
+        return number.intValueExact();
     }
 
     private static void requireTrue(JsonNode node, String pointer) {

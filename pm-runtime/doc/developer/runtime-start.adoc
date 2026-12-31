@@ -739,10 +739,12 @@ the drain waits for, and a job created after it is among the queued jobs `close(
 
 The other participants name what they still run the same way (link:../adr/runtime-start/039-the-draining-list-is-read-from-the-participants-and-announced-at-most-once-a-second.adoc[ADR
 runtime-start/039]): `WorkerDrainParticipant.running()` lists each non-terminal generation holding a leased task as
-kind `task`, the task id and the plan id where it has one; `UpstreamServerRegistry.running()` lists each tracked and
-started instance as kind `server`, the instance id and, for a worker owner, the worker generation id, while a
-worktree-owned instance carries no scope so no worktree path leaves the registry. A participant that cannot be read
-answers `Optional.empty()`: the list is then marked incomplete and the drain is held by nothing.
+kind `task`, the task id and the plan id where it has one; `UpstreamServerRegistry.running()` lists each tracked
+instance and each reservation not yet registered as kind `server`, with its instance id (a spawned reservation uses the
+reserved instance id and a reservation before its launch names its template reference) and, for a worker owner, the
+worker generation id, while a worktree-owned item carries no scope so no worktree path leaves the registry. A
+participant that cannot be read answers `Optional.empty()`: the list is then marked incomplete and the drain is held by
+nothing.
 
 [#_the_operator_s_control_of_the_runtime]
 == The Operator's Control of the Runtime
@@ -770,7 +772,9 @@ until the runtime update exists; the assembly's status reads the record.
 list incomplete and holds no drain up. `RuntimeDrain.setListener(Listener)` receives the new `draining` record when the
 list has become another one while the drain waits: a virtual watcher polls at most once a second, the first change is
 announced only after a second since the start or the previous announcement, and nothing is announced after the drain's
-end or a withdrawal (`RuntimeDrain.pollRunning()` exposes one poll for tests).
+end or a withdrawal (`RuntimeDrain.pollRunning()` exposes one poll for tests). A snapshot belongs to the run that was
+current when it was read and is ignored by a later drain; a listener that throws is logged (`PM_RUNTIME-196`), does not
+stop the watcher and leaves the changed list for a later poll.
 `RuntimeDrain.Ask` and `RuntimeDrain.Withdrawal`:: The ask (`when` `drain`/`now`, `then` `exit`/`restart`, who asked)
 and the withdrawal answer (`not_withdrawable` for a signal, service-manager or already-stopping drain). A stop with
 `now` cuts the wait to zero (`cutNow()` during a running drain); `withdraw()` reads the participants' `readmit()`,
@@ -792,8 +796,10 @@ one, at most once a second and never after the drain's end. A withdrawal
 whose participant failed to readmit is no refusal: the runtime returns to `running` and both the audit record
 `runtime_stop_withdrawn` and the event `runtime.drain_withdrawn` name the failed participants under
 `RuntimeControl.FAILED_PARTICIPANTS` (the event's details through the single abstract
-`EventAnnouncer.announce(EventName, Map)`; the one-argument call forwards with an empty map). An
-unprivileged caller receives `not_privileged`, nothing is appended, no event is announced and no state changes.
+`EventAnnouncer.announce(EventName, Map)`; the one-argument call forwards with an empty map). An `EventAnnouncer`
+implementation may fail with any runtime exception; a failed `runtime.draining` announcement from the drain's listener
+is logged by the drain and retried on a later poll (above). An unprivileged caller receives `not_privileged`, nothing is
+appended, no event is announced and no state changes.
 `RuntimeResponsiveness`:: `statusOf(RuntimeSelfWatch)` builds the runtime's own status answer: `not responding` with
 the late heartbeat and the age of its last stamp or touch when one is late, `running` with fresh heartbeats.
 `classify(record, processLive, call)` is the pure classifier over values: `not running` without a live recorded

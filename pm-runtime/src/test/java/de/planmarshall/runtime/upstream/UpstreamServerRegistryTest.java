@@ -450,6 +450,87 @@ class UpstreamServerRegistryTest {
     }
 
     @Test
+    @DisplayName("a pending reservation is listed as a server with its owner's safe scope")
+    void pendingReservationIsListed() {
+        var spec = fixtureSpec(State.PER_WORKER, "--stdio");
+        var pin = UpstreamFixture.digest();
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var mark = pool.registry.beginStart(owner);
+        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, spec.reference(), pin, mark);
+        pool.registry.endStart(mark);
+        var reservation = claim.reservation();
+
+        var running = pool.registry.running();
+        pool.registry.cancel(reservation, null);
+
+        assertAll("the pending reservation",
+                () -> assertTrue(running.isPresent(), "the registry is readable"),
+                () -> assertEquals(
+                        List.of(new DrainParticipant.Running(DrainParticipant.Kind.SERVER, spec.reference().text(),
+                                owner.id())),
+                        running.orElseThrow(), "the pending reservation is listed with its owner's scope"));
+    }
+
+    @Test
+    @DisplayName("a spawning reservation is listed by its instance id before registration")
+    void spawningReservationIsListedByIdBeforeRegistration() throws Exception {
+        var spec = fixtureSpec(State.PER_WORKER, "--stdio");
+        var pin = UpstreamFixture.digest();
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var mark = pool.registry.beginStart(owner);
+        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, spec.reference(), pin, mark);
+        pool.registry.endStart(mark);
+        var reservation = claim.reservation();
+        var id = UpstreamServerInstance.newId();
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var spawned = new AtomicReference<Process>();
+        var thread = Thread.ofVirtual().start(() -> {
+            try {
+                spawned.set(pool.registry.launch(reservation, id, pool.termination, () -> {
+                    entered.countDown();
+                    try {
+                        if (!release.await(10, TimeUnit.SECONDS)) {
+                            throw new IllegalStateException("the spawn was not released in time");
+                        }
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("the spawn was interrupted", e);
+                    }
+                    return new ProcessBuilder("/bin/sh", UpstreamFixture.fixtureServer().toString())
+                            .redirectError(ProcessBuilder.Redirect.DISCARD).start();
+                }));
+            } catch (IOException | IllegalStateException _) {
+                // the assertions read what the launch left behind
+            }
+        });
+        try {
+            assertTrue(entered.await(10, TimeUnit.SECONDS), "the spawn of the reservation is in progress");
+            var duringSpawn = pool.registry.running();
+            release.countDown();
+            thread.join(TimeUnit.SECONDS.toMillis(10));
+            var afterSpawn = pool.registry.running();
+
+            assertAll("the spawning reservation",
+                    () -> assertTrue(duringSpawn.isPresent(), "the registry is readable during the spawn"),
+                    () -> assertTrue(duringSpawn.orElseThrow().contains(new DrainParticipant.Running(
+                                    DrainParticipant.Kind.SERVER, id, owner.id())),
+                            "the spawning reservation carries its instance id and scope"),
+                    () -> assertTrue(afterSpawn.isPresent(), "the registry is readable after the spawn"),
+                    () -> assertTrue(afterSpawn.orElseThrow().contains(new DrainParticipant.Running(
+                                    DrainParticipant.Kind.SERVER, id, owner.id())),
+                            "the spawned reservation carries its instance id and scope"));
+        } finally {
+            release.countDown();
+            pool.registry.cancel(reservation, null);
+            var process = spawned.get();
+            if (process != null) {
+                process.destroyForcibly();
+            }
+        }
+    }
+
+    @Test
     @DisplayName("a drain reports an instance that did not end instead of finishing silently")
     void drainReportsUnquietInstance() throws Exception {
         var sleep = FakePmExec.tool("sleep").toString();

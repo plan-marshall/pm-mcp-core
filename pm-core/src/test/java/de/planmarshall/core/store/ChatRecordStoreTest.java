@@ -26,7 +26,10 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -155,6 +158,46 @@ class ChatRecordStoreTest {
                 () -> assertFalse(differs.isPresent(), "another id runs nothing"),
                 () -> assertFalse(closed.isPresent(), "a closed chat runs nothing"),
                 () -> assertFalse(called.get(), "no action runs for a chat that is not open"));
+    }
+
+    @Test
+    @DisplayName("the action holds the subject lock against a concurrent close")
+    void withOpenChatHoldsTheSubjectLockAgainstClose() throws Exception {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+        var secondStore = new ChatRecordStore(root);
+        var opened = store.open(subject, scope, role);
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        var executor = Executors.newFixedThreadPool(2);
+        try {
+            var action = executor.submit(() -> store.withOpenChat(subject, scope, opened.chatId(), () -> {
+                entered.countDown();
+                try {
+                    if (!release.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("the action was not released in time");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("the action was interrupted", e);
+                }
+                return "recorded";
+            }));
+            assertTrue(entered.await(10, TimeUnit.SECONDS), "the action holds the subject lock");
+            var closing = executor.submit(() -> secondStore.close(subject, scope, State.ENDED));
+            assertThrows(TimeoutException.class, () -> closing.get(200, TimeUnit.MILLISECONDS),
+                    "the close waits for the action's lock");
+            release.countDown();
+
+            assertAll("the close waits for the guarded action",
+                    () -> assertEquals("recorded", action.get(10, TimeUnit.SECONDS).orElseThrow(),
+                            "the action answers inside the lock"),
+                    () -> assertEquals(State.ENDED, closing.get(10, TimeUnit.SECONDS).state(),
+                            "the close completes after the action"));
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
     }
 
     private static String danger(AtomicBoolean called) {

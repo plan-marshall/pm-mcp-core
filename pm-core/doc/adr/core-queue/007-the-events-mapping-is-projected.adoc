@@ -30,9 +30,11 @@ profile verification maps a recorded output through the same mapper (`HarnessEve
 A kind value may stand in the `match` of several kinds: the line or the element gives one entry per kind, in the closed
 order `text`, `tool_call`, `tool_result`, `file_changed`, `turn`, and a kind whose required pointer resolves to nothing
 gives no entry (`ActivityEventMapping.kindsOf`; `ActivityEventMapper.map` answers a list in the order of the line, at
-most `MAX_ENTRIES_PER_LINE` = 256). On a line in which the `blocks` array stands, the kind is read per element and the
-pointers of a kind are read in the element; the usage and stop reason of a `turn` stay pointers into the line. A line
-without the array, and a profile without the member, is read through the line's own kind pointer as before. A line
+most `MAX_ENTRIES_PER_LINE` = 256). On a line in which the `blocks` array stands, the elements give the entries in the
+array's order and the pointers of a kind are read in the element; the line's own kind still gives its `turn` once
+behind the elements when it matches the `turn` kind and no element gave one, because the usage and stop reason of a
+`turn` stay pointers into the line. A line without the array, and a profile without the member, is read through the
+line's own kind pointer as before. A line
 whose kind pointer names no mapped kind, that is not a JSON object, or whose kind's required field is absent or of the
 wrong JSON type matches no mapping and is counted only when it gave no entry at all. The pump appends the entries of a
 line in order; a failed append resumes behind the last entry written, so each entry of the line stands once and no

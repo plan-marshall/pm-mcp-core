@@ -86,7 +86,8 @@ public final class RuntimeDrain {
 
     /**
      * The listener the drain tells when the list of what still runs has become another one, at most once a second
-     * while the drain waits, and never after its end.
+     * while the drain waits, and never after its end. A failure the listener throws is logged by the drain and does
+     * not stop the watcher; the changed list is told again on a later poll.
      *
      * @since 0.1
      */
@@ -336,12 +337,17 @@ public final class RuntimeDrain {
     /**
      * Polls the running list once, for the watcher and the tests: when it has become another one and a second has
      * passed since the last announcement or the start, the listener is told the new draining record. Nothing happens
-     * outside the draining phase, so no announcement follows the drain's end or a withdrawal.
+     * outside the draining phase, so no announcement follows the drain's end or a withdrawal, and a snapshot read
+     * during an earlier drain is ignored by the drain that replaced it. A listener that throws is logged and the
+     * changed list is told again on a later poll.
      */
+    // the listener is the assembly's; a failing announcement is logged and the changed list stays for a later poll
+    @SuppressWarnings("java:S1181")
     void pollRunning() {
+        var owner = run.get();
         var snapshot = runningSnapshot();
         synchronized (monitor) {
-            if (phase != Phase.DRAINING || run.get() == null) {
+            if (phase != Phase.DRAINING || run.get() == null || run.get() != owner) {
                 return;
             }
             var now = clock.instant();
@@ -357,8 +363,6 @@ public final class RuntimeDrain {
             if (now.isBefore(since.plusSeconds(1))) {
                 return;
             }
-            lastRunning = snapshot;
-            lastRunningAt = now;
             var current = ask;
             var start = startedAt != null ? startedAt : now;
             var end = deadline != null ? deadline : saturatingDeadline(start, timeout);
@@ -366,7 +370,15 @@ public final class RuntimeDrain {
                     .then(current.then()).startedAt(start).deadline(end).running(snapshot.items())
                     .runningTotal(snapshot.total()).runningIncomplete(snapshot.incomplete()).build();
             // notified under the monitor, so the drain's end or a withdrawal cannot overtake the announcement
-            listener.drainingChanged(changed);
+            try {
+                listener.drainingChanged(changed);
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException failure) {
+                LOGGER.warn(failure, WARN.RUNNING_LIST_ANNOUNCEMENT_FAILED, failure.getMessage());
+                return;
+            }
+            lastRunning = snapshot;
+            lastRunningAt = now;
         }
     }
 

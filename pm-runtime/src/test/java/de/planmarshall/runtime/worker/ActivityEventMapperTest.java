@@ -470,6 +470,47 @@ class ActivityEventMapperTest {
     }
 
     @Test
+    @DisplayName("a blocks line still gives its line-level turn once behind its elements")
+    void blocksLineGivesItsLineLevelTurnOnce() {
+        var mapping = ActivityEventMapping.of(JsonDocument.parse("""
+                {
+                  "kind_pointer": "/type",
+                  "blocks": { "pointer": "/message/content", "kind_pointer": "/type" },
+                  "kinds": {
+                    "text": { "match": ["text"], "text": "/text" },
+                    "tool_call": { "match": ["tool_use"], "tool": "/name", "target": ["/input/path"] },
+                    "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": null },
+                    "file_changed": { "match": ["file"], "path": "/path" },
+                    "turn": { "match": ["assistant", "result"], "stop_reason": "/stop_reason" }
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
+        var mapper = new ActivityEventMapper(mapping, USAGE);
+        var line = """
+                {"type":"assistant","stop_reason":"tool_use","usage":{"input_tokens":5,"output_tokens":2},
+                 "message":{"content":[
+                   {"type":"text","text":"%s"},
+                   {"type":"tool_use","name":"%s","input":{"path":"%s"}},
+                   {"type":"tool_use","name":"%s","input":{"path":"%s"}}]}}
+                """.formatted(shortText, toolName, filePath, command, argumentValue);
+        var mapped = mapper.map(line);
+        var blockTurn = mapper.map("{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"result\"}]}}");
+
+        assertAll("the line turn behind the block entries",
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_CALL,
+                                ActivityEntry.Kind.TOOL_CALL, ActivityEntry.Kind.TURN),
+                        mapped.stream().map(ActivityEventMapper.Mapped::kind).toList(),
+                        "the line turn stands behind the block entries"),
+                () -> assertEquals(ActivityEntry.StopReason.TOOL_USE, mapped.getLast().stopReason(),
+                        "the line turn keeps the line stop reason"),
+                () -> assertTrue(mapped.getLast().usage().contains("\"input_tokens\":5"),
+                        "the line turn keeps the line usage"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TURN),
+                        blockTurn.stream().map(ActivityEventMapper.Mapped::kind).toList(),
+                        "a turn from a block is not doubled by the line"));
+    }
+
+    @Test
     @DisplayName("the whole text joins the texts of the blocks in order")
     void wholeTextJoinsBlocks() {
         var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + shortText
@@ -494,6 +535,34 @@ class ActivityEventMapperTest {
 
         assertEquals(List.of(filePath, other), blockMapper().changedPaths(line),
                 "every changed path is read in the order of the line");
+    }
+
+    @Test
+    @DisplayName("changed paths come only from the entries the per-line bound admits")
+    void changedPathsComeFromAdmittedEntries() {
+        var within = new StringBuilder("{\"message\":{\"content\":[");
+        for (var index = 0; index < ActivityEventMapper.MAX_ENTRIES_PER_LINE - 1; index++) {
+            within.append(index > 0 ? "," : "").append("{\"type\":\"text\",\"text\":\"x\"}");
+        }
+        within.append(",{\"type\":\"file\",\"path\":\"").append(filePath).append("\"}]}}");
+        var beyond = new StringBuilder("{\"message\":{\"content\":[");
+        for (var index = 0; index < ActivityEventMapper.MAX_ENTRIES_PER_LINE; index++) {
+            beyond.append(index > 0 ? "," : "").append("{\"type\":\"text\",\"text\":\"x\"}");
+        }
+        beyond.append(",{\"type\":\"file\",\"path\":\"").append(filePath).append("\"}]}}");
+        var mapper = blockMapper();
+        var withinMapped = mapper.map(within.toString());
+        var beyondMapped = mapper.map(beyond.toString());
+
+        assertAll("the changed paths of the admitted entries",
+                () -> assertEquals(List.of(filePath), mapper.changedPaths(within.toString()),
+                        "a path within the bound is admitted"),
+                () -> assertEquals(ActivityEntry.Kind.FILE_CHANGED, withinMapped.getLast().kind(),
+                        "the file entry is the last admitted entry"),
+                () -> assertEquals(ActivityEventMapper.MAX_ENTRIES_PER_LINE, beyondMapped.size(),
+                        "the per-line bound caps the entries"),
+                () -> assertTrue(mapper.changedPaths(beyond.toString()).isEmpty(),
+                        "a path dropped by the bound is not registered"));
     }
 
     @Test

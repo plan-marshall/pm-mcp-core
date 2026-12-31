@@ -21,10 +21,11 @@ point 1).
 == Decision
 
 `headless.events` gains the optional member `blocks`, an object of two JSON Pointers: `pointer` to an array in the line
-and `kind_pointer` relative to one element of it. On a line in which that array stands, the kind is read per element
-through the block's `kind_pointer` and the kind pointers of that kind are read in the element; the usage and the stop
-reason of a `turn` stay pointers into the line. A line in which the array does not stand is read through the line's own
-`kind_pointer` as before, and so is a profile without the member.
+and `kind_pointer` relative to one element of it. On a line in which that array stands, the elements give the entries
+in the array's order through the block's `kind_pointer` and the kind pointers of that kind are read in the element;
+the line's own kind still gives its `turn` once behind the elements when it matches the `turn` kind and no element gave
+one, because the usage and the stop reason of a `turn` stay pointers into the line. A line in which the array does not
+stand is read through the line's own `kind_pointer` as before, and so is a profile without the member.
 
 A kind value may stand in the `match` of more than one kind: the line or the element then gives one entry per kind, in
 the closed order `text`, `tool_call`, `tool_result`, `file_changed`, `turn`; a kind whose required pointer resolves to
@@ -36,7 +37,7 @@ a line counts as unmapped only when it gave no entry. `HarnessEventVerification`
 
 The schema change is in place under `schema_version: 1` (standing rule R13): `harness-profile-v1.schema.json` gains
 `headless.events.blocks` with the new digest
-`f91cd2dc76836368f5f148bc6fb921fbea9b050b873bb0eec84641a0fdcfeee4`, and the pin of `ConfigFileKindPinTest` names this
+`d57dac85464ff512df28f57acfe5335ccbf51aff51ecd491a2a52a6838e472c3`, and the pin of `ConfigFileKindPinTest` names this
 ADR.
 
 == Alternatives Considered

@@ -206,8 +206,10 @@ that gives only `own_words` carries them for the interpretation as before. The b
 `AnswerBodyReader.MAX_BODY_BYTES` (65,536 bytes) and at `AnswerBodyReader.MAX_PARTS` (6) parts. Every refusal is an
 `AnswerBodyRefusal` naming the JSON Pointer of the member (`/channel`, `/parts/0/question_id`, ...) and a detail that
 repeats no text of the operator: an unknown member (`channel` and `device_id` among them), a body over the bound, a
-question answered twice, options and a value together, neither of them and no own words, a malformed revision, branch
-key, value or text, and a body naming none or more than one of `parts`, `none_fits` and `later`.
+malformed JSON member (the parser's pointer is kept for a repeated member), a question answered twice, options and a
+value together, neither of them and no own words, a malformed revision (an integral decimal spelling such as `1.0` or
+`1e0` is accepted, a fractional one refused), branch key, value or text, and a body naming none or more than one of
+`parts`, `none_fits` and `later`.
 
 == Testing
 

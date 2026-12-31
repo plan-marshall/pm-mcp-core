@@ -635,7 +635,7 @@ The assembly `pm-mcp-server` and its model-facing content, the default `.pmwf` u
 
 |The composite job of `finalize.land-main` and its retry of a refused lease
 |PLAN-CL-126 deliverable 5
-|The unit text `finalize.land-main` with its `composite_job` and its retry of a refused lease within the compiled server-rule retry budget: it calls `git.commit_and_push` with `push_target: base` and the explicit lease of the observed base commit, whose refused lease is `GitOperations.PushOutcome.LEASE_REFUSED`; the engine holds the push operation and the retry budget, and the unit text that loops the rebase and push is owed here.
+|The unit text `finalize.land-main` with its `composite_job` and its retry of a refused lease within the compiled server-rule retry budget: it calls `git.commit_and_push` with `push_target: base` and the explicit lease of the observed base commit, whose refused lease is `GitOutcome.LEASE_REFUSED`; the engine holds the push operation and the retry budget, and the unit text that loops the rebase and push is owed here.
 |`plan-marshall-mcp` (`default-units-and-drift-tests`)
 |`finalize-pipeline-and-merge`
 

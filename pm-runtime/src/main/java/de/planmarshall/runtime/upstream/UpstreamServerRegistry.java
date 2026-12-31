@@ -427,6 +427,7 @@ public final class UpstreamServerRegistry implements DrainParticipant {
             if (reservation.ended) {
                 throw new IllegalStateException("The upstream server start ended before its process could spawn");
             }
+            reservation.instanceId = instanceId;
         }
         var spawned = new Spawned(instanceId, spawner.launch(), termination);
         synchronized (this) {
@@ -575,10 +576,14 @@ public final class UpstreamServerRegistry implements DrainParticipant {
 
     @Override
     public synchronized Optional<List<Running>> running() {
-        var items = new ArrayList<Running>();
-        tracked.forEach((id, instance) -> items.add(new Running(Kind.SERVER, id, scopeOf(instance.owner()))));
-        unended.keySet().forEach(id -> items.add(new Running(Kind.SERVER, id, null)));
-        return Optional.of(List.copyOf(items));
+        var items = new LinkedHashMap<String, Running>();
+        tracked.forEach((id, instance) -> items.put(id, new Running(Kind.SERVER, id, scopeOf(instance.owner()))));
+        for (var reservation : reservations) {
+            var id = reservation.runningId();
+            items.putIfAbsent(id, new Running(Kind.SERVER, id, scopeOf(reservation.owner)));
+        }
+        unended.keySet().forEach(id -> items.putIfAbsent(id, new Running(Kind.SERVER, id, null)));
+        return Optional.of(List.copyOf(items.values()));
     }
 
     /** A worker owner scopes its server by its generation id; a worktree owner has no scope that is no path. */
@@ -802,11 +807,20 @@ public final class UpstreamServerRegistry implements DrainParticipant {
         private final Key key;
         private final CompletableFuture<UpstreamServerInstance> started = new CompletableFuture<>();
         private @Nullable Spawned spawned;
+        private @Nullable String instanceId;
         private boolean ended;
 
         private Reservation(UpstreamServerOwner owner, Key key) {
             this.owner = owner;
             this.key = key;
+        }
+
+        /** @return the reserved instance id when its launch assigned one, else its template reference as the id */
+        private String runningId() {
+            if (spawned != null) {
+                return spawned.instanceId();
+            }
+            return instanceId != null ? instanceId : key.reference().text();
         }
 
         private Key key() {

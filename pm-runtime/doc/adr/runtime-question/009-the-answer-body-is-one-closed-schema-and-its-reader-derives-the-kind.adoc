@@ -30,12 +30,14 @@ members: the runtime derives the channel from the transport, and `AnswerBodyRead
 words stay on the `PartAnswer` for the route to hand to the interpretation as before).
 
 `AnswerBodyReader.read(byte[])` turns the body into `AnswerBody.Parts(revision, Map<String, PartAnswer>)`, or into
-`AnswerBody.NoneFits(revision)` or `AnswerBody.Later(revision)`. The body is bounded at
+`AnswerBody.NoneFits(revision)` or `AnswerBody.Later(revision)`. An integral decimal spelling of the revision (`1.0`,
+`1e0`) is the same integer; a fractional or non-numeric one is refused. The body is bounded at
 `AnswerBodyReader.MAX_BODY_BYTES` (65,536 bytes) and at `AnswerBodyReader.MAX_PARTS` (6) parts. Every refusal is an
 `AnswerBodyRefusal` naming the JSON Pointer of the member and a detail free of the operator's text: an unknown member
-(`channel` and `device_id` among them), a body over the bound, a part twice on the same question id, options and a
-value together, neither of them and no own words, a malformed revision, branch key, value or text, and a body naming
-none or more than one of `parts`, `none_fits` and `later`. The schema is a wire contract without `format_version`; its
+(`channel` and `device_id` among them), a body over the bound, a malformed or duplicate JSON member (whose pointer the
+parser keeps), a part twice on the same question id, options and a value together, neither of them and no own words, a
+malformed revision, branch key, value or text, and a body naming none or more than one of `parts`, `none_fits` and
+`later`. The schema is a wire contract without `format_version`; its
 pin in `ConfigFileKindPinTest` is unversioned and names this ADR and the schema's new digest
 `9eade7e36e688fbab0f43417dc11033aef8c723c359ff5a267e3e7d1974693a9`.
 

@@ -1410,7 +1410,11 @@ class WorkerActivityPumpTest {
 
     private static WorkerActivityPump blockPump(ActivityJournal journal, WorkerActivityPump.ReplyFeed replies,
             @Nullable FileChangeObserver observer) {
-        var protocol = noSignals();
+        return blockPump(journal, replies, observer, noSignals());
+    }
+
+    private static WorkerActivityPump blockPump(ActivityJournal journal, WorkerActivityPump.ReplyFeed replies,
+            @Nullable FileChangeObserver observer, WorkerProtocol protocol) {
         var role = OffTrackDetectorTest.role(Map.of());
         var recorder = new ActivityRecorder(journal,
                 queueTaskId -> facts(1, role), protocol, new OffTrackDetector(), InstantSource.fixed(AT));
@@ -1514,6 +1518,82 @@ class WorkerActivityPumpTest {
         assertAll("the reply of a line of blocks",
                 () -> assertEquals(List.of(text + second), pieces.getValues(),
                         "the texts of the blocks are joined and fed once"),
+                () -> EasyMock.verify(reply));
+    }
+
+    @Test
+    @DisplayName("an off-track report after the commit does not repeat the entry on the retry")
+    void reportThrowingAfterCommitDoesNotRepeatTheEntry(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var failure = Generators.letterStrings(8, 24).next();
+        seedEditChurn(journal, task, file);
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + text
+                + "\"},{\"type\":\"file\",\"path\":\"" + file + "\"}]}}");
+        var pump = blockPump(journal, _ -> Optional.empty(), null, offTrackFailingOnce(failure));
+        var jobLog = new JobLog(log);
+
+        var thrown = assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+                "the report of the second entry fails after the commit");
+        pump.pump(task, generation, 1, jobLog);
+
+        var harness = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.HARNESS).toList();
+        assertAll("the retried line after a failed report",
+                () -> assertEquals(failure, thrown.getMessage(), "the failure is the report's own"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.FILE_CHANGED),
+                        harness.stream().map(ActivityEntry::kind).toList(),
+                        "each entry of the line stands once"),
+                () -> assertEquals(2, harness.size(), "no entry is appended twice after the report failed"));
+    }
+
+    @Test
+    @DisplayName("a key block opened past the entry bound still masks the following line")
+    void keyBlockOpenedPastTheEntryBoundStillMasks(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var body = Generators.letterStrings(12, 30).next();
+        var blocks = new StringBuilder("{\"message\":{\"content\":[");
+        for (var index = 0; index < ActivityEventMapper.MAX_ENTRIES_PER_LINE; index++) {
+            blocks.append(index > 0 ? "," : "")
+                    .append("{\"type\":\"tool_use\",\"name\":\"t").append(index).append("\",\"input\":{}}");
+        }
+        blocks.append(",{\"type\":\"text\",\"text\":\"-----BEGIN PRIVATE KEY----- ").append(body).append("\"}]}}");
+        append(log, blocks.toString());
+        append(log, "{\"type\":\"text\",\"text\":\"" + body + "\"}");
+        var pump = blockPump(journal, null);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var stored = String.valueOf(journal.entries(task));
+        assertFalse(stored.contains(body), "the body behind a dropped begin marker is masked");
+    }
+
+    @Test
+    @DisplayName("a reply gets the line text even when the entry bound drops every text entry")
+    void replyGetsTheTextBehindTheEntryBound(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var blocks = new StringBuilder("{\"message\":{\"content\":[");
+        for (var index = 0; index < ActivityEventMapper.MAX_ENTRIES_PER_LINE; index++) {
+            blocks.append(index > 0 ? "," : "")
+                    .append("{\"type\":\"tool_use\",\"name\":\"t").append(index).append("\",\"input\":{}}");
+        }
+        blocks.append(",{\"type\":\"text\",\"text\":\"").append(text).append("\"}]}}");
+        append(log, blocks.toString());
+        var pieces = EasyMock.<String>newCapture(CaptureType.ALL);
+        ChatReplySink reply = createMock(ChatReplySink.class);
+        reply.text(EasyMock.capture(pieces));
+        expectLastCall().once();
+        reply.step(anyObject(ActivityEntry.Kind.class));
+        expectLastCall().times(ActivityEventMapper.MAX_ENTRIES_PER_LINE);
+        replay(reply);
+        var pump = blockPump(journal, _ -> Optional.of(reply), null);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        assertAll("the reply of a line whose text entry was dropped",
+                () -> assertEquals(List.of(text), pieces.getValues(), "the whole text is fed once"),
                 () -> EasyMock.verify(reply));
     }
 

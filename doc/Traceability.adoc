@@ -1708,7 +1708,7 @@ link:../pm-runtime/src/test/java/de/planmarshall/runtime/config/ConfigFileKindPi
 
 Documentation: link:../pm-runtime/doc/developer/runtime-question.adoc[The Question Package Developer Guide],
 link:../pm-runtime/doc/adr/runtime-question/009-the-answer-body-is-one-closed-schema-and-its-reader-derives-the-kind.adoc[ADR runtime-question/009],
-link:../pm-core/doc/developer/core-store.adoc#_question_records[Scope Stores Developer Guide § Question Records]
+link:../pm-core/doc/developer/core-store.adoc#_question_log[Scope Stores Developer Guide § The Question Log]
 
 [#PM-WF-13]
 === PM-WF-13: Finalize Step Ordering Bands, Verdict Currency & Pre-Merge Barrier
@@ -2620,13 +2620,15 @@ link:../pm-workflow/doc/adr/workflow-epic/014-the-epic-branch-resync-is-a-merge-
 link:../pm-workflow/doc/adr/workflow-land/001-a-landing-is-stamped-from-the-observed-pull-request.adoc[ADR workflow-land/001],
 link:../pm-core/doc/adr/core-store/129-the-epic-landing-state-is-one-project-level-record-under-the-epics-worktree-lock.adoc[ADR core-store/129]
 
-Implementation (the readings of a register review and the landing submit, PLAN-CL-126 deliverable 5: the reading of a
-register's review takes `disposition_origin` from `ReviewDraft.Item.origin()` (`ChatOrigin`), `draft` from the promoted
-item's `ReviewDraft.Item.disposition().row()` (`DraftedRow`, named by `ReviewDraft.Item.itemId()`), and `read_back` from
-`ReviewDraft.ProposedChange` (`ReviewDraft.propose`, the item id, the previous and proposed disposition, whose rewritten
-text is the proposed edit's statement and rules); `submit_landing` submits its findings and watches through
-`EpicRegisters.submit` with the origin `LANDING` and the plan id, the same registration as `submit:register_item`, and
-has no link registration of its own):
+Implementation (the readings of a register review and the registration a landing submit calls, PLAN-CL-126 deliverable
+5: the reading of a register's review takes `disposition_origin` from `ReviewDraft.Item.origin()` (`ChatOrigin`),
+`draft` from the promoted item's `ReviewDraft.Item.disposition().row()` (`DraftedRow`, named by
+`ReviewDraft.Item.itemId()`), and `read_back` from `ReviewDraft.ProposedChange` (`ReviewDraft.propose`, the item id, the
+previous and proposed disposition, whose rewritten text is the proposed edit's statement and rules);
+`EpicRegisters.submit` accepts the supplied origin `LANDING` with the plan id, the same registration as
+`submit:register_item`. The `submit_landing` integration that reads its findings and watches and calls that method,
+with the semantic landing analysis and downstream impact judgment, is owed to `plan-marshall-mcp`; this repository
+holds no `submit_landing` unit and no link registration of its own for it):
 link:../pm-core/src/main/java/de/planmarshall/core/store/ReviewDraft.java[ReviewDraft],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRegisters.java[EpicRegisters],
 link:../pm-core/src/main/java/de/planmarshall/core/store/EpicRegisterItem.java[EpicRegisterItem]
@@ -4033,11 +4035,13 @@ Documentation: link:../pm-runtime/doc/developer/runtime-job.adoc#_speech_jobs_lo
 link:../pm-runtime/doc/adr/runtime-job/030-the-speech-job-budget-and-provider-destination.adoc[ADR runtime-job/030],
 link:../pm-runtime/doc/adr/runtime-job/038-the-speech-call-names-its-model-and-the-model-is-verified.adoc[ADR runtime-job/038]
 
-Implementation (the place of a reply piece and the chat-id check, PLAN-CL-126 deliverable 4: `ChatReply.Events.delta`
-carries `offset`, the length of the text announced before the piece in UTF-16 code units, so the pieces laid at their
-offsets give the whole reply text; `ChatRecordStore.withOpenChat` checks a message's `chat_id` under the record's lock
-and runs the turn's record inside it, so a different chat answers `409` `conflict`, and the chat's `can_propose_revision` comes from
-`RevisionWindow.contains(planStatus)` and the routed role of `ChatRouting.route(subject)`):
+Implementation (the place of a reply piece and the chat-id check reading, PLAN-CL-126 deliverable 4:
+`ChatReply.Events.delta` carries `offset`, the length of the text announced before the piece in UTF-16 code units, so
+the pieces laid at their offsets give the whole reply text; `ChatRecordStore.withOpenChat` checks a message's `chat_id`
+under the record's lock and runs the supplied action inside that lock, so a route can refuse a different chat with
+`409` `conflict` before recording a turn. The `message` route with that answer, the `can_propose_revision` response
+member (from `RevisionWindow.contains(planStatus)` and the routed role of `ChatRouting.route(subject)`) and their
+wiring are owed to `plan-marshall-mcp`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatReply.java[ChatReply],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecordStore.java[ChatRecordStore],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/engine/RevisionWindow.java[RevisionWindow],

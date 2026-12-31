@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.Builder;
 import org.jspecify.annotations.Nullable;
@@ -111,10 +112,11 @@ public final class ActivityEventMapper {
      * Maps one line onto its activity entries, in the order of the line: a profile without the {@code blocks} member
      * (or a line in which its array does not stand) gives one entry per kind the line's kind value selects; a line
      * whose array stands gives the entries of the elements in the array's order, each element read through the block
-     * kind pointer and the kind pointers in the element. A value that selects more than one kind gives one entry per
-     * kind, in the closed order {@code text}, {@code tool_call}, {@code tool_result}, {@code file_changed},
-     * {@code turn}; a kind whose required pointer resolves to nothing gives no entry. At most
-     * {@value #MAX_ENTRIES_PER_LINE} entries are answered per line.
+     * kind pointer and the kind pointers in the element, and the line's own kind still gives its {@code turn} once
+     * behind the elements when it selects that kind and no element gave one, because the usage and stop reason stay
+     * pointers into the line. A value that selects more than one kind gives one entry per kind, in the closed order
+     * {@code text}, {@code tool_call}, {@code tool_result}, {@code file_changed}, {@code turn}; a kind whose required
+     * pointer resolves to nothing gives no entry. At most {@value #MAX_ENTRIES_PER_LINE} entries are answered per line.
      *
      * @param line the line of the output stream
      * @return the mapped entries in the order of the line; empty when the line matches no mapping
@@ -138,41 +140,74 @@ public final class ActivityEventMapper {
         if (root == null) {
             return List.of();
         }
-        var entries = new ArrayList<Mapped>();
+        return admitted(root, keyBlockOpen).stream().map(Admitted::entry).toList();
+    }
+
+    /** One admitted entry and, for a changed path, the raw path the observation compares with git's. */
+    private record Admitted(Mapped entry, @Nullable String rawPath) {
+    }
+
+    /**
+     * The entries a line admits, in the order of the line, within the per-line bound; the same admission decides the
+     * raw changed paths, so a path whose entry the bound drops is never registered as the harness's write.
+     */
+    private List<Admitted> admitted(JsonNode root, boolean keyBlockOpen) {
+        var admitted = new ArrayList<Admitted>();
         var blocks = mapping.blocks();
         if (blocks != null) {
             var elements = resolve(root, blocks.pointer()).filter(JsonNode::isArray).orElse(null);
             if (elements != null) {
+                var lineKind = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
+                var lineTurn = lineKind != null && mapping.kindsOf(lineKind).contains(ActivityEntry.Kind.TURN);
+                var limit = lineTurn ? MAX_ENTRIES_PER_LINE - 1 : MAX_ENTRIES_PER_LINE;
                 var open = keyBlockOpen;
+                var turnFromBlock = false;
                 for (var element : elements.elements()) {
-                    if (entries.size() >= MAX_ENTRIES_PER_LINE) {
+                    if (admitted.size() >= limit) {
                         break;
                     }
                     var kindValue = resolve(element, blocks.kindPointer()).flatMap(JsonNode::text).orElse(null);
                     for (var kind : mapping.kindsOf(kindValue)) {
-                        if (entries.size() >= MAX_ENTRIES_PER_LINE) {
+                        if (admitted.size() >= limit) {
                             break;
                         }
                         var entry = mapKind(kind, element, root, open);
                         if (entry.isPresent()) {
-                            entries.add(entry.get());
+                            admitted.add(admitted(entry.get(), kind, mapping.kinds().get(kind), element));
                             if (kind == ActivityEntry.Kind.TEXT) {
                                 open = leavesKeyBlockOpen(element, mapping.kinds().get(kind), open);
+                            } else if (kind == ActivityEntry.Kind.TURN) {
+                                turnFromBlock = true;
                             }
                         }
                     }
                 }
-                return List.copyOf(entries);
+                if (lineTurn && !turnFromBlock) {
+                    var declaration = mapping.kinds().get(ActivityEntry.Kind.TURN);
+                    turn(root, declaration).ifPresent(entry -> admitted.add(new Admitted(entry, null)));
+                }
+                return List.copyOf(admitted);
             }
         }
         var kindValue = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
         for (var kind : mapping.kindsOf(kindValue)) {
-            if (entries.size() >= MAX_ENTRIES_PER_LINE) {
+            if (admitted.size() >= MAX_ENTRIES_PER_LINE) {
                 break;
             }
-            mapKind(kind, root, root, keyBlockOpen).ifPresent(entries::add);
+            var declaration = mapping.kinds().get(kind);
+            mapKind(kind, root, root, keyBlockOpen)
+                    .ifPresent(entry -> admitted.add(admitted(entry, kind, declaration, root)));
         }
-        return List.copyOf(entries);
+        return List.copyOf(admitted);
+    }
+
+    private static Admitted admitted(Mapped entry, ActivityEntry.Kind kind, KindMapping declaration,
+            JsonNode fieldRoot) {
+        var rawPath = kind == ActivityEntry.Kind.FILE_CHANGED
+                ? resolve(fieldRoot, declaration.pathPointer()).flatMap(JsonNode::text)
+                        .map(path -> cutChars(path, ActivityEntry.PATH_BOUND)).orElse(null)
+                : null;
+        return new Admitted(entry, rawPath);
     }
 
     private Optional<Mapped> mapKind(ActivityEntry.Kind kind, JsonNode fieldRoot, JsonNode lineRoot,
@@ -257,9 +292,10 @@ public final class ActivityEventMapper {
     }
 
     /**
-     * Reads the paths of the {@code file_changed} entries of a line as the harness reported them, in the order of the
-     * line, for the file-change observation, which compares them with the paths git names and writes nothing of them:
-     * a masked path would no longer match, and the same write would be reported twice.
+     * Reads the paths of the {@code file_changed} entries the line admits, as the harness reported them, in the order
+     * of the line, for the file-change observation, which compares them with the paths git names and writes nothing of
+     * them: a masked path would no longer match, and the same write would be reported twice. The admission is the one
+     * of {@link #map(String)}, so a path whose entry the per-line bound drops is not registered.
      *
      * @param line the line of the output stream, unmasked
      * @return the paths, cut to their bound and not masked; empty for a line without a changed path
@@ -269,29 +305,7 @@ public final class ActivityEventMapper {
         if (root == null) {
             return List.of();
         }
-        var paths = new ArrayList<String>();
-        var blocks = mapping.blocks();
-        if (blocks != null) {
-            var elements = resolve(root, blocks.pointer()).filter(JsonNode::isArray).orElse(null);
-            if (elements != null) {
-                for (var element : elements.elements()) {
-                    var kindValue = resolve(element, blocks.kindPointer()).flatMap(JsonNode::text).orElse(null);
-                    if (mapping.kindsOf(kindValue).contains(ActivityEntry.Kind.FILE_CHANGED)) {
-                        resolve(element, mapping.kinds().get(ActivityEntry.Kind.FILE_CHANGED).pathPointer())
-                                .flatMap(JsonNode::text)
-                                .map(path -> cutChars(path, ActivityEntry.PATH_BOUND))
-                                .ifPresent(paths::add);
-                    }
-                }
-                return List.copyOf(paths);
-            }
-        }
-        var kindValue = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
-        if (mapping.kindsOf(kindValue).contains(ActivityEntry.Kind.FILE_CHANGED)) {
-            resolve(root, mapping.kinds().get(ActivityEntry.Kind.FILE_CHANGED).pathPointer()).flatMap(JsonNode::text)
-                    .map(path -> cutChars(path, ActivityEntry.PATH_BOUND)).ifPresent(paths::add);
-        }
-        return List.copyOf(paths);
+        return admitted(root, false).stream().map(Admitted::rawPath).filter(Objects::nonNull).toList();
     }
 
     private static Optional<String> reportedText(JsonNode root, KindMapping declaration) {
