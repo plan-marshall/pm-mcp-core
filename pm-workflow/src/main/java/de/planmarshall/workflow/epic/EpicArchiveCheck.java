@@ -60,6 +60,8 @@ public final class EpicArchiveCheck {
     private static final String REGISTER_DETAIL = "register.jsonl";
     private static final String LEDGER_DETAIL = "ledger";
     private static final String REVIEW_DETAIL = "completion_review";
+    private static final String KEPT_FINDINGS = "keptFindings";
+    private static final String WATCHES = "watches";
 
     /**
      * The inputs of one archive check.
@@ -125,8 +127,8 @@ public final class EpicArchiveCheck {
 
         /** Validates the non-null components and copies the collections. */
         public Through {
-            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, "keptFindings"));
-            watches = List.copyOf(Objects.requireNonNull(watches, "watches"));
+            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, KEPT_FINDINGS));
+            watches = List.copyOf(Objects.requireNonNull(watches, WATCHES));
         }
     }
 
@@ -144,8 +146,8 @@ public final class EpicArchiveCheck {
         /** Validates the non-null components and copies the collections. */
         public CompletionReviewPending {
             open = List.copyOf(Objects.requireNonNull(open, "open"));
-            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, "keptFindings"));
-            watches = List.copyOf(Objects.requireNonNull(watches, "watches"));
+            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, KEPT_FINDINGS));
+            watches = List.copyOf(Objects.requireNonNull(watches, WATCHES));
         }
     }
 
@@ -163,8 +165,8 @@ public final class EpicArchiveCheck {
         /** Validates the non-null components and copies the collections. */
         public NotThrough {
             open = List.copyOf(Objects.requireNonNull(open, "open"));
-            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, "keptFindings"));
-            watches = List.copyOf(Objects.requireNonNull(watches, "watches"));
+            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, KEPT_FINDINGS));
+            watches = List.copyOf(Objects.requireNonNull(watches, WATCHES));
         }
     }
 

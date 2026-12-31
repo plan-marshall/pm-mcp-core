@@ -453,7 +453,7 @@ class ReviewProposalsTest {
 
     @Test
     @DisplayName("a submit in a released project is refused project_released")
-    void submitInAReleasedProjectIsRefused() throws Exception {
+    void submitInAReleasedProjectIsRefused() {
         var item = openFinding();
 
         var result = proposals(true).submit(Register.FINDINGS, List.of(proposal(item, KEEP)));

@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 
@@ -144,40 +145,61 @@ public final class EpicCancel {
         Objects.requireNonNull(request, "request");
         var header = archiveLedger.readHeader().orElse(null);
         if (header == null) {
-            if (!archiveLedger.archivedLedgerExists()) {
-                return new Refused(UNKNOWN_SCOPE);
-            }
-            return new Refused((request.projectReleased() ? PlanActRefusal.PROJECT_RELEASED
-                    : PlanActRefusal.EPIC_ENDED).wireName());
+            return missingHeaderRefusal(request);
         }
-        var persisted = new WorkflowStatusStore(JournalScope.epic(base, projectId, epicId)).read().orElse(null);
-        var effectiveMachineReason = persisted != null && persisted.terminalReason() != null
-                ? persisted.terminalReason() : machineTerminalReason;
-        var actRefusal = EpicActGuard.refusal(header, effectiveMachineReason, request.projectReleased(),
-                EpicAct.CANCEL);
+        var actRefusal = cancelRefusal(header, request);
         if (actRefusal.isPresent()) {
-            return new Refused(actRefusal.get().wireName());
+            return new Refused(actRefusal.get());
         }
         var archivePrecheck = archiveLedger.precheck(TerminalReason.CANCELLED, request.at());
         if (archivePrecheck.isPresent()) {
             return new Refused(archivePrecheck.get());
         }
         var cancelledPlans = new ArrayList<String>();
-        if (request.plans() == PlanDisposition.CANCEL_PLANS) {
-            for (var planId : request.planIds()) {
-                var planRequest = ScopeEnd.PlanEnd.builder()
-                        .planId(planId)
-                        .outcome(ScopeEnd.Outcome.CANCELLED)
-                        .reason(request.reason())
-                        .channel(request.channel())
-                        .deviceId(request.deviceId())
-                        .build();
-                if (!(planEnds.endPlan(planRequest) instanceof ScopeEnd.Ended)) {
-                    return new Refused(PLAN_END_REFUSED);
-                }
-                cancelledPlans.add(planId);
-            }
+        var planRefusal = cancelPlans(request, cancelledPlans);
+        if (planRefusal.isPresent()) {
+            return new Refused(planRefusal.get());
         }
+        return archiveCancelled(request, cancelledPlans);
+    }
+
+    private Result missingHeaderRefusal(Request request) {
+        if (!archiveLedger.archivedLedgerExists()) {
+            return new Refused(UNKNOWN_SCOPE);
+        }
+        var refusal = request.projectReleased() ? PlanActRefusal.PROJECT_RELEASED : PlanActRefusal.EPIC_ENDED;
+        return new Refused(refusal.wireName());
+    }
+
+    private Optional<String> cancelRefusal(EpicHeader header, Request request) {
+        var persisted = new WorkflowStatusStore(JournalScope.epic(base, projectId, epicId)).read().orElse(null);
+        var effectiveMachineReason = persisted != null && persisted.terminalReason() != null
+                ? persisted.terminalReason() : machineTerminalReason;
+        return EpicActGuard.refusal(header, effectiveMachineReason, request.projectReleased(), EpicAct.CANCEL)
+                .map(PlanActRefusal::wireName);
+    }
+
+    private Optional<String> cancelPlans(Request request, List<String> cancelledPlans) {
+        if (request.plans() != PlanDisposition.CANCEL_PLANS) {
+            return Optional.empty();
+        }
+        for (var planId : request.planIds()) {
+            var planRequest = ScopeEnd.PlanEnd.builder()
+                    .planId(planId)
+                    .outcome(ScopeEnd.Outcome.CANCELLED)
+                    .reason(request.reason())
+                    .channel(request.channel())
+                    .deviceId(request.deviceId())
+                    .build();
+            if (!(planEnds.endPlan(planRequest) instanceof ScopeEnd.Ended)) {
+                return Optional.of(PLAN_END_REFUSED);
+            }
+            cancelledPlans.add(planId);
+        }
+        return Optional.empty();
+    }
+
+    private Result archiveCancelled(Request request, List<String> cancelledPlans) {
         var withdrawn = protocol.endEpic(epicId, request.at());
         var workersEnded = WorkersEnded.of(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL,
                 request.at())));

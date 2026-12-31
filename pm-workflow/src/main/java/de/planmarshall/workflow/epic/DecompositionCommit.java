@@ -139,6 +139,7 @@ public final class DecompositionCommit {
      * @param projectReleased       whether the project is released now, handed in by the caller
      * @param hook                  a hook called after each step, or {@code null}
      */
+    @SuppressWarnings("java:S107") // the commit's runtime seams, the end facts and the optional hook stay explicit
     public DecompositionCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager,
             AuditSink auditSink, Clock clock, @Nullable String machineTerminalReason, boolean projectReleased,
             @Nullable CrashHook hook) {

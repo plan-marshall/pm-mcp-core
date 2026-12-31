@@ -193,6 +193,7 @@ public final class ReviewCommit {
      * @param projectReleased       whether the project is released now, handed in by the caller
      * @param hook                  a hook called after each write, or {@code null}
      */
+    @SuppressWarnings("java:S107") // the commit's runtime seams, the end facts and the optional hook stay explicit
     public ReviewCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager, AuditSink auditSink,
             Clock clock, @Nullable String machineTerminalReason, boolean projectReleased, @Nullable WriteHook hook) {
         this.ledgerDirectory = Objects.requireNonNull(ledgerDirectory, "ledgerDirectory").toAbsolutePath().normalize();
