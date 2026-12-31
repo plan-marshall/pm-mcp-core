@@ -88,6 +88,10 @@ class QuestionAnswerSchemaParityTest {
         var maxParts = number(parts.get("maxItems"));
         var acceptedParts = partsBody(maxParts);
         var refusedParts = partsBody(maxParts + 1);
+        var acceptedOwnWords = ownWordsBody(ownWords);
+        var refusedOwnWords = ownWordsBody(ownWords + 1);
+        var acceptedNote = noteBody(note);
+        var refusedNote = noteBody(note + 1);
 
         assertAll("the schema bounds equal the reader's bounds",
                 () -> assertEquals(AnswerBodyReader.MAX_PARTS, maxParts, "the part limit is the reader's bound"),
@@ -95,16 +99,16 @@ class QuestionAnswerSchemaParityTest {
                         "the reader accepts the schema's part limit"),
                 () -> assertThrows(AnswerBodyRefusal.class, () -> read(refusedParts),
                         "the reader refuses one part over the schema limit"),
-                () -> assertEquals(ownWords, assertInstanceOf(AnswerBody.Parts.class, read(ownWordsBody(ownWords)),
+                () -> assertEquals(ownWords, assertInstanceOf(AnswerBody.Parts.class, read(acceptedOwnWords),
                                 "the reader accepts own words at the schema's bound").parts().get("Q-001").ownWords()
                                 .length(),
                         "the own words bound is the schema's"),
-                () -> assertThrows(AnswerBodyRefusal.class, () -> read(ownWordsBody(ownWords + 1)),
+                () -> assertThrows(AnswerBodyRefusal.class, () -> read(refusedOwnWords),
                         "the reader refuses own words over the schema's bound"),
-                () -> assertEquals(note, assertInstanceOf(AnswerBody.Parts.class, read(noteBody(note)),
+                () -> assertEquals(note, assertInstanceOf(AnswerBody.Parts.class, read(acceptedNote),
                                 "the reader accepts a note at the schema's bound").parts().get("Q-001").note().length(),
                         "the note bound is the schema's"),
-                () -> assertThrows(AnswerBodyRefusal.class, () -> read(noteBody(note + 1)),
+                () -> assertThrows(AnswerBodyRefusal.class, () -> read(refusedNote),
                         "the reader refuses a note over the schema's bound"));
     }
 

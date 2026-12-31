@@ -108,8 +108,8 @@ public final class RuntimeDrain {
     private final Clock clock;
     private final AtomicReference<CompletableFuture<Outcome>> run = new AtomicReference<>();
     private final AtomicInteger withdrawals = new AtomicInteger();
-    private volatile Listener listener = _ -> {
-    };
+    private final AtomicReference<Listener> listener = new AtomicReference<>(_ -> {
+    });
     private @Nullable RunningSnapshot lastRunning;
     private @Nullable Instant lastRunningAt;
 
@@ -299,7 +299,7 @@ public final class RuntimeDrain {
      * @throws NullPointerException if the listener is {@code null}
      */
     public void setListener(Listener listener) {
-        this.listener = Objects.requireNonNull(listener, "listener");
+        this.listener.set(Objects.requireNonNull(listener, "listener"));
     }
 
     /**
@@ -371,7 +371,7 @@ public final class RuntimeDrain {
                     .runningTotal(snapshot.total()).runningIncomplete(snapshot.incomplete()).build();
             // notified under the monitor, so the drain's end or a withdrawal cannot overtake the announcement
             try {
-                listener.drainingChanged(changed);
+                listener.get().drainingChanged(changed);
                 // cui-rewrite:disable InvalidExceptionUsageRecipe
             } catch (RuntimeException failure) {
                 LOGGER.warn(failure, WARN.RUNNING_LIST_ANNOUNCEMENT_FAILED, failure.getMessage());

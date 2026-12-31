@@ -110,11 +110,11 @@ class AnswerBodyReaderTest {
         var part = parts.get("Q-001");
         var answer = new Answer(part.kind(), part.branchKeys(), part.value(), part.ownWords(), part.note(),
                 part.interpretation(), false, null);
-        var record = QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId("Q-001").revision(1)
+        var storedRecord = QuestionRecord.builder().event(QuestionEvent.ANSWERED).questionId("Q-001").revision(1)
                 .decisionId("D-0001").answer(answer).channel(QuestionChannel.CLI)
                 .at(Instant.parse("2026-10-26T10:00:00Z")).build();
 
-        var stored = new String(QuestionRecordCodec.write(record), StandardCharsets.UTF_8);
+        var stored = new String(QuestionRecordCodec.write(storedRecord), StandardCharsets.UTF_8);
 
         assertAll("the stored answer",
                 () -> assertTrue(stored.contains("\"branch_keys\":[\"light\"]"),

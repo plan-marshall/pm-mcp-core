@@ -577,18 +577,19 @@ public final class UpstreamServerRegistry implements DrainParticipant {
     @Override
     public synchronized Optional<List<Running>> running() {
         var items = new LinkedHashMap<String, Running>();
-        tracked.forEach((id, instance) -> items.put(id, new Running(Kind.SERVER, id, scopeOf(instance.owner()))));
+        tracked.forEach((id, instance) -> items.put(id, running(id, instance.owner())));
         for (var reservation : reservations) {
             var id = reservation.runningId();
-            items.putIfAbsent(id, new Running(Kind.SERVER, id, scopeOf(reservation.owner)));
+            items.putIfAbsent(id, running(id, reservation.owner));
         }
         unended.keySet().forEach(id -> items.putIfAbsent(id, new Running(Kind.SERVER, id, null)));
         return Optional.of(List.copyOf(items.values()));
     }
 
     /** A worker owner scopes its server by its generation id; a worktree owner has no scope that is no path. */
-    private static String scopeOf(UpstreamServerOwner owner) {
-        return owner.type() == UpstreamServerOwner.Type.WORKER ? owner.id() : null;
+    private static Running running(String id, UpstreamServerOwner owner) {
+        return new Running(Kind.SERVER, id,
+                owner.type() == UpstreamServerOwner.Type.WORKER ? owner.id() : null);
     }
 
     @Override

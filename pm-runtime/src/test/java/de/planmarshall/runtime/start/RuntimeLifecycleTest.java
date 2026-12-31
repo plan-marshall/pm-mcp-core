@@ -160,13 +160,13 @@ class RuntimeLifecycleTest {
         var builder = RuntimeLifecycle.Draining.builder().askedBy(RuntimeLifecycle.AskedBy.OPERATOR)
                 .withdrawable(true).then(PostStopAction.EXIT).startedAt(now).deadline(now.plus(timeout));
 
+        var belowTotal = builder.running(List.of(item)).runningTotal(0).runningIncomplete(false);
+        var withNullItem = builder.running(Collections.singletonList(null)).runningTotal(1).runningIncomplete(false);
+
         assertAll(
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> builder.running(List.of(item)).runningTotal(0).runningIncomplete(false).build(),
+                () -> assertThrows(IllegalArgumentException.class, belowTotal::build,
                         "a total below the list size is refused"),
-                () -> assertThrows(IllegalArgumentException.class,
-                        () -> builder.running(Collections.singletonList(null)).runningTotal(1)
-                                .runningIncomplete(false).build(),
+                () -> assertThrows(IllegalArgumentException.class, withNullItem::build,
                         "a null running item is refused"));
     }
 

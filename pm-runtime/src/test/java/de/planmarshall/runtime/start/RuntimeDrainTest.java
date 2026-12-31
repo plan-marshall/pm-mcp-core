@@ -726,7 +726,7 @@ class RuntimeDrainTest {
     @DisplayName("a failed announcement is logged, retried, and does not end the drain")
     void failedAnnouncementIsLoggedAndRetried() throws Exception {
         var instant = new AtomicReference<>(now);
-        var clock = new Clock() {
+        var testClock = new Clock() {
             @Override
             public ZoneId getZone() {
                 return ZoneOffset.UTC;
@@ -761,12 +761,12 @@ class RuntimeDrainTest {
             }
         };
         var announced = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
-        var calls = new AtomicInteger();
+        var listenerCalls = new AtomicInteger();
         var announcedOnce = new CountDownLatch(1);
-        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, testClock,
                 RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
         drain.setListener(changed -> {
-            if (calls.incrementAndGet() == 1) {
+            if (listenerCalls.incrementAndGet() == 1) {
                 throw new IllegalStateException(failure);
             }
             announced.add(changed);
@@ -782,7 +782,7 @@ class RuntimeDrainTest {
         thread.join(TimeUnit.SECONDS.toMillis(10));
 
         assertAll("a failed running-list announcement",
-                () -> assertEquals(2, calls.get(), "the listener is called twice"),
+                () -> assertEquals(2, listenerCalls.get(), "the listener is called twice"),
                 () -> assertEquals(1, announced.size(), "the retry announces the changed list"),
                 () -> assertEquals(2, announced.getFirst().running().size(), "the retried list holds both items"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
@@ -793,7 +793,7 @@ class RuntimeDrainTest {
     @DisplayName("a snapshot read during an earlier drain cannot replace the next drain's baseline")
     void staleSnapshotDoesNotReplaceTheNextBaseline() throws Exception {
         var instant = new AtomicReference<>(now);
-        var clock = new Clock() {
+        var testClock = new Clock() {
             @Override
             public ZoneId getZone() {
                 return ZoneOffset.UTC;
@@ -827,7 +827,7 @@ class RuntimeDrainTest {
                         if (!runningRelease.await(10, TimeUnit.SECONDS)) {
                             return Optional.empty();
                         }
-                    } catch (InterruptedException e) {
+                    } catch (InterruptedException _) {
                         Thread.currentThread().interrupt();
                         return Optional.empty();
                     }
@@ -842,7 +842,7 @@ class RuntimeDrainTest {
             }
         };
         var changes = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
-        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
+        var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, testClock,
                 RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
         drain.setListener(changes::add);
         var threadA = Thread.ofVirtual().start(drain::drain);

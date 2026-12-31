@@ -13,7 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,8 +29,8 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.easymock.EasyMock;
@@ -185,39 +184,20 @@ class ChatRecordStoreTest {
                 return "recorded";
             }));
             assertTrue(entered.await(10, TimeUnit.SECONDS), "the action holds the subject lock");
-            var closeStarted = new CountDownLatch(1);
-            var closing = new AtomicReference<ChatRecord>();
-            var closeFailure = new AtomicReference<Throwable>();
-            var closer = Thread.ofPlatform().start(() -> {
-                closeStarted.countDown();
-                try {
-                    closing.set(secondStore.close(subject, scope, State.ENDED));
-                } catch (Throwable failure) {
-                    closeFailure.set(failure);
-                }
-            });
-            assertTrue(closeStarted.await(10, TimeUnit.SECONDS), "the close task has started");
-            assertTrue(awaitWaiting(closer), "the close thread waits for the subject lock");
+            var closer = executor.submit(() -> secondStore.close(subject, scope, State.ENDED));
+            assertThrows(TimeoutException.class, () -> closer.get(100, TimeUnit.MILLISECONDS),
+                    "the close waits for the subject lock");
             release.countDown();
-            closer.join(TimeUnit.SECONDS.toMillis(10));
+            var closed = closer.get(10, TimeUnit.SECONDS);
 
             assertAll("the close waits for the guarded action",
-                    () -> assertNull(closeFailure.get(), "the close completed without a failure"),
-                    () -> assertEquals(State.ENDED, closing.get().state(), "the close completes after the action"),
+                    () -> assertEquals(State.ENDED, closed.state(), "the close completes after the action"),
                     () -> assertEquals("recorded", action.get(10, TimeUnit.SECONDS).orElseThrow(),
                             "the action answers inside the lock"));
         } finally {
             release.countDown();
             executor.shutdownNow();
         }
-    }
-
-    private static boolean awaitWaiting(Thread thread) throws InterruptedException {
-        var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (thread.getState() != Thread.State.WAITING && System.nanoTime() < deadline) {
-            Thread.sleep(5);
-        }
-        return thread.getState() == Thread.State.WAITING;
     }
 
     private static String danger(AtomicBoolean called) {

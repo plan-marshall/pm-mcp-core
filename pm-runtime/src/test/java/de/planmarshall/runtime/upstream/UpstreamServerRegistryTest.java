@@ -20,6 +20,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -552,7 +553,7 @@ class UpstreamServerRegistryTest {
             assertAll("the spawning reservation",
                     () -> assertFalse(thread.isAlive(), "the launch thread has completed"),
                     () -> assertNull(launchFailure.get(), "the launch completed without a failure"),
-                    () -> assertTrue(spawned.get() != null, "the launch returned the spawned process"),
+                    () -> assertNotNull(spawned.get(), "the launch returned the spawned process"),
                     () -> assertTrue(duringSpawn.isPresent(), "the registry is readable during the spawn"),
                     () -> assertTrue(duringSpawn.orElseThrow().contains(new DrainParticipant.Running(
                                     DrainParticipant.Kind.SERVER, id, owner.id())),

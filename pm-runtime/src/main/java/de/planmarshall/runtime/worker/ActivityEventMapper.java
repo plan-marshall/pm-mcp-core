@@ -152,48 +152,38 @@ public final class ActivityEventMapper {
      * raw changed paths, so a path whose entry the bound drops is never registered as the harness's write.
      */
     private List<Admitted> admitted(JsonNode root, boolean keyBlockOpen) {
-        var admitted = new ArrayList<Admitted>();
+        var elements = blockElements(root);
+        return elements != null ? admittedBlocks(root, elements, keyBlockOpen) : admittedLine(root, keyBlockOpen);
+    }
+
+    private @Nullable JsonNode blockElements(JsonNode root) {
         var blocks = mapping.blocks();
-        if (blocks != null) {
-            var elements = resolve(root, blocks.pointer()).filter(JsonNode::isArray).orElse(null);
-            if (elements != null) {
-                var lineKind = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
-                var lineTurn = lineKind != null && mapping.kindsOf(lineKind).contains(ActivityEntry.Kind.TURN);
-                var limit = lineTurn ? MAX_ENTRIES_PER_LINE - 1 : MAX_ENTRIES_PER_LINE;
-                var open = keyBlockOpen;
-                var turnFromBlock = false;
-                for (var element : elements.elements()) {
-                    if (admitted.size() >= limit) {
-                        break;
-                    }
-                    var kindValue = resolve(element, blocks.kindPointer()).flatMap(JsonNode::text).orElse(null);
-                    for (var kind : mapping.kindsOf(kindValue)) {
-                        if (admitted.size() >= limit) {
-                            break;
-                        }
-                        var entry = mapKind(kind, element, root, open);
-                        if (entry.isPresent()) {
-                            admitted.add(admitted(entry.get(), kind, mapping.kinds().get(kind), element));
-                            if (kind == ActivityEntry.Kind.TEXT) {
-                                open = leavesKeyBlockOpen(element, mapping.kinds().get(kind), open);
-                            } else if (kind == ActivityEntry.Kind.TURN) {
-                                turnFromBlock = true;
-                                if (lineTurn) {
-                                    // The block supplied the line turn, so the reserved slot is free again.
-                                    limit = MAX_ENTRIES_PER_LINE;
-                                }
-                            }
-                        }
-                    }
-                }
-                if (lineTurn && !turnFromBlock) {
-                    var declaration = mapping.kinds().get(ActivityEntry.Kind.TURN);
-                    turn(root, declaration).ifPresent(entry -> admitted.add(new Admitted(entry, null)));
-                }
-                return List.copyOf(admitted);
-            }
+        if (blocks == null) {
+            return null;
         }
+        return resolve(root, blocks.pointer()).filter(JsonNode::isArray).orElse(null);
+    }
+
+    private List<Admitted> admittedBlocks(JsonNode root, JsonNode elements, boolean keyBlockOpen) {
+        var lineKind = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
+        var admission = new BlockAdmission(
+                lineKind != null && mapping.kindsOf(lineKind).contains(ActivityEntry.Kind.TURN), keyBlockOpen);
+        for (var element : elements.elements()) {
+            if (admission.full()) {
+                break;
+            }
+            admission.admitElement(root, element);
+        }
+        if (admission.lineTurn && !admission.turnFromBlock) {
+            var declaration = mapping.kinds().get(ActivityEntry.Kind.TURN);
+            turn(root, declaration).ifPresent(entry -> admission.entries.add(new Admitted(entry, null)));
+        }
+        return List.copyOf(admission.entries);
+    }
+
+    private List<Admitted> admittedLine(JsonNode root, boolean keyBlockOpen) {
         var kindValue = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
+        var admitted = new ArrayList<Admitted>();
         for (var kind : mapping.kindsOf(kindValue)) {
             if (admitted.size() >= MAX_ENTRIES_PER_LINE) {
                 break;
@@ -203,6 +193,53 @@ public final class ActivityEventMapper {
                     .ifPresent(entry -> admitted.add(admitted(entry, kind, declaration, root)));
         }
         return List.copyOf(admitted);
+    }
+
+    /** The mutable admission of a line whose block array stands, carrying the open key block and the turn slot. */
+    private final class BlockAdmission {
+
+        private final List<Admitted> entries = new ArrayList<>();
+        private final boolean lineTurn;
+        private int limit;
+        private boolean open;
+        private boolean turnFromBlock;
+
+        private BlockAdmission(boolean lineTurn, boolean keyBlockOpen) {
+            this.lineTurn = lineTurn;
+            this.limit = lineTurn ? MAX_ENTRIES_PER_LINE - 1 : MAX_ENTRIES_PER_LINE;
+            this.open = keyBlockOpen;
+        }
+
+        private boolean full() {
+            return entries.size() >= limit;
+        }
+
+        private void admitElement(JsonNode root, JsonNode element) {
+            var kindValue = resolve(element, mapping.blocks().kindPointer()).flatMap(JsonNode::text).orElse(null);
+            for (var kind : mapping.kindsOf(kindValue)) {
+                if (full()) {
+                    return;
+                }
+                admitKind(root, element, kind);
+            }
+        }
+
+        private void admitKind(JsonNode root, JsonNode element, ActivityEntry.Kind kind) {
+            var entry = mapKind(kind, element, root, open);
+            if (entry.isEmpty()) {
+                return;
+            }
+            entries.add(admitted(entry.get(), kind, mapping.kinds().get(kind), element));
+            if (kind == ActivityEntry.Kind.TEXT) {
+                open = leavesKeyBlockOpen(element, mapping.kinds().get(kind), open);
+            } else if (kind == ActivityEntry.Kind.TURN) {
+                turnFromBlock = true;
+                if (lineTurn) {
+                    // The block supplied the line turn, so the reserved slot is free again.
+                    limit = MAX_ENTRIES_PER_LINE;
+                }
+            }
+        }
     }
 
     private static Admitted admitted(Mapped entry, ActivityEntry.Kind kind, KindMapping declaration,
@@ -260,28 +297,31 @@ public final class ActivityEventMapper {
         if (root == null) {
             return Optional.empty();
         }
+        var elements = blockElements(root);
+        return elements != null ? wholeBlockText(elements) : wholeLineText(root);
+    }
+
+    private Optional<String> wholeBlockText(JsonNode elements) {
         var joined = new StringBuilder();
         var found = false;
-        var blocks = mapping.blocks();
-        if (blocks != null) {
-            var elements = resolve(root, blocks.pointer()).filter(JsonNode::isArray).orElse(null);
-            if (elements != null) {
-                for (var element : elements.elements()) {
-                    var kindValue = resolve(element, blocks.kindPointer()).flatMap(JsonNode::text).orElse(null);
-                    for (var kind : mapping.kindsOf(kindValue)) {
-                        if (kind == ActivityEntry.Kind.TEXT) {
-                            var text = resolve(element, mapping.kinds().get(kind).textPointer())
-                                    .flatMap(JsonNode::text);
-                            if (text.isPresent()) {
-                                joined.append(text.get());
-                                found = true;
-                            }
-                        }
+        for (var element : elements.elements()) {
+            var kindValue = resolve(element, mapping.blocks().kindPointer()).flatMap(JsonNode::text).orElse(null);
+            for (var kind : mapping.kindsOf(kindValue)) {
+                if (kind == ActivityEntry.Kind.TEXT) {
+                    var text = resolve(element, mapping.kinds().get(kind).textPointer()).flatMap(JsonNode::text);
+                    if (text.isPresent()) {
+                        joined.append(text.get());
+                        found = true;
                     }
                 }
-                return found ? Optional.of(joined.toString()) : Optional.empty();
             }
         }
+        return found ? Optional.of(joined.toString()) : Optional.empty();
+    }
+
+    private Optional<String> wholeLineText(JsonNode root) {
+        var joined = new StringBuilder();
+        var found = false;
         var kindValue = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
         for (var kind : mapping.kindsOf(kindValue)) {
             if (kind == ActivityEntry.Kind.TEXT) {

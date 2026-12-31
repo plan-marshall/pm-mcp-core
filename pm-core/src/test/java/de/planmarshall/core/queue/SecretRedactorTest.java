@@ -468,8 +468,7 @@ class SecretRedactorTest {
      */
     @ParameterizedTest(name = "text {index}")
     @ValueSource(strings = {
-            "--password \"a token='-----BEGIN PRIVATE KEY----------BEGIN '\r\n\r\n"
-                    + "-----END PRIVATE KEY-----\"Authorization: a', ",
+            "--password \"a token='-----BEGIN PRIVATE KEY----------BEGIN '\r\n\r\n-----END PRIVATE KEY-----\"Authorization: a', ",
             "--otp \"otp='-----BEGIN PRIVATE KEY-----'\n\n-----END PRIVATE KEY-----\"x ' "})
     @DisplayName("the growing answers of the fixed texts never take back what they showed (specified texts)")
     void fixedGrowingTextsGoOn(String text) {
