@@ -563,7 +563,7 @@ public final class TomlSubsetReader {
                 }
                 if (probe < text.length() && (text.charAt(probe) == '\n'
                         || text.charAt(probe) == '\r' && probe + 1 < text.length()
-                                && text.charAt(probe + 1) == '\n')) {
+                        && text.charAt(probe + 1) == '\n')) {
                     var skip = probe;
                     if (text.charAt(skip) == '\r') {
                         skip += 2;
