@@ -150,6 +150,19 @@ class PackageManagerRefusalTest {
     }
 
     @Test
+    @DisplayName("a declared workspace member of a pnpm workspace is refused")
+    void workspaceMemberOfPnpmWorkspaceRefused() throws IOException {
+        writePackageJson("{\"workspaces\":[\"packages/*\"]}");
+        Files.writeString(fixture.root.resolve("pnpm-lock.yaml"), "");
+        var subfolder = Files.createDirectories(fixture.root.resolve("packages/child"));
+        Files.writeString(subfolder.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+        var request = fixture.request(subfolder.toString(), new HostToolBuild("verify", null));
+
+        assertPipelineRefused("pnpm", fixture.verify(fixture.pipeline(), request));
+        assertFalse(Files.exists(fixture.root.resolve("package-lock.json")), "No package-lock file appears");
+    }
+
+    @Test
     @DisplayName("an independent npm subpackage still runs beside a pnpm root")
     void independentNpmSubpackageRuns() throws IOException {
         writePackageJson("{\"scripts\":{\"test\":\"jest\"}}");
