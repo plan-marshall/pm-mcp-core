@@ -135,10 +135,11 @@ public record ActivityEventMapping(String kindPointer, Map<ActivityEntry.Kind, K
 
     /**
      * The kinds a kind value selects: more than one kind may name the same value in its {@code match}, and the answer
-     * gives them in the order {@code text}, {@code tool_call}, {@code tool_result}, {@code file_changed}, {@code turn}.
+     * gives them in the declaration order of {@link ActivityEntry.Kind}.
      *
      * @param value the value of the kind pointer of a line or a block
-     * @return every kind that value selects, in the closed order; empty when none does
+     * @return every kind that value selects, in the declaration order of {@link ActivityEntry.Kind}; empty when none
+     *         does
      */
     public List<ActivityEntry.Kind> kindsOf(@Nullable String value) {
         if (value == null) {

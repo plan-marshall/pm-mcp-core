@@ -1576,7 +1576,10 @@ class WorkerActivityPumpTest {
         var log = base.resolve("worker.log");
         append(log, "{\"message\":{\"content\":[{\"type\":\"file\",\"path\":\"" + file + "\"}]}}");
         var reports = new AtomicReference<WorkerProtocol.OffTrackReport>();
+        var reportFailure = Generators.letterStrings(8, 24).next();
         WorkerProtocol protocol = createMock(WorkerProtocol.class);
+        protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().andThrow(new IllegalStateException(reportFailure)).once();
         protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
         expectLastCall().andAnswer(() -> {
             reports.set((WorkerProtocol.OffTrackReport) EasyMock.getCurrentArguments()[0]);
@@ -1588,12 +1591,15 @@ class WorkerActivityPumpTest {
 
         assertThrows(UncheckedIOException.class, () -> pump.pump(task, generation, 1, jobLog),
                 "the lock cleanup of the file entry fails after the write");
+        var reportThrown = assertThrows(IllegalStateException.class,
+                () -> pump.pump(task, generation, 1, jobLog), "the first report attempt fails");
         pump.pump(task, generation, 1, jobLog);
 
         var harness = journal.entries(task).stream()
                 .filter(entry -> entry.source() == ActivityEntry.Source.HARNESS).toList();
         assertAll("the signal of the committed entry",
-                () -> assertNotNull(reports.get(), "the signal is delivered on the retry"),
+                () -> assertEquals(reportFailure, reportThrown.getMessage(), "the report failure is propagated"),
+                () -> assertNotNull(reports.get(), "the signal is delivered on the later retry"),
                 () -> assertEquals("edit_churn", reports.get().signal(), "the signal is the one detected"),
                 () -> assertEquals(1, harness.size(), "the retry appends no second entry"));
     }

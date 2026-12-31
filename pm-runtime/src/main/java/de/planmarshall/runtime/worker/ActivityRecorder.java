@@ -127,39 +127,54 @@ public final class ActivityRecorder {
             }
             throw failure;
         }
-        deliver(queueTaskId, generationId, facts.attempt(), detected);
+        if (!detected.isEmpty()) {
+            pendingSignals.put(queueTaskId, new PendingSignals(generationId, facts.attempt(), detected));
+            deliverPending(queueTaskId);
+        }
         return committed[0];
     }
 
     /**
      * Delivers the signals of an entry whose journal commit was followed by a cleanup failure: the entry stands, and
-     * the retry delivers its report instead of losing it.
+     * the retry delivers its report instead of losing it. A report that throws keeps its signal and the signals behind
+     * it pending, so a later call delivers the rest without repeating a signal already reported.
      *
      * @param queueTaskId the task whose pending report is delivered
      */
     void deliverPending(String queueTaskId) {
-        var pending = pendingSignals.remove(queueTaskId);
-        if (pending != null) {
-            deliver(queueTaskId, pending.generationId(), pending.attempt(), pending.signals());
+        var pending = pendingSignals.get(queueTaskId);
+        if (pending == null) {
+            return;
+        }
+        var remaining = new ArrayList<>(pending.signals());
+        try {
+            while (!remaining.isEmpty()) {
+                report(queueTaskId, pending.generationId(), pending.attempt(), remaining.getFirst());
+                remaining.removeFirst();
+            }
+        } finally {
+            if (remaining.isEmpty()) {
+                pendingSignals.remove(queueTaskId, pending);
+            } else {
+                pendingSignals.put(queueTaskId, new PendingSignals(pending.generationId(), pending.attempt(),
+                        remaining));
+            }
         }
     }
 
-    private void deliver(String queueTaskId, String generationId, int attempt, List<ActivitySignal> signals) {
-        var key = queueTaskId + "#" + attempt;
-        for (var signal : signals) {
-            protocol.offTrack(WorkerProtocol.OffTrackReport.builder()
-                    .generationId(generationId)
-                    .queueTaskId(queueTaskId)
-                    .attempt(attempt)
-                    .signal(signal.signal().wireName())
-                    .action(signal.action().wireName())
-                    .measurement(signal.measurement())
-                    .threshold(signal.threshold())
-                    .at(clock.instant())
-                    .build());
-            reported.computeIfAbsent(key, ignored -> EnumSet.noneOf(RoleArtifact.OffTrackSignal.class))
-                    .add(signal.signal());
-        }
+    private void report(String queueTaskId, String generationId, int attempt, ActivitySignal signal) {
+        protocol.offTrack(WorkerProtocol.OffTrackReport.builder()
+                .generationId(generationId)
+                .queueTaskId(queueTaskId)
+                .attempt(attempt)
+                .signal(signal.signal().wireName())
+                .action(signal.action().wireName())
+                .measurement(signal.measurement())
+                .threshold(signal.threshold())
+                .at(clock.instant())
+                .build());
+        reported.computeIfAbsent(queueTaskId + "#" + attempt,
+                ignored -> EnumSet.noneOf(RoleArtifact.OffTrackSignal.class)).add(signal.signal());
     }
 
     /**
