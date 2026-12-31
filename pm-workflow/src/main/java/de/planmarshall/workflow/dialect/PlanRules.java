@@ -34,6 +34,12 @@ public class PlanRules {
 
     private static final String PREFIX = "plan.";
 
+    /** The rule id of a finding for a unit whose format is older than the one the core reads. */
+    public static final String FORMAT_OUTDATED = PREFIX + "format-outdated";
+
+    /** The rule id of a finding for a unit whose format is newer than the one the core reads. */
+    public static final String FORMAT_NEWER = PREFIX + "format-newer";
+
     private static final Map<String, RefusalRule> CORE_RULES = Map.of(
             ParseRules.SIZE, RefusalRule.FRONTMATTER,
             ParseRules.FRONTMATTER, RefusalRule.FRONTMATTER,

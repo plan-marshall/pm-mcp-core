@@ -16,9 +16,12 @@ import java.util.List;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.cuioss.workflow.dsl.TextFormat;
+import de.cuioss.workflow.model.Location;
 import de.cuioss.workflow.spi.Built;
 import de.cuioss.workflow.spi.ClauseSpec;
 import de.cuioss.workflow.spi.Dialect;
+import de.cuioss.workflow.spi.Finding;
 import de.planmarshall.workflow.unit.VerificationContext;
 
 /**
@@ -68,7 +71,10 @@ public class PlanDialect {
      */
     static Dialect<Object, Object> assemble(Collection<? extends ClauseSpec> clauses,
             @Nullable VerificationContext context) {
-        var builder = Dialect.<Object, Object>builder().words(PlanWords.words()).options(PlanWords.options());
+        var builder = Dialect.<Object, Object>builder()
+                .words(PlanWords.words())
+                .options(PlanWords.options())
+                .otherFormat(PlanDialect::otherFormat);
         clauses.forEach(builder::clause);
         for (var kind : PlanStepKind.Kind.values()) {
             builder.stepKind(new PlanStepKind(kind, context));
@@ -83,5 +89,13 @@ public class PlanDialect {
             case Built.Refused<Object, Object>(var findings) ->
                 throw new IllegalStateException("the plan dialect is refused: " + findings);
         };
+    }
+
+    private static Finding otherFormat(int format, Location location) {
+        var older = format < TextFormat.VERSION;
+        var rule = older ? PlanRules.FORMAT_OUTDATED : PlanRules.FORMAT_NEWER;
+        var comparison = older ? "older" : "newer";
+        return Finding.error(rule, location, "the unit declares format %d, %s than format %d this program reads"
+                .formatted(format, comparison, TextFormat.VERSION));
     }
 }
