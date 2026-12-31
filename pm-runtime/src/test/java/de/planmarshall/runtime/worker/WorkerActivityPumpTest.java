@@ -1404,7 +1404,7 @@ class WorkerActivityPumpTest {
 
     private static ActivityEventMapper blockMapper() {
         return new ActivityEventMapper(ActivityEventMapping.of(
-                JsonDocument.parse(BLOCK_EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(),
+                        JsonDocument.parse(BLOCK_EVENTS.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow(),
                 Map.of());
     }
 

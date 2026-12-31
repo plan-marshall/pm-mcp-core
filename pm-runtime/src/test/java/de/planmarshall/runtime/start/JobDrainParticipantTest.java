@@ -271,7 +271,7 @@ class JobDrainParticipantTest {
         assertAll(
                 () -> assertTrue(running.isPresent(), "the job participant is readable"),
                 () -> assertEquals(List.of(new DrainParticipant.Running(DrainParticipant.Kind.JOB, jobId.value(),
-                        "machine")), running.orElseThrow(),
-                        "the running job is named by its job kind, id and machine scope"));
+                                "machine")), running.orElseThrow(),
+                        "the running job names its kind, id and machine scope"));
     }
 }

@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -55,7 +56,15 @@ class AnswerBodyReaderTest {
     }
 
     private static AnswerBodyRefusal refusal(String body) {
-        return assertThrows(AnswerBodyRefusal.class, () -> read(body), "the body is refused");
+        return assertThrows(AnswerBodyRefusal.class, () -> read(body), "the body is refused with a pointer");
+    }
+
+    @Test
+    @DisplayName("the closed answer body schema is on the classpath")
+    void schemaIsOnTheClasspath() {
+        assertNotNull(AnswerBodyReaderTest.class.getResource(
+                        "/de/planmarshall/runtime/question/question-answer.schema.json"),
+                "the answer body schema is on the classpath");
     }
 
     @Test
@@ -72,7 +81,7 @@ class AnswerBodyReaderTest {
                   {"question_id":"Q-004","value":7}
                 ]}""".formatted(text, words, note);
 
-        var parsed = assertInstanceOf(AnswerBody.Parts.class, read(body));
+        var parsed = assertInstanceOf(AnswerBody.Parts.class, read(body), "the body gives the parts");
 
         assertAll("the parts of one body",
                 () -> assertEquals(2, parsed.revision(), "the revision is the body's"),
@@ -87,7 +96,7 @@ class AnswerBodyReaderTest {
                 () -> assertEquals(new AnswerValue.Text(text), parsed.parts().get("Q-003").value(),
                         "a text value is read"),
                 () -> assertEquals(words, parsed.parts().get("Q-003").ownWords(), "the own words are kept"),
-                () -> assertEquals(note, parsed.parts().get("Q-003").note(), "the note is kept"),
+                () -> assertEquals(note, parsed.parts().get("Q-003").note(), "the note keeps its own text"),
                 () -> assertEquals(new AnswerValue.Numeric(new BigDecimal(7)), parsed.parts().get("Q-004").value(),
                         "a number value is read"));
     }
@@ -96,8 +105,8 @@ class AnswerBodyReaderTest {
     @DisplayName("a body of chosen parts is stored with the names of the record and the derived kind")
     void storedWithTheNamesOfTheRecord() {
         var parts = assertInstanceOf(AnswerBody.Parts.class,
-                read("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"branch_keys\":[\"light\"]}]}"))
-                .parts();
+                read("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"branch_keys\":[\"light\"]}]}"),
+                "the body gives one part").parts();
         var part = parts.get("Q-001");
         var answer = new Answer(part.kind(), part.branchKeys(), part.value(), part.ownWords(), part.note(),
                 part.interpretation(), false, null);
@@ -123,8 +132,8 @@ class AnswerBodyReaderTest {
         var words = Generators.letterStrings(4, 20).next();
 
         var part = assertInstanceOf(AnswerBody.Parts.class,
-                read("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"own_words\":\"" + words + "\"}]}"))
-                .parts().get("Q-001");
+                read("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"own_words\":\"" + words + "\"}]}"),
+                "the body gives one part").parts().get("Q-001");
 
         assertAll("a part of own words",
                 () -> assertEquals(words, part.ownWords(), "the own words are kept"),

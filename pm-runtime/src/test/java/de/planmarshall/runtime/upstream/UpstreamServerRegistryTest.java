@@ -439,13 +439,13 @@ class UpstreamServerRegistryTest {
         assertAll(
                 () -> assertTrue(running.isPresent(), "the registry is readable"),
                 () -> assertTrue(running.orElseThrow().contains(
-                        new DrainParticipant.Running(DrainParticipant.Kind.SERVER, first.id(), owner.id())),
+                                new DrainParticipant.Running(DrainParticipant.Kind.SERVER, first.id(), owner.id())),
                         "the per_worker server is scoped by its worker id"),
                 () -> assertTrue(running.orElseThrow().contains(
-                        new DrainParticipant.Running(DrainParticipant.Kind.SERVER, second.id(), null)),
+                                new DrainParticipant.Running(DrainParticipant.Kind.SERVER, second.id(), null)),
                         "the shared server carries no scope, so no worktree path"),
                 () -> assertFalse(running.orElseThrow().stream()
-                        .anyMatch(item -> item.scope() != null && item.scope().contains(worktree.toString())),
+                                .anyMatch(item -> item.scope() != null && item.scope().contains(worktree.toString())),
                         "no running item names the worktree path"));
     }
 

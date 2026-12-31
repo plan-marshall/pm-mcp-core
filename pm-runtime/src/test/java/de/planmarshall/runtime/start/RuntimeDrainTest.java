@@ -787,8 +787,8 @@ class RuntimeDrainTest {
                 () -> assertEquals(3, before.runningTotal(), "the full count is three"),
                 () -> assertFalse(before.runningIncomplete(), "no participant is unreadable"),
                 () -> assertEquals(List.of(DrainParticipant.Kind.JOB, DrainParticipant.Kind.JOB,
-                        DrainParticipant.Kind.TASK), before.running().stream()
-                        .map(DrainParticipant.Running::kind).toList(),
+                                DrainParticipant.Kind.TASK), before.running().stream()
+                                .map(DrainParticipant.Running::kind).toList(),
                         "the list sorts jobs before tasks"),
                 () -> assertEquals(2, after.running().size(), "the list gets shorter as a job ends"),
                 () -> assertTrue(after.running().containsAll(List.of(second, task)),

@@ -226,7 +226,7 @@ class WorkerDrainParticipantTest {
         assertAll(
                 () -> assertTrue(running.isPresent(), "the worker participant is readable"),
                 () -> assertEquals(List.of(new DrainParticipant.Running(DrainParticipant.Kind.TASK, task,
-                        fixture.plan)), running.orElseThrow(),
+                                fixture.plan)), running.orElseThrow(),
                         "only the leased task is listed, scoped by its plan"));
     }
 
