@@ -346,6 +346,21 @@ public final class ChatRecordStore {
     }
 
     /**
+     * Reads the subject's current open chat under the lock of the subject, so a check of a request's chat id is
+     * decided under the same lock as {@link #open} and {@link #close}.
+     *
+     * @param subject the subject the chat is about
+     * @param scope   the subject's scope
+     * @return the open chat record, or empty when the subject has none or its last one is closed
+     */
+    public Optional<ChatRecord> openChat(Subject subject, Scope scope) {
+        Objects.requireNonNull(subject, SUBJECT);
+        Objects.requireNonNull(scope, SCOPE);
+        var path = recordPath(subject, scope);
+        return locked(path, () -> current(subject, scope).filter(ChatRecord::isOpen));
+    }
+
+    /**
      * Opens the subject's chat, or answers the chat that is already open for the subject. The chat id is minted
      * randomly at the first open and never reused.
      *

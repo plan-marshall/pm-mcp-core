@@ -134,6 +134,23 @@ class ChatRecordStoreTest {
     }
 
     @Test
+    @DisplayName("the open chat is read under the subject's lock, empty once closed")
+    void openChatReadsTheOpenRecord() {
+        var subject = new Subject(SubjectKind.PLAN, planId);
+        var scope = new Scope(ScopeType.PLAN, planId);
+        var none = store.openChat(subject, scope);
+        var opened = store.open(subject, scope, role);
+        var current = store.openChat(subject, scope);
+        store.write(opened.toBuilder().state(State.ENDED).build());
+        var closed = store.openChat(subject, scope);
+
+        assertAll("the open chat reading",
+                () -> assertTrue(none.isEmpty(), "a subject without a chat has no open chat"),
+                () -> assertEquals(Optional.of(opened), current, "the open chat is read with its id"),
+                () -> assertTrue(closed.isEmpty(), "a closed chat is no open chat"));
+    }
+
+    @Test
     @DisplayName("a closed chat lets the next open mint a new chat id")
     void closedChatLetsNextOpenMintNewId() {
         var subject = new Subject(SubjectKind.EPIC, epicId);
