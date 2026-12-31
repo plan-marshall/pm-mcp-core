@@ -248,11 +248,13 @@ class PlanOverridesCodecTest {
         } else {
             var withProvider = overrides().toBuilder()
                     .providers(new Providers(List.of(provider), List.of("coderabbit"))).build();
+            var document = file();
+            var bytes = candidate.getBytes(UTF_8);
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> PlanOverridesCodec.write(withProvider), "the codec refuses to write " + name),
                     () -> assertThrows(StoreRefusal.class,
-                            () -> PlanOverridesCodec.read(file(), candidate.getBytes(UTF_8)),
+                            () -> PlanOverridesCodec.read(document, bytes),
                             "the codec refuses to read " + name));
         }
     }
