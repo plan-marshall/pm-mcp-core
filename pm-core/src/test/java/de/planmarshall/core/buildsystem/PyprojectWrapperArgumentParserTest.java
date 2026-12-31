@@ -95,9 +95,9 @@ class PyprojectWrapperArgumentParserTest {
     @Test
     @DisplayName("every template proposed for pw is accepted by the real wrapper parser")
     void proposedTemplatesAreAccepted() throws Exception {
-        var record = BuildSystemRecords.compiled().require("pyproject");
-        var aliases = record.commandNames().values().stream().flatMap(List::stream).collect(Collectors.toSet());
-        var proposals = CommandNameLookup.propose(record, aliases, true);
+        var buildSystems = BuildSystemRecords.compiled().require("pyproject");
+        var aliases = buildSystems.commandNames().values().stream().flatMap(List::stream).collect(Collectors.toSet());
+        var proposals = CommandNameLookup.propose(buildSystems, aliases, true);
         var module = Generators.letterStrings(4, 16).next();
         var failures = new ArrayList<String>();
         for (var proposal : proposals.entrySet()) {

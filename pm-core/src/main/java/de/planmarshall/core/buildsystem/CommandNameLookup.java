@@ -63,44 +63,46 @@ public class CommandNameLookup {
      * proposes nothing for a package of another manager or one whose descriptor cannot be checked, naming the manager
      * it found; another record, such as pyproject, is not selected by the JavaScript package manager.
      *
-     * @param packageRoot the directory of the package
-     * @param record      the build-system record whose {@code command_names} are looked up
-     * @param names       the command names the project's descriptor defines
-     * @param pwEnrolled  whether the project has the wrapper {@code pw} enrolled
+     * @param packageRoot       the directory of the package
+     * @param buildSystemRecord the build-system record whose {@code command_names} are looked up
+     * @param names             the command names the project's descriptor defines
+     * @param pwEnrolled        whether the project has the wrapper {@code pw} enrolled
      * @return the proposed templates and the other package manager found, if any
      */
-    public static Result lookup(Path packageRoot, BuildSystemRecord record, Set<String> names, boolean pwEnrolled) {
-        if (!NPM.equals(record.buildSystemId())) {
-            return new Result(propose(record, names, pwEnrolled), null);
+    public static Result lookup(Path packageRoot, BuildSystemRecord buildSystemRecord, Set<String> names,
+            boolean pwEnrolled) {
+        if (!NPM.equals(buildSystemRecord.buildSystemId())) {
+            return new Result(propose(buildSystemRecord, names, pwEnrolled), null);
         }
         return switch (OtherPackageManager.inspect(packageRoot)) {
-            case OtherPackageManager.Inspection.Other other ->
-                new Result(Map.of(), other.manager());
+            case OtherPackageManager.Inspection.Other(var manager) ->
+                new Result(Map.of(), manager);
             case OtherPackageManager.Inspection.Unchecked _ -> new Result(Map.of(), null);
             case OtherPackageManager.Inspection.Npm _ ->
-                new Result(propose(record, names, pwEnrolled), null);
+                new Result(propose(buildSystemRecord, names, pwEnrolled), null);
         };
     }
 
     /**
      * Answers the proposed canonical template per verb.
      *
-     * @param record        the build-system record whose {@code command_names} are looked up
-     * @param names         the command names the project's descriptor defines
-     * @param pwEnrolled    whether the project has the wrapper {@code pw} enrolled
+     * @param buildSystemRecord the build-system record whose {@code command_names} are looked up
+     * @param names             the command names the project's descriptor defines
+     * @param pwEnrolled        whether the project has the wrapper {@code pw} enrolled
      * @return the proposed template per verb; empty when the build system proposes nothing or no name is defined
      */
-    public static Map<String, Argv> propose(BuildSystemRecord record, Set<String> names, boolean pwEnrolled) {
-        Objects.requireNonNull(record, "record");
+    public static Map<String, Argv> propose(BuildSystemRecord buildSystemRecord, Set<String> names,
+            boolean pwEnrolled) {
+        Objects.requireNonNull(buildSystemRecord, "buildSystemRecord");
         Objects.requireNonNull(names, "names");
-        if (PYPROJECT.equals(record.buildSystemId()) && !pwEnrolled) {
+        if (PYPROJECT.equals(buildSystemRecord.buildSystemId()) && !pwEnrolled) {
             return Map.of();
         }
         var proposals = new LinkedHashMap<String, Argv>();
-        for (var entry : record.commandNames().entrySet()) {
+        for (var entry : buildSystemRecord.commandNames().entrySet()) {
             for (var name : entry.getValue()) {
                 if (names.contains(name)) {
-                    proposals.put(entry.getKey(), template(record.buildSystemId(), name));
+                    proposals.put(entry.getKey(), template(buildSystemRecord.buildSystemId(), name));
                     break;
                 }
             }
