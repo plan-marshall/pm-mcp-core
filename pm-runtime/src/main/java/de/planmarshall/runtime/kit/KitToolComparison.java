@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
@@ -119,27 +120,35 @@ public final class KitToolComparison {
         if (left == null || right == null) {
             return left == right;
         }
-        if (left instanceof JsonValue.JsonObject l && right instanceof JsonValue.JsonObject r) {
-            if (!l.members().keySet().equals(r.members().keySet())) {
-                return false;
-            }
-            return l.members().entrySet().stream()
-                    .allMatch(entry -> jsonEquals(entry.getValue(), r.members().get(entry.getKey())));
+        if (left instanceof JsonValue.JsonObject(var leftMembers)
+                && right instanceof JsonValue.JsonObject(var rightMembers)) {
+            return membersEqual(leftMembers, rightMembers);
         }
-        if (left instanceof JsonValue.JsonList l && right instanceof JsonValue.JsonList r) {
-            if (l.elements().size() != r.elements().size()) {
-                return false;
-            }
-            for (var index = 0; index < l.elements().size(); index++) {
-                if (!jsonEquals(l.elements().get(index), r.elements().get(index))) {
-                    return false;
-                }
-            }
-            return true;
+        if (left instanceof JsonValue.JsonList(var leftElements)
+                && right instanceof JsonValue.JsonList(var rightElements)) {
+            return elementsEqual(leftElements, rightElements);
         }
-        if (left instanceof JsonValue.JsonNumber l && right instanceof JsonValue.JsonNumber r) {
-            return l.value().compareTo(r.value()) == 0;
+        if (left instanceof JsonValue.JsonNumber(var leftNumber, _)
+                && right instanceof JsonValue.JsonNumber(var rightNumber, _)) {
+            return leftNumber.compareTo(rightNumber) == 0;
         }
         return left.equals(right);
+    }
+
+    private static boolean membersEqual(Map<String, JsonValue> left, Map<String, JsonValue> right) {
+        return left.keySet().equals(right.keySet()) && left.entrySet().stream()
+                .allMatch(entry -> jsonEquals(entry.getValue(), right.get(entry.getKey())));
+    }
+
+    private static boolean elementsEqual(List<JsonValue> left, List<JsonValue> right) {
+        if (left.size() != right.size()) {
+            return false;
+        }
+        for (var index = 0; index < left.size(); index++) {
+            if (!jsonEquals(left.get(index), right.get(index))) {
+                return false;
+            }
+        }
+        return true;
     }
 }

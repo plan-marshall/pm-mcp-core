@@ -198,7 +198,7 @@ class InstallationDigestTest {
         Process mkfifo;
         try {
             mkfifo = new ProcessBuilder("mkfifo", fifo.toString()).inheritIO().start();
-        } catch (IOException e) {
+        } catch (IOException _) {
             Assumptions.assumeTrue(false, "mkfifo is not available");
             return;
         }

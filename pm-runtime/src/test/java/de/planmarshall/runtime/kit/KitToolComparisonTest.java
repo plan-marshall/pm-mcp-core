@@ -61,7 +61,7 @@ class KitToolComparisonTest {
         comparison = new KitToolComparison(fixture.registry, AuditSinkDoubles.recording(events), fixture.clock);
     }
 
-    private KitItemRecord record(KitTool... tools) {
+    private KitItemRecord registeredServer(KitTool... tools) {
         var baseServer = KitItemFixtures.server(serverId, KitSourceKind.REMOTE);
         var server = baseServer.toBuilder().server(new KitServer(true, 5, null, List.of(tools))).build();
         return fixture.registry.add(server, 0L).registered().get(serverId);
@@ -75,7 +75,7 @@ class KitToolComparisonTest {
     @DisplayName("an unchanged list writes nothing")
     void unchanged() {
         var tool = KitItemFixtures.tool("navigate");
-        var server = record(tool);
+        var server = registeredServer(tool);
         var revision = fixture.registry.read().revision();
 
         var result = comparison.compare(server, List.of(tool));
@@ -96,7 +96,7 @@ class KitToolComparisonTest {
                 "{\"properties\": {\"depth\": {\"maximum\": 3.0, \"type\": \"integer\"}}, \"type\": \"object\"}"))
                 .build();
         var added = KitItemFixtures.tool("back");
-        var server = record(tool);
+        var server = registeredServer(tool);
         var revision = fixture.registry.read().revision();
 
         var result = comparison.compare(server, List.of(reordered, added));
@@ -115,7 +115,7 @@ class KitToolComparisonTest {
         var recorded = KitItemFixtures.tool("navigate");
         var offered = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
                 .build();
-        var server = record(recorded);
+        var server = registeredServer(recorded);
 
         var result = comparison.compare(server, List.of(offered));
 
@@ -137,7 +137,7 @@ class KitToolComparisonTest {
         var recorded = KitItemFixtures.tool("navigate");
         var offered = KitTool.builder().name("navigate").description(recorded.description())
                 .inputSchema(schema("{\"type\": \"object\", \"required\": [\"url\"]}")).build();
-        var server = record(recorded);
+        var server = registeredServer(recorded);
 
         var result = comparison.compare(server, List.of(offered));
 
@@ -154,12 +154,12 @@ class KitToolComparisonTest {
     @Test
     @DisplayName("a changed output schema refuses the server")
     void changedOutputSchema() {
-        var base = KitItemFixtures.tool("navigate");
-        var recorded = KitTool.builder().name("navigate").description(base.description()).inputSchema(base.inputSchema())
-                .outputSchema(schema("{\"type\": \"string\"}")).build();
-        var offered = KitTool.builder().name("navigate").description(base.description()).inputSchema(base.inputSchema())
-                .outputSchema(schema("{\"type\": \"integer\"}")).build();
-        var server = record(recorded);
+        var template = KitItemFixtures.tool("navigate");
+        var recorded = KitTool.builder().name("navigate").description(template.description())
+                .inputSchema(template.inputSchema()).outputSchema(schema("{\"type\": \"string\"}")).build();
+        var offered = KitTool.builder().name("navigate").description(template.description())
+                .inputSchema(template.inputSchema()).outputSchema(schema("{\"type\": \"integer\"}")).build();
+        var server = registeredServer(recorded);
 
         var result = comparison.compare(server, List.of(offered));
 
@@ -176,12 +176,12 @@ class KitToolComparisonTest {
     @Test
     @DisplayName("a changed annotation refuses the server")
     void changedAnnotation() {
-        var base = KitItemFixtures.tool("navigate");
-        var recorded = KitTool.builder().name("navigate").description(base.description()).inputSchema(base.inputSchema())
-                .annotations(schema("{\"readOnlyHint\": true}")).build();
-        var offered = KitTool.builder().name("navigate").description(base.description()).inputSchema(base.inputSchema())
-                .annotations(schema("{\"readOnlyHint\": false}")).build();
-        var server = record(recorded);
+        var template = KitItemFixtures.tool("navigate");
+        var recorded = KitTool.builder().name("navigate").description(template.description())
+                .inputSchema(template.inputSchema()).annotations(schema("{\"readOnlyHint\": true}")).build();
+        var offered = KitTool.builder().name("navigate").description(template.description())
+                .inputSchema(template.inputSchema()).annotations(schema("{\"readOnlyHint\": false}")).build();
+        var server = registeredServer(recorded);
 
         var result = comparison.compare(server, List.of(offered));
 
@@ -199,7 +199,7 @@ class KitToolComparisonTest {
     @DisplayName("a removed tool refuses the server")
     void removedTool() {
         var recorded = KitItemFixtures.tool("navigate");
-        var server = record(recorded);
+        var server = registeredServer(recorded);
 
         var result = comparison.compare(server, List.of());
 
@@ -212,10 +212,12 @@ class KitToolComparisonTest {
     @Test
     @DisplayName("a stale comparison does not refuse a readmitted server with another tool record")
     void staleComparisonDoesNotRefuseReadmittedEntry() {
-        var base = KitItemFixtures.tool("navigate");
-        var recorded = KitTool.builder().name("navigate").description(null).inputSchema(base.inputSchema()).build();
-        var offered = KitTool.builder().name("navigate").description("").inputSchema(base.inputSchema()).build();
-        var server = record(recorded);
+        var template = KitItemFixtures.tool("navigate");
+        var recorded = KitTool.builder().name("navigate").description(null)
+                .inputSchema(template.inputSchema()).build();
+        var offered = KitTool.builder().name("navigate").description("")
+                .inputSchema(template.inputSchema()).build();
+        var server = registeredServer(recorded);
         var readmitted = server.toBuilder().server(new KitServer(true, 5, null, List.of(offered))).build();
         var revision = fixture.registry.update(readmitted, fixture.registry.read().revision()).revision();
 
@@ -235,7 +237,7 @@ class KitToolComparisonTest {
         var recorded = KitItemFixtures.tool("navigate");
         var changed = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
                 .build();
-        var server = record(recorded);
+        var server = registeredServer(recorded);
         var refusing = AuditSinkDoubles.refusing(newCapture());
         var first = new KitToolComparison(fixture.registry, refusing, fixture.clock).compare(server, List.of(changed));
 
@@ -269,7 +271,7 @@ class KitToolComparisonTest {
         var recorded = KitItemFixtures.tool("navigate");
         var changed = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
                 .build();
-        var server = record(recorded);
+        var server = registeredServer(recorded);
         comparison.compare(server, List.of(changed));
         var revision = fixture.registry.read().revision();
 

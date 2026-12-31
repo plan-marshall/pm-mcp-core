@@ -37,11 +37,16 @@ public final class KitIntakeMarkerProcess {
      */
     public static void main(String[] args) throws Exception {
         if ("probe".equals(args[0])) {
-            /*~~(TODO: Use CuiLogger. Suppress: // cui-rewrite:disable CuiLoggerStandardsRecipe)~~>*/System.out.println(KitIntakeRecorder.intakeInProgress(Path.of(args[1]), args[2]) ? "live" : "stale");
+            var live = KitIntakeRecorder.intakeInProgress(Path.of(args[1]), args[2]);
+            // The parent process reads this line as the probe's answer; it is no log record.
+            // cui-rewrite:disable CuiLoggerStandardsRecipe
+            System.out.println(live ? "live" : "stale");
         } else if ("lock".equals(args[0])) {
-            try (var channel = FileChannel.open(Path.of(args[1]), StandardOpenOption.READ, StandardOpenOption.WRITE);
-                 var lock = channel.lock()) {
-                /*~~(TODO: Use CuiLogger. Suppress: // cui-rewrite:disable CuiLoggerStandardsRecipe)~~>*/System.out.println("locked");
+            try (var channel = FileChannel.open(Path.of(args[1]), StandardOpenOption.READ, StandardOpenOption.WRITE)) {
+                channel.lock();
+                // The parent process waits for this line before it probes the held lock.
+                // cui-rewrite:disable CuiLoggerStandardsRecipe
+                System.out.println("locked");
                 System.out.flush();
                 System.in.read();
             }

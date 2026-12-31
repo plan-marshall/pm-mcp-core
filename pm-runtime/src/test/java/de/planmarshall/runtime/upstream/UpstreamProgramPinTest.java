@@ -137,10 +137,12 @@ class UpstreamProgramPinTest {
         expectLastCall().once();
         replay(port);
         var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var reference = spec.reference();
+        var pin = UpstreamFixture.pin(catalogue);
+        var launcher = pool.launcher(catalogue, port);
 
         var refusal = assertThrows(UpstreamRefusal.class,
-                () -> pool.launcher(catalogue, port).start(spec.reference(), UpstreamFixture.pin(catalogue),
-                        pool.enrolment, owner),
+                () -> launcher.start(reference, pin, pool.enrolment, owner),
                 "the program is refused before the spawn");
 
         verify(port);
@@ -273,10 +275,12 @@ class UpstreamProgramPinTest {
         expectLastCall().andThrow(fault);
         replay(port);
         Files.writeString(prefix.resolve("bin/srv"), "#!/bin/sh\necho changed\n");
+        var reference = spec.reference();
+        var launcher = pool.launcher(catalogue, port);
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
 
         var refusal = assertThrows(UpstreamRefusal.class,
-                () -> pool.launcher(catalogue, port).start(spec.reference(), pin, pool.enrolment,
-                        UpstreamServerOwner.worker(UpstreamFixture.workerId())),
+                () -> launcher.start(reference, pin, pool.enrolment, owner),
                 "the primary refusal still reaches the caller");
 
         assertAll("The primary refusal",
@@ -391,10 +395,13 @@ class UpstreamProgramPinTest {
                 .status(KitStatus.active()).server(new KitServer(false, null, null, List.of())).build();
         registry.add(item, 0L);
         Files.writeString(prefix.resolve("bin/srv"), "#!/bin/sh\necho changed\n");
+        var refusalPort = new KitProgramRefusal(registry);
+        var launcher = pool.launcher(catalogue, refusalPort);
+        var reference = spec.reference();
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
 
         var refusal = assertThrows(UpstreamRefusal.class,
-                () -> pool.launcher(catalogue, new KitProgramRefusal(registry)).start(spec.reference(), pin,
-                        pool.enrolment, UpstreamServerOwner.worker(UpstreamFixture.workerId())),
+                () -> launcher.start(reference, pin, pool.enrolment, owner),
                 "the changed package is refused");
 
         assertAll("The registered item of the template and pin",
@@ -414,10 +421,12 @@ class UpstreamProgramPinTest {
                 UpstreamFixture.templateId() + "@" + UpstreamFixture.version());
         UpstreamProgramRefusal port = createMock(UpstreamProgramRefusal.class);
         replay(port);
+        var pin = UpstreamFixture.pin(catalogue);
+        var launcher = pool.launcher(catalogue, port);
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
 
         var refusal = assertThrows(UpstreamRefusal.class,
-                () -> pool.launcher(catalogue, port).start(unknown, UpstreamFixture.pin(catalogue), pool.enrolment,
-                        UpstreamServerOwner.worker(UpstreamFixture.workerId())),
+                () -> launcher.start(unknown, pin, pool.enrolment, owner),
                 "the unknown template is refused");
 
         verify(port);

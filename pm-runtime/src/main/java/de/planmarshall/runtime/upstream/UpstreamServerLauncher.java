@@ -326,12 +326,7 @@ public final class UpstreamServerLauncher {
         var registered = false;
         Throwable failure = null;
         try {
-            try {
-                verifyProgram(template, reference, recordedPin, project, owner);
-            } catch (UpstreamRefusal refusal) {
-                failure = refusal;
-                throw refusal;
-            }
+            verifyProgram(template, reference, recordedPin, project, owner);
             // the listing reads the project's git state; like the spawn it runs outside the registry monitor
             var scope = scope(instanceId, template, owner);
             var withheld = withheldFiles(project, scope);
@@ -353,6 +348,9 @@ public final class UpstreamServerLauncher {
             registered = true;
             LOGGER.info(INFO.UPSTREAM_SERVER_STARTED, reference.text(), instanceId, spawned.pid());
             return instance;
+        } catch (UpstreamRefusal refusal) {
+            failure = refusal;
+            throw refusal;
         } catch (IOException e) {
             failure = e;
             throw e;
@@ -379,7 +377,8 @@ public final class UpstreamServerLauncher {
             try {
                 programRefusal.programUnverified(reference, recordedPin);
             }
-            /*TODO: Catch specific not RuntimeException. Suppress: // cui-rewrite:disable InvalidExceptionUsageRecipe*/
+            // The refusal port is a store owner's adapter whose registry read may fail any runtime way.
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
             catch (RuntimeException failure) {
                 refusal.addSuppressed(failure);
             }
@@ -387,8 +386,21 @@ public final class UpstreamServerLauncher {
         }
     }
 
+    private static final String PROGRAM_QUOTED = "the program '";
+    private static final String PREFIX_QUOTED = "the installation prefix '";
+
     private static void requireVerifiedProgram(ServerTemplate template, TemplateRef reference,
             ProjectEnrolment project, UpstreamServerOwner owner) {
+        var program = programPath(template, reference);
+        var workingDirectory = workingDirectory(owner, project).toAbsolutePath().normalize();
+        var covered = coveredProgram(program, template.packagePin(), reference);
+        requireNoScriptOutsidePin(template, reference, workingDirectory, covered);
+    }
+
+    private record Program(Path argv0, Path real) {
+    }
+
+    private static Program programPath(ServerTemplate template, TemplateRef reference) {
         if (template.argv().isEmpty()) {
             throw unverified(reference, "the record names no program");
         }
@@ -405,48 +417,55 @@ public final class UpstreamServerLauncher {
         try {
             program = first.toRealPath();
         } catch (IOException _) {
-            throw unverified(reference, "the program '" + first + "' cannot be read");
+            throw unverified(reference, PROGRAM_QUOTED + first + "' cannot be read");
         }
         if (!Files.isRegularFile(program)) {
-            throw unverified(reference, "the program '" + first + "' is no regular file");
+            throw unverified(reference, PROGRAM_QUOTED + first + "' is no regular file");
         }
-        var pin = template.packagePin();
-        Path workingDirectory = workingDirectory(owner, project).toAbsolutePath().normalize();
-        Predicate<Path> covered;
+        return new Program(first, program);
+    }
+
+    private static Predicate<Path> coveredProgram(Program program, ServerTemplate.PackagePin pin,
+            TemplateRef reference) {
         if ("executable".equals(pin.kind())) {
-            var result = InstallationDigest.executable(program);
-            requireDigest(reference, pin.sha256(), result, "the executable '" + first + "'");
-            covered = program::equals;
-        } else if ("package".equals(pin.kind())) {
-            var parent = program.getParent();
-            var prefix = parent == null ? null : parent.getParent();
-            if (prefix == null) {
-                throw unverified(reference, "the program '" + first + "' names no installation prefix");
-            }
-            if (InstallationDigest.isSharedPrefix(prefix)) {
-                throw unverified(reference, "the installation prefix '" + prefix
-                        + "' is a shared directory; install the server in a directory of its own or pin the single"
-                        + " executable");
-            }
-            var result = InstallationDigest.packageInstallation(prefix);
-            if (result instanceof InstallationDigest.Result.Refused(var reason)
-                    && InstallationDigest.SHARED_PREFIX.equals(reason)) {
-                throw unverified(reference, "the installation prefix '" + prefix
-                        + "' is a shared directory; install the server in a directory of its own or pin the single"
-                        + " executable");
-            }
-            requireDigest(reference, pin.sha256(), result, "the package '" + first + "'");
-            Path resolved;
-            try {
-                resolved = prefix.toRealPath();
-            } catch (IOException _) {
-                throw unverified(reference, "the installation prefix '" + prefix + "' cannot be read");
-            }
-            covered = candidate -> candidate.startsWith(resolved);
-        } else {
+            requireDigest(reference, pin.sha256(), InstallationDigest.executable(program.real()),
+                    "the executable '" + program.argv0() + "'");
+            return program.real()::equals;
+        }
+        if (!"package".equals(pin.kind())) {
             throw unverified(reference, "the pin kind '" + pin.kind() + "' is unknown");
         }
-        requireNoScriptOutsidePin(template, reference, workingDirectory, covered);
+        var parent = program.real().getParent();
+        var prefix = parent == null ? null : parent.getParent();
+        if (prefix == null) {
+            throw unverified(reference, PROGRAM_QUOTED + program.argv0() + "' names no installation prefix");
+        }
+        requireNotSharedPrefix(reference, prefix);
+        var result = InstallationDigest.packageInstallation(prefix);
+        if (result instanceof InstallationDigest.Result.Refused(var reason)
+                && InstallationDigest.SHARED_PREFIX.equals(reason)) {
+            throw sharedPrefix(reference, prefix);
+        }
+        requireDigest(reference, pin.sha256(), result, "the package '" + program.argv0() + "'");
+        Path resolved;
+        try {
+            resolved = prefix.toRealPath();
+        } catch (IOException _) {
+            throw unverified(reference, PREFIX_QUOTED + prefix + "' cannot be read");
+        }
+        return candidate -> candidate.startsWith(resolved);
+    }
+
+    private static void requireNotSharedPrefix(TemplateRef reference, Path prefix) {
+        if (InstallationDigest.isSharedPrefix(prefix)) {
+            throw sharedPrefix(reference, prefix);
+        }
+    }
+
+    private static UpstreamRefusal sharedPrefix(TemplateRef reference, Path prefix) {
+        return unverified(reference, PREFIX_QUOTED + prefix
+                + "' is a shared directory; install the server in a directory of its own or pin the single"
+                + " executable");
     }
 
     private static void requireDigest(TemplateRef reference, String expected, InstallationDigest.Result result,
@@ -467,28 +486,34 @@ public final class UpstreamServerLauncher {
     private static void requireNoScriptOutsidePin(ServerTemplate template, TemplateRef reference, Path workingDirectory,
             Predicate<Path> covered) {
         for (var index = 1; index < template.argv().size(); index++) {
-            Path named;
-            try {
-                named = Path.of(template.argv().get(index));
-            } catch (InvalidPathException _) {
-                continue;
+            var named = pathOf(template.argv().get(index));
+            if (named != null) {
+                var absolute = named.isAbsolute() ? named : workingDirectory.resolve(named);
+                if (Files.isRegularFile(absolute)) {
+                    requireInsidePin(reference, absolute, covered);
+                }
             }
-            if (!named.isAbsolute()) {
-                named = workingDirectory.resolve(named);
-            }
-            if (!Files.isRegularFile(named)) {
-                continue;
-            }
-            Path real;
-            try {
-                real = named.toRealPath();
-            } catch (IOException _) {
-                throw unverified(reference, "the file '" + named + "' named by argv cannot be read");
-            }
-            if (!covered.test(real)) {
-                throw unverified(reference, "the file '" + named + "' named by argv lies outside the template's pin;"
-                        + " start the server by the start script of its installation");
-            }
+        }
+    }
+
+    private static @Nullable Path pathOf(String element) {
+        try {
+            return Path.of(element);
+        } catch (InvalidPathException _) {
+            return null;
+        }
+    }
+
+    private static void requireInsidePin(TemplateRef reference, Path named, Predicate<Path> covered) {
+        Path real;
+        try {
+            real = named.toRealPath();
+        } catch (IOException _) {
+            throw unverified(reference, "the file '" + named + "' named by argv cannot be read");
+        }
+        if (!covered.test(real)) {
+            throw unverified(reference, "the file '" + named + "' named by argv lies outside the template's pin;"
+                    + " start the server by the start script of its installation");
         }
     }
 

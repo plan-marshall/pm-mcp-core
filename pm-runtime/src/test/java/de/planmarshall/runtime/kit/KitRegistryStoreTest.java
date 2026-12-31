@@ -227,10 +227,12 @@ class KitRegistryStoreTest {
         void changeStatusRefusesRefused() {
             var item = skill(id("b"));
             store.add(item, 0L);
+            var id = item.id();
+            var refusal = KitStatus.refused("level_1");
 
             assertAll(
                     () -> assertThrows(IllegalArgumentException.class,
-                            () -> store.changeStatus(item.id(), KitStatus.refused("level_1"), 1L),
+                            () -> store.changeStatus(id, refusal, 1L),
                             "changeStatus rejects the refused status"),
                     () -> assertEquals(1L, store.read().revision(), "no status is written"),
                     () -> assertEquals(item.status(), store.read().registered().get(item.id()).status(),

@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The digest of what a local upstream server template's pin names (Domain Extensions § Local MCP Server Templates,
@@ -230,7 +231,7 @@ public final class InstallationDigest {
         private final Path root;
         private final int maxEntries;
         private final List<Entry> entries = new ArrayList<>();
-        private String refusal;
+        private @Nullable String refusal;
         private int visited;
 
         PackageWalk(Path root, int maxEntries) {
@@ -289,6 +290,10 @@ public final class InstallationDigest {
             }
             return true;
         }
+
+        private static String sha256(byte[] bytes) {
+            return HexFormat.of().formatHex(newSha256().digest(bytes));
+        }
     }
 
     private static String fileSha256(Path file) throws IOException {
@@ -303,10 +308,6 @@ public final class InstallationDigest {
             }
         }
         return HexFormat.of().formatHex(digest.digest());
-    }
-
-    private static String sha256(byte[] bytes) {
-        return HexFormat.of().formatHex(newSha256().digest(bytes));
     }
 
     private static MessageDigest newSha256() {

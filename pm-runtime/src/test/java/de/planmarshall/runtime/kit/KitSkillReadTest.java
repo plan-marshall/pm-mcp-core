@@ -130,7 +130,7 @@ class KitSkillReadTest {
         @Test
         @DisplayName("a changed file refuses the read and leaves the entry refused")
         void changedFile() throws Exception {
-            var item = install(skillFiles());
+            install(skillFiles());
             var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
             Files.writeString(installed, "# " + word() + "\n");
 
