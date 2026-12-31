@@ -565,6 +565,43 @@ class CatalogueLoaderTest {
         }
 
         @Test
+        @DisplayName("a level without a file whose sidecar path is occupied reads refused with a finding")
+        void absentFileWithOccupiedSidecarReadsRefused(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            Files.createDirectories(base.resolve("catalogues/demo.json.hmac"));
+
+            var catalogue = CatalogueLoader.load(request(base, null, patch(),
+                    List.of(releaseRecord(key, "release-name", 1)), Set.of()));
+
+            assertAll("the occupied sidecar path refuses the absent level",
+                    () -> assertEquals(CatalogueLevelFile.refused(CatalogueLevel.MACHINE),
+                            catalogue.levelFile(CatalogueLevel.MACHINE).orElseThrow(),
+                            "the level reads refused instead of absent"),
+                    () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
+                                    finding.level() == CatalogueLevel.MACHINE && finding.pointer() == null),
+                            "the refusal carries its finding"));
+        }
+
+        @Test
+        @DisplayName("a level whose sidecar path is occupied reads refused with a finding")
+        void occupiedSidecarWithFileReadsRefused(@TempDir Path base) throws Exception {
+            var key = Generators.letterStrings(3, 8).next();
+            writeLevel(base, null, "demo", json("{\"bot_kind\":\"%s\",\"count\":2}".formatted(key)));
+            Files.createDirectories(base.resolve("catalogues/demo.json.hmac"));
+
+            var catalogue = CatalogueLoader.load(request(base, null, patch(),
+                    List.of(releaseRecord(key, "release-name", 1)), Set.of()));
+
+            assertAll("the occupied sidecar path refuses the level",
+                    () -> assertEquals(CatalogueLevelFile.refused(CatalogueLevel.MACHINE),
+                            catalogue.levelFile(CatalogueLevel.MACHINE).orElseThrow(),
+                            "the level reads refused"),
+                    () -> assertTrue(catalogue.refused().stream().anyMatch(finding ->
+                                    finding.level() == CatalogueLevel.MACHINE && finding.pointer() == null),
+                            "the refusal carries its finding"));
+        }
+
+        @Test
         @DisplayName("only a file that was read has a revision, and the release has no file")
         void levelFileRefusesAWrongRevision() {
             assertAll("The level file value",

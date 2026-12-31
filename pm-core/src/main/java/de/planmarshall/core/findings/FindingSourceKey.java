@@ -27,7 +27,11 @@ import org.jspecify.annotations.Nullable;
  */
 public record FindingSourceKey(FindingSourceKind kind, @Nullable String provider) {
 
-    private static final Pattern PROVIDER_ID = Pattern.compile("^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$");
+    /**
+     * The grammar of a provider id, from the Identifier Registry ({@code provider_id}): a lower-case letter, then up
+     * to 31 lower-case letters, digits or hyphens.
+     */
+    public static final Pattern PROVIDER_ID = Pattern.compile("^[a-z][a-z0-9-]{0,31}$");
 
     /**
      * @throws NullPointerException     if the kind is {@code null}
@@ -83,9 +87,9 @@ public record FindingSourceKey(FindingSourceKind kind, @Nullable String provider
     }
 
     /**
-     * Tells whether a value is a valid provider id: lower-case letters, digits and hyphens, 3 to 64 characters,
-     * neither starting nor ending with a hyphen. The same id names a code analysis provider in a finding, in its
-     * analysis result record and in its registry, and the forge of a review finding.
+     * Tells whether a value is a valid provider id: a lower-case letter first, then lower-case letters, digits and
+     * hyphens, 1 to 32 characters. The same id names a code analysis provider in a finding, in its analysis result
+     * record and in its registry, and the forge of a review finding.
      *
      * @param value the value to check; may be {@code null}
      * @return whether the value is a valid provider id

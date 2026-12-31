@@ -101,11 +101,11 @@ public final class JudgeCheck {
         /**
          * @param digest the judge's current qualification digest
          * @param corpus the shipped corpus revision
-         * @return whether the record is bound to this judge and corpus: its digest and revision are current, so the
-         *         record — with or without a verdict — speaks for this grading
+         * @return whether the record decides this grading: it carries a verdict and is bound to this judge and corpus.
+         *         A record without a verdict decides nothing, so the next grading measures the check again
          */
         public boolean current(String digest, String corpus) {
-            return staleness(digest, corpus).isEmpty();
+            return hasVerdict() && staleness(digest, corpus).isEmpty();
         }
 
         /**

@@ -1,0 +1,43 @@
+= ADR 183: The status admits the probe job reference in place
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-31
+
+== Context
+
+The Identifier Registry gives a workflow-state job reference the `[bcgpv]-` form: `v-` is the probe job kind, for
+`project.detect` and `project.probe` (Identifiers § `job_id`). The status schema and `WorkflowStatus` admitted only
+`[bcgp]-` for the three workflow-state references — the entries of `active_jobs`, the `active_job` binding and a
+firing's `job_id` — and `active_jobs` had no `probe` kind. The job kinds `build`, `git`, `ci` and `project_script` and
+the other non-worker references (failure envelope, derived facts, change ledger) keep their `[bcgp]-` form.
+
+== Decision
+
+The three workflow-state job references of `status.schema.json` admit `[bcgpv]-`, and `active_jobs.kind` admits
+`probe`; `WorkflowStatus`, `Firing` and the schema follow together under `format_version: 1` per standing rule R13.
+The new digest of `de/planmarshall/core/store/status.schema.json` is
+`6d8c3887f0bd2e1a189be24130848f3d506d9c1f68ae98b49cf90476391ba9d8`, pinned by `ConfigFileKindPinTest` with this ADR.
+`ChangeLedgerRecord` keeps `[bcgp]-` and refuses a probe job reference.
+
+== Alternatives Considered
+
+* Widening every job reference to `[bcgpv]-`: rejected, because the specification limits the probe form to the
+  workflow state and keeps the change-ledger row, failure envelope and derived facts at `[bcgp]-`.
+* Raising the format version: rejected by standing rule R13; nothing is released yet and the change replaces version 1
+  in place.
+
+== Consequences
+
+* A status may hold a probe job in `active_jobs`, the `active_job` binding and a firing; the codec writes and reads it.
+* A change-ledger row with a probe job reference is refused by `ChangeLedgerRecord` as before.
+
+== Source
+
+PLAN-CL-122 deliverable 4; `doc/specification/identifiers/01-general-rules-and-registry.adoc` § `job_id`;
+`doc/specification/store-schemas/02-workflow-state-store.adoc` § Workflow State Store.

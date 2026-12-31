@@ -1,0 +1,38 @@
+= ADR core-analysis 003: The Analysis Provider Grammar Is `provider_id`
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-31
+
+== Context
+
+`analysis-result.schema.json` restricted the provider of an analysis result to `^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$`,
+while the Identifier Registry's `provider_id` and the record's validator (`FindingSourceKey.isProviderId`) specify
+`^[a-z][a-z0-9-]{0,31}$`. A valid one-character provider and one starting with a digit were thus in disagreement
+between the record and its schema.
+
+== Decision
+
+`analysis-result.schema.json` uses `^[a-z][a-z0-9-]{0,31}$` for `provider` under `format_version` 1, and the record
+reads the one compiled grammar of `FindingSourceKey.PROVIDER_ID`. The digest of the schema is
+`96ed0abe31d9c8c5a8067ba3007a231744366bfff58b74f87d291e978c2692b3`; the pin of `ConfigFileKindPinTest` names this ADR.
+
+== Alternatives Considered
+
+Leaving the schema on the project-identifier grammar was rejected: the record validator already follows `provider_id`,
+and a schema that disagrees with its record is no schema contract.
+
+== Consequences
+
+A provider of one, two or 32 characters passes in the record and in the schema; one starting with a digit or of 33
+characters is refused in both.
+
+== Source
+
+PLAN-CL-122 deliverable 6; Identifier Registry § `provider_id`, analysis provider identifier; Store Schemas § Analysis
+Result Record.
