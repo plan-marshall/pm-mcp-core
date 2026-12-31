@@ -587,6 +587,109 @@ class ArgumentCheckTest {
     }
 
     @Nested
+    @DisplayName("the npm package at the root")
+    class NpmRootPackage {
+
+        private static final Argv RUN_TEST = new Argv(List.of(new Argv.Literal("run"), new Argv.Literal("test"),
+                new Argv.ModuleGroup(List.of("--workspace", "{module}"))));
+
+        private static final DefaultTemplates RELEASE_DEFAULTS = (buildSystem, verb) ->
+                buildSystem == BuildSystem.NPM && "module-tests".equals(verb)
+                        ? Optional.of(new DefaultTemplates.DefaultTemplate(RUN_TEST, TemplateSource.RELEASE))
+                        : Optional.empty();
+
+        private static final DefaultTemplates MACHINE_DEFAULTS = (buildSystem, verb) ->
+                buildSystem == BuildSystem.NPM && "module-tests".equals(verb)
+                        ? Optional.of(new DefaultTemplates.DefaultTemplate(RUN_TEST, TemplateSource.MACHINE))
+                        : Optional.empty();
+
+        private ArgumentCheck.Arguments checkNpm(ProjectEnrolment checked, DefaultTemplates defaults, String module)
+                throws IOException {
+            var request = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
+                    Set.of(module), new HostToolBuild("module-tests", module));
+            var stage = ArgumentCheck.check(checked, defaults, request);
+            if (stage instanceof VerifyNotResolvePipeline.Stage.Passed<ArgumentCheck.Arguments> passed) {
+                return passed.value();
+            }
+            return fail("the npm module-tests job should pass the check");
+        }
+
+        private ProjectEnrolment withNpmTemplate() {
+            var templates = new TreeMap<>(Map.of("module-tests", RUN_TEST));
+            return JobEnrolmentFixture.withBuild(enrolment,
+                    new Build(Map.of(BuildSystem.NPM, templates), Map.of()));
+        }
+
+        @Test
+        @DisplayName("a project of one package runs module-tests at the root without --workspace")
+        void singlePackageRootOmitsGroup() throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"app\"}");
+            var enrolled = withNpmTemplate();
+
+            var path = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, ".");
+            var name = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, "app");
+
+            assertAll(
+                    () -> assertEquals(List.of("run", "test"), path.arguments(),
+                            "the path form omits the workspace group"),
+                    () -> assertEquals(List.of("run", "test"), name.arguments(),
+                            "the name form omits the workspace group"),
+                    () -> assertEquals(TemplateSource.ENROLLED, name.source(),
+                            "the enrolled template is recorded"));
+        }
+
+        @Test
+        @DisplayName("a project with workspaces runs module-tests at the root without --workspace")
+        void workspaceProjectRootOmitsGroup() throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"),
+                    "{\"name\":\"app\",\"workspaces\":[\"packages/*\"]}");
+            var enrolled = withNpmTemplate();
+
+            var arguments = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, "app");
+
+            assertEquals(List.of("run", "test"), arguments.arguments(),
+                    "the workspace root omits the workspace group");
+        }
+
+        @Test
+        @DisplayName("a root-package job omits the group for default template sources too")
+        void rootOmitsGroupForDefaults() throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"app\"}");
+            var withoutNpm = JobEnrolmentFixture.withBuild(enrolment, Build.defaults());
+
+            var release = checkNpm(withoutNpm, RELEASE_DEFAULTS, "app");
+            var machine = checkNpm(withoutNpm, MACHINE_DEFAULTS, ".");
+
+            assertAll(
+                    () -> assertEquals(List.of("run", "test"), release.arguments(),
+                            "the release default omits the group"),
+                    () -> assertEquals(TemplateSource.RELEASE, release.source(),
+                            "the release default keeps its source"),
+                    () -> assertEquals(List.of("run", "test"), machine.arguments(),
+                            "the machine default omits the group"),
+                    () -> assertEquals(TemplateSource.MACHINE, machine.source(),
+                            "the machine default keeps its source"));
+        }
+
+        @Test
+        @DisplayName("a member job keeps the module-argument group")
+        void memberKeepsGroup() throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"),
+                    "{\"name\":\"app\",\"workspaces\":[\"packages/*\"]}");
+            var enrolled = withNpmTemplate();
+
+            var path = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, "packages/child");
+            var name = checkNpm(enrolled, JobEnrolmentFixture.NO_DEFAULTS, "child");
+
+            assertAll(
+                    () -> assertEquals(List.of("run", "test", "--workspace", "packages/child"), path.arguments(),
+                            "the member path keeps the workspace group"),
+                    () -> assertEquals(List.of("run", "test", "--workspace", "child"), name.arguments(),
+                            "the member name keeps the workspace group"));
+        }
+    }
+
+    @Nested
     @DisplayName("the arguments of a project script")
     class ProjectScriptArguments {
 
