@@ -14,6 +14,7 @@ import static org.easymock.EasyMock.capture;
 import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
+import static org.easymock.EasyMock.makeThreadSafe;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
@@ -37,6 +38,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.Capture;
 import org.easymock.CaptureType;
@@ -385,12 +387,16 @@ class RuntimeControlTest {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var closed = new CountDownLatch(1);
+        var announcedAgain = new CountDownLatch(1);
+        var announcements = new AtomicInteger();
         var jobId = Generators.letterStrings(4, 8).next();
         var plan = Generators.letterStrings(4, 8).next();
         var taskId = Generators.letterStrings(4, 8).next();
         var items = new AtomicReference<List<DrainParticipant.Running>>(
                 List.of(new DrainParticipant.Running(DrainParticipant.Kind.JOB, jobId, plan)));
         DrainParticipant participant = createMock(DrainParticipant.class);
+        // The watcher reads running() while awaitQuiet waits inside its answer, so the mock must not hold its lock there.
+        makeThreadSafe(participant, false);
         expect(participant.name()).andReturn("jobs").anyTimes();
         expect(participant.running()).andAnswer(() -> Optional.of(items.get())).anyTimes();
         participant.stopAdmitting();
@@ -412,7 +418,12 @@ class RuntimeControlTest {
         expectLastCall().anyTimes();
         RuntimeControl.EventAnnouncer events = createMock(RuntimeControl.EventAnnouncer.class);
         events.announce(EventName.RUNTIME_DRAINING);
-        expectLastCall().times(2);
+        expectLastCall().andAnswer(() -> {
+            if (announcements.incrementAndGet() == 2) {
+                announcedAgain.countDown();
+            }
+            return null;
+        }).times(2);
         RuntimeControl.OperatorChannelCheck privilege = createMock(RuntimeControl.OperatorChannelCheck.class);
         expect(privilege.permitted(new RuntimeControl.Caller(CLI, null))).andReturn(true);
         replay(audit, events, privilege, participant);
@@ -424,7 +435,7 @@ class RuntimeControlTest {
         assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
         instant.set(now.plusSeconds(2));
         items.set(List.of(new DrainParticipant.Running(DrainParticipant.Kind.TASK, taskId, null)));
-        drain.pollRunning();
+        assertTrue(announcedAgain.await(10, TimeUnit.SECONDS), "the watcher announces the changed running list");
         release.countDown();
         awaitClosed(closed);
 
