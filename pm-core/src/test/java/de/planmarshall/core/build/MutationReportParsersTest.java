@@ -1,0 +1,79 @@
+/*
+ * Copyright © 2026-present Oliver Wolff
+ *
+ * SPDX-License-Identifier: LicenseRef-Proprietary
+ *
+ * All rights reserved. This file is part of plan-marshall-mcp, which is proprietary software.
+ * No right to use, copy, modify or distribute this file is granted; see the LICENSE.md file at
+ * the root of this repository.
+ */
+package de.planmarshall.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The registry of the two compiled mutation report parsers: the ids of {@link MutationFormat}, lookup and refusal of
+ * unknown ids, and a repeated id refused at construction.
+ *
+ * @since 0.1
+ */
+@DisplayName("MutationReportParsers")
+class MutationReportParsersTest {
+
+    @Test
+    @DisplayName("compiles the two mutation report parsers under the format ids")
+    void compilesTheTwoParsers() {
+        MutationReportParsers parsers = MutationReportParsers.compiled();
+
+        assertAll(
+                () -> assertEquals(List.of("pit-xml", "mutation-report-json"), List.copyOf(parsers.ids()),
+                        "The compiled registry lists the two parser ids in order"),
+                () -> assertEquals("pit-xml", parsers.require("pit-xml").id(),
+                        "The pit-xml parser is found by its id"),
+                () -> assertEquals("mutation-report-json", parsers.require("mutation-report-json").id(),
+                        "The JSON parser is found by its id"),
+                () -> assertEquals("pit-xml", parsers.find("pit-xml").orElseThrow().id(),
+                        "Find returns the pit-xml parser"),
+                () -> assertTrue(parsers.find("unknown-parser").isEmpty(),
+                        "An unknown parser id is answered empty"));
+    }
+
+    @Test
+    @DisplayName("refuses an unregistered id naming it")
+    void refusesAnUnregisteredId() {
+        MutationReportParsers parsers = MutationReportParsers.compiled();
+        String unknown = "unknown-parser";
+
+        IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class,
+                () -> parsers.require(unknown), "An unregistered parser id is refused");
+
+        assertTrue(refusal.getMessage().contains(unknown), "The refusal names the unregistered id");
+    }
+
+    @Test
+    @DisplayName("refuses a repeated id and null registry inputs")
+    void refusesDuplicateIdsAndNulls() {
+        MutationReportParsers.Parser first = () -> "pit-xml";
+
+        assertAll(
+                () -> assertThrows(IllegalArgumentException.class,
+                        () -> new MutationReportParsers(List.of(first, () -> "pit-xml")),
+                        "A repeated parser id is refused at construction"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new MutationReportParsers(null),
+                        "A null parser collection is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new MutationReportParsers(List.of(first, null)),
+                        "A null parser is refused"),
+                () -> assertThrows(NullPointerException.class,
+                        () -> new MutationReportParsers(List.of(() -> null)),
+                        "A parser with a null id is refused"));
+    }
+}

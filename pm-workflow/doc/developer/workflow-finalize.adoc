@@ -166,6 +166,15 @@ Step). `MutationStep` is a pure step decision over recorded values:
   signature and line range (and end line for a range unit), the finding and the rendered section. An underivable
   member set carries a `NOT_DERIVED` marker entry (`not_mutated: not_derived`) with its reason, never an empty list,
   and files no finding for that marker. `Result.reviewCodeFacts()` offers the mutants to `review-code`.
+* `fromReport(report, changedMembers)` is the one conversion of a parsed `core.build` `MutationReport`
+  (`pit-xml` or `mutation-report-json`, ADR `core-build/026`) into `MutationRun`. Survivors become `SurvivingMutant`
+  with `survived` or `no_coverage`, timed-out mutants `TimedOutMutant`, ignored mutants `Exclusion` with the report's
+  reason as the comment (or the status alone). Non-viable mutants are counted as generated but not viable per
+  `MethodRun` (class, method and signature) for a class-and-line report, or per `RangeRun` for a line-range report by
+  joining each mutant's line span to the changed ranges of `RangeMembers`; a changed range without a mutant gets a
+  `0/0` range run so `complete` reports `no_mutant` with no member derived, and a range with generated mutants but none
+  viable is `no_viable_mutant`. The tool's killed figure includes timed-out mutants and `complete` subtracts them; a
+  refused report never reaches this conversion and is never an all-killed run.
 * `SurvivingMutantsSection.render(result)` renders `## Surviving Mutants` with each surviving mutant's file, line,
   mutator and reason (and class when present), and the not-mutated entries with their markers: a range unit as
   `file:start-end`, a method unit with its file and class target, and an excluded entry with `(setting \`x\`)`,

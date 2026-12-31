@@ -1,0 +1,29 @@
+= Fixture provenance of the native mutation report parsers
+
+Records where the plain-file fixtures below this directory come from.
+
+== No recorded tool run
+
+Neither PIT nor Stryker could be run on the machine that wrote these fixtures, and the build downloads and runs no
+mutation tool. Both fixtures are therefore *built from the tools' published formats* and are not output of a real run:
+
+[cols="2,3",options="header"]
+|===
+|Fixture |Published format
+
+|`pit-mutations.xml`
+|PIT's XML report format (`<mutations>` with one `<mutation status="...">` per mutant and its child elements
+`sourceFile`, `mutatedClass`, `mutatedMethod`, `methodDescription`, `lineNumber`, `mutator`, `description` and
+`killingTest`). Every status and field name is PIT's; no tool version is recorded because the file is not a recorded
+run.
+
+|`mutation-report.json`
+|The mutation-testing-report-schema JSON (schema version 2) written by Stryker for JavaScript, .NET and Scala among
+others: `files` keyed by file path, each file with `source` and `mutants`, and each mutant with `id`, `mutatorName`,
+`status`, `statusReason` and `location` (`start`/`end` line and column). Every status and field name is the schema's; no
+tool version is recorded because the file is not a recorded run.
+|===
+
+The fixtures carry the source text sentinels `SOURCE-TEXT-SENTINEL`, `ANOTHER-SOURCE-SENTINEL` and
+`TEST-SOURCE-SENTINEL` only so the parser tests prove that embedded source text is skipped and never held in the parsed
+report.

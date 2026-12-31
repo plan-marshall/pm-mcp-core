@@ -11,6 +11,7 @@ package de.planmarshall.workflow.finalize;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.NavigableSet;
@@ -27,6 +28,9 @@ import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.build.ChangedLineSet;
+import de.planmarshall.core.build.MutationFormat;
+import de.planmarshall.core.build.MutationReport;
+import de.planmarshall.core.build.MutationStatus;
 import de.planmarshall.core.findings.Finding;
 import de.planmarshall.core.findings.FindingSourceKind;
 import de.planmarshall.core.findings.FindingStatus;
@@ -739,6 +743,141 @@ public final class MutationStep {
         public ReviewCodeFacts reviewCodeFacts() {
             return new ReviewCodeFacts(survivingMutants, notMutated, notDerivedReason);
         }
+    }
+
+    /**
+     * Converts one parsed mutation report into the parsed run of deliverable 1: the one conversion between
+     * {@link MutationReport} and {@link MutationRun}.
+     * <p>
+     * Every surviving mutant becomes a {@link SurvivingMutant} with its file, line, mutator, the class where the report
+     * names one and its reason ({@code survived} or {@code no_coverage}); every timed-out mutant a
+     * {@link TimedOutMutant}, its count left in the tool's killed figure because {@link #complete} subtracts the
+     * timed-out list from that figure. Every ignored mutant becomes an {@link Exclusion} naming the report's reason as
+     * the comment (or the status alone when the report gives none). Non-viable mutants count as generated and not viable
+     * for the unit the report locates a mutant by: a {@link MethodRun} per class, method and signature for a
+     * class-and-line report, or a {@link RangeRun} per changed range of {@link RangeMembers} for a line-range report,
+     * joining each mutant to the changed range its line span intersects. A changed range without a mutant has a
+     * {@code 0/0} range run, so {@link #complete} reports it as {@code no_mutant}; a range with generated mutants but
+     * none viable is {@code no_viable_mutant}. The run is {@link RunStatus#COMPLETED}; the parsing refusal is a
+     * {@code failed_unparsed} job fate outside this conversion, never an all-killed run.
+     *
+     * @param report         the parsed mutation report
+     * @param changedMembers the changed members or changed ranges of the plan, as the step derived them
+     * @return the completed mutation run
+     * @throws NullPointerException if an argument is {@code null}
+     */
+    public static MutationRun fromReport(MutationReport report, ChangedMembers changedMembers) {
+        Objects.requireNonNull(report, "report");
+        Objects.requireNonNull(changedMembers, "changedMembers");
+        var survivors = new ArrayList<SurvivingMutant>();
+        var timedOut = new ArrayList<TimedOutMutant>();
+        var exclusions = new ArrayList<Exclusion>();
+        for (var mutant : report.mutants()) {
+            switch (mutant.status()) {
+                case SURVIVED, NO_COVERAGE -> survivors.add(new SurvivingMutant(mutant.filePath(), mutant.line(),
+                        mutant.mutator(), mutant.className(),
+                        mutant.status() == MutationStatus.SURVIVED
+                                ? SurvivingMutant.Reason.SURVIVED : SurvivingMutant.Reason.NO_COVERAGE));
+                case TIMED_OUT -> timedOut.add(new TimedOutMutant(mutant.filePath(), mutant.line(), mutant.mutator(),
+                        mutant.className()));
+                case IGNORED -> exclusions.add(exclusionFor(mutant, report.format()));
+                case KILLED, NON_VIABLE -> {
+                    // Counted in the tool's killed figure or in the unit counts, not listed individually here.
+                }
+            }
+        }
+        var methodRuns = report.format().locatesBy() == MutationFormat.LocatesBy.CLASS_AND_LINE
+                ? methodRuns(report.mutants()) : List.<MethodRun>of();
+        var rangeRuns = List.<RangeRun>of();
+        if (report.format().locatesBy() == MutationFormat.LocatesBy.LINE_RANGE
+                && changedMembers instanceof RangeMembers(var ranges)) {
+            rangeRuns = rangeRuns(report.mutants(), ranges);
+        }
+        return MutationRun.builder()
+                .status(RunStatus.COMPLETED)
+                .killedMutants(report.killedMutants())
+                .survivingMutants(survivors)
+                .timedOutMutants(timedOut)
+                .methodRuns(methodRuns)
+                .rangeRuns(rangeRuns)
+                .exclusions(exclusions)
+                .changedMembers(changedMembers)
+                .build();
+    }
+
+    private static List<MethodRun> methodRuns(List<MutationReport.Mutant> mutants) {
+        var counts = new LinkedHashMap<MethodKey, int[]>();
+        for (var mutant : mutants) {
+            if (mutant.className() == null || mutant.methodName() == null) {
+                continue;
+            }
+            var tally = counts.computeIfAbsent(new MethodKey(mutant.className(), mutant.methodName(),
+                    mutant.signature()), _ -> new int[2]);
+            tally[0]++;
+            if (mutant.status() != MutationStatus.NON_VIABLE) {
+                tally[1]++;
+            }
+        }
+        var runs = new ArrayList<MethodRun>();
+        for (var entry : counts.entrySet()) {
+            var key = entry.getKey();
+            var tally = entry.getValue();
+            runs.add(MethodRun.builder()
+                    .className(key.className())
+                    .methodName(key.methodName())
+                    .signature(key.signature())
+                    .generatedMutants(tally[0])
+                    .viableMutants(tally[1])
+                    .build());
+        }
+        return runs;
+    }
+
+    private static List<RangeRun> rangeRuns(List<MutationReport.Mutant> mutants, List<ChangedRange> ranges) {
+        var runs = new ArrayList<RangeRun>();
+        for (var range : ranges) {
+            int generated = 0;
+            int viable = 0;
+            for (var mutant : mutants) {
+                if (!mutant.filePath().equals(range.filePath())) {
+                    continue;
+                }
+                int mutantEnd = mutant.endLine() == null ? mutant.line() : mutant.endLine();
+                if (mutant.line() > range.endLine() || mutantEnd < range.startLine()) {
+                    continue;
+                }
+                generated++;
+                if (mutant.status() != MutationStatus.NON_VIABLE) {
+                    viable++;
+                }
+            }
+            runs.add(new RangeRun(range.filePath(), range.startLine(), range.endLine(), generated, viable));
+        }
+        return runs;
+    }
+
+    private static Exclusion exclusionFor(MutationReport.Mutant mutant, MutationFormat format) {
+        String target;
+        if (format.locatesBy() == MutationFormat.LocatesBy.CLASS_AND_LINE) {
+            if (mutant.className() != null && mutant.methodName() != null) {
+                target = mutant.className() + "#" + mutant.methodName();
+            } else if (mutant.className() != null) {
+                target = mutant.className();
+            } else {
+                target = mutant.filePath();
+            }
+        } else {
+            int end = mutant.endLine() == null ? mutant.line() : mutant.endLine();
+            target = mutant.filePath() + ":" + mutant.line() + "-" + end;
+        }
+        return Exclusion.builder()
+                .target(target)
+                .filePath(mutant.filePath())
+                .comment(mutant.exclusionReason())
+                .build();
+    }
+
+    private record MethodKey(String className, String methodName, @Nullable String signature) {
     }
 
     /**
