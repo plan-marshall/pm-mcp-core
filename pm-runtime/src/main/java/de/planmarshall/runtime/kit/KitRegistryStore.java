@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
@@ -236,7 +236,8 @@ public final class KitRegistryStore {
                         throw new Unchanged();
                     }
                     return with(current, entry.toBuilder().status(KitStatus.refused(reason)).build());
-                }, owed == null ? null : (transaction, _) -> oweAudit(transaction, owed));
+                }, owed == null ? null : transaction -> oweAudit(transaction, owed),
+                        owed == null ? null : this::commitOwedAudit, owed == null ? null : _ -> discardPreparedAudit());
                 return true;
             } catch (SettingsConflict _) {
                 // another writer changed the registry meanwhile: read it again and judge the entry as it stands
@@ -247,17 +248,62 @@ public final class KitRegistryStore {
     }
 
     private void oweAudit(LockTransaction transaction, AuditEvent event) {
-        var intent = file.auditIntent();
-        var current = read();
-        var owed = new ArrayList<>(
-                intent.read().stream().filter(existing -> refusalCommitted(current, existing)).toList());
-        var transactionId = event.details().get(AuditEvent.DETAIL_TRANSACTION_ID);
-        if (transactionId != null && owed.stream().anyMatch(other -> transactionId
-                .equals(other.details().get(AuditEvent.DETAIL_TRANSACTION_ID)))) {
+        file.preparedAuditIntent().write(transaction, List.of(event));
+    }
+
+    private void commitOwedAudit(LockTransaction transaction) {
+        var prepared = file.preparedAuditIntent();
+        if (!Files.exists(prepared.file())) {
             return;
         }
-        owed.add(event);
-        intent.write(transaction, owed);
+        var intent = file.auditIntent();
+        var owed = new ArrayList<>(intent.read());
+        appendUnique(owed, prepared.read());
+        try {
+            intent.write(transaction, owed);
+            Files.deleteIfExists(prepared.file());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Prepared audit intent cannot be committed: " + prepared.file(), e);
+        }
+    }
+
+    private void discardPreparedAudit() {
+        try {
+            Files.deleteIfExists(file.preparedAuditIntent().file());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Prepared audit intent cannot be removed: " + file.preparedAuditIntent().file(),
+                    e);
+        }
+    }
+
+    private void promotePreparedAudit(LockTransaction transaction) {
+        var prepared = file.preparedAuditIntent();
+        if (!Files.exists(prepared.file())) {
+            return;
+        }
+        var registry = read();
+        var committed = prepared.read().stream().filter(event -> refusalCommitted(registry, event)).toList();
+        if (!committed.isEmpty()) {
+            var intent = file.auditIntent();
+            var owed = new ArrayList<>(intent.read());
+            appendUnique(owed, committed);
+            intent.write(transaction, owed);
+        }
+        try {
+            Files.deleteIfExists(prepared.file());
+        } catch (IOException e) {
+            throw new UncheckedIOException("Prepared audit intent cannot be removed: " + prepared.file(), e);
+        }
+    }
+
+    private static void appendUnique(List<AuditEvent> owed, List<AuditEvent> events) {
+        for (var event : events) {
+            var transactionId = event.details().get(AuditEvent.DETAIL_TRANSACTION_ID);
+            if (transactionId == null || owed.stream().noneMatch(other -> transactionId
+                    .equals(other.details().get(AuditEvent.DETAIL_TRANSACTION_ID)))) {
+                owed.add(event);
+            }
+        }
     }
 
     /**
@@ -278,21 +324,15 @@ public final class KitRegistryStore {
         Objects.requireNonNull(sink, "sink");
         var delivered = new ArrayList<AuditEvent>();
         file.locked(transaction -> {
+            promotePreparedAudit(transaction);
             var intent = file.auditIntent();
             var owed = intent.read();
-            var registry = read();
-            var committed = owed.stream().filter(event -> refusalCommitted(registry, event)).toList();
             try {
-                if (committed.isEmpty()) {
-                    if (!owed.isEmpty()) {
-                        Files.deleteIfExists(intent.file());
-                    }
+                if (owed.isEmpty()) {
+                    Files.deleteIfExists(intent.file());
                     return;
                 }
-                if (committed.size() != owed.size()) {
-                    intent.write(transaction, committed);
-                }
-                delivered.addAll(intent.handOver(transaction, committed, sink));
+                delivered.addAll(intent.handOver(transaction, owed, sink));
             } catch (IOException e) {
                 throw new UncheckedIOException("Audit intent cannot be removed: " + intent.file(), e);
             }
@@ -413,15 +453,15 @@ public final class KitRegistryStore {
     }
 
     private KitRegistry change(long revision, Function<KitRegistry, KitRegistryCodec.Document> change) {
-        return change(revision, change, null);
+        return change(revision, change, null, null, null);
     }
 
     private KitRegistry change(long revision, Function<KitRegistry, KitRegistryCodec.Document> change,
-            @Nullable BiConsumer<LockTransaction, KitRegistry> beforeWrite) {
+            @Nullable Consumer<LockTransaction> beforeWrite, @Nullable Consumer<LockTransaction> afterWrite,
+            @Nullable Consumer<LockTransaction> onFailure) {
         var shipped = shippedItems.items();
         UnaryOperator<KitRegistryCodec.Document> step = document -> change.apply(KitRegistry.of(document, shipped));
-        var next = file.change(revision, step, beforeWrite == null ? null
-                : (transaction, document) -> beforeWrite.accept(transaction, KitRegistry.of(document, shipped)));
+        var next = file.change(revision, step, beforeWrite, afterWrite, onFailure);
         return KitRegistry.of(next, shipped);
     }
 

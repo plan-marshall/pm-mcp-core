@@ -13,9 +13,9 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -112,23 +112,25 @@ final class KitDocumentFile<D> {
      * @throws StoreRefusal     if the next document could not be read back
      */
     D change(long revision, UnaryOperator<D> change) {
-        return change(revision, change, null);
+        return change(revision, change, null, null, null);
     }
 
     /**
-     * Changes the document, and lets {@code beforeWrite} write intent state inside the same transaction before the
-     * document is replaced.
+     * Changes the document, and runs write hooks inside the same transaction around the replacement.
      *
      * @param revision    the revision the caller read
      * @param change      makes the next document from the current one, at the next revision; a refusal it throws
      *                    leaves the file as it is
-     * @param beforeWrite an action given the transaction and the next document before the store is replaced, or
-     *                    {@code null}
+     * @param beforeWrite an action run before the store is replaced, or {@code null}
+     * @param afterWrite  an action run after the store was replaced, also when the write threw after the replacement,
+     *                    or {@code null}
+     * @param onFailure   an action run when the write threw without replacing the store, or {@code null}
      * @return the document as it was written
      * @throws SettingsConflict if the document holds another revision
      * @throws StoreRefusal     if the next document could not be read back
      */
-    D change(long revision, UnaryOperator<D> change, @Nullable BiConsumer<LockTransaction, D> beforeWrite) {
+    D change(long revision, UnaryOperator<D> change, @Nullable Consumer<LockTransaction> beforeWrite,
+            @Nullable Consumer<LockTransaction> afterWrite, @Nullable Consumer<LockTransaction> onFailure) {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             var current = storeFile.read(transaction).map(this::parse).orElse(absent);
@@ -141,10 +143,38 @@ final class KitDocumentFile<D> {
             parse(written);
             createDirectory();
             if (beforeWrite != null) {
-                beforeWrite.accept(transaction, next);
+                beforeWrite.accept(transaction);
             }
-            storeFile.write(transaction, written);
+            try {
+                storeFile.write(transaction, written);
+            } catch (RuntimeException failure) {
+                if (storeReplaced(transaction, written)) {
+                    runSuppressing(afterWrite, transaction, failure);
+                } else {
+                    runSuppressing(onFailure, transaction, failure);
+                }
+                throw failure;
+            }
+            if (afterWrite != null) {
+                afterWrite.accept(transaction);
+            }
             return next;
+        }
+    }
+
+    private boolean storeReplaced(LockTransaction transaction, byte[] written) {
+        return storeFile.read(transaction).filter(current -> Arrays.equals(current, written)).isPresent();
+    }
+
+    private static void runSuppressing(@Nullable Consumer<LockTransaction> action, LockTransaction transaction,
+            RuntimeException failure) {
+        if (action == null) {
+            return;
+        }
+        try {
+            action.accept(transaction);
+        } catch (RuntimeException suppressed) {
+            failure.addSuppressed(suppressed);
         }
     }
 
@@ -165,6 +195,15 @@ final class KitDocumentFile<D> {
      */
     AuditIntentFile auditIntent() {
         return AuditIntentFile.beside(storeFile.store(), storeFile.lockKey());
+    }
+
+    /**
+     * @return the file beside the intent that holds the audit records prepared by a mutation not yet committed
+     */
+    AuditIntentFile preparedAuditIntent() {
+        var intent = auditIntent();
+        return new AuditIntentFile(intent.file().resolveSibling(intent.file().getFileName() + ".prepared"),
+                intent.lockKey());
     }
 
     private D parse(byte[] document) {

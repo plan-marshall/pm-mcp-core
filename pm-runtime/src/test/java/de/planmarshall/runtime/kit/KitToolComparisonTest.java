@@ -261,7 +261,8 @@ class KitToolComparisonTest {
         var staleId = "018f0000-0000-7000-8000-000000000001";
         var freshId = "018f0000-0000-7000-8000-000000000002";
         var intent = fixture.registry.auditIntentFile();
-        Files.writeString(intent, "{\"format_version\":1,\"owed_events\":[{\"event\":\"kit_tools_changed\","
+        var prepared = intent.resolveSibling(intent.getFileName() + ".prepared");
+        Files.writeString(prepared, "{\"format_version\":1,\"owed_events\":[{\"event\":\"kit_tools_changed\","
                 + "\"category\":\"security\",\"outcome\":\"refused\",\"details\":{\"item_id\":\"" + serverId
                 + "\",\"tools\":[\"navigate\"],\"transaction_id\":\"" + staleId + "\"}}]}");
         var fresh = AuditEvent.kitToolsChanged(serverId, List.of("navigate"), freshId);
@@ -275,7 +276,8 @@ class KitToolComparisonTest {
                 () -> assertEquals(freshId, delivered.getFirst().details().get(AuditEvent.DETAIL_TRANSACTION_ID),
                         "the uncommitted intent was dropped before the refusal"),
                 () -> assertEquals(1, events.size(), "the sink receives only the committed record"),
-                () -> assertFalse(Files.exists(intent), "the intent is closed"));
+                () -> assertFalse(Files.exists(intent), "the intent is closed"),
+                () -> assertFalse(Files.exists(prepared), "the prepared intent is closed"));
     }
 
     @Test
@@ -287,7 +289,8 @@ class KitToolComparisonTest {
         var server = registeredServer(recorded);
         var staleId = "018f0000-0000-7000-8000-000000000001";
         var intent = fixture.registry.auditIntentFile();
-        Files.writeString(intent, "{\"format_version\":1,\"owed_events\":[{\"event\":\"kit_tools_changed\","
+        var prepared = intent.resolveSibling(intent.getFileName() + ".prepared");
+        Files.writeString(prepared, "{\"format_version\":1,\"owed_events\":[{\"event\":\"kit_tools_changed\","
                 + "\"category\":\"security\",\"outcome\":\"refused\",\"details\":{\"item_id\":\"" + serverId
                 + "\",\"tools\":[\"navigate\"],\"transaction_id\":\"" + staleId + "\"}}]}");
 
@@ -298,7 +301,32 @@ class KitToolComparisonTest {
                 () -> assertEquals(1, events.size(), "one record is delivered"),
                 () -> assertNotEquals(staleId, events.getFirst().details().get(AuditEvent.DETAIL_TRANSACTION_ID),
                         "the stale record is dropped before delivery"),
-                () -> assertFalse(Files.exists(intent), "the intent is closed"));
+                () -> assertFalse(Files.exists(intent), "the intent is closed"),
+                () -> assertFalse(Files.exists(prepared), "the prepared intent is closed"));
+    }
+
+    @Test
+    @DisplayName("a committed refusal intent is delivered after the item is readmitted")
+    void committedIntentSurvivesReadmission() {
+        var recorded = KitItemFixtures.tool("navigate");
+        var changed = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
+                .build();
+        var server = registeredServer(recorded);
+        var refusing = AuditSinkDoubles.refusing(newCapture());
+        new KitToolComparison(fixture.registry, refusing, fixture.clock).compare(server, List.of(changed));
+        var refused = fixture.registry.read().registered().get(serverId);
+        var active = refused.toBuilder().status(KitStatus.active()).build();
+        fixture.registry.update(active, fixture.registry.read().revision());
+
+        var delivered = fixture.registry.deliverOwedAudit(AuditSinkDoubles.recording(events));
+
+        assertAll("The committed intent after readmission",
+                () -> assertEquals(1, delivered.size(), "one record is handed over after readmission"),
+                () -> assertEquals(1, events.size(), "the sink receives the committed record"),
+                () -> assertEquals("kit_tools_changed", events.getFirst().event(), "the record is kit_tools_changed"),
+                () -> assertEquals(KitStatus.active(), fixture.registry.read().registered().get(serverId).status(),
+                        "the readmitted server stays active"),
+                () -> assertFalse(Files.exists(fixture.registry.auditIntentFile()), "the intent is closed"));
     }
 
     @Test
