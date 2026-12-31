@@ -18,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -64,13 +65,19 @@ class PyprojectWrapperArgumentParserTest {
         command.add(PARSER);
         command.add(wrapper().toString());
         command.addAll(arguments);
-        var process = new ProcessBuilder(command).redirectErrorStream(true).start();
-        var output = new String(process.getInputStream().readAllBytes(), UTF_8);
-        if (!process.waitFor(Duration.ofSeconds(30))) {
-            process.destroyForcibly();
-            throw new IOException("The wrapper argument parser did not finish in time");
+        var output = Files.createTempFile("pw-args-", ".log");
+        try {
+            var process = new ProcessBuilder(command).redirectErrorStream(true)
+                    .redirectOutput(output.toFile()).start();
+            if (!process.waitFor(Duration.ofSeconds(30))) {
+                process.destroyForcibly();
+                process.waitFor(Duration.ofSeconds(5));
+                throw new IOException("The wrapper argument parser did not finish in time");
+            }
+            return new Parsed(process.exitValue(), Files.readString(output, UTF_8));
+        } finally {
+            Files.deleteIfExists(output);
         }
-        return new Parsed(process.exitValue(), output);
     }
 
     private static List<String> arguments(Argv argv, String module) {
