@@ -1311,9 +1311,9 @@ including the `signal` entry) (link:../adr/runtime-worker/010-the-activity-recor
 link:{src}/FileChangeObserver.java[`FileChangeObserver`], over the `WorkTreeStatus` port, is the runtime's own
 observation of the work tree (link:../adr/runtime-worker/028-the-observation-runs-a-sanitised-git-in-a-worker-writable-tree.adoc[ADR
 028]): it takes a baseline at the attempt's start — which is the hand-over of the task, not the first log read
-(link:../adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR 029]) — and again after
-every `tool_result` entry, compares each path's presence and digest, and returns the paths a runtime `file_changed`
-entry is owed for. A path the harness reported since the previous take is deduplicated, so one write is one entry; the
+(link:../adr/runtime-worker/029-the-observation-begins-when-the-task-is-handed-over.adoc[ADR 029]) — and again behind
+every line that carries a `tool_result` entry, once per line and not once per result, compares each path's presence
+and digest, and returns the paths a runtime `file_changed` entry is owed for. A path the harness reported since the previous take is deduplicated, so one write is one entry; the
 paths a pass's harness lines name are registered before that pass's first observation, so a batched read counts a write
 once whichever line of the batch reported it; both sides of the dedup are normalised against the working directory, so
 an absolute or `./`-prefixed harness pointer meets git's repository-relative path. That normalisation rests on the

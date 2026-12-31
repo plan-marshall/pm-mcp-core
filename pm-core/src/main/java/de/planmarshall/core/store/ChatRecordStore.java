@@ -346,18 +346,28 @@ public final class ChatRecordStore {
     }
 
     /**
-     * Reads the subject's current open chat under the lock of the subject, so a check of a request's chat id is
-     * decided under the same lock as {@link #open} and {@link #close}.
+     * Runs an action under the lock of the subject when its current open chat has the given id, and answers empty when
+     * the subject has none, its last one is closed or the open one has another id. A concurrent {@link #open},
+     * {@link #close} or {@link #closeChat} therefore cannot change the chat between the check and the action, so a
+     * message naming a chat that is no longer the open one is refused before it records a turn.
      *
      * @param subject the subject the chat is about
      * @param scope   the subject's scope
-     * @return the open chat record, or empty when the subject has none or its last one is closed
+     * @param chatId  the chat id the request names
+     * @param action  the action to run while the lock of the subject is held
+     * @param <T>     the type the action answers
+     * @return the action's answer, or empty when the open chat does not have this id
+     * @throws NullPointerException if an argument is {@code null}
      */
-    public Optional<ChatRecord> openChat(Subject subject, Scope scope) {
+    public <T> Optional<T> withOpenChat(Subject subject, Scope scope, ChatId chatId, Supplier<T> action) {
         Objects.requireNonNull(subject, SUBJECT);
         Objects.requireNonNull(scope, SCOPE);
+        Objects.requireNonNull(chatId, "chatId");
+        Objects.requireNonNull(action, "action");
         var path = recordPath(subject, scope);
-        return locked(path, () -> current(subject, scope).filter(ChatRecord::isOpen));
+        return locked(path, () -> current(subject, scope).filter(ChatRecord::isOpen)
+                .filter(current -> current.chatId().equals(chatId))
+                .map(current -> action.get()));
     }
 
     /**

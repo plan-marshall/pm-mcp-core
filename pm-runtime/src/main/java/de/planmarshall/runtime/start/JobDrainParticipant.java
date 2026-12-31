@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.start;
 
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.InstantSource;
@@ -19,6 +20,7 @@ import java.util.Optional;
 
 import de.planmarshall.core.service.JobRunner.CancelCause;
 import de.planmarshall.core.store.JobRecord;
+import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.runtime.job.SubprocessJobRunner;
 import de.planmarshall.runtime.job.TerminationProtocol;
 
@@ -84,8 +86,13 @@ public final class JobDrainParticipant implements DrainParticipant {
     public Optional<List<Running>> running() {
         var items = new ArrayList<Running>();
         for (var jobId : runner.runningJobs()) {
-            var scope = runner.recordOf(jobId).map(JobRecord::scope).map(JobDrainParticipant::scopeText).orElse(null);
-            items.add(new Running(Kind.JOB, jobId.value(), scope));
+            try {
+                var scope = runner.recordOf(jobId).map(JobRecord::scope).map(JobDrainParticipant::scopeText)
+                        .orElse(null);
+                items.add(new Running(Kind.JOB, jobId.value(), scope));
+            } catch (StoreRefusal | UncheckedIOException _) {
+                return Optional.empty();
+            }
         }
         return Optional.of(List.copyOf(items));
     }

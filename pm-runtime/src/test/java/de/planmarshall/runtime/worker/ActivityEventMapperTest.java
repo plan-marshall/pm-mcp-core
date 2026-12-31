@@ -378,6 +378,54 @@ class ActivityEventMapperTest {
     }
 
     @Test
+    @DisplayName("an assistant line gives its text and two calls, a user line two results paired by call id")
+    void assistantAndUserLinesGiveSeveralEntriesWithCallIds() {
+        var firstCall = Generators.letterStrings(3, 10).next();
+        var secondCall = Generators.letterStrings(3, 10).next();
+        var assistant = """
+                {"message":{"content":[
+                  {"type":"text","text":"%s"},
+                  {"type":"tool_use","id":"%s","name":"%s","input":{"path":"%s"}},
+                  {"type":"tool_use","id":"%s","name":"%s","input":{"path":"%s"}}
+                ]}}
+                """.formatted(shortText, firstCall, toolName, filePath, secondCall, command, argumentValue);
+        var user = """
+                {"message":{"content":[
+                  {"type":"tool_result","id":"%s","size":%d,"failed":false},
+                  {"type":"tool_result","id":"%s","size":%d,"failed":true}
+                ]}}
+                """.formatted(firstCall, resultSize, secondCall, resultSize + 1);
+        var mapper = blockMapper();
+
+        var assistantEntries = mapper.map(assistant);
+        var userEntries = mapper.map(user);
+
+        assertAll("the entries of the assistant and user lines",
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_CALL,
+                                ActivityEntry.Kind.TOOL_CALL),
+                        assistantEntries.stream().map(ActivityEventMapper.Mapped::kind).toList(),
+                        "the assistant line gives text and two calls in order"),
+                () -> assertEquals(shortText, assistantEntries.getFirst().text(), "the text block is read"),
+                () -> assertEquals(List.of(firstCall, secondCall),
+                        assistantEntries.stream().skip(1).map(ActivityEventMapper.Mapped::callId).toList(),
+                        "each call keeps its own call id"),
+                () -> assertEquals(List.of(filePath, argumentValue),
+                        assistantEntries.stream().skip(1).map(mapped -> mapped.tool().target()).toList(),
+                        "each call reads its target in its element"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TOOL_RESULT, ActivityEntry.Kind.TOOL_RESULT),
+                        userEntries.stream().map(ActivityEventMapper.Mapped::kind).toList(),
+                        "the user line gives two results"),
+                () -> assertEquals(List.of(firstCall, secondCall),
+                        userEntries.stream().map(ActivityEventMapper.Mapped::callId).toList(),
+                        "each result keeps the call id of its element"),
+                () -> assertEquals(List.of(resultSize, resultSize + 1),
+                        userEntries.stream().map(mapped -> mapped.result().bytes()).toList(),
+                        "each result keeps its size"),
+                () -> assertFalse(userEntries.getFirst().result().failed(), "the first result did not fail"),
+                () -> assertTrue(userEntries.get(1).result().failed(), "the second result failed"));
+    }
+
+    @Test
     @DisplayName("a line without the blocks array is read through the line's own kind pointer")
     void lineWithoutArrayIsReadAsToday() {
         var line = "{\"type\":\"text\",\"text\":\"" + shortText + "\",\"message\":{\"content\":\"" + shortText + "\"}}";

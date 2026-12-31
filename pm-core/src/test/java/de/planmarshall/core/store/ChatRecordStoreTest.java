@@ -27,6 +27,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.easymock.EasyMock;
@@ -41,6 +42,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.id.ChatId;
 import de.planmarshall.core.store.ChatRecord.Scope;
 import de.planmarshall.core.store.ChatRecord.ScopeType;
 import de.planmarshall.core.store.ChatRecord.State;
@@ -134,20 +136,30 @@ class ChatRecordStoreTest {
     }
 
     @Test
-    @DisplayName("the open chat is read under the subject's lock, empty once closed")
-    void openChatReadsTheOpenRecord() {
+    @DisplayName("the open chat id is checked under the subject's lock and the action runs inside it")
+    void withOpenChatChecksTheIdUnderTheSubjectLock() {
         var subject = new Subject(SubjectKind.PLAN, planId);
         var scope = new Scope(ScopeType.PLAN, planId);
-        var none = store.openChat(subject, scope);
+        var other = ChatId.random();
+        var called = new AtomicBoolean();
+        var beforeOpen = store.withOpenChat(subject, scope, other, () -> danger(called));
         var opened = store.open(subject, scope, role);
-        var current = store.openChat(subject, scope);
+        var matches = store.withOpenChat(subject, scope, opened.chatId(), () -> "recorded");
+        var differs = store.withOpenChat(subject, scope, other, () -> danger(called));
         store.write(opened.toBuilder().state(State.ENDED).build());
-        var closed = store.openChat(subject, scope);
+        var closed = store.withOpenChat(subject, scope, opened.chatId(), () -> danger(called));
 
-        assertAll("the open chat reading",
-                () -> assertTrue(none.isEmpty(), "a subject without a chat has no open chat"),
-                () -> assertEquals(Optional.of(opened), current, "the open chat is read with its id"),
-                () -> assertTrue(closed.isEmpty(), "a closed chat is no open chat"));
+        assertAll("the open chat guarded action",
+                () -> assertFalse(beforeOpen.isPresent(), "a subject without a chat runs nothing"),
+                () -> assertEquals(Optional.of("recorded"), matches, "the open chat runs the action"),
+                () -> assertFalse(differs.isPresent(), "another id runs nothing"),
+                () -> assertFalse(closed.isPresent(), "a closed chat runs nothing"),
+                () -> assertFalse(called.get(), "no action runs for a chat that is not open"));
+    }
+
+    private static String danger(AtomicBoolean called) {
+        called.set(true);
+        return "called";
     }
 
     @Test

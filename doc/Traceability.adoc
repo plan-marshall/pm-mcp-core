@@ -1692,8 +1692,8 @@ link:../pm-workflow/doc/adr/workflow-decision/003-the-setup-and-the-entry-share-
 
 Implementation (the named answer body, PLAN-CL-126 deliverable 3: `AnswerBodyReader` reads the JSON body of
 `question-answer` against `question-answer.schema.json` into the parts of an `AnswerRequest` or into the
-whole-decision `none_fits` or `later`, derives the kind of an answer from its part structure, hands own words to
-`OwnWordsInterpretation`, and refuses an unknown member, a repeated question, options and a value together, neither
+whole-decision `none_fits` or `later`, derives the kind of an answer from its part structure, carries own words on the
+`PartAnswer` for `OwnWordsInterpretation`, and refuses an unknown member, a repeated question, options and a value together, neither
 and no own words, or a body over the bound with the JSON pointer of the member, never repeating the operator's text):
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/question/AnswerBodyReader.java[AnswerBodyReader],
 link:../pm-runtime/src/main/resources/de/planmarshall/runtime/question/question-answer.schema.json[question-answer.schema.json],
@@ -4035,8 +4035,8 @@ link:../pm-runtime/doc/adr/runtime-job/038-the-speech-call-names-its-model-and-t
 
 Implementation (the place of a reply piece and the chat-id check, PLAN-CL-126 deliverable 4: `ChatReply.Events.delta`
 carries `offset`, the length of the text announced before the piece in UTF-16 code units, so the pieces laid at their
-offsets give the whole reply text; `ChatRecordStore.openChat` reads the subject's open chat under the record's lock so a
-`chat_id` of a message that names no open chat answers `409` `conflict`, and the chat's `can_propose_revision` comes from
+offsets give the whole reply text; `ChatRecordStore.withOpenChat` checks a message's `chat_id` under the record's lock
+and runs the turn's record inside it, so a different chat answers `409` `conflict`, and the chat's `can_propose_revision` comes from
 `RevisionWindow.contains(planStatus)` and the routed role of `ChatRouting.route(subject)`):
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/chat/ChatReply.java[ChatReply],
 link:../pm-core/src/main/java/de/planmarshall/core/store/ChatRecordStore.java[ChatRecordStore],

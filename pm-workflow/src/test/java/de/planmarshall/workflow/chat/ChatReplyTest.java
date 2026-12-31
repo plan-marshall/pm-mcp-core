@@ -599,15 +599,23 @@ class ChatReplyTest {
         var reply = new ChatReply(store, chat, events, createNiceMock(ChatReplyStopPort.class), false, OFFERED);
         reply.begin();
         var first = "a\ud83d\ude00 ";
-        var second = "next ";
+        var second = "b\ud83d\ude00 next ";
 
         reply.text(first);
         reply.text(second);
+        var laid = new char[first.length() + second.length()];
+        for (var index = pieces.size() - 1; index >= 0; index--) {
+            var piece = pieces.get(index);
+            System.arraycopy(piece.toCharArray(), 0, laid, offsets.get(index), piece.length());
+        }
 
+        var whole = new String(laid);
         assertAll("the deltas and their offsets",
                 () -> assertEquals(List.of(first, second), pieces, "the pieces are announced in order"),
                 () -> assertEquals(List.of(0, first.length()), offsets,
-                        "offset is the UTF-16 length of the text before the piece"));
+                        "offset is the UTF-16 length of the text before the piece"),
+                () -> assertEquals(first + second, whole,
+                        "pieces laid at their offsets in reverse give the whole"));
     }
 
     private static ChatReply.Events capturingEvents(List<String> deltas, List<String> progress,

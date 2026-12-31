@@ -211,7 +211,7 @@ real close is the `'` behind `a`), so the redactor masks from behind `token='` a
 not report it open and a growing answer announced `"Authorization: ` before it was taken back. With the filled copy
 keeping the line ends, the scan reads the flag as open, reaches the nested `token='` opener and holds the answer back
 from before it; `redactText` is unchanged. The smallest text with the same cause is
-`--otp "otp='-----BEGIN PRIVATE KEY-----'\n\n-----END PRIVATE KEY-----\"x ' `; both are fixed cases in
+`--otp "otp='-----BEGIN PRIVATE KEY-----'\n\n-----END PRIVATE KEY-----"x ' `; both are fixed cases in
 `SecretRedactorTest`, beside one that shows the value a growing text used to announce (`otp='` holding a secret) is
 never shown. The cost stays one pass per kind.
 

@@ -27,7 +27,7 @@ The body is one closed JSON object with the schema `question-answer.schema.json`
 a part is named by its `question_id`, never a `part_key`. The channel, the device and the kind of an answer are never
 members: the runtime derives the channel from the transport, and `AnswerBodyReader` derives the kind of a part
 (`AnswerKind.CHOSEN` for a part that gives `branch_keys` or a `value`, and for a part that gives only `own_words`, whose
-words go into the interpretation as before).
+words stay on the `PartAnswer` for the route to hand to the interpretation as before).
 
 `AnswerBodyReader.read(byte[])` turns the body into `AnswerBody.Parts(revision, Map<String, PartAnswer>)`, or into
 `AnswerBody.NoneFits(revision)` or `AnswerBody.Later(revision)`. The body is bounded at
@@ -50,9 +50,10 @@ names the parts or the whole-decision answers in one schema.
 == Consequences
 
 The local API route reads the answer body through `AnswerBodyReader`, then builds the `AnswerRequest` with the parts or
-runs the whole-decision _none fits_ or _later_ path; a refusal is returned with its pointer. The shipped profiles and
-the clients' answer dialogs follow the member names. The schema is pinned and parity-tested by the schema pin of
-`pm-runtime`.
+runs the whole-decision _none fits_ or _later_ path; a refusal is returned with its pointer. A part with only own words
+keeps them on the `PartAnswer`; the route runs `OwnWordsInterpretation` and builds the interpreted part as before. The
+shipped profiles and the clients' answer dialogs follow the member names. The schema is pinned by `ConfigFileKindPinTest`
+and parity-tested by `QuestionAnswerSchemaParityTest`.
 
 == Source
 

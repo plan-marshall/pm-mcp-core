@@ -4984,10 +4984,11 @@ plan in `plans/<plan_id>/chat`, an epic (and its decomposition, its register and
 for the scope `entry` of a decision asked while a plan or an epic is started, or `workspace/chat`), an
 entry in `pending/<entry_id>/chat`, an ended plan in `archive/<plan_id>/chat` and an ended epic in
 `epics/<epic_id>/chat`. `open` answers an existing open chat for the subject and mints a new `ChatId` only when none
-is open; `close` replaces an open record as `ended` or `proposed`; `write` replaces the record; `openChat` reads the
-record under the record's lock and answers it only while it is open, so a request checking its chat id is decided
-under the lock of the subject. The read-check-write of all four is serialized per record by an in-process lock shared
-by every store instance addressing it and by the record's sibling `.lock` file. A write creates the chat directory only below an existing scope directory, so a chat for
+is open; `close` replaces an open record as `ended` or `proposed`; `write` replaces the record; `withOpenChat` checks a
+request's chat id against the open record under the record's lock and runs its action inside the lock, so neither the
+check nor the work it guards can be overtaken by a concurrent close or new open. The read-check-write of all four is
+serialized per record by an in-process lock shared by every store instance addressing it and by the record's sibling
+`.lock` file. A write creates the chat directory only below an existing scope directory, so a chat for
 an archived plan recreates no live plan directory; a repeated close answers the terminal record, and a directory force
 that fails after the replacement keeps that record for the next close: the unforced close is remembered by its chat
 id and cleared once the next open of the subject has written its record, so a record that was replaced since is never

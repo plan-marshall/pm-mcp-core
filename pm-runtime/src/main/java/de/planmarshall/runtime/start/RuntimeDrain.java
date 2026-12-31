@@ -340,7 +340,6 @@ public final class RuntimeDrain {
      */
     void pollRunning() {
         var snapshot = runningSnapshot();
-        RuntimeLifecycle.Draining changed;
         synchronized (monitor) {
             if (phase != Phase.DRAINING || run.get() == null) {
                 return;
@@ -363,11 +362,12 @@ public final class RuntimeDrain {
             var current = ask;
             var start = startedAt != null ? startedAt : now;
             var end = deadline != null ? deadline : saturatingDeadline(start, timeout);
-            changed = RuntimeLifecycle.Draining.builder().askedBy(current.askedBy()).withdrawable(withdrawable())
+            var changed = RuntimeLifecycle.Draining.builder().askedBy(current.askedBy()).withdrawable(withdrawable())
                     .then(current.then()).startedAt(start).deadline(end).running(snapshot.items())
                     .runningTotal(snapshot.total()).runningIncomplete(snapshot.incomplete()).build();
+            // notified under the monitor, so the drain's end or a withdrawal cannot overtake the announcement
+            listener.drainingChanged(changed);
         }
-        listener.drainingChanged(changed);
     }
 
     /** Starts the virtual watcher that polls the running list while the drain waits, at most about once a second. */

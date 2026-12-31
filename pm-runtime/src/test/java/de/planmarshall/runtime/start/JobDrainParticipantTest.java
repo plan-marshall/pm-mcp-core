@@ -274,4 +274,21 @@ class JobDrainParticipantTest {
                                 "machine")), running.orElseThrow(),
                         "the running job names its kind, id and machine scope"));
     }
+
+    @Test
+    @DisplayName("an unreadable job record makes the participant unreadable without throwing")
+    void unreadableRecordMakesTheParticipantUnreadable() throws IOException {
+        var jobId = start(longSleep());
+        var recordPath = JobRecordStore.ofMachine(base).recordPath(jobId);
+        var original = Files.readAllBytes(recordPath);
+        try {
+            Files.writeString(recordPath, "{not a job record");
+
+            var running = participant.running();
+
+            assertTrue(running.isEmpty(), "the unreadable participant answers no running list");
+        } finally {
+            Files.write(recordPath, original);
+        }
+    }
 }

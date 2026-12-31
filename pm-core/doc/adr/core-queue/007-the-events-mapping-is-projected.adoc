@@ -35,8 +35,8 @@ pointers of a kind are read in the element; the usage and stop reason of a `turn
 without the array, and a profile without the member, is read through the line's own kind pointer as before. A line
 whose kind pointer names no mapped kind, that is not a JSON object, or whose kind's required field is absent or of the
 wrong JSON type matches no mapping and is counted only when it gave no entry at all. The pump appends the entries of a
-line in order and resumes a failed pass behind the last entry written; `wholeText` joins the texts of the text blocks.
-A mapped line is mapped whole: no half entry reaches the journal.
+line in order; a failed append resumes behind the last entry written, so each entry of the line stands once and no
+half entry reaches the journal; `wholeText` joins the texts of the text blocks.
 
 == Alternatives Considered
 
