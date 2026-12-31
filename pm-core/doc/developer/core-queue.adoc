@@ -115,7 +115,7 @@ The projection of the profile's `headless.events` block (`ActivityEventMapping`)
 writes (`SecretRedactor`). `ActivityEventMapping` projects the optional `blocks` member of the events block as
 `ActivityEventMapping.Blocks` (`pointer` to an array in a line, `kind_pointer` relative to an element) and
 `kindsOf(value)` gives every kind that value selects in the declaration order of `ActivityEntry.Kind`; a profile
-without the member projects no blocks (link:../adr/core-profile/029-the-events-mapping-names-blocks-and-may-carry-several-kinds.adoc[ADR `core-profile/029`],
+without the member projects no blocks (link:../adr/core-profile/030-the-events-mapping-names-blocks-and-may-carry-several-kinds.adoc[ADR `core-profile/030`],
 link:../adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR `core-queue/007`]).
 `SecretRedactor` masks a credential-shaped assignment, a
 bearer value, the provider token shapes (GitHub, Slack and the npm `npm_` access token), the user information of a URL,

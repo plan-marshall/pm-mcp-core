@@ -1248,7 +1248,7 @@ relative to one element: on a line in which that array stands the elements give 
 the pointers of a kind are read in the element; the line's own kind still gives its `turn` once behind the elements
 when it matches the turn kind and no element gave one, because a turn's usage and stop reason stay pointers into the
 line; a line without the array is
-read as a whole through the line's own kind pointer, and so is a profile without the member (ADR `core-profile/029`,
+read as a whole through the line's own kind pointer, and so is a profile without the member (ADR `core-profile/030`,
 link:../../../pm-core/doc/adr/core-queue/007-the-events-mapping-is-projected.adoc[ADR `core-queue/007`]). `map` answers
 the entries in the order of the line, at most `ActivityEventMapper.MAX_ENTRIES_PER_LINE` (256) of them;
 `changedPaths(line)` answers the paths of the line's `file_changed` entries from the same admitted entry sequence (a

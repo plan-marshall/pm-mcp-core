@@ -21,7 +21,7 @@ reader, and the profile verification would read the mapping a second way.
 
 `core.queue.ActivityEventMapping` is the one projection of the `headless.events` block: `of(JsonNode)` reads the kind
 pointer, the pointers of each of the five harness kinds, and the optional `blocks` member (amended 2026-12-31,
-PLAN-CL-126 deliverable 2; ADR `core-profile/029`): a pointer to an array of blocks in the line and the kind pointer
+PLAN-CL-126 deliverable 2; ADR `core-profile/030`): a pointer to an array of blocks in the line and the kind pointer
 relative to one element. `HeadlessBlock.of` projects it once when a role's launch is composed, beside the usage
 pointers. The runtime maps a line through `ActivityEventMapper`, which reads only the projected pointers, and the
 profile verification maps a recorded output through the same mapper (`HarnessEventVerification`). No other code reads
