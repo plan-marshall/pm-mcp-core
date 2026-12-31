@@ -87,6 +87,7 @@ class PyprojectWrapperArgumentParserTest {
                 case Argv.Literal(var value) -> arguments.add(value);
                 case Argv.ModuleGroup(var group) -> group.stream().map(value -> value.replace("{module}", module))
                         .forEach(arguments::add);
+                case Argv.ChangeGroup(var group) -> group.forEach(arguments::add);
             }
         }
         return arguments;

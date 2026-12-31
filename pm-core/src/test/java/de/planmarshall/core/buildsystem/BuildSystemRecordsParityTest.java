@@ -50,6 +50,7 @@ class BuildSystemRecordsParityTest {
             switch (element) {
                 case Argv.Literal(var value) -> arguments.add(value);
                 case Argv.ModuleGroup(var group) -> arguments.add(String.join(" ", group));
+                case Argv.ChangeGroup(var group) -> arguments.add(String.join(" ", group));
             }
         }
         return arguments;
@@ -134,6 +135,14 @@ class BuildSystemRecordsParityTest {
                 }),
                 () -> assertEquals(RECORDS.ids(), Set.copyOf(discovery.ids()),
                         "The discovery registry and the catalogue share their ids"));
+    }
+
+    // Contract: Job Runtime § Native Mutation Report Parsers names the two compiled parser ids.
+    @Test
+    @DisplayName("the compiled mutation parser ids are the two specified ids")
+    void compiledMutationParserIdsAreTheSpecifiedIds() {
+        assertEquals(Set.of("pit-xml", "mutation-report-json"), BuildSystemRecords.COMPILED_MUTATION_PARSERS,
+                "The mutation parser registry carries the two ids");
     }
 
     @Test

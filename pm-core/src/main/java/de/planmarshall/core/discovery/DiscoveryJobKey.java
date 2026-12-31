@@ -279,6 +279,11 @@ String settingsDigest) {
                     update(digest, Integer.toString(arguments.size()));
                     arguments.forEach(argument -> update(digest, argument));
                 }
+                case ProjectEnrolment.Argv.ChangeGroup(var arguments) -> {
+                    update(digest, "change-group");
+                    update(digest, Integer.toString(arguments.size()));
+                    arguments.forEach(argument -> update(digest, argument));
+                }
             }
         }
         return HexFormat.of().formatHex(digest.digest());

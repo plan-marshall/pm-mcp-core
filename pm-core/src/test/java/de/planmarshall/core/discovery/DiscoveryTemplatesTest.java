@@ -49,6 +49,7 @@ class DiscoveryTemplatesTest {
             switch (element) {
                 case ProjectEnrolment.Argv.Literal(var value) -> arguments.add(value);
                 case ProjectEnrolment.Argv.ModuleGroup(var group) -> arguments.add(String.join(" ", group));
+                case ProjectEnrolment.Argv.ChangeGroup(var group) -> arguments.add(String.join(" ", group));
             }
         }
         return arguments;

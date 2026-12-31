@@ -53,6 +53,9 @@ public final class BuildSystemRecords {
     /** The compiled build-log parser ids of the shipped records. */
     public static final Set<String> COMPILED_LOG_PARSERS = Set.of("maven", "gradle", "npm", "pyproject");
 
+    /** The compiled mutation report parser ids of the shipped registry (Job Runtime § Native Mutation Report Parsers). */
+    public static final Set<String> COMPILED_MUTATION_PARSERS = Set.of("pit-xml", "mutation-report-json");
+
     private final Map<String, BuildSystemRecord> records;
 
     private BuildSystemRecords(Map<String, BuildSystemRecord> records) {
@@ -67,7 +70,7 @@ public final class BuildSystemRecords {
     /** @return the ids the shipped records resolve against, taken from the compiled registries of this module */
     public static Registries compiledRegistries() {
         return new Registries(DiscoveryParsers.compiled().ids(), COMPILED_LOG_PARSERS,
-                CoverageParsers.compiled().ids());
+                CoverageParsers.compiled().ids(), COMPILED_MUTATION_PARSERS);
     }
 
     /**

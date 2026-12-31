@@ -145,6 +145,23 @@ class EnrolmentCodecTest {
     class RoundTrip {
 
         @Test
+        @DisplayName("a mutation template with a change group round trips byte for byte")
+        void mutationTemplate() {
+            var document = MINIMAL_CANONICAL.replace("\"canonical_templates\":{}",
+                    "\"canonical_templates\":{\"maven\":{\"mutation\":[\"mutation\","
+                            + "[\"-DtargetClasses={changed_classes}\"],\"{job_dir}\",\"{workers}\"]}}");
+
+            var enrolment = read(document);
+            var template = enrolment.build().canonicalTemplates().get(BuildSystem.MAVEN).get("mutation");
+
+            assertAll(
+                    () -> assertEquals(document, text(EnrolmentCodec.write(enrolment)),
+                            "The mutation template round trips byte for byte"),
+                    () -> assertInstanceOf(Argv.ChangeGroup.class, template.elements().get(1),
+                            "The nested change group is read as a change group"));
+        }
+
+        @Test
         @DisplayName("a full enrolment is read into typed values and written again byte for byte")
         void full() {
             var enrolment = read(FULL);

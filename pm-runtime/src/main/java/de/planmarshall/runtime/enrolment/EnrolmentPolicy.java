@@ -21,11 +21,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
-import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import lombok.experimental.UtilityClass;
+import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.ArgumentTemplateRules;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.ArgumentSchema;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
@@ -39,11 +40,13 @@ import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
  * <p>
  * Only the rules the specification states in concrete terms are checked:
  * <ol>
- * <li>Placeholders of an argument vector ({@code build.canonical_templates}, {@code build.discovery_templates},
- * {@code providers[].verify_argv}): {@code {module}} is the only placeholder, and it may appear only inside the
- * module-argument group; a template with any other placeholder is refused (domain-extensions/06-configuration.adoc,
- * "Typed Placeholder Validation" and "Optional Module-Argument Group"). A placeholder is a brace-delimited token
- * {@code {...}}; a lone brace and {@code {}} are not placeholders.</li>
+ * <li>Placeholders and groups of an argument vector ({@code build.canonical_templates},
+ * {@code build.discovery_templates}, {@code providers[].verify_argv}): the rules of {@link ArgumentTemplateRules}
+ * apply, shared with the build-system record validator and the job's argument check — {@code {module}} only in a
+ * module-argument group, the one change group and the {@code {job_dir}} and {@code {workers}} placeholders only in a
+ * {@code mutation} template, and no other placeholder (domain-extensions/06-configuration.adoc, "Typed Placeholder
+ * Validation", "Optional Module-Argument Group" and "Change Group of a mutation Template"). A placeholder is a
+ * brace-delimited token {@code {...}}; a lone brace and {@code {}} are not placeholders.</li>
  * <li>Write paths: never under the base directory, and the write set never contains it
  * (job-runtime/02-confinement-and-environment.adoc). An absolute write path is judged by its normalized form and by
  * the real path of its longest existing ancestor (a dangling symbolic link counts as existing) with the names below
@@ -75,11 +78,6 @@ import de.planmarshall.core.store.ProjectEnrolment.WorkerKind;
  */
 @UtilityClass
 class EnrolmentPolicy {
-
-    /** The one placeholder an argument vector admits, and only inside its module-argument group. */
-    static final String MODULE_PLACEHOLDER = "{module}";
-
-    private static final Pattern PLACEHOLDER = Pattern.compile("\\{[^{}]+}");
 
     private static final String ARGUMENT_SCHEMA = ".argument_schema";
 
@@ -116,10 +114,10 @@ class EnrolmentPolicy {
         Objects.requireNonNull(enrolment, "enrolment");
         var bases = withRealPath(Objects.requireNonNull(base, "base").toAbsolutePath().normalize());
         var violations = new ArrayList<String>();
-        templates("build.canonical_templates", enrolment.build().canonicalTemplates(), violations);
-        templates("build.discovery_templates", enrolment.build().discoveryTemplates(), violations);
+        templates("build.canonical_templates", enrolment.build().canonicalTemplates(), true, violations);
+        templates("build.discovery_templates", enrolment.build().discoveryTemplates(), false, violations);
         enrolment.providers().forEach((provider, verification) -> placeholders(
-                "providers." + provider.wireName() + ".verify_argv", verification.verifyArgv(), violations));
+                "providers." + provider.wireName() + ".verify_argv", null, verification.verifyArgv(), violations));
         enrolment.projectScripts().forEach((id, script) -> schema(
                 "project_scripts." + id + ARGUMENT_SCHEMA, script.argumentSchema(), violations));
         treeSetup(enrolment.projectScripts(), violations);
@@ -133,32 +131,15 @@ class EnrolmentPolicy {
     }
 
     private static void templates(String place, Map<BuildSystem, SortedMap<String, Argv>> templates,
-            List<String> violations) {
+            boolean canonical, List<String> violations) {
         templates.forEach((system, vectors) -> vectors.forEach((name, argv) -> placeholders(
-                place + "." + system.wireName() + "." + name, argv, violations)));
+                place + "." + system.wireName() + "." + name, canonical ? name : null, argv, violations)));
     }
 
-    private static void placeholders(String vector, Argv argv, List<String> violations) {
-        for (var element : argv.elements()) {
-            switch (element) {
-                case Argv.Literal(var value) -> tokens(value).forEach(token -> violations.add(
-                        "%s: placeholder %s outside the module-argument group".formatted(vector, token)));
-                case Argv.ModuleGroup(var arguments) -> arguments.stream()
-                        .flatMap(argument -> tokens(argument).stream())
-                        .filter(token -> !MODULE_PLACEHOLDER.equals(token))
-                        .forEach(token -> violations.add(
-                                "%s: placeholder %s is not %s".formatted(vector, token, MODULE_PLACEHOLDER)));
-            }
+    private static void placeholders(String vector, @Nullable String verb, Argv argv, List<String> violations) {
+        for (var violation : ArgumentTemplateRules.validate(verb, argv)) {
+            violations.add("%s: %s".formatted(vector, violation.message()));
         }
-    }
-
-    private static List<String> tokens(String argument) {
-        var matcher = PLACEHOLDER.matcher(argument);
-        var tokens = new ArrayList<String>();
-        while (matcher.find()) {
-            tokens.add(matcher.group());
-        }
-        return tokens;
     }
 
     /**

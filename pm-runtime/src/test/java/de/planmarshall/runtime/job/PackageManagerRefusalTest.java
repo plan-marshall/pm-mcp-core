@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -53,7 +54,10 @@ class PackageManagerRefusalTest {
         fixture = new JobEnrolmentFixture();
         var templates = new TreeMap<String, Argv>();
         for (var verb : VERBS) {
-            templates.put(verb, Argv.of("enrolled-command"));
+            templates.put(verb, "mutation".equals(verb)
+                    ? new Argv(List.of(new Argv.Literal("enrolled-command"),
+                            new Argv.ChangeGroup(List.of("-Dtarget={changed_classes}"))))
+                    : Argv.of("enrolled-command"));
         }
         var build = new Build(Map.of(BuildSystem.NPM, templates), Map.of());
         enrolment = fixture.enrol(JobEnrolmentFixture.withBuild(fixture.enrolment(), build));

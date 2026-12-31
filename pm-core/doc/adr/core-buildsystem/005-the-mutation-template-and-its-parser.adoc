@@ -1,0 +1,77 @@
+= ADR 005: The mutation template and its parser
+:toc: left
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2026-12-31
+
+== Context
+
+The opt-in mutation step no longer sends Java class names alone: it sends the changed production files with their
+changed line ranges as the argument `changes` (Phase Workflows § Mutation Step; Domain Extensions § Change Group of a
+`mutation` Template). The template of the verb `mutation` therefore has a change group of its own, exactly one of
+`{changed_classes}`, `{changed_ranges}` and `{changed_files}`, and the tool's result is read by one of the two compiled
+mutation report parsers, `pit-xml` or `mutation-report-json` (Job Runtime § Native Mutation Report Parsers). The
+build-system record names neither the parser nor the placeholders yet, and the pyproject record still names the
+command `mutation`, from which the command-name lookup would propose a template the change group rules refuse.
+
+== Decision
+
+* *The record names its mutation parser.* `build-system-v1` gains the optional nullable member `mutation_parser`; its
+  id must be one of the compiled mutation report parser ids handed to the validator, `pit-xml` or
+  `mutation-report-json`. A record carrying a `mutation` template without one is refused at `/mutation_parser`; a
+  record without a mutation template may leave it `null` or absent. `BuildSystemRecords.COMPILED_MUTATION_PARSERS`
+  names the two ids.
+* *One rule set for the template.* `ArgumentTemplateRules` in `core.store` decides the group and placeholder rules for
+  the build-system record validator, the enrolment policy and the job's argument check alike. A template holds at most
+  one module-argument group, whose arguments name only `{module}` and at least one of them must, and at least one
+  literal outside its groups. A template of the verb `mutation` holds exactly one change group, whose arguments carry
+  exactly one of `{changed_classes}`, `{changed_ranges}` and `{changed_files}`, and its literals may also name
+  `{job_dir}` and `{workers}`. Every other template holds no change group and names no other placeholder. The schema
+  states the same rules as two template definitions, `template` for the other verbs and `mutationTemplate` for the
+  verb `mutation`, with the conditional requirement of `mutation_parser`.
+* *The job renders the change group.* `MutationTemplateRenderer` renders a mutation template from one
+  `MutationRenderInput` in `JobRequest`: the `changes` string, the repository-relative production source roots of the
+  build map, the job's own directory and the processors the job may use. `{changed_ranges}` renders the sorted entries,
+  `{changed_files}` the sorted distinct paths and `{changed_classes}` the sorted distinct ASCII binary class names
+  derived from each path below its longest matching source root. A change list that does not parse, a path outside every
+  source root when classes are asked, or a path that yields no valid ASCII binary class name is refused before any job
+  starts.
+* *Server-only verb.* `mutation` joins `prepare` in `ArgumentTemplateRules.SERVER_ONLY_VERBS`: the job's argument check
+  refuses it for every caller (a worker's `pm_build` request included) with `verb_not_supported`, and only the
+  runtime's own check renders it. `command_names` admits no server-only verb; the validator and the schema refuse a
+  `mutation` key, and `CommandNameLookup` proposes no template for a project alias of that name. The pyproject record
+  drops its `mutation` name.
+
+The schema shape changes in place; it declares no `format_version`. Its digest is
+`2901ca7066088f41d614ff5fd9ef0cb636a1dd285cc056856831c21aba0c15d7`, and `ConfigFileKindPinTest` names this ADR beside
+it.
+
+== Alternatives considered
+
+* *Make `mutation_parser` required on every record.* Rejected: Maven, Gradle, npm and pyproject carry no mutation
+  template yet, and a record without a `mutation` template has no parser to name.
+* *Encode the template rules in each of the validator, the policy and the argument check.* Rejected: the three would
+  drift on the change group and on the job placeholders; one rule set and one message serve all three.
+* *Render `{changed_classes}` in the mutation step.* Rejected: the step knows only the changed paths and line ranges;
+  the source roots belong to the build map the runtime's template renderer reads.
+
+== Consequences
+
+A record carrying a `mutation` template names one of the two compiled parsers, and every level of template obeys the
+same rules. The job request carries the change list, source roots, job directory and processor allowance a mutation
+template renders. A project naming an alias `mutation` is proposed no template. The source roots are supplied by the
+caller of the job runtime, because `pm-runtime` has no build map or discovery of its own.
+
+== Source
+
+* PLAN-CL-124 deliverable 2 of the epic `pm-mcp-core-closure`
+* Specification: `doc/specification/domain-extensions/06-configuration.adoc#mutation-change-group`,
+  `doc/specification/domain-extensions/08-catalogue-records.adoc#project-command-names`,
+  `doc/specification/job-runtime/02-confinement-and-environment.adoc#mutation-verb`
+* Watch: `doc/implementation-watch/phase-workflows.adoc#PM-WATCH-PHASE-138`

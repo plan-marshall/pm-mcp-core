@@ -289,14 +289,17 @@ public class EnrolmentCodec {
         for (var element : argv.elements()) {
             switch (element) {
                 case Argv.Literal(var value) -> generator.writeString(value);
-                case Argv.ModuleGroup(var arguments) -> {
-                    generator.writeStartArray();
-                    for (var argument : arguments) {
-                        generator.writeString(argument);
-                    }
-                    generator.writeEndArray();
-                }
+                case Argv.ModuleGroup(var arguments) -> writeArgumentGroup(generator, arguments);
+                case Argv.ChangeGroup(var arguments) -> writeArgumentGroup(generator, arguments);
             }
+        }
+        generator.writeEndArray();
+    }
+
+    private static void writeArgumentGroup(JsonGenerator generator, List<String> arguments) throws IOException {
+        generator.writeStartArray();
+        for (var argument : arguments) {
+            generator.writeString(argument);
         }
         generator.writeEndArray();
     }
@@ -587,10 +590,13 @@ public class EnrolmentCodec {
         var elements = new ArrayList<Argv.Element>();
         while (parser.nextToken() != JsonToken.END_ARRAY) {
             if (parser.currentToken() == JsonToken.START_ARRAY) {
-                elements.add(argvElement(() -> new Argv.ModuleGroup(stringList(parser, name))));
+                elements.add(argvElement(() -> ArgumentTemplateRules.group(stringList(parser, name))));
             } else {
                 elements.add(argvElement(() -> new Argv.Literal(string(parser, name))));
             }
+        }
+        if (elements.stream().filter(Argv.ModuleGroup.class::isInstance).count() > 1) {
+            throw unreadable(ArgumentTemplateRules.MULTIPLE_MODULE_GROUPS);
         }
         try {
             return new Argv(elements);

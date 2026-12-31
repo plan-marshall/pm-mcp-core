@@ -40,6 +40,8 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
  * @param discovery          the implementation id of the descriptor parser
  * @param logParser          the implementation id of the build-log parser, or {@code project-script}
  * @param coverageParser     the implementation id of the coverage report parser; {@code null} when none applies
+ * @param mutationParser     the implementation id of the mutation report parser; {@code null} when none applies,
+ *                           required when the record carries a {@code mutation} template
  * @param enabled            the reserved catalogue switch
  * @since 0.1
  */
@@ -47,7 +49,7 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
 public record BuildSystemRecord(String buildSystemId, String servedDomain, List<ClassifyGlob> classifyGlobs,
 List<String> wrappers, Map<String, Argv> canonicalTemplates, Map<String, List<String>> commandNames,
 Map<String, Argv> discoveryTemplates, String discovery, String logParser, @Nullable String coverageParser,
-boolean enabled) {
+@Nullable String mutationParser, boolean enabled) {
 
     /**
      * @throws NullPointerException if a required component is {@code null}

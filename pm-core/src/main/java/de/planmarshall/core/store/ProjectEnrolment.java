@@ -596,8 +596,9 @@ SortedMap<String, String> buildEnvironment,
     }
 
     /**
-     * An argument vector: literal arguments and at most one module-argument group, the only place of the typed
-     * placeholder {@code {module}}, which a whole-tree job omits. The placeholder is validated at job time.
+     * An argument vector: literal arguments and nested argument groups — at most one module-argument group, the only
+     * place of the typed placeholder {@code {module}}, and the change group of a {@code mutation} template. The
+     * placeholder and group rules are those of {@link ArgumentTemplateRules}; the values are validated at job time.
      *
      * @param elements the elements of the vector, in order; not empty
      * @since 0.1
@@ -606,15 +607,12 @@ SortedMap<String, String> buildEnvironment,
 
         /**
          * @throws NullPointerException     if the list or an element is {@code null}
-         * @throws IllegalArgumentException if the vector is empty or has more than one module-argument group
+         * @throws IllegalArgumentException if the vector is empty
          */
         public Argv {
             elements = List.copyOf(Objects.requireNonNull(elements, "argv"));
             if (elements.isEmpty()) {
                 throw new IllegalArgumentException("An argument vector has at least one element");
-            }
-            if (elements.stream().filter(ModuleGroup.class::isInstance).count() > 1) {
-                throw new IllegalArgumentException("An argument vector has at most one module-argument group");
             }
         }
 
@@ -631,7 +629,7 @@ SortedMap<String, String> buildEnvironment,
          *
          * @since 0.1
          */
-        public sealed interface Element permits Literal, ModuleGroup {
+        public sealed interface Element permits Literal, ModuleGroup, ChangeGroup {
         }
 
         /**
@@ -667,6 +665,28 @@ SortedMap<String, String> buildEnvironment,
                 arguments = nonEmptyStrings(arguments, "module-argument group");
                 if (arguments.isEmpty()) {
                     throw new IllegalArgumentException("A module-argument group has at least one argument");
+                }
+            }
+        }
+
+        /**
+         * The change group of a {@code mutation} template: the arguments that carry the changed production code in the
+         * form the build tool reads it, exactly one of the change placeholders (Domain Extensions § Change Group of a
+         * {@code mutation} Template).
+         *
+         * @param arguments the arguments of the group; not empty, none empty
+         * @since 0.1
+         */
+        public record ChangeGroup(List<String> arguments) implements Element {
+
+            /**
+             * @throws NullPointerException     if the list or an argument is {@code null}
+             * @throws IllegalArgumentException if the group or an argument is empty
+             */
+            public ChangeGroup {
+                arguments = nonEmptyStrings(arguments, "change group");
+                if (arguments.isEmpty()) {
+                    throw new IllegalArgumentException("A change group has at least one argument");
                 }
             }
         }

@@ -206,7 +206,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * {@code pm-core/doc/adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc};
  * and adds the required {@code command_names} member under its unversioned shape — decided by ADR
  * {@code pm-core/doc/adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc}, which names the
- * new digest, for PLAN-AR-37 deliverable 1.</li>
+ * new digest, for PLAN-AR-37 deliverable 1; and adds {@code mutation_parser}, the mutation template definition and the
+ * command-name exclusion of {@code mutation} in place under {@code format_version: 1} — decided by ADR
+ * {@code pm-core/doc/adr/core-buildsystem/005-the-mutation-template-and-its-parser.adoc}, which names the new digest,
+ * for PLAN-CL-124 deliverable 2.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -226,8 +229,8 @@ class ConfigFileKindPinTest {
                         "18c0b966cb5eab06a3d52623c5f2683d24329949de8212d75263363c4887e6bc"));
         pins.put("de/planmarshall/core/buildsystem/build-system-v1.schema.json",
                 Pin.unversionedChanged("a build-system record is a type plus codec, not a versioned file kind",
-                        "pm-core/doc/adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc",
-                        "7497a2a6406fc2e3d7a4fec04edb0e7591824443a32b1e680b9927387473ecff"));
+                        "pm-core/doc/adr/core-buildsystem/005-the-mutation-template-and-its-parser.adoc",
+                        "2901ca7066088f41d614ff5fd9ef0cb636a1dd285cc056856831c21aba0c15d7"));
         pins.put("de/planmarshall/core/catalogue/server-template-v1.schema.json",
                 Pin.unversioned("a server-template record is a type plus validator, not a versioned file kind",
                         "0ac0859fada2d51cb352d6028d658fbe56160c4cb573318981951edda3228221"));

@@ -79,6 +79,7 @@ class BuildSystemCommandNamesTest {
                         "pyproject quality-gate looks for its own name"),
                 () -> assertEquals(List.of("install"), names.get("install"),
                         "pyproject install looks for its own name"),
-                () -> assertFalse(names.containsKey("prepare"), "prepare gets no command name"));
+                () -> assertFalse(names.containsKey("prepare"), "prepare gets no command name"),
+                () -> assertFalse(names.containsKey("mutation"), "mutation gets no command name"));
     }
 }

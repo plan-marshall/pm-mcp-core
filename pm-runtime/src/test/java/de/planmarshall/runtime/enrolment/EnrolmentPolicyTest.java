@@ -168,6 +168,15 @@ class EnrolmentPolicyTest {
         return new Argv.ModuleGroup(List.of(arguments));
     }
 
+    private static Argv.Element changeGroup(String... arguments) {
+        return new Argv.ChangeGroup(List.of(arguments));
+    }
+
+    private ProjectEnrolment canonical(String verb, Argv argv) {
+        return enrolment(new Build(Map.of(BuildSystem.MAVEN, new TreeMap<>(Map.of(verb, argv))), Map.of()), Map.of(),
+                List.of(), Map.of());
+    }
+
     @Nested
     @DisplayName("placeholders of an argument vector")
     class Placeholders {
@@ -220,6 +229,63 @@ class EnrolmentPolicyTest {
                     () -> assertEquals(2, found.size(), "both violations of the vector are reported"),
                     () -> assertTrue(found.getFirst().contains("{a}"), "the first violation names the first token"),
                     () -> assertTrue(found.getLast().contains("{b}"), "the last violation names the second token"));
+        }
+
+        // Contract: Domain Extensions § Change Group of a mutation Template.
+        @Test
+        @DisplayName("a mutation template with change group, job_dir and workers is admitted")
+        void mutationTemplateAdmitted() {
+            var template = vector(literal("mutation"), changeGroup("-DtargetClasses={changed_classes}"),
+                    literal("{job_dir}"), literal("{workers}"));
+
+            assertEquals(List.of(), violations(canonical("mutation", template)),
+                    "The valid mutation template is admitted");
+        }
+
+        @Test
+        @DisplayName("a mutation template without a change group is refused")
+        void mutationWithoutChangeGroupRefused() {
+            var found = violations(canonical("mutation", vector(literal("mutation"))));
+
+            assertEquals(1, found.size(), "The missing change group is one violation");
+        }
+
+        @Test
+        @DisplayName("a mutation template with two change groups is refused")
+        void mutationWithTwoChangeGroupsRefused() {
+            var template = vector(literal("mutation"), changeGroup("{changed_classes}"),
+                    changeGroup("{changed_ranges}"));
+
+            assertEquals(1, violations(canonical("mutation", template)).size(),
+                    "Two change groups are one violation");
+        }
+
+        @Test
+        @DisplayName("a change group with two placeholders is refused")
+        void changeGroupWithTwoPlaceholdersRefused() {
+            var template = vector(literal("mutation"), changeGroup("{changed_classes}", "{changed_files}"));
+
+            assertEquals(1, violations(canonical("mutation", template)).size(),
+                    "Two change placeholders are one violation");
+        }
+
+        @Test
+        @DisplayName("a change group in verify is refused")
+        void changeGroupInVerifyRefused() {
+            var template = vector(literal("verify"), changeGroup("-Dtarget={changed_classes}"));
+
+            assertEquals(1, violations(canonical("verify", template)).size(),
+                    "A change group in verify is one violation");
+        }
+
+        @ParameterizedTest(name = "{0}")
+            @ValueSource(strings = {"{job_dir}", "{workers}"})
+        @DisplayName("job_dir and workers in another verb are refused")
+        void mutationPlaceholdersInAnotherVerbRefused(String placeholder) {
+            var template = vector(literal("verify"), literal(placeholder));
+
+            assertEquals(1, violations(canonical("verify", template)).size(),
+                    "A mutation placeholder in verify is one violation");
         }
     }
 

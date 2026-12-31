@@ -100,7 +100,6 @@
         "integration-tests": ["integration-tests"],
         "e2e": ["e2e"],
         "coverage": ["coverage"],
-        "mutation": ["mutation"],
         "benchmark": ["benchmark"],
         "quality-gate": ["quality-gate"],
         "arch-gate": ["arch-gate"],

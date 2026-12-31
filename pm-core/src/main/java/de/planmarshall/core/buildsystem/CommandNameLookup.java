@@ -19,6 +19,7 @@ import java.util.Set;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.store.ArgumentTemplateRules;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
 
 /**
@@ -101,6 +102,9 @@ public class CommandNameLookup {
         }
         var proposals = new LinkedHashMap<String, Argv>();
         for (var entry : buildSystemRecord.commandNames().entrySet()) {
+            if (ArgumentTemplateRules.SERVER_ONLY_VERBS.contains(entry.getKey())) {
+                continue;
+            }
             for (var name : entry.getValue()) {
                 if (names.contains(name)) {
                     proposals.put(entry.getKey(), template(buildSystemRecord.buildSystemId(), name));
