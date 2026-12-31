@@ -30,8 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -387,7 +389,7 @@ class KitSkillReadTest {
         }
 
         @Test
-        @DisplayName("a read in another process's intake window refuses and leaves the entry as the intake recorded it")
+        @DisplayName("a read in a locked intake window refuses and leaves the entry as the intake recorded it")
         void intakeWindowWritesNothing() {
             var item = install(skillFiles());
             var updatedDigests = new LinkedHashMap<>(item.digests());
@@ -399,17 +401,19 @@ class KitSkillReadTest {
             try {
                 Files.createDirectories(marker.getParent());
                 Files.createDirectories(KitIntakeRecorder.area(base, "intake"));
-                var live = ProcessHandle.current().parent().orElseThrow();
-                var started = live.info().startInstant().map(Object::toString).orElse("-");
-                Files.writeString(marker, live.pid() + "\n" + started + "\nintake");
-                var result = read();
+                var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
+                Files.writeString(marker, ProcessHandle.current().pid() + "\n" + started + "\nintake");
+                try (var channel = FileChannel.open(marker, StandardOpenOption.READ, StandardOpenOption.WRITE);
+                        var lock = channel.lock()) {
+                    var result = read();
 
-                assertAll(
-                        () -> assertInstanceOf(Result.Refused.class, result, "the read refuses in the window"),
-                        () -> assertEquals(revision, fixture.registry.read().revision(),
-                                "the intake's revision stands"),
-                        () -> assertEquals(updated, fixture.registry.read().registered().get(itemId),
-                                "the entry stays as the intake recorded it"));
+                    assertAll(
+                            () -> assertInstanceOf(Result.Refused.class, result, "the read refuses in the window"),
+                            () -> assertEquals(revision, fixture.registry.read().revision(),
+                                    "the intake's revision stands"),
+                            () -> assertEquals(updated, fixture.registry.read().registered().get(itemId),
+                                    "the entry stays as the intake recorded it"));
+                }
             } catch (IOException e) {
                 throw new UncheckedIOException(e);
             } finally {

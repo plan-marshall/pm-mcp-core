@@ -11,18 +11,20 @@ package de.planmarshall.runtime.kit;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.FileLock;
+import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -75,7 +77,6 @@ final class KitIntakeRecorder {
     private static final String STAGED = ".intake-";
     private static final String REPLACED = ".replaced-";
     private static final Pattern INTAKE_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
-    private static final Set<Path> CONFIRMING = ConcurrentHashMap.newKeySet();
 
     private final KitIntakePorts ports;
     private final ReentrantLock confirming = new ReentrantLock();
@@ -130,34 +131,55 @@ final class KitIntakeRecorder {
     /**
      * @param base   the base directory of the runtime
      * @param itemId the item
-     * @return whether a live confirmation is between its registry write and its file move for the item; a marker
-     *         whose process ended (a crash) or that is unreadable is no live confirmation
+     * @return whether a live confirmation is between its registry write and its file move for the item; the
+     *         confirmation holds an exclusive lock on the marker, so a marker whose process ended (a crash) or whose
+     *         lock was released is no live confirmation
      */
     static boolean intakeInProgress(Path base, String itemId) {
         var marker = inProgressMarker(base, itemId);
         if (!Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) {
             return false;
         }
+        FileChannel channel = null;
         try {
             var lines = Files.readAllLines(marker);
             if (lines.size() < 3) {
                 return false;
             }
-            var pid = Long.parseLong(lines.getFirst().strip());
-            var started = lines.get(1).strip();
+            Long.parseLong(lines.getFirst().strip());
             var intakeId = lines.get(2).strip();
             if (!Files.isDirectory(area(base, intakeId))) {
                 return false;
             }
-            if (pid == ProcessHandle.current().pid()) {
-                return CONFIRMING.contains(marker.toAbsolutePath().normalize());
+            channel = FileChannel.open(marker, StandardOpenOption.READ, StandardOpenOption.WRITE);
+            try {
+                var shared = channel.tryLock(0L, Long.MAX_VALUE, true);
+                if (shared == null) {
+                    return true;
+                }
+                shared.close();
+                return false;
+            } catch (OverlappingFileLockException _) {
+                return true;
             }
-            return ProcessHandle.of(pid).filter(ProcessHandle::isAlive)
-                    .filter(handle -> "-".equals(started) || handle.info().startInstant().map(Object::toString)
-                            .orElse("-").equals(started))
-                    .isPresent();
         } catch (IOException | NoSuchElementException | IllegalArgumentException _) {
             return false;
+        } finally {
+            closeQuietly(null, channel);
+        }
+    }
+
+    /** Releases a marker lock and closes its channel; a failure leaves the confirmation's outcome as it is. */
+    private static void closeQuietly(@Nullable FileLock lock, @Nullable FileChannel channel) {
+        try {
+            if (lock != null) {
+                lock.release();
+            }
+            if (channel != null) {
+                channel.close();
+            }
+        } catch (IOException _) {
+            // The marker is left without a lock and is stale on the next read; the confirmation's outcome is unchanged.
         }
     }
 
@@ -277,22 +299,26 @@ final class KitIntakeRecorder {
      */
     private KitIntakeStep commit(KitIntakeCase intake, KitConfirmation confirmation, Staged staged) {
         var marker = inProgressMarker(ports.base(), intake.request().itemId());
-        var key = marker.toAbsolutePath().normalize();
         var stagedMarker = marker.resolveSibling(marker.getFileName() + STAGED + intake.intakeId());
+        FileChannel markerChannel = null;
+        FileLock markerLock = null;
         try {
             Files.createDirectories(marker.getParent());
             var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
             Files.writeString(stagedMarker, ProcessHandle.current().pid() + "\n" + started + "\n" + intake.intakeId());
             Files.move(stagedMarker, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            markerChannel = FileChannel.open(marker, StandardOpenOption.READ, StandardOpenOption.WRITE);
+            markerLock = markerChannel.lock();
         } catch (IOException e) {
+            closeQuietly(markerLock, markerChannel);
             tidy(stagedMarker);
+            tidy(marker);
             return refused(intake, REGISTRY_UNWRITABLE, e.getClass().getSimpleName());
         }
-        CONFIRMING.add(key);
         try {
             return commitWithMarker(intake, confirmation, staged);
         } finally {
-            CONFIRMING.remove(key);
+            closeQuietly(markerLock, markerChannel);
             tidy(marker);
         }
     }

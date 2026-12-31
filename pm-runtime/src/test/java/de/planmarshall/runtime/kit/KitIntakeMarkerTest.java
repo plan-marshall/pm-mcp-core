@@ -15,15 +15,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The intake-in-progress marker: a marker of the current process is live, a marker of an ended process or an empty or
- * missing marker is not (Kits § Intake; ADR runtime-kit/021).
+ * The intake-in-progress marker: a marker whose confirmation holds its lock is live, a marker without the lock or with
+ * an invalid body is not (Kits § Intake; ADR runtime-kit/021).
  */
 @EnableGeneratorController
 @DisplayName("Kit intake marker")
@@ -49,19 +51,22 @@ class KitIntakeMarkerTest {
         return ProcessHandle.current().pid() + "\n" + started + "\nintake";
     }
 
-    @Test
-    @DisplayName("a marker of another live process is live")
-    void anotherLiveProcessIsLive() throws Exception {
-        var live = ProcessHandle.current().parent().orElseThrow();
-        var started = live.info().startInstant().map(Object::toString).orElse("-");
-        writeMarker(live.pid() + "\n" + started + "\nintake");
-
-        assertTrue(KitIntakeRecorder.intakeInProgress(base, ITEM), "the live foreign pid is an intake in progress");
+    private FileChannel openMarker() throws IOException {
+        return FileChannel.open(marker(), StandardOpenOption.READ, StandardOpenOption.WRITE);
     }
 
     @Test
-    @DisplayName("a marker of the current process outside a confirmation is not live")
-    void currentProcessOutsideConfirmationIsNotLive() throws Exception {
+    @DisplayName("a marker locked by a live confirmation is live")
+    void lockedMarkerIsLive() throws Exception {
+        writeMarker(liveContent());
+        try (var channel = openMarker(); var lock = channel.lock()) {
+            assertTrue(KitIntakeRecorder.intakeInProgress(base, ITEM), "the locked marker is an intake in progress");
+        }
+    }
+
+    @Test
+    @DisplayName("a marker whose lock is released is not live")
+    void unlockedMarkerIsNotLive() throws Exception {
         writeMarker(liveContent());
 
         assertFalse(KitIntakeRecorder.intakeInProgress(base, ITEM),
@@ -69,28 +74,28 @@ class KitIntakeMarkerTest {
     }
 
     @Test
-    @DisplayName("a marker whose intake area is missing is not live")
+    @DisplayName("a locked marker whose intake area is missing is not live")
     void missingIntakeAreaIsNotLive() throws Exception {
         writeMarker(liveContent());
-        KitIntakeRecorder.delete(KitIntakeRecorder.area(base, "intake"));
+        try (var channel = openMarker(); var lock = channel.lock()) {
+            KitIntakeRecorder.delete(KitIntakeRecorder.area(base, "intake"));
 
-        assertFalse(KitIntakeRecorder.intakeInProgress(base, ITEM), "the missing intake area leaves no live window");
+            assertFalse(KitIntakeRecorder.intakeInProgress(base, ITEM),
+                    "the missing intake area leaves no live window");
+        }
     }
 
     @Test
-    @DisplayName("a marker of an ended process, another start instant, an empty marker and a missing marker are not live")
+    @DisplayName("an ended pid, an empty marker and a missing marker are not live")
     void staleAndEmptyAreNotLive() throws Exception {
         writeMarker("999999999\n-\nintake");
         var ended = KitIntakeRecorder.intakeInProgress(base, ITEM);
-        writeMarker(ProcessHandle.current().pid() + "\n1970-01-01T00:00:00Z\nintake");
-        var reusedPid = KitIntakeRecorder.intakeInProgress(base, ITEM);
         writeMarker("");
         var empty = KitIntakeRecorder.intakeInProgress(base, ITEM);
         Files.delete(marker());
 
         assertAll("the stale markers",
                 () -> assertFalse(ended, "an ended pid is no live intake"),
-                () -> assertFalse(reusedPid, "another start instant of the pid is no live intake"),
                 () -> assertFalse(empty, "an empty marker is no live intake"),
                 () -> assertFalse(KitIntakeRecorder.intakeInProgress(base, ITEM), "a missing marker is no intake"));
     }

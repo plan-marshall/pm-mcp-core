@@ -30,11 +30,10 @@ added file).
 * (b) An unreadable directory refuses the read with `file_unreadable` and writes no status. A missing directory or file
   counts as changed and writes `refused`.
 * (c) `KitIntakeRecorder.commit` writes a per-item marker under `kit/intake-in-progress/` holding the writer's pid
-  before its registry write and removes it after the files moved and a failure was taken back. `KitSkillRead` writes no
-  refusal while a marker exists for an active confirmation of this process, or whose pid and start instant belong to
-  another live process; a marker of an ended process or one left by a confirmation of this process that already ended
-  is stale and ignored. The refusal predicate re-checks that the files still differ (or level 1 still refuses) from the
-  entry.
+  before its registry write, holds an exclusive lock on the marker until it removes the marker after the files moved
+  and a failure was taken back. `KitSkillRead` writes no refusal while the marker's lock is held; a marker whose lock
+  is free (an ended process, or a marker whose deletion failed after the confirmation ended) is stale and ignored. The
+  refusal predicate re-checks that the files still differ (or level 1 still refuses) from the entry.
 * (d) A refusal stores `KitStatus.refused(reason)`, which drops the new pin an `update_available` status held; the
   update names the pin again.
 

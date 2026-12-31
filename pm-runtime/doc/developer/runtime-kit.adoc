@@ -504,9 +504,9 @@ server reach the confirmation again; the confirmation records `active` (link:../
 with the recorded ones; it answers `Served(item, cleanedFiles)` or `Refused(reason, report)` with `content_changed` or
 the first level-1 reason. A refusal writes through `KitRegistryStore.refuse` with the entry's digests as the check; an
 unreadable directory refuses with `file_unreadable` and writes nothing, a missing directory or file counts as changed.
-`KitIntakeRecorder.commit` keeps a marker under `kit/intake-in-progress/<item_id>` with the writer's pid between its
-registry write and its file move; the read writes no refusal in that window while the marker's confirmation is active
-in this process, and a marker of another live pid is respected while the pid and its start instant match
+`KitIntakeRecorder.commit` keeps a marker under `kit/intake-in-progress/<item_id>` with the writer's pid and an
+exclusive lock between its registry write and its file move; the read writes no refusal in that window while the
+marker's lock is held, and a marker whose lock is free is stale
 (link:../adr/runtime-kit/021-the-read-of-a-registered-skill-refuses-it-and-yields-to-an-intake.adoc[ADR runtime-kit/021]).
 
 `KitToolComparison.compare(server, offered)` compares each recorded tool by name (description, input schema, output
