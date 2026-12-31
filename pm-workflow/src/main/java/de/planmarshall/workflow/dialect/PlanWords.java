@@ -11,7 +11,7 @@ package de.planmarshall.workflow.dialect;
 
 import java.util.Arrays;
 import java.util.Locale;
-import java.util.Set;
+import java.util.regex.Pattern;
 
 
 import lombok.experimental.UtilityClass;
@@ -49,12 +49,8 @@ public class PlanWords {
     /** The greatest number of states a step passes without resting, the chain limit of the engine of the product. */
     public static final int CHAIN_LIMIT = 1_000;
 
-    /**
-     * The reserved keywords of the product that the dialect leaves out of the reserved list it hands the core:
-     * {@code consult} is also a link relation of the product, so the core reads it from the relations list. The
-     * projection refuses it wherever the product refuses it.
-     */
-    public static final Set<String> RESERVED_OUTSIDE_LINK_IDS = Set.of("consult");
+    /** The identifier of the parser of the product, which a placeholder in the id of a link may be. */
+    private static final Pattern IDENTIFIER = Pattern.compile("[a-z][a-z0-9_-]*");
 
     private static final String[] FRONTMATTER_KEYS = {"name", "description", "icon", "entry", "entry_description",
             "exit_description", "reads_config", "reads_fact", "input_default", "input_fallback", "input_description",
@@ -71,7 +67,8 @@ public class PlanWords {
      * <li><b>Frontmatter keys</b>: the keys of the unit frontmatter the core does not read itself.</li>
      * <li><b>Types</b>: the slot-bound input types {@code commit_message}, {@code path} and {@code list<path>}, and
      * the parameter types {@code secret} and {@code schema}.</li>
-     * <li><b>Placeholder</b>: {@code entity}, as in the link id {@code id:<entity>}.</li>
+     * <li><b>Placeholders</b>: every identifier of the parser of the product, as in the link ids
+     * {@code id:<entity>} and {@code detour:<other>}.</li>
      * <li><b>Reserved words</b>: the reserved keywords of the product that are no keyword of the text format.</li>
      * </ul>
      *
@@ -91,9 +88,9 @@ public class PlanWords {
                 .frontmatterKeys(FRONTMATTER_KEYS)
                 .inputTypes("commit_message", "path", "list<path>")
                 .parameterTypes("secret", "schema")
-                .placeholders("entity")
+                .placeholders(word -> IDENTIFIER.matcher(word).matches())
                 .reserved(ReservedKeywords.ALL.stream()
-                        .filter(word -> !Keywords.ALL.contains(word) && !RESERVED_OUTSIDE_LINK_IDS.contains(word))
+                        .filter(word -> !Keywords.ALL.contains(word))
                         .sorted().toArray(String[]::new))
                 .build();
     }

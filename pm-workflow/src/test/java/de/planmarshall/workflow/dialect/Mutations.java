@@ -51,7 +51,6 @@ final class Mutations {
      */
     static final Map<String, String> GAPS = Map.of(
             "workflow plan version 3 format 2", "dsl.format-version",
-            "detour:<other>", "dsl.unknown-word",
             "input_type: text[1..20]\n", "dsl.unknown-word");
 
     private Mutations() {

@@ -67,7 +67,8 @@ class PlanWordsTest {
                         "the slot-bound input types"),
                 () -> assertEquals(Set.of("secret", "schema"), words.parameterTypes(), "the parameter types of the dialect"),
                 () -> assertTrue(words.placeholders().test("entity"), "the entity placeholder is named"),
-                () -> assertFalse(words.placeholders().test("other"), "another placeholder is not named"),
+                () -> assertTrue(words.placeholders().test("other"), "any identifier is a placeholder"),
+                () -> assertTrue(words.placeholders().test("state"), "a reserved word is an identifier"),
                 () -> assertTrue(words.frontmatterKeys().containsAll(List.of("name", "icon", "reads_config",
                         "input_default", "slot_type", "signature")), "the frontmatter keys of the product"));
     }
@@ -79,11 +80,11 @@ class PlanWordsTest {
 
         assertAll(
                 () -> assertTrue(reserved.contains("job"), "a keyword of the product is reserved"),
-                () -> assertFalse(reserved.contains("consult"), "a word written as a link id is not"),
+                () -> assertTrue(reserved.contains("consult"), "consult is reserved like every other keyword"),
                 () -> assertFalse(reserved.contains("state"), "a keyword of the core is not repeated"),
                 () -> assertTrue(ReservedKeywords.ALL.containsAll(reserved), "nothing else is reserved"),
-                () -> assertTrue(ReservedKeywords.ALL.stream().allMatch(word -> reserved.contains(word)
-                                || Keywords.ALL.contains(word) || PlanWords.RESERVED_OUTSIDE_LINK_IDS.contains(word)),
+                () -> assertTrue(ReservedKeywords.ALL.stream()
+                                .allMatch(word -> reserved.contains(word) || Keywords.ALL.contains(word)),
                         "every keyword is reserved by one of the two"));
     }
 

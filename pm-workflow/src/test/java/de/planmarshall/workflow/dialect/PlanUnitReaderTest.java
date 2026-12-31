@@ -205,6 +205,21 @@ class PlanUnitReaderTest {
         }
 
         @Test
+        @DisplayName("reads a placeholder other than entity as the parser does")
+        void readsAnotherPlaceholderLikeTheParser() {
+            var mutation = new Mutations.Mutation(Mutations.SESSION, "detour:<entity>", "detour:<other>");
+            var text = mutation.text();
+
+            assertAll(
+                    () -> assertEquals(WorkflowParser.parse(mutation.resource(), text, UnitOrigin.PROJECT),
+                            PlanUnitReader.read(mutation.resource(), text, UnitOrigin.PROJECT),
+                            "both parsers build the same tree for the placeholder"),
+                    () -> assertEquals(Optional.empty(),
+                            PlanUnitReader.refusingRule(mutation.resource(), text, UnitOrigin.PROJECT),
+                            "the text with another placeholder is read"));
+        }
+
+        @Test
         @DisplayName("a reserved word as the id of a unit is refused at the word: column 10, and 15 after 'plan.'")
         void reservedUnitIdIsRefusedAtTheWord() {
             // The texts and the columns are the contract: the place of 'consult' in each header line.
