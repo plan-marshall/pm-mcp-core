@@ -36,7 +36,6 @@ import de.planmarshall.core.store.EpicRegisterItem.State;
 import de.planmarshall.core.store.EpicRegisterItemCodec;
 import de.planmarshall.core.store.EpicRegisterStore;
 import de.planmarshall.core.store.EpicSpec;
-import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.JournalScopeType;
 import de.planmarshall.core.store.LockKey;
@@ -47,6 +46,7 @@ import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.text.LedgerTextCheck;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * Commits a review draft to the epic's ledger in one write under the epic lock (Model Work § The Review; R14): every
@@ -193,6 +193,7 @@ public final class ReviewCommit {
      * @param projectReleased       whether the project is released now, handed in by the caller
      * @param hook                  a hook called after each write, or {@code null}
      */
+    @SuppressWarnings("java:S107") // the commit's runtime seams, the end facts and the optional hook stay explicit
     public ReviewCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager, AuditSink auditSink,
             Clock clock, @Nullable String machineTerminalReason, boolean projectReleased, @Nullable WriteHook hook) {
         this.ledgerDirectory = Objects.requireNonNull(ledgerDirectory, "ledgerDirectory").toAbsolutePath().normalize();

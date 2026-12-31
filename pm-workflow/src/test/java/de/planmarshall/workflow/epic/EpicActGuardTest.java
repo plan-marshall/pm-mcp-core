@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -95,9 +96,9 @@ class EpicActGuardTest {
                         : Optional.of(PlanActRefusal.PROJECT_RELEASED);
                 assertAll("project_released goes before epic_ended",
                         () -> assertEquals(expected, EpicActGuard.refusal(terminal, null, true, act),
-                                "a terminal epic of a released project answers project_released"),
+                                "a terminal epic of a released project refuses"),
                         () -> assertEquals(expected, EpicActGuard.refusal(active, null, true, act),
-                                "an active epic of a released project answers project_released"));
+                                "an active epic of a released project refuses"));
             }
         }
     }
@@ -157,7 +158,7 @@ class EpicActGuardTest {
         @Test
         @DisplayName("the closed refusal list holds the four reasons of the contract")
         void closedRefusalList() {
-            var actual = java.util.Arrays.stream(PlanActRefusal.values()).map(PlanActRefusal::wireName).toList();
+            var actual = Arrays.stream(PlanActRefusal.values()).map(PlanActRefusal::wireName).toList();
 
             assertEquals(List.of("plan_ended", "epic_ended", "project_released", "act_not_available"), actual,
                     "the four refusal reasons are the closed list");

@@ -84,6 +84,7 @@ public final class ReviewProposals {
     private final LockManager lockManager;
     private final Clock clock;
     private final @Nullable String machineTerminalReason;
+    private final boolean projectReleased;
     private final EpicHeaderStore headers;
     private final EpicRegisterStore registerStore;
     private final ReviewDraftStore drafts;
@@ -95,10 +96,11 @@ public final class ReviewProposals {
      * @param auditSink             where the audit records of the draft's write are handed over
      * @param clock                 the clock of the draft's write
      * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
      * @throws IllegalArgumentException if the scope is not an epic scope
      */
     public ReviewProposals(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager, AuditSink auditSink,
-            Clock clock, @Nullable String machineTerminalReason) {
+            Clock clock, @Nullable String machineTerminalReason, boolean projectReleased) {
         var ledger = Objects.requireNonNull(ledgerDirectory, "ledgerDirectory").toAbsolutePath().normalize();
         Objects.requireNonNull(epicScope, "epicScope");
         if (epicScope.type() != JournalScopeType.EPIC) {
@@ -109,6 +111,7 @@ public final class ReviewProposals {
         this.lockManager = Objects.requireNonNull(lockManager, "lockManager");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.machineTerminalReason = machineTerminalReason;
+        this.projectReleased = projectReleased;
         this.headers = new EpicHeaderStore(ledger, epicLock, lockManager);
         this.registerStore = new EpicRegisterStore(ledger, epicLock, lockManager);
         this.drafts = new ReviewDraftStore(epicScope, lockManager, Objects.requireNonNull(auditSink, "auditSink"),
@@ -174,7 +177,7 @@ public final class ReviewProposals {
             drafts.recover(transaction);
             var header = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
                     EpicHeader.FORMAT_VERSION));
-            var refusal = ReviewCommit.reviewRefusal(header, machineTerminalReason, false);
+            var refusal = ReviewCommit.reviewRefusal(header, machineTerminalReason, projectReleased);
             if (refusal.isPresent()) {
                 return new Refused(refusal.get(), null, "the epic has ended");
             }

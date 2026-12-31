@@ -36,7 +36,6 @@ import de.planmarshall.core.store.IdentityMarkRefusal;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
 import de.planmarshall.core.store.StoreRefusal;
-import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * The acts that set an epic's identity mark (Provenance items 2, 4, 5 and 7; deliverable 3(c) for the event): the
