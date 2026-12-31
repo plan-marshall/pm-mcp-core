@@ -198,6 +198,18 @@ class OtherPackageManagerTest {
     }
 
     @Test
+    @DisplayName("a pnpm workspace indentless list resolves the member")
+    void pnpmWorkspaceIndentlessListResolvesMember(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages:\n- 'packages/*'\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
+                "The indentless pnpm list owns its declared member");
+    }
+
+    @Test
     @DisplayName("an excluded workspace member stays independent")
     void excludedWorkspaceMemberIsIndependent(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("package.json"),

@@ -20,7 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.regex.PatternSyntaxException;
 import lombok.experimental.UtilityClass;
 
@@ -287,26 +286,29 @@ public class OtherPackageManager {
     }
 
     private static List<String> pnpmWorkspacePackages(String yaml) {
+        var lines = yaml.split("\\R", -1);
+        for (var index = 0; index < lines.length; index++) {
+            var stripped = stripYamlComment(lines[index]).strip();
+            if (stripped.startsWith("packages:")) {
+                var inline = stripped.substring("packages:".length()).strip();
+                return inline.isEmpty() ? yamlBlockPackages(lines, index + 1, yamlIndent(lines[index]))
+                        : yamlInlineList(inline);
+            }
+        }
+        return List.of();
+    }
+
+    private static List<String> yamlBlockPackages(String[] lines, int start, int keyIndent) {
         var packages = new ArrayList<String>();
-        var inPackages = false;
-        var packagesIndent = -1;
-        for (var rawLine : yaml.split("\\R", -1)) {
+        for (var index = start; index < lines.length; index++) {
+            var rawLine = lines[index];
             var stripped = stripYamlComment(rawLine).strip();
             if (!stripped.isEmpty()) {
-                if (!inPackages) {
-                    if (stripped.startsWith("packages:")) {
-                        var inline = stripped.substring("packages:".length()).strip();
-                        if (inline.isEmpty()) {
-                            inPackages = true;
-                            packagesIndent = yamlIndent(rawLine);
-                        } else {
-                            addYamlList(inline, packages);
-                            return packages;
-                        }
-                    }
-                } else if (yamlIndent(rawLine) <= packagesIndent) {
-                    return packages;
-                } else if (stripped.startsWith("-")) {
+                var indent = yamlIndent(rawLine);
+                if (!stripped.startsWith("-") && indent <= keyIndent) {
+                    break;
+                }
+                if (stripped.startsWith("-") && indent >= keyIndent) {
                     var item = yamlScalar(stripped.substring(1));
                     if (!item.isEmpty()) {
                         packages.add(item);
@@ -317,31 +319,37 @@ public class OtherPackageManager {
         return packages;
     }
 
-    private static void addYamlList(String text, List<String> packages) {
+    private static List<String> yamlInlineList(String text) {
         var body = text.strip();
-        if (body.startsWith("[") && body.endsWith("]")) {
-            body = body.substring(1, body.length() - 1);
-            for (var item : body.split(",", -1)) {
-                var value = yamlScalar(item);
-                if (!value.isEmpty()) {
-                    packages.add(value);
-                }
+        if (!body.startsWith("[") || !body.endsWith("]")) {
+            return List.of();
+        }
+        var packages = new ArrayList<String>();
+        for (var item : body.substring(1, body.length() - 1).split(",", -1)) {
+            var value = yamlScalar(item);
+            if (!value.isEmpty()) {
+                packages.add(value);
             }
         }
+        return packages;
     }
 
     private static String stripYamlComment(String line) {
         var quote = 0;
-        for (var index = 0; index < line.length(); index++) {
+        var index = 0;
+        while (index < line.length()) {
             var character = line.charAt(index);
             if (quote == 0 && character == '#') {
                 return line.substring(0, index);
             }
-            if (quote == 0 && (character == '\'' || character == '"')) {
-                quote = character;
-            } else if (quote != 0 && character == quote) {
-                quote = 0;
-            } else if (character == '\\' && quote == '"') {
+            if (quote == '"' && character == '\\') {
+                index += 2;
+            } else {
+                if (quote == 0 && (character == '\'' || character == '"')) {
+                    quote = character;
+                } else if (quote != 0 && character == quote) {
+                    quote = 0;
+                }
                 index++;
             }
         }
