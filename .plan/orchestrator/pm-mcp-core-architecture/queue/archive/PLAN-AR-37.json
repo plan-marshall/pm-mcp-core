@@ -2,10 +2,10 @@
   "id": "PLAN-AR-37",
   "slug": "the-commands-a-project-names-itself",
   "workstream": "WS-06-recorded-red-leftovers",
-  "status": "running",
+  "status": "shipped",
   "lane": "runbook",
-  "plan_marshall_plan_id": "",
-  "pr": "",
-  "landing": "",
+  "plan_marshall_plan_id": "ar-37-the-commands-a-project-names-itself",
+  "pr": "1376",
+  "landing": "landings/PLAN-AR-37.md",
   "seq": 37
 }
