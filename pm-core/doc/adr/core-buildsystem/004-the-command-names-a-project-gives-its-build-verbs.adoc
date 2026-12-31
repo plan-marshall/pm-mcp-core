@@ -79,8 +79,9 @@ array of tables or a multi-line string beside its aliases is readable again.
   workspace patterns by length, brace groups and expansions; a pattern beyond the bound is `Unchecked`. `pnpm-workspace.yaml`
   is read and its `packages` globs decide which subfolders are its members. Whatever the YAML or JSON reader throws for
   a file's content is `Unchecked`, never an exception out of a start. A pattern form the check does not know, such as
-  `[ab]` or `+(a|b)`, is never read as no member: where the owner belongs to another manager it is `Unchecked`, and
-  where it is npm's nothing changes. The `packageManager` field names the manager only in the form of a bounded npm
+  `[ab]` or `+(a|b)`, is never read as no member: where the `package.json` owner belongs to another manager it is
+  `Unchecked`, and where the owner is npm's nothing changes; a `pnpm-workspace.yaml` pattern belongs to the pnpm
+  workspace, so an unknown form there is `Unchecked`. The `packageManager` field names the manager only in the form of a bounded npm
   package name with an optional version after a non-leading `@`, so `@pnpm/exe@9` is `@pnpm/exe`; any other text
   answers `another package manager` without repeating it. The reason a `package.json` is refused names why: `not valid
   JSON` is kept for text that is none, and a member that occurs twice is named as such with bounded text.

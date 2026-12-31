@@ -132,7 +132,8 @@ before anything starts; the tests `BuildSystemCommandNamesTest`, `CommandNameLoo
 of `pm-core`), `TomlSubsetReaderTest` and `PyprojectParserTest`, and the parity test over the shipped templates.
 **Extended by PLAN-AR-41** (runbook lane of the same epic): the one `OtherPackageManager` check is bounded and reads
 `pnpm-workspace.yaml` (pattern length, brace groups and expansions bounded; reader failures and unknown pattern forms
-`Unchecked`, the latter unchanged under an npm root; manager names bounded to the npm package-name form, so
+`Unchecked`, the `package.json` forms unchanged under an npm root and a `pnpm-workspace.yaml` form always `Unchecked`;
+manager names bounded to the npm package-name form, so
 `@pnpm/exe@9` is another manager and other text answers `another package manager` without repeating it; a duplicated
 `package.json` member named in the reason with bounded text), and the npm job's refusal detail keeps no line break or
 unbounded file text; the preparation of a tree leaves npm out where the package at the tree root is another manager's

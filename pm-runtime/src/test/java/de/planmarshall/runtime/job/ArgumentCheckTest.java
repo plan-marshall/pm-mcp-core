@@ -678,6 +678,10 @@ class ArgumentCheckTest {
             assertRootModuleId("", "module-");
             var longName = "a".repeat(60);
             assertRootModuleId(longName, longName.substring(0, 57));
+            Files.writeString(fixture.root.resolve("package.json"), "{}");
+            var unnamed = checkNpm(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS, "root");
+            assertEquals(List.of("run", "test"), unnamed.arguments(),
+                    "a root without a package name uses its root id");
         }
 
         private void assertRootModuleId(String name, String module) throws Exception {

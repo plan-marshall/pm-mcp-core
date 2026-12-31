@@ -13,7 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
-import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Files;
@@ -310,7 +310,7 @@ class OtherPackageManagerTest {
         var child = Files.createDirectories(root.resolve("packages/a"));
         Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
 
-        var inspection = assertTimeout(Duration.ofSeconds(1),
+        var inspection = assertTimeoutPreemptively(Duration.ofSeconds(1),
                 () -> OtherPackageManager.inspectInWorkspace(child, root));
 
         assertInstanceOf(Unchecked.class, inspection, "a pattern beyond the bound is unchecked");
