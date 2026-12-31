@@ -602,7 +602,7 @@ class WorkerActivityPumpTest {
 
         var texts = journal.entries(task).stream().filter(entry -> entry.kind() == ActivityEntry.Kind.TEXT)
                 .map(ActivityEntry::text).toList();
-        assertAll("a key block whose marker is split across two blocks of one line",
+        assertAll("a key block marker split across two blocks",
                 () -> assertEquals(2, texts.size(), "the line gives both text entries"),
                 () -> assertFalse(String.valueOf(texts).contains(body), "the body is masked in the journal"),
                 () -> assertEquals(SecretRedactor.REDACTED + " " + after, texts.get(1),
