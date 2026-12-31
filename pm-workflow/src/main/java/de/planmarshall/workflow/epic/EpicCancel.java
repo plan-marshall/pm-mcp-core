@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 
@@ -41,6 +42,7 @@ import de.planmarshall.core.store.ReportJournal;
 import de.planmarshall.core.store.ScopeTransaction;
 import de.planmarshall.core.store.WorkflowStatus;
 import de.planmarshall.core.store.WorkflowStatusStore;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.task.TaskProtocol;
 
 /**
@@ -49,8 +51,10 @@ import de.planmarshall.workflow.task.TaskProtocol;
  * the withdrawal of the epic's open tasks, the worker-end request of kind {@link WorkerEndPort#CANCEL}, and the archive
  * call with the terminal reason {@code cancelled}.
  * <p>
- * The cancel is refused on an ended epic through {@link EpicActGuard}; an epic whose ledger already moved is refused
- * {@code act_not_available} because its archived ledger names it as ended. The reason travels in the audit record and
+ * The cancel is refused on an ended epic through {@link EpicActGuard} with {@code epic_ended}, and with {@code
+ * project_released} first when the caller hands in that the project is released now; an epic whose ledger already
+ * moved is refused {@code epic_ended} because its archived ledger names it as ended. The reason travels in the audit
+ * record and
  * never in the header. The header's terminal reason {@code cancelled} is written with the archive move; the epic-scope
  * machine status turns terminal only on the landed archive ({@code cancel_landed -> epic.aborted}), never on the cancel
  * itself. The integrity cancel enters {@code epic.aborted} directly, writes the epic-scope status with the terminal
@@ -60,9 +64,6 @@ import de.planmarshall.workflow.task.TaskProtocol;
  * @since 0.1
  */
 public final class EpicCancel {
-
-    /** The refusal of an act an ended epic does not offer. */
-    public static final String ACT_NOT_AVAILABLE = EpicActGuard.ACT_NOT_AVAILABLE;
 
     /** The refusal of an unknown epic status. */
     public static final String UNKNOWN_SCOPE = "unknown_scope";
@@ -144,34 +145,61 @@ public final class EpicCancel {
         Objects.requireNonNull(request, "request");
         var header = archiveLedger.readHeader().orElse(null);
         if (header == null) {
-            return new Refused(archiveLedger.archivedLedgerExists() ? ACT_NOT_AVAILABLE : UNKNOWN_SCOPE);
+            return missingHeaderRefusal(request);
         }
-        var persisted = new WorkflowStatusStore(JournalScope.epic(base, projectId, epicId)).read().orElse(null);
-        var effectiveMachineReason = persisted != null && persisted.terminalReason() != null
-                ? persisted.terminalReason() : machineTerminalReason;
-        if (!EpicActGuard.offers(header, effectiveMachineReason, EpicAct.CANCEL)) {
-            return new Refused(ACT_NOT_AVAILABLE);
+        var actRefusal = cancelRefusal(header, request);
+        if (actRefusal.isPresent()) {
+            return new Refused(actRefusal.get());
         }
         var archivePrecheck = archiveLedger.precheck(TerminalReason.CANCELLED, request.at());
         if (archivePrecheck.isPresent()) {
             return new Refused(archivePrecheck.get());
         }
         var cancelledPlans = new ArrayList<String>();
-        if (request.plans() == PlanDisposition.CANCEL_PLANS) {
-            for (var planId : request.planIds()) {
-                var planRequest = ScopeEnd.PlanEnd.builder()
-                        .planId(planId)
-                        .outcome(ScopeEnd.Outcome.CANCELLED)
-                        .reason(request.reason())
-                        .channel(request.channel())
-                        .deviceId(request.deviceId())
-                        .build();
-                if (!(planEnds.endPlan(planRequest) instanceof ScopeEnd.Ended)) {
-                    return new Refused(PLAN_END_REFUSED);
-                }
-                cancelledPlans.add(planId);
-            }
+        var planRefusal = cancelPlans(request, cancelledPlans);
+        if (planRefusal.isPresent()) {
+            return new Refused(planRefusal.get());
         }
+        return archiveCancelled(request, cancelledPlans);
+    }
+
+    private Result missingHeaderRefusal(Request request) {
+        if (!archiveLedger.archivedLedgerExists()) {
+            return new Refused(UNKNOWN_SCOPE);
+        }
+        var refusal = request.projectReleased() ? PlanActRefusal.PROJECT_RELEASED : PlanActRefusal.EPIC_ENDED;
+        return new Refused(refusal.wireName());
+    }
+
+    private Optional<String> cancelRefusal(EpicHeader header, Request request) {
+        var persisted = new WorkflowStatusStore(JournalScope.epic(base, projectId, epicId)).read().orElse(null);
+        var effectiveMachineReason = persisted != null && persisted.terminalReason() != null
+                ? persisted.terminalReason() : machineTerminalReason;
+        return EpicActGuard.refusal(header, effectiveMachineReason, request.projectReleased(), EpicAct.CANCEL)
+                .map(PlanActRefusal::wireName);
+    }
+
+    private Optional<String> cancelPlans(Request request, List<String> cancelledPlans) {
+        if (request.plans() != PlanDisposition.CANCEL_PLANS) {
+            return Optional.empty();
+        }
+        for (var planId : request.planIds()) {
+            var planRequest = ScopeEnd.PlanEnd.builder()
+                    .planId(planId)
+                    .outcome(ScopeEnd.Outcome.CANCELLED)
+                    .reason(request.reason())
+                    .channel(request.channel())
+                    .deviceId(request.deviceId())
+                    .build();
+            if (!(planEnds.endPlan(planRequest) instanceof ScopeEnd.Ended)) {
+                return Optional.of(PLAN_END_REFUSED);
+            }
+            cancelledPlans.add(planId);
+        }
+        return Optional.empty();
+    }
+
+    private Result archiveCancelled(Request request, List<String> cancelledPlans) {
         var withdrawn = protocol.endEpic(epicId, request.at());
         var workersEnded = WorkersEnded.of(workers.end(EndRequest.epic(epicId, WorkerEndPort.CANCEL,
                 request.at())));
@@ -324,16 +352,17 @@ public final class EpicCancel {
     /**
      * The inputs of the operator's cancel.
      *
-     * @param reason   why the epic ends; required, never blank
-     * @param plans    the choice for the epic's plans
-     * @param planIds  the plans the choice addresses
-     * @param channel  the client of the act
-     * @param deviceId the paired device of the web app; {@code null} on the cli channel
-     * @param at       the instant of the act
+     * @param reason          why the epic ends; required, never blank
+     * @param plans           the choice for the epic's plans
+     * @param planIds         the plans the choice addresses
+     * @param channel         the client of the act
+     * @param deviceId        the paired device of the web app; {@code null} on the cli channel
+     * @param at              the instant of the act
+     * @param projectReleased whether the project is released now, handed in by the caller
      */
     @Builder
     public record Request(String reason, PlanDisposition plans, List<String> planIds, ScopeEnd.Channel channel,
-    @Nullable String deviceId, Instant at) {
+    @Nullable String deviceId, Instant at, boolean projectReleased) {
 
         /** Validates the component values and copies the plan list. */
         public Request {

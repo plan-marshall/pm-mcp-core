@@ -44,7 +44,7 @@ import de.planmarshall.workflow.dsl.WorkflowPrinter;
 class PlanUnitReaderTest {
 
     private static final String MALFORMED_TABLE = """
-            bad-header,                        STRUCTURE,        12, 32,  dsl.structure
+            bad-header,                        STRUCTURE,        12, 32,  dsl.format-version
             bad-instance-json,                 INSTANCE_HEADER,  12, 10,  plan.instance-header
             bad-type-spec,                     STRUCTURE,        15, 30,  dsl.unknown-word
             duplicate-decide-kind,             DUPLICATE_ID,     14, 8,   plan.duplicate-id

@@ -219,8 +219,8 @@ class PlanActivityActsTest {
         var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC), protocol,
                 workers, follow);
 
-        acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT);
-        acts.start(PLAN, PlanPauseRecord.CLI, null, AT);
+        acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, false);
+        acts.start(PLAN, PlanPauseRecord.CLI, null, AT, false);
 
         verify(follow, workers);
     }
@@ -243,7 +243,7 @@ class PlanActivityActsTest {
         var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC), protocol,
                 idlePort(), new EpicPlanFollow(rows, port));
 
-        acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT);
+        acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, false);
 
         assertAll("the pause told to the epic",
                 () -> assertEquals(EpicQueueRow.Status.PAUSING, rows.read(PLAN).orElseThrow().status(),
@@ -271,7 +271,7 @@ class PlanActivityActsTest {
         var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC), protocol,
                 idlePort(), new EpicPlanFollow(rows, port));
 
-        acts.start(PLAN, PlanPauseRecord.CLI, null, AT);
+        acts.start(PLAN, PlanPauseRecord.CLI, null, AT, false);
 
         assertAll("the start told to the epic",
                 () -> assertEquals(EpicQueueRow.Status.RUNNING, rows.read(PLAN).orElseThrow().status(),
@@ -295,10 +295,10 @@ class PlanActivityActsTest {
                 idlePort(), follow);
 
         assertThrows(IllegalStateException.class,
-                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT),
+                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, false),
                 "the failure of the follow reaches the caller");
         var pausedDurably = readStatus().pause() != null;
-        assertThrows(IllegalStateException.class, () -> acts.start(PLAN, PlanPauseRecord.CLI, null, AT),
+        assertThrows(IllegalStateException.class, () -> acts.start(PLAN, PlanPauseRecord.CLI, null, AT, false),
                 "the failure of the follow reaches the caller");
 
         assertAll("the acts behind a failing follow",
@@ -313,7 +313,7 @@ class PlanActivityActsTest {
         writeStatus(status(RUNNING_PHASE, null));
         var workers = idlePort();
 
-        var result = acts(workers).pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT);
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, false);
 
         var stored = readStatus();
         var recorded = stored.pauseRecord().orElseThrow();
@@ -350,7 +350,7 @@ class PlanActivityActsTest {
         expect(workers.end(capture(request))).andReturn(new WorkerEndPort.EndResult.Ended(0));
         replay(workers);
 
-        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1), false);
 
         var stored = readStatus();
         var task = queue.read(QUEUE_TASK).orElseThrow();
@@ -379,7 +379,7 @@ class PlanActivityActsTest {
         expect(workers.end(anyObject())).andReturn(new WorkerEndPort.EndResult.Refused("kind_unmapped"));
         replay(workers);
 
-        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1), false);
 
         var notEnded = assertInstanceOf(PlanActivityActs.Result.WorkersNotEnded.class, result,
                 "a refused worker end is surfaced, never answered Done");
@@ -395,7 +395,7 @@ class PlanActivityActsTest {
         WorkerEndPort workers = createMock(WorkerEndPort.class);
         replay(workers);
 
-        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1), false);
 
         var stored = readStatus();
         var task = queue.read(QUEUE_TASK).orElseThrow();
@@ -418,7 +418,7 @@ class PlanActivityActsTest {
         expect(workers.end(anyObject())).andReturn(new WorkerEndPort.EndResult.Ended(0));
         replay(workers);
 
-        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1), false);
 
         var stored = readStatus();
         assertAll(
@@ -436,7 +436,7 @@ class PlanActivityActsTest {
         expect(workers.end(anyObject())).andReturn(new WorkerEndPort.EndResult.Ended(0));
         replay(workers);
 
-        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.NOW, PlanPauseRecord.CLI, null, AT.plusSeconds(1), false);
 
         var stored = readStatus();
         assertAll(
@@ -462,7 +462,7 @@ class PlanActivityActsTest {
         writeStatus(status(RUNNING_PHASE, pause));
         var workers = idlePort();
 
-        var result = acts(workers).pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT);
+        var result = acts(workers).pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, false);
 
         var refused = assertInstanceOf(PlanActivityActs.Result.Refused.class, result, "the pause is refused");
         assertAll(
@@ -485,7 +485,7 @@ class PlanActivityActsTest {
         writeStatus(status(RUNNING_PHASE, pause));
         var workers = idlePort();
 
-        var result = acts(workers).start(PLAN, PlanPauseRecord.WEB, DEVICE, AT.plusSeconds(1));
+        var result = acts(workers).start(PLAN, PlanPauseRecord.WEB, DEVICE, AT.plusSeconds(1), false);
 
         var stored = readStatus();
         var audit = events.getFirst();
@@ -512,7 +512,7 @@ class PlanActivityActsTest {
         writeStatus(status(RUNNING_PHASE, null));
         var workers = idlePort();
 
-        var result = acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT);
+        var result = acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT, false);
 
         var refused = assertInstanceOf(PlanActivityActs.Result.Refused.class, result, "the start is refused");
         assertAll(
@@ -540,7 +540,7 @@ class PlanActivityActsTest {
         var acts = acts(idlePort());
 
         assertThrows(IllegalArgumentException.class,
-                () -> acts.pause(PLAN, point, channel, deviceId, AT),
+                () -> acts.pause(PLAN, point, channel, deviceId, AT, false),
                 "the malformed pause is refused by its schema");
 
         assertAll(
@@ -565,7 +565,7 @@ class PlanActivityActsTest {
         var at = AT.plusSeconds(1);
 
         assertThrows(IllegalArgumentException.class,
-                () -> acts.start(PLAN, "serial", null, at),
+                () -> acts.start(PLAN, "serial", null, at, false),
                 "the malformed start is refused by its schema");
 
         assertAll(
@@ -585,8 +585,8 @@ class PlanActivityActsTest {
         var workers = idlePort();
 
         var result = pause
-                ? acts(workers).pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT)
-                : acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT);
+                ? acts(workers).pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, false)
+                : acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT, false);
 
         var refused = assertInstanceOf(PlanActivityActs.Result.Refused.class, result,
                 "the ended-plan act is refused");
@@ -594,6 +594,37 @@ class PlanActivityActsTest {
                 () -> assertEquals(PlanActRefusal.PLAN_ENDED, refused.refusal(), "the refusal is plan_ended"),
                 () -> assertNull(refused.currentActivity(), "an ended plan names no activity"),
                 () -> assertEquals("ended", refused.activityName(), "the refusal names the plan as ended"),
+                () -> assertTrue(events.isEmpty(), "a refused act is not audited"));
+        verify(workers);
+    }
+
+    @Test
+    @DisplayName("with the released project handed in pause and start refuse project_released before the others")
+    void projectReleasedGoesFirst() {
+        writeStatus(status(RUNNING_PHASE, null));
+        var workers = idlePort();
+        var pause = acts(workers).pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, true);
+        var start = acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT, true);
+        writeStatus(status(ENDED_PHASE, null));
+        var ended = acts(workers).pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, true);
+
+        var refusedPause = assertInstanceOf(PlanActivityActs.Result.Refused.class, pause,
+                "a running plan of a released project refuses the pause");
+        var refusedStart = assertInstanceOf(PlanActivityActs.Result.Refused.class, start,
+                "a running plan of a released project refuses the start");
+        var refusedEnded = assertInstanceOf(PlanActivityActs.Result.Refused.class, ended,
+                "an ended plan of a released project refuses the pause");
+        assertAll("the released project refusal",
+                () -> assertEquals(PlanActRefusal.PROJECT_RELEASED, refusedPause.refusal(),
+                        "the pause is refused project_released"),
+                () -> assertEquals(PlanActRefusal.PROJECT_RELEASED, refusedStart.refusal(),
+                        "the start is refused project_released"),
+                () -> assertEquals(PlanActRefusal.PROJECT_RELEASED, refusedEnded.refusal(),
+                        "the ended plan is refused project_released before plan_ended"),
+                () -> assertEquals(WorkflowStatus.Activity.RUNNING, refusedPause.currentActivity(),
+                        "the pause names the current activity"),
+                () -> assertNull(refusedEnded.currentActivity(),
+                        "the ended plan has no activity"),
                 () -> assertTrue(events.isEmpty(), "a refused act is not audited"));
         verify(workers);
     }
@@ -614,7 +645,7 @@ class PlanActivityActsTest {
         var at = AT.plusSeconds(1);
 
         var thrown = assertThrows(StopWrite.class,
-                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, at, hook),
+                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, at, false, hook),
                 "the stop halts the commit");
 
         var stored = readStatus();
@@ -641,10 +672,10 @@ class PlanActivityActsTest {
         expectLastCall().andThrow(stop);
         replay(hook);
         assertThrows(StopWrite.class,
-                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, hook),
+                () -> acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT, false, hook),
                 "the stop halts the commit and leaves its journal");
 
-        var again = acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+        var again = acts.pause(PLAN, PlanPauseRecord.AFTER_TASK, PlanPauseRecord.CLI, null, AT.plusSeconds(1), false);
 
         assertAll(
                 () -> assertEquals(WorkflowStatus.Activity.PAUSING, readStatus().activity().orElseThrow(),
@@ -662,7 +693,7 @@ class PlanActivityActsTest {
                 .activeJob(new WorkflowStatus.ActiveJob(STATE, "b-0000000000000001")).build());
         var workers = idlePort();
 
-        var result = acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+        var result = acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT.plusSeconds(1), false);
 
         var stored = readStatus();
         assertAll(
@@ -679,7 +710,7 @@ class PlanActivityActsTest {
                 .activeJob(new WorkflowStatus.ActiveJob(STATE, "b-0000000000000001")).build());
         var workers = idlePort();
 
-        var result = acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT.plusSeconds(1));
+        var result = acts(workers).start(PLAN, PlanPauseRecord.CLI, null, AT.plusSeconds(1), false);
 
         var stored = readStatus();
         assertAll(
@@ -699,7 +730,7 @@ class PlanActivityActsTest {
         var acts = new PlanActivityActs(base, PROJECT, locks, events::add, Clock.fixed(AT, ZoneOffset.UTC),
                 protocol, workers, null, waits);
 
-        acts.start(PLAN, PlanPauseRecord.CLI, null, AT.plusSeconds(30));
+        acts.start(PLAN, PlanPauseRecord.CLI, null, AT.plusSeconds(30), false);
 
         var rows = metrics.snapshot().waitRows();
         assertAll(

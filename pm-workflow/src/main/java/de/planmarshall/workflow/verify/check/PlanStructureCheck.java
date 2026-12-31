@@ -83,12 +83,12 @@ public final class PlanStructureCheck extends RuleCheck {
                         .message("the abort terminal 'plan.aborted' must not be targeted by any declared transition")
                         .build());
             } else if ("epic.aborted".equals(target)) {
-                if (!"epic.next-work".equals(state.id()) || !"abort_landed".equals(transition.outcomeName())) {
+                if (!"epic.next-work".equals(state.id()) || !"cancel_landed".equals(transition.outcomeName())) {
                     findings.add(Violation.builder()
                             .rule(VerificationRule.ABORT_TERMINAL_TARGETING)
                             .stateId(state.id())
                             .location(transition.location())
-                            .message("the abort terminal 'epic.aborted' may only be targeted by 'abort_landed' of 'epic.next-work'")
+                            .message("the abort terminal 'epic.aborted' may only be targeted by 'cancel_landed' of 'epic.next-work'")
                             .build());
                 } else if (!targetedAbortTerminals.add(target)) {
                     findings.add(Violation.builder()

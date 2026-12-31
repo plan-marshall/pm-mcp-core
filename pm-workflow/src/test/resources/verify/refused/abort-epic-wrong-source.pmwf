@@ -15,7 +15,7 @@ start verify.entry
 state verify.entry
     auto test.land-work
         landed -> verify.done
-        abort_landed -> epic.aborted
+        cancel_landed -> epic.aborted
 
 state epic.aborted terminal aborted failure
 

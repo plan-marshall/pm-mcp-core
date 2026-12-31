@@ -127,8 +127,8 @@ public final class WorkflowPrinter {
         field("input_type", declaration.type().sourceText() + (declaration.optional() ? "?" : ""));
         var defaultValue = declaration.defaultValue();
         if (defaultValue != null) {
-            if (defaultValue instanceof CallValue.EnumList(var values) && values.isEmpty()) {
-                line(0, "input_default: []");
+            if (defaultValue instanceof CallValue.EnumList) {
+                line(0, "input_default: " + value(defaultValue));
             } else {
                 field("input_default", value(defaultValue));
             }

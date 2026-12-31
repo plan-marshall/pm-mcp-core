@@ -93,15 +93,18 @@ the value the admission compares with the epic's `overlap_max_files`.
 
 `EpicAct` is the closed list of the operator's acts on an epic (Model Work § An Epic's Actions): next plan, decompose
 again, the automatic switch, the overlap and parallelization settings, review, archive and cancel, with chat listed
-read-only because it writes nothing. `EpicActGuard.offers` answers whether an epic offers an act; an epic that has ended
-refuses every writing act, while chat stays read-only and offered (State Catalogue § Chatting with the Planning Role;
+read-only because it writes nothing. `EpicActGuard.refusal` answers the closed refusal list
+link:../../src/main/java/de/planmarshall/workflow/task/PlanActRefusal.java[`PlanActRefusal`]: an ended epic refuses every writing act with
+`epic_ended`, an act of a released project with `project_released` before it, and chat stays read-only and offered
+(State Catalogue § Chatting with the Planning Role;
 link:../adr/workflow-epic/003-an-ended-epic-refuses-every-act.adoc[ADR workflow-epic/003]).
 
 An epic has ended when its header's lifecycle is `terminal` or its machine scope records a terminal reason
 (`completed`, `cancelled` or `released`). The header alone is not the test: a released epic keeps its ledger header
 unchanged, and the archive move sets `lifecycle` `terminal` with `archived_at` before it lands, so an archive committed
-but not yet landed already reads ended. The guard is stateless: a caller passes the header and the machine scope's
-terminal reason, or the ended fact it already read.
+but not yet landed already reads ended. The guard is stateless: a caller passes the header, the machine scope's terminal
+reason and whether the project is released now, handed in like `StartGate`'s lifecycle fact. A project that was
+released and enrolled again hands in no released project: its old epic stays ended and answers `epic_ended`.
 
 The acts refused on an ended epic are the explicit rule set `EpicActGuard.refusedWhenEnded`; the completeness test
 derives its expected set from `EpicAct` at run time, so an act added without its rule fails the test. This package
@@ -151,12 +154,15 @@ predicate is the one handed to `EpicNextWork` for the outcome `through`; it hold
 member of `EpicHeader`, recorded through `EpicHeaderStore.update` (link:../../../pm-core/doc/adr/core-store/116-the-completion-review-is-a-member-of-the-epic-header.adoc[ADR core-store/116]).
 
 `EpicArchiveCheck` is `epic.check-through`. It first asks `EpicActGuard` about the archive act, so an ended epic is
-refused `act_not_available`, and then holds only when no plan is running, pausing or paused; every row is shipped or
+refused `epic_ended` and a released project `project_released`, and then holds only when no plan is running, pausing or
+paused; every row is shipped or
 ended; no finding is `open` (the open set is `EpicRegisterStore.openFindings()`, the `PLAN-CL-06` register read); the
-ledger is landed; and a `complete` completion review ran since the rows last changed. It answers `through` or
-`not_through` with one `OpenItem` per failing condition and offending plan, row, finding, the ledger or the review (a
-running row appears under both plan-running and row-not-terminal), and lists the kept findings and watches the archive
-carries. A `continue` review is no completion, and a `complete` review never archives by itself. The assembly maps
+ledger is landed; and a `complete` completion review ran since the rows last changed. A missing completion review
+answers `completion_review_pending` of its own, before `not_through`, and carries what else is open with it. Otherwise
+it answers `through` or `not_through` with one `OpenItem` per failing condition and offending plan, row, finding, the
+ledger or the review (a running row appears under both plan-running and row-not-terminal), and lists the kept findings
+and watches the archive carries in every answer. A `continue` review is no completion, and a `complete` review never
+archives by itself. The assembly maps
 `EpicThrough.Action.REVIEW_COMPLETION` to the completion review task and calls `EpicThrough.recordReview` with its
 result; at an archive request with `completion_review_pending` it runs the review before re-entering the check. Tests:
 `EpicThroughTest`, `EpicArchiveCheckTest` and the completion-review assertions of `EpicHeaderCompletionReviewTest`.
@@ -181,8 +187,9 @@ plans (`cancel_plans` ends each through `ScopeEnd.endPlan` with the outcome `can
 untouched), the withdrawal of the epic's open tasks through `TaskProtocol.endEpic`, and the worker-end request of kind
 `WorkerEndPort.CANCEL` naming the epic scope, which ends the epic's own workers and jobs and no plan's. A refusal of the
 port does not stop the withdrawal of the tasks or the archive; the result carries its reason. The
-cancel is refused on an ended epic through `EpicActGuard`, and an epic whose ledger already moved is refused
-`act_not_available` because its archived ledger names it as ended; the archive target is prechecked under the epic lock
+cancel is refused on an ended epic through `EpicActGuard` with `epic_ended` and in a released project with
+`project_released` first, and an epic whose ledger already moved is refused `epic_ended` because its archived ledger
+names it as ended; the archive target is prechecked under the epic lock
 before any side effect. A refused plan end refuses the cancel before the epic's tasks, workers and ledger are touched. The
 header's terminal reason `cancelled` is written with the archive move; the reason text goes only to the audit record,
 never into the header. The epic-scope machine status turns terminal (`epic.aborted`, `cancelled`) only through the landed
@@ -231,8 +238,9 @@ and validates their bounds (`EffectiveConfigKeys`: at least 1; 0 to 20). It reso
 `de.planmarshall.core.spi.EpicSettingsSource`, which turns an unset project value into its machine default; the class
 reads no default of its own. `EpicSettingsActs` writes the operator's acts — the automatic toggle, a change of
 `overlap_max_files`, a change or a raise by one of `parallelization_scope` — through `EpicHeader.withSettings` inside
-`EpicHeaderStore.update`, one audited transaction on the epic lock, refused on an ended epic by `EpicActGuard`. An
-applied act answers the new header, its audit record and the `operator_action` event value.
+`EpicHeaderStore.update`, one audited transaction on the epic lock, refused on an ended epic by `EpicActGuard` with
+`epic_ended` and in a released project with `project_released` first. An applied act answers the new header, its audit
+record and the `operator_action` event value.
 
 `EpicLaunchability.evaluate` answers one row's verdict from caller-filled `Facts` (landings, claim-section parse
 states, held locks, existing plans). A launchable row is staged, not held, its section is not unreadable, every
@@ -254,8 +262,10 @@ second follow-up of the same source waits with `scope` until the first has ended
 `idle`, the automatic starts and `nextPlan`. Predicates built by other plans are handed in as values; `epic.launchable`
 and `epic.waits_overlap` are handed to `ReportSink` once per row, after the pass decided and under no lock of its own. With the archive flag set the
 epic starts and serves nothing. `nextPlan` starts the next launchable row in both modes, answers per row when none is
-launchable, refuses on an ended epic through `EpicActGuard`, and at a full scope offers the next row once on
-confirmation: the scope is unchanged, the extra plan counts toward it, and the audit record names the over-scope start.
+launchable, refuses on an ended epic through `EpicActGuard` with `epic_ended` and in a released project with
+`project_released` first, and at a full scope offers the next row once on confirmation: the scope is unchanged, the
+extra plan counts toward it, and the audit record names the over-scope start. An epic with only its archive flag set
+stays refused `act_not_available`.
 
 `reconciled` is the one outcome whose fact arrives with the run: `RunRequest.reconciliation` carries the result of the
 reconciliation pass of that run (next section), and the outcome is selected after a pending operator request when the
@@ -475,8 +485,8 @@ the intent (or the committed intent when the draft carries none), the workstream
 row equal to the draft's is read as written); the dropped staged rows as `retired`; the sections through `EpicSpec`;
 and the draft's deletion last, all under one epic lock transaction. It refuses a draft that fails any
 `DecompositionChecks` check or is not ready, and any change to a non-staged row, before the first write.
-`decomposeAgainRefusal` answers `act_not_available` through `EpicActGuard` on an ended epic, and
-`firstDecompositionCommitted` answers whether the first agreement has been written.
+`decomposeAgainRefusal` answers `epic_ended` through `EpicActGuard` on an ended epic, `project_released` before it in a
+released project, and `firstDecompositionCommitted` answers whether the first agreement has been written.
 
 `RecutEvaluation` is the return evaluation of `epic.recut`: a proposal that only re-orders staged rows or amends a
 staged row's declared surface or prerequisites passes `DecompositionChecks.recutFindings` and is applied (outcome
@@ -569,8 +579,9 @@ draft is written, and a refusal names its item and writes nothing:
 |`other_register_under_review`
 |The stored draft reviews the other register; the refusal names no item.
 
-|`act_not_available`
-|The epic has ended (`EpicActGuard` over `EpicAct.REVIEW`); the refusal names no item.
+|`epic_ended`, `project_released`
+|The epic has ended, or the project is released first (`EpicActGuard` over `EpicAct.REVIEW`); the refusal names no
+item.
 |===
 
 An accepted submit writes the draft in one scope transaction of `ReviewDraftStore` under the epic lock, after a
@@ -591,8 +602,9 @@ proposal for a disposition. The job `review-proposals`, its unit text and its pr
 `ReviewCommit` writes the dispositions of `review.json` to the ledger under the epic lock (Model Work
 § The Review; R14; link:../adr/workflow-epic/012-the-review-commit-writes-the-dispositions-in-a-crash-resumable-order.adoc[ADR
 workflow-epic/012]): an outer transaction holds the epic lock across the whole commit, while each store write runs in
-its own transaction under the same reentrant lock. `reviewRefusal(header, machineTerminalReason)` answers `act_not_available` through `EpicActGuard`
-over `EpicAct.REVIEW` on a terminal or released epic; the commit makes the same check before its first write.
+its own transaction under the same reentrant lock. `reviewRefusal(header, machineTerminalReason, projectReleased)`
+answers `epic_ended` through `EpicActGuard` over `EpicAct.REVIEW` on a terminal or released epic and `project_released`
+before it in a released project; the commit makes the same check before its first write.
 `promotionFindings(draft, view)` runs `DecompositionChecks.check` over a synthetic decomposition draft of the promoted
 rows and sections with the committed rows, the epic header and the view, adding duplicate plan-id and section-anchor
 collision findings; an existing equal staged row or section is the idempotent result of a crashed attempt.
@@ -716,12 +728,14 @@ uses, repeating from the seventh active epic; a hue colour of an active epic tak
   model, no other lock of the project). It must look first whether the header `epic.json` stands and leave a ledger
   that does as it is, because a creation that stopped is made again. The act announces
   nothing: the start announced the change. A lock of another level is refused.
-* `changeInSettings(store, headers, machineTerminalReason, requested, epics, events)` changes it in the epic's settings;
-  `EpicSettingsActs.setIdentityMark` delegates to it. It takes the epic lock, reads the header and refuses an ended header
-  or a non-null terminal reason with `act_not_available` before it reads or writes the record, then checks the pair and
-  writes `EpicIdentityStore` under that same lock. The machine terminal reason is the caller's snapshot as in
+* `changeInSettings(store, headers, machineTerminalReason, projectReleased, requested, epics, events)` changes it in the
+  epic's settings; `EpicSettingsActs.setIdentityMark` delegates to it. It takes the epic lock, reads the header and
+  refuses an ended header or a non-null terminal reason with `epic_ended`, and `project_released` before it in a
+  released project, before it reads or writes the record, then checks the pair and writes `EpicIdentityStore` under that
+  same lock. The machine terminal reason and the released-project fact are the caller's snapshots as in
   `EpicSettingsActs` (a released epic keeps its ledger header): the engine's lock covers the header and the record, not
-  the status store, so the assembly reads the status and runs the acts of one project one after the other. Two changes
+  the status store, so the assembly reads the status and the enrolment and runs the acts of one project one after the
+  other. Two changes
   in the settings of two epics hold two epic locks and each reads the list it was handed, so they are made one after
   the other as well: the caller takes the workspace lock of the project around the read of the epics and the act, the
   lock `writeAtCreation` takes.
