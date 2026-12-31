@@ -41,7 +41,6 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -813,7 +812,7 @@ class RuntimeDrainTest {
         var first = new DrainParticipant.Running(DrainParticipant.Kind.JOB, job1, "plan:fix-relay");
         var second = new DrainParticipant.Running(DrainParticipant.Kind.JOB, job2, "plan:fix-relay");
         var items = new AtomicReference<List<DrainParticipant.Running>>(List.of(first));
-        var blockNextRunning = new AtomicBoolean();
+        var staleThread = new AtomicReference<Thread>();
         var runningEntered = new CountDownLatch(1);
         var runningRelease = new CountDownLatch(1);
         var awaitEntered = new AtomicReference<>(new CountDownLatch(1));
@@ -822,7 +821,7 @@ class RuntimeDrainTest {
             @Override
             public Optional<List<Running>> running() {
                 var snapshot = items.get();
-                if (blockNextRunning.getAndSet(false)) {
+                if (Thread.currentThread() == staleThread.get()) {
                     runningEntered.countDown();
                     try {
                         if (!runningRelease.await(10, TimeUnit.SECONDS)) {
@@ -849,8 +848,10 @@ class RuntimeDrainTest {
         var threadA = Thread.ofVirtual().start(drain::drain);
         assertTrue(awaitEntered.get().await(10, TimeUnit.SECONDS), "the first drain must reach its wait");
 
-        blockNextRunning.set(true);
-        var stale = Thread.ofVirtual().start(drain::pollRunning);
+        var stale = Thread.ofVirtual().start(() -> {
+            staleThread.set(Thread.currentThread());
+            drain.pollRunning();
+        });
         assertTrue(runningEntered.await(10, TimeUnit.SECONDS), "the stale poll must read the running list");
         assertTrue(drain.withdraw().withdrawn(), "the first drain is withdrawn");
         threadA.join(TimeUnit.SECONDS.toMillis(10));

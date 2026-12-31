@@ -173,7 +173,11 @@ class WorkerActivityPumpTest {
 
     /** Seeds the journal with the compiled edit-churn threshold of one path, without evaluating a signal. */
     private static void seedEditChurn(ActivityJournal journal, String task, String path) {
-        for (var index = 1; index <= RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold(); index++) {
+        seedEditChurn(journal, task, path, RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold());
+    }
+
+    private static void seedEditChurn(ActivityJournal journal, String task, String path, double count) {
+        for (var index = 1; index <= count; index++) {
             journal.appendNext(task, seq -> ActivityEntry.builder().seq(seq).attempt(1)
                     .source(ActivityEntry.Source.RUNTIME).kind(ActivityEntry.Kind.FILE_CHANGED).path(path)
                     .at(AT).build());
@@ -1550,6 +1554,94 @@ class WorkerActivityPumpTest {
                 () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_CALL),
                         entries.stream().map(ActivityEntry::kind).toList(),
                         "the entries keep the order of the line"));
+    }
+
+    @Test
+    @DisplayName("a signal detected before lock cleanup failed is delivered on the retry")
+    void signalBeforeLockCleanupFailureIsDeliveredOnRetry(@TempDir Path base) {
+        var real = new FileLockManager(_ -> {
+        });
+        var threshold = RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold();
+        LockTransaction closeFailing = createNiceMock(LockTransaction.class);
+        closeFailing.close();
+        expectLastCall().andThrow(new IllegalStateException("close failed")).once();
+        replay(closeFailing);
+        var opens = new AtomicInteger();
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andAnswer(() -> opens.incrementAndGet() == threshold
+                ? closeFailing : real.openTransaction()).anyTimes();
+        replay(locks);
+        var journal = blockJournal(base, locks);
+        seedEditChurn(journal, task, file, threshold - 1);
+        var log = base.resolve("worker.log");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"file\",\"path\":\"" + file + "\"}]}}");
+        var reports = new AtomicReference<WorkerProtocol.OffTrackReport>();
+        WorkerProtocol protocol = createMock(WorkerProtocol.class);
+        protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().andAnswer(() -> {
+            reports.set((WorkerProtocol.OffTrackReport) EasyMock.getCurrentArguments()[0]);
+            return null;
+        }).once();
+        replay(protocol);
+        var pump = blockPump(journal, _ -> Optional.empty(), null, protocol);
+        var jobLog = new JobLog(log);
+
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+                "the lock cleanup of the file entry fails after the write");
+        pump.pump(task, generation, 1, jobLog);
+
+        var harness = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.HARNESS).toList();
+        assertAll("the signal of the committed entry",
+                () -> assertNotNull(reports.get(), "the signal is delivered on the retry"),
+                () -> assertEquals("edit_churn", reports.get().signal(), "the signal is the one detected"),
+                () -> assertEquals(1, harness.size(), "the retry appends no second entry"));
+    }
+
+    @Test
+    @DisplayName("a retried batch does not re-register a later line's path before its take")
+    void retriedBatchDoesNotReregisterLaterLinesPath(@TempDir Path base) {
+        var real = new FileLockManager(_ -> {
+        });
+        var opens = new AtomicInteger();
+        LockTransaction failing = createNiceMock(LockTransaction.class);
+        failing.acquire(anyObject());
+        expectLastCall().andThrow(new IllegalStateException("busy")).once();
+        replay(failing);
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction())
+                .andAnswer(() -> opens.getAndIncrement() == 2 ? failing : real.openTransaction()).anyTimes();
+        replay(locks);
+        var journal = blockJournal(base, locks);
+        var digestCalls = new AtomicInteger();
+        WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
+        expect(status.porcelainLines()).andStubReturn(Optional.of(List.of(" M " + file)));
+        expect(status.digest(file)).andStubAnswer(() -> Optional.of("d" + digestCalls.incrementAndGet()));
+        replay(status);
+        var observer = new FileChangeObserver(status);
+        var log = base.resolve("worker.log");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"tool_result\",\"id\":\"c1\",\"size\":7,"
+                + "\"failed\":false}]}}");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"file\",\"path\":\"" + file
+                + "\"},{\"type\":\"tool_result\",\"id\":\"c2\",\"size\":8,\"failed\":false}]}}");
+        var pump = blockPump(journal, observer);
+        var jobLog = new JobLog(log);
+
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+                "the second line fails between its two entries");
+        pump.pump(task, generation, 1, jobLog);
+
+        var runtime = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).toList();
+        var harness = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.HARNESS).toList();
+        assertAll("the retried batch observation",
+                () -> assertEquals(1, runtime.size(), "the later write to the path is observed"),
+                () -> assertEquals(ActivityEntry.Kind.FILE_CHANGED, runtime.getFirst().kind(),
+                        "the runtime entry records the changed file"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TOOL_RESULT, ActivityEntry.Kind.FILE_CHANGED,
+                                ActivityEntry.Kind.TOOL_RESULT), harness.stream().map(ActivityEntry::kind).toList(),
+                        "the harness entries keep their order"));
     }
 
     @Test

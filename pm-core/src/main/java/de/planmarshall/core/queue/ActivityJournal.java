@@ -194,13 +194,15 @@ public final class ActivityJournal {
 
     /**
      * Appends one entry as {@link #appendNext(String, IntFunction, Consumer)}, and calls the commit signal once the
-     * entry is written, before the transaction releases its locks: a lock cleanup that fails after the write does not
-     * undo the signal, so a retry resumes behind the committed entry.
+     * write has succeeded, before the transaction releases its locks: a lock cleanup that fails after the write does
+     * not undo the signal, so a retry resumes behind the written entry. When the journal is over its bound, a
+     * compaction rewrite can drop a text entry that the kept entries no longer hold, so the signal reports the write's
+     * result and not that every written entry survives the bound.
      *
      * @param queueTaskId  the task whose journal receives the entry
      * @param entry        builds the entry from its assigned sequence
      * @param observer     reads the entries of the journal as they stand with the new one
-     * @param onCommitted  receives the written entry once the journal holds it
+     * @param onCommitted  receives the entry the write attempted to hold, before lock cleanup
      * @throws java.io.UncheckedIOException if the journal cannot be read or written
      */
     public void appendNext(String queueTaskId, IntFunction<ActivityEntry> entry,

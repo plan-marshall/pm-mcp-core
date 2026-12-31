@@ -1268,11 +1268,13 @@ only when it gave no entry; an append that fails in the middle of a line resumes
 entry stands twice; the reply of a chat is fed the joined text of the line's text blocks once and the steps of its
 other entries in order, and the file-change observation runs once behind a line, not once per tool result. The
 `batchEntries` of the pump remembers how many entries of the line after `batchSkipped` were committed before a failed
-pass; it advances from the recorder's write callback once the journal holds the entry and before an off-track report
-can throw, so a retry resumes behind that entry too. `ActivityJournal.appendNext` calls that commit signal once the
-entry is written and before the lock transaction releases its locks, for an open and a closed append alike, so a
-cleanup failure after the write still leaves the checkpoint advanced. A retried batch registers the harness paths only
-of the lines whose take has not run yet, so a later write to a path an already observed line named is observed. The pump reads the lines
+pass; it advances from the recorder's write callback once the journal write has succeeded and before an off-track
+report can throw, so a retry resumes behind that entry too. `ActivityJournal.appendNext` calls that commit signal
+before the lock transaction releases its locks, for an open and a closed append alike, so a cleanup failure after the
+write still leaves the checkpoint advanced; when the journal is over its bound, compaction can drop a text entry the
+kept entries no longer hold. The recorder keeps the signals detected for such a committed entry until `deliverPending`
+reports them on the retry. A batch registers each line's harness paths once, so a retried batch does not register a
+later line's path again and a write made after the failed pass is still observed. The pump reads the lines
 unmasked (`JobLog.readRawLines`), because the stream is one JSON document per line: a mask laid over a line can break
 its document, and a mask over the read window let a quote that one event opened behind a credential label
 (`grep "password='"`) hide every event up to the next quote, uncounted. A raw line does not leave `runtime.worker`. What

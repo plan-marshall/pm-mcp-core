@@ -84,6 +84,7 @@ public final class WorkerActivityPump {
     private int batchSkipped;
     private int batchEntries;
     private int batchObserved;
+    private int batchRegistered;
     private long batchOffset = -1;
     private @Nullable Ended ended;
     private boolean baselineWarned;
@@ -249,6 +250,7 @@ public final class WorkerActivityPump {
     public synchronized int pump(String queueTaskId, String generationId, int attempt, JobLog log) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(log, "log");
+        recorder.deliverPending(queueTaskId);
         noteHandover(queueTaskId, attempt, log);
         if (!closeHandedOver(generationId, log)) {
             // The previous attempt's tail cannot be read yet: switching now would append its lines to the next task.
@@ -523,6 +525,7 @@ public final class WorkerActivityPump {
     public synchronized ActivityEntry finish(String queueTaskId, String generationId, QueueTaskRecord.AttemptEnd end) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(end, "end");
+        recorder.deliverPending(queueTaskId);
         dropRepeated();
         // With a hand-over open the lines counted so far are those of an attempt before, whose tail is not read yet.
         var ownUnmapped = handovers.isEmpty() ? unmapped : 0;
@@ -576,6 +579,7 @@ public final class WorkerActivityPump {
         batchSkipped = 0;
         batchEntries = 0;
         batchObserved = 0;
+        batchRegistered = 0;
     }
 
     private int appendLines(String queueTaskId, String generationId, int attempt, JobLog.Lines lines, boolean closed) {
@@ -585,19 +589,21 @@ public final class WorkerActivityPump {
             batchSkipped = 0;
             batchEntries = 0;
             batchObserved = 0;
+            batchRegistered = 0;
         }
         var appended = 0;
-        // Register the remaining lines' harness paths before the first take of the batch: a harness line that follows an
+        // Register each line's harness paths once, before the first take of the batch: a harness line that follows an
         // earlier tool_result of the same batch names a write the take already sees, so the runtime would append the
-        // same write a second time. A retry does not register the paths of lines whose take already ran, so a later
-        // write to a path those lines named is still observed.
+        // same write a second time. A retry does not register any line again, so a later write to a path a line named
+        // is still observed after the earlier take has retired that report.
         var lineIndex = 0;
         for (var line : lines.lines()) {
             lineIndex++;
-            if (lineIndex > batchSkipped) {
+            if (lineIndex > batchRegistered) {
                 mapper.changedPaths(line).forEach(this::observerReported);
             }
         }
+        batchRegistered = lines.lines().size();
         var index = 0;
         for (var line : lines.lines()) {
             index++;
@@ -623,6 +629,7 @@ public final class WorkerActivityPump {
     private int appendLine(String queueTaskId, String generationId, int attempt, String line, boolean closed,
             int index) {
         var appended = 0;
+        recorder.deliverPending(queueTaskId);
         if (appendModelChange(queueTaskId, generationId, attempt, line, closed)) {
             appended++;
         }

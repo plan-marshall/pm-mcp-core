@@ -105,8 +105,10 @@ never a server entry; a journal whose excess lies in server entries alone keeps 
 cut. It masks the entry it writes and offers `archiveInto(task, directory)` and `delete(task)` for the plan's archive
 and its cleanup (link:../adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR 008]). `appendNext` takes
 the entry builder, an observer of the journal's entries with the new one (where the off-track signals are evaluated)
-and a commit signal that receives the written entry once the journal holds it and before the transaction releases its
-locks; a lock cleanup that fails after the write therefore does not hide the committed entry from a retrying caller.
+and a commit signal that receives the written entry once the write has succeeded and before the transaction releases
+its locks; a lock cleanup that fails after the write therefore does not hide the entry from a retrying caller. When the
+journal is over its bound, compaction can drop a text entry the kept entries no longer hold, so the signal reports the
+write's result and does not promise that every written entry survives the bound.
 
 `ActivityEventMapping` and `SecretRedactor`::
 The projection of the profile's `headless.events` block (`ActivityEventMapping`) and the redaction of what the journal
