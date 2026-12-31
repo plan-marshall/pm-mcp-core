@@ -49,7 +49,6 @@ import de.planmarshall.workflow.ast.ParamSpec;
 import de.planmarshall.workflow.ast.ParamType;
 import de.planmarshall.workflow.ast.ReservedKeywords;
 import de.planmarshall.workflow.ast.ResultGuard;
-import de.planmarshall.workflow.ast.SourceLocation;
 import de.planmarshall.workflow.ast.StateBehavior;
 import de.planmarshall.workflow.ast.StateMigration;
 import de.planmarshall.workflow.ast.StateNode;
@@ -140,7 +139,7 @@ final class Projection {
             declaration(clause, declarations, decisions);
         }
         var entries = entryBindings();
-        @Nullable String start = unit.entries().isEmpty() ? name(unit.start(), startLine()) : null;
+        @Nullable String start = unit.entries().isEmpty() ? name(unit.start(), unit.startsAt()) : null;
         var migrations = new ArrayList<StateMigration>();
         for (var migration : unit.migrations()) {
             migrations.add(new StateMigration(name(migration.from(), migration.location()),
@@ -203,17 +202,6 @@ final class Projection {
         }
     }
 
-    /** Finds the line of the start state, which the core keeps no place for. */
-    private Location startLine() {
-        var last = unit.states().isEmpty() ? lines.length : unit.states().getFirst().location().line() - 1;
-        for (var number = unit.location().line() + 1; number <= last; number++) {
-            if (PlanUnitReader.startsWithWord(lines[number - 1], "start")) {
-                return new Location(unit.location().resource(), number, 1);
-            }
-        }
-        return unit.location();
-    }
-
     /**
      * Refuses parentheses after a name that takes no argument: the core reads an empty pair as no argument, and the
      * product admits none.
@@ -235,26 +223,10 @@ final class Projection {
 
     private Map<String, WorkflowDefinition.EntryBinding> entryBindings() {
         var bindings = new LinkedHashMap<String, WorkflowDefinition.EntryBinding>();
-        if (unit.entries().isEmpty()) {
-            return bindings;
-        }
-        var places = new ArrayList<SourceLocation>();
-        var last = unit.states().isEmpty() ? lines.length : unit.states().getFirst().location().line() - 1;
-        for (var number = unit.location().line() + 1; number <= last; number++) {
-            var line = lines[number - 1];
-            var stripped = line.stripLeading();
-            if (stripped.startsWith("entry") && !stripped.startsWith("entry_")
-                    && (stripped.length() == 5 || Character.isWhitespace(stripped.charAt(5)))) {
-                places.add(new SourceLocation(unit.location().resource(), number,
-                        line.length() - stripped.length() + 1));
-            }
-        }
-        var index = 0;
-        for (var entry : unit.entries().entrySet()) {
-            var place = index < places.size() ? places.get(index) : Clauses.location(unit.location());
-            bindings.put(entry.getKey(), new WorkflowDefinition.EntryBinding(name(entry.getValue(),
-                    new Location(unit.location().resource(), place.line(), place.column())), place));
-            index++;
+        for (var entry : unit.entries()) {
+            var place = Clauses.location(entry.location());
+            bindings.put(entry.name(),
+                    new WorkflowDefinition.EntryBinding(name(entry.state(), entry.location()), place));
         }
         return bindings;
     }

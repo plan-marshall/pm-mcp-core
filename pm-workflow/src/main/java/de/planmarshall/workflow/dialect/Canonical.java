@@ -60,7 +60,7 @@ class Canonical {
         var states = unit.states().stream().map(Canonical::state).toList();
         return new Unit(unit.ref(), unit.format(), unit.headerLine(), unit.verbatim(), unit.scope(), unit.type(),
                 frontmatter, header, unit.inputs(), unit.entries(), unit.exits(), unit.start(), states,
-                unit.migrations(), unit.location());
+                unit.migrations(), unit.location(), unit.startsAt());
     }
 
     private static int groupOf(Field field) {

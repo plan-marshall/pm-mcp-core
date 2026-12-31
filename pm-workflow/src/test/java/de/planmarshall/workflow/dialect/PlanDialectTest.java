@@ -15,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -148,9 +149,9 @@ class PlanDialectTest {
 
             assertAll(
                     () -> assertThrows(UnsupportedOperationException.class,
-                            () -> kind.enter(step, state, INSTANCE), "entering a step is not offered"),
+                            () -> kind.enter(step, state, INSTANCE, Instant.EPOCH), "entering a step is not offered"),
                     () -> assertThrows(UnsupportedOperationException.class,
-                            () -> kind.on(step, event, state, INSTANCE), "an event is not handled"),
+                            () -> kind.on(step, event, state, INSTANCE, Instant.EPOCH), "an event is not handled"),
                     () -> assertEquals("job llm", kind.shape(step).label(), "the shape names the keyword"));
         }
 
