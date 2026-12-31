@@ -74,7 +74,7 @@ class PlanWordsTest {
     }
 
     @Test
-    @DisplayName("reserves the keywords of the product the core does not reserve itself, but not a link id")
+    @DisplayName("reserves the keywords of the product the core does not reserve itself, consult included")
     void reservesTheKeywordsOfTheProduct() {
         var reserved = PlanWords.words().reserved();
 
