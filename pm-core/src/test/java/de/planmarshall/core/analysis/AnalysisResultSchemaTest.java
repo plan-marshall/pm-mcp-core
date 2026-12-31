@@ -10,8 +10,10 @@
 package de.planmarshall.core.analysis;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.networknt.schema.Schema;
 import de.cuioss.test.generator.Generators;
@@ -109,6 +111,38 @@ class AnalysisResultSchemaTest {
         var line = new String(AnalysisResultCodec.write(result), UTF_8);
 
         assertEquals(List.of(), violationsIn(line), "the written line has no schema violation");
+    }
+
+    static Stream<Arguments> providerGrammarCases() {
+        return Stream.of(
+                Arguments.of("one character", "a", true),
+                Arguments.of("two characters", "ab", true),
+                Arguments.of("32 characters", "a".repeat(32), true),
+                Arguments.of("leading digit", "1abc", false),
+                Arguments.of("33 characters", "a".repeat(33), false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("providerGrammarCases")
+    @DisplayName("the analysis schema and record admit a provider exactly as provider_id does")
+    void providerGrammar(String name, String provider, boolean accepted) {
+        var base = new String(AnalysisResultCodec.write(new AnalysisResult(1, PROVIDER, FindingScope.commit(SHA_1),
+                AnalysisStatus.PASSED, null, CountStatus.MEASURED, 0L, 0, false, null, AT)), UTF_8);
+        var candidate = base.replace("\"provider\":\"" + PROVIDER + "\"", "\"provider\":\"" + provider + "\"");
+        if (accepted) {
+            assertAll(
+                    () -> assertEquals(List.of(), violationsIn(candidate), "the schema accepts " + name),
+                    () -> assertEquals(provider, new AnalysisResult(1, provider, FindingScope.commit(SHA_1),
+                            AnalysisStatus.PASSED, null, CountStatus.MEASURED, 0L, 0, false, null, AT).provider(),
+                            "the record accepts " + name));
+        } else {
+            assertAll(
+                    () -> assertFalse(validate(candidate).isEmpty(), "the schema refuses " + name),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> new AnalysisResult(1, provider, FindingScope.commit(SHA_1), AnalysisStatus.PASSED,
+                                    null, CountStatus.MEASURED, 0L, 0, false, null, AT),
+                            "the record refuses " + name));
+        }
     }
 
     @Test

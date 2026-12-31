@@ -10,7 +10,7 @@
     "schema_version": { "type": "integer", "const": 1 },
     "harness_id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
     "display_name": { "type": "string", "minLength": 1, "maxLength": 64 },
-    "min_daemon_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "min_daemon_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[A-Za-z0-9.-]+)?$" },
     "icon": {
       "type": ["object", "null"],
       "description": "As the icon of a harness profile (Harness Profile Schema, Icons); null: the generated monogram.",

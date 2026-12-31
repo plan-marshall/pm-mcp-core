@@ -4443,7 +4443,8 @@ document strictly; it checks
 the schema's own rules — an axis value carries its axis as prefix (`asking` is `ask.*`), an integration variant is `native`
 or `cli`, a role object sets at least one value — while the closed list of each axis's variants is checked where the axis
 binds (`PlanFacts.Axis`). Each name is checked by the grammar of what it names: a role key by `RoleName`, a role's
-`harness` by `HarnessId`, an integration key by `IntegrationName`; the three agree today and stay apart. A `maxLength`
+`harness` by `HarnessId`, an integration key by `IntegrationName`, a `code_analysis` provider by the one constant
+`FindingSourceKey.PROVIDER_ID` (the `provider_id` grammar); the three short names agree today and stay apart. A `maxLength`
 of the schema counts code points, so the codec counts them too (`codePointCount`), never UTF-16 units.
 
 `PlanOverridesStore` is the reader and writer of `plans/<plan_id>/overrides.json`. The specification words the server's

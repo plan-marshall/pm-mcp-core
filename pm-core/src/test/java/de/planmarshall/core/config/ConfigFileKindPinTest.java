@@ -212,7 +212,8 @@ class ConfigFileKindPinTest {
     private static Map<String, Pin> pins() {
         var pins = new LinkedHashMap<String, Pin>();
         pins.put("de/planmarshall/core/analysis/analysis-result.schema.json",
-                Pin.of("49e5cd75ced06572b0800d65c40c4d65c8f2da2a078feb561e7f8fa68c280d25"));
+                Pin.changed("pm-core/doc/adr/core-analysis/003-the-analysis-provider-grammar-is-provider-id.adoc",
+                        "96ed0abe31d9c8c5a8067ba3007a231744366bfff58b74f87d291e978c2692b3"));
         pins.put("de/planmarshall/core/architecture/enriched.schema.json",
                 Pin.changed("pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc",
                         "18c0b966cb5eab06a3d52623c5f2683d24329949de8212d75263363c4887e6bc"));
@@ -246,8 +247,8 @@ class ConfigFileKindPinTest {
                 Pin.changed("pm-core/doc/adr/core-domain/009-the-optional-skill-technology-follows-the-placement-and-the-label-rules-are-typed.adoc",
                         "7fe9f1da2db55bd55f5902a5de47db72e0b27f5d0cf997676df8b9db51b118db"));
         pins.put("de/planmarshall/core/findings/finding-record.schema.json",
-                Pin.changed("pm-core/doc/adr/core-findings/014-a-review-comment-has-the-one-source-review.adoc",
-                        "6dc75751aedcd358eca21a39f9db5b63456ff5592e32b439604713fa592ab3f3"));
+                Pin.changed("pm-core/doc/adr/core-findings/015-the-finding-provider-grammar-is-provider-id.adoc",
+                        "9ac00ccf8cd593264e7232103c8f093956608b6c169287a94b81d4decf0d2ce2"));
         pins.put("de/planmarshall/core/findings/review-bot-registry.schema.json",
                 Pin.unversioned("the registry is a shipped reference list, a type plus codec without format_version",
                         "c47ade5bd7d1ce4e18846ed4e722d4e39cc87a0a67af3e68005eab8d85be8643"));
@@ -255,7 +256,7 @@ class ConfigFileKindPinTest {
                 Pin.of("196694fc2f919dd62340d76b78c00f7a7072493954a5be36ffd4bf32745edd63"));
         pins.put("de/planmarshall/core/profile/endpoint-profile.schema.json",
                 Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version",
-                        "89242b3ce7356736ff94032b5b8e5dfc7508978cff069b01888f5f2ede682145"));
+                        "8fcb517bd0b0ce190ebe7ade29abd3614b437c0a68b524f334c51f259a5e44bb"));
         pins.put("de/planmarshall/core/profile/harness-profile-v1.schema.json",
                 Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version",
                         "7eb888ddcfc28e8bb0f0b9d7e3b8f46981f2260b7822a155cf99959c5b0bad1f"));
@@ -384,7 +385,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/pending-entry.schema.json",
                 Pin.of("8f6bdd8e8ab72778b2fa3609347db59980501da66b7a838032c3298b799693e3"));
         pins.put("de/planmarshall/core/store/plan-overrides.schema.json",
-                Pin.of("342e77c131693097ab881f57ce2c92e054caa220fd119bcbdaf7865928751e27"));
+                Pin.changed("pm-core/doc/adr/core-store/184-the-plan-overrides-provider-grammar-is-provider-id.adoc",
+                        "d031f8841f252e4bd87307f42c807108ae21e6099432e5dc131e07e23b7e56e2"));
         pins.put("de/planmarshall/core/store/policy-counter.schema.json",
                 Pin.unversioned("a policy counter is a type plus codec, not a versioned file kind",
                         "579dadfc50d082efea6bcc8698ac4d3567d0eae44804acf24c3de56dab6778de"));

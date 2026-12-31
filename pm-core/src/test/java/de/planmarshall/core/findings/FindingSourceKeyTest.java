@@ -54,7 +54,7 @@ class FindingSourceKeyTest {
         }
 
         @ParameterizedTest(name = "\"{0}\"")
-        @ValueSource(strings = {"abc", "analysis-provider", "a1-b2", "0x9"})
+        @ValueSource(strings = {"a", "ab", "abc", "analysis-provider", "a1-b2", "trailing-"})
         @DisplayName("an analysis key carries a provider id of the pattern")
         void analysisKey(String provider) {
             var key = FindingSourceKey.analysis(provider);
@@ -177,7 +177,7 @@ class FindingSourceKeyTest {
         }
 
         @ParameterizedTest(name = "\"{0}\"")
-        @ValueSource(strings = {"", "ab", "Upper", "-leading", "trailing-", "with space", "under_score"})
+        @ValueSource(strings = {"", "1abc", "0x9", "Upper", "-leading", "with space", "under_score"})
         @DisplayName("a provider outside the pattern is refused")
         void providerPattern(String provider) {
             assertAll(
@@ -189,17 +189,17 @@ class FindingSourceKeyTest {
         }
 
         @Test
-        @DisplayName("a provider of 65 characters is refused, one of 64 accepted")
+        @DisplayName("a provider of 33 characters is refused, one of 32 accepted")
         void providerLength() {
-            var longest = "a".repeat(64);
-            var tooLong = "a".repeat(65);
+            var longest = "a".repeat(32);
+            var tooLong = "a".repeat(33);
 
             assertAll(
                     () -> assertTrue(FindingSourceKey.isProviderId(longest),
-                            "64-character provider id is accepted"),
+                            "32-character provider id is accepted"),
                     () -> assertThrows(IllegalArgumentException.class,
                             () -> FindingSourceKey.analysis(tooLong),
-                            "65-character provider id is refused"));
+                            "33-character provider id is refused"));
         }
 
         @Test

@@ -21,6 +21,7 @@ import de.planmarshall.core.config.Consent;
 import de.planmarshall.core.config.ConsentKind;
 import de.planmarshall.core.config.ProviderUrl;
 import de.planmarshall.core.config.TranscribeMethods;
+import de.planmarshall.core.findings.FindingSourceKey;
 
 /**
  * The machine's speech transcription value, {@code transcribe} of {@code machine-config.json} (Model Work Specification
@@ -47,7 +48,6 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
     public static final List<String> VARIANTS = List.of("browser", "local", "provider");
 
     private static final Pattern SHA256 = Pattern.compile("[0-9a-f]{64}");
-    private static final Pattern PROVIDER_ID = Pattern.compile("[a-z][a-z0-9-]{0,31}");
     private static final Pattern CREDENTIAL_KEY = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}[a-z0-9]");
 
     /**
@@ -129,7 +129,7 @@ public record TranscribeConfiguration(List<String> methods, @Nullable LocalModel
             Objects.requireNonNull(baseUrl, "baseUrl");
             Objects.requireNonNull(modelId, "modelId");
             Objects.requireNonNull(credentialKey, "credentialKey");
-            if (!PROVIDER_ID.matcher(providerId).matches()) {
+            if (!FindingSourceKey.isProviderId(providerId)) {
                 throw new IllegalArgumentException("Not a provider id of the speech provider: " + providerId);
             }
             if (!ProviderUrl.isHttpsBaseUrl(baseUrl)) {

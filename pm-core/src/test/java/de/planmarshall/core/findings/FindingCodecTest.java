@@ -28,6 +28,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -295,6 +296,34 @@ class FindingCodecTest {
                         "the schema accepts review with a provider"),
                 () -> assertEquals(finding, FindingCodec.read(document.getBytes(UTF_8)),
                         "the review finding reads back unchanged"));
+    }
+
+    static Stream<Arguments> providerGrammarCases() {
+        return Stream.of(
+                Arguments.of("one character", "a", true),
+                Arguments.of("two characters", "ab", true),
+                Arguments.of("32 characters", "a".repeat(32), true),
+                Arguments.of("leading digit", "1abc", false),
+                Arguments.of("33 characters", "a".repeat(33), false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("providerGrammarCases")
+    @DisplayName("the finding schema and codec admit a provider exactly as provider_id does")
+    void providerGrammar(String name, String provider, boolean accepted) {
+        var base = new String(FindingCodec.write(reviewFinding("github")), UTF_8);
+        var candidate = base.replace("\"provider\":\"github\"", "\"provider\":\"" + provider + "\"");
+        if (accepted) {
+            assertAll(
+                    () -> assertEquals(List.of(), violations(schema, candidate), "the schema accepts " + name),
+                    () -> assertEquals(provider, FindingCodec.read(candidate.getBytes(UTF_8)).provider(),
+                            "the codec reads " + name));
+        } else {
+            assertAll(
+                    () -> assertFalse(violations(schema, candidate).isEmpty(), "the schema refuses " + name),
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> FindingCodec.read(candidate.getBytes(UTF_8)), "the codec refuses " + name));
+        }
     }
 
     @Test

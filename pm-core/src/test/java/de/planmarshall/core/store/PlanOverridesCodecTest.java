@@ -23,10 +23,14 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import de.planmarshall.core.store.PlanOverrides.Axis;
 import de.planmarshall.core.store.PlanOverrides.Channel;
@@ -221,6 +225,36 @@ class PlanOverridesCodecTest {
                     assertTrue(refusal.getMessage().contains("not an integration name of the document: Github"),
                             "the refusal names the integration grammar");
                 });
+    }
+
+    static Stream<Arguments> providerGrammarCases() {
+        return Stream.of(
+                Arguments.of("one character", "a", true),
+                Arguments.of("two characters", "ab", true),
+                Arguments.of("32 characters", "a".repeat(32), true),
+                Arguments.of("leading digit", "1abc", false),
+                Arguments.of("33 characters", "a".repeat(33), false));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("providerGrammarCases")
+    @DisplayName("the plan overrides codec admits a code_analysis provider exactly as provider_id does")
+    void codeAnalysisProviderGrammar(String name, String provider, boolean accepted) {
+        var base = new String(PlanOverridesCodec.write(overrides()), UTF_8);
+        var candidate = base.replace("\"sonar\"", "\"" + provider + "\"");
+        if (accepted) {
+            var parsed = PlanOverridesCodec.read(file(), candidate.getBytes(UTF_8));
+            assertEquals(List.of(provider), parsed.providers().codeAnalysis(), "the codec reads " + name);
+        } else {
+            var withProvider = overrides().toBuilder()
+                    .providers(new Providers(List.of(provider), List.of("coderabbit"))).build();
+            assertAll(
+                    () -> assertThrows(IllegalArgumentException.class,
+                            () -> PlanOverridesCodec.write(withProvider), "the codec refuses to write " + name),
+                    () -> assertThrows(StoreRefusal.class,
+                            () -> PlanOverridesCodec.read(file(), candidate.getBytes(UTF_8)),
+                            "the codec refuses to read " + name));
+        }
     }
 
     @Test
