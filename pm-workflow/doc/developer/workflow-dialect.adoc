@@ -494,13 +494,12 @@ the core. The verifier of the product stays the one that admits a unit; the find
 the default units of the test resources (`unit-fixtures/defaults`), which the verifier of the product admits, the
 generic rules find:
 
-* `verify.graph`: the exits `completed`, `handed_back` and `returned` of `finalize` have the names of states.
 * `verify.outcomes`: the outcomes `loop_back` and `request_waiver` of the `job llm` state of
   `remediation.merge-conflict` have no route.
 
-Over the version `PlanInstanceComposer` composes of them for each lane, the first finding stays in every lane, and
-the land lane adds `verify.calls` on four phases: the call of `remediation.qgate-findings` writes a value for the
-input `actions` that is not of its type, after composition pruned the actions of that lane.
+Over the version `PlanInstanceComposer` composes of them for each lane, no generic finding remains in the other
+lanes, and the land lane adds `verify.calls` on four phases: the call of `remediation.qgate-findings` writes a value
+for the input `actions` that is not of its type, after composition pruned the actions of that lane.
 
 == Tests
 
