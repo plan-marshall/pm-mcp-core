@@ -41,6 +41,10 @@ public final class TomlSubsetReader {
     private static final byte INTEGER = 1;
     private static final byte FLOAT = 2;
     private static final int MAX_DEPTH = 32;
+    private static final String BARE_CARRIAGE_RETURN = "a bare carriage return";
+    private static final String BARE_CARRIAGE_RETURN_IN_STRING = "a bare carriage return in a string";
+    private static final String EMPTY_TABLE_NAME = "an empty table name";
+    private static final String TABLE_OVER_SCALAR = "a table over the scalar key '%s'";
 
     /**
      * Parses a TOML document.
@@ -73,6 +77,8 @@ public final class TomlSubsetReader {
      * @param fileName the file, as a refusal names it
      * @return the logical statements
      */
+    // One single-pass lexer keeps the quote and bracket state; splitting it would obscure the state machine.
+    @SuppressWarnings({"java:S3776", "java:S135"})
     private static List<String> logicalLines(String text, String fileName) {
         var statements = new ArrayList<String>();
         var current = new StringBuilder();
@@ -94,7 +100,7 @@ public final class TomlSubsetReader {
                 var character = line.charAt(index);
                 if (character == '\r') {
                     throw unsupported(fileName, 0,
-                            quote != 0 ? "a bare carriage return in a string" : "a bare carriage return");
+                            quote == 0 ? BARE_CARRIAGE_RETURN : BARE_CARRIAGE_RETURN_IN_STRING);
                 }
                 if (quote == 0) {
                     if (character == '#') {
@@ -127,7 +133,7 @@ public final class TomlSubsetReader {
                         if (index + 1 < line.length()) {
                             var next = line.charAt(index + 1);
                             if (next == '\r') {
-                                throw unsupported(fileName, 0, "a bare carriage return in a string");
+                                throw unsupported(fileName, 0, BARE_CARRIAGE_RETURN_IN_STRING);
                             }
                             kept.append(next);
                             index += 2;
@@ -158,7 +164,7 @@ public final class TomlSubsetReader {
                     if (index + 1 < line.length()) {
                         var next = line.charAt(index + 1);
                         if (next == '\r') {
-                            throw unsupported(fileName, 0, "a bare carriage return in a string");
+                            throw unsupported(fileName, 0, BARE_CARRIAGE_RETURN_IN_STRING);
                         }
                         kept.append(next);
                         index += 2;
@@ -226,7 +232,7 @@ public final class TomlSubsetReader {
         for (var index = 0; index < keys.size(); index++) {
             var key = keys.get(index);
             if (key.isEmpty()) {
-                throw unsupported(fileName, 0, "an empty table name");
+                throw unsupported(fileName, 0, EMPTY_TABLE_NAME);
             }
             var member = table.get(key);
             if (member == null) {
@@ -246,7 +252,7 @@ public final class TomlSubsetReader {
                 var cast = (Map<String, Object>) last;
                 table = cast;
             } else {
-                throw unsupported(fileName, 0, "a table over the scalar key '%s'".formatted(key));
+                throw unsupported(fileName, 0, TABLE_OVER_SCALAR.formatted(key));
             }
         }
         return table;
@@ -302,7 +308,7 @@ public final class TomlSubsetReader {
         Map<String, Object> table = from;
         for (var key : keys) {
             if (key.isEmpty()) {
-                throw unsupported(fileName, 0, "an empty table name");
+                throw unsupported(fileName, 0, EMPTY_TABLE_NAME);
             }
             var member = table.get(key);
             Map<String, Object> next;
@@ -313,13 +319,10 @@ public final class TomlSubsetReader {
                 @SuppressWarnings("unchecked")
                 var cast = (Map<String, Object>) existing;
                 next = cast;
-            } else if (member instanceof List<?> list && !list.isEmpty()
-                    && list.getLast() instanceof Map<?, ?> last) {
-                @SuppressWarnings("unchecked")
-                var cast = (Map<String, Object>) last;
-                next = cast;
+            } else if (member instanceof List<?>) {
+                throw unsupported(fileName, 0, "a dotted key over the array of tables '%s'".formatted(key));
             } else {
-                throw unsupported(fileName, 0, "a table over the scalar key '%s'".formatted(key));
+                throw unsupported(fileName, 0, TABLE_OVER_SCALAR.formatted(key));
             }
             dottedTables.add(next);
             table = next;
@@ -331,7 +334,7 @@ public final class TomlSubsetReader {
         Map<String, Object> table = root;
         for (var key : keys) {
             if (key.isEmpty()) {
-                throw unsupported(fileName, 0, "an empty table name");
+                throw unsupported(fileName, 0, EMPTY_TABLE_NAME);
             }
             var member = table.get(key);
             if (member == null) {
@@ -348,7 +351,7 @@ public final class TomlSubsetReader {
                 var cast = (Map<String, Object>) last;
                 table = cast;
             } else {
-                throw unsupported(fileName, 0, "a table over the scalar key '%s'".formatted(key));
+                throw unsupported(fileName, 0, TABLE_OVER_SCALAR.formatted(key));
             }
         }
         return table;
@@ -520,6 +523,8 @@ public final class TomlSubsetReader {
         return new TomlValue.TomlTable(members);
     }
 
+    // One single-pass lexer keeps the quote and continuation state; splitting it would obscure the state machine.
+    @SuppressWarnings({"java:S3776", "java:S135"})
     private static String multiLineString(String text, char quote, String fileName) {
         rejectControlCharacters(text, fileName);
         var result = new StringBuilder();
@@ -592,7 +597,7 @@ public final class TomlSubsetReader {
                     index += 2;
                     continue;
                 }
-                throw unsupported(fileName, 0, "a bare carriage return in a string");
+                throw unsupported(fileName, 0, BARE_CARRIAGE_RETURN_IN_STRING);
             }
             result.append(character);
             index++;
@@ -711,7 +716,7 @@ public final class TomlSubsetReader {
     }
 
     // One single-pass lexer keeps the quote and bracket state; splitting it would obscure the state machine.
-    @SuppressWarnings("java:S3776")
+    @SuppressWarnings({"java:S3776", "java:S135"})
     private static List<String> split(String body, char separator, String fileName) {
         var parts = new ArrayList<String>();
         var from = 0;

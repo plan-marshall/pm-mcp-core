@@ -302,6 +302,7 @@ class TomlSubsetReaderTest {
                     Arguments.of("quoted = \"\"\"a\"\"\"\"\"\"\n", "longer than five quotes"),
                     Arguments.of("long = \"\"\"a\rb\"\"\"\n", "bare carriage return"),
                     Arguments.of("quoted = \"\"\"a\\\rb\"\"\"\n", "bare carriage return"),
+                    Arguments.of("[[a.b]]\n[a]\nb.x = 1\n", "array of tables"),
                     Arguments.of("quoted = \"\"\"a\0b\"\"\"\n", "control character"),
                     Arguments.of("quoted = '''a\u007fb'''\n", "control character"));
         }
