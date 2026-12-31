@@ -173,7 +173,7 @@ public final class VerifyNotResolvePipeline {
         ArgumentCheck.Arguments arguments;
         switch (preparation
                 ? ArgumentCheck.checkOwn(enrolment, TreePreparation.templates(defaults, workingDirectory), request,
-                        workingDirectory)
+                workingDirectory)
                 : ArgumentCheck.check(enrolment, defaults, request, workingDirectory)) {
             case Stage.Failed<ArgumentCheck.Arguments>(var refusal) -> {
                 return refused(projectId, refusal);

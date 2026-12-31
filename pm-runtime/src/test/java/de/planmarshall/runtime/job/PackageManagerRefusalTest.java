@@ -99,7 +99,7 @@ class PackageManagerRefusalTest {
     @ParameterizedTest(name = "{0} refuses as {1}")
     @CsvSource({"pnpm-lock.yaml,pnpm", "yarn.lock,yarn", "bun.lock,bun", "bun.lockb,bun"})
     @DisplayName("each lockfile refuses every verb with its manager's name")
-    void lockfileRefusesEveryVerb(String lockfile, String manager) throws IOException {
+    void lockfileRefusesEveryVerb(String lockfile, String manager) throws Exception {
         writePackageJson("{\"scripts\":{\"test\":\"jest\"}}");
         Files.writeString(fixture.root.resolve(lockfile), "");
 
@@ -108,7 +108,7 @@ class PackageManagerRefusalTest {
 
     @Test
     @DisplayName("a packageManager field of pnpm refuses every verb with its name")
-    void packageManagerFieldRefusesEveryVerb() throws IOException {
+    void packageManagerFieldRefusesEveryVerb() throws Exception {
         writePackageJson("{\"scripts\":{\"test\":\"jest\"},\"packageManager\":\"pnpm@9.0.0\"}");
 
         assertEveryVerbRefused("pnpm");
@@ -116,7 +116,7 @@ class PackageManagerRefusalTest {
 
     @Test
     @DisplayName("the same package without a lockfile or field runs")
-    void npmPackageWithoutIndicatorsRuns() throws IOException {
+    void npmPackageWithoutIndicatorsRuns() throws Exception {
         writePackageJson("{\"scripts\":{\"test\":\"jest\"}}");
         var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
 
@@ -128,7 +128,7 @@ class PackageManagerRefusalTest {
     // Contract: Corepack writes packageManager as npm@version for npm.
     @Test
     @DisplayName("a packageManager field naming npm changes nothing")
-    void packageManagerNpmChangesNothing() throws IOException {
+    void packageManagerNpmChangesNothing() throws Exception {
         writePackageJson("{\"packageManager\":\"npm@11.0.0\",\"scripts\":{\"test\":\"jest\"}}");
         var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
 
@@ -139,7 +139,7 @@ class PackageManagerRefusalTest {
 
     @Test
     @DisplayName("a subfolder of a pnpm project is refused with pnpm's name")
-    void subfolderOfPnpmProjectRefused() throws IOException {
+    void subfolderOfPnpmProjectRefused() throws Exception {
         writePackageJson("{\"scripts\":{\"test\":\"jest\"}}");
         Files.writeString(fixture.root.resolve("pnpm-lock.yaml"), "");
         var subfolder = Files.createDirectories(fixture.root.resolve("packages/child"));
@@ -151,7 +151,7 @@ class PackageManagerRefusalTest {
 
     @Test
     @DisplayName("a declared workspace member of a pnpm workspace is refused")
-    void workspaceMemberOfPnpmWorkspaceRefused() throws IOException {
+    void workspaceMemberOfPnpmWorkspaceRefused() throws Exception {
         writePackageJson("{\"workspaces\":[\"packages/*\"]}");
         Files.writeString(fixture.root.resolve("pnpm-lock.yaml"), "");
         var subfolder = Files.createDirectories(fixture.root.resolve("packages/child"));
@@ -164,7 +164,7 @@ class PackageManagerRefusalTest {
 
     @Test
     @DisplayName("an independent npm subpackage still runs beside a pnpm root")
-    void independentNpmSubpackageRuns() throws IOException {
+    void independentNpmSubpackageRuns() throws Exception {
         writePackageJson("{\"scripts\":{\"test\":\"jest\"}}");
         Files.writeString(fixture.root.resolve("pnpm-lock.yaml"), "");
         var subfolder = Files.createDirectories(fixture.root.resolve("packages/child"));
@@ -178,7 +178,7 @@ class PackageManagerRefusalTest {
 
     @Test
     @DisplayName("a symlinked yarn descriptor refuses every npm verb")
-    void symlinkedYarnDescriptorRefused() throws IOException {
+    void symlinkedYarnDescriptorRefused() throws Exception {
         Files.writeString(fixture.root.resolve("descriptor.base.json"), "{\"packageManager\":\"yarn@4.1.0\"}");
         Files.createSymbolicLink(fixture.root.resolve("package.json"), fixture.root.resolve("descriptor.base.json"));
         var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
@@ -188,7 +188,7 @@ class PackageManagerRefusalTest {
 
     @Test
     @DisplayName("an oversized descriptor refuses the npm job as unchecked")
-    void oversizedDescriptorRefused() throws IOException {
+    void oversizedDescriptorRefused() throws Exception {
         writePackageJson("{\"packageManager\":\"yarn@4.1.0\",\"padding\":\""
                 + "a".repeat(1024 * 1024) + "\"}");
         var request = fixture.request(fixture.root.toString(), new HostToolBuild("verify", null));
