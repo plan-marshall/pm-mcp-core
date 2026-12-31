@@ -255,8 +255,11 @@ public class OtherPackageManager {
             options.setMaxAliasesForCollections(0);
             options.setAllowRecursiveKeys(false);
             options.setCodePointLimit((int) MAX_PACKAGE_JSON_BYTES);
-            var loaded = new Yaml(new SafeConstructor(options))
-                    .load(new String(Files.readAllBytes(real), StandardCharsets.UTF_8));
+            var yaml = new String(Files.readAllBytes(real), StandardCharsets.UTF_8);
+            if (yaml.isBlank()) {
+                return new Owner.Missing();
+            }
+            var loaded = new Yaml(new SafeConstructor(options)).load(yaml);
             return pnpmOwner(loaded, member, owner);
         } catch (IOException _) {
             return new Owner.Unchecked("pnpm-workspace.yaml cannot be read");
@@ -266,9 +269,6 @@ public class OtherPackageManager {
     }
 
     private static Owner pnpmOwner(Object loaded, Path member, Path owner) {
-        if (loaded == null) {
-            return new Owner.Missing();
-        }
         if (!(loaded instanceof Map<?, ?> mapping)) {
             return new Owner.Unchecked("pnpm-workspace.yaml is not a mapping");
         }
@@ -384,21 +384,25 @@ public class OtherPackageManager {
         matched[glob.length()][text.length()] = true;
         for (var g = glob.length() - 1; g >= 0; g--) {
             var character = glob.charAt(g);
-            if (character == '*') {
-                for (var t = text.length(); t >= 0; t--) {
-                    matched[g][t] = matched[g + 1][t] || t < text.length() && matched[g][t + 1];
-                }
-            } else if (character == '?') {
-                for (var t = text.length() - 1; t >= 0; t--) {
-                    matched[g][t] = matched[g + 1][t + 1];
-                }
-            } else {
-                for (var t = text.length() - 1; t >= 0; t--) {
-                    matched[g][t] = text.charAt(t) == character && matched[g + 1][t + 1];
-                }
+            switch (character) {
+                case '*' -> fillStarRow(matched, g, text.length());
+                case '?' -> fillCharacterRow(matched, g, text, '?');
+                default -> fillCharacterRow(matched, g, text, character);
             }
         }
         return matched[0][0];
+    }
+
+    private static void fillStarRow(boolean[][] matched, int row, int textLength) {
+        for (var t = textLength; t >= 0; t--) {
+            matched[row][t] = matched[row + 1][t] || t < textLength && matched[row][t + 1];
+        }
+    }
+
+    private static void fillCharacterRow(boolean[][] matched, int row, String text, char expected) {
+        for (var t = text.length() - 1; t >= 0; t--) {
+            matched[row][t] = (expected == '?' || text.charAt(t) == expected) && matched[row + 1][t + 1];
+        }
     }
 
     private static List<String> expandBraces(String pattern) {
