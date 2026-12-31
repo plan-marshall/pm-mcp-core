@@ -17,7 +17,7 @@ Plan parameters:
 
 - R06 developer documentation: `core-store.adoc`, `core-build.adoc`, `runtime-job.adoc`, `workflow-execute.adoc`. ADRs: a new one in `core-store` (a row names its build system), which also names the new digest of the schema; a new one in `core-build` (a gate of several jobs); `core-build/019` amended (whose modules a run is asked for).
 - **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
-- **Verify first.** Every claim below was read again at `main` `6e1fbab64` (2026-12-30), after PLAN-CL-120 had landed in full (#1351, #1359, #1365). Re-read them at your start. PLAN-CL-122 changes `ChangeLedgerRowStep` and has to be on `main`; re-read that class there.
+- **Verify first.** Every claim below was read again at `main` `04f9c027c` (2026-12-31), after PLAN-CL-122 had landed (#1379, #1380): the verb `test` is gone, `e2e` is a gate that claims tests, and `ChangeLedgerRowStep` itself is unchanged. Re-read them at your start.
 
 ## Objective
 
@@ -56,7 +56,7 @@ Five deliverables, one commit per concern, in this order.
 - **Runner (operator, 2026-12-30): the runbook lane** (the skill `runbook-lane` of `plan-marshall`), not `land-spec`. "The progress note" in this spec means its progress file. One pull request. No deliverable is left out: where a "Done when" cannot be met as written, the run asks the operator before the merge.
 - **Settled (Orchestrator, 2026-12-29):** the row carries the build system as a member of its own instead of a prefix in `gate_kind`, because the gate names are a closed list other readers match (~85 %). A run of a build system without a module in the footprint may get a row, because the row claims nothing about another build system (~75 %).
 - **Fails closed stays:** a build system that has no command for a required verb leaves the gate not fresh, and the verdict names it. Which verbs a plan requires is the caller's decision and is not changed here.
-- Out of scope: the adapter and the start of the jobs (R24); standalone npm packages (PLAN-AR-40); `e2e` as a gate that claims tests (PLAN-CL-122).
+- Out of scope: the adapter and the start of the jobs (R24); standalone npm packages (PLAN-AR-40); `e2e` as a gate that claims tests (landed with PLAN-CL-122).
 - A schema that changes under its version: its pin becomes the changed form with the ADR and the new digest in `ConfigFileKindPinTest`; the format version stays 1 (R13). No reader for rows without the member: pre-1.0.
 - ADR rule: the next free number of each ADR directory at outline time (R11); look at the open pull requests for one that takes it.
 - No dependency or plugin is added; no new hand-written test double. No test reads the specification (R10): the scan `DocumentReadScanTest` of each module fails for one, and a list this plan changes in the specification is changed in the test that holds it. Quality must not fall; no assertion is weakened.
@@ -68,15 +68,15 @@ Five deliverables, one commit per concern, in this order.
 ## Claim Labels
 
 - OBSERVED: `FreshnessGate` reads the latest row of a notation alone, whatever build system wrote it — read at `latestGateRow`.
-  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 256b12047, where the claim was read, and 6e1fbab64
+  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 6e1fbab64, where the claim was read, and 04f9c027c
 - OBSERVED: a row without modules covers every footprint, and `ChangeLedgerRecord` has no member for the build system — read at `covers` and at the record.
-  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 256b12047, where the claim was read, and 6e1fbab64
+  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 6e1fbab64, where the claim was read, and 04f9c027c
 - OBSERVED: the step asks a run for every footprint module, of whatever build system — read at `ChangeLedgerRowStep.populationProblem`.
-  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 256b12047, where the claim was read, and 6e1fbab64
+  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 6e1fbab64, where the claim was read, and 04f9c027c
 - OBSERVED: `GateRows.latestCovering` of `pm-workflow` reads the latest row of a gate the same way — read at `GateRows.java`.
-  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 256b12047, where the claim was read, and 6e1fbab64
+  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 6e1fbab64, where the claim was read, and 04f9c027c
 - OBSERVED: `DeliverableBuildFate` appends a build row of its own — read at its builder call.
-  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 256b12047, where the claim was read, and 6e1fbab64
+  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 6e1fbab64, where the claim was read, and 04f9c027c
 
 ## Expected Surface
 
@@ -107,8 +107,8 @@ New files the text implies: the function that names the jobs of a gate with its 
 
 ## Dependencies and Sequencing
 
-- Waits outside this epic (R23, checked by hand before the emit): PLAN-CL-122 of `pm-mcp-core-closure`, which changes `ChangeLedgerRowStep`. PLAN-CL-120 has landed.
-- Not beside PLAN-AR-39: both change `03-parsers-and-gates.adoc` and `ChangeLedgerRowStepTest`. It needs nothing of PLAN-AR-37 or PLAN-AR-39.
+- Waits outside this epic (R23): none. PLAN-CL-120 and PLAN-CL-122 have landed.
+- Not beside PLAN-AR-39: both change `03-parsers-and-gates.adoc` and `ChangeLedgerRowStepTest`. It needs nothing of PLAN-AR-37 or PLAN-AR-39. Beside PLAN-AR-41 it may run: no class in common.
 - Overlaps with: PLAN-KIT-23 (`03-parsers-and-gates.adoc`). The pairing is checked at the emit.
 - To land before the adapter of `plan-marshall-mcp` supplies the gate inputs.
 

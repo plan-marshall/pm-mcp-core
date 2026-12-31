@@ -19,12 +19,12 @@ pm's interpreter is separated from what pm does between two states, and the core
 | Plan | Status | Notes |
 |------|--------|-------|
 | PLAN-SE-02-the-interpreter-is-separated | shipped | #1354 and #1361; `landings/PLAN-SE-02.md` |
-| PLAN-SE-09-the-dialect-follows-the-core | staged | turns the builds green after #73 |
+| PLAN-SE-09-the-dialect-follows-the-core | staged | takes what the core offers since #73 and #74 |
 | PLAN-SE-10-the-dialect-and-the-product-agree | staged | blanks, characters, `text?`, settled outcomes |
-| PLAN-SE-11-the-dialect-does-the-work-of-a-state | staged | status, primitives, atoms, inputs, steps |
+| PLAN-SE-11-the-dialect-does-the-work-of-a-state | staged | status, primitives, atoms, the clause of a guard, inputs, steps |
 | PLAN-SE-12-a-version-becomes-a-runtime | staged | every composed version verified by the core |
 | PLAN-SE-03-the-engine-runs-on-the-core | staged | adapter, one state at a time; P1, P3, P4 |
 
 ## Sequencing and Surface Notes
 
-- SE-09, SE-10, then SE-11 and SE-12 in any order, then SE-03. Outside: cuioss/cui-workflow#73 for all, #74 point 1 for SE-11 and point 2 for SE-12; #70 has landed on 2026-12-30.
+- SE-09, SE-10, then SE-11 and SE-12 in any order, then SE-03. No wait outside: cuioss/cui-workflow#70, #73 and #74 have landed.
