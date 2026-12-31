@@ -254,6 +254,31 @@ class KitToolComparisonTest {
     }
 
     @Test
+    @DisplayName("a refusal committed behind an uncommitted intent delivers only its own record")
+    void committedRefusalBehindStaleIntentDeliversOneRecord() throws Exception {
+        var recorded = KitItemFixtures.tool("navigate");
+        registeredServer(recorded);
+        var staleId = "018f0000-0000-7000-8000-000000000001";
+        var freshId = "018f0000-0000-7000-8000-000000000002";
+        var intent = fixture.registry.auditIntentFile();
+        Files.writeString(intent, "{\"format_version\":1,\"owed_events\":[{\"event\":\"kit_tools_changed\","
+                + "\"category\":\"security\",\"outcome\":\"refused\",\"details\":{\"item_id\":\"" + serverId
+                + "\",\"tools\":[\"navigate\"],\"transaction_id\":\"" + staleId + "\"}}]}");
+        var fresh = AuditEvent.kitToolsChanged(serverId, List.of("navigate"), freshId);
+
+        var written = fixture.registry.refuse(serverId, KitToolComparison.TOOLS_CHANGED, entry -> true, fresh);
+        var delivered = fixture.registry.deliverOwedAudit(AuditSinkDoubles.recording(events));
+
+        assertAll("The committed refusal behind a stale intent",
+                () -> assertTrue(written, "the refusal is written"),
+                () -> assertEquals(1, delivered.size(), "one record is handed over"),
+                () -> assertEquals(freshId, delivered.getFirst().details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                        "the uncommitted intent was dropped before the refusal"),
+                () -> assertEquals(1, events.size(), "the sink receives only the committed record"),
+                () -> assertFalse(Files.exists(intent), "the intent is closed"));
+    }
+
+    @Test
     @DisplayName("an owed record of an unwritten refusal is dropped before the next comparison delivers")
     void staleOwedRecordIsReconciled() throws Exception {
         var recorded = KitItemFixtures.tool("navigate");

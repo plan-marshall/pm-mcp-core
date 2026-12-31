@@ -248,7 +248,9 @@ public final class KitRegistryStore {
 
     private void oweAudit(LockTransaction transaction, AuditEvent event) {
         var intent = file.auditIntent();
-        var owed = new ArrayList<>(intent.read());
+        var current = read();
+        var owed = new ArrayList<>(
+                intent.read().stream().filter(existing -> refusalCommitted(current, existing)).toList());
         var transactionId = event.details().get(AuditEvent.DETAIL_TRANSACTION_ID);
         if (transactionId != null && owed.stream().anyMatch(other -> transactionId
                 .equals(other.details().get(AuditEvent.DETAIL_TRANSACTION_ID)))) {
