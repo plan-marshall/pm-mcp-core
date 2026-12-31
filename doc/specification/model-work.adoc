@@ -71,6 +71,8 @@ Implemented in (link:../../../plan-marshall-documentation/doc/specification/modu
 * link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-mcp-server[`pm-mcp-server`]: the serving of `pm_wait` of part 02 and the per-request binding of the job token and generation of part 04
 * link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-relay[`pm-relay`]: parts 02 and 04: the job relay `pm-mcp serve --job` a worker connects back through, which carries the worker's generation
 * link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-operator[`pm-operator`]: part 01: the verbs `pm-operator roles list`, `show`, and `qualify`; part 10: the verbs `pm-operator roles qualify --decisions` and `roles show --decisions`; part 11: the verb `pm-operator decision-log export`
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-corpus[`pm-corpus`] (in `pm-mcp-core`): part 01 (`corpus-sources`): the model verification corpus's own items and context files (`corpus/`)
+* link:../../../plan-marshall-documentation/doc/specification/module-structure/01-repositories-and-modules.adoc#module-pm-corpus-sources[`pm-corpus-sources`] (in `pm-mcp-verification`): part 01 (`corpus-sources`): the import of the public corpus sources
 
 == Parts
 
