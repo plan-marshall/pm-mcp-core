@@ -58,7 +58,7 @@ class PlanUnitVerifierTest {
     @DisplayName("takes the abort terminals for states the engine enters and refuses another unreached state")
     void abortTerminalsAreEnteredByTheEngine() {
         var findings = PlanUnitVerifier.verify(Map.of("demo.pmwf", ABORT_TERMINALS), PlanDialectTest.context())
-                .stream().filter(finding -> finding.rule().equals("verify.graph")).toList();
+                .stream().filter(finding -> "verify.graph".equals(finding.rule())).toList();
 
         assertAll(
                 () -> assertEquals(1, findings.size(), "only the stray state is unreached"),
