@@ -50,9 +50,9 @@ public class PlanWords {
     public static final int CHAIN_LIMIT = 1_000;
 
     /**
-     * The reserved keywords of the product that the core is not told of, because a unit writes them as the id of a
-     * link ({@code consult:<suffix>}), where the core admits no reserved word. The reader of the dialect refuses
-     * them wherever the product refuses them.
+     * The reserved keywords of the product that the dialect leaves out of the reserved list it hands the core:
+     * {@code consult} is also a link relation of the product, so the core reads it from the relations list. The
+     * projection refuses it wherever the product refuses it.
      */
     public static final Set<String> RESERVED_OUTSIDE_LINK_IDS = Set.of("consult");
 

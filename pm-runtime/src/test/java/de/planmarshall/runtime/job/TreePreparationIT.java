@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -42,6 +43,9 @@ import de.planmarshall.core.store.JobRecord.BudgetDerivation;
 import de.planmarshall.core.store.JobRecord.Fate;
 import de.planmarshall.core.store.JobRecord.Scope;
 import de.planmarshall.core.store.JobRecordStore;
+import de.planmarshall.core.store.ProjectEnrolment.Argv;
+import de.planmarshall.core.store.ProjectEnrolment.Build;
+import de.planmarshall.core.store.ProjectEnrolment.BuildSystem;
 import de.planmarshall.core.store.ProjectEnrolment.HostTool;
 import de.planmarshall.core.store.ProjectEnrolment.HostToolName;
 
@@ -78,7 +82,10 @@ class TreePreparationIT {
                 "npm_config_update_notifier", "false");
         project();
         var tools = Map.of(HostToolName.GIT, git.get(), HostToolName.NPM, npm.get());
-        var enrolment = fixture.enrolment();
+        var npmTemplates = new TreeMap<String, Argv>();
+        npmTemplates.put("module-tests", Argv.of("run", "test"));
+        var build = new Build(Map.of(BuildSystem.NPM, npmTemplates), Map.of());
+        var enrolment = JobEnrolmentFixture.withBuild(fixture.enrolment(), build);
         fixture.enrol(enrolment.toBuilder().hostTools(enrolment.hostTools().stream()
                 .map(tool -> tools.containsKey(tool.name()) ? new HostTool(tool.name(), tools.get(tool.name()).toString(),
                         JobEnrolmentFixture.sha256(tools.get(tool.name())), null, null) : tool).toList()).build());

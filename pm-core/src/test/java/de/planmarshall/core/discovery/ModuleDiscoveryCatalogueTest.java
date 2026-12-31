@@ -215,7 +215,7 @@ class ModuleDiscoveryCatalogueTest {
             {"build_system_id":"grdl","served_domain":"gradle","classify_globs":[
              {"glob":"settings.gradle","role":"config","build_class":"verify"},
              {"glob":"settings.gradle.kts","role":"config","build_class":"verify"}],
-             "wrappers":["gradlew"],"canonical_templates":{"verify":["check"]},
+             "wrappers":["gradlew"],"canonical_templates":{"verify":["check"]},"command_names":{},
              "discovery_templates":{"modules":["properties"]},"discovery":"gradle","log_parser":"gradle",
              "coverage_parser":"jacoco","enabled":true}
             """;
@@ -223,7 +223,7 @@ class ModuleDiscoveryCatalogueTest {
     private static final String PYPROJECT_FIRST_RECORD = """
             {"build_system_id":"pyproject-alt","served_domain":"pyproject","classify_globs":[
              {"glob":"pyproject-alt.toml","role":"config","build_class":"verify"}],
-             "wrappers":[],"canonical_templates":{"verify":["-m","pytest"]},
+             "wrappers":[],"canonical_templates":{"verify":["-m","pytest"]},"command_names":{},
              "discovery_templates":{},"discovery":"pyproject","log_parser":"pyproject",
              "coverage_parser":"cobertura","enabled":true}
             """;
@@ -231,7 +231,7 @@ class ModuleDiscoveryCatalogueTest {
     private static final String PYPROJECT_SECOND_RECORD = """
             {"build_system_id":"uv","served_domain":"pyproject","classify_globs":[
              {"glob":"pyproject.toml","role":"config","build_class":"verify"}],
-             "wrappers":[],"canonical_templates":{"verify":["-m","pytest"]},
+             "wrappers":[],"canonical_templates":{"verify":["-m","pytest"]},"command_names":{},
              "discovery_templates":{},"discovery":"pyproject","log_parser":"pyproject",
              "coverage_parser":"cobertura","enabled":true}
             """;

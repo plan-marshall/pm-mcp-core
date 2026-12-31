@@ -18,7 +18,7 @@ package de.planmarshall.core.discovery;
  *
  * @since 0.1
  */
-final class DescriptorParseException extends RuntimeException {
+public final class DescriptorParseException extends RuntimeException {
 
     private static final long serialVersionUID = 1L;
 

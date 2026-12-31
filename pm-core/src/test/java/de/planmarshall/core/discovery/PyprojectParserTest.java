@@ -17,6 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,6 +78,48 @@ class PyprojectParserTest {
 
         assertEquals(List.of("tests"), descriptor.testRoots(),
                 "A project without testpaths uses the tests directory");
+    }
+
+    @Test
+    @DisplayName("reads the command aliases beside an array of tables and a multi-line string")
+    void readsAliasesBesideRealDescriptors(@TempDir Path moduleRoot) {
+        var descriptor = parse(moduleRoot, """
+                [project]
+                name = "fixture"
+                description = \"\"\"
+                a real descriptor
+                \"\"\"
+
+                [[tool.mypy.overrides]]
+                module = ["legacy"]
+                ignore_errors = true
+
+                [tool.pyprojectx.aliases]
+                build = "uv build"
+                check = ["@lint", "@test"]
+                """);
+
+        assertEquals(Set.of("build", "check"), descriptor.aliases(),
+                "The alias keys are the project command names");
+    }
+
+    @Test
+    @DisplayName("merges the aliases of the matching operating system table as pw does")
+    void readsMatchingOsAliases(@TempDir Path moduleRoot) {
+        var platform = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        var system = platform.contains("win") ? "win" : platform.contains("mac") || platform.contains("darwin")
+                ? "darwin" : platform.contains("linux") ? "linux" : platform;
+        var descriptor = parse(moduleRoot, """
+                [tool.pyprojectx.aliases]
+                shared = "true"
+                [tool.pyprojectx.os.%s.aliases]
+                system-alias = "true"
+                [tool.pyprojectx.os.plan9.aliases]
+                other-system = "true"
+                """.formatted(system));
+
+        assertEquals(Set.of("shared", "system-alias"), descriptor.aliases(),
+                "Only the matching system alias table is merged");
     }
 
     @Test
