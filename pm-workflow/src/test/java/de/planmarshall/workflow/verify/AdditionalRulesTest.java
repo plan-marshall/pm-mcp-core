@@ -534,17 +534,17 @@ class AdditionalRulesTest {
                 .map(entry -> "        " + entry.getKey() + " -> " + entry.getValue())
                 .collect(Collectors.joining("\n"));
         var admitted = unit("plan", """
-                state verify.entry
-                    auto test.prepare
-                        done -> epic.next-work
-                        skipped -> verify.done
-
-                state epic.next-work
-                    auto test.land-work
-%s
-                state epic.archived terminal done success
-                state epic.aborted terminal aborted failure
-                """.formatted(routes) + DONE_TERMINAL);
+                                state verify.entry
+                                    auto test.prepare
+                                        done -> epic.next-work
+                                        skipped -> verify.done
+                
+                                state epic.next-work
+                                    auto test.land-work
+                %s
+                                state epic.archived terminal done success
+                                state epic.aborted terminal aborted failure
+                                """.formatted(routes) + DONE_TERMINAL);
         var ending = List.copyOf(endings.keySet());
 
         assertAll("the epic-ending outcomes are admitted",
