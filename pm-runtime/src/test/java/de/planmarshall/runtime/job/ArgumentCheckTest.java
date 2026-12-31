@@ -490,6 +490,27 @@ class ArgumentCheckTest {
         }
 
         @Test
+        @DisplayName("the shipped defaults refuse npm compile and pyproject verify as verb_not_supported")
+        void shippedDefaultsRefuseGuessedCommands() {
+            var shipped = new RecordDefaultTemplates();
+            var withoutTemplates = JobEnrolmentFixture.withBuild(enrolment, Build.defaults());
+            var npm = ArgumentCheck.check(withoutTemplates, shipped, fixture.request(fixture.root.toString(),
+                    new HostToolBuild("compile", null)));
+            var pyproject = ArgumentCheck.check(withoutTemplates, shipped, fixture.request(fixture.root.toString(),
+                    new WrapperBuild(WrapperName.PW, "verify", null)));
+
+            assertAll(
+                    () -> assertEquals(Reason.VERB_NOT_SUPPORTED,
+                            assertInstanceOf(VerifyNotResolvePipeline.Stage.Failed.class, npm,
+                                    "npm compile without a template fails").refusal().reason(),
+                            "npm compile is refused as verb_not_supported"),
+                    () -> assertEquals(Reason.VERB_NOT_SUPPORTED,
+                            assertInstanceOf(VerifyNotResolvePipeline.Stage.Failed.class, pyproject,
+                                    "pyproject verify without a template fails").refusal().reason(),
+                            "pyproject verify is refused as verb_not_supported"));
+        }
+
+        @Test
         @DisplayName("positive control: the same enrolment without defaults still runs its enrolled verb")
         void enrolledWithoutDefaults() {
             var stage = ArgumentCheck.check(enrolment, JobEnrolmentFixture.NO_DEFAULTS,

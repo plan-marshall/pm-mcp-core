@@ -1,0 +1,11 @@
+= Pyprojectx wrapper test resource
+
+`pw` is a copy of the pyprojectx wrapper script, version 4.0.0, source
+`https://github.com/pyprojectx/pyprojectx/releases/download/4.0.0/wrappers.zip` (the `pw` file), downloaded on
+2026-12-30. Its header with the copyright line is unchanged.
+
+Copyright (c) 2021 Ivo Houbrechts. Licensed under the MIT licence; the full licence text is in `LICENSE` beside this
+file.
+
+It is a test resource of `pm-core` alone, used to ask the wrapper's argument parser without the network. It is in no
+JAR that is deployed, the `tests` JAR included.

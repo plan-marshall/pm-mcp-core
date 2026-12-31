@@ -58,16 +58,29 @@ public class SchemaPins {
      * @param reason        why the schema declares no version; {@code null} for a versioned kind
      * @param adr           the ADR that decided the latest change in place, relative to the repository; {@code null}
      *                      for a kind never changed under its version
+     * @param adrNamesDigest whether the ADR must name the digest; true for an unversioned schema whose change names its
+     *                      ADR, false for the legacy unversioned pins and versioned kinds
      */
     @Builder
-    public record Pin(@Nullable Integer formatVersion, String digest, @Nullable String reason, @Nullable String adr) {
+    public record Pin(@Nullable Integer formatVersion, String digest, @Nullable String reason, @Nullable String adr,
+    boolean adrNamesDigest) {
+
+        /**
+         * @param formatVersion  the version the schema declares; {@code null} for a schema that declares none
+         * @param digest         the SHA-256 of the file
+         * @param reason         why the schema declares no version; {@code null} for a versioned kind
+         * @param adr            the ADR that decided the latest change in place; {@code null} for no ADR
+         */
+        public Pin(@Nullable Integer formatVersion, String digest, @Nullable String reason, @Nullable String adr) {
+            this(formatVersion, digest, reason, adr, false);
+        }
 
         /**
          * @param digest the SHA-256 of the file
          * @return the pin of a kind in version 1
          */
         public static Pin of(String digest) {
-            return new Pin(1, digest, null, null);
+            return new Pin(1, digest, null, null, false);
         }
 
         /**
@@ -76,7 +89,7 @@ public class SchemaPins {
          * @return the pin of a kind changed in place under version 1
          */
         public static Pin changed(String adr, String digest) {
-            return new Pin(1, digest, null, adr);
+            return new Pin(1, digest, null, adr, false);
         }
 
         /**
@@ -85,7 +98,17 @@ public class SchemaPins {
          * @return the pin of a schema that is no versioned file kind
          */
         public static Pin unversioned(String reason, String digest) {
-            return new Pin(null, digest, reason, null);
+            return new Pin(null, digest, reason, null, false);
+        }
+
+        /**
+         * @param reason why the schema declares no version
+         * @param adr    the ADR that decided the change
+         * @param digest the SHA-256 of the file
+         * @return the pin of an unversioned schema whose change names its ADR
+         */
+        public static Pin unversionedChanged(String reason, String adr, String digest) {
+            return new Pin(null, digest, reason, adr, true);
         }
     }
 
@@ -170,7 +193,11 @@ public class SchemaPins {
             return Optional.of("the pin names an ADR that is no file of the repository: " + adr);
         }
         if (pin.formatVersion() == null) {
-            return Optional.empty();
+            if (!pin.adrNamesDigest()) {
+                return Optional.empty();
+            }
+            return adr != null && read(repository.resolve(adr)).contains(digest) ? Optional.empty()
+                    : Optional.of("the ADR does not name the digest " + digest);
         }
         if (first == null) {
             return Optional.of("version " + pin.formatVersion() + " has no first digest");

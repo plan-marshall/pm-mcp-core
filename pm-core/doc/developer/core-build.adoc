@@ -299,9 +299,9 @@ tool prints. The marker is the passing summary the tool itself prints: Jest's `T
 / `# fail` block are the marker when they report at least one passed test and no failed test, and the install family's
 completion line (`added 150 packages in 10s`, `up to date, audited 5 packages`) is the marker of a clean install. A clean
 `tsc` or ESLint run prints nothing at all, so `successMarker` stays `false` there and a zero exit stays `indeterminate`:
-there is no line to read, and the exit code alone is what row 8 of the outcome table is for. For the shipped
-`quality-gate` of an npm project (`npm run lint`) that means that a clean run does not settle `succeeded` and so gets no
-fresh row; only a red of it is settled, by its findings. The pyproject parser has
+there is no line to read, and the exit code alone is what row 8 of the outcome table is for. For a project's
+`quality-gate` alias of an npm project (`npm run lint`, when it runs ESLint alone) that means that a clean run does not
+settle `succeeded` and so gets no fresh row; only a red of it is settled, by its findings. The pyproject parser has
 two markers. A pytest summary that reports a passed count is one. The line of a clean check is the other:
 `All checks passed!` of ruff and `Success: no issues found in N source files` of mypy (recorded with ruff 0.17.8 and mypy
 2.5.0 on 2026-12-27). It is a marker only in a log that holds such lines and nothing else:
@@ -311,10 +311,16 @@ its passing line all the same), the output of a second tool, and every way in wh
 interpreter says that a tool failed, never started or was killed (`/usr/bin/python: No module named mypy`,
 `/bin/sh: 1: mypy: not found`, `make: *** [Makefile:4: typecheck] Killed`). These ways are an open set, which is why the
 rule names what a clean run prints and not what a broken one may print; a list of refused lines was tried first and
-grew with every review. Two things follow. The shipped `quality-gate` runs ruff alone and settles `succeeded` on its
-clean line. A command of the project's own that chains tools, or a ruff that prints a warning about its settings,
+grew with every review. Two things follow. The pyproject record ships no canonical template today: every Python command is an alias now,
+run through `pw` by the project's own alias name, and `pw` prints no command line of the alias it runs; the
+`quality-gate` alias is the project's own, so a clean run of it settles `succeeded` on its clean line like any other
+ruff run when the log carries no wrapper setup line; `pw` prints setup lines on a cold start, which take the marker
+away and leave that first run `indeterminate`. A command of the project's own that chains tools, or a ruff that
+prints a warning about its settings,
 leaves the run `indeterminate` at a zero exit, as every such run was before the marker existed; the one limit that
-remains is a tool that was killed without any line, beside the clean line of another. A log that was cut
+remains is a tool that was killed without any line, beside the clean line of another. An alias that chains commands is
+one of the known limits: because `pw` prints no command line of it, the log cannot show which link of the alias
+produced a line, and the marker is read over the whole log. A log that was cut
 has no such marker: its kept tail can hold the clean line alone while the part cut off held the failure. The same holds
 for a log with a line as long as `BuildLogText.MAX_LINE_LENGTH`: the parsers do not see what stood behind the bound.
 Pytest's passing summary is the marker it was and is held to none of this, also in a cut log, because it ends the run.
@@ -760,8 +766,8 @@ are all of the Python family. The step reads the build system from the budget ke
   footprint module out is `population MISSING_MODULES`.
 
 The reason is what these tools print. ESLint and `tsc` name no module, and mypy and ruff name the source folder of a
-module whose label comes from its test path, so the log of the shipped quality gate of an npm or a Python project could
-never cover its footprint: a passing run got no fresh row and a red that stood on the base no `baseline_red` row. Such a
+module whose label comes from its test path, so the log of a project's npm or Python quality-gate alias could never
+cover its footprint: a passing run got no fresh row and a red that stood on the base no `baseline_red` row. Such a
 gate runs one command over the tree or over one module, and the adapter knows which (`GateInput.selection`), so the
 scope is the better evidence. The modules are compared by their paths, as the scope and the row name them, and not by
 the labels a log would print. The log is read by `PopulationCheck` for a gate that claims tests, for a footprint with a
@@ -1231,10 +1237,9 @@ parser does not know can stand beside the old one the base explains. A builder t
   could not collect and ran no test at all. That is the limit of this rule: the tests of the files that were collected
   did not run either, and the log names none of them.
   The rows of ruff are read in its `concise` format only (`--output-format=concise`); its default format leaves a count
-  without filed lines. The shipped `quality-gate` template of `pyproject` asks for that format
-  (link:core-buildsystem.adoc[Build-System Records Developer Guide], _The Shipped Catalogue_). A project that maps the
-  gate to a command of its own without the option gets a red without located findings, which stays a failed `build`
-  row.
+  without filed lines. The `pyproject` record ships no template: every Python command is a project alias now, run by
+  `pw`, and the project's alias decides the ruff options. A project alias without the option gets a red without located
+  findings, which stays a failed `build` row; the full form is PLAN-AR-39's.
 * *TAP and npm's own error blocks* leave it `false`. A TAP `not ok` can be a suite, so the count of the tests and the
   number of the lines do not compare, and npm states no number of errors.
 
@@ -1280,9 +1285,10 @@ any option; a link that starts it in another form (`react-scripts test`, `yarn j
 evidence. Such
 a red is a failed `build` row. A log without a chain is judged as before.
 
-One kind of `npm error` lines is no finding of a second tool, for the Jest parser alone (`NpmScriptFailure`). The shipped
-module test of an npm project is `npm test --workspace <module>`, and after a failed script of a workspace npm prints a
-block that says only that the script failed:
+One kind of `npm error` lines is no finding of a second tool, for the Jest parser alone (`NpmScriptFailure`). A common
+`module-tests` template of an npm project is `npm test --workspace <module>` (the lookup proposes `run test` with the
+group `--workspace {module}`), and after a failed script of a workspace npm prints a block that says only that the
+script failed:
 
 ----
 npm error Lifecycle script `test` failed with error:
@@ -1306,8 +1312,8 @@ failing run of its own, also where an earlier run of the log failed and printed 
 (`npm error code ERESOLVE`), a block without a failing run of its own (two blocks after one failing run, a script that
 failed before Jest started) and the summary of an install leave the member `false` as before. The dispatch of a log to
 its parser does not change by this (`NpmTool.of`). The parsers of TypeScript and ESLint keep the strict rule, and lose
-nothing by it: the shipped quality gate runs `npm run lint` at the root, and npm prints no error line after a failed
-script there (recorded with npm 11.21.3). A lint script run in a workspace does print the block, and its red stays a
+nothing by it: a project's `quality-gate` alias runs `npm run lint` at the root, and npm prints no error line after a
+failed script there (recorded with npm 11.21.3). A lint script run in a workspace does print the block, and its red stays a
 failed `build` row.
 
 Limits remain. These are the known ways in which a failure stays unseen, so that a red it causes beside an old
