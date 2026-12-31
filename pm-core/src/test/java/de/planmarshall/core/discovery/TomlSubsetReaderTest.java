@@ -265,6 +265,15 @@ class TomlSubsetReaderTest {
         }
 
         @Test
+        @DisplayName("reads a Unicode escape in a multi-line basic string")
+        void readsUnicodeEscapeInMultiLineString() {
+            var table = parse("quoted = \"\"\"\\u0041\"\"\"\n");
+
+            assertEquals(new TomlString("A"), table.member("quoted").orElseThrow(),
+                    "The multi-line Unicode escape is decoded");
+        }
+
+        @Test
         @DisplayName("reads arrays and inline tables")
         void readsArraysAndInlineTables() {
             var table = parse("""
@@ -303,6 +312,11 @@ class TomlSubsetReaderTest {
                     Arguments.of("long = \"\"\"a\rb\"\"\"\n", "bare carriage return"),
                     Arguments.of("quoted = \"\"\"a\\\rb\"\"\"\n", "bare carriage return"),
                     Arguments.of("[[a.b]]\n[a]\nb.x = 1\n", "array of tables"),
+                    Arguments.of("[[a]]\n[a.b.c]\nx = 1\n[a.b]\nc.y = 2\n", "declared by a header"),
+                    Arguments.of("quoted = \"\"\"\\uD800\"\"\"\n", "surrogate"),
+                    Arguments.of("quoted = \"\"\"\\U0000D800\"\"\"\n", "surrogate"),
+                    Arguments.of("quoted = \"\\uD800\"\n", "surrogate"),
+                    Arguments.of("quoted = \"\\U0000D800\"\n", "surrogate"),
                     Arguments.of("quoted = \"\"\"a\0b\"\"\"\n", "control character"),
                     Arguments.of("quoted = '''a\u007fb'''\n", "control character"));
         }

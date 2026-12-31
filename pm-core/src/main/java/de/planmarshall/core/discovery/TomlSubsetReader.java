@@ -208,7 +208,7 @@ public final class TomlSubsetReader {
         if (statement.startsWith("[")) {
             return header(root, statement, fileName, declared, dottedTables);
         }
-        pair(current, statement, fileName, dottedTables);
+        pair(current, statement, fileName, declared, dottedTables);
         return current;
     }
 
@@ -284,7 +284,7 @@ public final class TomlSubsetReader {
     }
 
     private static void pair(Map<String, Object> current, String statement, String fileName,
-            Set<Map<String, Object>> dottedTables) {
+            Set<Map<String, Object>> declared, Set<Map<String, Object>> dottedTables) {
         var equals = indexOutsideQuotes(statement, EQUALS);
         if (equals < 0) {
             throw unsupported(fileName, 0, "a line that is neither a table nor a key/value pair");
@@ -295,7 +295,8 @@ public final class TomlSubsetReader {
             throw unsupported(fileName, 0, "a key without a value");
         }
         var parent = declaredKey.size() == 1 ? current
-                : navigateDotted(current, declaredKey.subList(0, declaredKey.size() - 1), fileName, dottedTables);
+                : navigateDotted(current, declaredKey.subList(0, declaredKey.size() - 1), fileName, declared,
+                        dottedTables);
         var leaf = declaredKey.getLast();
         if (parent.containsKey(leaf)) {
             throw unsupported(fileName, 0, "the key '%s' declared twice".formatted(leaf));
@@ -304,7 +305,7 @@ public final class TomlSubsetReader {
     }
 
     private static Map<String, Object> navigateDotted(Map<String, Object> from, List<String> keys,
-            String fileName, Set<Map<String, Object>> dottedTables) {
+            String fileName, Set<Map<String, Object>> declared, Set<Map<String, Object>> dottedTables) {
         Map<String, Object> table = from;
         for (var key : keys) {
             if (key.isEmpty()) {
@@ -319,6 +320,9 @@ public final class TomlSubsetReader {
                 @SuppressWarnings("unchecked")
                 var cast = (Map<String, Object>) existing;
                 next = cast;
+                if (declared.contains(next)) {
+                    throw unsupported(fileName, 0, "the table '%s' is declared by a header".formatted(key));
+                }
             } else if (member instanceof List<?>) {
                 throw unsupported(fileName, 0, "a dotted key over the array of tables '%s'".formatted(key));
             } else {
@@ -679,6 +683,9 @@ public final class TomlSubsetReader {
         }
         try {
             var codePoint = Integer.parseInt(body.substring(from, from + length), 16);
+            if (codePoint >= 0xD800 && codePoint <= 0xDFFF) {
+                throw unsupported(fileName, 0, "a unicode escape naming a surrogate");
+            }
             return new String(Character.toChars(codePoint));
         } catch (IllegalArgumentException _) {
             throw unsupported(fileName, 0, "a unicode escape outside the code point range");
