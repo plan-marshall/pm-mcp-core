@@ -928,7 +928,7 @@ class ProfileValidatorTest {
         var withBlocks = ProfileFixtures.valid().set("/headless/events", mapOf("kind_pointer", "/type",
                 "blocks", mapOf("pointer", "/message/content", "kind_pointer", "/type"),
                 "kinds", mapOf("text", null, "tool_call", null, "tool_result", null, "file_changed", null,
-                        "turn", null))).bytes();
+                "turn", null))).bytes();
 
         assertDoesNotThrow(() -> ProfileValidator.validate(withBlocks, DOCUMENT, ProfileRules.none()),
                 "the optional blocks member loads with its two pointers");

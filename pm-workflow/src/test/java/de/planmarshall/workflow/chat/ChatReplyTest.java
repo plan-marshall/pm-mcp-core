@@ -607,7 +607,7 @@ class ChatReplyTest {
         assertAll("the deltas and their offsets",
                 () -> assertEquals(List.of(first, second), pieces, "the pieces are announced in order"),
                 () -> assertEquals(List.of(0, first.length()), offsets,
-                        "the offset is the length of the text announced before the piece in UTF-16 code units"));
+                        "offset is the UTF-16 length of the text before the piece"));
     }
 
     private static ChatReply.Events capturingEvents(List<String> deltas, List<String> progress,
