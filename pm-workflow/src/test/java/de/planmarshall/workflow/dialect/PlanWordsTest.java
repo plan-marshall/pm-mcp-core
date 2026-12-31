@@ -66,7 +66,8 @@ class PlanWordsTest {
                 () -> assertEquals(Set.of("commit_message", "path", "list<path>"), words.inputTypes(),
                         "the slot-bound input types"),
                 () -> assertEquals(Set.of("secret", "schema"), words.parameterTypes(), "the parameter types of the dialect"),
-                () -> assertEquals(Set.of("entity"), words.placeholders(), "the placeholder of a link id"),
+                () -> assertTrue(words.placeholders().test("entity"), "the entity placeholder is named"),
+                () -> assertFalse(words.placeholders().test("other"), "another placeholder is not named"),
                 () -> assertTrue(words.frontmatterKeys().containsAll(List.of("name", "icon", "reads_config",
                         "input_default", "slot_type", "signature")), "the frontmatter keys of the product"));
     }
