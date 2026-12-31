@@ -11,6 +11,7 @@ package de.planmarshall.runtime.worker;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -128,8 +129,9 @@ public final class ActivityEventMapper {
     /**
      * Maps one line as {@link #map(String)}, for a line that follows a text which left a key block open
      * ({@code SecretRedactor.leavesKeyBlockOpen}): a text is masked up to the end of that block before anything else
-     * is masked in it or cut from it, so what follows the block in the same text stays. The texts of the blocks of one
-     * line are chained in their order.
+     * is masked in it or cut from it, so what follows the block in the same text stays. The key-block spans are found
+     * in the joined text of the blocks of one line, in their order, so a marker split across two blocks still masks
+     * its body.
      *
      * @param line         one line of the output stream; {@code null} or blank maps to nothing
      * @param keyBlockOpen whether an earlier text of the same attempt left a key block open
@@ -166,8 +168,9 @@ public final class ActivityEventMapper {
 
     private List<Admitted> admittedBlocks(JsonNode root, JsonNode elements, boolean keyBlockOpen) {
         var lineKind = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
+        var texts = blockTexts(elements, keyBlockOpen);
         var admission = new BlockAdmission(
-                lineKind != null && mapping.kindsOf(lineKind).contains(ActivityEntry.Kind.TURN), keyBlockOpen);
+                lineKind != null && mapping.kindsOf(lineKind).contains(ActivityEntry.Kind.TURN), texts);
         for (var element : elements.elements()) {
             if (admission.full()) {
                 break;
@@ -181,33 +184,68 @@ public final class ActivityEventMapper {
         return List.copyOf(admission.entries);
     }
 
+    /**
+     * The key-block-masked text of every text block of the line, in the order of the blocks, so a marker split over
+     * two blocks still masks the body.
+     */
+    private Map<JsonNode, String> blockTexts(JsonNode elements, boolean keyBlockOpen) {
+        var textDeclaration = mapping.kinds().get(ActivityEntry.Kind.TEXT);
+        var elementsWithText = new ArrayList<JsonNode>();
+        var parts = new ArrayList<String>();
+        for (var element : elements.elements()) {
+            var kindValue = resolve(element, mapping.blocks().kindPointer()).flatMap(JsonNode::text).orElse(null);
+            if (!mapping.kindsOf(kindValue).contains(ActivityEntry.Kind.TEXT)) {
+                continue;
+            }
+            resolve(element, textDeclaration.textPointer()).flatMap(JsonNode::text)
+                    .map(BuildLogText::stripAnsi)
+                    .ifPresent(text -> {
+                        elementsWithText.add(element);
+                        parts.add(text);
+                    });
+        }
+        var masked = SecretRedactor.redactKeyBlockParts(parts, keyBlockOpen);
+        var byElement = new IdentityHashMap<JsonNode, String>();
+        for (var index = 0; index < elementsWithText.size(); index++) {
+            byElement.put(elementsWithText.get(index), masked.get(index));
+        }
+        return byElement;
+    }
+
     private List<Admitted> admittedLine(JsonNode root, boolean keyBlockOpen) {
         var kindValue = resolve(root, mapping.kindPointer()).flatMap(JsonNode::text).orElse(null);
+        var kinds = mapping.kindsOf(kindValue);
+        var textDeclaration = mapping.kinds().get(ActivityEntry.Kind.TEXT);
+        var keyBlocked = kinds.contains(ActivityEntry.Kind.TEXT)
+                ? reportedText(root, textDeclaration).map(BuildLogText::stripAnsi)
+                        .map(text -> SecretRedactor.redactKeyBlockParts(List.of(text), keyBlockOpen).getFirst())
+                        .orElse(null)
+                : null;
         var admitted = new ArrayList<Admitted>();
-        for (var kind : mapping.kindsOf(kindValue)) {
+        for (var kind : kinds) {
             if (admitted.size() >= MAX_ENTRIES_PER_LINE) {
                 break;
             }
             var declaration = mapping.kinds().get(kind);
-            mapKind(kind, root, root, keyBlockOpen)
+            mapKind(kind, root, root, kind == ActivityEntry.Kind.TEXT ? keyBlocked : null)
                     .ifPresent(entry -> admitted.add(admitted(entry, kind, declaration, root)));
         }
         return List.copyOf(admitted);
     }
 
-    /** The mutable admission of a line whose block array stands, carrying the open key block and the turn slot. */
+    /** The mutable admission of a line whose block array stands, carrying the turn slot and the text of each block. */
     private final class BlockAdmission {
 
         private final List<Admitted> entries = new ArrayList<>();
         private final boolean lineTurn;
+        private final Map<JsonNode, String> texts;
         private int limit;
-        private boolean open;
         private boolean turnFromBlock;
 
-        private BlockAdmission(boolean lineTurn, boolean keyBlockOpen) {
+        private BlockAdmission(boolean lineTurn, Map<JsonNode, String> texts) {
             this.lineTurn = lineTurn;
+            this.texts = texts;
             this.limit = lineTurn ? MAX_ENTRIES_PER_LINE - 1 : MAX_ENTRIES_PER_LINE;
-            this.open = keyBlockOpen;
         }
 
         private boolean full() {
@@ -225,14 +263,13 @@ public final class ActivityEventMapper {
         }
 
         private void admitKind(JsonNode root, JsonNode element, ActivityEntry.Kind kind) {
-            var entry = mapKind(kind, element, root, open);
+            var entry = mapKind(kind, element, root,
+                    kind == ActivityEntry.Kind.TEXT ? texts.get(element) : null);
             if (entry.isEmpty()) {
                 return;
             }
             entries.add(admitted(entry.get(), kind, mapping.kinds().get(kind), element));
-            if (kind == ActivityEntry.Kind.TEXT) {
-                open = leavesKeyBlockOpen(element, mapping.kinds().get(kind), open);
-            } else if (kind == ActivityEntry.Kind.TURN) {
+            if (kind == ActivityEntry.Kind.TURN) {
                 turnFromBlock = true;
                 if (lineTurn) {
                     // The block supplied the line turn, so the reserved slot is free again.
@@ -252,9 +289,9 @@ public final class ActivityEventMapper {
     }
 
     private Optional<Mapped> mapKind(ActivityEntry.Kind kind, JsonNode fieldRoot, JsonNode lineRoot,
-            boolean keyBlockOpen) {
+            @Nullable String keyBlockedText) {
         return switch (kind) {
-            case TEXT -> text(fieldRoot, mapping.kinds().get(kind), keyBlockOpen);
+            case TEXT -> text(keyBlockedText);
             case TOOL_CALL -> toolCall(fieldRoot, mapping.kinds().get(kind));
             case TOOL_RESULT -> toolResult(fieldRoot, mapping.kinds().get(kind));
             case FILE_CHANGED -> fileChanged(fieldRoot, mapping.kinds().get(kind));
@@ -273,13 +310,6 @@ public final class ActivityEventMapper {
         } catch (ProfileRefusal _) {
             return null;
         }
-    }
-
-    private static boolean leavesKeyBlockOpen(JsonNode root, KindMapping declaration, boolean open) {
-        return resolve(root, declaration.textPointer()).flatMap(JsonNode::text)
-                .map(BuildLogText::stripAnsi)
-                .map(text -> SecretRedactor.leavesKeyBlockOpen(text, open))
-                .orElse(open);
     }
 
     /**
@@ -356,15 +386,11 @@ public final class ActivityEventMapper {
         return resolve(root, declaration.textPointer()).flatMap(JsonNode::text);
     }
 
-    private Optional<Mapped> text(JsonNode root, KindMapping declaration, boolean keyBlockOpen) {
-        var text = reportedText(root, declaration)
-                .map(reported -> keyBlockOpen
-                        ? masked(SecretRedactor.redactKeyBlockContinuation(BuildLogText.stripAnsi(reported)))
-                        : masked(reported))
-                .orElse(null);
-        if (text == null) {
+    private static Optional<Mapped> text(@Nullable String keyBlocked) {
+        if (keyBlocked == null) {
             return Optional.empty();
         }
+        var text = masked(keyBlocked);
         var codePoints = text.codePointCount(0, text.length());
         var truncated = codePoints > ActivityEntry.TEXT_BOUND;
         var cut = truncated

@@ -515,7 +515,9 @@ public final class WorkerActivityPump {
      * off-track signal the end raised is such a step. A retry of a finish that threw after the commit therefore
      * appends no second end: it completes the rest of the finish and answers the end that is in the journal. A retry
      * that names another end appends that one, because the journal does not hold it (the operator's L9 decision: the
-     * retry compares its own end with the committed one, never answering an earlier end unread).
+     * retry compares its own end with the committed one, never answering an earlier end unread). A pending off-track
+     * report is delivered after the end is in the journal, so a report that keeps failing cannot keep the attempt's end
+     * out of it; the retry delivers the report and completes the cleanup.
      *
      * @param queueTaskId  the task the worker held
      * @param generationId the worker's generation
@@ -525,7 +527,6 @@ public final class WorkerActivityPump {
     public synchronized ActivityEntry finish(String queueTaskId, String generationId, QueueTaskRecord.AttemptEnd end) {
         Objects.requireNonNull(queueTaskId, QUEUE_TASK_ARGUMENT);
         Objects.requireNonNull(end, "end");
-        recorder.deliverPending(queueTaskId);
         dropRepeated();
         // With a hand-over open the lines counted so far are those of an attempt before, whose tail is not read yet.
         var ownUnmapped = handovers.isEmpty() ? unmapped : 0;
@@ -537,6 +538,7 @@ public final class WorkerActivityPump {
                 .kind(ActivityEntry.Kind.ATTEMPT_END)
                 .end(end.wireName())
                 .unmappedLines(ownUnmapped), entry -> ended = new Ended(queueTaskId, entry));
+        recorder.deliverPending(queueTaskId);
         unmapped = 0;
         task = null;
         keyBlockOpen = false;

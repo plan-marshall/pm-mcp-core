@@ -1020,6 +1020,72 @@ public class SecretRedactor {
     }
 
     /**
+     * Masks the key-block spans of a text split into parts, finding the spans in the joined text so a marker split
+     * across two parts still opens or closes its block. The incoming open state is the one the earlier text of the
+     * attempt left; the parts keep their line ends and lose the invisible characters {@link #redactText(String)}
+     * removes. The other credential shapes are left for {@link #redactText(String)}.
+     *
+     * @param parts the ordered parts of one text, each with its terminal escape sequences stripped
+     * @param open  whether a key block was open before the first part
+     * @return the parts in order with the part of every key-block span masked; the same count as {@code parts}
+     */
+    public static List<String> redactKeyBlockParts(List<String> parts, boolean open) {
+        var normalized = parts.stream().map(part -> INVISIBLE.matcher(part).replaceAll("")).toList();
+        var ranges = keyBlockRanges(String.join("", normalized), open);
+        var masked = new ArrayList<String>(normalized.size());
+        var offset = 0;
+        for (var part : normalized) {
+            masked.add(maskKeyBlockRanges(part, offset, ranges));
+            offset += part.length();
+        }
+        return List.copyOf(masked);
+    }
+
+    /** The key-block spans of a text in one left-to-right pass, starting inside a block when {@code open}. */
+    private static List<Span> keyBlockRanges(String text, boolean open) {
+        var ranges = new ArrayList<Span>();
+        var begin = PEM_BEGIN.matcher(text);
+        var end = PEM_END.matcher(text);
+        var position = 0;
+        if (open) {
+            if (!end.find(0)) {
+                ranges.add(new Span(0, text.length()));
+                return ranges;
+            }
+            ranges.add(new Span(0, end.end()));
+            position = end.end();
+        }
+        while (begin.find(position)) {
+            if (end.find(begin.end())) {
+                ranges.add(new Span(begin.start(), end.end()));
+                position = end.end();
+            } else {
+                ranges.add(new Span(begin.start(), text.length()));
+                break;
+            }
+        }
+        return ranges;
+    }
+
+    private static String maskKeyBlockRanges(String part, int offset, List<Span> ranges) {
+        var out = new StringBuilder(part.length());
+        var copied = 0;
+        for (var range : ranges) {
+            var from = Math.max(range.start(), offset) - offset;
+            var to = Math.min(range.end(), offset + part.length()) - offset;
+            if (from >= to) {
+                continue;
+            }
+            if (from > copied) {
+                out.append(part, copied, from);
+            }
+            appendMasked(out, part, from, to);
+            copied = to;
+        }
+        return out.append(part, copied, part.length()).toString();
+    }
+
+    /**
      * Whether a key block is open behind a text. The markers are read in the order {@link #redactPrivateKeyBlocks}
      * reads them, an {@code END} line only behind the {@code BEGIN} line it closes; a text that holds neither leaves
      * the block as it was before it.

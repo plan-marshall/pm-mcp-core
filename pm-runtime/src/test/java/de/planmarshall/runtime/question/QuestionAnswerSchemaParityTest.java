@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -122,7 +123,8 @@ class QuestionAnswerSchemaParityTest {
             if (index > 1) {
                 parts.append(',');
             }
-            parts.append("{\"question_id\":\"Q-%03d\",\"branch_keys\":[\"light\"]}".formatted(index));
+            parts.append(String.format(Locale.ROOT,
+                    "{\"question_id\":\"Q-%03d\",\"branch_keys\":[\"light\"]}", index));
         }
         return "{\"revision\":1,\"parts\":[" + parts + "]}";
     }

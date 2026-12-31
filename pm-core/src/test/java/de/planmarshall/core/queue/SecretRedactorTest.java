@@ -21,6 +21,7 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
+import java.util.List;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
@@ -840,6 +841,36 @@ class SecretRedactorTest {
                 () -> assertEquals(SecretRedactor.REDACTED + "\n\n" + after,
                         SecretRedactor.redactKeyBlockContinuation(closing),
                         "the text behind the end marker stays"));
+    }
+
+    @Test
+    @DisplayName("the key-block spans of several parts are read from their joined text (the PEM markers: contract)")
+    void keyBlockPartsFindMarkersAcrossParts() {
+        var body = Generators.letterStrings(12, 20).next();
+        var after = Generators.letterStrings(21, 30).next();
+        var split = SecretRedactor.redactKeyBlockParts(List.of("before -----BEGIN PRIVATE ",
+                "KEY----- " + body + " -----END PRIVATE KEY----- " + after, ""), false);
+        var continued = SecretRedactor.redactKeyBlockParts(List.of(body,
+                "\n-----END PRIVATE KEY-----\n" + after), true);
+        var openUnclosed = SecretRedactor.redactKeyBlockParts(List.of(body), true);
+        var unclosed = SecretRedactor.redactKeyBlockParts(List.of("-----BEGIN PRIVATE KEY----- " + body), false);
+        var twoInOne = SecretRedactor.redactKeyBlockParts(List.of(
+                "a -----BEGIN PRIVATE KEY-----x-----END PRIVATE KEY----- b "
+                        + "-----BEGIN PRIVATE KEY-----y-----END PRIVATE KEY----- c"), false);
+
+        assertAll("key-block spans found in joined parts",
+                () -> assertEquals(List.of("before " + SecretRedactor.REDACTED,
+                        SecretRedactor.REDACTED + " " + after, ""), split,
+                        "a begin marker split across parts masks both parts and the body"),
+                () -> assertEquals(List.of(SecretRedactor.REDACTED,
+                        SecretRedactor.REDACTED + "\n\n" + after), continued,
+                        "a continuation open before the parts masks them up to its end"),
+                () -> assertEquals(List.of(SecretRedactor.REDACTED), openUnclosed,
+                        "an open block without an end masks the rest of the parts"),
+                () -> assertEquals(List.of(SecretRedactor.REDACTED), unclosed,
+                        "a begin marker without an end masks the rest of its part"),
+                () -> assertEquals(List.of("a " + SecretRedactor.REDACTED + " b " + SecretRedactor.REDACTED + " c"),
+                        twoInOne, "two blocks in one part keep the text around them"));
     }
 
     @Test

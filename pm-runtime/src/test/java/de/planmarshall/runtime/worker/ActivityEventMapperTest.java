@@ -561,6 +561,30 @@ class ActivityEventMapperTest {
     }
 
     @Test
+    @DisplayName("a key block marker split across two text blocks still masks its body (the PEM markers: contract)")
+    void keyBlockMarkerSplitAcrossTextBlocks() {
+        var body = Generators.letterStrings(12, 30).next();
+        var after = Generators.letterStrings(4, 12).next();
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"-----BEGIN PRIVATE \"},"
+                + "{\"type\":\"text\",\"text\":\"KEY----- " + body + " -----END PRIVATE KEY----- " + after
+                + "\"}]}}";
+        var mapper = blockMapper();
+
+        var mapped = mapper.map(line);
+
+        assertAll("a key block whose begin marker is split across two blocks",
+                () -> assertEquals(2, mapped.size(), "the line gives both text entries"),
+                () -> assertEquals(SecretRedactor.REDACTED, mapped.getFirst().text(),
+                        "the first part of the begin marker is masked"),
+                () -> assertFalse(mapped.get(1).text().contains(body),
+                        "the body behind the split marker is masked"),
+                () -> assertEquals(SecretRedactor.REDACTED + " " + after, mapped.get(1).text(),
+                        "the text behind the end marker stays"),
+                () -> assertTrue(mapper.wholeText(line).orElseThrow().contains(body),
+                        "the reply text stays unmasked"));
+    }
+
+    @Test
     @DisplayName("the paths of the changed files of a line are read in the order of the line")
     void changedPathsOfBlocks() {
         var other = "src/" + Generators.letterStrings(1, 12).next() + ".java";

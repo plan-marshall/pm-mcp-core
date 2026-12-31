@@ -344,10 +344,13 @@ public final class RuntimeDrain {
     // the listener is the assembly's; a failing announcement is logged and the changed list stays for a later poll
     @SuppressWarnings("java:S1181")
     void pollRunning() {
-        var owner = run.get();
+        pollRunning(run.get());
+    }
+
+    private void pollRunning(@Nullable CompletableFuture<Outcome> owner) {
         var snapshot = runningSnapshot();
         synchronized (monitor) {
-            if (phase != Phase.DRAINING || run.get() == null || run.get() != owner) {
+            if (phase != Phase.DRAINING || owner == null || run.get() != owner) {
                 return;
             }
             var now = clock.instant();
@@ -383,10 +386,10 @@ public final class RuntimeDrain {
     }
 
     /** Starts the virtual watcher that polls the running list while the drain waits, at most about once a second. */
-    private void watchRunning() {
+    private void watchRunning(CompletableFuture<Outcome> owner) {
         while (true) {
             synchronized (monitor) {
-                if (phase != Phase.DRAINING || run.get() == null) {
+                if (phase != Phase.DRAINING || run.get() != owner) {
                     return;
                 }
                 try {
@@ -395,11 +398,11 @@ public final class RuntimeDrain {
                     Thread.currentThread().interrupt();
                     return;
                 }
-                if (phase != Phase.DRAINING || run.get() == null) {
+                if (phase != Phase.DRAINING || run.get() != owner) {
                     return;
                 }
             }
-            pollRunning();
+            pollRunning(owner);
         }
     }
 
@@ -622,6 +625,7 @@ public final class RuntimeDrain {
     @SuppressWarnings("java:S3776") // the drain runs the specified phases in their order; the orchestration is one sequence
     private Outcome runOnce() {
         LOGGER.info(INFO.RUNTIME_DRAIN_STARTED, timeout.toSeconds());
+        var owner = Objects.requireNonNull(run.get(), "run");
         var failures = new ArrayList<String>();
         var ended = new ArrayList<String>();
         var terminated = new ArrayList<String>();
@@ -636,7 +640,7 @@ public final class RuntimeDrain {
                 lastRunningAt = start;
                 monitor.notifyAll();
             }
-            Thread.ofVirtual().name("pm-runtime-drain-running").start(this::watchRunning);
+            Thread.ofVirtual().name("pm-runtime-drain-running").start(() -> watchRunning(owner));
             for (var participant : participants) {
                 call(participant, "stopAdmitting", () -> {
                     participant.stopAdmitting();

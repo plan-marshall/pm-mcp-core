@@ -157,11 +157,12 @@ class RuntimeLifecycleTest {
     void drainingRecordRefusesInconsistentList() {
         var item = new DrainParticipant.Running(DrainParticipant.Kind.JOB, Generators.letterStrings(3, 8).next(),
                 null);
-        var builder = RuntimeLifecycle.Draining.builder().askedBy(RuntimeLifecycle.AskedBy.OPERATOR)
-                .withdrawable(true).then(PostStopAction.EXIT).startedAt(now).deadline(now.plus(timeout));
-
-        var belowTotal = builder.running(List.of(item)).runningTotal(0).runningIncomplete(false);
-        var withNullItem = builder.running(Collections.singletonList(null)).runningTotal(1).runningIncomplete(false);
+        var belowTotal = RuntimeLifecycle.Draining.builder().askedBy(RuntimeLifecycle.AskedBy.OPERATOR)
+                .withdrawable(true).then(PostStopAction.EXIT).startedAt(now).deadline(now.plus(timeout))
+                .running(List.of(item)).runningTotal(0).runningIncomplete(false);
+        var withNullItem = RuntimeLifecycle.Draining.builder().askedBy(RuntimeLifecycle.AskedBy.OPERATOR)
+                .withdrawable(true).then(PostStopAction.EXIT).startedAt(now).deadline(now.plus(timeout))
+                .running(Collections.singletonList(null)).runningTotal(1).runningIncomplete(false);
 
         assertAll(
                 () -> assertThrows(IllegalArgumentException.class, belowTotal::build,

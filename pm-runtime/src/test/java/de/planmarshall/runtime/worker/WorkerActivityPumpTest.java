@@ -587,6 +587,29 @@ class WorkerActivityPumpTest {
     }
 
     @Test
+    @DisplayName("a key block marker split across two text blocks masks its body in the journal (PEM: contract)")
+    void aKeyBlockMarkerSplitAcrossBlocksMasksTheBody(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var body = Generators.letterStrings(12, 30).next();
+        var after = Generators.letterStrings(4, 12).next();
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"-----BEGIN PRIVATE \"},"
+                + "{\"type\":\"text\",\"text\":\"KEY----- " + body + " -----END PRIVATE KEY----- " + after
+                + "\"}]}}");
+        var pump = blockPump(journal, null);
+
+        pump.pump(task, generation, 1, new JobLog(log));
+
+        var texts = journal.entries(task).stream().filter(entry -> entry.kind() == ActivityEntry.Kind.TEXT)
+                .map(ActivityEntry::text).toList();
+        assertAll("a key block whose marker is split across two blocks of one line",
+                () -> assertEquals(2, texts.size(), "the line gives both text entries"),
+                () -> assertFalse(String.valueOf(texts).contains(body), "the body is masked in the journal"),
+                () -> assertEquals(SecretRedactor.REDACTED + " " + after, texts.get(1),
+                        "the text behind the end marker stays"));
+    }
+
+    @Test
     @DisplayName("a key block whose begin and end lie in two reads is masked in both (the PEM markers: contract)")
     void aKeyBlockOverTwoReadsIsMasked(@TempDir Path base) {
         var journal = ActivityJournal.ofScope(base, project,
@@ -1172,6 +1195,34 @@ class WorkerActivityPumpTest {
                 () -> assertEquals(end.wireName(), retried.end(), "the answered end keeps the requested end"),
                 () -> assertEquals(1, attemptEnds(journal.entries(next)).size(),
                         "the next task's finish appends its own end"));
+    }
+
+    @Test
+    @DisplayName("a pending report that always throws does not keep finish from appending the attempt end")
+    void aPendingReportThatAlwaysThrowsStillLetsFinishAppendTheEnd(@TempDir Path base) {
+        var journal = blockJournal(base, plainLocks());
+        var log = base.resolve("worker.log");
+        var failure = Generators.letterStrings(8, 24).next();
+        seedEditChurn(journal, task, file, RoleArtifact.OffTrackSignal.EDIT_CHURN.compiledThreshold() - 1);
+        append(log, "{\"message\":{\"content\":[{\"type\":\"file\",\"path\":\"" + file + "\"}]}}");
+        WorkerProtocol protocol = createMock(WorkerProtocol.class);
+        protocol.offTrack(anyObject(WorkerProtocol.OffTrackReport.class));
+        expectLastCall().andThrow(new IllegalStateException(failure)).anyTimes();
+        replay(protocol);
+        var pump = blockPump(journal, _ -> Optional.empty(), null, protocol);
+        var jobLog = new JobLog(log);
+
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+                "the report of the committed entry fails");
+        var thrown = assertThrows(IllegalStateException.class,
+                () -> pump.finish(task, generation, QueueTaskRecord.AttemptEnd.CLOSED),
+                "the pending report keeps failing during finish");
+        var ends = attemptEnds(journal.entries(task));
+
+        assertAll("a finish with a pending report that keeps failing",
+                () -> assertEquals(failure, thrown.getMessage(), "the pending report's failure is propagated"),
+                () -> assertEquals(1, ends.size(), "the end is appended despite the failing report"),
+                () -> assertEquals("closed", ends.getFirst().end(), "the end names the requested reason"));
     }
 
     @Test
