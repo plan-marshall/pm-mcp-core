@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -73,6 +75,7 @@ final class KitIntakeRecorder {
     private static final String STAGED = ".intake-";
     private static final String REPLACED = ".replaced-";
     private static final Pattern INTAKE_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
+    private static final Set<Path> CONFIRMING = ConcurrentHashMap.newKeySet();
 
     private final KitIntakePorts ports;
     private final ReentrantLock confirming = new ReentrantLock();
@@ -145,6 +148,9 @@ final class KitIntakeRecorder {
             var intakeId = lines.get(2).strip();
             if (!Files.isDirectory(area(base, intakeId))) {
                 return false;
+            }
+            if (pid == ProcessHandle.current().pid()) {
+                return CONFIRMING.contains(marker.toAbsolutePath().normalize());
             }
             return ProcessHandle.of(pid).filter(ProcessHandle::isAlive)
                     .filter(handle -> "-".equals(started) || handle.info().startInstant().map(Object::toString)
@@ -271,6 +277,7 @@ final class KitIntakeRecorder {
      */
     private KitIntakeStep commit(KitIntakeCase intake, KitConfirmation confirmation, Staged staged) {
         var marker = inProgressMarker(ports.base(), intake.request().itemId());
+        var key = marker.toAbsolutePath().normalize();
         var stagedMarker = marker.resolveSibling(marker.getFileName() + STAGED + intake.intakeId());
         try {
             Files.createDirectories(marker.getParent());
@@ -281,9 +288,11 @@ final class KitIntakeRecorder {
             tidy(stagedMarker);
             return refused(intake, REGISTRY_UNWRITABLE, e.getClass().getSimpleName());
         }
+        CONFIRMING.add(key);
         try {
             return commitWithMarker(intake, confirmation, staged);
         } finally {
+            CONFIRMING.remove(key);
             tidy(marker);
         }
     }

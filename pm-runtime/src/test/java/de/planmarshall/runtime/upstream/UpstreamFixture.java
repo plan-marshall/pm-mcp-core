@@ -151,9 +151,7 @@ final class UpstreamFixture {
         return EXECUTABLE_COPIES.computeIfAbsent(script.toAbsolutePath().normalize(), source -> {
             try {
                 var target = source.resolveSibling(source.getFileName() + "-executable");
-                if (!Files.exists(target)) {
-                    Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
-                }
+                Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
                 Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwx------"));
                 return target;
             } catch (IOException e) {

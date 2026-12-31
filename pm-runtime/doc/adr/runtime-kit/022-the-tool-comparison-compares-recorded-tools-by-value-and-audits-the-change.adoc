@@ -20,10 +20,14 @@ the changed tools, and `audit-record.schema.json` declares `event` as a free str
 
 `KitToolComparison.compare(server, offered)` compares each recorded `KitTool` by its name: a missing tool, or another
 description, input schema, output schema or annotation is a change. Values are compared through the JSON tree records,
-whose object equality ignores member order; an added tool is ignored. A change calls `KitRegistryStore.refuse` with the
-reason `tools_changed` and the predicate that the entry still holds the digests that were compared. Only when the
-refusal is written, one `AuditEvent.kitToolsChanged(itemId, tools)` record is appended: event `kit_tools_changed`,
-category `security`, outcome `refused`, details `item_id` and the changed tool names.
+whose object equality ignores member order; numbers by numeric value; an added tool is ignored. A change calls
+`KitRegistryStore.refuse` with the reason `tools_changed` and the predicate that the entry still holds the digests and
+server record that were compared. Only when the refusal is written, one `AuditEvent.kitToolsChanged(itemId, tools,
+transactionId)` record is owed: event `kit_tools_changed`, category `security`, outcome `refused`, details `item_id`,
+the changed tool names and `transaction_id`. The record is written to `kit/registry.json.audit-intent` in the same
+lock transaction before the registry is replaced, handed over to the `AuditSink` after the refusal, and removed from
+the intent only after the append returned; a removal or hand-over that fails leaves it owed, and the next comparison
+hands it over again with the same transaction id.
 
 == Alternatives Considered
 

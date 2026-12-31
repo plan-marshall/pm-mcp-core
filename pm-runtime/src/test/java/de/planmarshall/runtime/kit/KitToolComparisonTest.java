@@ -11,13 +11,18 @@ package de.planmarshall.runtime.kit;
 
 import static de.planmarshall.runtime.kit.KitItemFixtures.id;
 import static de.planmarshall.runtime.kit.KitItemFixtures.word;
+import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import de.cuioss.test.juli.LogAsserts;
+import de.cuioss.test.juli.TestLogLevel;
+import de.cuioss.test.juli.junit5.EnableTestLogger;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -26,6 +31,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.log.CoreLogMessages.WARN;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.runtime.test.AuditSinkDoubles;
@@ -36,6 +42,7 @@ import de.planmarshall.runtime.test.AuditSinkDoubles;
  * {@code tools_changed} and writes one audit record naming the tools; an added tool and a schema whose members stand in
  * another order write nothing.
  */
+@EnableTestLogger
 @EnableGeneratorController
 @DisplayName("Kit server tool comparison")
 class KitToolComparisonTest {
@@ -51,7 +58,7 @@ class KitToolComparisonTest {
     @BeforeEach
     void createFixture() {
         fixture = new KitIntakeFixture(base);
-        comparison = new KitToolComparison(fixture.registry, AuditSinkDoubles.recording(events));
+        comparison = new KitToolComparison(fixture.registry, AuditSinkDoubles.recording(events), fixture.clock);
     }
 
     private KitItemRecord record(KitTool... tools) {
@@ -220,6 +227,40 @@ class KitToolComparisonTest {
                 () -> assertEquals(revision, fixture.registry.read().revision(), "the revision stays unchanged"),
                 () -> assertEquals(KitStatus.active(), fixture.registry.read().registered().get(serverId).status(),
                         "the readmitted server stays active"));
+    }
+
+    @Test
+    @DisplayName("a refused audit append keeps the record owed and the next comparison delivers it once")
+    void failedAppendIsDeliveredOnNextComparison() {
+        var recorded = KitItemFixtures.tool("navigate");
+        var changed = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
+                .build();
+        var server = record(recorded);
+        var refusing = AuditSinkDoubles.refusing(newCapture());
+        var first = new KitToolComparison(fixture.registry, refusing, fixture.clock).compare(server, List.of(changed));
+
+        assertAll("The refused append",
+                () -> assertTrue(first.refused(), "the server is refused"),
+                () -> assertTrue(Files.exists(fixture.registry.auditIntentFile()), "the record stays owed"),
+                () -> assertTrue(events.isEmpty(), "nothing was appended"),
+                () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
+                        WARN.AUDIT_RECORD_DEFERRED.resolveIdentifierString()));
+
+        var delivered = comparison.compare(server, List.of());
+
+        assertAll("The next comparison",
+                () -> assertTrue(delivered.changed(), "the missing tool is still seen"),
+                () -> assertFalse(delivered.refused(), "the refused entry is not written again"),
+                () -> assertFalse(Files.exists(fixture.registry.auditIntentFile()), "the intent is closed"),
+                () -> assertEquals(1, events.size(), "the record is delivered once"),
+                () -> assertEquals("kit_tools_changed", events.getFirst().event(),
+                        "the delivered record is kit_tools_changed"),
+                () -> assertTrue(events.getFirst().details().containsKey(AuditEvent.DETAIL_TRANSACTION_ID),
+                        "the record carries its transaction id"));
+
+        comparison.compare(server, List.of());
+
+        assertEquals(1, events.size(), "a further comparison delivers no second record");
     }
 
     @Test

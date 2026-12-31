@@ -38,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.EasyMock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -386,7 +387,7 @@ class KitSkillReadTest {
         }
 
         @Test
-        @DisplayName("a read in the intake window refuses the read and leaves the entry as the intake recorded it")
+        @DisplayName("a read in another process's intake window refuses and leaves the entry as the intake recorded it")
         void intakeWindowWritesNothing() {
             var item = install(skillFiles());
             var updatedDigests = new LinkedHashMap<>(item.digests());
@@ -398,8 +399,9 @@ class KitSkillReadTest {
             try {
                 Files.createDirectories(marker.getParent());
                 Files.createDirectories(KitIntakeRecorder.area(base, "intake"));
-                var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
-                Files.writeString(marker, ProcessHandle.current().pid() + "\n" + started + "\nintake");
+                var live = ProcessHandle.current().parent().orElseThrow();
+                var started = live.info().startInstant().map(Object::toString).orElse("-");
+                Files.writeString(marker, live.pid() + "\n" + started + "\nintake");
                 var result = read();
 
                 assertAll(
@@ -448,22 +450,57 @@ class KitSkillReadTest {
         void confirmationKeepsTheMarkerDuringCommit() throws Exception {
             var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
             Files.writeString(installed, "# " + word() + "\n");
-            readWithFixture();
-            Files.writeString(installed, skillFiles().get(KitDigests.SKILL_FILE));
             var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
-                    intake.update(directoryRequest(itemId, directory)), "the refused item reaches the confirmation");
+                    intake.update(directoryRequest(itemId, directory)), "the active item reaches the confirmation");
             var seen = new AtomicBoolean();
+            var readDuring = new AtomicReference<Result>();
+            var statusDuring = new AtomicReference<KitStatus>();
             fixture.storeWritesBeforeTheFailure = 0;
             fixture.nextStoreWriteFails = true;
-            fixture.beforeStoreWriteFails = () -> seen.set(KitIntakeRecorder.intakeInProgress(base, itemId));
+            fixture.beforeStoreWriteFails = () -> {
+                seen.set(KitIntakeRecorder.intakeInProgress(base, itemId));
+                readDuring.set(new KitSkillRead(base, fixture.registry, fixture.rules, BOUNDS).read(itemId).orElseThrow());
+                statusDuring.set(fixture.registry.read().registered().get(itemId).status());
+            };
 
             var step = intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides));
 
             assertAll("The intake marker",
                     () -> assertTrue(seen.get(), "the marker is present during the commit"),
+                    () -> assertInstanceOf(Result.Refused.class, readDuring.get(),
+                            "a read in the window refuses without writing"),
+                    () -> assertEquals(KitStatus.active(), statusDuring.get(),
+                            "the entry stays as the intake recorded it"),
                     () -> assertInstanceOf(KitIntakeStep.Proposed.class, step, "the failed confirmation waits"),
                     () -> assertFalse(KitIntakeRecorder.intakeInProgress(base, itemId),
                             "the marker is cleared after the failure"));
+        }
+
+        @Test
+        @DisplayName("a marker left after a failed confirmation does not suppress a later refusal write")
+        void leftoverMarkerOfFailedConfirmationIsStale() throws Exception {
+            var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
+            Files.writeString(installed, "# " + word() + "\n");
+            var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
+                    intake.update(directoryRequest(itemId, directory)), "the item reaches the confirmation");
+            fixture.nextStoreWriteFails = true;
+            assertInstanceOf(KitIntakeStep.Proposed.class,
+                    intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides)), "the confirmation fails");
+            var marker = KitIntakeRecorder.inProgressMarker(base, itemId);
+            var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
+            Files.createDirectories(marker.getParent());
+            Files.createDirectories(KitIntakeRecorder.area(base, fixture.intakeId));
+            Files.writeString(marker, ProcessHandle.current().pid() + "\n" + started + "\n" + fixture.intakeId);
+            Files.writeString(installed, "# " + word() + "\n");
+
+            var result = readWithFixture();
+
+            assertAll("The leftover marker",
+                    () -> assertInstanceOf(Result.Refused.class, result, "the read refuses the changed skill"),
+                    () -> assertFalse(KitIntakeRecorder.intakeInProgress(base, itemId), "the leftover marker is stale"),
+                    () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
+                            fixture.registry.read().registered().get(itemId).status(),
+                            "the refusal is written despite the leftover marker"));
         }
 
         @Test

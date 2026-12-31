@@ -74,15 +74,16 @@ class AuditEventTest {
     void kitToolsChanged() {
         var itemId = "s" + Generators.letterStrings(3, 10).next();
         var tools = List.of(Generators.letterStrings(3, 10).next(), Generators.letterStrings(3, 10).next());
+        var transactionId = "018f0000-0000-7000-8000-000000000001";
 
-        var event = AuditEvent.kitToolsChanged(itemId, tools);
+        var event = AuditEvent.kitToolsChanged(itemId, tools, transactionId);
 
         assertAll(
                 () -> assertEquals("kit_tools_changed", event.event(), "the event name is kit_tools_changed"),
                 () -> assertEquals("security", event.category(), "the event category is security"),
                 () -> assertEquals("refused", event.outcome(), "the event outcome is refused"),
-                () -> assertEquals(Map.of("item_id", itemId, "tools", tools), event.details(),
-                        "the record names the item and the tools"));
+                () -> assertEquals(Map.of("item_id", itemId, "tools", tools, "transaction_id", transactionId),
+                        event.details(), "the record names the item, the tools and its transaction"));
     }
 
     @Test

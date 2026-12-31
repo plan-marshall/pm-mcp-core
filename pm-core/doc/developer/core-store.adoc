@@ -3695,7 +3695,8 @@ Each record is delivered at least once. A durable intent holds it from before th
 disappear until `AuditSink.append` returned: the transaction journal for a roll-forward and for the records a
 transaction owes, the intent file `<store>.audit-intent` for a tail repair.
 
-The intent file is read, written and handed over by the package-private `AuditIntentFile`: the document
+The intent file is read, written and handed over by `AuditIntentFile`, shared with runtime stores such as the kit
+registry: the document
 `{"format_version": 1, "owed_events": [<owed record>]}`, written by one atomic rename under the store's lock, which
 exists only while a record is owed. Its hand-over deletes the file and forces its directory once every record was
 handed over, rewrites it with the rest after a part of them, and leaves it as it is if none was. The enrolment store
@@ -3984,7 +3985,7 @@ The owed audit record of a write that `recoverPair` rolls forward stays the unco
 The audit intent of the operator writes is the file `enrolments/<project_id>.json.audit-intent`. It exists only while a
 record is owed, is touched only under the project's lock, and is not an enrolment. Its document is the one of the intent
 files of the JSONL stores, `{"format_version": 1, "owed_events": [<owed event>]}`, read and written by the
-package-private `AuditIntentFile` that both share, each owed record an object of `OwedAuditEvents`
+`AuditIntentFile` that both share, each owed record an object of `OwedAuditEvents`
 (<<_substrate_audit_records>>). An intent file that is unreadable or of another format version is refused as
 a `StoreRefusal` naming it and is left in place.
 

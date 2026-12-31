@@ -31,8 +31,10 @@ added file).
   counts as changed and writes `refused`.
 * (c) `KitIntakeRecorder.commit` writes a per-item marker under `kit/intake-in-progress/` holding the writer's pid
   before its registry write and removes it after the files moved and a failure was taken back. `KitSkillRead` writes no
-  refusal while a marker exists whose pid is alive (a marker of an ended process is stale and ignored), and the refusal
-  predicate re-checks that the files still differ (or level 1 still refuses) from the entry.
+  refusal while a marker exists for an active confirmation of this process, or whose pid and start instant belong to
+  another live process; a marker of an ended process or one left by a confirmation of this process that already ended
+  is stale and ignored. The refusal predicate re-checks that the files still differ (or level 1 still refuses) from the
+  entry.
 * (d) A refusal stores `KitStatus.refused(reason)`, which drops the new pin an `update_available` status held; the
   update names the pin again.
 

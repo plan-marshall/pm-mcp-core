@@ -50,11 +50,31 @@ class KitIntakeMarkerTest {
     }
 
     @Test
-    @DisplayName("a marker of the current process is live")
-    void currentProcessIsLive() throws Exception {
+    @DisplayName("a marker of another live process is live")
+    void anotherLiveProcessIsLive() throws Exception {
+        var live = ProcessHandle.current().parent().orElseThrow();
+        var started = live.info().startInstant().map(Object::toString).orElse("-");
+        writeMarker(live.pid() + "\n" + started + "\nintake");
+
+        assertTrue(KitIntakeRecorder.intakeInProgress(base, ITEM), "the live foreign pid is an intake in progress");
+    }
+
+    @Test
+    @DisplayName("a marker of the current process outside a confirmation is not live")
+    void currentProcessOutsideConfirmationIsNotLive() throws Exception {
         writeMarker(liveContent());
 
-        assertTrue(KitIntakeRecorder.intakeInProgress(base, ITEM), "the live pid is an intake in progress");
+        assertFalse(KitIntakeRecorder.intakeInProgress(base, ITEM),
+                "a current-process marker without confirmation is stale");
+    }
+
+    @Test
+    @DisplayName("a marker whose intake area is missing is not live")
+    void missingIntakeAreaIsNotLive() throws Exception {
+        writeMarker(liveContent());
+        KitIntakeRecorder.delete(KitIntakeRecorder.area(base, "intake"));
+
+        assertFalse(KitIntakeRecorder.intakeInProgress(base, ITEM), "the missing intake area leaves no live window");
     }
 
     @Test

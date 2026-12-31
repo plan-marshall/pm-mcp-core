@@ -11,20 +11,27 @@ package de.planmarshall.runtime.kit;
 
 import static de.planmarshall.runtime.kit.KitRegistry.ShippedState.REPLACED;
 
+import java.io.IOException;
 import java.io.Serial;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.SettingsConflict;
+import de.planmarshall.core.service.AuditEvent;
+import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.AtomicStoreFile;
 import de.planmarshall.core.store.StoreRefusal;
 
@@ -197,6 +204,21 @@ public final class KitRegistryStore {
      * @throws NullPointerException if an argument is {@code null}
      */
     public boolean refuse(String id, String reason, Predicate<KitItemRecord> stillChecked) {
+        return refuse(id, reason, stillChecked, null);
+    }
+
+    /**
+     * Marks a registered item refused and owes an audit record with the refusal, written under the registry's lock
+     * before the registry is replaced.
+     *
+     * @param id           the item
+     * @param reason       why the item is refused
+     * @param stillChecked whether the entry is still the one that was checked
+     * @param owed         the record owed with the refusal, or {@code null}
+     * @return whether this call wrote the refusal
+     * @throws NullPointerException if a required argument is {@code null}
+     */
+    boolean refuse(String id, String reason, Predicate<KitItemRecord> stillChecked, @Nullable AuditEvent owed) {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(reason, "reason");
         Objects.requireNonNull(stillChecked, "stillChecked");
@@ -213,7 +235,7 @@ public final class KitRegistryStore {
                         throw new Unchanged();
                     }
                     return with(current, entry.toBuilder().status(KitStatus.refused(reason)).build());
-                });
+                }, owed == null ? null : (transaction, _) -> oweAudit(transaction, owed));
                 return true;
             } catch (SettingsConflict _) {
                 // another writer changed the registry meanwhile: read it again and judge the entry as it stands
@@ -221,6 +243,46 @@ public final class KitRegistryStore {
                 return false;
             }
         }
+    }
+
+    private void oweAudit(LockTransaction transaction, AuditEvent event) {
+        var intent = file.auditIntent();
+        var owed = new ArrayList<>(intent.read());
+        var transactionId = event.details().get(AuditEvent.DETAIL_TRANSACTION_ID);
+        if (transactionId != null && owed.stream().anyMatch(other -> transactionId
+                .equals(other.details().get(AuditEvent.DETAIL_TRANSACTION_ID)))) {
+            return;
+        }
+        owed.add(event);
+        intent.write(transaction, owed);
+    }
+
+    /**
+     * @return the intent file beside the registry that holds the audit records its refusals owe
+     */
+    Path auditIntentFile() {
+        return file.auditIntent().file();
+    }
+
+    /**
+     * Hands the audit records the registry's intent file owes over to the sink under the registry's lock.
+     *
+     * @param sink the audit sink
+     * @return the records that were handed over, in their order; empty if none was owed or the sink refused the first
+     * @throws NullPointerException if the sink is {@code null}
+     */
+    List<AuditEvent> deliverOwedAudit(AuditSink sink) {
+        Objects.requireNonNull(sink, "sink");
+        var delivered = new ArrayList<AuditEvent>();
+        file.locked(transaction -> {
+            var intent = file.auditIntent();
+            try {
+                delivered.addAll(intent.handOver(transaction, intent.read(), sink));
+            } catch (IOException e) {
+                throw new UncheckedIOException("Audit intent cannot be removed: " + intent.file(), e);
+            }
+        });
+        return delivered;
     }
 
     /** Stops a change without writing the document. */
@@ -322,9 +384,16 @@ public final class KitRegistryStore {
     }
 
     private KitRegistry change(long revision, Function<KitRegistry, KitRegistryCodec.Document> change) {
+        return change(revision, change, null);
+    }
+
+    private KitRegistry change(long revision, Function<KitRegistry, KitRegistryCodec.Document> change,
+            @Nullable BiConsumer<LockTransaction, KitRegistry> beforeWrite) {
         var shipped = shippedItems.items();
         UnaryOperator<KitRegistryCodec.Document> step = document -> change.apply(KitRegistry.of(document, shipped));
-        return KitRegistry.of(file.change(revision, step), shipped);
+        var next = file.change(revision, step, beforeWrite == null ? null
+                : (transaction, document) -> beforeWrite.accept(transaction, KitRegistry.of(document, shipped)));
+        return KitRegistry.of(next, shipped);
     }
 
     private static KitRegistryCodec.Document with(KitRegistry registry, KitItemRecord item) {

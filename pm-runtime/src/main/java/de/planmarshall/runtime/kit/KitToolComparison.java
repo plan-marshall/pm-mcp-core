@@ -9,6 +9,7 @@
  */
 package de.planmarshall.runtime.kit;
 
+import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +20,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.role.corpus.JsonValue;
 import de.planmarshall.core.service.AuditEvent;
 import de.planmarshall.core.service.AuditSink;
+import de.planmarshall.core.store.TransactionId;
 
 /**
  * The comparison of a registered server's tools with the tools it offers now (Kits § The Machine Registry; MCP Tools
@@ -56,14 +58,17 @@ public final class KitToolComparison {
 
     private final KitRegistryStore registry;
     private final AuditSink audit;
+    private final Clock clock;
 
     /**
      * @param registry the machine's kit registry
      * @param audit    the audit sink of the refusal record
+     * @param clock    the clock of the record's transaction id
      */
-    public KitToolComparison(KitRegistryStore registry, AuditSink audit) {
+    public KitToolComparison(KitRegistryStore registry, AuditSink audit, Clock clock) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.audit = Objects.requireNonNull(audit, "audit");
+        this.clock = Objects.requireNonNull(clock, "clock");
     }
 
     /**
@@ -90,15 +95,15 @@ public final class KitToolComparison {
                 changed.add(recorded.name());
             }
         }
+        registry.deliverOwedAudit(audit);
         if (changed.isEmpty()) {
             return new Result(List.of(), false);
         }
         Predicate<KitItemRecord> checked = entry -> entry.kind() == KitItemKind.SERVER
                 && entry.digests().equals(server.digests()) && Objects.equals(entry.server(), server.server());
-        var written = registry.refuse(server.id(), TOOLS_CHANGED, checked);
-        if (written) {
-            audit.append(AuditEvent.kitToolsChanged(server.id(), changed));
-        }
+        var event = AuditEvent.kitToolsChanged(server.id(), changed, TransactionId.generate(clock).value());
+        var written = registry.refuse(server.id(), TOOLS_CHANGED, checked, event);
+        registry.deliverOwedAudit(audit);
         return new Result(changed, written);
     }
 

@@ -15,14 +15,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
 import java.util.function.UnaryOperator;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.AtomicStoreFile;
+import de.planmarshall.core.store.AuditIntentFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
@@ -107,6 +112,23 @@ final class KitDocumentFile<D> {
      * @throws StoreRefusal     if the next document could not be read back
      */
     D change(long revision, UnaryOperator<D> change) {
+        return change(revision, change, null);
+    }
+
+    /**
+     * Changes the document, and lets {@code beforeWrite} write intent state inside the same transaction before the
+     * document is replaced.
+     *
+     * @param revision    the revision the caller read
+     * @param change      makes the next document from the current one, at the next revision; a refusal it throws
+     *                    leaves the file as it is
+     * @param beforeWrite an action given the transaction and the next document before the store is replaced, or
+     *                    {@code null}
+     * @return the document as it was written
+     * @throws SettingsConflict if the document holds another revision
+     * @throws StoreRefusal     if the next document could not be read back
+     */
+    D change(long revision, UnaryOperator<D> change, @Nullable BiConsumer<LockTransaction, D> beforeWrite) {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             var current = storeFile.read(transaction).map(this::parse).orElse(absent);
@@ -118,9 +140,31 @@ final class KitDocumentFile<D> {
             var written = format.write().apply(next);
             parse(written);
             createDirectory();
+            if (beforeWrite != null) {
+                beforeWrite.accept(transaction, next);
+            }
             storeFile.write(transaction, written);
             return next;
         }
+    }
+
+    /**
+     * Runs an action that changes a file of the same kit lock under that lock.
+     *
+     * @param action the action, given the transaction that holds the kit's lock
+     */
+    void locked(Consumer<LockTransaction> action) {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(storeFile.lockKey());
+            action.accept(transaction);
+        }
+    }
+
+    /**
+     * @return the file beside this document that holds the audit records its mutations owe
+     */
+    AuditIntentFile auditIntent() {
+        return AuditIntentFile.beside(storeFile.store(), storeFile.lockKey());
     }
 
     private D parse(byte[] document) {
