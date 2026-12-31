@@ -84,7 +84,7 @@ final class UnitLayoutFixtures {
             start epic.source
 
             state epic.source
-                link abort abort_landed ()
+                link abort cancel_landed ()
                     do diagram.proceed
                         done -> epic.aborted
             """;

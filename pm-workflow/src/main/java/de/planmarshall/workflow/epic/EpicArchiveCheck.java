@@ -27,11 +27,13 @@ import de.planmarshall.core.store.EpicRegisterStore;
  * {@link EpicActGuard} accepted the act.
  * <p>
  * The check holds when no plan of the epic is running, pausing or paused; every row is shipped or ended; no finding is
- * {@code open}; the ledger is landed; and the completion review is done since the rows last changed. Failing conditions
- * are answered {@code not_through} with one open item per failing plan, row, open finding, the ledger or the
+ * {@code open}; the ledger is landed; and the completion review is done since the rows last changed. A missing
+ * completion review — one absent, or one that did not run since the rows last changed — answers
+ * {@link CompletionReviewPending} before {@code not_through}, carrying what else is open with it. Any other failing
+ * condition is answered {@code not_through} with one open item per failing plan, row, open finding, the ledger or the
  * completion review (a running row can appear under both plan-running and row-not-terminal), and the kept findings and
- * watches the archive carries are listed either way. The open-finding filter is {@link EpicRegisterStore#openFindings()},
- * the register read of {@code PLAN-CL-06}.
+ * watches the archive carries are listed either way. The open-finding filter is
+ * {@link EpicRegisterStore#openFindings()}, the register read of {@code PLAN-CL-06}.
  *
  * @since 0.1
  */
@@ -58,19 +60,22 @@ public final class EpicArchiveCheck {
     private static final String REGISTER_DETAIL = "register.jsonl";
     private static final String LEDGER_DETAIL = "ledger";
     private static final String REVIEW_DETAIL = "completion_review";
+    private static final String KEPT_FINDINGS = "keptFindings";
+    private static final String WATCHES = "watches";
 
     /**
      * The inputs of one archive check.
      *
      * @param header                the epic header
      * @param machineTerminalReason the machine scope's terminal reason, or {@code null} while the epic lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
      * @param rows                  the epic's queue rows
      * @param register              the epic's findings and watches register, read through its store
      * @param ledgerLanded          whether the epic ledger is landed on the default branch
      */
     @Builder
-    public record Request(EpicHeader header, @Nullable String machineTerminalReason, List<EpicQueueRow> rows,
-    EpicRegisterStore register, boolean ledgerLanded) {
+    public record Request(EpicHeader header, @Nullable String machineTerminalReason, boolean projectReleased,
+    List<EpicQueueRow> rows, EpicRegisterStore register, boolean ledgerLanded) {
 
         /** Validates the non-null components and copies the rows. */
         public Request {
@@ -96,7 +101,7 @@ public final class EpicArchiveCheck {
     }
 
     /** The archive check's answer. */
-    public sealed interface Result permits Refused, Through, NotThrough {
+    public sealed interface Result permits Refused, Through, CompletionReviewPending, NotThrough {
     }
 
     /**
@@ -122,8 +127,27 @@ public final class EpicArchiveCheck {
 
         /** Validates the non-null components and copies the collections. */
         public Through {
-            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, "keptFindings"));
-            watches = List.copyOf(Objects.requireNonNull(watches, "watches"));
+            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, KEPT_FINDINGS));
+            watches = List.copyOf(Objects.requireNonNull(watches, WATCHES));
+        }
+    }
+
+    /**
+     * The archive check needs the completion review first; what else is open goes along with it.
+     *
+     * @param open         what holds the archive, one item per failing condition and offending plan, row, finding,
+     *                     the ledger or the completion review, the completion review pending among them
+     * @param keptFindings the kept findings the archive carries
+     * @param watches      the watches the archive carries
+     */
+    public record CompletionReviewPending(List<OpenItem> open, List<EpicRegisterItem> keptFindings,
+    List<EpicRegisterItem> watches) implements Result {
+
+        /** Validates the non-null components and copies the collections. */
+        public CompletionReviewPending {
+            open = List.copyOf(Objects.requireNonNull(open, "open"));
+            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, KEPT_FINDINGS));
+            watches = List.copyOf(Objects.requireNonNull(watches, WATCHES));
         }
     }
 
@@ -141,8 +165,8 @@ public final class EpicArchiveCheck {
         /** Validates the non-null components and copies the collections. */
         public NotThrough {
             open = List.copyOf(Objects.requireNonNull(open, "open"));
-            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, "keptFindings"));
-            watches = List.copyOf(Objects.requireNonNull(watches, "watches"));
+            keptFindings = List.copyOf(Objects.requireNonNull(keptFindings, KEPT_FINDINGS));
+            watches = List.copyOf(Objects.requireNonNull(watches, WATCHES));
         }
     }
 
@@ -150,12 +174,15 @@ public final class EpicArchiveCheck {
      * Runs the archive check.
      *
      * @param request the check's inputs
-     * @return {@code through}, {@code not_through} with what is open, or the refusal of an ended epic
+     * @return {@code through}, {@code completion_review_pending} before {@code not_through} with what else is open, or
+     *         the refusal of an ended epic
      */
     public Result check(Request request) {
         Objects.requireNonNull(request, "request");
-        if (!EpicActGuard.offers(request.header(), request.machineTerminalReason(), EpicAct.ARCHIVE)) {
-            return new Refused(EpicActGuard.ACT_NOT_AVAILABLE);
+        var refusal = EpicActGuard.refusal(request.header(), request.machineTerminalReason(),
+                request.projectReleased(), EpicAct.ARCHIVE);
+        if (refusal.isPresent()) {
+            return new Refused(refusal.get().wireName());
         }
         var open = new ArrayList<OpenItem>();
         collectRowOpen(request.rows(), open);
@@ -173,6 +200,9 @@ public final class EpicArchiveCheck {
         var keptFindings = new ArrayList<EpicRegisterItem>();
         var watches = new ArrayList<EpicRegisterItem>();
         collectCarried(registers, keptFindings, watches);
+        if (open.stream().anyMatch(item -> COMPLETION_REVIEW_PENDING.equals(item.condition()))) {
+            return new CompletionReviewPending(open, keptFindings, watches);
+        }
         return open.isEmpty()
                 ? new Through(keptFindings, watches)
                 : new NotThrough(open, keptFindings, watches);

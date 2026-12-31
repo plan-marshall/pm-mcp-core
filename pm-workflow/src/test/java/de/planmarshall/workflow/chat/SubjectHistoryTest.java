@@ -132,7 +132,7 @@ class SubjectHistoryTest {
 
     private void pause(String point, int second) {
         changed(() -> acts.pause(ReplanFixtures.PLAN, point, PlanPauseRecord.CLI, null,
-                opened.plusSeconds(second)));
+                opened.plusSeconds(second), false));
     }
 
     // The engine stamps the instant a pause after a task or a phase holds from.
@@ -145,7 +145,7 @@ class SubjectHistoryTest {
     }
 
     private void start(int second) {
-        changed(() -> acts.start(ReplanFixtures.PLAN, PlanPauseRecord.CLI, null, opened.plusSeconds(second)));
+        changed(() -> acts.start(ReplanFixtures.PLAN, PlanPauseRecord.CLI, null, opened.plusSeconds(second), false));
         kept.add(NarrativeLines.started(ReplanFixtures.PLAN, PlanPauseRecord.CLI, null, opened.plusSeconds(second)));
     }
 

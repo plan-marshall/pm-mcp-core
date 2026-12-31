@@ -124,7 +124,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`entry_name`
 |Text format of the core
-|Read by the core, a reserved word included.
+|A reserved word as the name is refused by the core; `consult` stays the dialect's exception (ADR workflow-dialect/001).
 
 |`migrate_decl`
 |Text format of the core
@@ -224,7 +224,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`link_id_pattern`
 |Text format of the core
-|Read by the core, a reserved word as the id or its suffix included.
+|A reserved word as the id or its suffix is refused by the core; `consult` stays the dialect's exception (ADR workflow-dialect/001).
 
 |`entity_placeholder`
 |Word: placeholder `entity`
@@ -344,7 +344,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`identifier`
 |Text format of the core; `TokenCursor`
-|The reserved words of the product are `Words.reserved`.
+|The reserved words of the product are `Words.reserved`, read from `PlanWords`.
 
 |`param_name`
 |Text format of the core; `TokenCursor`
@@ -401,10 +401,9 @@ own fields; the typed frontmatter of the tree is the one `UnitFrontmatterReader`
 === Productions without a Place
 
 Three productions have no place in a dialect of the core today. They are reported as
-https://github.com/cuioss/cui-workflow/issues/73[cuioss/cui-workflow#73] and not built around. `PlanUnitReaderTest`
-pins each: the parser of the product reads the line, the core refuses it. The core now reads two further productions
-it once refused: a reserved word as the id of a link, as its suffix and as the name of an entry, and a list as an
-`input_default`.
+https://github.com/cuioss/cui-workflow/issues/73[cuioss/cui-workflow#73] and not built around; no unit of the test
+resources writes one. `PlanUnitReaderTest` pins each: the parser of the product reads the line, the core refuses it.
+The reserved-word and list-default gaps closed with the current workflow-core snapshot.
 
 [cols="1,3,2"]
 |===
@@ -497,9 +496,9 @@ generic rules find:
 * `verify.outcomes`: the outcomes `loop_back` and `request_waiver` of the `job llm` state of
   `remediation.merge-conflict` have no route.
 
-Over the version `PlanInstanceComposer` composes of them for each lane, no lane carries that finding, and the land
-lane adds `verify.calls` on four phases: the call of `remediation.qgate-findings` writes a value for the input
-`actions` that is not of its type, after composition pruned the actions of that lane.
+Over the version `PlanInstanceComposer` composes of them for each lane, no generic finding remains in the other
+lanes, and the land lane adds `verify.calls` on four phases: the call of `remediation.qgate-findings` writes a value
+for the input `actions` that is not of its type, after composition pruned the actions of that lane.
 
 == Tests
 

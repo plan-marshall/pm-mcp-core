@@ -31,9 +31,8 @@ admits the non-empty enum-list default; the reader and printer behaviour has bee
 * Every existing refusal stays the reader's: a token that is not an enum value (`no list of enum values`), a repeated
   value (`repeats the value`), a value of the list outside the declared enum (the `is outside the type` refusal of
   `fits`), an empty list beside a type that admits none, and a bracket form beside a type that is not a list.
-* `WorkflowPrinter` writes an enum-list default back as the bracket list, `input_default: [a, b]`, matching the core's
-  printer; the reader accepts both spellings, so the round trip holds. (Amended 2026-12-31: the printer once wrote the
-  non-empty default double-quoted; the core's printer now writes the bracket form.)
+* `WorkflowPrinter` writes the non-empty default back in list form, `input_default: [a, b]`, as the grammar and the
+  core printer do; the reader accepts both spellings, so the round trip holds.
 * Nothing else of the grammar changes: whether a call may bind a list stays the verifier's and the declaration bounds'.
 
 == Alternatives Considered
@@ -49,7 +48,7 @@ admits the non-empty enum-list default; the reader and printer behaviour has bee
 * `UnitFrontmatterReaderTest.readsANonEmptyListDefault` pins the accepted form; the refusal table keeps a repeated
   value, a token that is not an enum value and a value outside the declared enum, and the standalone
   `refusesADefaultOutsideALongEnumType` pins the echo cut.
-* `WorkflowPrinterTest.printsANonEmptyEnumListDefault` shows the round trip of the bracket spelling
+* `WorkflowPrinterTest.printsANonEmptyEnumListDefault` shows the round trip of the list spelling
   `input_default: [a, b]`.
 * The developer guides `workflow-dsl.adoc` and `workflow-ast.adoc` and the specification's grammar part state both
   bracket forms (PLAN-V2-243 deliverable 3(a)).

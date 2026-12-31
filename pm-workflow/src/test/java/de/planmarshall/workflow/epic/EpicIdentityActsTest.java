@@ -73,6 +73,7 @@ import de.planmarshall.workflow.epic.EpicIdentityActs.ActRefused;
 import de.planmarshall.workflow.epic.EpicIdentityActs.Applied;
 import de.planmarshall.workflow.epic.EpicIdentityActs.ProjectEpic;
 import de.planmarshall.workflow.epic.EpicIdentityActs.Refused;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -216,7 +217,7 @@ class EpicIdentityActsTest {
                         _ -> {
                         }, events), "The start should take the freed pair"),
                 () -> assertInstanceOf(Applied.class,
-                        EpicIdentityActs.changeInSettings(store, headers, null, held, epics, events),
+                        EpicIdentityActs.changeInSettings(store, headers, null, false, held, epics, events),
                         "The settings should take the freed pair"),
                 () -> assertEquals(EpicColour.TONE_1, EpicIdentityActs.propose("Other epic", epics).colour(),
                         "The proposal should reuse the freed tone"));
@@ -258,7 +259,7 @@ class EpicIdentityActsTest {
         expectLastCall();
         replay(events);
 
-        var result = EpicIdentityActs.changeInSettings(store, headers, null, requested, active, events);
+        var result = EpicIdentityActs.changeInSettings(store, headers, null, false, requested, active, events);
 
         var applied = assertInstanceOf(Applied.class, result, "The free mark is applied in the settings");
         assertAll("the applied epic mark change",
@@ -280,7 +281,7 @@ class EpicIdentityActsTest {
         replay(events);
 
         var refused = assertInstanceOf(Refused.class,
-                EpicIdentityActs.changeInSettings(store, headers, null, mark("EO", EpicColour.TONE_3), active,
+                EpicIdentityActs.changeInSettings(store, headers, null, false, mark("EO", EpicColour.TONE_3), active,
                         events),
                 "The pair in use among the active epics is refused");
 
@@ -305,13 +306,13 @@ class EpicIdentityActsTest {
         replay(endedEvents);
 
         var refused = assertInstanceOf(ActRefused.class,
-                EpicIdentityActs.changeInSettings(store, headers, null, mark("I2", EpicColour.INDIGO),
+                EpicIdentityActs.changeInSettings(store, headers, null, false, mark("I2", EpicColour.INDIGO),
                         List.of(epic(epicId, "Identity marks", stored)), endedEvents),
                 "An ended epic should refuse the standing settings change");
 
         assertAll("the ended epic keeps its stored pair",
-                () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.refusal(),
-                        "The refusal should be act_not_available"),
+                () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), refused.refusal(),
+                        "The refusal should be epic_ended"),
                 () -> assertEquals(stored, store.read().orElseThrow().mark(),
                         "The ended epic keeps its stored pair"));
         verify(endedEvents);
@@ -331,6 +332,27 @@ class EpicIdentityActsTest {
     }
 
     @Test
+    @DisplayName("a released project refuses the settings mark with project_released")
+    void projectReleasedRefuses() {
+        var stored = mark("IM", EpicColour.TONE_1);
+        store.write(new EpicIdentity(stored));
+        IdentityMarkAnnouncer events = createMock(IdentityMarkAnnouncer.class);
+        replay(events);
+
+        var refused = assertInstanceOf(ActRefused.class,
+                EpicIdentityActs.changeInSettings(store, headers, null, true, mark("I2", EpicColour.INDIGO),
+                        List.of(epic(epicId, "Identity marks", stored)), events),
+                "A released project should refuse the settings mark");
+
+        assertAll("the released project refusal",
+                () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), refused.refusal(),
+                        "The refusal should be project_released"),
+                () -> assertEquals(stored, store.read().orElseThrow().mark(),
+                        "The stored mark should stay untouched"));
+        verify(events);
+    }
+
+    @Test
     @DisplayName("changing only the colour keeps the epic's own pair accepted")
     void ownPairIsNotAConflict() {
         var previous = mark("IM", EpicColour.TONE_1);
@@ -343,7 +365,7 @@ class EpicIdentityActsTest {
         replay(events);
 
         var applied = assertInstanceOf(Applied.class,
-                EpicIdentityActs.changeInSettings(store, headers, null, mark("IM", EpicColour.OCEAN), active,
+                EpicIdentityActs.changeInSettings(store, headers, null, false, mark("IM", EpicColour.OCEAN), active,
                         events),
                 "The epic's own pair is not a conflict with itself");
 

@@ -67,6 +67,7 @@ import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.workflow.epic.ReviewProposals.Accepted;
 import de.planmarshall.workflow.epic.ReviewProposals.Refused;
 import de.planmarshall.workflow.epic.ReviewProposals.Submitted;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -183,7 +184,11 @@ class ReviewProposalsTest {
     }
 
     private ReviewProposals proposals() {
-        return new ReviewProposals(ledgerDirectory, scope, locks, auditSink, clock, null);
+        return proposals(false);
+    }
+
+    private ReviewProposals proposals(boolean projectReleased) {
+        return new ReviewProposals(ledgerDirectory, scope, locks, auditSink, clock, null, projectReleased);
     }
 
     private static Submitted proposal(EpicRegisterItem item, String kind) {
@@ -431,7 +436,7 @@ class ReviewProposalsTest {
     }
 
     @Test
-    @DisplayName("a submit on an ended epic is refused act_not_available")
+    @DisplayName("a submit on an ended epic is refused epic_ended")
     void submitOnAnEndedEpicIsRefused() throws Exception {
         var item = openFinding();
         Files.delete(headers.store());
@@ -441,7 +446,24 @@ class ReviewProposalsTest {
 
         var refused = assertInstanceOf(Refused.class, result, "the ended epic refuses the submit");
         assertAll("the ended epic",
-                () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.code(), "the act is not available"),
+                () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), refused.code(),
+                        "the refusal is epic_ended"),
+                () -> assertEquals(Optional.empty(), drafts.read(), "a refused submit writes no draft"));
+    }
+
+    @Test
+    @DisplayName("a submit in a released project is refused project_released")
+    void submitInAReleasedProjectIsRefused() {
+        var item = openFinding();
+
+        var result = proposals(true).submit(Register.FINDINGS, List.of(proposal(item, KEEP)));
+
+        var refused = assertInstanceOf(Refused.class, result, "the released project refuses the submit");
+        assertAll("the released project",
+                () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), refused.code(),
+                        "the refusal is project_released"),
+                () -> assertEquals("the project is released", refused.reason(),
+                        "the detail names the released project"),
                 () -> assertEquals(Optional.empty(), drafts.read(), "a refused submit writes no draft"));
     }
 
@@ -474,7 +496,7 @@ class ReviewProposalsTest {
         drafts.write(draft);
         var view = new WorkspaceView(Set.of(), Map.of(), Set.of());
 
-        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock).commit(draft, view);
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view);
 
         assertAll("the finished review",
                 () -> assertEquals(State.KEPT, registerStore.item(keep.itemId()).orElseThrow().state(),

@@ -64,7 +64,7 @@ has no place for.
   product does not, and the comparison would depend on which primitives a test registers.
 * *Rebuild the typed frontmatter from the fields of the core.* The field rules of the product (the icon, the caps of
   a range, the place of a description) would exist twice. They stay in their one reader.
-* *Work around the productions without a place in the dialect*, for example by rewriting the text before the core reads it. The
+* *Work around the three productions in the dialect*, for example by rewriting the text before the core reads it. The
   places of every finding would move, and the core would never learn that a second consumer needs them.
 
 == Consequences

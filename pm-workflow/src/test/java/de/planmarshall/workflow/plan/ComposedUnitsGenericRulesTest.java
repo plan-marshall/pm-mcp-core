@@ -12,6 +12,7 @@ package de.planmarshall.workflow.plan;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 
@@ -40,7 +41,7 @@ class ComposedUnitsGenericRulesTest {
 
     @ParameterizedTest
     @EnumSource(Lane.class)
-    @DisplayName("find no finding outside the land lane, which adds the pruned actions of a call")
+    @DisplayName("find no generic finding except the pruned actions of a call in the land lane")
     void findingsOverTheComposedVersion(Lane lane) {
         var composed = assertInstanceOf(CompositionResult.Composed.class,
                 PlanFixtures.mergedComposer().compose(PlanFixtures.mergedRequest(CompositionEvent.START,
@@ -57,7 +58,10 @@ class ComposedUnitsGenericRulesTest {
                         finding.column()))
                 .sorted().toList();
 
-        var expected = lane == Lane.LAND ? PRUNED_ACTIONS : List.<String>of();
+        var expected = new ArrayList<String>();
+        if (lane == Lane.LAND) {
+            expected.addAll(PRUNED_ACTIONS);
+        }
         assertEquals(expected.stream().sorted().toList(), findings, "the findings of the generic rules");
     }
 }

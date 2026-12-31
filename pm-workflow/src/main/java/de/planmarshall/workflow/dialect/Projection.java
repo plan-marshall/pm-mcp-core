@@ -223,10 +223,26 @@ final class Projection {
 
     private Map<String, WorkflowDefinition.EntryBinding> entryBindings() {
         var bindings = new LinkedHashMap<String, WorkflowDefinition.EntryBinding>();
+        if (unit.entries().isEmpty()) {
+            return bindings;
+        }
+        var places = new ArrayList<SourceLocation>();
+        var last = unit.states().isEmpty() ? lines.length : unit.states().getFirst().location().line() - 1;
+        for (var number = unit.location().line() + 1; number <= last; number++) {
+            var line = lines[number - 1];
+            var stripped = line.stripLeading();
+            if (stripped.startsWith("entry") && !stripped.startsWith("entry_")
+                    && (stripped.length() == 5 || Character.isWhitespace(stripped.charAt(5)))) {
+                places.add(new SourceLocation(unit.location().resource(), number,
+                        line.length() - stripped.length() + 1));
+            }
+        }
+        var index = 0;
         for (var entry : unit.entries()) {
-            var place = Clauses.location(entry.location());
-            bindings.put(entry.name(),
-                    new WorkflowDefinition.EntryBinding(name(entry.state(), entry.location()), place));
+            var place = index < places.size() ? places.get(index) : Clauses.location(unit.location());
+            bindings.put(entry.name(), new WorkflowDefinition.EntryBinding(name(entry.state(),
+                    new Location(unit.location().resource(), place.line(), place.column())), place));
+            index++;
         }
         return bindings;
     }

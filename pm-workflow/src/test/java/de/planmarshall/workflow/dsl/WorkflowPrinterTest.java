@@ -293,7 +293,7 @@ class WorkflowPrinterTest {
 
         assertAll(
                 () -> assertTrue(printed.contains("input_default: [a, b]"),
-                        "the non-empty list default prints as a list"),
+                        "the non-empty list default prints in list form"),
                 () -> assertEquals(parse("demo.inputs.pmwf", source), reparsed,
                         "the printed list default reads back"));
     }
