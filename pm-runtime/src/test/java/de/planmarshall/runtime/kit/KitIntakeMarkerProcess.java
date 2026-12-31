@@ -18,9 +18,9 @@ import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /**
  * A second JVM for the intake-marker tests: it probes a marker or holds its lock, so the tests see the liveness of a
@@ -37,11 +37,11 @@ public final class KitIntakeMarkerProcess {
      */
     public static void main(String[] args) throws Exception {
         if ("probe".equals(args[0])) {
-            System.out.println(KitIntakeRecorder.intakeInProgress(Path.of(args[1]), args[2]) ? "live" : "stale");
+            /*~~(TODO: Use CuiLogger. Suppress: // cui-rewrite:disable CuiLoggerStandardsRecipe)~~>*/System.out.println(KitIntakeRecorder.intakeInProgress(Path.of(args[1]), args[2]) ? "live" : "stale");
         } else if ("lock".equals(args[0])) {
             try (var channel = FileChannel.open(Path.of(args[1]), StandardOpenOption.READ, StandardOpenOption.WRITE);
-                    var lock = channel.lock()) {
-                System.out.println("locked");
+                 var lock = channel.lock()) {
+                /*~~(TODO: Use CuiLogger. Suppress: // cui-rewrite:disable CuiLoggerStandardsRecipe)~~>*/System.out.println("locked");
                 System.out.flush();
                 System.in.read();
             }
@@ -93,7 +93,7 @@ public final class KitIntakeMarkerProcess {
     static void unlock(Process process) {
         try {
             process.getOutputStream().close();
-            if (!process.waitFor(60, TimeUnit.SECONDS)) {
+            if (!process.waitFor(Duration.ofMinutes(1))) {
                 process.destroyForcibly();
             }
         } catch (IOException e) {
@@ -109,7 +109,7 @@ public final class KitIntakeMarkerProcess {
         var process = start(args);
         try {
             var output = new String(process.getInputStream().readAllBytes(), UTF_8);
-            if (!process.waitFor(60, TimeUnit.SECONDS)) {
+            if (!process.waitFor(Duration.ofMinutes(1))) {
                 process.destroyForcibly();
                 throw new IllegalStateException("the marker process did not end in time");
             }
