@@ -676,12 +676,12 @@ public class CatalogueChange {
 
     /** The effective value of the level below the project, or none ({@code null} value) when no level sets it. */
     private static JsonNode lowerLevelValue(Catalogue before, String key, String member) {
-        var record = before.record(key).or(() -> before.switchedOff().stream()
+        var catalogueRecord = before.record(key).or(() -> before.switchedOff().stream()
                 .filter(candidate -> candidate.key().equals(key)).findFirst());
-        if (record.isEmpty()) {
+        if (catalogueRecord.isEmpty()) {
             return JsonNode.nullValue();
         }
-        var effective = record.get();
+        var effective = catalogueRecord.get();
         if (effective.memberLevels().get(member) == CatalogueLevel.PROJECT) {
             return effective.overrides(member).orElse(JsonNode.nullValue());
         }
