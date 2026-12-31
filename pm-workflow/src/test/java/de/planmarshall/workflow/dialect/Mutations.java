@@ -50,8 +50,7 @@ final class Mutations {
      * productions of the workflow language that have no place in the dialect.
      */
     static final Map<String, String> GAPS = Map.of(
-            "workflow plan version 3 format 2", "dsl.format-version",
-            "input_type: text[1..20]\n", "dsl.unknown-word");
+            "workflow plan version 3 format 2", "dsl.format-version");
 
     private Mutations() {
     }

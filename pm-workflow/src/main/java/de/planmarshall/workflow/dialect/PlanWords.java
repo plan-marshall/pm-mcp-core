@@ -65,8 +65,8 @@ public class PlanWords {
      * <li><b>Relations</b>: every {@link LinkRelation}, each with its default form.</li>
      * <li><b>Outcome class</b>: {@code stepped_out} beside the classes of the core.</li>
      * <li><b>Frontmatter keys</b>: the keys of the unit frontmatter the core does not read itself.</li>
-     * <li><b>Types</b>: the slot-bound input types {@code commit_message}, {@code path} and {@code list<path>}, and
-     * the parameter types {@code secret} and {@code schema}.</li>
+     * <li><b>Types</b>: the input types {@code text}, {@code commit_message}, {@code path} and {@code list<path>},
+     * and the parameter types {@code secret} and {@code schema}.</li>
      * <li><b>Placeholders</b>: every identifier of the parser of the product, as in the link ids
      * {@code id:<entity>} and {@code detour:<other>}.</li>
      * <li><b>Reserved words</b>: the reserved keywords of the product that are no keyword of the text format.</li>
@@ -86,7 +86,7 @@ public class PlanWords {
         }
         return words.outcomeClasses(STEPPED_OUT)
                 .frontmatterKeys(FRONTMATTER_KEYS)
-                .inputTypes("commit_message", "path", "list<path>")
+                .inputTypes("text", "commit_message", "path", "list<path>")
                 .parameterTypes("secret", "schema")
                 .placeholders(word -> IDENTIFIER.matcher(word).matches())
                 .reserved(ReservedKeywords.ALL.stream()

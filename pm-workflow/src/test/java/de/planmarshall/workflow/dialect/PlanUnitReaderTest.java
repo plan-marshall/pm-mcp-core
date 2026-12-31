@@ -205,6 +205,22 @@ class PlanUnitReaderTest {
         }
 
         @Test
+        @DisplayName("reads a bounded text input type as the parser does")
+        void readsTextInputTypeLikeTheParser() {
+            var mutation = new Mutations.Mutation(Mutations.CALLED, "input_type: int\n",
+                    "input_type: text[1..20]\n");
+            var text = mutation.text();
+
+            assertAll(
+                    () -> assertEquals(WorkflowParser.parse(mutation.resource(), text, UnitOrigin.PROJECT),
+                            PlanUnitReader.read(mutation.resource(), text, UnitOrigin.PROJECT),
+                            "both parsers build the same tree for text"),
+                    () -> assertEquals(Optional.empty(),
+                            PlanUnitReader.refusingRule(mutation.resource(), text, UnitOrigin.PROJECT),
+                            "the text input type is read without refusal"));
+        }
+
+        @Test
         @DisplayName("reads a placeholder other than entity as the parser does")
         void readsAnotherPlaceholderLikeTheParser() {
             var mutation = new Mutations.Mutation(Mutations.SESSION, "detour:<entity>", "detour:<other>");
