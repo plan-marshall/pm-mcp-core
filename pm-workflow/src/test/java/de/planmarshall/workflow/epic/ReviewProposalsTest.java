@@ -67,6 +67,7 @@ import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.workflow.epic.ReviewProposals.Accepted;
 import de.planmarshall.workflow.epic.ReviewProposals.Refused;
 import de.planmarshall.workflow.epic.ReviewProposals.Submitted;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -431,7 +432,7 @@ class ReviewProposalsTest {
     }
 
     @Test
-    @DisplayName("a submit on an ended epic is refused act_not_available")
+    @DisplayName("a submit on an ended epic is refused epic_ended")
     void submitOnAnEndedEpicIsRefused() throws Exception {
         var item = openFinding();
         Files.delete(headers.store());
@@ -441,7 +442,8 @@ class ReviewProposalsTest {
 
         var refused = assertInstanceOf(Refused.class, result, "the ended epic refuses the submit");
         assertAll("the ended epic",
-                () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.code(), "the act is not available"),
+                () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), refused.code(),
+                        "the refusal is epic_ended"),
                 () -> assertEquals(Optional.empty(), drafts.read(), "a refused submit writes no draft"));
     }
 

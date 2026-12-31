@@ -48,6 +48,7 @@ import de.planmarshall.workflow.epic.EpicLaunchability.Facts;
 import de.planmarshall.workflow.epic.EpicNextWork.NextPlanRequest;
 import de.planmarshall.workflow.epic.EpicNextWork.Outcome;
 import de.planmarshall.workflow.epic.EpicNextWork.RunRequest;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * {@link EpicNextWork} selects the closed outcome list in its fixed order, owns the operator-request queue, settings
@@ -132,10 +133,15 @@ class EpicNextWorkTest {
 
     private static NextPlanRequest nextPlanRequest(EpicHeader header, String terminalReason, EpicSettings settings,
             List<EpicQueueRow> rows, boolean confirmed) {
+        return nextPlanRequest(header, terminalReason, settings, rows, confirmed, false);
+    }
+
+    private static NextPlanRequest nextPlanRequest(EpicHeader header, String terminalReason, EpicSettings settings,
+            List<EpicQueueRow> rows, boolean confirmed, boolean projectReleased) {
         return NextPlanRequest.builder()
                 .header(header).machineTerminalReason(terminalReason).settings(settings).rows(rows)
                 .duplicatePositions(List.of()).launchFacts(facts()).declaredSurfaces(Map.of())
-                .footprints(Map.of()).confirmedOverScope(confirmed)
+                .footprints(Map.of()).confirmedOverScope(confirmed).projectReleased(projectReleased)
                 .at(AT).channel("cli").deviceId(null).build();
     }
 
@@ -745,12 +751,55 @@ class EpicNextWorkTest {
                     false));
 
             assertAll("the guard",
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, onTerminal.refusal(),
-                            "the terminal refusal is act_not_available"),
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, onReleased.refusal(),
-                            "the released refusal is act_not_available"),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), onTerminal.refusal(),
+                            "the terminal refusal is epic_ended"),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), onReleased.refusal(),
+                            "the released refusal is epic_ended"),
                     () -> assertInstanceOf(EpicNextWork.NoLaunchable.class, onActive,
                             "an active epic offers next plan"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("with the released project handed in it refuses project_released before epic_ended")
+        void projectReleasedGoesFirst() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var terminal = header(epicId, Lifecycle.TERMINAL, null);
+            var active = header(epicId, Lifecycle.ACTIVE, null);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var onTerminal = assertInstanceOf(EpicNextWork.Refused.class,
+                    next.nextPlan(nextPlanRequest(terminal, null, new EpicSettings(2, true, 0), List.of(), false,
+                            true)), "a terminal epic of a released project refuses next plan");
+            var onActive = assertInstanceOf(EpicNextWork.Refused.class,
+                    next.nextPlan(nextPlanRequest(active, null, new EpicSettings(2, true, 0), List.of(), false,
+                            true)), "an active epic of a released project refuses next plan");
+
+            assertAll("the released project refusal",
+                    () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), onTerminal.refusal(),
+                            "the terminal epic answers project_released"),
+                    () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), onActive.refusal(),
+                            "the active epic answers project_released"));
+            verify(sink);
+        }
+
+        @Test
+        @DisplayName("a next plan with only the archive flag set stays act_not_available")
+        void archiveFlagStaysActNotAvailable() {
+            var epicId = id("epic-");
+            ReportSink sink = createMock(ReportSink.class);
+            replay(sink);
+            var archivedFlag = header(epicId, Lifecycle.ACTIVE, AT);
+            var next = new EpicNextWork(PROJECT, epicId, sink, Map.of());
+
+            var refused = assertInstanceOf(EpicNextWork.Refused.class,
+                    next.nextPlan(nextPlanRequest(archivedFlag, null, new EpicSettings(2, true, 0), List.of(),
+                            false)), "an epic with only the archive flag set refuses next plan");
+
+            assertEquals(PlanActRefusal.ACT_NOT_AVAILABLE.wireName(), refused.refusal(),
+                    "the refusal stays act_not_available");
             verify(sink);
         }
 

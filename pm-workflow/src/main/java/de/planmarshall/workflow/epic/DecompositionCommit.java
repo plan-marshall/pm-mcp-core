@@ -31,6 +31,7 @@ import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicQueueRow;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
@@ -156,14 +157,16 @@ public final class DecompositionCommit {
     }
 
     /**
-     * @param header               the epic's header
+     * @param header                the epic's header
      * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
-     * @return the refusal code when the epic is ended, empty while it offers decompose again
+     * @param projectReleased       whether the project is released now, handed in by the caller
+     * @return the refusal code when the epic is ended or the project released, empty while it offers decompose again
      */
-    public static Optional<String> decomposeAgainRefusal(EpicHeader header, @Nullable String machineTerminalReason) {
+    public static Optional<String> decomposeAgainRefusal(EpicHeader header, @Nullable String machineTerminalReason,
+            boolean projectReleased) {
         Objects.requireNonNull(header, "header");
-        return EpicActGuard.offers(header, machineTerminalReason, EpicAct.DECOMPOSE_AGAIN)
-                ? Optional.empty() : Optional.of(EpicActGuard.ACT_NOT_AVAILABLE);
+        return EpicActGuard.refusal(header, machineTerminalReason, projectReleased, EpicAct.DECOMPOSE_AGAIN)
+                .map(PlanActRefusal::wireName);
     }
 
     /**
@@ -239,7 +242,7 @@ public final class DecompositionCommit {
     private EpicHeader writeHeader(DecompositionDraft draft) {
         return headers.update(current -> {
             if (current.lifecycle() == EpicHeader.Lifecycle.TERMINAL) {
-                throw new IllegalStateException(EpicActGuard.ACT_NOT_AVAILABLE);
+                throw new IllegalStateException(PlanActRefusal.EPIC_ENDED.wireName());
             }
             var intent = draft.intent() != null ? draft.intent() : current.intent();
             var workstreams = mergedWorkstreams(current.workstreams(), draft.workstreams());

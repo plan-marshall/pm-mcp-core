@@ -123,7 +123,7 @@ the acts that clear it are the hold's, both `PLAN-CL-17`'s (link:../adr/workflow
 == The Operator's Acts on a Plan's Activity
 
 PM-WF-23's pause and start of a plan (Runtime Lifecycle § Pausing and Starting a Plan) live beside the protocol, in
-`PlanActivityActs`. `pause(planId, point, channel, deviceId, at)` writes the plan's `pause` record — `now`,
+`PlanActivityActs`. `pause(planId, point, channel, deviceId, at, projectReleased)` writes the plan's `pause` record — `now`,
 `after_task` or `after_phase`, with `reached_at` stamped at once only for `now` — and audits the act with its channel
 and device in one `ScopeTransaction` under the plan's lock, so a crash between the status write and the audit leaves the
 old status readable. At the point `now` it additionally withdraws the plan's running tasks through
@@ -131,15 +131,17 @@ old status readable. At the point `now` it additionally withdraws the plan's run
 except in the merge path's non-waiting states (`MergeSection.STATES`), where the record stays `pausing` and nothing is
 withdrawn or cancelled; the engine holds and stamps `reached_at` when the plan leaves the section, and a worker end the
 port refuses is answered as `WorkersNotEnded`.
-`start(planId, channel, deviceId, at)` clears the record, so a withdrawn task is offered again and a job the pause
-cancelled enters its job again.
+`start(planId, channel, deviceId, at, projectReleased)` clears the record, so a withdrawn task is offered again and a job
+the pause cancelled enters its job again.
 
 The activity decides which act is offered, derived on read from the record: a running plan offers `pause`, a pausing or
-paused plan offers `start`, and an ended plan offers neither. An act the activity does not offer is a
-`PlanActivityActs.Result.Refused` naming the current activity and a `PlanActRefusal`: `act_not_available` with the
-activity, or `plan_ended` for an ended plan; a refused act writes nothing and is not audited. The act announces nothing —
-the `activity.changed` event and the operator endpoints belong to the assembly. The reasoning behind both choices is
-recorded in
+paused plan offers `start`, and an ended plan offers neither. The caller hands in whether the project is released now, as
+`StartGate` takes its lifecycle fact. An act the activity does not offer or a released project is a
+`PlanActivityActs.Result.Refused` naming the current activity and a `PlanActRefusal` from the one closed list —
+`plan_ended`, `epic_ended`, `project_released` and `act_not_available`: `act_not_available` with the activity,
+`plan_ended` for an ended plan, or `project_released` before both for a released project; a refused act writes nothing
+and is not audited. The act announces nothing — the `activity.changed` event and the operator endpoints belong to the
+assembly. The reasoning behind both choices is recorded in
 link:../adr/workflow-task/007-the-acts-live-in-the-engine-and-the-runtime-operations-are-a-port.adoc[ADR workflow-task 007].
 
 [#_a_chats_turn]
@@ -305,7 +307,8 @@ by link:../adr/workflow-task/010-the-fallback-answer-stays-durable-until-the-suc
 == The Operator's End of a Plan
 
 `PlanEndActs` carries the operator's end of a plan (PM-WF-23; State Catalogue § Cancelling and Abandoning Archive).
-`prepare` validates the operator's reason before any store is read, refuses an ended plan `plan_ended`, and answers the
+`prepare(planId, reason, channel, deviceId, pullRequest, at, projectReleased)` validates the operator's reason before any
+store is read, refuses an ended plan `plan_ended`, a released project `project_released` before it, and answers the
 confirmation facts: the outcome, the running work (the activity and the state it holds), the choice about an open pull
 request, and the reason. The classification is `PlanOutcome.classify` of `core.store`, one pure function over the plan's
 activity and its pending condition (link:../adr/workflow-task/008-an-end-is-classified-by-the-activity.adoc[ADR 008]).

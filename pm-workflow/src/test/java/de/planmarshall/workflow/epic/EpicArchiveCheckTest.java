@@ -59,6 +59,7 @@ import de.planmarshall.workflow.epic.EpicArchiveCheck.OpenItem;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Refused;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Request;
 import de.planmarshall.workflow.epic.EpicArchiveCheck.Through;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -183,7 +184,7 @@ class EpicArchiveCheckTest {
     class Guard {
 
         @Test
-        @DisplayName("refuses a terminal and a released epic and offers the active one")
+        @DisplayName("refuses a terminal and a released epic with epic_ended and offers the active one")
         void refusesEndedEpics() throws Exception {
             var check = new EpicArchiveCheck();
             var register = newRegister();
@@ -197,12 +198,32 @@ class EpicArchiveCheckTest {
 
             assertAll("the act guard",
                     () -> assertInstanceOf(Refused.class, terminal, "a terminal epic refuses the archive"),
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, ((Refused) terminal).refusal(),
-                            "the terminal refusal is act_not_available"),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), ((Refused) terminal).refusal(),
+                            "the terminal refusal is epic_ended"),
                     () -> assertInstanceOf(Refused.class, released, "a released epic refuses the archive"),
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, ((Refused) released).refusal(),
-                            "the released refusal is act_not_available"),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), ((Refused) released).refusal(),
+                            "the released refusal is epic_ended"),
                     () -> assertInstanceOf(Through.class, active, "an active epic passes the check"));
+        }
+
+        @Test
+        @DisplayName("a released project refuses the archive with project_released before epic_ended")
+        void refusesReleasedProject() throws Exception {
+            var check = new EpicArchiveCheck();
+            var register = newRegister();
+            var active = check.check(Request.builder().header(activeCompleted()).projectReleased(true)
+                    .rows(endedRows()).register(register).ledgerLanded(true).build());
+            var terminal = check.check(Request.builder().header(header(Lifecycle.TERMINAL,
+                    new CompletionReview(AT, Verdict.COMPLETE))).projectReleased(true)
+                    .rows(endedRows()).register(register).ledgerLanded(true).build());
+
+            assertAll("the released project guard",
+                    () -> assertInstanceOf(Refused.class, active, "an active epic of a released project is refused"),
+                    () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), ((Refused) active).refusal(),
+                            "the active epic refusal is project_released"),
+                    () -> assertInstanceOf(Refused.class, terminal, "a terminal epic of a released project is refused"),
+                    () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), ((Refused) terminal).refusal(),
+                            "the terminal epic refusal is project_released"));
         }
     }
 

@@ -227,14 +227,15 @@ public final class PlanEndActs implements ScopeEnd {
      * @param channel     the channel of the act: {@code cli} or {@code web}
      * @param deviceId    the paired device of a {@code web} act; {@code null} on the {@code cli} channel
      * @param pullRequest the operator's choice about an open pull request
-     * @param at          the instant of the act
+     * @param at              the instant of the act
+     * @param projectReleased whether the project is released now, handed in by the caller
      * @return the prepared end with its confirmation, or the refusal naming why the plan ends not
      * @throws NullPointerException     if a required argument is {@code null}
      * @throws IllegalArgumentException if the reason is blank, or the channel or the device lies outside the schema
      * @throws IllegalStateException    if the plan has no status document
      */
     public Decision prepare(String planId, String reason, ScopeEnd.Channel channel, @Nullable String deviceId,
-            PullRequestDisposition pullRequest, Instant at) {
+            PullRequestDisposition pullRequest, Instant at, boolean projectReleased) {
         Objects.requireNonNull(planId, PLAN_ID_ARGUMENT);
         Objects.requireNonNull(at, "at");
         requireReason(reason, null);
@@ -246,6 +247,9 @@ public final class PlanEndActs implements ScopeEnd {
             recover(lock, scope, planId);
             var status = store.read().orElseThrow(() -> new IllegalStateException(
                     "The plan %s has no status document".formatted(planId)));
+            if (projectReleased) {
+                return new Refused(PlanActRefusal.PROJECT_RELEASED);
+            }
             if (status.activity().isEmpty()) {
                 return new Refused(PlanActRefusal.PLAN_ENDED);
             }
