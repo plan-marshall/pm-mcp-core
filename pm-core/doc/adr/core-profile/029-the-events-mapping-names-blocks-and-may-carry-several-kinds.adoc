@@ -52,9 +52,10 @@ mapper answers at most 256 entries per line and documents it.
 == Consequences
 
 `ActivityEventMapping.kindOf` returns the list `kindsOf` in the closed kind order; the mapper, the pump, the profile
-verification and their tests read the list. The shipped profiles of `pm-api` (the clients') declare `blocks` for
-`claude` and for OpenCode 2.x; this repository's profile schema and validator accept them. The specification states the
-member and the two cases.
+verification and their tests read the list. The profiles of `pm-api` (the clients') are to declare `blocks` for
+`claude` and for OpenCode 2.x; that declaration is owed to the clients
+(`link:../../../../doc/plans/owed-outside.adoc[Owed Outside]`), and this repository's profile schema and validator
+accept it. The specification states the member and the two cases.
 
 == Source
 

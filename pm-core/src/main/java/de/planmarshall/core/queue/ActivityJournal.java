@@ -171,6 +171,7 @@ public final class ActivityJournal {
      */
     public void appendNext(String queueTaskId, IntFunction<ActivityEntry> entry) {
         appendNext(queueTaskId, entry, entries -> {
+        }, _ -> {
         });
     }
 
@@ -187,9 +188,27 @@ public final class ActivityJournal {
      */
     public void appendNext(String queueTaskId, IntFunction<ActivityEntry> entry,
             Consumer<List<ActivityEntry>> observer) {
+        appendNext(queueTaskId, entry, observer, _ -> {
+        });
+    }
+
+    /**
+     * Appends one entry as {@link #appendNext(String, IntFunction, Consumer)}, and calls the commit signal once the
+     * entry is written, before the transaction releases its locks: a lock cleanup that fails after the write does not
+     * undo the signal, so a retry resumes behind the committed entry.
+     *
+     * @param queueTaskId  the task whose journal receives the entry
+     * @param entry        builds the entry from its assigned sequence
+     * @param observer     reads the entries of the journal as they stand with the new one
+     * @param onCommitted  receives the written entry once the journal holds it
+     * @throws java.io.UncheckedIOException if the journal cannot be read or written
+     */
+    public void appendNext(String queueTaskId, IntFunction<ActivityEntry> entry,
+            Consumer<List<ActivityEntry>> observer, Consumer<ActivityEntry> onCommitted) {
         var file = journalPath(queueTaskId);
         Objects.requireNonNull(entry, ENTRY_LABEL);
         Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(onCommitted, "onCommitted");
         try {
             Files.createDirectories(file.getParent());
         } catch (IOException e) {
@@ -216,6 +235,7 @@ public final class ActivityJournal {
             } else {
                 appendLine(file, ActivityEntryCodec.write(built));
             }
+            onCommitted.accept(built);
         } catch (IOException e) {
             throw new UncheckedIOException("Activity journal cannot be written: " + file, e);
         }

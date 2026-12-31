@@ -1269,7 +1269,10 @@ entry stands twice; the reply of a chat is fed the joined text of the line's tex
 other entries in order, and the file-change observation runs once behind a line, not once per tool result. The
 `batchEntries` of the pump remembers how many entries of the line after `batchSkipped` were committed before a failed
 pass; it advances from the recorder's write callback once the journal holds the entry and before an off-track report
-can throw, so a retry resumes behind that entry too. The pump reads the lines
+can throw, so a retry resumes behind that entry too. `ActivityJournal.appendNext` calls that commit signal once the
+entry is written and before the lock transaction releases its locks, for an open and a closed append alike, so a
+cleanup failure after the write still leaves the checkpoint advanced. A retried batch registers the harness paths only
+of the lines whose take has not run yet, so a later write to a path an already observed line named is observed. The pump reads the lines
 unmasked (`JobLog.readRawLines`), because the stream is one JSON document per line: a mask laid over a line can break
 its document, and a mask over the read window let a quote that one event opened behind a credential label
 (`grep "password='"`) hide every event up to the next quote, uncounted. A raw line does not leave `runtime.worker`. What

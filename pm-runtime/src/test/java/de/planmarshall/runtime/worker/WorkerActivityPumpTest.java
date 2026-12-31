@@ -1522,6 +1522,80 @@ class WorkerActivityPumpTest {
     }
 
     @Test
+    @DisplayName("a lock close failure after the write does not repeat the entry on the retry")
+    void lockCleanupFailureAfterCommitDoesNotRepeatTheEntry(@TempDir Path base) {
+        LockTransaction first = createNiceMock(LockTransaction.class);
+        LockTransaction second = createNiceMock(LockTransaction.class);
+        second.close();
+        expectLastCall().andThrow(new IllegalStateException("close failed")).once();
+        replay(first, second);
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction()).andReturn(first).once();
+        expect(locks.openTransaction()).andReturn(second).once();
+        replay(locks);
+        var journal = blockJournal(base, locks);
+        var log = base.resolve("worker.log");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + text
+                + "\"},{\"type\":\"tool_use\",\"name\":\"read_file\",\"input\":{}}]}}");
+        var pump = blockPump(journal, null);
+        var jobLog = new JobLog(log);
+
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+                "the lock cleanup of the second entry fails after its write");
+        pump.pump(task, generation, 1, jobLog);
+
+        var entries = journal.entries(task);
+        assertAll("the retry after a lock cleanup failure",
+                () -> assertEquals(2, entries.size(), "the journal holds no repeated entry"),
+                () -> assertEquals(List.of(ActivityEntry.Kind.TEXT, ActivityEntry.Kind.TOOL_CALL),
+                        entries.stream().map(ActivityEntry::kind).toList(),
+                        "the entries keep the order of the line"));
+    }
+
+    @Test
+    @DisplayName("a retried batch does not re-register the paths of a line whose take ran")
+    void retriedBatchDoesNotReregisterCommittedLinesPaths(@TempDir Path base) {
+        var real = new FileLockManager(_ -> {
+        });
+        var opens = new AtomicInteger();
+        LockTransaction failing = createNiceMock(LockTransaction.class);
+        failing.acquire(anyObject());
+        expectLastCall().andThrow(new IllegalStateException("busy")).once();
+        replay(failing);
+        LockManager locks = createMock(LockManager.class);
+        expect(locks.openTransaction())
+                .andAnswer(() -> opens.getAndIncrement() == 3 ? failing : real.openTransaction()).anyTimes();
+        replay(locks);
+        var journal = blockJournal(base, locks);
+        var digestCalls = new AtomicInteger();
+        WorkTreeStatus status = createNiceMock(WorkTreeStatus.class);
+        expect(status.porcelainLines()).andStubReturn(Optional.of(List.of(" M " + file)));
+        expect(status.digest(file)).andStubAnswer(() -> Optional.of("d" + digestCalls.incrementAndGet()));
+        replay(status);
+        var observer = new FileChangeObserver(status);
+        var log = base.resolve("worker.log");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"tool_result\",\"id\":\"c1\",\"size\":7,"
+                + "\"failed\":false},{\"type\":\"file\",\"path\":\"" + file + "\"}]}}");
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + text
+                + "\"},{\"type\":\"tool_result\",\"id\":\"c2\",\"size\":8,\"failed\":false}]}}");
+        var pump = blockPump(journal, observer);
+        var jobLog = new JobLog(log);
+
+        assertThrows(IllegalStateException.class, () -> pump.pump(task, generation, 1, jobLog),
+                "the second line fails between its two entries");
+        pump.pump(task, generation, 1, jobLog);
+
+        var paths = journal.entries(task).stream().map(ActivityEntry::path).filter(file::equals).toList();
+        var runtime = journal.entries(task).stream()
+                .filter(entry -> entry.source() == ActivityEntry.Source.RUNTIME).toList();
+        assertAll("the retried batch observation",
+                () -> assertEquals(2, paths.size(), "the harness entry and the runtime entry both stand"),
+                () -> assertEquals(1, runtime.size(), "the second write to the path is observed"),
+                () -> assertEquals(ActivityEntry.Kind.FILE_CHANGED, runtime.getFirst().kind(),
+                        "the runtime entry records the changed file"));
+    }
+
+    @Test
     @DisplayName("an off-track report after the commit does not repeat the entry on the retry")
     void reportThrowingAfterCommitDoesNotRepeatTheEntry(@TempDir Path base) {
         var journal = blockJournal(base, plainLocks());

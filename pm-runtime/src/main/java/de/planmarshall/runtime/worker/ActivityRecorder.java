@@ -94,21 +94,22 @@ public final class ActivityRecorder {
         Objects.requireNonNull(onWritten, "onWritten");
         var facts = tasks.facts(queueTaskId).orElseThrow(() -> new TaskNotOpenException(queueTaskId));
         var at = clock.instant();
-        var written = new ActivityEntry[1];
+        var committed = new ActivityEntry[1];
         var detected = new ArrayList<ActivitySignal>();
         var key = queueTaskId + "#" + facts.attempt();
-        journal.appendNext(queueTaskId, seq -> {
-            written[0] = builder.seq(seq).attempt(facts.attempt()).at(at).build();
-            return written[0];
-        }, entries -> {
-            var raised = EnumSet.noneOf(RoleArtifact.OffTrackSignal.class);
-            raised.addAll(facts.alreadyRaised());
-            raised.addAll(OffTrackDetector.raisedOf(entries, facts.attempt()));
-            raised.addAll(reported.getOrDefault(key, Set.of()));
-            detected.addAll(detector.detect(facts.attempt(), entries, facts.role(), raised, facts.builds()));
-        });
-        var entry = SecretRedactor.redact(written[0]);
-        onWritten.accept(entry);
+        journal.appendNext(queueTaskId,
+                seq -> builder.seq(seq).attempt(facts.attempt()).at(at).build(),
+                entries -> {
+                    var raised = EnumSet.noneOf(RoleArtifact.OffTrackSignal.class);
+                    raised.addAll(facts.alreadyRaised());
+                    raised.addAll(OffTrackDetector.raisedOf(entries, facts.attempt()));
+                    raised.addAll(reported.getOrDefault(key, Set.of()));
+                    detected.addAll(detector.detect(facts.attempt(), entries, facts.role(), raised, facts.builds()));
+                }, entry -> {
+                    committed[0] = entry;
+                    onWritten.accept(entry);
+                });
+        var entry = committed[0];
         for (var signal : detected) {
             protocol.offTrack(WorkerProtocol.OffTrackReport.builder()
                     .generationId(generationId)
@@ -204,15 +205,34 @@ public final class ActivityRecorder {
      */
     public ActivityEntry appendClosed(String queueTaskId, int attempt,
             ActivityEntry.ActivityEntryBuilder builder) {
+        return appendClosed(queueTaskId, attempt, builder, _ -> {
+        });
+    }
+
+    /**
+     * Appends one entry of an attempt whose task closed and tells the caller once the journal holds it, before the
+     * transaction releases its locks.
+     *
+     * @param queueTaskId  the task
+     * @param attempt      the attempt the entry belongs to
+     * @param builder      the entry, without its sequence, attempt and instant
+     * @param onWritten    receives the entry as the journal wrote it
+     * @return the entry as the journal wrote it
+     */
+    public ActivityEntry appendClosed(String queueTaskId, int attempt,
+            ActivityEntry.ActivityEntryBuilder builder, Consumer<ActivityEntry> onWritten) {
         Objects.requireNonNull(queueTaskId, "queueTaskId");
         Objects.requireNonNull(builder, "builder");
+        Objects.requireNonNull(onWritten, "onWritten");
         var at = clock.instant();
-        var written = new ActivityEntry[1];
-        journal.appendNext(queueTaskId, seq -> {
-            written[0] = builder.seq(seq).attempt(attempt).at(at).build();
-            return written[0];
-        });
-        return SecretRedactor.redact(written[0]);
+        var committed = new ActivityEntry[1];
+        journal.appendNext(queueTaskId, seq -> builder.seq(seq).attempt(attempt).at(at).build(),
+                entries -> {
+                }, entry -> {
+                    committed[0] = entry;
+                    onWritten.accept(entry);
+                });
+        return committed[0];
     }
 
     /**

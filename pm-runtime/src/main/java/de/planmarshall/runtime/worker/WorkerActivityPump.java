@@ -587,11 +587,16 @@ public final class WorkerActivityPump {
             batchObserved = 0;
         }
         var appended = 0;
-        // Register the batch's harness paths before the first take of the batch: a harness line that follows an earlier
-        // tool_result of the same batch names a write the take already sees, so the runtime would append the same write
-        // a second time. Registering them first makes one write one entry whichever line of the batch reported it.
+        // Register the remaining lines' harness paths before the first take of the batch: a harness line that follows an
+        // earlier tool_result of the same batch names a write the take already sees, so the runtime would append the
+        // same write a second time. A retry does not register the paths of lines whose take already ran, so a later
+        // write to a path those lines named is still observed.
+        var lineIndex = 0;
         for (var line : lines.lines()) {
-            mapper.changedPaths(line).forEach(this::observerReported);
+            lineIndex++;
+            if (lineIndex > batchSkipped) {
+                mapper.changedPaths(line).forEach(this::observerReported);
+            }
         }
         var index = 0;
         for (var line : lines.lines()) {
@@ -635,11 +640,10 @@ public final class WorkerActivityPump {
             var entry = builder(mapped.get(position));
             var committed = position + 1;
             if (closed) {
-                recorder.appendClosed(queueTaskId, attempt, entry);
-                // Committed: a retry of a failed line resumes behind this entry.
-                batchEntries = committed;
+                // Committed: a retry of a failed line resumes behind this entry, before any lock cleanup can throw.
+                recorder.appendClosed(queueTaskId, attempt, entry, _ -> batchEntries = committed);
             } else {
-                // Committed: a retry of a failed line resumes behind this entry, before any off-track report can throw.
+                // Committed: a retry of a failed line resumes behind this entry, before any report or close can throw.
                 recorder.append(queueTaskId, generationId, entry, _ -> batchEntries = committed);
             }
             appended++;
@@ -765,14 +769,13 @@ public final class WorkerActivityPump {
                 .kind(ActivityEntry.Kind.MODEL_DIFFERS)
                 .launchModel(change.launch())
                 .servedModel(change.served());
+        // The watch advances once the entry is committed, before a cleanup failure can reach us: a failed write leaves
+        // the change pending, and the retry of the same line offers it again instead of losing it.
         if (closed) {
-            recorder.appendClosed(queueTaskId, attempt, entry);
+            recorder.appendClosed(queueTaskId, attempt, entry, _ -> watch.recorded());
         } else {
-            recorder.append(queueTaskId, generationId, entry);
+            recorder.append(queueTaskId, generationId, entry, _ -> watch.recorded());
         }
-        // The watch advances only after the entry is written: a failed write leaves the change pending, and the retry of
-        // the same line offers it again instead of losing it.
-        watch.recorded();
         return true;
     }
 

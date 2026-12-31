@@ -31,7 +31,10 @@ words stay on the `PartAnswer` for the route to hand to the interpretation as be
 
 `AnswerBodyReader.read(byte[])` turns the body into `AnswerBody.Parts(revision, Map<String, PartAnswer>)`, or into
 `AnswerBody.NoneFits(revision)` or `AnswerBody.Later(revision)`. An integral decimal spelling of the revision (`1.0`,
-`1e0`) is the same integer; a fractional or non-numeric one is refused. The body is bounded at
+`1e0`) is the same integer; a fractional or non-numeric one is refused. A numeric answer value is a `value` within the
+signed 64-bit range, the schema's `minimum` and `maximum` beside `type` (the parser's integer bound), accepted in either
+spelling and refused at its pointer when outside it, so `9223372036854775808` and `9223372036854775808.0` are treated
+alike. The body is bounded at
 `AnswerBodyReader.MAX_BODY_BYTES` (65,536 bytes) and at `AnswerBodyReader.MAX_PARTS` (6) parts. Every refusal is an
 `AnswerBodyRefusal` naming the JSON Pointer of the member and a detail free of the operator's text: an unknown member
 (`channel` and `device_id` among them), a body over the bound, a malformed or duplicate JSON member (whose pointer the
@@ -39,7 +42,7 @@ parser keeps), a part twice on the same question id, options and a value togethe
 malformed revision, branch key, value or text, and a body naming none or more than one of `parts`, `none_fits` and
 `later`. The schema is a wire contract without `format_version`; its
 pin in `ConfigFileKindPinTest` is unversioned and names this ADR and the schema's new digest
-`9eade7e36e688fbab0f43417dc11033aef8c723c359ff5a267e3e7d1974693a9`.
+`61428a96a197c5c35a3e3814a534fdb03d4c37aecaee6e3225b9cf7116b04e6d`.
 
 == Alternatives Considered
 

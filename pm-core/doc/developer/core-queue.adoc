@@ -103,7 +103,10 @@ journal itself (link:../adr/core-queue/006-the-journal-lock-is-a-sibling-file.ad
 before the next append, and keeps the compiled bound of 5,000 entries by dropping the oldest `text` entries first and
 never a server entry; a journal whose excess lies in server entries alone keeps them, because a server entry is never
 cut. It masks the entry it writes and offers `archiveInto(task, directory)` and `delete(task)` for the plan's archive
-and its cleanup (link:../adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR 008]).
+and its cleanup (link:../adr/core-queue/008-the-journal-masks-at-its-write-boundary.adoc[ADR 008]). `appendNext` takes
+the entry builder, an observer of the journal's entries with the new one (where the off-track signals are evaluated)
+and a commit signal that receives the written entry once the journal holds it and before the transaction releases its
+locks; a lock cleanup that fails after the write therefore does not hide the committed entry from a retrying caller.
 
 `ActivityEventMapping` and `SecretRedactor`::
 The projection of the profile's `headless.events` block (`ActivityEventMapping`) and the redaction of what the journal

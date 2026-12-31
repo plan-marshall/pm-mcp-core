@@ -178,6 +178,10 @@ public final class ActivityEventMapper {
                                 open = leavesKeyBlockOpen(element, mapping.kinds().get(kind), open);
                             } else if (kind == ActivityEntry.Kind.TURN) {
                                 turnFromBlock = true;
+                                if (lineTurn) {
+                                    // The block supplied the line turn, so the reserved slot is free again.
+                                    limit = MAX_ENTRIES_PER_LINE;
+                                }
                             }
                         }
                     }

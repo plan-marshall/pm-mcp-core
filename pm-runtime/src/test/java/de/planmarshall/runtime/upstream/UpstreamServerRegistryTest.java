@@ -521,6 +521,7 @@ class UpstreamServerRegistryTest {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var spawned = new AtomicReference<Process>();
+        var launchFailure = new AtomicReference<Throwable>();
         var thread = Thread.ofVirtual().start(() -> {
             try {
                 spawned.set(pool.registry.launch(reservation, id, pool.termination, () -> {
@@ -536,8 +537,8 @@ class UpstreamServerRegistryTest {
                     return new ProcessBuilder("/bin/sh", UpstreamFixture.fixtureServer().toString())
                             .redirectError(ProcessBuilder.Redirect.DISCARD).start();
                 }));
-            } catch (IOException | IllegalStateException _) {
-                // the assertions read what the launch left behind
+            } catch (IOException | IllegalStateException failure) {
+                launchFailure.set(failure);
             }
         });
         try {
@@ -548,6 +549,9 @@ class UpstreamServerRegistryTest {
             var afterSpawn = pool.registry.running();
 
             assertAll("the spawning reservation",
+                    () -> assertFalse(thread.isAlive(), "the launch thread has completed"),
+                    () -> assertTrue(launchFailure.get() == null, "the launch completed without a failure"),
+                    () -> assertTrue(spawned.get() != null, "the launch returned the spawned process"),
                     () -> assertTrue(duringSpawn.isPresent(), "the registry is readable during the spawn"),
                     () -> assertTrue(duringSpawn.orElseThrow().contains(new DrainParticipant.Running(
                                     DrainParticipant.Kind.SERVER, id, owner.id())),

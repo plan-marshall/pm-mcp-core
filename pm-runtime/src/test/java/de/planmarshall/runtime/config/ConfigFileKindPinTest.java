@@ -79,7 +79,7 @@ class ConfigFileKindPinTest {
                 Pin.of("fe8937a27a9a083b3eb7269db7f016455980d713e4e050bb77f83c17c3d97b54"));
         pins.put("de/planmarshall/runtime/question/question-answer.schema.json",
                 Pin.unversioned("the answer body is a wire schema without format_version; decided by ADR runtime-question/009",
-                        "9eade7e36e688fbab0f43417dc11033aef8c723c359ff5a267e3e7d1974693a9"));
+                        "61428a96a197c5c35a3e3814a534fdb03d4c37aecaee6e3225b9cf7116b04e6d"));
         pins.put("de/planmarshall/runtime/lsp/language-server-v1.schema.json",
                 Pin.unversioned("a language-server record is a type plus codec, not a versioned file kind",
                         "65ea5affe105223a7b2a5a4e386e27d286274eb833402a6dc5d2b1cd5db9d419"));

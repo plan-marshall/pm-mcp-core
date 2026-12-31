@@ -58,6 +58,8 @@ public class AnswerBodyReader {
     private static final int MAX_OWN_WORDS = 4000;
     private static final int MAX_NOTE = 2000;
     private static final int MAX_BRANCH_KEYS = 64;
+    private static final BigDecimal MIN_NUMBER = BigDecimal.valueOf(Long.MIN_VALUE);
+    private static final BigDecimal MAX_NUMBER = BigDecimal.valueOf(Long.MAX_VALUE);
 
     private static final String REVISION = "revision";
     private static final String PARTS = "parts";
@@ -342,6 +344,9 @@ public class AnswerBodyReader {
             BigDecimal number = node.get().decimalValue().orElse(null);
             if (number == null) {
                 throw refused(at, "is neither a text nor a number");
+            }
+            if (number.compareTo(MIN_NUMBER) < 0 || number.compareTo(MAX_NUMBER) > 0) {
+                throw refused(at, "is outside the numeric range");
             }
             return Optional.of(new AnswerValue.Numeric(number));
         }

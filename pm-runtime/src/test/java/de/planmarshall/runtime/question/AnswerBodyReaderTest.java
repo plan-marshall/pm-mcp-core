@@ -142,6 +142,25 @@ class AnswerBodyReaderTest {
     }
 
     @Test
+    @DisplayName("a numeric value in the signed 64-bit range is accepted in either spelling")
+    void numericValueRange() {
+        var decimalMax = assertInstanceOf(AnswerBody.Parts.class,
+                read("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\","
+                        + "\"value\":9223372036854775807.0}]}"),
+                "the decimal maximum gives the part").parts().get("Q-001");
+        var integerMin = assertInstanceOf(AnswerBody.Parts.class,
+                read("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\","
+                        + "\"value\":-9223372036854775808}]}"),
+                "the integer minimum gives the part").parts().get("Q-001");
+
+        assertAll("the numeric value range",
+                () -> assertEquals(new AnswerValue.Numeric(new BigDecimal("9223372036854775807.0")),
+                        decimalMax.value(), "the decimal maximum is read as the same value"),
+                () -> assertEquals(new AnswerValue.Numeric(new BigDecimal("-9223372036854775808")),
+                        integerMin.value(), "the integer minimum is read"));
+    }
+
+    @Test
     @DisplayName("a whole-decision body answers none fits or later")
     void wholeDecisionAnswers() {
         assertAll(
@@ -203,6 +222,9 @@ class AnswerBodyReaderTest {
                         "a branch key named twice"),
                 Arguments.of("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"value\":true}]}",
                         "/parts/0/value", "a boolean value"),
+                Arguments.of("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\","
+                        + "\"value\":9223372036854775808.0}]}", "/parts/0/value",
+                        "a decimal value outside the signed 64-bit range"),
                 Arguments.of("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"own_words\":\"\"}]}",
                         "/parts/0/own_words", "empty own words"),
                 Arguments.of("{\"revision\":1,\"parts\":[{\"question_id\":\"Q-001\",\"branch_keys\":[\"light\"],"

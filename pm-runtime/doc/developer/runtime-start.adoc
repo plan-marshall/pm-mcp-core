@@ -1093,12 +1093,9 @@ heartbeats (`DRIVE_LOOP`, `PERIODIC_SWEEP`) — <<_the_self_watch>>.
 alone (link:{docs}/user/operator.adoc#relay-version-mismatch[User Guide § Relay Version Mismatch]).
 |===
 
-Every log message of the package is a `LogRecord` of `RuntimeLogMessages` (prefix `PM_RUNTIME`): `PM_RUNTIME-12` to
-`PM_RUNTIME-18`, `PM_RUNTIME-29`, `PM_RUNTIME-32` to `PM_RUNTIME-34`, `PM_RUNTIME-108` to
-`PM_RUNTIME-115`, `PM_RUNTIME-121`, `PM_RUNTIME-135`, `PM_RUNTIME-136`, `PM_RUNTIME-156`, `PM_RUNTIME-157` and
-`PM_RUNTIME-203` to `PM_RUNTIME-205`
-(link:../../../doc/LogMessages.adoc[Log Messages]). The one exception is the DEBUG line of `PeriodicSweep` for a
-skipped project.
+Every log message of the package is a `LogRecord` of `RuntimeLogMessages` (prefix `PM_RUNTIME`; the complete generated
+listing is link:../../../doc/LogMessages.adoc[Log Messages]). The one exception is the DEBUG line of `PeriodicSweep` for
+a skipped project.
 
 The closed set and order of the eleven recovery steps are `RecoveryStep.Name`'s; this guide does not repeat them. The two
 enrolment steps come first (link:runtime-enrolment.adoc#_the_enrolment_steps_of_the_recovery[`runtime.enrolment`]) and

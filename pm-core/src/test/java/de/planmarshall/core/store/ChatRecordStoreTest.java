@@ -184,7 +184,12 @@ class ChatRecordStoreTest {
                 return "recorded";
             }));
             assertTrue(entered.await(10, TimeUnit.SECONDS), "the action holds the subject lock");
-            var closing = executor.submit(() -> secondStore.close(subject, scope, State.ENDED));
+            var closeStarted = new CountDownLatch(1);
+            var closing = executor.submit(() -> {
+                closeStarted.countDown();
+                return secondStore.close(subject, scope, State.ENDED);
+            });
+            assertTrue(closeStarted.await(10, TimeUnit.SECONDS), "the close task has started");
             assertThrows(TimeoutException.class, () -> closing.get(200, TimeUnit.MILLISECONDS),
                     "the close waits for the action's lock");
             release.countDown();

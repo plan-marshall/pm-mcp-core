@@ -511,6 +511,40 @@ class ActivityEventMapperTest {
     }
 
     @Test
+    @DisplayName("a block turn releases the slot reserved for the line turn")
+    void blockTurnReleasesTheReservedSlot() {
+        var mapping = ActivityEventMapping.of(JsonDocument.parse("""
+                {
+                  "kind_pointer": "/type",
+                  "blocks": { "pointer": "/message/content", "kind_pointer": "/type" },
+                  "kinds": {
+                    "text": { "match": ["text"], "text": "/text" },
+                    "tool_call": { "match": ["tool_use"], "tool": "/name", "target": [] },
+                    "tool_result": { "match": ["tool_result"], "size": "/size", "is_error": null },
+                    "file_changed": { "match": ["file"], "path": "/path" },
+                    "turn": { "match": ["assistant", "result"], "stop_reason": null }
+                  }
+                }
+                """.getBytes(StandardCharsets.UTF_8), "events")).orElseThrow();
+        var mapper = new ActivityEventMapper(mapping, USAGE);
+        var line = new StringBuilder("{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"result\"}");
+        for (var index = 0; index < ActivityEventMapper.MAX_ENTRIES_PER_LINE - 1; index++) {
+            line.append(",{\"type\":\"text\",\"text\":\"x\"}");
+        }
+        line.append("]}}");
+
+        var mapped = mapper.map(line.toString());
+
+        assertAll("the released slot of a block turn",
+                () -> assertEquals(ActivityEventMapper.MAX_ENTRIES_PER_LINE, mapped.size(),
+                        "the block turn frees the reserved entry slot"),
+                () -> assertEquals(ActivityEntry.Kind.TURN, mapped.getFirst().kind(),
+                        "the block turn stays the first entry"),
+                () -> assertEquals(ActivityEntry.Kind.TEXT, mapped.getLast().kind(),
+                        "the last text entry is admitted"));
+    }
+
+    @Test
     @DisplayName("the whole text joins the texts of the blocks in order")
     void wholeTextJoinsBlocks() {
         var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"" + shortText

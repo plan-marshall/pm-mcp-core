@@ -208,8 +208,9 @@ that gives only `own_words` carries them for the interpretation as before. The b
 repeats no text of the operator: an unknown member (`channel` and `device_id` among them), a body over the bound, a
 malformed JSON member (the parser's pointer is kept for a repeated member), a question answered twice, options and a
 value together, neither of them and no own words, a malformed revision (an integral decimal spelling such as `1.0` or
-`1e0` is accepted, a fractional one refused), branch key, value or text, and a body naming none or more than one of
-`parts`, `none_fits` and `later`.
+`1e0` is accepted, a fractional one refused), a numeric value outside the signed 64-bit range (the schema's `minimum`
+and `maximum`, accepted in either spelling so the parser's integer bound and decimal values agree), branch key, value
+or text, and a body naming none or more than one of `parts`, `none_fits` and `later`.
 
 == Testing
 

@@ -763,34 +763,29 @@ class RuntimeDrainTest {
         };
         var announced = new CopyOnWriteArrayList<RuntimeLifecycle.Draining>();
         var calls = new AtomicInteger();
+        var announcedOnce = new CountDownLatch(1);
         var drain = new RuntimeDrain(paths, lock, List.of(participant), timeout, clock,
                 RuntimeDrain.Ask.operator(StopAction.DRAIN, PostStopAction.EXIT));
         drain.setListener(changed -> {
-            if (calls.getAndIncrement() == 0) {
+            if (calls.incrementAndGet() == 1) {
                 throw new IllegalStateException(failure);
             }
             announced.add(changed);
+            announcedOnce.countDown();
         });
         var thread = Thread.ofVirtual().start(drain::drain);
         assertTrue(entered.await(10, TimeUnit.SECONDS), "the drain must reach the wait for quiet");
 
         items.set(List.of(first, second));
         instant.set(now.plusSeconds(1));
-        drain.pollRunning();
-        var afterFailed = announced.size();
-        drain.pollRunning();
-        var afterRetried = announced.size();
+        assertTrue(announcedOnce.await(10, TimeUnit.SECONDS), "the watcher retries the failed announcement");
         release.countDown();
         thread.join(TimeUnit.SECONDS.toMillis(10));
-        items.set(List.of());
-        instant.set(now.plusSeconds(30));
-        drain.pollRunning();
 
         assertAll("a failed running-list announcement",
-                () -> assertEquals(0, afterFailed, "a failed announcement records nothing"),
-                () -> assertEquals(1, afterRetried, "the retry announces the changed list"),
+                () -> assertEquals(2, calls.get(), "the listener is called twice"),
+                () -> assertEquals(1, announced.size(), "the retry announces the changed list"),
                 () -> assertEquals(2, announced.getFirst().running().size(), "the retried list holds both items"),
-                () -> assertEquals(1, announced.size(), "no announcement follows the drain's end"),
                 () -> LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
                         WARN.RUNNING_LIST_ANNOUNCEMENT_FAILED.format(failure)));
     }
