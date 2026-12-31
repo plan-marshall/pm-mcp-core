@@ -250,9 +250,9 @@ final class Projection {
             }
         }
         var index = 0;
-        for (var entry : unit.entries().entrySet()) {
+        for (var entry : unit.entries()) {
             var place = index < places.size() ? places.get(index) : Clauses.location(unit.location());
-            bindings.put(entry.getKey(), new WorkflowDefinition.EntryBinding(name(entry.getValue(),
+            bindings.put(entry.name(), new WorkflowDefinition.EntryBinding(name(entry.state(),
                     new Location(unit.location().resource(), place.line(), place.column())), place));
             index++;
         }
