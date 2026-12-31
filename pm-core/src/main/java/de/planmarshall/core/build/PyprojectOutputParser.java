@@ -94,10 +94,13 @@ public class PyprojectOutputParser {
 
     private static final Pattern RUFF_DETECT = Pattern.compile("\\.py:\\d+:\\d+: [A-Z]+\\d+");
 
+    @SuppressWarnings("java:S8786") // bounded log lines; the recorded fixtures pin its behaviour
     private static final Pattern RUFF_FULL_DETECT =
-            Pattern.compile("^\\s*-->\\s+.+\\.py:\\d+:\\d+\\s*$", Pattern.MULTILINE);
+            Pattern.compile("^[ \\t]*-->[ \\t]+.+\\.py:\\d+:\\d+[ \\t]*$", Pattern.MULTILINE);
 
-    private static final Pattern RUFF_FULL_LOCATION = Pattern.compile("^\\s*-->\\s+(.+\\.py):(\\d+):(\\d+)\\s*$");
+    @SuppressWarnings("java:S8786") // bounded log lines; the recorded fixtures pin its behaviour
+    private static final Pattern RUFF_FULL_LOCATION =
+            Pattern.compile("^[ \\t]*-->[ \\t]+(.+\\.py):(\\d+):(\\d+)[ \\t]*$");
 
     private static final Pattern RUFF_FULL_TITLE = Pattern.compile("^([A-Z]+\\d+) (.+)$");
 
@@ -612,19 +615,15 @@ public class PyprojectOutputParser {
     private static void addFullRuffDiagnostics(List<String> lines, List<Diagnostic> diagnostics, Set<String> seen) {
         for (int index = 1; index < lines.size(); index++) {
             Matcher location = RUFF_FULL_LOCATION.matcher(lines.get(index));
-            if (!location.matches()) {
-                continue;
-            }
-            String title = lines.get(index - 1).strip();
-            if (!RUFF_FULL_TITLE.matcher(title).matches()) {
-                continue;
-            }
-            Integer number = integer(location.group(2));
-            if (number != null) {
-                add(diagnostics, seen, Diagnostic.builder().file(location.group(1)).line(number)
-                        .column(integer(location.group(3)))
-                        .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
-                        .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
+            if (location.matches()) {
+                String title = lines.get(index - 1).strip();
+                Integer number = integer(location.group(2));
+                if (RUFF_FULL_TITLE.matcher(title).matches() && number != null) {
+                    add(diagnostics, seen, Diagnostic.builder().file(location.group(1)).line(number)
+                            .column(integer(location.group(3)))
+                            .message(DiagnosticCollector.storedOrEmpty(title).orElse(NO_VISIBLE_MESSAGE))
+                            .category(Category.LINT_ERROR).severity(Severity.ERROR).build());
+                }
             }
         }
     }

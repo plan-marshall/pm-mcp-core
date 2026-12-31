@@ -391,7 +391,8 @@ The per-kind schema pins live in the three modules as `ConfigFileKindPinTest` (`
 `pm-workflow`) over one shared check, `SchemaPins` of `pm-core:tests`
 (link:../../../doc/adr/012-generator-artifacts.adoc[ADR 012]). Each table pins one `(path, format_version, digest)` per
 schema. An edit without a new pin fails the digest check, and a schema without a `format_version` needs a stated reason.
-The population is every `*.schema.json` of the module: a pinned schema that is not on disk and an empty table all fail.
+The population is every `*.schema.json` under the module's `src/main/resources` (test resources are not pinned): a
+pinned schema that is not on disk and an empty table all fail.
 No test reads the table of
 link:../../../doc/specification/domain-extensions/06-configuration.adoc#config-file-kinds[Configuration File Kinds], as
 link:../../../doc/implementation-watch/store-schemas.adoc#PM-WATCH-STORE-65[PM-WATCH-STORE-65] says already: a kind the

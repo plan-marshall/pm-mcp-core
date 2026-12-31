@@ -195,6 +195,7 @@ public class JestOutputParser {
         private @Nullable String module;
         private boolean sawExecutedTest;
         private boolean rejected;
+        private boolean sawBlock;
         private boolean inBlock;
         private @Nullable String blockTitle;
         private boolean blockStartsALine;
@@ -204,6 +205,7 @@ public class JestOutputParser {
             module = failedModule;
             sawExecutedTest = false;
             rejected = false;
+            sawBlock = false;
             inBlock = false;
             blockTitle = null;
             blockFirstLine = null;
@@ -213,6 +215,7 @@ public class JestOutputParser {
             String stripped = line.strip();
             if (module != null && stripped.startsWith(TEST_MARKER)) {
                 finalizeBlock();
+                sawBlock = true;
                 inBlock = true;
                 blockTitle = stripped.substring(TEST_MARKER.length()).strip();
                 blockStartsALine = line.startsWith(TEST_MARKER);
@@ -266,13 +269,14 @@ public class JestOutputParser {
             if (!rejected) {
                 if (sawExecutedTest) {
                     modules.add(module);
-                } else {
+                } else if (!sawBlock) {
                     unverifiedInRun.add(module);
                 }
             }
             module = null;
             sawExecutedTest = false;
             rejected = false;
+            sawBlock = false;
         }
 
         private static boolean isSuiteLoadErrorLine(String stripped) {

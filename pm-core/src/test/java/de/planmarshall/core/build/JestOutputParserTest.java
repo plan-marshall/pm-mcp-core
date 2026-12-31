@@ -530,7 +530,40 @@ class JestOutputParserTest extends ParsedBuildPortedTest {
 
                         Test Suites: 1 failed, 1 total
                         Tests:       1 failed, 1 total
-                        """, ExaminedPopulation.of(List.of("src"))));
+                        """, ExaminedPopulation.of(List.of("src"))),
+                Arguments.of("an output-only FAIL suite is no fallback candidate beside a failing summary", """
+                        FAIL idle/a.test.js
+                          ● Console
+
+                            console.log
+                              hello
+
+                        FAIL actual/b.test.js
+                          ● fails
+
+                            expect(received).toBe(expected)
+
+                              at Object.x (actual/b.test.js:1:1)
+
+                        Test Suites: 2 failed, 2 total
+                        Tests:       1 failed, 1 total
+                        """, ExaminedPopulation.of(List.of("actual"))),
+                Arguments.of("a warning-only FAIL suite is no fallback candidate beside a failing summary", """
+                        FAIL idle/w.test.js
+                        ● Validation Warning:
+
+                          Unknown option "unknownOption".
+
+                        FAIL actual/b.test.js
+                          ● fails
+
+                            expect(received).toBe(expected)
+
+                              at Object.x (actual/b.test.js:1:1)
+
+                        Test Suites: 2 failed, 2 total
+                        Tests:       1 failed, 1 total
+                        """, ExaminedPopulation.of(List.of("actual"))));
     }
 
     @ParameterizedTest(name = "{0}")
