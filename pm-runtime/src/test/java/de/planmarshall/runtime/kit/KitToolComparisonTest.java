@@ -330,6 +330,34 @@ class KitToolComparisonTest {
     }
 
     @Test
+    @DisplayName("a prepared intent of a committed refusal is promoted before a readmission changes the entry")
+    void preparedIntentIsPromotedBeforeReadmission() throws Exception {
+        var recorded = KitItemFixtures.tool("navigate");
+        registeredServer(recorded);
+        fixture.registry.refuse(serverId, KitToolComparison.TOOLS_CHANGED, entry -> true);
+        var refused = fixture.registry.read().registered().get(serverId);
+        var staleId = "018f0000-0000-7000-8000-000000000001";
+        var intent = fixture.registry.auditIntentFile();
+        var prepared = intent.resolveSibling(intent.getFileName() + ".prepared");
+        Files.writeString(prepared, "{\"format_version\":1,\"owed_events\":[{\"event\":\"kit_tools_changed\","
+                + "\"category\":\"security\",\"outcome\":\"refused\",\"details\":{\"item_id\":\"" + serverId
+                + "\",\"tools\":[\"navigate\"],\"transaction_id\":\"" + staleId + "\"}}]}");
+        var active = refused.toBuilder().status(KitStatus.active()).build();
+
+        fixture.registry.update(active, fixture.registry.read().revision());
+        var delivered = fixture.registry.deliverOwedAudit(AuditSinkDoubles.recording(events));
+
+        assertAll("The prepared intent before readmission",
+                () -> assertFalse(Files.exists(prepared), "the prepared intent is promoted"),
+                () -> assertEquals(1, delivered.size(), "one committed record is handed over"),
+                () -> assertEquals(staleId, delivered.getFirst().details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                        "the prepared record was preserved"),
+                () -> assertEquals(KitStatus.active(), fixture.registry.read().registered().get(serverId).status(),
+                        "the readmitted server is active"),
+                () -> assertFalse(Files.exists(intent), "the intent is closed"));
+    }
+
+    @Test
     @DisplayName("a refused audit append keeps the record owed and the next comparison delivers it once")
     void failedAppendIsDeliveredOnNextComparison() {
         var recorded = KitItemFixtures.tool("navigate");

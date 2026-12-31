@@ -513,8 +513,8 @@ marker's lock is held, and a marker whose lock is free is stale
 schema, annotations by JSON value; added tools and another member order are no change). A change prepares one
 `kit_tools_changed` audit record with a transaction id in `kit/registry.json.audit-intent.prepared` under the
 registry's lock before the refusal and promotes it to `kit/registry.json.audit-intent` after the registry write
-committed; it hands it over after the refusal and retries an owed hand-over at the start of the next comparison when
-the sink refused it (link:../adr/runtime-kit/022-the-tool-comparison-compares-recorded-tools-by-value-and-audits-the-change.adoc[ADR runtime-kit/022]).
+committed, also before the next registry change after a crash; it hands it over after the refusal and retries an owed
+hand-over at the start of the next comparison when the sink refused it (link:../adr/runtime-kit/022-the-tool-comparison-compares-recorded-tools-by-value-and-audits-the-change.adoc[ADR runtime-kit/022]).
 `KitProgramRefusal` implements the upstream port: every registered server of the template and pin that is not already
 refused becomes `program_unverified` (link:../adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]).
 `KitNeedsOperator(registry, origin)` contributes the kind `kit_refused` for the machine or one project.

@@ -112,15 +112,16 @@ final class KitDocumentFile<D> {
      * @throws StoreRefusal     if the next document could not be read back
      */
     D change(long revision, UnaryOperator<D> change) {
-        return change(revision, change, null, null, null);
+        return change(revision, change, null, null, null, null);
     }
 
     /**
-     * Changes the document, and runs write hooks inside the same transaction around the replacement.
+     * Changes the document, and runs hooks inside the same transaction around the change and the replacement.
      *
      * @param revision    the revision the caller read
      * @param change      makes the next document from the current one, at the next revision; a refusal it throws
      *                    leaves the file as it is
+     * @param beforeChange an action run under the lock before the document change is applied, or {@code null}
      * @param beforeWrite an action run before the store is replaced, or {@code null}
      * @param afterWrite  an action run after the store was replaced, also when the write threw after the replacement,
      *                    or {@code null}
@@ -129,14 +130,18 @@ final class KitDocumentFile<D> {
      * @throws SettingsConflict if the document holds another revision
      * @throws StoreRefusal     if the next document could not be read back
      */
-    D change(long revision, UnaryOperator<D> change, @Nullable Consumer<LockTransaction> beforeWrite,
-            @Nullable Consumer<LockTransaction> afterWrite, @Nullable Consumer<LockTransaction> onFailure) {
+    D change(long revision, UnaryOperator<D> change, @Nullable Consumer<LockTransaction> beforeChange,
+            @Nullable Consumer<LockTransaction> beforeWrite, @Nullable Consumer<LockTransaction> afterWrite,
+            @Nullable Consumer<LockTransaction> onFailure) {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             var current = storeFile.read(transaction).map(this::parse).orElse(absent);
             var currentRevision = format.revision().applyAsLong(current);
             if (currentRevision != revision) {
                 throw new SettingsConflict(storeFile.store(), revision, currentRevision, current);
+            }
+            if (beforeChange != null) {
+                beforeChange.accept(transaction);
             }
             var next = change.apply(current);
             var written = format.write().apply(next);

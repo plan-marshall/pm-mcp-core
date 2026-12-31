@@ -461,7 +461,7 @@ public final class KitRegistryStore {
             @Nullable Consumer<LockTransaction> onFailure) {
         var shipped = shippedItems.items();
         UnaryOperator<KitRegistryCodec.Document> step = document -> change.apply(KitRegistry.of(document, shipped));
-        var next = file.change(revision, step, beforeWrite, afterWrite, onFailure);
+        var next = file.change(revision, step, this::promotePreparedAudit, beforeWrite, afterWrite, onFailure);
         return KitRegistry.of(next, shipped);
     }
 
