@@ -41,6 +41,7 @@ import java.util.regex.Pattern;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.id.HarnessId;
 import de.planmarshall.core.id.IntegrationName;
 import de.planmarshall.core.id.RoleName;
@@ -49,7 +50,6 @@ import de.planmarshall.core.store.PlanOverrides.Channel;
 import de.planmarshall.core.store.PlanOverrides.Integration;
 import de.planmarshall.core.store.PlanOverrides.Posture;
 import de.planmarshall.core.store.PlanOverrides.Providers;
-import de.planmarshall.core.findings.FindingSourceKey;
 import de.planmarshall.core.store.PlanOverrides.Role;
 import de.planmarshall.core.store.PlanOverrides.UpdatedBy;
 

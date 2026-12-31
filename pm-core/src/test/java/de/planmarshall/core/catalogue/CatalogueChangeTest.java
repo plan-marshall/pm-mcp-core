@@ -948,7 +948,7 @@ class CatalogueChangeTest {
                     () -> assertEquals(Refusal.INVALID_ARGUMENTS, missing.reason(),
                             "a missing entry is invalid arguments"),
                     () -> assertEquals(Refusal.INVALID_ARGUMENTS, surplus.reason(),
-                            "an entry for a member the change does not unset is invalid arguments"),
+                            "a surplus entry is invalid arguments"),
                     () -> assertEquals(Refusal.INVALID_ARGUMENTS, machineEntry.reason(),
                             "the machine level takes no expected override"),
                     () -> assertArrayEquals(before, Files.readAllBytes(file(CatalogueLevel.PROJECT)),
