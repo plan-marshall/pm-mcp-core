@@ -13,6 +13,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -201,7 +202,7 @@ class ChatRecordStoreTest {
             closer.join(TimeUnit.SECONDS.toMillis(10));
 
             assertAll("the close waits for the guarded action",
-                    () -> assertTrue(closeFailure.get() == null, "the close completed without a failure"),
+                    () -> assertNull(closeFailure.get(), "the close completed without a failure"),
                     () -> assertEquals(State.ENDED, closing.get().state(), "the close completes after the action"),
                     () -> assertEquals("recorded", action.get(10, TimeUnit.SECONDS).orElseThrow(),
                             "the action answers inside the lock"));
