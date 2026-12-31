@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 
@@ -79,6 +80,7 @@ import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.ReviewCommit.CommitCrash;
 import de.planmarshall.workflow.epic.ReviewCommit.Step;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -303,7 +305,7 @@ class ReviewCommitTest {
                 .commit(draft, view);
         var writes = new int[]{0};
         var crashing = new ReviewCommit(crashLedger, crashScope, crashed.locks(), crashed.audit(), clock, null,
-                step -> {
+                false, step -> {
                     writes[0]++;
                     if (writes[0] == crashAt) {
                         throw new CommitCrash(step);
@@ -426,17 +428,22 @@ class ReviewCommitTest {
     }
 
     @Test
-    @DisplayName("a terminal or released epic refuses the review and an active one offers it")
+    @DisplayName("a terminal or released epic refuses the review with epic_ended and an active one offers it")
     void reviewGuardAnswersOverAnEndedEpic() {
         var active = header(Lifecycle.ACTIVE);
         var terminal = active.terminated(TerminalReason.COMPLETED, at);
 
         assertAll("the review guard",
-                () -> assertTrue(ReviewCommit.reviewRefusal(terminal, null).isPresent(),
-                        "a terminal epic refuses the review"),
-                () -> assertTrue(ReviewCommit.reviewRefusal(active, "released").isPresent(),
-                        "a released epic refuses the review"),
-                () -> assertTrue(ReviewCommit.reviewRefusal(active, null).isEmpty(),
+                () -> assertEquals(Optional.of(PlanActRefusal.EPIC_ENDED.wireName()),
+                        ReviewCommit.reviewRefusal(terminal, null, false),
+                        "a terminal epic refuses the review with epic_ended"),
+                () -> assertEquals(Optional.of(PlanActRefusal.EPIC_ENDED.wireName()),
+                        ReviewCommit.reviewRefusal(active, "released", false),
+                        "a released epic refuses the review with epic_ended"),
+                () -> assertEquals(Optional.of(PlanActRefusal.PROJECT_RELEASED.wireName()),
+                        ReviewCommit.reviewRefusal(terminal, null, true),
+                        "a released project refuses the review with project_released"),
+                () -> assertTrue(ReviewCommit.reviewRefusal(active, null, false).isEmpty(),
                         "an active epic offers the review"));
     }
 
@@ -513,8 +520,8 @@ class ReviewCommitTest {
                 "a terminal epic refuses the commit");
 
         assertAll("the terminal refusal",
-                () -> assertTrue(refusal.getMessage().contains(EpicActGuard.ACT_NOT_AVAILABLE),
-                        "the refusal is act_not_available"),
+                () -> assertTrue(refusal.getMessage().contains(PlanActRefusal.EPIC_ENDED.wireName()),
+                        "the refusal is epic_ended"),
                 () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
                         "the item stays open in the register"),
                 () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
@@ -532,10 +539,28 @@ class ReviewCommitTest {
                 "a released epic refuses the commit");
 
         assertAll("the released refusal",
-                () -> assertTrue(refusal.getMessage().contains(EpicActGuard.ACT_NOT_AVAILABLE),
-                        "the refusal is act_not_available"),
+                () -> assertTrue(refusal.getMessage().contains(PlanActRefusal.EPIC_ENDED.wireName()),
+                        "the refusal is epic_ended"),
                 () -> assertEquals(State.OPEN, registerStore.item(finding.itemId()).orElseThrow().state(),
                         "the item stays open in the register"),
+                () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
+    }
+
+    @Test
+    @DisplayName("with the released project handed in the commit is refused project_released first")
+    void releasedProjectRefusesTheCommit() {
+        var finding = openFinding(text(10, 60));
+        headers.update(current -> current.terminated(TerminalReason.COMPLETED, at));
+        var draft = draft(decided(finding.itemId(), Disposition.keep()));
+        drafts.write(draft);
+        var commit = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, true);
+
+        var refusal = assertThrows(IllegalStateException.class, () -> commit.commit(draft, view),
+                "a released project refuses the commit");
+
+        assertAll("the released project refusal",
+                () -> assertTrue(refusal.getMessage().contains(PlanActRefusal.PROJECT_RELEASED.wireName()),
+                        "the refusal is project_released"),
                 () -> assertEquals(draft, drafts.read().orElseThrow(), "the draft stays after the refusal"));
     }
 
@@ -606,7 +631,7 @@ class ReviewCommitTest {
                 .doneWhen(text(10, 60)).sectionText(PARSED + "\n").build();
         var draft = draft(decided(promote.itemId(), Disposition.promote(row)));
         drafts.write(draft);
-        var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, step -> {
+        var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false, step -> {
             throw new CommitCrash(step);
         });
 
@@ -821,7 +846,7 @@ class ReviewCommitTest {
                 .doneWhen(text(10, 60)).sectionText("\n" + PARSED).build();
         var draft = draft(decided(promote.itemId(), Disposition.promote(row)));
         drafts.write(draft);
-        var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, step -> {
+        var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false, step -> {
             throw new CommitCrash(step);
         });
 
@@ -896,7 +921,7 @@ class ReviewCommitTest {
         var promotedPlan = planId("plan-promote");
         var draft = draft(decided(promote.itemId(), Disposition.promote(draftedRow(promotedPlan, FILE_A))));
         drafts.write(draft);
-        var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, step -> {
+        var crashing = new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false, step -> {
             if (step == Step.QUEUE_ROW) {
                 throw new CommitCrash(step);
             }
@@ -921,7 +946,7 @@ class ReviewCommitTest {
     }
 
     private ReviewCommit crashingAfterTheRow() {
-        return new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, step -> {
+        return new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false, step -> {
             if (step == Step.QUEUE_ROW) {
                 throw new CommitCrash(step);
             }

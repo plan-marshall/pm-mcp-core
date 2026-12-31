@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -71,6 +72,7 @@ import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.DecompositionCommit.CommitCrash;
 import de.planmarshall.workflow.epic.DecompositionCommit.Step;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -661,17 +663,22 @@ class DecompositionCommitTest {
     }
 
     @Test
-    @DisplayName("decompose again is refused on a terminal or released epic and offered on an active one")
+    @DisplayName("decompose again is refused epic_ended on an ended epic and project_released first")
     void decomposeAgainGuard() {
         var active = header(Lifecycle.ACTIVE, intent());
         var terminal = active.terminated(TerminalReason.COMPLETED, AT);
 
         assertAll("the decompose-again guard",
-                () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(terminal, null).isPresent(),
-                        "a terminal epic refuses decompose again"),
-                () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(active, "released").isPresent(),
-                        "a released epic refuses decompose again"),
-                () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(active, null).isEmpty(),
+                () -> assertEquals(Optional.of(PlanActRefusal.EPIC_ENDED.wireName()),
+                        DecompositionCommit.decomposeAgainRefusal(terminal, null, false),
+                        "a terminal epic refuses decompose again with epic_ended"),
+                () -> assertEquals(Optional.of(PlanActRefusal.EPIC_ENDED.wireName()),
+                        DecompositionCommit.decomposeAgainRefusal(active, "released", false),
+                        "a released epic refuses decompose again with epic_ended"),
+                () -> assertEquals(Optional.of(PlanActRefusal.PROJECT_RELEASED.wireName()),
+                        DecompositionCommit.decomposeAgainRefusal(terminal, null, true),
+                        "a released project refuses with project_released"),
+                () -> assertTrue(DecompositionCommit.decomposeAgainRefusal(active, null, false).isEmpty(),
                         "an active epic offers decompose again"),
                 () -> assertFalse(DecompositionCommit.firstDecompositionCommitted(
                                 header(Lifecycle.DECOMPOSING, null)),

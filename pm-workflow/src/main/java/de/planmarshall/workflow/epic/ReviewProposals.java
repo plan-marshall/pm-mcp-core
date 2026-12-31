@@ -174,7 +174,7 @@ public final class ReviewProposals {
             drafts.recover(transaction);
             var header = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
                     EpicHeader.FORMAT_VERSION));
-            var refusal = ReviewCommit.reviewRefusal(header, machineTerminalReason);
+            var refusal = ReviewCommit.reviewRefusal(header, machineTerminalReason, false);
             if (refusal.isPresent()) {
                 return new Refused(refusal.get(), null, "the epic has ended");
             }

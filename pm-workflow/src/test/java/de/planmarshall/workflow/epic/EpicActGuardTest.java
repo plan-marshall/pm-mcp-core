@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.time.Instant;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 
 
 import org.junit.jupiter.api.DisplayName;
@@ -28,11 +29,13 @@ import de.cuioss.test.generator.junit.EnableGeneratorController;
 import de.planmarshall.core.store.EpicHeader;
 import de.planmarshall.core.store.EpicHeader.Lifecycle;
 import de.planmarshall.core.store.EpicHeader.TerminalReason;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * {@link EpicActGuard} answers whether an epic offers an act of Model Work § An Epic's Actions. An epic has ended when
- * its header's lifecycle is {@code terminal} or its machine scope records a terminal reason, and an ended epic refuses
- * every act; an active and a decomposing epic offer them. The completeness test derives its expected set from
+ * its header's lifecycle is {@code terminal} or its machine scope records a terminal reason; an ended epic refuses
+ * every writing act with {@code epic_ended}, a released project with {@code project_released} before it, and chat
+ * stays offered; an active and a decomposing epic offer every act. The completeness test derives its expected set from
  * {@link EpicAct} at run time, so an act added without a rule fails it (R15 (4)).
  */
 @EnableGeneratorController
@@ -61,22 +64,40 @@ class EpicActGuardTest {
     class Ended {
 
         @Test
-        @DisplayName("a terminal epic refuses every writing act and keeps chat")
+        @DisplayName("a terminal epic refuses every writing act with epic_ended and keeps chat")
         void terminal() {
             var header = header(Lifecycle.TERMINAL);
             for (var act : EpicAct.values()) {
-                assertEquals(act == EpicAct.CHAT, EpicActGuard.offers(header, null, act),
-                        "only chat stays offered on a terminal epic");
+                var expected = act == EpicAct.CHAT ? Optional.empty() : Optional.of(PlanActRefusal.EPIC_ENDED);
+                assertEquals(expected, EpicActGuard.refusal(header, null, false, act),
+                        "a terminal epic refuses writing acts with epic_ended");
             }
         }
 
         @Test
-        @DisplayName("an epic ended released refuses every writing act, its header still active")
+        @DisplayName("an epic ended released refuses every writing act with epic_ended, its header active")
         void released() {
             var header = header(Lifecycle.ACTIVE);
             for (var act : EpicAct.values()) {
-                assertEquals(act == EpicAct.CHAT, EpicActGuard.offers(header, "released", act),
-                        "only chat stays offered on a released epic");
+                var expected = act == EpicAct.CHAT ? Optional.empty() : Optional.of(PlanActRefusal.EPIC_ENDED);
+                assertEquals(expected, EpicActGuard.refusal(header, "released", false, act),
+                        "a released epic refuses writing acts with epic_ended");
+            }
+        }
+
+        @Test
+        @DisplayName("a released project refuses writing acts with project_released before epic_ended")
+        void projectReleasedGoesFirst() {
+            var terminal = header(Lifecycle.TERMINAL);
+            var active = header(Lifecycle.ACTIVE);
+            for (var act : EpicAct.values()) {
+                var expected = act == EpicAct.CHAT ? Optional.empty()
+                        : Optional.of(PlanActRefusal.PROJECT_RELEASED);
+                assertAll("project_released goes before epic_ended",
+                        () -> assertEquals(expected, EpicActGuard.refusal(terminal, null, true, act),
+                                "a terminal epic of a released project answers project_released"),
+                        () -> assertEquals(expected, EpicActGuard.refusal(active, null, true, act),
+                                "an active epic of a released project answers project_released"));
             }
         }
     }
@@ -90,7 +111,7 @@ class EpicActGuardTest {
         void active() {
             var header = header(Lifecycle.ACTIVE);
             for (var act : EpicAct.values()) {
-                assertTrue(EpicActGuard.offers(header, null, act), "every act is offered on an active epic");
+                assertTrue(EpicActGuard.offers(header, null, false, act), "every act is offered on an active epic");
             }
         }
 
@@ -99,7 +120,8 @@ class EpicActGuardTest {
         void decomposing() {
             var header = header(Lifecycle.DECOMPOSING);
             for (var act : EpicAct.values()) {
-                assertTrue(EpicActGuard.offers(header, null, act), "every act is offered on a decomposing epic");
+                assertTrue(EpicActGuard.offers(header, null, false, act),
+                        "every act is offered on a decomposing epic");
             }
         }
     }
@@ -120,7 +142,7 @@ class EpicActGuardTest {
         @Test
         @DisplayName("chat stays offered on an ended epic")
         void chatStaysOffered() {
-            assertTrue(EpicActGuard.offers(header(Lifecycle.TERMINAL), null, EpicAct.CHAT),
+            assertTrue(EpicActGuard.offers(header(Lifecycle.TERMINAL), null, false, EpicAct.CHAT),
                     "chat stays offered on an ended epic");
         }
 
@@ -130,6 +152,15 @@ class EpicActGuardTest {
             assertAll(
                     () -> assertTrue(EpicAct.CHAT.readOnly(), "chat is the read-only act"),
                     () -> assertFalse(EpicAct.ARCHIVE.readOnly(), "archive is not the read-only act"));
+        }
+
+        @Test
+        @DisplayName("the closed refusal list holds the four reasons of the contract")
+        void closedRefusalList() {
+            var actual = java.util.Arrays.stream(PlanActRefusal.values()).map(PlanActRefusal::wireName).toList();
+
+            assertEquals(List.of("plan_ended", "epic_ended", "project_released", "act_not_available"), actual,
+                    "the four refusal reasons are the closed list");
         }
     }
 }

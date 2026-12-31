@@ -275,7 +275,7 @@ class PlanEndActsTest {
     }
 
     private Decision prepare(String reason) {
-        return acts.prepare(PLAN, reason, ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT);
+        return acts.prepare(PLAN, reason, ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT, false);
     }
 
     private Ended end() {
@@ -721,6 +721,18 @@ class PlanEndActsTest {
     }
 
     @Test
+    @DisplayName("with the released project handed in, a plan end is refused project_released first")
+    void projectReleasedGoesFirst() {
+        writeStatus(status(ENDED_PHASE, null, null, PlanOutcome.CANCELLED));
+
+        var decision = acts.prepare(PLAN, REASON, ScopeEnd.Channel.CLI, null, PullRequestDisposition.LEAVE_OPEN, AT,
+                true);
+
+        var refused = assertInstanceOf(Refused.class, decision, "a released project offers no end");
+        assertEquals(PlanActRefusal.PROJECT_RELEASED, refused.refusal(), "the refusal is project_released");
+    }
+
+    @Test
     @DisplayName("a running plan is cancelled and the confirmation names what it stops")
     void runningPlanIsCancelled() {
         writeStatus(status(RUNNING_PHASE, null, null, null));
@@ -775,7 +787,7 @@ class PlanEndActsTest {
 
         var thrown = assertThrows(IllegalArgumentException.class,
                 () -> acts.prepare(PLAN, REASON, ScopeEnd.Channel.CLI, DEVICE,
-                        PullRequestDisposition.CLOSE_WITH_COMMENT, AT),
+                        PullRequestDisposition.CLOSE_WITH_COMMENT, AT, false),
                 "a device on the cli channel is refused");
 
         assertFalse(thrown.getMessage().isBlank(), "a cli act carrying a device is refused");

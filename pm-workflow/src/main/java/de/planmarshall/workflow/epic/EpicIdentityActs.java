@@ -36,6 +36,7 @@ import de.planmarshall.core.store.IdentityMarkRefusal;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.LockLevel;
 import de.planmarshall.core.store.StoreRefusal;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * The acts that set an epic's identity mark (Provenance items 2, 4, 5 and 7; deliverable 3(c) for the event): the
@@ -147,9 +148,9 @@ public final class EpicIdentityActs {
     }
 
     /**
-     * The act was refused on an ended epic before the mark was checked or written.
+     * The act was refused on an ended epic or in a released project before the mark was checked or written.
      *
-     * @param refusal the refusal code of the act guard, {@code act_not_available}
+     * @param refusal the refusal code of the act guard, {@code epic_ended} or {@code project_released}
      * @since 0.1
      */
     public record ActRefused(String refusal) implements Result {
@@ -276,40 +277,43 @@ public final class EpicIdentityActs {
 
     /**
      * Changes the epic's mark in its settings under the epic lock: it reads the epic's header, refuses an ended epic
-     * with {@code act_not_available} before touching the record, checks the pair in use among the other active epics
-     * of the project (the epic's own pair is not a conflict with itself), writes the epic's machine-side record
-     * when accepted and announces {@code epic.mark_changed} once with the old and new mark.
+     * with {@code epic_ended} and a released project with {@code project_released} before it, before touching the
+     * record, checks the pair in use among the other active epics of the project (the epic's own pair is not a conflict
+     * with itself), writes the epic's machine-side record when accepted and announces {@code epic.mark_changed} once
+     * with the old and new mark.
      *
-     * @param store                the store of the epic's machine-side record
-     * @param headers              the store of the epic's header
+     * @param store                 the store of the epic's machine-side record
+     * @param headers               the store of the epic's header
      * @param machineTerminalReason the machine scope's terminal reason, or {@code null} while the epic lives
-     * @param requested            the new mark
-     * @param epics                the epics of the project, this epic and ended ones included
-     * @param events               where the change is announced
+     * @param projectReleased       whether the project is released now, handed in by the caller
+     * @param requested             the new mark
+     * @param epics                 the epics of the project, this epic and ended ones included
+     * @param events                where the change is announced
      * @return the applied mark or the refusal
      * @throws NullPointerException if an argument other than {@code machineTerminalReason} or an element is
      *                              {@code null}
      * @throws StoreRefusal         if the epic's header is absent or unreadable
      */
     public static Result changeInSettings(EpicIdentityStore store, EpicHeaderStore headers,
-            @Nullable String machineTerminalReason, EpicMark requested, List<ProjectEpic> epics,
-            IdentityMarkAnnouncer events) {
+            @Nullable String machineTerminalReason, boolean projectReleased, EpicMark requested,
+            List<ProjectEpic> epics, IdentityMarkAnnouncer events) {
         Objects.requireNonNull(store, "store");
         Objects.requireNonNull(headers, "headers");
         Objects.requireNonNull(requested, PARAM_REQUESTED);
         Objects.requireNonNull(epics, EPICS);
         Objects.requireNonNull(events, "events");
-        return store.underLock(
-                () -> changeInSettingsLocked(store, headers, machineTerminalReason, requested, epics, events));
+        return store.underLock(() -> changeInSettingsLocked(store, headers, machineTerminalReason, projectReleased,
+                requested, epics, events));
     }
 
     private static Result changeInSettingsLocked(EpicIdentityStore store, EpicHeaderStore headers,
-            @Nullable String machineTerminalReason, EpicMark requested, List<ProjectEpic> epics,
-            IdentityMarkAnnouncer events) {
+            @Nullable String machineTerminalReason, boolean projectReleased, EpicMark requested,
+            List<ProjectEpic> epics, IdentityMarkAnnouncer events) {
         var header = headers.read()
                 .orElseThrow(() -> StoreRefusal.absent(headers.store(), EpicHeader.FORMAT_VERSION));
-        if (!EpicActGuard.offers(header, machineTerminalReason, EpicAct.SETTINGS)) {
-            return new ActRefused(EpicActGuard.ACT_NOT_AVAILABLE);
+        var actRefusal = EpicActGuard.refusal(header, machineTerminalReason, projectReleased, EpicAct.SETTINGS);
+        if (actRefusal.isPresent()) {
+            return new ActRefused(actRefusal.get().wireName());
         }
         var others = epics.stream().filter(epic -> !header.epicId().equals(epic.header().epicId())).toList();
         var refusal = IdentityMarkRules.pairInUse(header.title(), requested.letters(), identities(others));

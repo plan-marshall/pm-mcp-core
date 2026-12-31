@@ -86,6 +86,7 @@ import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.epic.EpicCancel.PlanDisposition;
 import de.planmarshall.workflow.epic.EpicCancel.Refused;
 import de.planmarshall.workflow.epic.EpicCancel.Request;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.task.TaskProtocol;
 import de.planmarshall.workflow.testing.LockDoubles;
 import de.planmarshall.workflow.testing.ScopeQuestions;
@@ -413,7 +414,7 @@ class EpicCancelTest {
         }
 
         @Test
-        @DisplayName("refuses a terminal and a released epic and writes nothing")
+        @DisplayName("refuses a terminal and a released epic with epic_ended and writes nothing")
         void refusesEndedEpic() {
             ScopeEnd planEnds = idlePlanEnds();
             replay(workers, reports);
@@ -430,12 +431,38 @@ class EpicCancelTest {
                     "a released epic refuses the cancel");
 
             assertAll("the ended epic refusal",
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, terminal.refusal(),
-                            "a terminal epic refuses act_not_available"),
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, released.refusal(),
-                            "a released epic refuses act_not_available"),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), terminal.refusal(),
+                            "a terminal epic refuses epic_ended"),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), released.refusal(),
+                            "a released epic refuses epic_ended"),
                     () -> assertTrue(Files.exists(active.resolve("epic.json")),
                             "the ledger stays active"),
+                    () -> assertFalse(Files.exists(archived), "no archive directory appears"));
+            verify(planEnds, workers);
+        }
+
+        @Test
+        @DisplayName("with the released project handed in it refuses project_released before epic_ended")
+        void projectReleasedGoesFirst() {
+            ScopeEnd planEnds = idlePlanEnds();
+            replay(workers, reports);
+            var store = new EpicHeaderStore(active, LockKey.epic(base, projectId, epicId), locks);
+            var cancelled = cancel(planEnds, null);
+            var releasedProject = Request.builder()
+                    .reason(reason).plans(PlanDisposition.DETACH_PLANS).planIds(List.of())
+                    .channel(ScopeEnd.Channel.CLI).deviceId(null).at(at).projectReleased(true).build();
+
+            var activeRefused = assertInstanceOf(Refused.class, cancelled.cancel(releasedProject),
+                    "an active epic of a released project refuses the cancel");
+            store.replace(header().terminated(TerminalReason.COMPLETED, at));
+            var terminalRefused = assertInstanceOf(Refused.class, cancelled.cancel(releasedProject),
+                    "a terminal epic of a released project refuses the cancel");
+
+            assertAll("the released project refusal",
+                    () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), activeRefused.refusal(),
+                            "the active epic answers project_released"),
+                    () -> assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), terminalRefused.refusal(),
+                            "the terminal epic answers project_released"),
                     () -> assertFalse(Files.exists(archived), "no archive directory appears"));
             verify(planEnds, workers);
         }
@@ -687,8 +714,8 @@ class EpicCancelTest {
 
             var refused = assertInstanceOf(Refused.class, result, "the ended epic refuses the cancel");
             assertAll("the persisted terminal state",
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.refusal(),
-                            "the cancel refusal is act_not_available"),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), refused.refusal(),
+                            "the cancel refusal is epic_ended"),
                     () -> assertTrue(Files.exists(active.resolve("epic.json")),
                             "the ledger was not archived a second time"),
                     () -> assertFalse(Files.exists(archived), "no archive directory is created"));

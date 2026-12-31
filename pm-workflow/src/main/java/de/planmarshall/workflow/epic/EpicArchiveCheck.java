@@ -66,13 +66,14 @@ public final class EpicArchiveCheck {
      *
      * @param header                the epic header
      * @param machineTerminalReason the machine scope's terminal reason, or {@code null} while the epic lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
      * @param rows                  the epic's queue rows
      * @param register              the epic's findings and watches register, read through its store
      * @param ledgerLanded          whether the epic ledger is landed on the default branch
      */
     @Builder
-    public record Request(EpicHeader header, @Nullable String machineTerminalReason, List<EpicQueueRow> rows,
-    EpicRegisterStore register, boolean ledgerLanded) {
+    public record Request(EpicHeader header, @Nullable String machineTerminalReason, boolean projectReleased,
+    List<EpicQueueRow> rows, EpicRegisterStore register, boolean ledgerLanded) {
 
         /** Validates the non-null components and copies the rows. */
         public Request {
@@ -176,8 +177,10 @@ public final class EpicArchiveCheck {
      */
     public Result check(Request request) {
         Objects.requireNonNull(request, "request");
-        if (!EpicActGuard.offers(request.header(), request.machineTerminalReason(), EpicAct.ARCHIVE)) {
-            return new Refused(EpicActGuard.ACT_NOT_AVAILABLE);
+        var refusal = EpicActGuard.refusal(request.header(), request.machineTerminalReason(),
+                request.projectReleased(), EpicAct.ARCHIVE);
+        if (refusal.isPresent()) {
+            return new Refused(refusal.get().wireName());
         }
         var open = new ArrayList<OpenItem>();
         collectRowOpen(request.rows(), open);
