@@ -37,6 +37,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.easymock.EasyMock;
@@ -400,8 +401,7 @@ class KitSkillReadTest {
             try {
                 Files.createDirectories(marker.getParent());
                 Files.createDirectories(KitIntakeRecorder.area(base, "intake"));
-                var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
-                Files.writeString(marker, ProcessHandle.current().pid() + "\n" + started + "\nintake");
+                Files.writeString(marker, "999999999\n-\nintake");
                 holder = KitIntakeMarkerProcess.lock(marker);
                 var result = read();
 
@@ -481,6 +481,38 @@ class KitSkillReadTest {
                     () -> assertInstanceOf(KitIntakeStep.Proposed.class, step, "the failed confirmation waits"),
                     () -> assertFalse(KitIntakeRecorder.intakeInProgress(base, itemId),
                             "the marker is cleared after the failure"));
+        }
+
+        @Test
+        @DisplayName("same-JVM probes racing a confirmation start leave the marker locked for other processes")
+        void concurrentProbesDuringConfirmationStart() throws Exception {
+            var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
+            Files.writeString(installed, "# " + word() + "\n");
+            var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
+                    intake.update(directoryRequest(itemId, directory)), "the item reaches the confirmation");
+            fixture.nextStoreWriteFails = true;
+            var running = new AtomicBoolean(true);
+            var started = new CountDownLatch(1);
+            var probes = Thread.ofPlatform().name("kit-marker-probe").start(() -> {
+                started.countDown();
+                while (running.get()) {
+                    KitIntakeRecorder.intakeInProgress(base, itemId);
+                    Thread.yield();
+                }
+            });
+            var otherProcessLive = new AtomicBoolean();
+            try {
+                started.await();
+                fixture.beforeStoreWriteFails = () -> otherProcessLive.set(KitIntakeMarkerProcess.probe(base, itemId));
+                var step = intake.confirm(waiting, fixture.confirmation(QUARKUS_LABELS, provides));
+
+                assertAll("The racing probes",
+                        () -> assertInstanceOf(KitIntakeStep.Proposed.class, step, "the failed confirmation waits"),
+                        () -> assertTrue(otherProcessLive.get(), "another process sees the marker live"));
+            } finally {
+                running.set(false);
+                probes.join(30_000);
+            }
         }
 
         @Test

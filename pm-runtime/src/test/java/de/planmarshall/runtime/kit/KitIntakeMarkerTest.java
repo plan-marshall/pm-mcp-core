@@ -52,7 +52,7 @@ class KitIntakeMarkerTest {
     @Test
     @DisplayName("a marker locked by another process's live confirmation is live")
     void lockedByAnotherProcessIsLive() throws Exception {
-        writeMarker(liveContent());
+        writeMarker("999999999\n-\nintake");
         var holder = KitIntakeMarkerProcess.lock(marker());
         var live = KitIntakeRecorder.intakeInProgress(base, ITEM);
         KitIntakeMarkerProcess.unlock(holder);
@@ -75,7 +75,7 @@ class KitIntakeMarkerTest {
     @Test
     @DisplayName("a locked marker whose intake area is missing is not live")
     void missingIntakeAreaIsNotLive() throws Exception {
-        writeMarker(liveContent());
+        writeMarker("999999999\n-\nintake");
         var holder = KitIntakeMarkerProcess.lock(marker());
         try {
             KitIntakeRecorder.delete(KitIntakeRecorder.area(base, "intake"));

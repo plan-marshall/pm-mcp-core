@@ -80,6 +80,7 @@ final class KitIntakeRecorder {
     private static final String REPLACED = ".replaced-";
     private static final Pattern INTAKE_ID = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$");
     private static final Set<Path> CONFIRMING = ConcurrentHashMap.newKeySet();
+    private static final Object MARKER_GUARD = new Object();
 
     private final KitIntakePorts ports;
     private final ReentrantLock confirming = new ReentrantLock();
@@ -139,39 +140,45 @@ final class KitIntakeRecorder {
      *         lock was released is no live confirmation
      */
     static boolean intakeInProgress(Path base, String itemId) {
-        var marker = inProgressMarker(base, itemId);
-        if (!Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) {
-            return false;
-        }
-        if (CONFIRMING.contains(marker.toAbsolutePath().normalize())) {
-            return true;
-        }
-        FileChannel channel = null;
-        try {
-            var lines = Files.readAllLines(marker);
-            if (lines.size() < 3) {
+        synchronized (MARKER_GUARD) {
+            var marker = inProgressMarker(base, itemId);
+            if (!Files.exists(marker, LinkOption.NOFOLLOW_LINKS)) {
                 return false;
             }
-            Long.parseLong(lines.getFirst().strip());
-            var intakeId = lines.get(2).strip();
-            if (!Files.isDirectory(area(base, intakeId))) {
-                return false;
-            }
-            channel = FileChannel.open(marker, StandardOpenOption.READ, StandardOpenOption.WRITE);
-            try {
-                var shared = channel.tryLock(0L, Long.MAX_VALUE, true);
-                if (shared == null) {
-                    return true;
-                }
-                shared.close();
-                return false;
-            } catch (OverlappingFileLockException _) {
+            var key = marker.toAbsolutePath().normalize();
+            if (CONFIRMING.contains(key)) {
                 return true;
             }
-        } catch (IOException | NoSuchElementException | IllegalArgumentException _) {
-            return false;
-        } finally {
-            closeQuietly(null, channel);
+            FileChannel channel = null;
+            try {
+                var lines = Files.readAllLines(marker);
+                if (lines.size() < 3) {
+                    return false;
+                }
+                var pid = Long.parseLong(lines.getFirst().strip());
+                var intakeId = lines.get(2).strip();
+                if (!Files.isDirectory(area(base, intakeId))) {
+                    return false;
+                }
+                if (pid == ProcessHandle.current().pid()) {
+                    return CONFIRMING.contains(key);
+                }
+                channel = FileChannel.open(marker, StandardOpenOption.READ, StandardOpenOption.WRITE);
+                try {
+                    var shared = channel.tryLock(0L, Long.MAX_VALUE, true);
+                    if (shared == null) {
+                        return true;
+                    }
+                    shared.close();
+                    return false;
+                } catch (OverlappingFileLockException _) {
+                    return true;
+                }
+            } catch (IOException | NoSuchElementException | IllegalArgumentException _) {
+                return false;
+            } finally {
+                closeQuietly(null, channel);
+            }
         }
     }
 
@@ -309,26 +316,30 @@ final class KitIntakeRecorder {
         var stagedMarker = marker.resolveSibling(marker.getFileName() + STAGED + intake.intakeId());
         FileChannel markerChannel = null;
         FileLock markerLock = null;
-        try {
-            Files.createDirectories(marker.getParent());
-            var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
-            Files.writeString(stagedMarker, ProcessHandle.current().pid() + "\n" + started + "\n" + intake.intakeId());
-            Files.move(stagedMarker, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-            CONFIRMING.add(key);
-            markerChannel = FileChannel.open(marker, StandardOpenOption.READ, StandardOpenOption.WRITE);
-            markerLock = markerChannel.lock();
-        } catch (IOException e) {
-            closeQuietly(markerLock, markerChannel);
-            CONFIRMING.remove(key);
-            tidy(stagedMarker);
-            tidy(marker);
-            return refused(intake, REGISTRY_UNWRITABLE, e.getClass().getSimpleName());
+        synchronized (MARKER_GUARD) {
+            try {
+                Files.createDirectories(marker.getParent());
+                var started = ProcessHandle.current().info().startInstant().map(Object::toString).orElse("-");
+                Files.writeString(stagedMarker, ProcessHandle.current().pid() + "\n" + started + "\n" + intake.intakeId());
+                Files.move(stagedMarker, marker, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                CONFIRMING.add(key);
+                markerChannel = FileChannel.open(marker, StandardOpenOption.READ, StandardOpenOption.WRITE);
+                markerLock = markerChannel.lock();
+            } catch (IOException e) {
+                closeQuietly(markerLock, markerChannel);
+                CONFIRMING.remove(key);
+                tidy(stagedMarker);
+                tidy(marker);
+                return refused(intake, REGISTRY_UNWRITABLE, e.getClass().getSimpleName());
+            }
         }
         try {
             return commitWithMarker(intake, confirmation, staged);
         } finally {
-            closeQuietly(markerLock, markerChannel);
-            CONFIRMING.remove(key);
+            synchronized (MARKER_GUARD) {
+                closeQuietly(markerLock, markerChannel);
+                CONFIRMING.remove(key);
+            }
             tidy(marker);
         }
     }
