@@ -32,6 +32,12 @@ Prerequisites across the epics are named under `- Waits outside this epic:` and 
 
 ## Decisions
 
+- 2026-12-31 — **The next specification changes are read and the clients' message is drained** (operator: "again a number of spec changes … check the corresponding prs and drain").
+  - Read up to pm-mcp-core #1384 and plan-marshall-documentation #318, at `1716a14e9` and `f5be08e`. pm-mcp-core #1382 and documentation #317 change documents alone (schema includes, links, module names) and ask for no code; no staged plan became false.
+  - The message `ui-improvements-3-orchestrator-002` (#1384) asks eight questions. Two show a gap in the engine: the two drafts of an epic have no revision, and the commit of a decomposition writes the draft it is handed and deletes the stored one, so a change of the other client is lost; and a refused start names no free identifier, though the contract promises one. **PLAN-CL-128** is new for both (WS-11, five deliverables), because no staged plan on that location had room; its deliverable 5 puts the answers to the other questions into the documents.
+  - Question 1 (the subject of a wait): the contract stands and the engine changes (~90 %): PLAN-CL-121 D5 (c), which now also asks for the address.
+  - Settled above the threshold of 70: a second `create` without a name takes the alternative shown (~80 %); one link per consent kind, `yes:model_advice` (~80 %); the start of a running task is served (~75 %); a task of the steward cannot be left (~85 %).
+  - The twelve entries of #318 (`input_from_clients.adoc`) are plan-marshall-documentation's to answer; the operator got what the engine says to them.
 - 2026-12-31 — **Analyze, cleanup, condense, handle-open, land and emit** (operator, in these words).
   - **PLAN-CL-122 has landed** (#1379, #1380; `landings/PLAN-CL-122.md`): four deliverables met, two with a gap. No blocker, three majors: an act on an ended plan throws instead of saying why, an `e2e` gate without a test leaves its row, a tampered catalogue file beside an occupied sidecar path is refused without its `security` record. They are PLAN-CL-127 D6, which is full now; the next leftover that fits no staged plan opens a new one.
   - **The specification changes up to pm-mcp-core #1373 and plan-marshall-documentation #316 are read and placed.** One asks for code: `stream.closed` speaks of one connection and is never held for a resume (the clients' point E-2), while the engine numbers and holds it: PLAN-CL-127 D6 (e). The rest is built already (the three fixed roles, no kit for a verification), belongs to nobody here yet (`not_applicable` of a migration trigger) or is carried (a standalone package by PLAN-AR-40, the planning tree by PLAN-CL-127 D1).
@@ -140,6 +146,8 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
   [keep: open_item — closes when PLAN-CL-126 lands]
 - **Carried by PLAN-CL-127** (six and full, staged): what PLAN-CL-120 left at the planning tree (D1) and at a tree its script sets up (D2: a failed setup that counts as work, a set-aside tree whose secrets become readable), `npm ci` in the operator's checkout (D3), what PLAN-CL-117 (D4) and PLAN-CL-118 (D5) left, what PLAN-CL-122 left and the end of an event stream (D6). (history.md:5139-5140)
   [keep: open_item — closes when PLAN-CL-127 lands]
+- **Carried by PLAN-CL-128** (five, staged): the drafts of a decomposition and of a review have no revision, and a commit can lose a change of the other client (D1 to D3); a refused start offers no free identifier (D4); the documents' answers to the clients (D5).
+  [keep: open_item — closes when PLAN-CL-128 lands]
 - **Sent to `pm-mcp-core-kit`:** the schemas of an upstream server's tools are checked for their length alone; carried by PLAN-KIT-23 deliverable 1 (until 2026-12-30 PLAN-KIT-16 D8), nothing is left for this epic. (history.md:5141-5142)
   [keep: owed_outside — `pm-mcp-core-kit`, PLAN-KIT-23 D1]
 - **Owed outside and registered** in `owed-outside.adoc`: the callers of PLAN-CL-93, -15, -52, -57, -73 and -74, the calibration of PLAN-CL-38, and the wiring of PLAN-CL-119 and PLAN-CL-120. (history.md:5143-5144)
