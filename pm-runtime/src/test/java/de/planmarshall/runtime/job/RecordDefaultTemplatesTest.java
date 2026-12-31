@@ -74,8 +74,10 @@ class RecordDefaultTemplatesTest {
         assertAll(
                 () -> assertFalse(TEMPLATES.template(BuildSystem.GRADLE, "deploy").isPresent(),
                         "An undeclared verb has no default template"),
-                () -> assertTrue(TEMPLATES.template(BuildSystem.NPM, "verify").isPresent(),
-                        "The npm record declares its verify template"));
+                () -> assertFalse(TEMPLATES.template(BuildSystem.NPM, "verify").isPresent(),
+                        "The npm record carries no verify default template"),
+                () -> assertTrue(TEMPLATES.template(BuildSystem.NPM, "install").isPresent(),
+                        "The npm record declares its install template"));
     }
 
     @Test
@@ -93,7 +95,7 @@ class RecordDefaultTemplatesTest {
                 {"format_version":1,"records":[
                   {"build_system_id":"maven","served_domain":"maven",
                    "classify_globs":[{"glob":"pom.xml","role":"config","build_class":"verify"}],
-                   "wrappers":["mvnw"],"canonical_templates":{"verify":["verify"]},
+                   "wrappers":["mvnw"],"canonical_templates":{"verify":["verify"]},"command_names":{},
                    "discovery_templates":{"modules":["help:all-profiles"]},
                    "discovery":"maven","log_parser":"maven","coverage_parser":"jacoco","enabled":false}
                 ],"retired":[]}

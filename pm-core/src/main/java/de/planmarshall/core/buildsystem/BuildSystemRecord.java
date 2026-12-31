@@ -26,14 +26,16 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
  * Catalogues as Data, Build Systems).
  * <p>
  * The record is the closed schema as values: its id, the domain its routes are filed under, the {@code classify_globs}
- * routes, the wrapper names an enrolment may pin, the default canonical and discovery templates, the implementation ids
- * of the compiled parsers, and the reserved {@code enabled} switch.
+ * routes, the wrapper names an enrolment may pin, the default canonical and discovery templates, the command names a
+ * project may give each canonical verb, the implementation ids of the compiled parsers, and the reserved
+ * {@code enabled} switch.
  *
  * @param buildSystemId      the key; the wire name of {@code build_systems} and of the build-map domain key
  * @param servedDomain       the domain key its routes are filed under in {@code build-map.json}
  * @param classifyGlobs      the routes the build map is seeded from
  * @param wrappers           the wrapper names an enrolment may pin at the tree's root
  * @param canonicalTemplates the default argument template per canonical verb
+ * @param commandNames       per canonical verb the names a project may give it, in the order they are looked for
  * @param discoveryTemplates the default discovery job templates by name
  * @param discovery          the implementation id of the descriptor parser
  * @param logParser          the implementation id of the build-log parser, or {@code project-script}
@@ -43,8 +45,9 @@ import de.planmarshall.core.store.ProjectEnrolment.Argv;
  */
 @Builder
 public record BuildSystemRecord(String buildSystemId, String servedDomain, List<ClassifyGlob> classifyGlobs,
-List<String> wrappers, Map<String, Argv> canonicalTemplates, Map<String, Argv> discoveryTemplates,
-String discovery, String logParser, @Nullable String coverageParser, boolean enabled) {
+List<String> wrappers, Map<String, Argv> canonicalTemplates, Map<String, List<String>> commandNames,
+Map<String, Argv> discoveryTemplates, String discovery, String logParser, @Nullable String coverageParser,
+boolean enabled) {
 
     /**
      * @throws NullPointerException if a required component is {@code null}
@@ -56,6 +59,10 @@ String discovery, String logParser, @Nullable String coverageParser, boolean ena
         wrappers = List.copyOf(Objects.requireNonNull(wrappers, "wrappers"));
         canonicalTemplates = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(canonicalTemplates,
                 "canonicalTemplates")));
+        var names = new TreeMap<String, List<String>>();
+        Objects.requireNonNull(commandNames, "commandNames")
+                .forEach((verb, values) -> names.put(verb, List.copyOf(Objects.requireNonNull(values, verb))));
+        commandNames = Collections.unmodifiableMap(names);
         discoveryTemplates = Collections.unmodifiableMap(new TreeMap<>(Objects.requireNonNull(discoveryTemplates,
                 "discoveryTemplates")));
         Objects.requireNonNull(discovery, "discovery");

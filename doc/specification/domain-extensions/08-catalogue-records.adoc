@@ -71,7 +71,8 @@ _Implementation watch: link:../../implementation-watch/domain-extensions.adoc#PM
 
 A build system is the record that Axis B, the module discovery and the build jobs read
 (link:01-four-axis-architecture.adoc#four-axis-architecture[Four-Axis Architecture];
-link:03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Module Discovery]). The release
+link:03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Module Discovery];
+link:../../../pm-core/doc/developer/core-buildsystem.adoc[Core Build Systems Developer Guide]). The release
 ships `maven`, `gradle`, `npm` and `pyproject`.
 
 [cols="2,4",options="header"]

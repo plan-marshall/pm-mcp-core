@@ -87,6 +87,6 @@ L1-1 to L1-3, L1-5, L2-4, L3-3 to L3-5. The others go along with PLAN-AR-37 deli
 
 - [x] Queue row: `shipped`, `pr` 1358, `landing` and `plan_marshall_plan_id` stamped
 - [x] The Open Defect of the tests that read the specification closed and moved to `history.md`
-- [x] PLAN-AR-37 got deliverable 5; PLAN-AR-37 and PLAN-AR-38 grounded again
+- [x] PLAN-AR-37 got deliverable 5; PLAN-AR-37 and PLAN-AR-38 grounded again. Since the split of 2026-12-30 these findings are PLAN-AR-39 deliverables 4 and 5
 - [x] Standing rule R10 changed (s7)
 - [x] `closing-register.md` and `epic.md` reconciled, anchor written, view regenerated, message, row and spec archived

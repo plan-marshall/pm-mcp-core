@@ -12,6 +12,7 @@ package de.planmarshall.workflow.epic;
 import java.util.Objects;
 
 import de.planmarshall.core.spi.ScopeEnd;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * The epic half of the engine port {@link ScopeEnd} (PM-WF-23; ADR {@code doc/adr/core-spi/021}): the port's
@@ -76,7 +77,7 @@ public final class EpicScopeEnd implements ScopeEnd {
     }
 
     private static Cause cause(String refusal) {
-        if (EpicCancel.ACT_NOT_AVAILABLE.equals(refusal) || EpicCancel.ALREADY_ENDED.equals(refusal)) {
+        if (PlanActRefusal.EPIC_ENDED.wireName().equals(refusal) || EpicCancel.ALREADY_ENDED.equals(refusal)) {
             return Cause.ALREADY_ENDED;
         }
         if (EpicCancel.UNKNOWN_SCOPE.equals(refusal)) {

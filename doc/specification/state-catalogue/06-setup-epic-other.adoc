@@ -290,7 +290,7 @@ Declared in `epic.pmwf` (`scope epic`, compiled only, start `epic.decompose`); t
 |`call`
 |The epic's creation by its start (`start-epic.create`, or `start-epic.adopt` for an adopted ledger without any queue row; the unit's start state; the header and the sources exist); `epic.next-work` (`decomposition_pending`, `decompose_requested`); `epic.recut`, `epic.ingest` (`review`); `epic.review-completion` (`continue`).
 |`call decomposition` (xref:17-epic-decomposition-and-review.adoc#state-catalogue-decomposition[Decomposition]): the draft of the role `decompose` over the epic's stored sources (on a later run also the ledger: what shipped, what runs, what is paused, the operator's instruction, or the proposal of a re-cut or a `coordinate` task), the server's checks, and the operator's review; nothing is committed before the operator agrees and every check passes. A ledger read that fails raises `precondition_unmet` (`ledger_unreadable`, xref:01-conventions-generic-conditions.adoc#condition-precondition_unmet[Condition precondition unmet]).
-|`done` (the decomposition committed) -> `epic.next-work`; `held` (the drafting role failed: the decomposition `held`) -> `epic.active`; `stepped_out` (operator stepped out) -> `epic.active`.
+|`done` (the decomposition committed) -> `epic.next-work`; `held` (the drafting role failed: the decomposition `held`) -> `epic.active`.
 |link:../model-work/08-epic-coordination.adoc#decomposition-review[Model Work Specification, The Decomposition Is Reviewed]
 
 |[[state-epic.next-work]]`epic.next-work`
@@ -346,7 +346,7 @@ Declared in `epic.pmwf` (`scope epic`, compiled only, start `epic.decompose`); t
 |`call`
 |`epic.next-work` (`review_requested`).
 |`call review` over the register the operator chose, findings or watches (xref:17-epic-decomposition-and-review.adoc#state-catalogue-review[Review]); its dispositions are written to the ledger in one write.
-|`done` -> `epic.next-work`; `stepped_out` -> `epic.active`.
+|`done` -> `epic.next-work`.
 |link:../model-work/08-epic-coordination.adoc#epic-review[Model Work Specification, The Review]
 
 |[[state-epic.review-completion]]`epic.review-completion`

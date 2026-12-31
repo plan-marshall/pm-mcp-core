@@ -46,6 +46,7 @@ import de.planmarshall.core.store.ReviewDraft.Item;
 import de.planmarshall.core.store.ReviewDraftStore;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.text.LedgerTextCheck;
+import de.planmarshall.workflow.task.PlanActRefusal;
 
 /**
  * Commits a review draft to the epic's ledger in one write under the epic lock (Model Work § The Review; R14): every
@@ -134,6 +135,7 @@ public final class ReviewCommit {
     private final AuditSink auditSink;
     private final Clock clock;
     private final @Nullable String machineTerminalReason;
+    private final boolean projectReleased;
     private final @Nullable WriteHook hook;
     private final EpicHeaderStore headers;
     private final EpicQueueStore queue;
@@ -143,15 +145,17 @@ public final class ReviewCommit {
     private final Path specFile;
 
     /**
-     * @param ledgerDirectory the epic's ledger directory, {@code epics/<epic_id>/} of the shared epic worktree
-     * @param epicScope       the epic's machine scope, {@link JournalScope#epic}
-     * @param lockManager     the lock manager of the runtime
-     * @param auditSink       where the audit records of the writes are handed over
-     * @param clock           the clock of the commit's instants
+     * @param ledgerDirectory       the epic's ledger directory
+     * @param epicScope             the epic's machine scope
+     * @param lockManager           the lock manager of the runtime
+     * @param auditSink             where the audit records of the writes are handed over
+     * @param clock                 the clock of the commit's instants
+     * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
      */
     public ReviewCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager, AuditSink auditSink,
-            Clock clock) {
-        this(ledgerDirectory, epicScope, lockManager, auditSink, clock, null, null);
+            Clock clock, @Nullable String machineTerminalReason, boolean projectReleased) {
+        this(ledgerDirectory, epicScope, lockManager, auditSink, clock, machineTerminalReason, projectReleased, null);
     }
 
     /**
@@ -161,23 +165,12 @@ public final class ReviewCommit {
      * @param auditSink             where the audit records of the writes are handed over
      * @param clock                 the clock of the commit's instants
      * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
-     */
-    public ReviewCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager, AuditSink auditSink,
-            Clock clock, @Nullable String machineTerminalReason) {
-        this(ledgerDirectory, epicScope, lockManager, auditSink, clock, machineTerminalReason, null);
-    }
-
-    /**
-     * @param ledgerDirectory       the epic's ledger directory
-     * @param epicScope             the epic's machine scope
-     * @param lockManager           the lock manager of the runtime
-     * @param auditSink             where the audit records of the writes are handed over
-     * @param clock                 the clock of the commit's instants
-     * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
+     * @param projectReleased       whether the project is released now, handed in by the caller
      * @param hook                  a hook called after each write, or {@code null}
      */
+    @SuppressWarnings("java:S107") // the commit's runtime seams, the end facts and the optional hook stay explicit
     public ReviewCommit(Path ledgerDirectory, JournalScope epicScope, LockManager lockManager, AuditSink auditSink,
-            Clock clock, @Nullable String machineTerminalReason, @Nullable WriteHook hook) {
+            Clock clock, @Nullable String machineTerminalReason, boolean projectReleased, @Nullable WriteHook hook) {
         this.ledgerDirectory = Objects.requireNonNull(ledgerDirectory, "ledgerDirectory").toAbsolutePath().normalize();
         Objects.requireNonNull(epicScope, "epicScope");
         if (epicScope.type() != JournalScopeType.EPIC) {
@@ -190,6 +183,7 @@ public final class ReviewCommit {
         this.auditSink = Objects.requireNonNull(auditSink, "auditSink");
         this.clock = Objects.requireNonNull(clock, "clock");
         this.machineTerminalReason = machineTerminalReason;
+        this.projectReleased = projectReleased;
         this.hook = hook;
         this.headers = new EpicHeaderStore(this.ledgerDirectory, epicLock, lockManager);
         this.queue = new EpicQueueStore(this.ledgerDirectory, epicLock, lockManager);
@@ -204,12 +198,14 @@ public final class ReviewCommit {
      *
      * @param header                the epic's header
      * @param machineTerminalReason the machine store's terminal reason, or {@code null} while the epic lives
-     * @return {@code act_not_available} when the epic has ended, empty while the review is offered
+     * @param projectReleased       whether the project is released now, handed in by the caller
+     * @return {@code epic_ended} or {@code project_released} when the act is refused, empty while the review is offered
      */
-    public static Optional<String> reviewRefusal(EpicHeader header, @Nullable String machineTerminalReason) {
+    public static Optional<String> reviewRefusal(EpicHeader header, @Nullable String machineTerminalReason,
+            boolean projectReleased) {
         Objects.requireNonNull(header, "header");
-        return EpicActGuard.offers(header, machineTerminalReason, EpicAct.REVIEW) ? Optional.empty()
-                : Optional.of(EpicActGuard.ACT_NOT_AVAILABLE);
+        return EpicActGuard.refusal(header, machineTerminalReason, projectReleased, EpicAct.REVIEW)
+                .map(PlanActRefusal::wireName);
     }
 
     /**
@@ -353,8 +349,9 @@ public final class ReviewCommit {
             drafts.recover(transaction);
             var header = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
                     EpicHeader.FORMAT_VERSION));
-            if (!EpicActGuard.offers(header, machineTerminalReason, EpicAct.REVIEW)) {
-                throw new IllegalStateException(EpicActGuard.ACT_NOT_AVAILABLE);
+            var refusal = EpicActGuard.refusal(header, machineTerminalReason, projectReleased, EpicAct.REVIEW);
+            if (refusal.isPresent()) {
+                throw new IllegalStateException(refusal.get().wireName());
             }
             var findings = promotionFindings(draft, view);
             if (!findings.isEmpty()) {

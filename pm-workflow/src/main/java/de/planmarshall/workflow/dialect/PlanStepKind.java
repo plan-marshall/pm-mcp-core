@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.dialect;
 
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -154,12 +155,12 @@ public final class PlanStepKind implements StepKind<Object, Object> {
     }
 
     @Override
-    public Entered<Object> enter(StateBody.Step step, Object subject, Instance instance) {
+    public Entered<Object> enter(StateBody.Step step, Object subject, Instance instance, Instant now) {
         throw new UnsupportedOperationException(NOT_RUN.formatted(keyword()));
     }
 
     @Override
-    public ActionResult<Object> on(StateBody.Step step, Event event, Object subject, Instance instance) {
+    public ActionResult<Object> on(StateBody.Step step, Event event, Object subject, Instance instance, Instant now) {
         throw new UnsupportedOperationException(NOT_RUN.formatted(keyword()));
     }
 

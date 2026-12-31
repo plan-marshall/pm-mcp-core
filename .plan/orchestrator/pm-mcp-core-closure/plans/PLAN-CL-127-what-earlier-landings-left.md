@@ -1,0 +1,181 @@
+# PLAN-CL-127: What earlier landings left at the working trees, the engine and the epics
+
+epic: pm-mcp-core-closure
+workstream: WS-11-worker-and-job-runtime
+lane: runbook
+
+> Staged plan spec, one shippable unit of work, ready for `/plan-marshall-runbook-lane` hand-off. SELF-SUFFICIENT together with the standing rules its First Instruction names; the emitted command carries no brief. It is the epic's ONE shared leftover plan (R22 item 3): a later leftover that fits no other staged plan is added here while it is staged, up to six deliverables.
+
+## First Instruction: Read The Standing Rules
+
+**Before you read the rest of this spec, read the standing rules of the epic completely:** `.plan/orchestrator/pm-mcp-core-closure/standing-rules.md` (from the root of the `pm-mcp-core` checkout; beside this spec's `plans/` directory it is `../standing-rules.md`). They bind this plan exactly as if they were written below. Say in your first progress note that you read them, with the revision the file names, and repeat the revision and the rule ids in your landing message.
+
+Rules that apply to this plan: R02, R05, R06, R07, R08, R10, R11, R12, R13, R14, R15, R18, R19, R20, R24. (R10: a test holds a list of the specification as a literal; a changed section and that literal are changed together. "Tests first" in a deliverable means: every claim is proved by a test that fails first.)
+
+Plan parameters:
+
+- R06 developer documentation: `runtime-job.adoc` and `runtime-workspace.adoc` of `pm-runtime/doc/developer/`; `workflow-execute.adoc`, `workflow-primitive.adoc`, `workflow-engine.adoc` and `workflow-diagram.adoc` of `pm-workflow/doc/developer/`. ADRs: amend `runtime-job/042`, `045` and `046`, `workflow-execute/003` and `workflow-engine/042`; a new one only for a decision none of them holds.
+- R12 log message holder: `RuntimeLogMessages`, next free identifiers.
+- **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
+
+## Objective
+
+Three landings left points that are wrong or say something false, and none of them stops a plan today. The largest group is the working trees: a tree whose setup failed can be used half set up after a restart, the secret files of a tree set aside become readable to a worker, the plan of a split would begin without the commits kept for it, and the runner reinstalls the packages in the operator's own checkout at every start. The others are a waiting state whose refused composition is never asked for again, diagrams that show two different links alike, and two ends of an epic that settle a deleted one again.
+
+## Provenance
+
+- Deliverables 1 and 2: the analysis of PLAN-CL-120 (`landings/PLAN-CL-120.md`), read at `614279637` on 2026-12-30. Findings 1, 2 and 5 to 7 with false statements 3 to 6 are deliverable 1; findings 3, 4 and 8 with false statements 1, 2 and 7 are deliverable 2.
+- Deliverable 3: the operator's decision of 2026-12-30 (`epic.md`, Decisions) on a question from the same analysis.
+- Deliverable 4: `landings/PLAN-CL-117.md`, false statement 1, minors 1 and 3 and the unstable test. Deliverable 5: `landings/PLAN-CL-118.md`, false statements 1 and 2.
+- Cut on 2026-12-30 (operator: at most six deliverables) from PLAN-CL-121 (its former deliverables 5, 6 and 8) and PLAN-CL-124 (its former deliverables 5 and 6), text unchanged.
+
+## Deliverables
+
+5 deliverables, one commit per concern, in this order.
+
+1. **What PLAN-CL-120 left at the planning tree (tests first where code changes).** (a) Verify first: re-read Filesystem Layout 01 (_Planning Tree_), Phase Workflows 08 (the follow-up plan of a split), `WorktreeInit` with its `Start`, `EpicQueueRow` (`splitRef`), `PlanningTreeSweep`, `WorktreeRemovals` with ADR `runtime-workspace/002`, `GitMetadataGuard.advance`, `SubprocessJobRunner.occupied` and `isLeft`, and the two rows of `owed-outside.adoc` on the planning tree and on the pool of upstream servers. (b) The plan that a split started has a start of its own beside `AtBase` and `AtSnapshot`: the preserved ref, with the commit it names. Its branch begins there and never at `main_sha`, where the preserved commits would be missing without a word; its planning tree goes as for `AtBase`; a missing ref is a failure of its own. The Javadoc of `AtBase` and the row say which plan has which start, that a plan of the lane `adopt` creates no branch, and who runs the rebase the queue row's schema promises. (c) `PlanningTreeSweep` reports each tree it removed through `WorktreeRemovals`, so that no shared upstream server of that tree goes on; the row of the pool names `PlanWorktrees.discardDetached`, and `runtime-workspace.adoc` no longer calls `WorkerGradingHarness.release` the one removing site of the module. (d) The row of the planning tree also says: who creates or discards a worktree in the process moves the baseline of the git metadata with the guard of the runner, else the next check reads the change as tampering and stops the project; a tree in which a job runs is not discarded, which the runner answers in one question together with the surviving group (today `occupied` knows the group alone); and who maps the lane and the state of a plan to `PlanningWorktreePlan.Need`. (e) `BaseStamp.baseRef` has no caller here, while `workflow-primitive.adoc` and ADR `workflow-execute/003` say that every other step takes its base from it: both say who does and who still has to (`sync-baseline`, the baseline worktree). What of the package's task _The readers of the planning tree_ is work of this repository is built; the rest is named in the register, so that the row can close. (f) Store Schemas 13 lists the planning tree among what the periodic sweep removes, and Identifiers 01, rule 7, names it and says that its sweep reads the plan id from the name and trusts the plan's record alone.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging, pm-documents:ref-asciidoc
+   - Persona: implementer
+2. **What PLAN-CL-120 left at a tree its script sets up (tests first where code changes).** (a) Verify first: re-read Job Runtime 02 (_What else a new tree needs_, _What a worker still reads_), ADRs `runtime-job/042`, `046` and `047`, `TreeRequirements.hasBegun`, `TreeSetup.decide`, `SubprocessJobRunner.settleUnprepared`, `copyLog` and `isLeft`, `ExecutableCheck.projectScript`, `GitTreeRenewal.moveAside`, `JobConfinementComposer`. (b) A build that waited for a tree whose script or preparation failed never counts as work in that tree, also when the runtime ends between the copy of the log and the record: after the start the tree is created anew as before, and is not used half set up. The log alone no longer tells a job that ran from one that waited. (c) What stands in `.marshall/local/set-aside/` is closed to every worker: a tree moved there has lost its `.git` link, so a secret file git ignored in it, withheld until then, would be readable. The text of Job Runtime 02 and the guide say so. (d) A tree whose commit has no script at the enrolled path has none to run: it is used, and a `WARN` says so. One with another version of the script is refused as today; ADR `runtime-job/046` and the guide say that such a plan first takes the present base. (e) The real path of a tree is known before the admission lock is taken, so that no file system is asked under it, as ADR `runtime-job/042` promises. (f) Statements: Job Runtime 01 (_Job status_) no longer says that a job without a slot is `running` from its creation, since a short disk holds one; the Javadoc of `LONGEST_TERMINATION` counts the sweep of the tree or says that it does not; the Javadoc of `TREE_SET_ASIDE` names every cause; ADR `runtime-job/042` says that a group the recovery itself could not end is not noted either; the guide says that a repository with a filter driver cannot use `tree_setup` and why. (g) `owed-outside.adoc`: the proof with the real `pm-exec` that the script cannot write into the checkout, since the test here has a stand-in and is skipped without bubblewrap.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-dev-java-cui:cui-logging, pm-dev-java:java-security, pm-documents:ref-asciidoc
+   - Persona: implementer
+3. **The operator's own checkout keeps its `node_modules` (operator decision of 2026-12-30; tests first).** (a) Verify first: re-read ADR `runtime-job/045`, `TreePreparation.needOf`, `TreeRequirements`, the guide (_The Preparation of a Tree_), and npm's own documentation of `npm ci`, `npm link` and the file `node_modules/.package-lock.json`. (b) In the checkout the npm step `prepare` is due only when `node_modules` is missing or does not fit the lockfile. While it fits, no run starts there, also not at the first build after a start of the runtime. (c) It fits when what is installed has the versions the lockfile names; a package the operator linked by hand counts as fitting, and an optional package npm left out for this machine is no difference. A package without a lockfile is prepared only when `node_modules` is missing. What cannot be read or decided counts as not fitting. (d) A worktree the product creates is prepared as today. (e) The files are read before the admission lock is taken. (f) Statements: Job Runtime 02 (_Server-only `prepare` verb_) gets the sentence on the checkout; the guide no longer says "in a worktree and in the checkout alike"; ADR `runtime-job/045` is amended and names the cost: a damaged `node_modules` that still fits the lockfile is not noticed, and the operator deletes it by hand.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+4. **What PLAN-CL-117 left (tests first where code changes).** (a) Workflow DSL 03 (_Fallback end_) says that the engine records every begun, unsettled step `failed`; it says whose it is, as ADR `workflow-engine/042` and the register do. (b) A composition refused at the entry of a state that waits for the operator is asked for again like every other: such a state only rests today. Where the verifier can show that no server event enters such a state, that is said in ADR 042 and in the Javadoc of `InstanceComposition` instead, with the check. (c) The Mermaid diagram and the text table show the configuration clause of a guard, as the table in AsciiDoc does. (d) `JGitOperationsLeftoverTest.unstageReadsTheFileOfAnAssumedEntry` no longer rests on the length and the timestamp of a generated text; the cause is shown first, by a text of the same length written in the same instant.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+5. **What PLAN-CL-118 left (tests first where code changes).** (a) Model Work 08 and State Catalogue 09 (_Starting an epic from the clients_, the sentence on a ledger without machine scope) call an epic adoptable when its directory holds no `status.json`; they add "and no tombstone `deleted.json`", as the re-check of the adoption and ADR `workflow-epic/013` have it. (b) A deletion that stopped behind its tombstone leaves the status beside it. `EpicRelease.release` and `EpicCancel.integrityAbort` read the status alone and settle that end again, while the register says that behind the tombstone no repeat finds an end. They ask for the tombstone first, as `EpicArchiveLedger.settleTerminal` does, and are refused `unknown_scope`; where a caller needs another answer, the register's sentence says what holds instead.
+   - Skills: pm-dev-java:java-core, pm-dev-java:java-lombok, pm-dev-java:java-null-safety, pm-dev-java:javadoc, pm-dev-java:junit-core, pm-dev-java-cui:cui-testing, pm-documents:ref-asciidoc
+   - Persona: implementer
+
+**Done when:** (1) the branch of a plan with a preserved ref starts at that commit and one without starts at `main_sha`, over a real repository; a ref that is gone creates nothing; a listener is told each planning tree the sweep removed and none it kept; the runner's question is answered yes for a running job, for a surviving group and while the tree is created anew, and no otherwise; no sentence named in (c), (e) and (f) contradicts the code any more; (2) a runtime that ends after the copy of the log and before the record finds the tree due for renewal at its start, and a build that really ran there still keeps it; the composed read set of a worker does not open a secret file of a tree set aside, and the file stays readable for the operator; a tree without the script starts its build with one `WARN`, one with another version is refused; a mount that does not answer, shown by a path whose resolution blocks, stops no start in another tree; no sentence named in deliverable 2 (f) contradicts the code any more; (3) in a checkout with a fitting `node_modules` the first build after a start of the runtime starts with no `prepare` job, and a package linked by hand is still a link afterwards; one `prepare` runs when `node_modules` is missing, when one version differs from the lockfile, and when the installed state cannot be read; a new worktree of the product gets its `prepare` as before; (4) the sentence of Workflow DSL 03 agrees with the ADR; a refused composition at a waiting state is composed after its condition clears, or a check shows that there is none; two links that differ in the clause alone differ in all three forms; the test fails for a text that really is not read; (5) both sentences exclude a deleted epic; a release and an integrity abort behind a tombstone with the status still beside it end no worker, withdraw no task and report nothing.
+
+## Standing Constraints
+
+- **Runner (operator, 2026-12-30): the runbook lane** (`plan-marshall:runbook-lane`). "At outline" or "at refine" in this spec means before the code that builds on the point is written; "the first progress note" is the lane's progress file. One pull request; if the change would pass the 100 files a review covers, the lane asks the operator before it splits it. No deliverable is left out: where a "Done when" cannot be met as written, the lane asks the operator before the merge; "reported as not built" applies only after the operator's answer.
+- **The failing run (Orchestrator, 2026-12-23):** where this spec asks that a test fails at an older commit, the failing run is made at the merge base of the branch with `origin/main`. A behaviour that is already there is reported as held, with the test that shows it. No old commit is built.
+- **Settled for deliverable 1 (Orchestrator, 2026-12-30):** the preserved ref is a start of its own and not a use of `AtSnapshot`, whose planning tree stays by design (~85 %). The baseline of the git metadata is the assembly's to move, because the ports run no job of the runner; this plan only says it and offers the call (~75 %).
+- **Settled for deliverable 2 (Orchestrator, 2026-12-30):** a tree without the script is used, because the script is a convenience of the project and no protection, and a refusal would stop every plan made before the script (~75 %). How `set-aside/` is closed, by the read set or by a place outside the project root, is decided at the outline; the operator must still find the files where the log line says (~80 %).
+- **Decided by the operator (2026-12-30) for deliverable 3:** the runner prepares the operator's own checkout only when `node_modules` is missing or does not fit the lockfile.
+- **Settled for deliverable 3 (Orchestrator, 2026-12-30):** a worktree the operator added outside `.marshall/local/worktrees/` is treated like the checkout, because `tree_setup` draws the same line (~75 %). A `prepare` the operator enrolled for another build system runs as today, since only npm's installed state can be compared (~80 %).
+- **Operator decisions owed (R07):** none.
+- Out of scope: the start window of a CI run, the usage limit and the open waits (PLAN-CL-121); the mutation step (PLAN-CL-124). The row of the package `worktree-build-and-wait-gaps` stays `open` until its last task has landed; whichever of this plan and PLAN-CL-121 lands last closes it.
+- ADR rule: the next free number of each ADR directory at outline time (R11); never assume a number, and look at the open pull requests for one that takes it.
+- Quality must not fall; no assertion is weakened. No new hand-written double (EasyMock); no dependency or plugin. No `catch` of `Exception` or `RuntimeException` in production code beyond the sites ADR 035 records; a cited line that moves is derived again. No test writes below the real home of the machine it runs on, and no test opens a document R10 names.
+- Sonar issues are fixed in a pushed commit. The run dismisses none: a finding it holds to be wrong is put to the operator with its key and reason before the merge (for this plan this replaces the dismissal clause of R18).
+- Build: `verify -Ppre-commit` (its rewrites reviewed and committed; a rewrite of a file that is not this plan's goes in its own commit), `verify -Pcoverage` green. The builds of the gate run as the lane says (its section _Build gate_): a full `verify` outlasts the shell's bound on this host, so its split form is used where the bound expires. Targeted `-Dtest` and per-module runs serve the work before the gate and replace none of it.
+- **Sonar:** the open-finding read at the head (the pull request's open new-code findings, issues plus security hotspots still to review; `unknown` for a failed read and never `0`) is `0`, or every remaining finding's key is selected for dismissal by the operator; the quality gate is green before the pull request is reported ready.
+
+## Claim Labels
+
+- OBSERVED: `WorktreeInit.Start` permits `AtBase` and `AtSnapshot`, and its Javadoc calls `AtBase` the start of every plan but one of the lane `land`; the schema of the queue row lets the plan of a split begin from its preserved ref.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: WorktreeInit.java:73-81; queue-row.schema.json:54; owed-outside.adoc:1852
+- OBSERVED: `PlanningTreeSweep` removes a tree and tells `WorktreeRemovals` nothing.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: PlanningTreeSweep.java:97; ADR runtime-workspace/002:48
+- OBSERVED: `GitMetadataDigest` reads every record below `.git/worktrees`, and the runner alone advances the baseline.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: GitMetadataDigest.java:264; SubprocessJobRunner.java:2195
+- OBSERVED: `BaseStamp.baseRef` has no production caller.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: BaseStamp.java:75, no other hit in pm-*/src/main
+- OBSERVED: `copyLog` gives a waiting build a log before its record is written, and `hasBegun` takes a log for proof of a process.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: SubprocessJobRunner.java:2047-2060; TreeRequirements.java:285-292
+- OBSERVED: A tree moved to `.marshall/local/set-aside/` loses its `.git` link, and nothing in the main sources names that directory for a worker's read set.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: GitTreeRenewal.java:335-343; no other hit in pm-*/src/main
+- OBSERVED: The digest of a project script is read in the job's working directory.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: ExecutableCheck.java:94
+- OBSERVED: `isLeft` resolves the real path of the tree while it holds the admission lock.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: SubprocessJobRunner.java:2164-2176; OccupiedTrees.java:182
+- OBSERVED: `needOf` makes no difference between a checkout and a worktree, and what was prepared is held in memory alone, so each start of the runtime prepares the checkout again.
+  - verdict: corroborated | checked_at: 6e1fbab64 | by: pm-mcp-core-closure/handle-open | rescoped: n/a | evidence: TreePreparation.java:185-190, class Javadoc; runtime-job.adoc:217-220
+- HYPOTHESIS: `node_modules/.package-lock.json` names the installed versions and marks a package linked by hand, so that it can be compared with the lockfile.
+  - verdict: unverifiable | checked_at: 6e1fbab64 | by: pm-mcp-core-closure/handle-open | rescoped: n/a | evidence: npm's behaviour, not in this repository; read at the outline
+- OBSERVED: `EngineWalk.resume` lets a state with links or a question rest and enters no composition there.
+  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: EngineWalk.java:109, EngineWalk.java:214, StatePassage.java:201
+- OBSERVED: `StateTransitions.Edge.guard` gives the expression without the clause, and the text table and the Mermaid diagram print it.
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: StateTransitions.java:315
+- OBSERVED: Workflow DSL 03 says that the engine records the begun steps `failed` at the entry of the hand-back.
+  - verdict: corroborated | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: workflow-dsl/03:310
+- HYPOTHESIS: no server event of the composition enters a state that waits for the operator; confirm over Workflow DSL 09 and the state catalogue.
+  - verdict: unverifiable | checked_at: 4b2c0ac2b | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: needs a pass over the state catalogue; deliverable 5 (b) makes it
+
+## Expected Surface
+
+- `pm-workflow/src/main/java/de/planmarshall/workflow/engine/EngineWalk.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/engine/StatePassage.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/engine/WorkflowEngine.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/engine/InstanceVersionEngineTest.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/plan/InstanceComposition.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicRelease.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/epic/EpicCancel.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicReleaseTest.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/epic/EpicCancelTest.java`
+- `doc/specification/model-work/08-epic-coordination.adoc`
+- `doc/specification/state-catalogue/09-bootstrap-and-lessons.adoc`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/StateTransitions.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/AsciiTableRenderer.java`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/diagram/MermaidRenderer.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/diagram/WorkflowDiagramGeneratorTest.java`
+- `pm-providers/pm-provider-git/src/test/java/de/planmarshall/provider/git/JGitOperationsLeftoverTest.java`
+- `pm-workflow/doc/developer/workflow-engine.adoc`
+- `pm-workflow/doc/developer/workflow-diagram.adoc`
+- `pm-workflow/doc/adr/workflow-engine/042-the-engine-clears-a-queued-revision-where-the-plan-leaves-its-window.adoc`
+- `doc/specification/workflow-dsl/03-reference-excerpt.adoc`
+- `pm-workflow/src/main/java/de/planmarshall/workflow/execute/WorktreeInit.java`
+- `pm-workflow/src/test/java/de/planmarshall/workflow/execute/WorktreeInitTest.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/start/PlanningTreeSweep.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/start/PlanningTreeSweepTest.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/SubprocessJobRunner.java`
+- `pm-core/src/main/java/de/planmarshall/core/spi/PlanWorktrees.java`
+- `pm-runtime/doc/developer/runtime-workspace.adoc`
+- `pm-runtime/doc/developer/runtime-job.adoc`
+- `pm-workflow/doc/developer/workflow-primitive.adoc`
+- `pm-workflow/doc/developer/workflow-execute.adoc`
+- `pm-workflow/doc/adr/workflow-execute/003-the-branch-starts-at-the-commit-the-plan-was-made-on.adoc`
+- `doc/specification/store-schemas/13-leases-integrity-testing.adoc`
+- `doc/specification/identifiers/01-general-rules-and-registry.adoc`
+- `doc/implementation-watch/filesystem-layout.adoc`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/TreeRequirements.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/TreeSetup.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/TreePreparation.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/TreePreparationTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/PreparedBuildTest.java`
+- `pm-runtime/doc/adr/runtime-job/045-the-runner-prepares-a-tree-before-its-first-build.adoc`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/OccupiedTrees.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/TerminationProtocol.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/ExecutableCheck.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/job/JobConfinementComposer.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/TreeSetupJobTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/OccupiedTreesTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/ExecutableCheckTest.java`
+- `pm-runtime/src/test/java/de/planmarshall/runtime/job/JobConfinementComposerTest.java`
+- `pm-providers/pm-provider-git/src/main/java/de/planmarshall/provider/git/GitTreeRenewal.java`
+- `pm-runtime/src/main/java/de/planmarshall/runtime/log/RuntimeLogMessages.java`
+- `pm-runtime/doc/adr/runtime-job/042-a-process-that-outlives-sigkill-occupies-its-tree.adoc`
+- `pm-runtime/doc/adr/runtime-job/046-a-project-script-sets-a-new-tree-up.adoc`
+- `doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc`
+- `doc/adr/035-the-generic-catch-sweep-narrows-or-records-every-site.adoc`
+- `doc/specification/job-runtime/02-confinement-and-environment.adoc`
+- `doc/plans/worktree-build-and-wait-gaps.adoc`
+- `doc/plans/owed-outside.adoc`
+- `doc/Traceability.adoc` [append]
+
+## Dependencies and Sequencing
+
+- Depends on: none
+- Waits outside this epic: none. PLAN-SE-02 of `pm-mcp-core-shared-engine` landed on 2026-12-30 (#1354 and #1361, `25aecabc7`), and this spec was read again at `614279637`: the entry into a state now stands in `StatePassage.entered`, a waiting state rests in `EngineWalk.resume`, and `WorkflowEngine` holds the public calls and their Javadoc. `EngineImportsTest` refuses an import of `workflow.plan` in the engine; `InstanceComposition` stays in `plan` behind the port `engine.VersionComposition`. The status and the history of every advance are pinned in golden files (`DefaultUnitsAdvanceGoldenTest`): a golden line changes only where a deliverable names the change.
+- Overlaps: the engine and its guide with PLAN-SE-03, PLAN-SE-06 and PLAN-SE-14 to PLAN-SE-18 of `pm-mcp-core-shared-engine`, none of which may run beside this plan (the diagrams are PLAN-SE-17, the deletion of the moved code PLAN-SE-07); `TreePreparation` with PLAN-AR-40 of `pm-mcp-core-architecture`, the later one reads it again; `ExecutableCheck` and `JobConfinementComposer` with PLAN-CL-125, so one after the other; Job Runtime 02 and `runtime-job.adoc` with PLAN-CL-123 and PLAN-CL-124; `RuntimeLogMessages` and the package document with PLAN-CL-121; `EpicCancel` with its test, Model Work 08 and `runtime-job.adoc` with PLAN-CL-122, so after it: read `EpicCancel` again at the outline.
+
+## Hand-Off Command
+
+```text
+/plan-marshall-runbook-lane plan=.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-127-what-earlier-landings-left.md
+```
+
+## Write-Boundary
+
+The plan implementing this spec touches only its own repository source and tests. It creates
+and edits NO file under `.plan/orchestrator/` other than its own
+`inbox/{sender}-{seq}` message — the orchestrator owns every other ledger write — and reports
+its outcome through its PR and its inbox message. The inbox exception's qualifiers and the
+sole sanctioned write mechanism are stated in
+`persona-plan-orchestrator/standards/orchestration-model.md` § Ledger Write-Boundary.

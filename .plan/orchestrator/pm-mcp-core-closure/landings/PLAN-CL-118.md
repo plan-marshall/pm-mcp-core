@@ -31,7 +31,7 @@ The run claims 5 of 5. All five are met in the code.
 
 ## Follow-Ups
 
-- False statements 1 and 2: **PLAN-CL-121 D6**.
+- False statements 1 and 2: **PLAN-CL-127 D5** (until the cut of 2026-12-30 PLAN-CL-121 D6).
 - Minors 1 to 7: `closing-register.md`.
 - Store Schemas 12 names an audit record `worker_starts_stopped` that nothing writes. It is older than this plan: **PLAN-CL-121 D3**.
 - plan-marshall-mcp can wire the catalogue routes and the repeat of the ends at the start of the daemon; no worker is started on the eligibility gate alone (`landings/PLAN-CL-108.md` M3).

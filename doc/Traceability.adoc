@@ -5015,6 +5015,7 @@ link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/DefaultTemplates.ja
 Verified by: link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ExecutableCheckTest.java[ExecutableCheckTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/WrapperVerificationTest.java[WrapperVerificationTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ArgumentCheckTest.java[ArgumentCheckTest],
+link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/PackageManagerRefusalTest.java[PackageManagerRefusalTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/ArgumentSchemaValidatorTest.java[ArgumentSchemaValidatorTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/VerifyNotResolveAdversarialTest.java[VerifyNotResolveAdversarialTest]
 
@@ -5990,7 +5991,7 @@ that did not load, an interpreter without the tool, a fatal error of the interpr
 and a `Test Suites:` line that names fewer suites than its total, while an interrupted collection keeps its evidence;
 the lines npm prints after the failed script of a workspace are no marker of a second tool for Jest where a failing run
 stands for each block (`NpmScriptFailure`), a `todo` test counts as skipped and a `● Deprecation Warning:` block is no
-failure; the shipped `quality-gate` template of `pyproject` asks ruff for its `concise` format; for a gate that claims no
+failure; the pyproject ruff parser reads its `concise` format; for a gate that claims no
 tests over npm modules alone or Python modules alone the scope of the command decides the examined population, where npm
 or the Python build ran it (`FootprintLabels.isCommandScoped`, `evaluateCommandScope`); the passing line of ruff and of mypy is the success marker
 of a Python job whose verb claims no tests; the file of a Jest failure is the path without the run time of a slow suite,
@@ -6013,7 +6014,7 @@ times, and the red of ESLint, TypeScript and ruff under the quality gate with th
 module test with a `todo` test and a passing Python quality gate with their fresh row; an npm error no failing run
 stands for, a new finding beside an old one, a command scoped to another module, a scope the row does not state, the
 same log under `verify` and a footprint of two families as failed `build` rows; per tool the logs of a run that broke
-off, the blocks of both generations of npm and their controls; the shipped template and the log its arguments produce;
+off, the blocks of both generations of npm and their controls; the recorded concise ruff log and its arguments;
 the clean lines of ruff and mypy under a verb without and with tests, and beside a count or ruff's warning; a file the
 read cut through `parse(Path)` of the six parsers that take the cut):
 link:../pm-core/src/test/java/de/planmarshall/core/build/PythonFailureEvidenceTest.java[PythonFailureEvidenceTest],
@@ -9468,6 +9469,8 @@ build of `pm-mcpd` to `plan-marshall/plan-marshall-mcp`):
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecord.java[BuildSystemRecord],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidator.java[BuildSystemRecordValidator],
 link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/BuildSystemRecords.java[BuildSystemRecords],
+link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/CommandNameLookup.java[CommandNameLookup],
+link:../pm-core/src/main/java/de/planmarshall/core/buildsystem/OtherPackageManager.java[OtherPackageManager],
 link:../pm-core/src/main/resources/catalogues/build-systems.json[build-systems.json],
 link:../pm-core/src/main/java/de/planmarshall/core/discovery/DiscoveryParsers.java[DiscoveryParsers],
 link:../pm-runtime/src/main/java/de/planmarshall/runtime/job/BuildLogParsers.java[BuildLogParsers],
@@ -9481,6 +9484,10 @@ link:../pm-core/src/main/java/de/planmarshall/core/domain/ShippedLabelsCheck.jav
 
 Verified by: link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordValidatorTest.java[BuildSystemRecordValidatorTest],
 link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemRecordsParityTest.java[BuildSystemRecordsParityTest],
+link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/BuildSystemCommandNamesTest.java[BuildSystemCommandNamesTest],
+link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/CommandNameLookupTest.java[CommandNameLookupTest],
+link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/OtherPackageManagerTest.java[OtherPackageManagerTest],
+link:../pm-core/src/test/java/de/planmarshall/core/buildsystem/PyprojectWrapperArgumentParserTest.java[PyprojectWrapperArgumentParserTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/BuildLogParsersTest.java[BuildLogParsersTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/job/RecordDefaultTemplatesTest.java[RecordDefaultTemplatesTest],
 link:../pm-runtime/src/test/java/de/planmarshall/runtime/lsp/LanguageServerRecordValidatorTest.java[LanguageServerRecordValidatorTest],
@@ -9513,6 +9520,7 @@ link:../pm-core/doc/adr/core-profile/027-the-shipped-profiles-are-found-through-
 link:../pm-core/doc/adr/core-domain/008-the-descriptor-is-validated-whole-against-the-registries-handed-in.adoc[ADR core-domain/008],
 link:../pm-core/doc/developer/core-buildsystem.adoc[Build-System Records Developer Guide],
 link:../pm-core/doc/adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
+link:../pm-core/doc/adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc[ADR core-buildsystem/004],
 link:../pm-runtime/doc/adr/runtime-lsp/003-the-language-server-is-a-record-and-its-executable-is-proposed-not-resolved.adoc[ADR runtime-lsp/003],
 link:../pm-runtime/doc/adr/runtime-config/010-the-providers-are-catalogue-records.adoc[ADR runtime-config/010],
 link:../pm-runtime/doc/adr/runtime-config/015-the-machine-configuration-is-read-under-the-lock-of-the-catalogues.adoc[ADR runtime-config/015]

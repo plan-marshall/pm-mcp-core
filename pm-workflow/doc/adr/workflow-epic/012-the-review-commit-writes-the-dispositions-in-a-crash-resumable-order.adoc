@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted
+Accepted. Amended 2026-12-31 (PLAN-CL-122): the review is refused `epic_ended` or, before it, `project_released`.
 
 == Date
 
@@ -21,8 +21,9 @@ is refused on an ended epic through `EpicActGuard` before a draft is opened or c
 == Decision
 
 `ReviewCommit` (in `de.planmarshall.workflow.epic`) holds the commit. `ReviewCommit.reviewRefusal(header,
-machineTerminalReason)` answers `act_not_available` through `EpicActGuard` over `EpicAct.REVIEW` on a terminal or
-released epic, and the commit makes the same check before its first write. `promotionFindings(draft, view)` runs
+machineTerminalReason, projectReleased)` answers `project_released` and then `epic_ended` through `EpicActGuard` over
+`EpicAct.REVIEW` on a released project or a terminal or released epic, and the commit makes the same check before its
+first write. `promotionFindings(draft, view)` runs
 `DecompositionChecks.check` over a synthetic decomposition draft built from the promoted rows and sections, with the
 committed rows, the epic header and the workspace view as its context — so the staging check, the section parse, the
 workstream, prerequisite acyclicity and the source-claim checks apply unchanged — and adds the duplicate `plan_id` and

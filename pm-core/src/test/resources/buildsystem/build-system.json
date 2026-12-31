@@ -9,6 +9,7 @@
     "verify": ["verify"],
     "module-tests": ["test", ["-pl", "{module}"]]
   },
+  "command_names": {},
   "discovery_templates": {
     "modules": ["help:all-profiles"]
   },

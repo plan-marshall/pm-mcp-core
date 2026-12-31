@@ -10,7 +10,8 @@
 link:../../../doc/specification/domain-extensions/03-module-discovery.adoc#_server_owned_module_discovery_enrolled_discovery_jobs[Domain Extensions § Server-Owned Module Discovery]
 |Decisions |link:../adr/core-buildsystem/001-the-build-system-is-a-record-and-its-parsers-are-looked-up-by-id.adoc[ADR core-buildsystem/001],
 link:../adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc[ADR core-buildsystem/002],
-link:../adr/core-buildsystem/003-the-enabled-switch-is-honoured-by-every-consumer.adoc[ADR core-buildsystem/003]
+link:../adr/core-buildsystem/003-the-enabled-switch-is-honoured-by-every-consumer.adoc[ADR core-buildsystem/003],
+link:../adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc[ADR core-buildsystem/004]
 |===
 
 == Purpose
@@ -36,8 +37,9 @@ the four format ids `jacoco`, `cobertura`, `lcov`, `istanbul`). Each registry an
 |Type |What it is
 
 |`BuildSystemRecord` |`build-system-v1` as values: `build_system_id`, `served_domain`, `classify_globs` (the build-map
-routes `{glob, role, build_class}`), `wrappers`, `canonical_templates`, `discovery_templates`, the implementation
-ids `discovery`, `log_parser` and `coverage_parser`, and `enabled`. `ClassifyGlob` is one route.
+routes `{glob, role, build_class}`), `wrappers`, `canonical_templates`, `command_names` (per canonical verb the
+names a project may give it, in lookup order), `discovery_templates`, the implementation ids `discovery`, `log_parser`
+and `coverage_parser`, and `enabled`. `ClassifyGlob` is one route.
 
 |`BuildSystemRecordValidator` |The closed validator over the bounded JSON tree (`JsonDocument`), handed the
 `Registries(discoveryParsers, logParsers, coverageParsers)` ids. An id outside the handed set is refused as
@@ -52,6 +54,24 @@ effective configuration's closed build-verb set, one source for both. It holds t
 `mutation` too. The runtime runs `prepare` itself, before the first build of a tree; of the shipped records npm's alone
 has a template for it, and a project cannot list it for its deliverables (ADR `core-config/020`). The template maps keep `TreeMap` key order
 behind an unmodifiable view, so a rendering never depends on `Map.copyOf` iteration order.
+
+`command_names` is required: per canonical verb all verbs but `prepare`, the names a project may give it in lookup
+order. A verb outside the closed set, an empty list, a repeated name and a name starting with `-` (which npm or `pw`
+would read as an option) are refused. `COMMAND_NAME_VERBS` is the single compiled source of the allowed verbs, and
+`BuildSystemRecordValidatorTest` ties it to the schema's enumeration. The map keeps `TreeMap` order behind an
+unmodifiable view, and each list is immutable.
+
+|`CommandNameLookup` |The pure lookup: `propose(record, names, pwEnrolled)` answers the first defined name per verb as an
+`Argv` template — `run <name>` with `--workspace {module}` for npm, `<name>` with `{module}` for `pw`; a verb without a
+name is absent, and no enrolled `pw` means no proposal for `pyproject`. `lookup(packageRoot, record, names, pwEnrolled)`
+asks the package-manager check and answers `Result(templates, otherPackageManager)`, proposing nothing for a package
+of another manager.
+
+|`OtherPackageManager` |The one package-manager check both the lookup and an npm job ask: `check(packageRoot)` answers
+`pnpm`, `yarn` or `bun` from `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, or the tool named by the
+`packageManager` field of `package.json` when it is not npm. An npm job asks it at the start of the job on the
+working tree, because a plan can change it, and is refused `verb_not_supported` naming the manager before template
+lookup.
 
 |`BuildSystemRecords` |Loads and validates the shipped catalogue (`compiled()`), finds an enabled record by id, and
 lists the records in catalogue order. The shipped file declares `maven`, `gradle`, `npm` and `pyproject`. `compiled()`
@@ -77,21 +97,19 @@ classify globs to bare config file names and each parser id to its compiled regi
 the log-parser ids to `BuildSystemRecords.COMPILED_LOG_PARSERS`. The per-build-system coverage assignment is catalogue
 data and is not duplicated in a compiled test table.
 
-The `quality-gate` template of `pyproject` is `-m ruff check . --output-format=concise`. The option is there for the
-parser: the pyproject parser reads the rows of ruff in the `concise` format alone (`src/main.py:1:8: F401 … `), and the
-default format, as recorded with ruff 0.17.8, prints the place of a finding on a line of its own below the rule
-(`F401 … ` and then ` --> src/main.py:1:8`), which leaves the count `Found N errors.` without a located finding. A red of
-the shipped gate would then never be explained by the base
-(link:core-build.adoc[The Build Output Parsers]). An option on the command line wins over
-`output-format` in the project's `pyproject.toml` (run with ruff 0.17.8 on 2026-12-27).
-`BuildSystemRecordsParityTest.pyprojectQualityGateAsksForTheConciseFormat` reads the shipped template, and
-`PyprojectOutputParserTest.shippedRuffArgumentsLeaveLocatedFindings` parses the log those arguments produced. No other
-template changes with it.
+The npm and pyproject records carry no default template that assumes a project's script or alias name
+(Domain Extensions § Commands a Project Names Itself; ADR `core-buildsystem/004`). npm keeps the `prepare` template of
+PLAN-CL-120 (`ci`) and gains `install` (`install`); pyproject keeps none. The command names live in `command_names`:
+npm's eight verbs and their ordered lists, and for pyproject each verb's own name with `verify` and `module-tests`
+also reading `test`. Maven and Gradle carry the answered empty object. The ruff parser still reads concise rows; the
+full form and the chain rule are PLAN-AR-39's.
 
 The consumers read the records: `ModuleDiscovery` takes its descriptor names from `classify_globs` (skipping a
 disabled record) and its parser from the record's `discovery` id; `DiscoveryTemplates` takes the record's
 `discovery_templates`; `RecordDefaultTemplates` (in `pm-runtime`) implements `DefaultTemplates` over the record's
-`canonical_templates`; `BuildOutputParser` selects its build-log parser by the record's `log_parser` id through
+`canonical_templates`; `CommandNameLookup` proposes the templates a project has from `command_names` and the names
+`PackageJsonParser` and `PyprojectParser` read; `ArgumentCheck` refuses an npm job of another package manager through
+`OtherPackageManager`; `BuildOutputParser` selects its build-log parser by the record's `log_parser` id through
 `BuildLogParsers`. `ModuleDiscovery` also accepts the record set on its package-private overload so an operator record
 `{id: mvnd, discovery: maven, glob: pom.xml}` is discovered under `mvnd`: the compiled parser receives the record id
 the crawl looks the module up under, and attributes the module facts, coordinates and reactor members to it — a
@@ -107,19 +125,32 @@ the catalogue split.
 The native-image registration of `catalogues/build-systems.json` travels with its module; the `pm-e2e` load of the
 catalogue and the native build of `pm-mcpd` in `plan-marshall/plan-marshall-mcp` against the deployed `SNAPSHOT` are the
 verification owed outside. A record the operator adds names a compiled parser or `project-script`; the
-per-project binding of a `project-script` log parser and the level merge are not built here.
+per-project binding of a `project-script` log parser and the level merge are not built here. The project onboarding
+that calls `CommandNameLookup`, proposes its templates and shows the package manager is owed to
+`plan-marshall-mcp` (`doc/plans/owed-outside.adoc`).
 
 == Testing
 
 * `BuildSystemRecordValidatorTest` — the accepted fixture, `project-script` and a null coverage parser, the stable
-  template key order, the canonical verbs tied to the specification's canonical build verb table held as a literal, and a
+  template key order, the canonical verbs tied to the specification's canonical build verb table held as a literal, the
+  command names per verb and their order, and a
   refusing fixture per rule (unknown
   member, missing required member, malformed id and served domain, reserved file-tree ids, duplicate globs in one
   record and across records, a glob with a path separator, a canonical template carrying a forbidden free flag with a
   non-forbidden matched control, unknown role and build class, duplicate or malformed wrapper, unknown canonical
   verb and discovery-template name, empty template and module group, module placeholder outside the group, two module
-  groups, non-string template element, unknown classify member, unknown discovery, log-parser and coverage-parser
+  groups, non-string template element, command names for an unknown verb or prepare, an empty, repeated or option-like
+  command name, unknown classify member, unknown discovery, log-parser and coverage-parser
   ids, non-boolean switch, unreadable document), with schema parity.
+* `BuildSystemCommandNamesTest` — the shipped `command_names`: Maven and Gradle carry the empty object, npm and
+  pyproject carry the specification's ordered lists and no prepare name.
+* `CommandNameLookupTest` — npm's `test` and `check` propose `run check` and `run test` and no compile, the first
+  name wins, a real pyproject descriptor gives its aliases' templates, no enrolled `pw` means no Python proposal,
+  Maven and Gradle propose nothing, and the lookup names pnpm and proposes nothing for its package.
+* `OtherPackageManagerTest` — the four lockfiles, the `packageManager` field naming pnpm, yarn, bun or another tool,
+  `npm@…` changing nothing, a plain package, malformed JSON and a missing directory.
+* `PyprojectWrapperArgumentParserTest` — the real pyprojectx wrapper test resource asserts every proposed `pw`
+  template parses and the old `-m pytest` form is refused.
 * `BuildSystemRecordsParityTest` — the shipped catalogue ids are tied to `DiscoveryParsers.compiled().ids()`,
   `DiscoveryTemplates.compiledDefault` resolves the records, the wrappers are tied to `WrapperName`, the classify
   globs are bare file names with the config role, the parser ids resolve in the compiled registries, and the

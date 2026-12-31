@@ -84,7 +84,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`workflow_header`
 |Text format of the core; clause `derived_from` (`PlanClause.DERIVED_FROM`, header line)
-|The core reads id, version and format; a format other than 1 has no place (gap 4).
+|The core reads id, version and format; a format other than 1 has no place (gap 2).
 
 |`scope_decl`
 |Word: scope (`PlanWords`)
@@ -124,7 +124,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`entry_name`
 |Text format of the core
-|A reserved word as the name has no place (gap 1).
+|A reserved word as the name is refused by the core; `consult` stays the dialect's exception (ADR workflow-dialect/001).
 
 |`migrate_decl`
 |Text format of the core
@@ -200,7 +200,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`input_type`
 |Core types; words: input types `commit_message`, `path`, `list<path>`
-|`text[…]` has no place (gap 2). The typed frontmatter comes from `UnitFrontmatterReader`.
+|`text[…]` has no place (gap 1). The typed frontmatter comes from `UnitFrontmatterReader`.
 
 |`question_clause`
 |Step kind `question` (`PlanStepKind`)
@@ -224,11 +224,11 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`link_id_pattern`
 |Text format of the core
-|A reserved word as the id or its suffix has no place (gap 1).
+|A reserved word as the id or its suffix is refused by the core; `consult` stays the dialect's exception (ADR workflow-dialect/001).
 
 |`entity_placeholder`
 |Word: placeholder `entity`
-|Another placeholder has no place (gap 5).
+|Another placeholder has no place (gap 3).
 
 |`param_list`
 |Text format of the core
@@ -344,7 +344,7 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`identifier`
 |Text format of the core; `TokenCursor`
-|The reserved words of the product are `Words.reserved` (see gap 1).
+|The reserved words of the product are `Words.reserved`, read from `PlanWords`.
 
 |`param_name`
 |Text format of the core; `TokenCursor`
@@ -400,36 +400,25 @@ own fields; the typed frontmatter of the tree is the one `UnitFrontmatterReader`
 [#gaps]
 === Productions without a Place
 
-Five productions have no place in a dialect of the core today. They are reported as
+Three productions have no place in a dialect of the core today. They are reported as
 https://github.com/cuioss/cui-workflow/issues/73[cuioss/cui-workflow#73] and not built around; no unit of the test
-resources writes one, except the first, as named there. `PlanUnitReaderTest` pins each: the parser of the product
-reads the line, the core refuses it.
+resources writes one. `PlanUnitReaderTest` pins each: the parser of the product reads the line, the core refuses it.
+The reserved-word and list-default gaps closed with the current workflow-core snapshot.
 
 [cols="1,3,2"]
 |===
 |Gap |Production |Rule of the core
 
 |1
-|A reserved word as the id of a link, as its suffix or as the name of an entry (`link next consult:review ()`). The
-product admits it there. One unit of the test resources writes `consult` as a link id, so the dialect leaves
-`consult` out of the reserved words of the core, and `Projection` refuses it wherever the product does.
-|`dsl.reserved-word`
-
-|2
 |`input_type: text[low..high]`: `text` is a keyword of the core and no type of an input.
 |`dsl.unknown-word`
 
-|3
-|A list as an `input_default` (`input_default: [origin]`): the frontmatter of the core admits no value that starts
-with a bracket.
-|`dsl.frontmatter`
-
-|4
+|2
 |A format other than 1 on the header line: the parser of the product reads the number, and `UnitValidation` answers
 an older and a newer format differently.
 |`dsl.format-version`
 
-|5
+|3
 |A placeholder other than `<entity>` in the id of a link: the parser of the product admits any identifier.
 |`dsl.unknown-word`
 |===
@@ -486,9 +475,8 @@ them two limits hold while the bridge stands:
   twice above a state written wrong is refused for the state.
 
 Where the core keeps no place, or reads two texts alike, `Projection` reads the text again: the name of a link
-parameter, the keyword of an entry binding, the lines of `start` and of a call, a reserved word within a line,
-parentheses around a route guard, and an empty pair of parentheses after an action or an atom, which the core reads
-as no argument and the product refuses.
+parameter, the lines of a call, a reserved word within a line, parentheses around a route guard, and an empty pair
+of parentheses after an action or an atom, which the core reads as no argument and the product refuses.
 
 == Printing a Unit
 
@@ -505,13 +493,12 @@ the core. The verifier of the product stays the one that admits a unit; the find
 the default units of the test resources (`unit-fixtures/defaults`), which the verifier of the product admits, the
 generic rules find:
 
-* `verify.graph`: the exits `completed`, `handed_back` and `returned` of `finalize` have the names of states.
 * `verify.outcomes`: the outcomes `loop_back` and `request_waiver` of the `job llm` state of
   `remediation.merge-conflict` have no route.
 
-Over the version `PlanInstanceComposer` composes of them for each lane, the first finding stays in every lane, and
-the land lane adds `verify.calls` on four phases: the call of `remediation.qgate-findings` writes a value for the
-input `actions` that is not of its type, after composition pruned the actions of that lane.
+Over the version `PlanInstanceComposer` composes of them for each lane, no generic finding remains in the other
+lanes, and the land lane adds `verify.calls` on four phases: the call of `remediation.qgate-findings` writes a value
+for the input `actions` that is not of its type, after composition pruned the actions of that lane.
 
 == Tests
 

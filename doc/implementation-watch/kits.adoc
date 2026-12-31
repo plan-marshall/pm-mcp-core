@@ -232,8 +232,8 @@ AsciiDoc tree, a repository with all three) yield per task profile exactly the r
 random vocabularies and items asserts that no task's kit holds an item whose ecosystem is neither `general` nor one
 of the task's, and that no task's kit and no worker generation's delivery record holds two items of one `provides`;
 switching on an overlapping item at the project and at the epic level is refused with `provides_conflict`. Matched
-control: a `general` item without other labels is in every task's kit, and a refining item is delivered after the
-item it refines.
+control: a `general` item without other labels is in every non-`verification` task's kit (a `verification` task takes
+an empty kit), and a refining item is delivered after the item it refines.
 Remaining:: The match rule is built in `pm-core` package `core.kit`: `KitVocabulary` (the compiled seed
 built from `KitDeclaration`s plus operator technologies and aliases with its typed refusals), `TaskLabels` (the closure
 over parents and implied concerns and the per-axis match rule, with a `general` item passing the ecosystem axis, an

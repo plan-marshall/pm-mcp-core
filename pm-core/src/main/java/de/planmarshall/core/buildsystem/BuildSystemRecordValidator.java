@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import lombok.experimental.UtilityClass;
 import org.jspecify.annotations.Nullable;
 
@@ -56,6 +57,7 @@ public class BuildSystemRecordValidator {
     public static final String NAME_CLASSIFY_GLOBS = "classify_globs";
     public static final String NAME_WRAPPERS = "wrappers";
     public static final String NAME_CANONICAL_TEMPLATES = "canonical_templates";
+    public static final String NAME_COMMAND_NAMES = "command_names";
     public static final String NAME_DISCOVERY_TEMPLATES = "discovery_templates";
     public static final String NAME_DISCOVERY = "discovery";
     public static final String NAME_LOG_PARSER = "log_parser";
@@ -64,12 +66,15 @@ public class BuildSystemRecordValidator {
 
     /** The members a record may carry. */
     static final Set<String> MEMBERS = Set.of(NAME_BUILD_SYSTEM_ID, NAME_SERVED_DOMAIN, NAME_CLASSIFY_GLOBS,
-            NAME_WRAPPERS, NAME_CANONICAL_TEMPLATES, NAME_DISCOVERY_TEMPLATES, NAME_DISCOVERY, NAME_LOG_PARSER,
-            NAME_COVERAGE_PARSER, NAME_ENABLED);
+            NAME_WRAPPERS, NAME_CANONICAL_TEMPLATES, NAME_COMMAND_NAMES, NAME_DISCOVERY_TEMPLATES, NAME_DISCOVERY,
+            NAME_LOG_PARSER, NAME_COVERAGE_PARSER, NAME_ENABLED);
 
     /** The members a record must carry. */
     static final Set<String> REQUIRED = Set.of(NAME_BUILD_SYSTEM_ID, NAME_SERVED_DOMAIN, NAME_CLASSIFY_GLOBS,
-            NAME_WRAPPERS, NAME_CANONICAL_TEMPLATES, NAME_DISCOVERY_TEMPLATES, NAME_DISCOVERY, NAME_LOG_PARSER);
+            NAME_WRAPPERS, NAME_CANONICAL_TEMPLATES, NAME_COMMAND_NAMES, NAME_DISCOVERY_TEMPLATES, NAME_DISCOVERY,
+            NAME_LOG_PARSER);
+
+    private static final String JSON_OBJECT = "'%s' is a JSON object";
 
     private static final String NAME_GLOB = "glob";
     private static final String NAME_ROLE = "role";
@@ -94,6 +99,10 @@ public class BuildSystemRecordValidator {
 
     /** The canonical build verb set, the effective configuration's closed build-verb set. */
     static final Set<String> CANONICAL_VERBS = EffectiveConfigKeys.buildVerbs();
+
+    /** The verbs a project may name a command for: every canonical verb but the server-only {@code prepare}. */
+    static final Set<String> COMMAND_NAME_VERBS = CANONICAL_VERBS.stream().filter(verb -> !"prepare".equals(verb))
+            .collect(Collectors.toUnmodifiableSet());
 
     /** The reserved file-tree system ids, which are no build-system record ids. */
     public static final Set<String> RESERVED_IDS = Set.of("none", "documentation", "marshall-plugin");
@@ -189,6 +198,7 @@ public class BuildSystemRecordValidator {
             var wrappers = wrappers(required(root, "", NAME_WRAPPERS));
             var canonicalTemplates = templates(required(root, "", NAME_CANONICAL_TEMPLATES), NAME_CANONICAL_TEMPLATES,
                     CANONICAL_VERBS, "a canonical verb");
+            var commandNames = commandNames(required(root, "", NAME_COMMAND_NAMES));
             var discoveryTemplates = templates(required(root, "", NAME_DISCOVERY_TEMPLATES),
                     NAME_DISCOVERY_TEMPLATES, null, "a template name");
             var discovery = implementation(NAME_DISCOVERY, required(root, "", NAME_DISCOVERY),
@@ -205,6 +215,7 @@ public class BuildSystemRecordValidator {
                     .classifyGlobs(classifyGlobs)
                     .wrappers(wrappers)
                     .canonicalTemplates(canonicalTemplates)
+                    .commandNames(commandNames)
                     .discoveryTemplates(discoveryTemplates)
                     .discovery(discovery)
                     .logParser(logParser)
@@ -279,11 +290,61 @@ public class BuildSystemRecordValidator {
             return wrappers;
         }
 
+        private Map<String, List<String>> commandNames(JsonNode node) {
+            var pointer = pointer("", NAME_COMMAND_NAMES);
+            if (!node.isObject()) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer, JSON_OBJECT.formatted(NAME_COMMAND_NAMES));
+            }
+            var names = new LinkedHashMap<String, List<String>>();
+            for (var member : node.members().entrySet()) {
+                var verb = member.getKey();
+                if (!COMMAND_NAME_VERBS.contains(verb)) {
+                    throw BuildSystemRecordRefusal.invalid(document, pointer(pointer, verb),
+                            "'%s' names no verb a project may name: '%s'".formatted(NAME_COMMAND_NAMES, verb));
+                }
+                names.put(verb, commandNamesOfVerb(member.getValue(), verb));
+            }
+            return names;
+        }
+
+        private List<String> commandNamesOfVerb(JsonNode node, String verb) {
+            var valuesPointer = pointer(pointer("", NAME_COMMAND_NAMES), verb);
+            var elements = array(node, valuesPointer, verb, 1, 64);
+            var verbNames = new ArrayList<String>();
+            var seen = new LinkedHashSet<String>();
+            for (var index = 0; index < elements.size(); index++) {
+                var elementPointer = valuesPointer + "/" + index;
+                var value = commandName(elements.get(index), elementPointer, verb + "[" + index + "]");
+                if (!seen.add(value)) {
+                    throw BuildSystemRecordRefusal.invalid(document, elementPointer,
+                            "the command name '%s' occurs twice".formatted(value));
+                }
+                verbNames.add(value);
+            }
+            return List.copyOf(verbNames);
+        }
+
+        private String commandName(JsonNode node, String pointer, String name) {
+            var value = text(node, pointer, name, 1024);
+            if (value.isBlank()) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer, "a command name is not blank");
+            }
+            if (PLACEHOLDER.matcher(value).find()) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer,
+                        "the command name '%s' carries a placeholder".formatted(value));
+            }
+            if (value.startsWith("-")) {
+                throw BuildSystemRecordRefusal.invalid(document, pointer,
+                        "the command name '%s' can be read as an option".formatted(value));
+            }
+            return value;
+        }
+
         private Map<String, Argv> templates(JsonNode node, String name, @Nullable Set<String> allowedNames,
                 String what) {
             var pointer = pointer("", name);
             if (!node.isObject()) {
-                throw BuildSystemRecordRefusal.invalid(document, pointer, "'%s' is a JSON object".formatted(name));
+                throw BuildSystemRecordRefusal.invalid(document, pointer, JSON_OBJECT.formatted(name));
             }
             var templates = new LinkedHashMap<String, Argv>();
             var canonical = allowedNames != null;
@@ -418,7 +479,7 @@ public class BuildSystemRecordValidator {
 
         private void object(JsonNode node, String pointer, String name, Set<String> required, Set<String> allowed) {
             if (!node.isObject()) {
-                throw BuildSystemRecordRefusal.invalid(document, pointer, "'%s' is a JSON object".formatted(name));
+                throw BuildSystemRecordRefusal.invalid(document, pointer, JSON_OBJECT.formatted(name));
             }
             for (var member : node.members().keySet()) {
                 if (!allowed.contains(member)) {

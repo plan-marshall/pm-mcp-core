@@ -15,9 +15,13 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import lombok.Builder;
 import lombok.experimental.UtilityClass;
@@ -58,12 +62,13 @@ public final class PyprojectParser {
      * @param packageDirectories the top-level package directories
      * @param testRoots          the declared or conventional test roots
      * @param members            the workspace member globs from {@code [tool.uv.workspace].members}
+     * @param aliases            the keys of {@code [tool.pyprojectx.aliases]} that name a command
      * @since 0.1
      */
     @Builder
     public record PyprojectDescriptor(@Nullable String projectName, @Nullable String version,
     List<String> dependencies, boolean pytestConfigured, boolean mypyConfigured, boolean ruffConfigured,
-    List<String> packageDirectories, List<String> testRoots, List<String> members) {
+    List<String> packageDirectories, List<String> testRoots, List<String> members, Set<String> aliases) {
 
         /**
          * @param projectName        the project name
@@ -75,12 +80,14 @@ public final class PyprojectParser {
          * @param packageDirectories the top-level package directories
          * @param testRoots          the test roots
          * @param members            the workspace member globs
+         * @param aliases            the project command alias names
          */
         public PyprojectDescriptor {
             dependencies = List.copyOf(dependencies);
             packageDirectories = List.copyOf(packageDirectories);
             testRoots = List.copyOf(testRoots);
             members = List.copyOf(members);
+            aliases = Collections.unmodifiableSet(new LinkedHashSet<>(aliases));
         }
     }
 
@@ -102,7 +109,41 @@ public final class PyprojectParser {
                 strings(project.member("dependencies").orElse(null)), tool.table(PYTEST).isPresent(),
                 tool.table(MYPY).isPresent(), tool.table(RUFF).isPresent(), packageDirectories(moduleRoot),
                 declaredTestRoots.isEmpty() ? conventionalTestRoots(moduleRoot) : declaredTestRoots,
-                members(tool));
+                members(tool), aliases(tool));
+    }
+
+    private static Set<String> aliases(TomlTable tool) {
+        var aliases = new LinkedHashSet<String>();
+        table(tool, "pyprojectx", "aliases").ifPresent(table -> addAliases(aliases, table));
+        var platform = pyprojectxPlatform();
+        table(tool, "pyprojectx", "os").ifPresent(os -> os.members().forEach((system, value) -> {
+            if (platform.startsWith(system) && value instanceof TomlTable systemTable) {
+                table(systemTable, "aliases").ifPresent(table -> addAliases(aliases, table));
+            }
+        }));
+        return aliases;
+    }
+
+    private static void addAliases(Set<String> aliases, TomlTable table) {
+        for (var name : table.members().keySet()) {
+            if (!name.isBlank() && !name.startsWith("-")) {
+                aliases.add(name);
+            }
+        }
+    }
+
+    private static String pyprojectxPlatform() {
+        var os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        if (os.contains("win")) {
+            return "win32";
+        }
+        if (os.contains("mac") || os.contains("darwin")) {
+            return "darwin";
+        }
+        if (os.contains("linux")) {
+            return "linux";
+        }
+        return os;
     }
 
     private static List<String> members(TomlTable tool) {

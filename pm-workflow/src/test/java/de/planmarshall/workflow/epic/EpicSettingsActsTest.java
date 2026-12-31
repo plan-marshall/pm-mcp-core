@@ -17,7 +17,6 @@ import static org.easymock.EasyMock.replay;
 import static org.easymock.EasyMock.verify;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -56,6 +55,7 @@ import de.planmarshall.core.store.EpicIdentityStore;
 import de.planmarshall.core.store.EpicMark;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.workflow.task.PlanActRefusal;
 import de.planmarshall.workflow.testing.LockDoubles;
 
 /**
@@ -168,7 +168,7 @@ class EpicSettingsActsTest {
         void toggleLeavesOtherMembers() {
             var original = header(2, false, 3, Lifecycle.ACTIVE);
             store.create(original);
-            var acts = new EpicSettingsActs(store, null);
+            var acts = new EpicSettingsActs(store, null, false);
 
             var result = assertInstanceOf(EpicSettingsActs.Applied.class,
                     acts.toggleAuto("cli", null, AT), "the toggle is applied by an active epic");
@@ -189,7 +189,7 @@ class EpicSettingsActsTest {
         @DisplayName("two acts in a row do not lose one another")
         void twoActsInARow() {
             store.create(header(2, false, 3, Lifecycle.ACTIVE));
-            var acts = new EpicSettingsActs(store, null);
+            var acts = new EpicSettingsActs(store, null, false);
 
             acts.toggleAuto("cli", null, AT);
             acts.changeOverlapMaxFiles(8, "cli", null, AT);
@@ -209,7 +209,7 @@ class EpicSettingsActsTest {
         void endedEpicRefuses() {
             var terminal = header(2, false, 3, Lifecycle.TERMINAL);
             store.create(terminal);
-            var acts = new EpicSettingsActs(store, null);
+            var acts = new EpicSettingsActs(store, null, false);
 
             var toggle = assertInstanceOf(EpicSettingsActs.Refused.class,
                     acts.toggleAuto("cli", null, AT), "the toggle is refused on an ended epic");
@@ -219,11 +219,11 @@ class EpicSettingsActsTest {
                     acts.changeScope(4, "cli", null, AT), "the scope is refused on an ended epic");
 
             assertAll("the refusals",
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, toggle.refusal(),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), toggle.refusal(),
                             "the toggle refuses act_not_available"),
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, change.refusal(),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), change.refusal(),
                             "the change refuses act_not_available"),
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, scope.refusal(),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), scope.refusal(),
                             "the scope refuses act_not_available"),
                     () -> assertEquals(terminal, store.read().orElseThrow(),
                             "the stored header stays unchanged"));
@@ -245,7 +245,7 @@ class EpicSettingsActsTest {
             replay(events);
 
             var applied = assertInstanceOf(EpicIdentityActs.Applied.class,
-                    new EpicSettingsActs(store, null).setIdentityMark(identity, requested,
+                    new EpicSettingsActs(store, null, false).setIdentityMark(identity, requested,
                             List.of(new EpicIdentityActs.ProjectEpic(header, null, previous)), events),
                     "The active epic's mark should be applied");
 
@@ -272,7 +272,7 @@ class EpicSettingsActsTest {
                     new EpicIdentityActs.ProjectEpic(other, null, new EpicMark("EO", EpicColour.TONE_2)));
 
             var refused = assertInstanceOf(EpicIdentityActs.Refused.class,
-                    new EpicSettingsActs(store, null).setIdentityMark(identity,
+                    new EpicSettingsActs(store, null, false).setIdentityMark(identity,
                             new EpicMark("EO", EpicColour.TONE_3), active, events),
                     "The pair in use should be refused");
 
@@ -297,13 +297,13 @@ class EpicSettingsActsTest {
             replay(events);
 
             var refused = assertInstanceOf(EpicIdentityActs.ActRefused.class,
-                    new EpicSettingsActs(store, null).setIdentityMark(identity,
+                    new EpicSettingsActs(store, null, false).setIdentityMark(identity,
                             new EpicMark("I2", EpicColour.INDIGO),
                             List.of(new EpicIdentityActs.ProjectEpic(terminal, null, stored)), events),
                     "An ended epic should refuse the mark act");
 
             assertAll("the ended epic keeps its stored pair",
-                    () -> assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.refusal(),
+                    () -> assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), refused.refusal(),
                             "The refusal should be act_not_available"),
                     () -> assertEquals(stored, identity.read().orElseThrow().mark(),
                             "The stored mark should stay untouched"));
@@ -322,12 +322,12 @@ class EpicSettingsActsTest {
             replay(events);
 
             var refused = assertInstanceOf(EpicIdentityActs.ActRefused.class,
-                    new EpicSettingsActs(store, "released").setIdentityMark(identity,
+                    new EpicSettingsActs(store, "released", false).setIdentityMark(identity,
                             new EpicMark("I2", EpicColour.INDIGO),
                             List.of(new EpicIdentityActs.ProjectEpic(active, "released", stored)), events),
                     "A released epic should refuse the mark act");
 
-            assertEquals(EpicActGuard.ACT_NOT_AVAILABLE, refused.refusal(),
+            assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), refused.refusal(),
                     "The refusal should be act_not_available");
             assertEquals(stored, identity.read().orElseThrow().mark(),
                     "The released epic keeps its stored mark");
@@ -351,7 +351,7 @@ class EpicSettingsActsTest {
         void outOfBoundValuesRefused() {
             var original = header(2, false, 3, Lifecycle.ACTIVE);
             store.create(original);
-            var acts = new EpicSettingsActs(store, null);
+            var acts = new EpicSettingsActs(store, null, false);
 
             var overlap = assertInstanceOf(EpicSettingsActs.Refused.class,
                     acts.changeOverlapMaxFiles(21, "cli", null, AT), "an overlap above twenty is refused");
@@ -372,13 +372,28 @@ class EpicSettingsActsTest {
         void releasedEpicRefuses() {
             var active = header(2, false, 3, Lifecycle.ACTIVE);
             store.create(active);
-            var acts = new EpicSettingsActs(store, "released");
+            var acts = new EpicSettingsActs(store, "released", false);
 
             var result = assertInstanceOf(EpicSettingsActs.Refused.class,
                     acts.toggleAuto("cli", null, AT), "a released epic refuses the toggle");
 
-            assertFalse(result.refusal().isBlank(), "the refusal names its code");
+            assertEquals(PlanActRefusal.EPIC_ENDED.wireName(), result.refusal(),
+                    "a released epic refuses with epic_ended");
             assertEquals(active, store.read().orElseThrow(), "the stored header stays unchanged");
+        }
+
+        @Test
+        @DisplayName("a released project refuses settings acts with project_released before epic_ended")
+        void projectReleasedRefuses() {
+            var terminal = header(2, false, 3, Lifecycle.TERMINAL);
+            store.create(terminal);
+            var acts = new EpicSettingsActs(store, null, true);
+
+            var result = assertInstanceOf(EpicSettingsActs.Refused.class,
+                    acts.toggleAuto("cli", null, AT), "a released project refuses the toggle");
+
+            assertEquals(PlanActRefusal.PROJECT_RELEASED.wireName(), result.refusal(),
+                    "the refusal is project_released");
         }
     }
 }

@@ -195,7 +195,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * <li>{@code de/planmarshall/core/config/config-workflow.schema.json}: a deliverable lists every canonical verb but
  * {@code prepare}, in place under {@code format_version: 1} per standing rule R13 — the ADR its pin names decided it.
  * {@code build-system-v1.schema.json} admits a template for {@code prepare}: the amendment of 2026-12-28 of ADR
- * {@code pm-core/doc/adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc}.</li>
+ * {@code pm-core/doc/adr/core-buildsystem/002-the-build-system-record-grammars-and-ids-are-closed-and-tied.adoc};
+ * and adds the required {@code command_names} member under its unversioned shape — decided by ADR
+ * {@code pm-core/doc/adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc}, which names the
+ * new digest, for PLAN-AR-37 deliverable 1.</li>
  * </ul>
  */
 @DisplayName("pm-core configuration file kind pin")
@@ -213,8 +216,9 @@ class ConfigFileKindPinTest {
                 Pin.changed("pm-core/doc/adr/core-architecture/007-the-enrichment-file-is-closed-by-a-schema-and-degrades-by-a-typed-refusal.adoc",
                         "18c0b966cb5eab06a3d52623c5f2683d24329949de8212d75263363c4887e6bc"));
         pins.put("de/planmarshall/core/buildsystem/build-system-v1.schema.json",
-                Pin.unversioned("a build-system record is a type plus codec, not a versioned file kind",
-                        "f39d5afe821867a9de40cb147bc89a0a08373cf788111a5230653e66e88ebd22"));
+                Pin.unversionedChanged("a build-system record is a type plus codec, not a versioned file kind",
+                        "pm-core/doc/adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc",
+                        "7497a2a6406fc2e3d7a4fec04edb0e7591824443a32b1e680b9927387473ecff"));
         pins.put("de/planmarshall/core/catalogue/server-template-v1.schema.json",
                 Pin.unversioned("a server-template record is a type plus validator, not a versioned file kind",
                         "aebb53c71da485c4ade3228cf7ba77362d029a79908056a6f819415fa8c700b5"));
