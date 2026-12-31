@@ -218,7 +218,7 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/buildsystem/build-system-v1.schema.json",
                 Pin.unversionedChanged("a build-system record is a type plus codec, not a versioned file kind",
                         "pm-core/doc/adr/core-buildsystem/004-the-command-names-a-project-gives-its-build-verbs.adoc",
-                        "3e79f2f3fe294070e03a15faf58322d87a0bbabe57b3eefb197258c394786ca5"));
+                        "7497a2a6406fc2e3d7a4fec04edb0e7591824443a32b1e680b9927387473ecff"));
         pins.put("de/planmarshall/core/catalogue/server-template-v1.schema.json",
                 Pin.unversioned("a server-template record is a type plus validator, not a versioned file kind",
                         "0ac0859fada2d51cb352d6028d658fbe56160c4cb573318981951edda3228221"));

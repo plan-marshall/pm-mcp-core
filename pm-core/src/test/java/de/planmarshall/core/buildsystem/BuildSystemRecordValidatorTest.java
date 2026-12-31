@@ -440,6 +440,30 @@ class BuildSystemRecordValidatorTest {
         }
 
         @Test
+        @DisplayName("a blank command name is refused")
+        void blankCommandNameRefused() {
+            var refusal = refused(mutated("\"command_names\": {}",
+                    "\"command_names\": {\"verify\": [\" \"]}"));
+
+            assertAll(
+                    () -> assertRefused(refusal, "command_names", Outcome.BUILD_SYSTEM_RECORD_INVALID),
+                    () -> assertTrue(refusal.getMessage().contains("not blank"),
+                            "The refusal says the command name is blank"));
+        }
+
+        @Test
+        @DisplayName("a command name carrying a placeholder is refused")
+        void placeholderCommandNameRefused() {
+            var refusal = refused(mutated("\"command_names\": {}",
+                    "\"command_names\": {\"verify\": [\"test{module}\"]}"));
+
+            assertAll(
+                    () -> assertRefused(refusal, "command_names", Outcome.BUILD_SYSTEM_RECORD_INVALID),
+                    () -> assertTrue(refusal.getMessage().contains("placeholder"),
+                            "The refusal says the command name carries a placeholder"));
+        }
+
+        @Test
         @DisplayName("an unparsable document is refused as unreadable")
         void unparsableDocumentRefused() {
             assertEquals(Outcome.BUILD_SYSTEM_RECORD_UNREADABLE, refused("{\"build_system_id\":").outcome(),
@@ -530,6 +554,33 @@ class BuildSystemRecordValidatorTest {
         }
 
         @Test
+        @DisplayName("the schema enforces the command-name constraints the loader checks")
+        void schemaEnforcesCommandNameConstraints() {
+            var compiled = SchemaValidation.compile(SchemaResource.text(SCHEMA));
+            for (var verb : BuildSystemRecordValidator.COMMAND_NAME_VERBS) {
+                var valid = mutated("\"command_names\": {}",
+                        "\"command_names\": {\"" + verb + "\": [\"check\"]}");
+                assertEquals(List.of(), SchemaValidation.validate(compiled, valid),
+                        "Every command-name verb validates against the schema");
+            }
+            var invalid = List.of(
+                    mutated("\"command_names\": {}", "\"command_names\": {\"prepare\": [\"check\"]}"),
+                    mutated("\"command_names\": {}", "\"command_names\": {\"verify\": [\" \"]}"),
+                    mutated("\"command_names\": {}", "\"command_names\": {\"verify\": [\"test{module}\"]}"),
+                    mutated("\"command_names\": {}", "\"command_names\": {\"verify\": [\"-m\"]}"));
+
+            assertAll(
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(0)).isEmpty(),
+                            "The schema refuses a command name for prepare"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(1)).isEmpty(),
+                            "The schema refuses a blank command name"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(2)).isEmpty(),
+                            "The schema refuses a command-name placeholder"),
+                    () -> assertFalse(SchemaValidation.validate(compiled, invalid.get(3)).isEmpty(),
+                            "The schema refuses an option-like command name"));
+        }
+
+        @Test
         @DisplayName("the schema enforces the template constraints the loader checks")
         void schemaEnforcesTemplateConstraints() {
             var compiled = SchemaValidation.compile(SchemaResource.text(SCHEMA));
@@ -601,10 +652,14 @@ class BuildSystemRecordValidatorTest {
                             Set.copyOf(SchemaResource.array(SchemaResource.object(canonicalVerbs.get("propertyNames"))
                                     .get("enum")).stream().map(String::valueOf).toList()),
                             "The canonical verbs are the schema's enum"),
-                    () -> assertEquals(BuildSystemRecordValidator.COMMAND_NAME_VERBS,
-                            Set.copyOf(SchemaResource.array(SchemaResource.object(commandNames.get("propertyNames"))
-                                    .get("enum")).stream().map(String::valueOf).toList()),
-                            "The command-name verbs are the schema's enum"),
+                    () -> assertEquals("#/properties/canonical_templates/propertyNames",
+                            SchemaResource.object(SchemaResource.array(SchemaResource.object(
+                                    commandNames.get("propertyNames")).get("allOf")).getFirst()).get("$ref"),
+                            "The command-name verbs reference the canonical verbs"),
+                    () -> assertEquals("prepare", SchemaResource.object(SchemaResource.object(
+                            SchemaResource.array(SchemaResource.object(commandNames.get("propertyNames"))
+                                    .get("allOf")).getLast()).get("not")).get("const"),
+                            "The command-name verbs exclude prepare alone"),
                     () -> assertEquals(Set.copyOf(Arrays.stream(BuildMapRole.values()).map(BuildMapRole::wire).toList()),
                             Set.copyOf(SchemaResource.array(SchemaResource.object(classifyProperties.get("role"))
                                     .get("enum")).stream().map(String::valueOf).toList()),

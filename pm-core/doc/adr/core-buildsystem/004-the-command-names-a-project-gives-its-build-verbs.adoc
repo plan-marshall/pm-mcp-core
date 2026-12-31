@@ -25,9 +25,10 @@ other versions and write a second lockfile.
 * *The record carries the names.* `build-system-v1` gains the required `command_names` member: per canonical verb
   the names a project may give it, in the order they are looked for. Maven and Gradle carry an empty object, because
   their commands are the same in every project. A verb outside the closed set (all canonical verbs but the
-  server-only `prepare`), an empty list, a repeated name and a name that starts with `-` (which `npm` or `pw` would
-  read as an option) are refused. The npm and pyproject records carry the lists of Domain Extensions § Commands a
-  Project Names Itself; `prepare` gets no name.
+  server-only `prepare`), an empty list, a repeated name, a blank name, a name carrying a placeholder (`{...}`, which
+  enrolment refuses in a literal argument) and a name that starts with `-` (which `npm` or `pw` would read as an
+  option) are refused. The npm and pyproject records carry the lists of Domain Extensions § Commands a Project Names
+  Itself; `prepare` gets no name.
 * *The shipped records guess no name.* npm keeps only `prepare` (`ci`) and `install` (`install`); pyproject keeps no
   canonical template. Without an enrolled template a job of a verb without a name is refused `verb_not_supported`.
 * *The lookup proposes what the project has.* A pure function of `core.buildsystem` takes the record and the names a
@@ -39,11 +40,15 @@ other versions and write a second lockfile.
 * *Another package manager is refused by name.* One check reads the package directory for the four lockfiles and the
   `packageManager` field; the lookup proposes nothing for it and reports the manager it found, and an npm job is
   refused `verb_not_supported` naming that manager before anything starts, for every verb and every source of the
-  template. The job reads the working tree at the start of the job, because a plan can change it; a `packageManager`
+  template. The job resolves npm's effective package directory by walking up from the working directory to the
+  workspace root, so a subfolder of a pnpm project is refused while an independent npm subpackage keeps its own
+  descriptor. The check distinguishes no other manager from a check that cannot complete: a missing, unreadable,
+  oversized or unconfined descriptor leaves the job refused `verb_not_supported`; a confined descriptor symlink is
+  followed. The job reads the working tree at the start of the job, because a plan can change it; a `packageManager`
   that names npm, and a descriptor without the member, change nothing.
 
 The schema shape changes in place; it declares no `format_version`. Its digest is
-`3e79f2f3fe294070e03a15faf58322d87a0bbabe57b3eefb197258c394786ca5`, and `ConfigFileKindPinTest` names this ADR beside
+`7497a2a6406fc2e3d7a4fec04edb0e7591824443a32b1e680b9927387473ecff`, and `ConfigFileKindPinTest` names this ADR beside
 it.
 
 == Alternatives considered

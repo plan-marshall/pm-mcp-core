@@ -95,15 +95,26 @@
     "command_names": {
       "type": "object",
       "propertyNames": {
-        "enum": ["clean", "compile", "test-compile", "module-tests", "integration-tests", "e2e", "coverage",
-          "mutation", "benchmark", "quality-gate", "arch-gate", "verify", "install", "clean-install", "package"]
+        "allOf": [
+          { "$ref": "#/properties/canonical_templates/propertyNames" },
+          { "not": { "const": "prepare" } }
+        ]
       },
       "additionalProperties": {
         "type": "array",
         "minItems": 1,
         "maxItems": 64,
         "uniqueItems": true,
-        "items": { "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[^-]" }
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "allOf": [
+            { "pattern": "^[^-]" },
+            { "pattern": "\\S" }
+          ],
+          "not": { "pattern": "\\{[^{}]*\\}" }
+        }
       },
       "description": "Per canonical verb the names a project may give it, in the order they are looked for, or empty for a build system whose commands are the same in every project; prepare carries no name."
     },

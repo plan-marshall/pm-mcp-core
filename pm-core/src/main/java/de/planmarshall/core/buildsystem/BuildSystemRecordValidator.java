@@ -312,6 +312,10 @@ public class BuildSystemRecordValidator {
                         throw BuildSystemRecordRefusal.invalid(document, elementPointer,
                                 "a command name is not blank");
                     }
+                    if (PLACEHOLDER.matcher(value).find()) {
+                        throw BuildSystemRecordRefusal.invalid(document, elementPointer,
+                                "the command name '%s' carries a placeholder".formatted(value));
+                    }
                     if (value.startsWith("-")) {
                         throw BuildSystemRecordRefusal.invalid(document, elementPointer,
                                 "the command name '%s' can be read as an option".formatted(value));
