@@ -318,6 +318,18 @@ The corpus has two parts. Its own part, the items written for it, ships with the
 
 * *What it measures*: the local verification grades the shipped prompts and default configurations on the generated items and records their agreement per topic with the release, as evidence for the defaults and the corpus; it is never a qualification record of an operator's configuration, which rests on the shipped own part alone and therefore never misses a source.
 
+The item schemas shared by `pm-corpus` and `pm-corpus-sources` are the files `pm-core/src/main/resources/de/planmarshall/core/role/corpus/verification-item.schema.json` and `pm-core/src/main/resources/de/planmarshall/core/role/corpus/imported-item.schema.json`.
+
+[source,json]
+----
+include::../../../pm-core/src/main/resources/de/planmarshall/core/role/corpus/verification-item.schema.json[]
+----
+
+[source,json]
+----
+include::../../../pm-core/src/main/resources/de/planmarshall/core/role/corpus/imported-item.schema.json[]
+----
+
 [#qualification-records]
 === Qualification Records
 _Implementation watch: link:../../implementation-watch/model-work.adoc#PM-WATCH-DISP-88[PM-WATCH-DISP-88]_
