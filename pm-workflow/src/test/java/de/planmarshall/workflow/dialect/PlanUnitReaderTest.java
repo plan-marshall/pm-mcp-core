@@ -261,7 +261,7 @@ class PlanUnitReaderTest {
 
         @ParameterizedTest(name = "{0}")
         @MethodSource("de.planmarshall.workflow.dialect.PlanUnitReaderTest#gapMutations")
-        @DisplayName("the core refuses a production the dialect has no place for, which the parser reads")
+        @DisplayName("the core refuses the pinned difference of another format, which the parser reads")
         void gapIsRefusedByTheCore(Mutations.Mutation mutation) {
             var text = mutation.text();
 
