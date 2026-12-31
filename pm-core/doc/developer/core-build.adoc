@@ -314,7 +314,9 @@ rule names what a clean run prints and not what a broken one may print; a list o
 grew with every review. Two things follow. The pyproject record ships no canonical template today: every Python command is an alias now,
 run through `pw` by the project's own alias name, and `pw` prints no command line of the alias it runs; the
 `quality-gate` alias is the project's own, so a clean run of it settles `succeeded` on its clean line like any other
-ruff run. A command of the project's own that chains tools, or a ruff that prints a warning about its settings,
+ruff run when the log carries no wrapper setup line; `pw` prints setup lines on a cold start, which take the marker
+away and leave that first run `indeterminate`. A command of the project's own that chains tools, or a ruff that
+prints a warning about its settings,
 leaves the run `indeterminate` at a zero exit, as every such run was before the marker existed; the one limit that
 remains is a tool that was killed without any line, beside the clean line of another. An alias that chains commands is
 one of the known limits: because `pw` prints no command line of it, the log cannot show which link of the alias
