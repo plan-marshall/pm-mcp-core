@@ -210,6 +210,44 @@ class OtherPackageManagerTest {
     }
 
     @Test
+    @DisplayName("a pnpm workspace flow list with braces resolves the member")
+    void pnpmWorkspaceFlowListWithBracesResolvesMember(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: ['packages/{child,other}']\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
+                "The flow-list brace pattern owns its member");
+    }
+
+    @Test
+    @DisplayName("a malformed pnpm packages value reports unchecked")
+    void malformedPnpmPackagesIsUnchecked(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: not-a-list\n");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "A malformed pnpm workspace cannot be checked");
+
+        assertTrue(inspection.reason().contains("not a list of strings"),
+                "The unchecked reason names the pnpm packages shape");
+    }
+
+    @Test
+    @DisplayName("a double-star workspace pattern matches zero directories")
+    void doubleStarPatternMatchesZeroDirectories(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/**/child\"]}");
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
+                "The double-star pattern matches the direct child");
+    }
+
+    @Test
     @DisplayName("an excluded workspace member stays independent")
     void excludedWorkspaceMemberIsIndependent(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("package.json"),

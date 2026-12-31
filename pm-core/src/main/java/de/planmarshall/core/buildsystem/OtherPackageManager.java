@@ -11,7 +11,6 @@ package de.planmarshall.core.buildsystem;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -20,8 +19,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.regex.PatternSyntaxException;
 import lombok.experimental.UtilityClass;
+import org.yaml.snakeyaml.LoaderOptions;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.error.YAMLException;
 
 import de.planmarshall.core.discovery.DescriptorParseException;
 import de.planmarshall.core.discovery.PackageJsonParser;
@@ -46,6 +48,8 @@ public class OtherPackageManager {
     /** The tool name of the package manager this runtime runs. */
     public static final String NPM = "npm";
 
+    private static final String PNPM = "pnpm";
+
     private static final long MAX_PACKAGE_JSON_BYTES = 1024L * 1024L;
 
     private static final String PACKAGE_JSON = "package.json";
@@ -53,7 +57,7 @@ public class OtherPackageManager {
     private static final String PNPM_WORKSPACE = "pnpm-workspace.yaml";
 
     private static final List<Map.Entry<String, String>> LOCKFILES = List.of(
-            Map.entry("pnpm-lock.yaml", "pnpm"),
+            Map.entry("pnpm-lock.yaml", PNPM),
             Map.entry("yarn.lock", "yarn"),
             Map.entry("bun.lock", "bun"),
             Map.entry("bun.lockb", "bun"));
@@ -115,9 +119,12 @@ public class OtherPackageManager {
         }
     }
 
-    private sealed interface Owner permits Owner.Found, Owner.Missing, Owner.Unchecked {
+    private sealed interface Owner permits Owner.Found, Owner.Pnpm, Owner.Missing, Owner.Unchecked {
 
         record Found(Path directory) implements Owner {
+        }
+
+        record Pnpm() implements Owner {
         }
 
         record Missing() implements Owner {
@@ -192,6 +199,7 @@ public class OtherPackageManager {
         if (member instanceof Inspection.Npm && present(directory.resolve(PACKAGE_JSON))) {
             return switch (workspaceOwner(directory, boundary)) {
                 case Owner.Found(var owner) -> inspect(owner, boundary);
+                case Owner.Pnpm _ -> new Inspection.Other(PNPM);
                 case Owner.Unchecked(var reason) -> new Inspection.Unchecked(reason);
                 case Owner.Missing _ -> member;
             };
@@ -242,11 +250,36 @@ public class OtherPackageManager {
             if (Files.size(real) > MAX_PACKAGE_JSON_BYTES) {
                 return new Owner.Unchecked("pnpm-workspace.yaml is larger than 1 MiB");
             }
-            var packages = pnpmWorkspacePackages(new String(Files.readAllBytes(real), StandardCharsets.UTF_8));
-            return matchesWorkspace(member, owner, packages) ? new Owner.Found(owner) : new Owner.Missing();
+            var options = new LoaderOptions();
+            options.setAllowDuplicateKeys(false);
+            options.setMaxAliasesForCollections(0);
+            options.setAllowRecursiveKeys(false);
+            options.setCodePointLimit((int) MAX_PACKAGE_JSON_BYTES);
+            var loaded = new Yaml(new SafeConstructor(options))
+                    .load(new String(Files.readAllBytes(real), StandardCharsets.UTF_8));
+            return pnpmOwner(loaded, member, owner);
         } catch (IOException _) {
             return new Owner.Unchecked("pnpm-workspace.yaml cannot be read");
+        } catch (YAMLException _) {
+            return new Owner.Unchecked("pnpm-workspace.yaml is not valid YAML");
         }
+    }
+
+    private static Owner pnpmOwner(Object loaded, Path member, Path owner) {
+        if (loaded == null) {
+            return new Owner.Missing();
+        }
+        if (!(loaded instanceof Map<?, ?> mapping)) {
+            return new Owner.Unchecked("pnpm-workspace.yaml is not a mapping");
+        }
+        if (!mapping.containsKey("packages")) {
+            return new Owner.Missing();
+        }
+        if (!(mapping.get("packages") instanceof List<?> list) || !list.stream().allMatch(String.class::isInstance)) {
+            return new Owner.Unchecked("pnpm-workspace.yaml packages is not a list of strings");
+        }
+        var packages = list.stream().map(String.class::cast).toList();
+        return matchesWorkspace(member, owner, packages) ? new Owner.Pnpm() : new Owner.Missing();
     }
 
     private static DescriptorRead readPackageJson(Path directory, Path boundary) {
@@ -285,105 +318,13 @@ public class OtherPackageManager {
         return name.isEmpty() || NPM.equals(name) ? new Inspection.Npm() : new Inspection.Other(name);
     }
 
-    private static List<String> pnpmWorkspacePackages(String yaml) {
-        var lines = yaml.split("\\R", -1);
-        for (var index = 0; index < lines.length; index++) {
-            var stripped = stripYamlComment(lines[index]).strip();
-            if (stripped.startsWith("packages:")) {
-                var inline = stripped.substring("packages:".length()).strip();
-                return inline.isEmpty() ? yamlBlockPackages(lines, index + 1, yamlIndent(lines[index]))
-                        : yamlInlineList(inline);
-            }
-        }
-        return List.of();
-    }
-
-    private static List<String> yamlBlockPackages(String[] lines, int start, int keyIndent) {
-        var packages = new ArrayList<String>();
-        for (var index = start; index < lines.length; index++) {
-            var rawLine = lines[index];
-            var stripped = stripYamlComment(rawLine).strip();
-            if (!stripped.isEmpty()) {
-                var indent = yamlIndent(rawLine);
-                if (!stripped.startsWith("-") && indent <= keyIndent) {
-                    break;
-                }
-                if (stripped.startsWith("-") && indent >= keyIndent) {
-                    var item = yamlScalar(stripped.substring(1));
-                    if (!item.isEmpty()) {
-                        packages.add(item);
-                    }
-                }
-            }
-        }
-        return packages;
-    }
-
-    private static List<String> yamlInlineList(String text) {
-        var body = text.strip();
-        if (!body.startsWith("[") || !body.endsWith("]")) {
-            return List.of();
-        }
-        var packages = new ArrayList<String>();
-        for (var item : body.substring(1, body.length() - 1).split(",", -1)) {
-            var value = yamlScalar(item);
-            if (!value.isEmpty()) {
-                packages.add(value);
-            }
-        }
-        return packages;
-    }
-
-    private static String stripYamlComment(String line) {
-        var quote = 0;
-        var index = 0;
-        while (index < line.length()) {
-            var character = line.charAt(index);
-            if (quote == 0 && character == '#') {
-                return line.substring(0, index);
-            }
-            if (quote == '"' && character == '\\') {
-                index += 2;
-            } else {
-                if (quote == 0 && (character == '\'' || character == '"')) {
-                    quote = character;
-                } else if (quote != 0 && character == quote) {
-                    quote = 0;
-                }
-                index++;
-            }
-        }
-        return line;
-    }
-
-    private static int yamlIndent(String line) {
-        var indent = 0;
-        while (indent < line.length() && line.charAt(indent) == ' ') {
-            indent++;
-        }
-        return indent;
-    }
-
-    private static String yamlScalar(String raw) {
-        var value = raw.strip();
-        if (value.length() >= 2) {
-            var first = value.charAt(0);
-            var last = value.charAt(value.length() - 1);
-            if (first == last && (first == '\'' || first == '"')) {
-                value = value.substring(1, value.length() - 1);
-                value = first == '"' ? value.replace("\\\"", "\"").replace("\\\\", "\\")
-                        : value.replace("''", "'");
-            }
-        }
-        return value;
-    }
-
     private static boolean matchesWorkspace(Path member, Path owner, List<String> globs) {
         var relative = owner.relativize(member);
         if (relative.getNameCount() == 0) {
             return false;
         }
-        var separator = FileSystems.getDefault().getSeparator();
+        var path = new ArrayList<String>();
+        relative.forEach(part -> path.add(part.toString()));
         var matched = false;
         for (var raw : globs) {
             if (raw != null && !raw.isBlank()) {
@@ -392,8 +333,8 @@ public class OtherPackageManager {
                 if (excluded) {
                     pattern = pattern.substring(1);
                 }
-                var normalized = normalizeGlob(pattern, separator);
-                if (!normalized.isEmpty() && matchesPattern(normalized, relative)) {
+                var normalized = normalizeGlob(pattern);
+                if (!normalized.isEmpty() && matchesPattern(normalized, path)) {
                     matched = !excluded;
                 }
             }
@@ -401,7 +342,7 @@ public class OtherPackageManager {
         return matched;
     }
 
-    private static String normalizeGlob(String raw, String separator) {
+    private static String normalizeGlob(String raw) {
         var normalized = raw.replace('\\', '/');
         while (normalized.startsWith("./")) {
             normalized = normalized.substring(2);
@@ -409,15 +350,94 @@ public class OtherPackageManager {
         while (normalized.endsWith("/")) {
             normalized = normalized.substring(0, normalized.length() - 1);
         }
-        return normalized.replace("/", separator);
+        return normalized;
     }
 
-    private static boolean matchesPattern(String pattern, Path relative) {
-        try {
-            return FileSystems.getDefault().getPathMatcher("glob:" + pattern).matches(relative);
-        } catch (PatternSyntaxException _) {
-            return false;
+    private static boolean matchesPattern(String pattern, List<String> path) {
+        for (var expanded : expandBraces(pattern)) {
+            if (matchesSegments(expanded.split("/", -1), path)) {
+                return true;
+            }
         }
+        return false;
+    }
+
+    private static boolean matchesSegments(String[] pattern, List<String> path) {
+        var matched = new boolean[pattern.length + 1][path.size() + 1];
+        matched[pattern.length][path.size()] = true;
+        for (var p = pattern.length - 1; p >= 0; p--) {
+            if ("**".equals(pattern[p])) {
+                for (var s = path.size(); s >= 0; s--) {
+                    matched[p][s] = matched[p + 1][s] || s < path.size() && matched[p][s + 1];
+                }
+            } else {
+                for (var s = path.size() - 1; s >= 0; s--) {
+                    matched[p][s] = matched[p + 1][s + 1] && matchesSegment(pattern[p], path.get(s));
+                }
+            }
+        }
+        return matched[0][0];
+    }
+
+    private static boolean matchesSegment(String glob, String text) {
+        var matched = new boolean[glob.length() + 1][text.length() + 1];
+        matched[glob.length()][text.length()] = true;
+        for (var g = glob.length() - 1; g >= 0; g--) {
+            var character = glob.charAt(g);
+            if (character == '*') {
+                for (var t = text.length(); t >= 0; t--) {
+                    matched[g][t] = matched[g + 1][t] || t < text.length() && matched[g][t + 1];
+                }
+            } else if (character == '?') {
+                for (var t = text.length() - 1; t >= 0; t--) {
+                    matched[g][t] = matched[g + 1][t + 1];
+                }
+            } else {
+                for (var t = text.length() - 1; t >= 0; t--) {
+                    matched[g][t] = text.charAt(t) == character && matched[g + 1][t + 1];
+                }
+            }
+        }
+        return matched[0][0];
+    }
+
+    private static List<String> expandBraces(String pattern) {
+        var open = pattern.indexOf('{');
+        if (open < 0) {
+            return List.of(pattern);
+        }
+        var depth = 0;
+        var close = -1;
+        var separators = new ArrayList<Integer>();
+        for (var index = open; index < pattern.length(); index++) {
+            var character = pattern.charAt(index);
+            if (character == '{') {
+                depth++;
+            } else if (character == '}') {
+                depth--;
+                if (depth == 0) {
+                    close = index;
+                    break;
+                }
+            } else if (character == ',' && depth == 1) {
+                separators.add(index);
+            }
+        }
+        if (close < 0) {
+            return List.of(pattern);
+        }
+        var starts = new ArrayList<Integer>();
+        starts.add(open);
+        starts.addAll(separators);
+        var ends = new ArrayList<Integer>();
+        ends.addAll(separators);
+        ends.add(close);
+        var result = new ArrayList<String>();
+        for (var index = 0; index < starts.size(); index++) {
+            var option = pattern.substring(starts.get(index) + 1, ends.get(index));
+            result.addAll(expandBraces(pattern.substring(0, open) + option + pattern.substring(close + 1)));
+        }
+        return result;
     }
 
     private static boolean hasPackageIndicator(Path directory) {
