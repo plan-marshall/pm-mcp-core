@@ -277,7 +277,7 @@ class JobDrainParticipantTest {
 
     @Test
     @DisplayName("an unreadable job record makes the participant unreadable without throwing")
-    void unreadableRecordMakesTheParticipantUnreadable() throws IOException {
+    void unreadableRecordMakesTheParticipantUnreadable() throws Exception {
         var jobId = start(longSleep());
         var recordPath = JobRecordStore.ofMachine(base).recordPath(jobId);
         var original = Files.readAllBytes(recordPath);
