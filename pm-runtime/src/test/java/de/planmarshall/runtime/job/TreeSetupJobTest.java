@@ -961,6 +961,53 @@ class TreeSetupJobTest {
         }
     }
 
+    /** Makes the project one of npm, with a script that would note an installation in {@code runs}. */
+    private void npmInstalled() throws IOException {
+        Files.writeString(fixture.tools.get(HostToolName.NPM), inFixture("""
+                #!/bin/sh
+                echo install >> @BESIDE@/runs
+                echo "added 1 package, and audited 2 packages in 83ms"
+                """));
+        enrolment = fixture.enrolment();
+        enrol(WorkerKind.TREE_SETUP);
+    }
+
+    private void assertNpmStopsAlone(String packageJson, @Nullable String lockfile) throws IOException {
+        npmInstalled();
+        for (var directory : List.of(fixture.root, tree)) {
+            Files.writeString(directory.resolve("package.json"), packageJson);
+            if (lockfile != null) {
+                Files.writeString(directory.resolve(lockfile), "");
+            }
+        }
+
+        var build = settled(build(tree));
+        var worker = settled(started(runner.startWorker(worker())));
+        var npm = start(JobId.Kind.BUILD, "npm:module-tests", tree,
+                new JobRequest.HostToolBuild("module-tests", null));
+
+        assertAll(
+                () -> assertEquals(Fate.SUCCEEDED, build.fate(), "the Maven build runs to its end"),
+                () -> assertEquals(Status.ENDED, worker.status(), "the worker starts to its end"),
+                () -> assertEquals(List.of("run", "build", "worker"), runs(), "the script, build and worker run"),
+                () -> assertEquals(refused("verb_not_supported"), npm, "the npm build is refused"),
+                () -> assertTrue(store().records().stream().noneMatch(job -> "npm:prepare".equals(job.budgetKey())),
+                        "no npm preparation is due"));
+    }
+
+    // Contract: the yarn lockfile of the specification names another package manager.
+    @Test
+    @DisplayName("a Yarn package at the root stops npm alone: script, Maven build and worker run, npm is refused")
+    void yarnRootStopsNpmAlone() throws Exception {
+        assertNpmStopsAlone("{\"name\":\"app\"}", "yarn.lock");
+    }
+
+    @Test
+    @DisplayName("an uncheckable package.json at the root stops npm alone: script, Maven build and worker run")
+    void uncheckablePackageJsonStopsNpmAlone() throws Exception {
+        assertNpmStopsAlone("{\"packageManager\":", null);
+    }
+
     @Test
     @DisplayName("a git job waits for the installation before the script, whose files would otherwise hide what it wrote")
     void gitBesideInstallation() throws Exception {
