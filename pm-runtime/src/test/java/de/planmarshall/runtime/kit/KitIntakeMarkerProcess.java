@@ -11,9 +11,7 @@ package de.planmarshall.runtime.kit;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
@@ -21,6 +19,11 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * A second JVM for the intake-marker tests: it probes a marker or holds its lock, so the tests see the liveness of a
@@ -77,16 +80,36 @@ public final class KitIntakeMarkerProcess {
      */
     static Process lock(Path marker) {
         var process = start("lock", marker.toString());
-        try {
-            var line = new BufferedReader(new InputStreamReader(process.getInputStream(), UTF_8)).readLine();
-            if (!"locked".equals(line)) {
-                process.destroyForcibly();
-                throw new IllegalStateException("the marker lock process did not lock: " + line);
-            }
-            return process;
-        } catch (IOException e) {
+        var line = readLine(process).orElse(null);
+        if (!"locked".equals(line)) {
             process.destroyForcibly();
-            throw new UncheckedIOException(e);
+            throw new IllegalStateException("the marker lock process did not lock: " + line);
+        }
+        return process;
+    }
+
+    private static Optional<String> readLine(Process process) {
+        var future = CompletableFuture.supplyAsync(() -> {
+            try {
+                return Optional.ofNullable(process.inputReader(UTF_8).readLine());
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        });
+        try {
+            return future.get(60, TimeUnit.SECONDS);
+        } catch (TimeoutException _) {
+            process.destroyForcibly();
+            future.cancel(true);
+            throw new IllegalStateException("the marker process did not answer in time");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            process.destroyForcibly();
+            future.cancel(true);
+            throw new IllegalStateException("interrupted while waiting for the marker process answer", e);
+        } catch (ExecutionException e) {
+            process.destroyForcibly();
+            throw new IllegalStateException("the marker process answer could not be read", e.getCause());
         }
     }
 
@@ -113,12 +136,11 @@ public final class KitIntakeMarkerProcess {
     private static String run(String... args) {
         var process = start(args);
         try {
-            var output = new String(process.getInputStream().readAllBytes(), UTF_8);
             if (!process.waitFor(Duration.ofMinutes(1))) {
                 process.destroyForcibly();
                 throw new IllegalStateException("the marker process did not end in time");
             }
-            return output.trim();
+            return new String(process.getInputStream().readAllBytes(), UTF_8).trim();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (InterruptedException e) {

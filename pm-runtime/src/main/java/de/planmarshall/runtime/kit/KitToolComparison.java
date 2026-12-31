@@ -101,7 +101,8 @@ public final class KitToolComparison {
             return new Result(List.of(), false);
         }
         Predicate<KitItemRecord> checked = entry -> entry.kind() == KitItemKind.SERVER
-                && entry.digests().equals(server.digests()) && Objects.equals(entry.server(), server.server());
+                && entry.digests().equals(server.digests()) && Objects.equals(entry.server(), server.server())
+                && entry.source().equals(server.source());
         var event = AuditEvent.kitToolsChanged(server.id(), changed, TransactionId.generate(clock).value());
         var written = registry.refuse(server.id(), TOOLS_CHANGED, checked, event);
         registry.deliverOwedAudit(audit);

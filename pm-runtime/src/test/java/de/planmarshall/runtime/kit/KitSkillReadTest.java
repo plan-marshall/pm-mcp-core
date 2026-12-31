@@ -267,6 +267,30 @@ class KitSkillReadTest {
                 Files.setPosixFilePermissions(directory, PosixFilePermissions.fromString("rwx------"));
             }
         }
+
+        @Test
+        @DisplayName("an unsearchable skills directory refuses the read and writes no status")
+        void unsearchableSkillsDirectory() throws Exception {
+            install(skillFiles());
+            var parent = KitIntakeRecorder.skillDirectory(base, itemId).getParent();
+            var original = Files.getPosixFilePermissions(parent);
+            var revision = fixture.registry.read().revision();
+            Files.setPosixFilePermissions(parent, PosixFilePermissions.fromString("---------"));
+            try {
+                var result = read();
+
+                assertAll("The unsearchable skills directory",
+                        () -> assertEquals(KitLevelOneReport.FILE_UNREADABLE, refusalReason(result),
+                                "an unsearchable parent directory is refused"),
+                        () -> assertEquals(revision, fixture.registry.read().revision(),
+                                "no status is written for the unsearchable parent"),
+                        () -> assertEquals(KitStatus.active(),
+                                fixture.registry.read().registered().get(itemId).status(),
+                                "the entry stays active for the unsearchable parent"));
+            } finally {
+                Files.setPosixFilePermissions(parent, original);
+            }
+        }
     }
 
     @Nested
@@ -276,15 +300,18 @@ class KitSkillReadTest {
         @Test
         @DisplayName("a refused skill whose files are restored by hand is still refused")
         void restoredFilesStillRefused() throws Exception {
-            install(skillFiles());
+            var item = install(skillFiles());
             var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
+            var original = Files.readAllBytes(installed);
             Files.writeString(installed, "# " + word() + "\n");
             read();
-            Files.writeString(installed, skillFiles().get(KitDigests.SKILL_FILE));
+            Files.write(installed, original);
+            var restored = KitLevelOne.read(KitIntakeRecorder.skillDirectory(base, itemId)).digests();
 
             var result = read();
 
             assertAll(
+                    () -> assertEquals(item.digests(), restored, "the restored files match the recorded digests"),
                     () -> assertEquals(KitLevelOneReport.CONTENT_CHANGED, refusalReason(result),
                             "the recorded refusal reason is kept"),
                     () -> assertEquals(KitStatus.refused(KitLevelOneReport.CONTENT_CHANGED),
@@ -548,9 +575,15 @@ class KitSkillReadTest {
         @DisplayName("kit update makes a refused item active again, also after its files were restored by hand")
         void updateMakesActiveAgain() throws Exception {
             var installed = KitIntakeRecorder.skillDirectory(base, itemId).resolve(KitDigests.SKILL_FILE);
+            var original = Files.readAllBytes(installed);
             Files.writeString(installed, "# " + word() + "\n");
             readWithFixture();
-            Files.writeString(installed, skillFiles().get(KitDigests.SKILL_FILE));
+            Files.write(installed, original);
+            var recorded = fixture.registry.read().registered().get(itemId);
+            var restored = KitLevelOne.read(KitIntakeRecorder.skillDirectory(base, itemId)).digests();
+
+            assertAll("The restored files",
+                    () -> assertEquals(recorded.digests(), restored, "the restored files match the recorded digests"));
 
             var waiting = assertInstanceOf(KitIntakeStep.Proposed.class,
                     intake.update(directoryRequest(itemId, directory)), "the refused item reaches the confirmation");

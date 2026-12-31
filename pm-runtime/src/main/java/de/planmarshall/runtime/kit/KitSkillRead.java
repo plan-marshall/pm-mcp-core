@@ -110,7 +110,7 @@ public final class KitSkillRead {
                     new KitLevelOneReport.Finding(id, reason, "refused", null)))));
         }
         var directory = KitIntakeRecorder.skillDirectory(base, id);
-        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {
             var report = changed(item, Map.of());
             return Optional.of(refuse(item, report.findings().getFirst().reason(), report));
         }
@@ -151,7 +151,7 @@ public final class KitSkillRead {
             return false;
         }
         var directory = KitIntakeRecorder.skillDirectory(base, checked.id());
-        if (!Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.notExists(directory, LinkOption.NOFOLLOW_LINKS)) {
             return true;
         }
         try {

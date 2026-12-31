@@ -14,6 +14,7 @@ import static de.planmarshall.runtime.kit.KitRegistry.ShippedState.REPLACED;
 import java.io.IOException;
 import java.io.Serial;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -276,13 +277,39 @@ public final class KitRegistryStore {
         var delivered = new ArrayList<AuditEvent>();
         file.locked(transaction -> {
             var intent = file.auditIntent();
+            var owed = intent.read();
+            var registry = read();
+            var committed = owed.stream().filter(event -> refusalCommitted(registry, event)).toList();
             try {
-                delivered.addAll(intent.handOver(transaction, intent.read(), sink));
+                if (committed.isEmpty()) {
+                    if (!owed.isEmpty()) {
+                        Files.deleteIfExists(intent.file());
+                    }
+                    return;
+                }
+                if (committed.size() != owed.size()) {
+                    intent.write(transaction, committed);
+                }
+                delivered.addAll(intent.handOver(transaction, committed, sink));
             } catch (IOException e) {
                 throw new UncheckedIOException("Audit intent cannot be removed: " + intent.file(), e);
             }
         });
         return delivered;
+    }
+
+    /** Whether a refusal owed in the intent stands in the registry, so a write that failed before reporting did not owe it. */
+    private boolean refusalCommitted(KitRegistry registry, AuditEvent event) {
+        if (!AuditEvent.KIT_TOOLS_CHANGED.equals(event.event())) {
+            return true;
+        }
+        var itemId = event.details().get(AuditEvent.DETAIL_ITEM_ID);
+        if (!(itemId instanceof String id)) {
+            return false;
+        }
+        var item = registry.registered().get(id);
+        return item != null && item.status().state() == KitStatus.State.REFUSED
+                && KitToolComparison.TOOLS_CHANGED.equals(item.status().reason());
     }
 
     /** Stops a change without writing the document. */

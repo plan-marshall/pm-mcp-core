@@ -15,6 +15,7 @@ import static org.easymock.EasyMock.newCapture;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -229,6 +230,50 @@ class KitToolComparisonTest {
                 () -> assertEquals(revision, fixture.registry.read().revision(), "the revision stays unchanged"),
                 () -> assertEquals(KitStatus.active(), fixture.registry.read().registered().get(serverId).status(),
                         "the readmitted server stays active"));
+    }
+
+    @Test
+    @DisplayName("a stale comparison does not refuse a readmitted server with another source")
+    void staleComparisonDoesNotRefuseReadmittedSource() {
+        var recorded = KitItemFixtures.tool("navigate");
+        var changed = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
+                .build();
+        var server = registeredServer(recorded);
+        var otherSource = KitItemFixtures.source(KitSourceKind.REMOTE, server.digests());
+        var readmitted = server.toBuilder().source(otherSource).build();
+        fixture.registry.update(readmitted, fixture.registry.read().revision());
+
+        var result = comparison.compare(server, List.of(changed));
+
+        assertAll("The stale source comparison",
+                () -> assertEquals(List.of("navigate"), result.changedTools(), "the value difference is seen"),
+                () -> assertFalse(result.refused(), "the readmitted source is not refused"),
+                () -> assertEquals(KitStatus.active(), fixture.registry.read().registered().get(serverId).status(),
+                        "the readmitted server stays active"),
+                () -> assertTrue(events.isEmpty(), "no audit record is written for the stale source"));
+    }
+
+    @Test
+    @DisplayName("an owed record of an unwritten refusal is dropped before the next comparison delivers")
+    void staleOwedRecordIsReconciled() throws Exception {
+        var recorded = KitItemFixtures.tool("navigate");
+        var changed = KitTool.builder().name("navigate").description(word()).inputSchema(recorded.inputSchema())
+                .build();
+        var server = registeredServer(recorded);
+        var staleId = "018f0000-0000-7000-8000-000000000001";
+        var intent = fixture.registry.auditIntentFile();
+        Files.writeString(intent, "{\"format_version\":1,\"owed_events\":[{\"event\":\"kit_tools_changed\","
+                + "\"category\":\"security\",\"outcome\":\"refused\",\"details\":{\"item_id\":\"" + serverId
+                + "\",\"tools\":[\"navigate\"],\"transaction_id\":\"" + staleId + "\"}}]}");
+
+        var result = comparison.compare(server, List.of(changed));
+
+        assertAll("The reconciled intent",
+                () -> assertTrue(result.refused(), "the refusal is written"),
+                () -> assertEquals(1, events.size(), "one record is delivered"),
+                () -> assertNotEquals(staleId, events.getFirst().details().get(AuditEvent.DETAIL_TRANSACTION_ID),
+                        "the stale record is dropped before delivery"),
+                () -> assertFalse(Files.exists(intent), "the intent is closed"));
     }
 
     @Test
