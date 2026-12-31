@@ -79,8 +79,8 @@ import de.planmarshall.workflow.dsl.RefusalRule;
  * word the dialect reserves and the core admits is refused wherever the product refuses it.</li>
  * </ul>
  * Where the core keeps no place, or reads two texts alike, the text is read again: the name of a link parameter, the
- * keyword of an entry binding, the lines of {@code start} and of a call, a reserved word within a line, parentheses
- * around a route guard and an empty pair of parentheses after a name that takes no argument.
+ * place of the {@code entry} keyword, the line of a {@code call}, a reserved word within a line, parentheses around a
+ * route guard and an empty pair of parentheses after a name that takes no argument.
  */
 final class Projection {
 

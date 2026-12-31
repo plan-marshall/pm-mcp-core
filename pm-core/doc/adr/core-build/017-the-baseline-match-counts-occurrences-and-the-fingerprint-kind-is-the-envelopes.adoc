@@ -304,7 +304,7 @@ Every Python command is an alias now, run by `pw` from `[tool.pyprojectx.aliases
 the alias it runs. A Python log therefore carries no command line for the chain rule to read, and an alias that chains
 commands is one of the known limits: the parser can see the lines of the tools the alias ran but not which link of the
 alias produced them. The rule of this ADR is unchanged; this states the Python side beside the npm command lines.
-Source: PLAN-37 deliverable 5(a) of the epic `pm-mcp-core-architecture`.
+Source: PLAN-AR-37 deliverable 5(a) of the epic `pm-mcp-core-architecture`.
 
 == Source
 

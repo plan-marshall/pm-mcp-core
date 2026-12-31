@@ -475,8 +475,9 @@ them two limits hold while the bridge stands:
   twice above a state written wrong is refused for the state.
 
 Where the core keeps no place, or reads two texts alike, `Projection` reads the text again: the name of a link
-parameter, the lines of a call, a reserved word within a line, parentheses around a route guard, and an empty pair
-of parentheses after an action or an atom, which the core reads as no argument and the product refuses.
+parameter, the place of the `entry` keyword, the line of a `call`, a reserved word within a line, parentheses around a
+route guard, and an empty pair of parentheses after a name that takes no argument, which the core reads as no argument
+and the product refuses.
 
 == Printing a Unit
 
