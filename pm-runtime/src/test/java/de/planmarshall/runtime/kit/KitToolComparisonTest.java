@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -418,7 +419,7 @@ class KitToolComparisonTest {
                 () -> assertTrue(Files.exists(prepared), "the prepared record survives the failed promotion"),
                 () -> assertEquals(KitStatus.active(), fixture.registry.read().registered().get(secondId).status(),
                         "the second server stays active before the retry"),
-                () -> assertFalse(failure.getMessage() == null, "the failure carries its message"));
+                () -> assertNotNull(failure.getMessage(), "the failure carries its message"));
 
         KitIntakeRecorder.delete(intent);
         var written = fixture.registry.refuse(secondId, KitToolComparison.TOOLS_CHANGED, entry -> true, secondEvent);

@@ -250,12 +250,12 @@ public final class KitRegistryStore {
             }
             try {
                 change(registry.revision(), current -> {
-                    var entry = registered(current, id);
-                    if (entry.status().state() == KitStatus.State.REFUSED || !stillChecked.test(entry)) {
-                        throw new Unchanged();
-                    }
-                    return with(current, entry.toBuilder().status(KitStatus.refused(reason)).build());
-                }, owed == null ? null : transaction -> oweAudit(transaction, owed),
+                            var entry = registered(current, id);
+                            if (entry.status().state() == KitStatus.State.REFUSED || !stillChecked.test(entry)) {
+                                throw new Unchanged();
+                            }
+                            return with(current, entry.toBuilder().status(KitStatus.refused(reason)).build());
+                        }, owed == null ? null : transaction -> oweAudit(transaction, owed),
                         owed == null ? null : this::commitOwedAudit, owed == null ? null : _ -> discardPreparedAudit());
                 return true;
             } catch (SettingsConflict _) {
