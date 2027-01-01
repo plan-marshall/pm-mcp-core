@@ -126,7 +126,7 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
 
 - **Carried by PLAN-CL-121** (six, staged): waits that know their limit, the report marked unread, and what the reviewed documents say about waits (D1 (e), D5, D6). (history.md:5302-5303)
   [keep: open_item — closes when PLAN-CL-121 lands]
-- **Carried by PLAN-CL-123** (five, staged): a worker may write a directory that holds a program the harness runs; the decoy of the isolation stage; two checks of the self-check. The clients wait for it (`PM-WATCH-CLIENT-26`, `PM-WATCH-JOB-45`). (history.md:5304-5305)
+- **Carried by PLAN-CL-123** (five, runs): a worker may write a directory that holds a program the harness runs; the decoy of the isolation stage; two checks of the self-check. The clients wait for it (`PM-WATCH-CLIENT-26`, `PM-WATCH-JOB-45`). (history.md:5304-5305)
   [keep: open_item — closes when PLAN-CL-123 lands]
 - **Carried by PLAN-CL-124** (six, runs): the mutation step in the form of the tool (`PM-WATCH-PHASE-135`, `PM-WATCH-PHASE-138`; D1 to D4), and what PLAN-CL-119 left: a round of the self-review that closes without a verdict it should have (D5) and a report that calls a plan clean whose reviews nobody read (D6). Nothing calls either yet. (history.md:5306-5307)
   [keep: open_item — closes when PLAN-CL-124 lands]
@@ -134,7 +134,7 @@ Grouped by who carries the rest; minors stay in the landing records. The entries
   [keep: open_item — closes when PLAN-CL-125 lands]
 - **Carried by PLAN-CL-127** (six and full, staged): what PLAN-CL-120 left at the planning tree (D1) and at a tree its script sets up (D2: a failed setup that counts as work, a set-aside tree whose secrets become readable), `npm ci` in the operator's checkout (D3), what PLAN-CL-117 (D4) and PLAN-CL-118 (D5) left, what PLAN-CL-122 left and the end of an event stream (D6). (history.md:5310-5311)
   [keep: open_item — closes when PLAN-CL-127 lands]
-- **Carried by PLAN-CL-129** (six and full, staged): **a blocker on `main`**, the masking of a worker's text whose time doubles with every masked place (D1); a tool result without an entry (D2); a drain one participant can end (D3); the drafts and the commits of an epic (D4); the identifier of an epic (D5); the proposed change of a review that nobody stores, and the registers (D6). (history.md:5312-5313)
+- **Carried by PLAN-CL-129** (six and full, runs): **a blocker on `main`**, the masking of a worker's text whose time doubles with every masked place (D1); a tool result without an entry (D2); a drain one participant can end (D3); the drafts and the commits of an epic (D4); the identifier of an epic (D5); the proposed change of a review that nobody stores, and the registers (D6). (history.md:5312-5313)
   [keep: open_item — closes when PLAN-CL-129 lands]
 - **Sent to `pm-mcp-core-kit`:** the schemas of an upstream server's tools are checked for their length alone; carried by PLAN-KIT-23 deliverable 1 (until 2026-12-30 PLAN-KIT-16 D8), nothing is left for this epic. (history.md:5314-5315)
   [keep: owed_outside — `pm-mcp-core-kit`, PLAN-KIT-23 D1]
