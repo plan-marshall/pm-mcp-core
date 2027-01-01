@@ -80,7 +80,8 @@ import de.planmarshall.workflow.dsl.RefusalRule;
  * </ul>
  * Where the core keeps no place, or reads two texts alike, the text is read again: the name of a link parameter, the
  * place of the {@code entry} keyword, the line of a {@code call}, a reserved word within a line, parentheses around a
- * route guard and an empty pair of parentheses after a name that takes no argument.
+ * route guard and an empty pair of parentheses after an action, a guard atom or a result field, none of which takes an
+ * argument.
  */
 final class Projection {
 
@@ -204,8 +205,8 @@ final class Projection {
     }
 
     /**
-     * Refuses parentheses after a name that takes no argument: the core reads an empty pair as no argument, and the
-     * product admits none.
+     * Refuses parentheses after an action, a guard atom or a result field, none of which takes an argument: the core
+     * reads an empty pair as no argument, and the product admits none.
      */
     private void noParenthesis(Location at, String written) {
         var line = lines[at.line() - 1];

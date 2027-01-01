@@ -202,6 +202,18 @@ public final class ModuleDiscovery {
         return discover(roots, projectRoot, ignoredPaths, COMPILED_CATALOG, vocabulary);
     }
 
+    /**
+     * Derives the module id discovery assigns to a declared name: every character outside
+     * {@code [A-Za-z0-9_.-]} becomes {@code -}, leading {@code -} are dropped, an id that is empty or does not start
+     * with an ASCII letter or digit is prefixed with {@code module-}, and an id longer than 57 characters is truncated.
+     *
+     * @param name the declared name, such as an npm package's name
+     * @return the module id
+     */
+    public static String moduleId(String name) {
+        return sanitize(name);
+    }
+
     static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,
             BuildSystemRecords records) {
         Objects.requireNonNull(ignoredPaths, IGNORED_PATHS);

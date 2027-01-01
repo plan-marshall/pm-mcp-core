@@ -615,6 +615,32 @@ class ArgumentCheckTest {
                     new Build(Map.of(BuildSystem.NPM, templates), Map.of()));
         }
 
+        private JobRefusal refusedNpm(JobRequest request) {
+            if (ArgumentCheck.check(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS, request)
+                    instanceof VerifyNotResolvePipeline.Stage.Failed<ArgumentCheck.Arguments> failed) {
+                return failed.refusal();
+            }
+            return fail("the npm job should be refused by the check");
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {".", "./", "app"})
+        @DisplayName("the root package is refused from a member working directory")
+        void rootPackageFromMemberDirectoryIsRefused(String module) throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"app\"}");
+            var member = Files.createDirectories(fixture.root.resolve("packages/child"));
+            var request = new JobRequest(fixture.project, member.toString(), Set.of(fixture.worktree),
+                    Set.of("app"), new HostToolBuild("module-tests", module));
+
+            var refusal = refusedNpm(request);
+
+            assertAll(
+                    () -> assertEquals(Reason.ARGUMENT_REJECTED, refusal.reason(),
+                            "the root package mismatch is argument_rejected"),
+                    () -> assertTrue(refusal.detail().contains("tree root"),
+                            "the refusal detail names the tree root"));
+        }
+
         @Test
         @DisplayName("a project of one package runs module-tests at the root without --workspace")
         void singlePackageRootOmitsGroup() throws Exception {

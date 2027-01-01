@@ -23,6 +23,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.buildsystem.BuildSystemRecordValidator;
 import de.planmarshall.core.buildsystem.OtherPackageManager;
 import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection;
+import de.planmarshall.core.discovery.ModuleDiscovery;
 import de.planmarshall.core.store.JobRecord.TemplateSource;
 import de.planmarshall.core.store.ProjectEnrolment;
 import de.planmarshall.core.store.ProjectEnrolment.Argv;
@@ -54,7 +55,8 @@ import de.planmarshall.runtime.job.JobRequest.WrapperBuild;
  * the module must be one of the caller's discovered modules ({@code argument_rejected} otherwise), and a template
  * without a group refuses it as {@code verb_not_supported}; a whole-tree job omits the group. An npm job scoped to the
  * package at the root of the tree — named by its path {@code .} or by the module id discovery derives from the name its
- * descriptor declares — leaves the group out for every source of the template, while a member keeps it.</li>
+ * descriptor declares — leaves the group out for every source of the template when it runs at the tree root, while a
+ * member keeps it and naming the root package from another working directory is refused as {@code argument_rejected}.</li>
  * <li>A host tool call that names an enrolled interpreter is refused as {@code argument_rejected}, whatever its
  * arguments: a host tool that is the interpreter of a wrapper ({@code python3} of {@code pw}), of a host tool that is a
  * script ({@code ruby} of {@code asciidoctor}) or of a project script ({@code python3}), as the enrolment records it
@@ -154,9 +156,9 @@ class ArgumentCheck {
         }
         return switch (request.target()) {
             case WrapperBuild(var wrapper, var verb, var module) -> build(enrolment, defaults, buildSystem(wrapper),
-                    verb, module, request.modules(), root);
+                    verb, module, request.modules(), root, workingDirectory);
             case HostToolBuild(var verb, var module) -> build(enrolment, defaults, BuildSystem.NPM, verb, module,
-                    request.modules(), root);
+                    request.modules(), root, workingDirectory);
             case HostToolCall call -> hostToolCall(enrolment, call);
             case ProjectScriptCall call -> projectScript(enrolment, call);
         };
@@ -257,7 +259,7 @@ class ArgumentCheck {
 
     private static VerifyNotResolvePipeline.Stage<Arguments> build(ProjectEnrolment enrolment,
             DefaultTemplates defaults, BuildSystem buildSystem, String verb, @Nullable String module,
-            Set<String> modules, Path treeRoot) {
+            Set<String> modules, Path treeRoot, Path workingDirectory) {
         var enrolled = Optional.ofNullable(enrolment.build().canonicalTemplates().get(buildSystem))
                 .map(templates -> templates.get(verb));
         TemplateSource source;
@@ -274,11 +276,18 @@ class ArgumentCheck {
             source = fallback.get().source();
             template = fallback.get().template();
         }
-        var omitGroup = buildSystem == BuildSystem.NPM && module != null && isRootPackage(treeRoot, module);
+        var omitGroup = false;
         if (module != null) {
             var rejected = rejectedBuildArgument(module);
             if (rejected.isPresent()) {
                 return refused(Reason.ARGUMENT_REJECTED, "the module " + rejected.get());
+            }
+            if (buildSystem == BuildSystem.NPM && isRootPackage(treeRoot, module)) {
+                if (!sameDirectory(treeRoot, workingDirectory)) {
+                    return refused(Reason.ARGUMENT_REJECTED,
+                            "the root package of npm is run only at the tree root");
+                }
+                omitGroup = true;
             }
             if (!modules.contains(module) && !omitGroup) {
                 return refused(Reason.ARGUMENT_REJECTED, "the module is not a discovered module of the project");
@@ -292,6 +301,14 @@ class ArgumentCheck {
         return VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments(template, module, omitGroup), source));
     }
 
+    private static boolean sameDirectory(Path treeRoot, Path workingDirectory) {
+        try {
+            return workingDirectory.toRealPath().equals(treeRoot.toRealPath());
+        } catch (IOException _) {
+            return workingDirectory.toAbsolutePath().normalize().equals(treeRoot.toAbsolutePath().normalize());
+        }
+    }
+
     private static boolean isRootPackage(Path treeRoot, String module) {
         if (".".equals(module) || "./".equals(module)) {
             return true;
@@ -301,34 +318,7 @@ class ArgumentCheck {
             return "root".equals(module);
         }
         var name = declared.get();
-        return name.equals(module) || discoveryModuleId(name).equals(module);
-    }
-
-    /** Mirrors the module id discovery derives from a root package's name (its sanitise and 57-character bound). */
-    private static String discoveryModuleId(String name) {
-        var builder = new StringBuilder(name.length());
-        for (var index = 0; index < name.length(); index++) {
-            var character = name.charAt(index);
-            builder.append(isModuleIdCharacter(character) ? character : '-');
-        }
-        var start = 0;
-        while (start < builder.length() && builder.charAt(start) == '-') {
-            start++;
-        }
-        var sanitized = builder.substring(start);
-        if (sanitized.isEmpty() || !isAsciiLetterOrDigit(sanitized.charAt(0))) {
-            sanitized = "module-" + sanitized;
-        }
-        return sanitized.length() > 57 ? sanitized.substring(0, 57) : sanitized;
-    }
-
-    private static boolean isModuleIdCharacter(char character) {
-        return isAsciiLetterOrDigit(character) || character == '_' || character == '.' || character == '-';
-    }
-
-    private static boolean isAsciiLetterOrDigit(char character) {
-        return character >= 'a' && character <= 'z' || character >= 'A' && character <= 'Z'
-                || character >= '0' && character <= '9';
+        return name.equals(module) || ModuleDiscovery.moduleId(name).equals(module);
     }
 
     private static List<String> arguments(Argv template, @Nullable String module, boolean omitGroup) {

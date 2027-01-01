@@ -524,6 +524,9 @@ public class OtherPackageManager {
                 if (excluded) {
                     pattern = pattern.substring(1);
                 }
+                if (pattern.length() > MAX_WORKSPACE_PATTERN_LENGTH) {
+                    return WorkspaceMatch.TOO_LARGE;
+                }
                 var normalized = normalizeGlob(pattern);
                 if (normalized.isEmpty()) {
                     continue;

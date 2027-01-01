@@ -63,6 +63,18 @@ class ModuleDiscoveryTest {
         return ((DiscoveryOutcome.Discovered) outcome).snapshot();
     }
 
+    @Test
+    @DisplayName("derives a module id from a declared name")
+    void derivesModuleIdFromName() {
+        assertAll(
+                () -> assertEquals("scope-app", ModuleDiscovery.moduleId("@scope/app"),
+                        "the scope and slash become hyphens"),
+                () -> assertEquals("module-", ModuleDiscovery.moduleId(""),
+                        "an empty name becomes the module id prefix"),
+                () -> assertEquals("a".repeat(57), ModuleDiscovery.moduleId("a".repeat(60)),
+                        "a long name is truncated to 57 characters"));
+    }
+
     private static String mavenPom(String artifactId, String packaging) {
         return """
                 <project>

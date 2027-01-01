@@ -139,7 +139,8 @@ manager names bounded to the npm package-name form, so
 unbounded file text; the preparation of a tree leaves npm out where the package at the tree root is another manager's
 or cannot be checked, while the setup script, the other builds and the workers proceed and the npm job is refused
 `verb_not_supported`; an npm job scoped to the root package omits the module-argument group (`--workspace`) for every
-template source, while a member keeps it and the record still names the module; the guides name the existing methods
+template source when it runs at the tree root, while a member keeps it, naming the root package from another working
+directory is refused `argument_rejected`, and the record still names the module; the guides name the existing methods
 with their parameters, `pnpm-workspace.yaml`, where the manager's name stands, and the bounds stage 3 holds the lock
 within. Tests: `OtherPackageManagerTest` (bounded pattern within a second, YAML reader failures, unknown pattern
 forms, bounded manager text, duplicate-member reason), `PackageManagerRefusalTest` (another manager and bounded
@@ -147,7 +148,8 @@ detail, with a job through the runner), `TreePreparationTest.npmTemplate` (anoth
 `TreeSetupJobTest` (in a new product worktree with a Yarn descriptor or an uncheckable `package.json` at its root,
 the script runs, a Maven build and a worker start and npm is refused, failing at the merge base), and
 `ArgumentCheckTest` (root-package `module-tests` renders `run test` without `--workspace` for one package and for
-workspaces, named by `.` and by its name, while a member keeps the group).
+workspaces, named by `.` and by its name at the tree root, refused from a member working directory, while a member keeps
+the group).
 Remaining:: **Not built here, each with its owner**: the standalone packages in a subfolder (`build.package_templates`
 with `--prefix` and their `prepare`) and the language-server wait for `prepare`, owned by PLAN-AR-40; the onboarding
 that calls `CommandNameLookup.lookup`, proposes the templates and shows the package manager, owed to

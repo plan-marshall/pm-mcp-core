@@ -318,6 +318,19 @@ class OtherPackageManagerTest {
     }
 
     @Test
+    @DisplayName("a workspace pattern beyond the length bound before normalization is refused")
+    void workspacePatternRawLengthBeyondBoundIsRefused(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        var pattern = "./".repeat(600) + "packages/child";
+        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"" + pattern + "\"]}");
+        var child = Files.createDirectories(root.resolve("packages/child"));
+        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+
+        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "a long raw pattern is refused before normalization");
+    }
+
+    @Test
     @DisplayName("a pnpm packages value the YAML reader throws on is reported unchecked")
     void pnpmPackagesReaderFailureIsUnchecked(@TempDir Path root) throws Exception {
         Files.writeString(root.resolve("pnpm-lock.yaml"), "");
@@ -406,7 +419,7 @@ class OtherPackageManagerTest {
     @Test
     @DisplayName("a duplicated member whose name is long or has a line break is bounded in the reason")
     void duplicateMemberNameIsBounded(@TempDir Path packageRoot) throws Exception {
-        var name = "a".repeat(200) + "\nforged";
+        var name = "a".repeat(10) + "\nforged" + "b".repeat(200);
         var escaped = jsonEscaped(name);
         Files.writeString(packageRoot.resolve("package.json"),
                 "{\"" + escaped + "\":1,\"" + escaped + "\":2}");
@@ -416,6 +429,8 @@ class OtherPackageManagerTest {
 
         assertAll(
                 () -> assertFalse(inspection.reason().contains("\n"), "the reason has no line break"),
+                () -> assertTrue(inspection.reason().contains("?"),
+                        "the line break inside the bound is replaced"),
                 () -> assertFalse(inspection.reason().contains(name), "the reason does not keep the long name"),
                 () -> assertTrue(inspection.reason().contains("occurs twice"),
                         "the reason still says the member occurs twice"));
