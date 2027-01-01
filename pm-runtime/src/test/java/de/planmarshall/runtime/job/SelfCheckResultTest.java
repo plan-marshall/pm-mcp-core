@@ -27,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import de.planmarshall.core.store.JobRecord;
 import de.planmarshall.core.store.JobRecord.Confinement;
 import de.planmarshall.core.store.JobRecord.Egress;
 import de.planmarshall.core.store.JobRecord.Seccomp;
@@ -47,13 +48,19 @@ class SelfCheckResultTest {
 
     private static final String ALL_ENFORCED = """
             {"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced",\
-            "seccomp":"enforced","signal":"not_applicable"}}""";
+            "seccomp":"enforced","signal":"not_applicable","git_metadata":"enforced","withheld":"enforced"}}""";
 
     private static SelfCheckResult result(String filesystem, String egress, String resolver, String seccomp)
             throws IOException {
+        return result(filesystem, egress, resolver, seccomp, "enforced", "enforced");
+    }
+
+    private static SelfCheckResult result(String filesystem, String egress, String resolver, String seccomp,
+            String gitMetadata, String withheld) throws IOException {
         return SelfCheckResult.parse("{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"" + filesystem
                 + "\",\"egress\":\"" + egress + "\",\"resolver\":\"" + resolver + "\",\"seccomp\":\"" + seccomp
-                + "\",\"signal\":\"not_applicable\"}}");
+                + "\",\"signal\":\"not_applicable\",\"git_metadata\":\"" + gitMetadata + "\",\"withheld\":\""
+                + withheld + "\"}}");
     }
 
     private static SelfCheckResult all(Outcome outcome) {
@@ -99,7 +106,17 @@ class SelfCheckResultTest {
                 "{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"partial\",\"egress\":\"enforced\","
                         + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\"}}",
                 "{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"enforced\",\"egress\":\"enforced\","
-                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\"},\"x\":1}"})
+                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\","
+                        + "\"git_metadata\":\"enforced\",\"withheld\":\"enforced\"},\"x\":1}",
+                "{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"enforced\",\"egress\":\"enforced\","
+                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\","
+                        + "\"git_metadata\":\"enforced\"}}",
+                "{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"enforced\",\"egress\":\"enforced\","
+                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\","
+                        + "\"withheld\":\"enforced\"}}",
+                "{\"pm_exec\":\"self_check\",\"checks\":{\"filesystem\":\"enforced\",\"egress\":\"enforced\","
+                        + "\"resolver\":\"enforced\",\"seccomp\":\"enforced\",\"signal\":\"not_applicable\","
+                        + "\"git_metadata\":\"enforced\",\"withheld\":\"enforced\",\"other\":\"enforced\"}}"})
         @DisplayName("a line outside the one shape of a self-check is refused")
         void malformed(String line) {
             assertThrows(IOException.class, () -> SelfCheckResult.parse(line),
@@ -144,6 +161,44 @@ class SelfCheckResultTest {
                     () -> assertEquals(Seccomp.UNAVAILABLE, result.seccomp(Seccomp.ENFORCED),
                             "the filter is unavailable"));
         }
+
+        @ParameterizedTest(name = "git_metadata {0}, withheld {1}")
+        @CsvSource(delimiter = '|', value = {"not_refusing|enforced", "enforced|not_refusing"})
+        @DisplayName("a failed git metadata or withheld check makes git_metadata unenforced")
+        void gitMetadataUnenforced(String gitMetadata, String withheld) throws Exception {
+            var result = result("enforced", "enforced", "enforced", "enforced", gitMetadata, withheld);
+
+            assertAll("either failed check downgrades git metadata",
+                    () -> assertFalse(result.gitMetadataEnforced(), "one of the two checks refused nothing"),
+                    () -> assertEquals(JobRecord.GitMetadata.UNENFORCED,
+                            result.gitMetadata(JobRecord.GitMetadata.ENFORCED),
+                            "a job whose report says enforced reads unenforced"));
+        }
+
+        @Test
+        @DisplayName("both git metadata and withheld checks enforced keep a reported enforced value")
+        void gitMetadataEnforced() throws Exception {
+            var result = SelfCheckResult.parse(ALL_ENFORCED);
+
+            assertAll("both checks hold",
+                    () -> assertTrue(result.gitMetadataEnforced(), "both checks are enforced"),
+                    () -> assertEquals(JobRecord.GitMetadata.ENFORCED,
+                            result.gitMetadata(JobRecord.GitMetadata.ENFORCED),
+                            "the reported enforced value stands"));
+        }
+
+        @Test
+        @DisplayName("a failed git check leaves the confinement as the filesystem check left it")
+        void failedGitCheckKeepsConfinement() throws Exception {
+            var result = result("enforced", "enforced", "enforced", "enforced", "not_refusing", "enforced");
+
+            assertAll("only git metadata is downgraded",
+                    () -> assertEquals(Confinement.CONFINED, result.confinement(Confinement.CONFINED),
+                            "the confinement stays confined"),
+                    () -> assertEquals(JobRecord.GitMetadata.UNENFORCED,
+                            result.gitMetadata(JobRecord.GitMetadata.ENFORCED),
+                            "git metadata becomes unenforced"));
+        }
     }
 
     @Nested
@@ -157,6 +212,18 @@ class SelfCheckResultTest {
 
             assertAll("a failed control refuses whatever the profile needs",
                     () -> assertFalse(result.positiveControlsHeld(), "a positive control failed"),
+                    () -> assertEquals(Refusal.POSITIVE_CONTROL_FAILED, result.refusal(Set.of()).orElseThrow(),
+                            "the refusal names the failed control"));
+        }
+
+        @ParameterizedTest(name = "git_metadata {0}, withheld {1}")
+        @CsvSource(delimiter = '|', value = {"control_failed|enforced", "enforced|control_failed"})
+        @DisplayName("a failed positive control of either new check refuses the start")
+        void failedNewControlRefuses(String gitMetadata, String withheld) throws Exception {
+            var result = result("enforced", "enforced", "enforced", "enforced", gitMetadata, withheld);
+
+            assertAll("a failed new control refuses",
+                    () -> assertFalse(result.positiveControlsHeld(), "the new positive control failed"),
                     () -> assertEquals(Refusal.POSITIVE_CONTROL_FAILED, result.refusal(Set.of()).orElseThrow(),
                             "the refusal names the failed control"));
         }

@@ -407,6 +407,13 @@ withheld file, through sets `git_metadata: unenforced` for every job, with its `
 `confinement` stays as the filesystem check left it. Positive control: on a confining platform every check passes and the records state `confined`
 or `seatbelt` and `egress: enforced`, and the work file of the fixture worktree and the file beside the withheld one
 stay reachable.
+Built:: `SelfCheckResult` reads the two further checks `git_metadata` and `withheld`, downgrades `git_metadata` to
+`unenforced` on either failed refusal and refuses every worker on a failed control (`SelfCheckResultTest`),
+`ConfinementSelfCheck` writes the fixture repository, linked worktree link file and withheld file
+(`ConfinementSelfCheckTest.theFixtureTreeIsWritten` proves the fixture launcher sees them). The check mode itself and
+the runtime-status and audit wiring remain owed to `pm-exec` and the assembly, named in
+`doc/plans/owed-outside.adoc`.
+
 Source:: doc/articles/openshell-rogue-agents-openshell.adoc (plan-marshall-documentation); OpenShell confirms its
 boundary with active probes before the agent starts. doc/articles/agent-sandboxes.adoc (plan-marshall-documentation):
 a runtime inside a container is where a mount can be refused.

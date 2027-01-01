@@ -102,7 +102,7 @@ public class FakePmExec {
             #!/bin/sh
             # FakePmExec: the self-check mode of the test launcher
             if [ "$1" = "--self-check" ]; then
-              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable","git_metadata":"enforced","withheld":"enforced"}}'
               exit 0
             fi
             echo "pm-exec: usage: pm-exec --self-check" >&2
@@ -114,9 +114,27 @@ public class FakePmExec {
             #!/bin/sh
             # FakePmExec: the self-check mode of the test launcher, two result lines
             if [ "$1" = "--self-check" ]; then
-              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
-              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable"}}'
+              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable","git_metadata":"enforced","withheld":"enforced"}}'
+              printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable","git_metadata":"enforced","withheld":"enforced"}}'
               exit 0
+            fi
+            echo "pm-exec: usage: pm-exec --self-check" >&2
+            exit 64
+            """;
+
+    /** The self-check mode of the test launcher that refuses to pass while the fixture tree is incomplete. */
+    private static final String SELF_CHECK_FIXTURES = """
+            #!/bin/sh
+            # FakePmExec: the self-check mode that needs the two fixtures
+            if [ "$1" = "--self-check" ]; then
+              if [ -d git-metadata/repository/.git ] && [ -f git-metadata/repository/work.txt ] \\
+                 && [ -f git-metadata/worktree/.git ] && [ -f withheld/secret.txt ] \\
+                 && [ -f withheld/beside.txt ]; then
+                printf '%s\\n' '{"pm_exec":"self_check","checks":{"filesystem":"enforced","egress":"enforced","resolver":"enforced","seccomp":"enforced","signal":"not_applicable","git_metadata":"enforced","withheld":"enforced"}}'
+                exit 0
+              fi
+              echo "fixtures missing" >&2
+              exit 1
             fi
             echo "pm-exec: usage: pm-exec --self-check" >&2
             exit 64
@@ -190,6 +208,18 @@ public class FakePmExec {
      */
     public static Path installSelfCheckTwice(Path home) throws IOException {
         return write(home, SELF_CHECK_TWICE);
+    }
+
+    /**
+     * Writes a launcher whose {@code --self-check} mode answers the result line only while the fixture repository, its
+     * linked worktree link file and the withheld file beside its readable neighbour exist in the check directory.
+     *
+     * @param home the temporary {@code PM_MCP_HOME}
+     * @return the home, for a {@link ConfinementSelfCheck}
+     * @throws IOException if the launcher cannot be written
+     */
+    public static Path installSelfCheckWithFixtures(Path home) throws IOException {
+        return write(home, SELF_CHECK_FIXTURES);
     }
 
     /**
