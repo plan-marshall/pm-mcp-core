@@ -431,6 +431,8 @@ class OtherPackageManagerTest {
                 () -> assertFalse(inspection.reason().contains("\n"), "the reason has no line break"),
                 () -> assertTrue(inspection.reason().contains("?"),
                         "the line break inside the bound is replaced"),
+                () -> assertTrue(inspection.reason().contains("..."),
+                        "the truncated name carries the truncation marker"),
                 () -> assertFalse(inspection.reason().contains(name), "the reason does not keep the long name"),
                 () -> assertTrue(inspection.reason().contains("occurs twice"),
                         "the reason still says the member occurs twice"));
