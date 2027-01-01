@@ -1250,6 +1250,20 @@ class ProfileValidatorTest {
                     mapOf("variable", "ACME_HOME", "login_file", "acme/auth.json"))
                     .set("/headless/cache_home", mapOf("variable", "ACME_HOME"))
                     .bytes();
+            var helperDataHome = ProfileFixtures.valid().set("/headless/data_home",
+                    mapOf("variable", "ACME_RIPGREP_PATH", "login_file", "acme/auth.json"))
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "ACME_RIPGREP_PATH",
+                            "rg")))
+                    .bytes();
+            var helperTwice = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/a"), "ACME_RIPGREP_PATH",
+                            "rg"), helper("fd", List.of("~/.cache/acme/b"), "ACME_RIPGREP_PATH", "rg")))
+                    .bytes();
+            var cacheHelper = ProfileFixtures.valid()
+                    .set("/headless/helpers", List.of(helper("rg", List.of("~/.cache/acme/bin"), "ACME_CACHE_HOME",
+                            "rg")))
+                    .set("/headless/cache_home", mapOf("variable", "ACME_CACHE_HOME"))
+                    .bytes();
             var rules = ProfileRules.none();
 
             assertAll(
@@ -1274,7 +1288,13 @@ class ProfileValidatorTest {
                     () -> assertEquals("/headless/cache_home/variable", pointerOf(cacheCredential, rules),
                             "a credential-shaped cache variable names the variable"),
                     () -> assertEquals("/headless/cache_home/variable", pointerOf(cacheOther, rules),
-                            "a cache variable another member sets names the variable"));
+                            "a cache variable another member sets names the variable"),
+                    () -> assertEquals("/headless/helpers/0/variable", pointerOf(helperDataHome, rules),
+                            "a helper variable the data home sets names the variable"),
+                    () -> assertEquals("/headless/helpers/1/variable", pointerOf(helperTwice, rules),
+                            "a helper variable another helper sets names the variable"),
+                    () -> assertEquals("/headless/cache_home/variable", pointerOf(cacheHelper, rules),
+                            "a cache variable a helper sets names the cache variable"));
             assertDoesNotThrow(() -> ProfileValidator.validate(writable, DOCUMENT, rules),
                     "the writable fixture itself is valid");
         }
