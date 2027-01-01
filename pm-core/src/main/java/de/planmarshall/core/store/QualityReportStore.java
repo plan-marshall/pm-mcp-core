@@ -51,12 +51,21 @@ public final class QualityReportStore {
      * Reads the report without a lock.
      *
      * @return the report; empty when the step did not run for the plan
-     * @throws StoreRefusal         if the file does not have the one shape of a report
+     * @throws StoreRefusal         if the file does not have the one shape of a report, or is the report of a corpus
+     *                              or of another plan
      * @throws UncheckedIOException if the file exists and cannot be read
      */
     public Optional<QualityReportRecord> read() {
         var file = store();
-        return StoreSnapshot.read(file).content().map(document -> QualityReportCodec.read(file, document));
+        return StoreSnapshot.read(file).content().map(document -> {
+            var report = QualityReportCodec.read(file, document);
+            if (report.mode() != Mode.PLAN
+                    || !report.plans().equals(List.of(Objects.requireNonNull(scope.scopeId())))) {
+                throw StoreRefusal.unreadable(file, QualityReportRecord.FORMAT_VERSION,
+                        "the report is not the one of the plan " + scope.scopeId(), null);
+            }
+            return report;
+        });
     }
 
     /**

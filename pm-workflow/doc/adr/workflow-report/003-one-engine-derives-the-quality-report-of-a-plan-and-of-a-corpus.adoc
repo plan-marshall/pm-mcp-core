@@ -21,8 +21,9 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
   (`PlanExamination`) and derives all figures from the rows of the plans by one function (`CorpusFold`). The report of a
   corpus of one plan is that of the plan, apart from the mode and the repaired landings.
 * Coverage is the steps that ran over every finding-filing step of the window. The admitted ones are a figure beside it.
-  A step whose last firing was refused is not covered; what its firings found stays in the yield. A skipped firing and
-  one that is still open are none: the step is `admitted_not_fired` with the reason its record gives.
+  A step whose last firing was refused is not covered; what its firings found stays in the yield. A skipped firing, a
+  firing that ended `waived` and one that is still open are none: the step is `admitted_not_fired` with the reason its
+  record gives. A firing that ended `failed` did run.
 * The window ends when the report's step fires. `ReportWindow.inside` takes out what an archive holds beyond it, before
   anything is examined. Without readable step records nobody knows that end, so nothing is taken out: a figure can then
   be too high as well as too low, and the instruments of the usage and of the escape distance are `unmeasured`.
@@ -30,10 +31,17 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
 * The population of a yield is the firings, so a step that ran twice is not twice as good.
 * The stage of a finding follows from its source. A source that has no place in the order of the stages has a count of its
   own and is in no figure of the distance.
-* An input that could not be read is a `StoreReading` with a reason and never an empty list. The figures over it are lower
-  bounds or withheld, and the instruments that need it are `unmeasured` but show what they know: without the change
-  ledger the footprint has its differences and its coverage, and no path is called unplanned. Without readable step
-  records or a plan instance no step has a presence, and no finding is attributed.
+* An input that could not be read is a `StoreReading` with a reason and never an empty list. Every input that comes
+  from a store reads so, including the six formerly plain inputs: the number of code readings, the phases entered
+  again, the detected domains, the deliverables, whether the plan landed and the roster. The roster keeps "nobody was
+  asked" as a value of its own, distinct from an unread roster. A store read in part carries its content and the
+  reason, and the figures over it are lower bounds (`floor`). What rests on an unread input is `unmeasured` or not
+  known: the second reading is `unmeasured`, an earlier phase's boundary is `not_known`, every registered aspect is
+  `unmeasured`, the footprint names `deliverables_unread`, the repaired landings of a corpus are `unmeasured` and the
+  coverage is withheld with the reason; none is `0`, `closed`, `one_reading` or left out. The figures over an unread
+  store are lower bounds or withheld, and the instruments that need it are `unmeasured` but show what they know:
+  without the change ledger the footprint has its differences and its coverage, and no path is called unplanned.
+  Without readable step records or a plan instance no step has a presence, and no finding is attributed.
 * Every figure over findings is added up per producer and version (`ReportCount.sumByProducer`), the figures over all
   findings too: the producer is the step or the review bot, and the source where no step can be named. It is named also
   when nobody knows whether the step ran, so that two versions stay apart.
@@ -59,6 +67,15 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
   review it came from.
 * A finding of a skipped or open firing, by its task or because that firing was the last one before it, is unattributed.
   So is one of another phase, and one made before its step first fired. An earlier firing is not credited with them.
+* An absent review participation log is not an empty one: an absent or unreadable log and an unread roster make the
+  deficit `unassessable`, name no reviewer absent and call no merge a bypass; an empty log leaves a required reviewer
+  `required_absent`. A log with a refused line or a torn tail is read in part: its figures are lower bounds and no
+  merge is called a bypass from it. A stale review keeps its findings and its yield, but counts neither for the review
+  deficit nor for the reviewer coverage; a required reviewer whose only review is stale is `required_absent`.
+* Where the detected domains cannot be read, every registered aspect stands as an `unmeasured` instrument with that
+  reason, never left out. Where the deliverables cannot be read, the plan-level footprint reconciliation stands and
+  `deliverables_unread` names why, never an empty list taken for none. A plan whose landing cannot be read makes the
+  corpus figure of the repaired landings `unmeasured`, never `0`.
 * The gate escapes are the findings of the reviewers that were not released, an upper bound. They are withheld unless the
   gates saw the reviewed tree. A gate did when it last ran in the newest loop-back iteration; the instants of the firings
   say nothing, because the steps after the gates fire in that iteration too. A gate that does not say on which commit
@@ -76,6 +93,7 @@ rises when a gate is switched off, and a store nobody could read looks like a cl
   `barrier_skipped`.
 * The instruments are the closed enum `Instrument` and the aspects of the domains (`RetrospectiveAspectInstrument`), which
   run only when their domain was detected over the realized footprint. The census is an instrument and counts itself.
+* The store of the quality report refuses on read the report of another plan or of a corpus, as it does on replace.
 
 == Alternatives Considered
 

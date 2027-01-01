@@ -34,6 +34,7 @@ import de.planmarshall.core.findings.SuppressReason;
 import de.planmarshall.core.store.Firing;
 import de.planmarshall.core.store.ReferencesRecord;
 import de.planmarshall.core.store.StepRecord;
+import de.planmarshall.core.store.WaiverConsumptionRecord;
 import de.planmarshall.core.testing.generators.CoreGenerators;
 import de.planmarshall.workflow.engine.CompositionEvent;
 import de.planmarshall.workflow.finalize.FinalizeStepDescriptor;
@@ -102,12 +103,14 @@ class QualityFixtures {
         return QualityInputs.builder().planId(planId).measuredUntil(READ)
                 .instances(StoreReading.read(List.of(instance(planId, 1, START.minusSeconds(100), admitted(filing),
                         List.of()))))
-                .steps(StoreReading.read(Map.copyOf(steps))).findings(StoreReading.read(List.of())).codeReadings(1)
+                .steps(StoreReading.read(Map.copyOf(steps))).findings(StoreReading.read(List.of()))
+                .codeReadings(StoreReading.read(1))
                 .footprint(footprint(references()))
-                .reviews(new QualityInputs.Reviews(null, StoreReading.read(List.of()), StoreReading.read(List.of()),
-                        StoreReading.read(List.of())))
-                .usage(new QualityInputs.Usage(StoreReading.read(List.of()), Set.of()))
-                .landing(new QualityInputs.Landing(true, null)).detectedDomains(Set.of()).versions(Map.of()).build();
+                .reviews(new QualityInputs.Reviews(StoreReading.read(QualityInputs.Roster.neverAsked()),
+                        StoreReading.read(List.of()), StoreReading.read(List.of()), StoreReading.read(List.of())))
+                .usage(new QualityInputs.Usage(StoreReading.read(List.of()), StoreReading.read(Set.of())))
+                .landing(new QualityInputs.Landing(StoreReading.read(true), null))
+                .detectedDomains(StoreReading.read(Set.of())).versions(Map.of()).build();
     }
 
     static List<String> admitted(List<String> filing) {
@@ -214,8 +217,15 @@ class QualityFixtures {
 
     static QualityInputs reviewed(QualityInputs plan, QualityInputs.@Nullable Roster roster,
             List<QualityInputs.PullRequest> requests, ReviewParticipationRecord... records) {
-        return plan.toBuilder().reviews(new QualityInputs.Reviews(roster, StoreReading.read(List.of(records)),
-                StoreReading.read(requests), StoreReading.read(List.of()))).build();
+        return withReviews(plan, StoreReading.read(roster == null ? QualityInputs.Roster.neverAsked() : roster),
+                StoreReading.read(List.of(records)), StoreReading.read(requests), StoreReading.read(List.of()));
+    }
+
+    static QualityInputs withReviews(QualityInputs plan, StoreReading<QualityInputs.Roster> roster,
+            StoreReading<List<ReviewParticipationRecord>> participation,
+            StoreReading<List<QualityInputs.PullRequest>> requests,
+            StoreReading<List<WaiverConsumptionRecord>> waivers) {
+        return plan.toBuilder().reviews(new QualityInputs.Reviews(roster, participation, requests, waivers)).build();
     }
 
     static Map<String, StepRecord> steps(QualityInputs plan) {
@@ -223,7 +233,8 @@ class QualityFixtures {
     }
 
     static QualityInputs.Footprint footprint(ReferencesRecord references) {
-        return new QualityInputs.Footprint(StoreReading.read(references), StoreReading.read(List.of()), List.of());
+        return new QualityInputs.Footprint(StoreReading.read(references), StoreReading.read(List.of()),
+                StoreReading.read(List.of()));
     }
 
     static ReferencesRecord references(String... realized) {

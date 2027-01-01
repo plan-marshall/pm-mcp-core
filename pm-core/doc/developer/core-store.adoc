@@ -1720,11 +1720,12 @@ Record]).
 the report of the quality report engine. The sections are `ReportQualityChain`, `ReportReviews`, `ReportFootprint` and
 `ReportSpend`, and every figure is a `ReportCount` whose constructor refuses a zero without a reason. The codec writes and
 requires every member of `quality-report.schema.json`. `replace(transaction, report)` writes the whole document and refuses
-the report of a corpus or of another plan
-(link:../adr/core-store/182-the-quality-report-lists-rows-and-the-figures-derived-from-them.adoc[ADR 182]).
+the report of a corpus or of another plan; `read()` refuses the same reports with a `StoreRefusal`, so a store never
+returns the report of another plan or of a corpus
+(link:../adr/core-store/182-the-quality-report-lists-rows-and-the-figures-derived-from-them.adoc[ADR 182]). A footprint
+whose deliverables could not be read names the reason in `deliverables_unread`, never an empty list taken for none.
 `ReviewParticipationLog`:: `plans/<plan_id>/review-participation.jsonl`. `append(transaction, participation)` adds a line,
-`appendAll` those of one observation in one transaction, and `read().current()` answers the last readable record of each pull request, round and bot; `complete()` says whether a
-later one can be missing.
+`appendAll` those of one observation in one transaction, and `read().current()` answers the last readable record of each pull request, round and bot. The read reports its state (`ReadState`): `absent` when there is no file, `empty` when the file has no line, `present_complete` when every line was read, and `present_partial` when a line was refused or a torn tail begins somewhere, which `complete()` marks false and whose figures are lower bounds. An absent log is not an empty one: a later record of a key can be missing in both the absent and the partial case.
 `SelfReviewRoundLog`:: `plans/<plan_id>/self-review-rounds.jsonl`; only a plan has one. `append(transaction, round)` adds
 one line as an append target to the plan's transaction. `Lines.selfReview()` is the member `self_review` of the landing
 facts: the outcome of the last round, and `not_run` when there is none or the last line is refused or torn. An earlier

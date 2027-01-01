@@ -134,4 +134,25 @@ class QualityReportStoreTest {
 
         assertThrows(StoreRefusal.class, store::read, "the file has no member of a report");
     }
+
+    @Test
+    @DisplayName("reading refuses the report of another plan or of a corpus, as replacing does")
+    void readRefusals() throws Exception {
+        var corpus = CoreGenerators.qualityReportRecords().corpus();
+        var foreign = CoreGenerators.qualityReportRecords().next();
+        while (foreign.plans().contains(scope.scopeId())) {
+            foreign = CoreGenerators.qualityReportRecords().next();
+        }
+        var foreignReport = foreign;
+        var corpusWrite = QualityReportCodec.write(corpus);
+        var foreignWrite = QualityReportCodec.write(foreignReport);
+
+        assertAll(() -> {
+            Files.write(store.store(), corpusWrite);
+            assertThrows(StoreRefusal.class, store::read, "a corpus is no single plan's report");
+        }, () -> {
+            Files.write(store.store(), foreignWrite);
+            assertThrows(StoreRefusal.class, store::read, "the report of another plan is refused on read");
+        });
+    }
 }

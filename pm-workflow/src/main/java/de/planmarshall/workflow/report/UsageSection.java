@@ -88,7 +88,8 @@ class UsageSection {
                 .perPhase(perPhase).perSpendClass(perSpendClass).perStep(perStep).build());
     }
 
-    private static PhaseRow phase(Population population, Phase phase, List<MetricsRow> rows, Set<Phase> reEntered) {
+    private static PhaseRow phase(Population population, Phase phase, List<MetricsRow> rows,
+            StoreReading<Set<Phase>> reEntered) {
         var usage = aggregate(rows);
         return PhaseRow.builder().population(population).phase(phase).totalTokens(total(rows))
                 .tokensIn(split(usage.map(UsageAggregate::tokensIn), rows.size()))
@@ -96,11 +97,14 @@ class UsageSection {
                 .boundary(boundary(phase, reEntered)).build();
     }
 
-    private static Boundary boundary(Phase phase, Set<Phase> reEntered) {
+    private static Boundary boundary(Phase phase, StoreReading<Set<Phase>> reEntered) {
         if (phase == Phase.PHASE_6_FINALIZE) {
             return Boundary.PROVISIONAL;
         }
-        return reEntered.contains(phase) ? Boundary.RE_ENTERED : Boundary.CLOSED;
+        if (reEntered.content() == null) {
+            return Boundary.NOT_KNOWN;
+        }
+        return reEntered.content().contains(phase) ? Boundary.RE_ENTERED : Boundary.CLOSED;
     }
 
     private static Optional<UsageAggregate> aggregate(List<MetricsRow> rows) {

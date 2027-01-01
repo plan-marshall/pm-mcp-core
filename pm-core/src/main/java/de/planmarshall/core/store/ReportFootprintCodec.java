@@ -43,7 +43,8 @@ class ReportFootprintCodec {
                 "unplanned", footprint.unplanned(),
                 "quality_gate_autofix_paths", footprint.autofixPaths(),
                 "deliverables", list(footprint.deliverables(), each -> members("deliverable", each.deliverable(),
-                COVERAGE, count(each.coverage()), SHORTFALL, each.modifyShortfall())));
+                COVERAGE, count(each.coverage()), SHORTFALL, each.modifyShortfall())),
+                "deliverables_unread", footprint.deliverablesUnread());
     }
 
     static ReportFootprint read(JsonFields fields) {
@@ -65,6 +66,7 @@ class ReportFootprintCodec {
                 .autofixPaths(fields.texts("quality_gate_autofix_paths"))
                 .deliverables(fields.objects("deliverables", each -> new Deliverable(each.number("deliverable"),
                         count(each, COVERAGE), each.texts(SHORTFALL))))
+                .deliverablesUnread(fields.textOrNull("deliverables_unread").orElse(null))
                 .build();
     }
 

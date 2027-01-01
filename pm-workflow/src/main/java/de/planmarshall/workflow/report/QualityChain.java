@@ -230,8 +230,8 @@ class QualityChain {
     }
 
     /**
-     * The firings in which a step ran, or claimed an outcome that was refused. A skipped firing did not run, and one
-     * that is still open has not yet.
+     * The firings in which a step ran, or claimed an outcome that was refused. A skipped or waived firing did not run,
+     * and one that is still open has not yet; a failed one did run.
      */
     private static List<Firing> ran(String step, QualityInputs inputs) {
         return recordOf(step, inputs).map(StepRecord::firings).orElse(List.of()).stream()
@@ -240,7 +240,7 @@ class QualityChain {
 
     private static boolean didRun(Firing firing) {
         return firing.refused() != null || firing.outcome() != Firing.Outcome.RUNNING
-                && firing.outcome() != Firing.Outcome.SKIPPED;
+                && firing.outcome() != Firing.Outcome.SKIPPED && firing.outcome() != Firing.Outcome.WAIVED;
     }
 
     /** The last firing in which a step ran. */
@@ -434,8 +434,12 @@ class QualityChain {
 
     private static List<Share> secondReading(QualityInputs inputs, Map<Producer, List<Finding>> byProducer) {
         Predicate<Finding> isCounted = finding -> finding.reading() != null && isCommitted(finding);
-        if (inputs.codeReadings() < 2) {
-            return withheld((int) ledger(inputs).stream().filter(isCounted).count(), ONE_READING);
+        var counted = (int) ledger(inputs).stream().filter(isCounted).count();
+        if (inputs.codeReadings().content() == null) {
+            return List.of(new Share(WHOLE_PLAN, QualityInputs.UNSTATED, ReportCount.unmeasured(counted)));
+        }
+        if (inputs.codeReadings().content() < 2) {
+            return withheld(counted, ONE_READING);
         }
         var first = ledger(inputs).stream().filter(finding -> finding.reading() == Finding.Reading.FIRST).toList();
         return shares(byProducer, isCounted, finding -> finding.reading() == Finding.Reading.SECOND

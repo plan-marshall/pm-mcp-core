@@ -63,6 +63,7 @@ import de.planmarshall.core.store.ReportQualityChain;
 import de.planmarshall.core.store.ReportQualityChain.Presence;
 import de.planmarshall.core.store.ReportQualityChain.Stage;
 import de.planmarshall.core.store.ReportQualityChain.StepRow;
+import de.planmarshall.core.store.StepRecord;
 import de.planmarshall.workflow.report.QualityInputs.ProducerVersion;
 
 /**
@@ -526,7 +527,8 @@ class QualityChainTest {
         var second = resolved(FindingSourceKind.CODE_REVIEW, Resolution.FIXED).reading(Finding.Reading.SECOND);
 
         var read = chain(withFindings(again, second.createdAt(START.plusSeconds(300)).build(),
-                second.createdAt(START.plusSeconds(3_100)).build()).toBuilder().codeReadings(2)
+                second.createdAt(START.plusSeconds(3_100)).build()).toBuilder()
+                .codeReadings(StoreReading.read(2))
                 .versions(Map.of(CODE_REVIEW, List.of(new ProducerVersion(START, "1.0"),
                         new ProducerVersion(START.plusSeconds(2_000), "1.1")))).build()).secondReadingYield();
 
@@ -591,6 +593,43 @@ class QualityChainTest {
     }
 
     @Test
+    @DisplayName("takes a step whose only firing ended waived for one that did not run, and one that failed for one that ran")
+    void waivedAndFailed() {
+        var waivedFiring = firing(400, sha()).outcome(Firing.Outcome.WAIVED).build();
+        var waivedSteps = new HashMap<>(QualityFixtures.steps(plan));
+        waivedSteps.put(SONAR, QualityFixtures.fired(waivedFiring).toBuilder()
+                .outcome(StepRecord.Outcome.WAIVED).waiverRef("W-1").assuranceVerdict(null).build());
+        var waived = plan.toBuilder().steps(StoreReading.read(waivedSteps)).build();
+        var failed = withStep(plan, SONAR, firing(400, sha()).outcome(Firing.Outcome.FAILED).build());
+
+        assertAll(() -> assertEquals(Presence.ADMITTED_NOT_FIRED, presence(waived, SONAR),
+                        "a waived step did not run"),
+                () -> assertEquals("waived", row(chain(waived), SONAR).reason(),
+                        "with the outcome of its firing as reason"),
+                () -> assertEquals(0, row(chain(waived), SONAR).firings(), "its waived firing is none"),
+                () -> assertNull(row(chain(waived), SONAR).found(), "and it found nothing"),
+                () -> assertEquals(ReportCount.measured(4, 5, ZeroReason.STARVED), chain(waived).coverage(),
+                        "so it raises no coverage"),
+                () -> assertEquals(Presence.FIRED, presence(failed, SONAR), "a failed step did run"),
+                () -> assertEquals(1, row(chain(failed), SONAR).firings(), "its failed firing counts"),
+                () -> assertEquals(ReportCount.measured(5, 5, ZeroReason.STARVED), chain(failed).coverage(),
+                        "and it covers the step"));
+    }
+
+    @Test
+    @DisplayName("leaves the second reading unmeasured when the code readings cannot be read")
+    void unreadCodeReadings() {
+        var found = resolved(FindingSourceKind.CODE_REVIEW, Resolution.FIXED).reading(Finding.Reading.FIRST).build();
+        var yield = chain(withFindings(plan, found).toBuilder()
+                .codeReadings(StoreReading.missing("no_readings")).build()).secondReadingYield();
+
+        assertAll(() -> assertEquals(State.UNMEASURED, yield.state(), "the figure is unmeasured"),
+                () -> assertNull(yield.value(), "and no number is made up"),
+                () -> assertEquals(1L, yield.population(), "over the committed findings of the readings"),
+                () -> assertNull(yield.withheldReason(), "it is not called one reading"));
+    }
+
+    @Test
     @DisplayName("counts what the second code reading alone found, and withholds it after one reading")
     void secondReading() {
         var first = resolved(FindingSourceKind.CODE_REVIEW, Resolution.FIXED).reading(Finding.Reading.FIRST).build();
@@ -600,7 +639,7 @@ class QualityChainTest {
         var found = withFindings(plan, first, same, other);
 
         assertAll(() -> assertEquals(ReportCount.measured(1, 3, ZeroReason.FIRED).over(1, 1),
-                        chain(found.toBuilder().codeReadings(2).build()).secondReadingYield(),
+                        chain(found.toBuilder().codeReadings(StoreReading.read(2)).build()).secondReadingYield(),
                         "a duplicate of the first is no yield"),
                 () -> assertEquals(ReportCount.withheld(3, "one_reading").over(1, 1), chain(found).secondReadingYield(),
                         "there was no second reading"));

@@ -74,9 +74,9 @@ class QualityReportEngineTest {
     @DisplayName("is written in the shape of its schema, whatever could be measured")
     void written() {
         var unread = plan.toBuilder().findings(StoreReading.missing("unreadable"))
-                .usage(new QualityInputs.Usage(StoreReading.missing("unreadable"), Set.of()))
+                .usage(new QualityInputs.Usage(StoreReading.missing("unreadable"), StoreReading.read(Set.of())))
                 .footprint(new QualityInputs.Footprint(StoreReading.missing("unreadable"),
-                        StoreReading.missing("unreadable"), List.of()))
+                        StoreReading.missing("unreadable"), StoreReading.read(List.of())))
                 .instances(StoreReading.missing("unreadable")).steps(StoreReading.missing("unreadable"))
                 .build();
 
@@ -120,11 +120,11 @@ class QualityReportEngineTest {
         var measured = engine().report(plan.toBuilder().footprint(
                 QualityFixtures.footprint(references("b/B.java"))).build()).footprint().getFirst();
         var unread = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
-                StoreReading.missing("unreadable"), StoreReading.read(List.of()), List.of())).build()).footprint()
-                .getFirst();
-        var noChanges = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
-                StoreReading.read(references("b/B.java")), StoreReading.missing("no_changes"), List.of())).build())
+                StoreReading.missing("unreadable"), StoreReading.read(List.of()), StoreReading.read(List.of()))).build())
                 .footprint().getFirst();
+        var noChanges = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
+                StoreReading.read(references("b/B.java")), StoreReading.missing("no_changes"),
+                StoreReading.read(List.of()))).build()).footprint().getFirst();
 
         assertAll(() -> assertEquals(ReportFootprint.MEASURED, measured.state(), "the capture is there"),
                 () -> assertEquals(List.of("a/A.java"), measured.modifyShortfall(), "the declared file is unchanged"),
@@ -165,7 +165,7 @@ class QualityReportEngineTest {
                 unmeasured(RealizedState.unresolvedPending()))).build()).footprint().getFirst();
         var withoutLedger = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
                 StoreReading.read(unmeasured(RealizedState.unresolvedPending())), StoreReading.missing("no_changes"),
-                List.of())).build()).footprint().getFirst();
+                StoreReading.read(List.of()))).build()).footprint().getFirst();
 
         assertAll(() -> assertEquals("unresolved", pending.state(), "the state of the capture"),
                 () -> assertEquals("pending", pending.cause(), "the reason it was not taken"),
@@ -173,6 +173,21 @@ class QualityReportEngineTest {
                 () -> assertNull(pending.declaredRealized(), "nothing was compared"),
                 () -> assertEquals(ReportCount.withheld(0, "indeterminate"), pending.coverage(),
                         "and there is no coverage figure"));
+    }
+
+    @Test
+    @DisplayName("names the deliverables that could not be read, without inventing any")
+    void deliverablesUnread() {
+        var report = engine().report(plan.toBuilder().footprint(new QualityInputs.Footprint(
+                StoreReading.read(references("b/B.java")), StoreReading.read(List.of()),
+                StoreReading.missing("no_deliverables"))).build());
+        var footprint = report.footprint().getFirst();
+
+        assertAll(() -> assertEquals("no_deliverables", footprint.deliverablesUnread(),
+                        "the unread deliverables are named"),
+                () -> assertEquals(ReportFootprint.MEASURED, footprint.state(), "the capture itself stays measured"),
+                () -> assertEquals(List.of(), footprint.deliverables(), "no deliverable is invented"));
+        assertWritten(report);
     }
 
     @Test

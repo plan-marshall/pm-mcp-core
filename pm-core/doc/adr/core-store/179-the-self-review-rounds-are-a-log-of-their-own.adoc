@@ -39,7 +39,7 @@ no room for these facts, and a later firing of the step must not lose those of a
 
 == Consequences
 
-* The quality report and the landing read the rounds of a live and of an archived plan the same way.
+* The landing reads the rounds of a live and of an archived plan the same way.
 * A line of a round is never corrected; a round that has to be repeated is a further line.
 
 == Source

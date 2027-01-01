@@ -51,11 +51,12 @@ class FootprintSection {
     static ReportFootprint of(QualityInputs inputs) {
         var references = inputs.footprint().references().content();
         var changes = inputs.footprint().changeLedger().content();
+        var deliverables = inputs.footprint().deliverables();
         if (references == null) {
             return unmeasured(inputs, NOT_CAPTURED, inputs.footprint().references().missing());
         }
         var result = FootprintReconciliation.reconcile(references, Objects.requireNonNullElse(changes, List.of()),
-                inputs.footprint().deliverables());
+                Objects.requireNonNullElse(deliverables.content(), List.of()));
         var published = published(inputs, result);
         if (changes != null || !ReportFootprint.MEASURED.equals(published.state())) {
             return published;
@@ -81,6 +82,7 @@ class FootprintSection {
                 .autofixPaths(sorted(result.qualityGateAutofixPaths()))
                 .deliverables(result.deliverables().stream().map(each -> new Deliverable(each.deliverable(),
                         count(each.coverage()), sorted(each.modifyShortfall()))).toList())
+                .deliverablesUnread(deliverablesUnread(inputs))
                 .build();
     }
 
@@ -88,7 +90,12 @@ class FootprintSection {
         return ReportFootprint.builder().planId(inputs.planId()).state(state).cause(cause)
                 .modifyShortfall(List.of()).untouchedConditional(List.of()).untouchedReadOnly(List.of())
                 .coverage(ReportCount.withheld(0, INDETERMINATE)).unplanned(List.of()).autofixPaths(List.of())
-                .deliverables(List.of()).build();
+                .deliverables(List.of()).deliverablesUnread(deliverablesUnread(inputs)).build();
+    }
+
+    private static @Nullable String deliverablesUnread(QualityInputs inputs) {
+        var deliverables = inputs.footprint().deliverables();
+        return deliverables.content() == null ? deliverables.missing() : deliverables.partialReason();
     }
 
     private static Optional<Difference> difference(Comparison comparison) {

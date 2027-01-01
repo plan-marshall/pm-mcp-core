@@ -32,13 +32,14 @@ import org.jspecify.annotations.Nullable;
  * @param unplanned            the changed files nobody planned
  * @param autofixPaths         the files a quality gate changed
  * @param deliverables         the result per deliverable
+ * @param deliverablesUnread   why the deliverables could not be read; {@code null} when they were
  * @since 0.1
  */
 @Builder(toBuilder = true)
 public record ReportFootprint(String planId, String state, @Nullable String cause, @Nullable Difference declaredDerived,
 @Nullable Difference declaredRealized, @Nullable Difference derivedRealized, List<String> modifyShortfall,
 List<String> untouchedConditional, List<String> untouchedReadOnly, ReportCount coverage, List<String> unplanned,
-List<String> autofixPaths, List<Deliverable> deliverables) {
+List<String> autofixPaths, List<Deliverable> deliverables, @Nullable String deliverablesUnread) {
 
     /** The state of a capture that was measured. */
     public static final String MEASURED = "measured";
@@ -74,6 +75,9 @@ List<String> autofixPaths, List<Deliverable> deliverables) {
         if ((declaredDerived != null) != isMeasured || (declaredRealized != null) != isMeasured
                 || (derivedRealized != null) != isMeasured) {
             throw new IllegalArgumentException("a measured capture, and only that, has the three comparisons");
+        }
+        if (deliverablesUnread != null && !deliverables.isEmpty()) {
+            throw new IllegalArgumentException("unread deliverables bring no deliverable result");
         }
     }
 

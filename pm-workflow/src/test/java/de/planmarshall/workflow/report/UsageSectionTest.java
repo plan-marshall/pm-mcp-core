@@ -80,7 +80,7 @@ class UsageSectionTest {
 
     private static QualityInputs using(QualityInputs plan, MetricsRow... rows) {
         return plan.toBuilder().usage(new QualityInputs.Usage(StoreReading.read(List.of(rows)),
-                Set.of(Phase.PHASE_5_EXECUTE))).build();
+                StoreReading.read(Set.of(Phase.PHASE_5_EXECUTE)))).build();
     }
 
     private static ReportSpend.PhaseRow phase(ReportSpend spend, Phase phase) {
@@ -223,10 +223,24 @@ class UsageSectionTest {
     }
 
     @Test
+    @DisplayName("does not call a phase closed when the phases entered again cannot be read")
+    void unreadReEntered() {
+        var used = row(QualityFixtures.task(), Phase.PHASE_5_EXECUTE, SpendClass.SUBMITTED,
+                HarnessUsage.fromEndpoint(10L, 1L));
+        var spend = engine().report(plan.toBuilder().usage(new QualityInputs.Usage(
+                StoreReading.read(List.of(used)), StoreReading.missing("no_reentries"))).build()).spend();
+
+        assertAll(() -> assertEquals(Boundary.NOT_KNOWN, phase(spend, Phase.PHASE_5_EXECUTE).boundary(),
+                        "the boundary is not known, not closed"),
+                () -> assertEquals(Boundary.PROVISIONAL, phase(spend, Phase.PHASE_6_FINALIZE).boundary(),
+                        "the report phase stays provisional"));
+    }
+
+    @Test
     @DisplayName("is missing with a reason when the rows cannot be read")
     void unreadable() {
         var report = engine().report(plan.toBuilder().usage(new QualityInputs.Usage(
-                StoreReading.missing("unreadable"), Set.of())).build());
+                StoreReading.missing("unreadable"), StoreReading.read(Set.of()))).build());
 
         assertAll(() -> assertNull(report.spend(), "there is no section of zeros"),
                 () -> assertEquals(List.of(new Missing(plan.planId(), "unreadable")), report.spendMissing(),
