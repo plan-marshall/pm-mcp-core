@@ -81,7 +81,7 @@ public class StartGate {
     private static final Pattern SLUG = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+){0,7}$");
 
     /** A lesson-like shape a derived plan identifier must never take. */
-    private static final Pattern LESSON_SHAPE = Pattern.compile("^[0-9]{4}-[0-9]{2}-[0-9]{2}-[0-9]{2}-[0-9]{3,}$");
+    private static final Pattern LESSON_SHAPE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}-\\d{2}-\\d{3,}$");
 
     /** A UUID shape a derived plan identifier must never take. */
     private static final Pattern UUID_SHAPE =
