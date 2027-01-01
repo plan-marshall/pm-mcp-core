@@ -279,7 +279,7 @@ class EnrolmentPolicyTest {
         }
 
         @ParameterizedTest(name = "{0}")
-            @ValueSource(strings = {"{job_dir}", "{workers}"})
+        @ValueSource(strings = {"{job_dir}", "{workers}"})
         @DisplayName("job_dir and workers in another verb are refused")
         void mutationPlaceholdersInAnotherVerbRefused(String placeholder) {
             var template = vector(literal("verify"), literal(placeholder));

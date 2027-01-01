@@ -159,7 +159,7 @@ class SurvivingMutantsSectionTest {
                 () -> assertTrue(section.contains("(comment `" + comment + "`)"),
                         "the comment-named exclusion renders its comment"),
                 () -> assertTrue(section.lines().anyMatch(line -> line.startsWith("- not_mutated: excluded:")
-                        && !line.contains("(setting") && !line.contains("(comment")),
+                                && !line.contains("(setting") && !line.contains("(comment")),
                         "the status-alone exclusion renders no parenthetical"),
                 () -> assertTrue(section.contains("not_mutated: not_derived") && section.contains(reason),
                         "the not_derived marker carries its reason"));

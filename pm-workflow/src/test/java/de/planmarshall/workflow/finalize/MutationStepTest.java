@@ -499,7 +499,7 @@ class MutationStepTest {
         var judged = new ChangedRange("src/main/java/a/A.java", 50, 60);
         var run = completedRun(List.of(), List.of(), List.of(),
                 List.of(RangeRun.builder().filePath("src/main/java/a/A.java").startLine(30).endLine(40)
-                        .generatedMutants(2).viableMutants(0).build(),
+                                .generatedMutants(2).viableMutants(0).build(),
                         RangeRun.builder().filePath("src/main/java/a/A.java").startLine(50).endLine(60)
                                 .generatedMutants(2).viableMutants(2).build()),
                 List.of(), new RangeMembers(List.of(plausible, noViable, judged)), 2);
@@ -544,11 +544,11 @@ class MutationStepTest {
                         "both ranges carry the excluded kind"),
                 () -> assertTrue(result.notMutated().stream().anyMatch(
                                 entry -> "not this range".equals(entry.comment())
-                                        && entry.filePath().equals("src/main/java/a/B.java")),
+                                        && "src/main/java/a/B.java".equals(entry.filePath())),
                         "the entry form matches the range and keeps the comment"),
                 () -> assertTrue(result.notMutated().stream().anyMatch(
                                 entry -> "mutators.off".equals(entry.setting())
-                                        && entry.filePath().equals("src/main/java/a/C.java")),
+                                        && "src/main/java/a/C.java".equals(entry.filePath())),
                         "the file path form matches the range and keeps the setting"));
     }
 
@@ -680,7 +680,7 @@ class MutationStepTest {
                 () -> assertTrue(section.contains("(comment `" + comment + "`)"),
                         "the section renders the comment in parentheses"),
                 () -> assertTrue(section.lines().anyMatch(line -> line.startsWith("- not_mutated: excluded:")
-                        && !line.contains("(setting") && !line.contains("(comment")),
+                                && !line.contains("(setting") && !line.contains("(comment")),
                         "the status-alone exclusion renders no parenthetical"));
     }
 

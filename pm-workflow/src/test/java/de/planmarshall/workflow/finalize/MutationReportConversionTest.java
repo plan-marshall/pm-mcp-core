@@ -19,6 +19,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -244,7 +246,7 @@ class MutationReportConversionTest {
                         "No mutant is viable for the range"),
                 () -> assertTrue(result.notMutated().stream()
                                 .anyMatch(entry -> entry.kind() == NotMutatedKind.NO_VIABLE_MUTANT
-                                        && entry.filePath().equals("src/a.js")),
+                                        && "src/a.js".equals(entry.filePath())),
                         "The range is reported as no_viable_mutant"),
                 () -> assertEquals(0, result.killedMutants(), "No mutant is counted as killed"),
                 () -> assertTrue(result.survivingMutants().isEmpty(), "No survivor is reported"),

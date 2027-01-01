@@ -56,7 +56,7 @@ class PackageManagerRefusalTest {
         for (var verb : VERBS) {
             templates.put(verb, "mutation".equals(verb)
                     ? new Argv(List.of(new Argv.Literal("enrolled-command"),
-                            new Argv.ChangeGroup(List.of("-Dtarget={changed_classes}"))))
+                    new Argv.ChangeGroup(List.of("-Dtarget={changed_classes}"))))
                     : Argv.of("enrolled-command"));
         }
         var build = new Build(Map.of(BuildSystem.NPM, templates), Map.of());
