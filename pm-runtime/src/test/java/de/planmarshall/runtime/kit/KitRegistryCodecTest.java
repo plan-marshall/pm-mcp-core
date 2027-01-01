@@ -93,7 +93,7 @@ class KitRegistryCodecTest {
                 skill(id("c")).toBuilder().verdicts(KitVerdicts.acceptedAsUntrusted("read by hand")).build(),
                 skill(id("d")).toBuilder().origin(KitOrigin.project("my-project")).reference(true)
                         .refines("practice:testing").licence(new KitLicence("MIT", "notice", "Brand",
-                                LicenceReadFrom.SOURCE_REPOSITORY)).build(),
+                        LicenceReadFrom.SOURCE_REPOSITORY)).build(),
                 server(id("e"), KitSourceKind.TEMPLATE).toBuilder()
                         .server(new KitServer(false, null, 30, List.of())).build()));
     }

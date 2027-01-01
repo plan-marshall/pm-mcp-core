@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -48,8 +50,8 @@ class ConsentKindTest {
         Arrays.stream(ConsentKind.values()).filter(ConsentKind::standing).forEach(standing::add);
 
         assertEquals(EnumSet.of(ConsentKind.TRANSCRIBE_BROWSER, ConsentKind.TRANSCRIBE_PROVIDER,
-                ConsentKind.ACCEPT_UNENFORCED_EGRESS, ConsentKind.UPDATE_KIT_SKILL, ConsentKind.UPDATE_KIT_SERVER,
-                ConsentKind.UPDATE_PROJECT_SKILL, ConsentKind.INSTALL_RELEASE, ConsentKind.CHECK_KIT_UPDATES), standing,
+                        ConsentKind.ACCEPT_UNENFORCED_EGRESS, ConsentKind.UPDATE_KIT_SKILL, ConsentKind.UPDATE_KIT_SERVER,
+                        ConsentKind.UPDATE_PROJECT_SKILL, ConsentKind.INSTALL_RELEASE, ConsentKind.CHECK_KIT_UPDATES), standing,
                 "the standing kinds allow what happens later");
     }
 
@@ -60,8 +62,8 @@ class ConsentKindTest {
                 ConsentKind.UPDATE_PROJECT_SKILL, ConsentKind.INSTALL_RELEASE, ConsentKind.CHECK_KIT_UPDATES);
 
         assertAll(
-                () -> assertEquals(kinds.stream().map(ConsentKind::wireName).collect(java.util.stream.Collectors.toSet()),
-                        java.util.Set.of("update_kit_skill", "update_kit_server", "update_project_skill",
+                () -> assertEquals(kinds.stream().map(ConsentKind::wireName).collect(Collectors.toSet()),
+                        Set.of("update_kit_skill", "update_kit_server", "update_project_skill",
                                 "install_release", "check_kit_updates"),
                         "the update kinds use their wire names"),
                 () -> assertTrue(kinds.stream().allMatch(ConsentKind::rememberable),
@@ -71,7 +73,7 @@ class ConsentKindTest {
                 () -> assertTrue(kinds.stream().noneMatch(ConsentKind::listedByAutoRun),
                         "no update kind is listed by auto_run"),
                 () -> assertEquals(EnumSet.of(ConsentKind.UPDATE_PROJECT_SKILL),
-                        kinds.stream().filter(ConsentKind::projectScoped).collect(java.util.stream.Collectors
+                        kinds.stream().filter(ConsentKind::projectScoped).collect(Collectors
                                 .toCollection(() -> EnumSet.noneOf(ConsentKind.class))),
                         "only update_project_skill is remembered per project"),
                 () -> assertEquals(ConsentKind.UPDATE_KIT_SERVER, ConsentKind.of("update_kit_server").orElseThrow(),

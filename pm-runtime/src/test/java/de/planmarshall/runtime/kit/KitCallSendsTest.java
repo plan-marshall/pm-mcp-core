@@ -66,7 +66,7 @@ class KitCallSendsTest {
                         tool.parameters(), "the top-level parameter names carry their required mark"),
                 () -> assertFalse(tool.admitsUnnamed(),
                         "a closed schema admits no member it does not name"),
-                () -> assertTrue(tool.parameters().stream().noneMatch(parameter -> parameter.name().equals("nested")),
+                () -> assertTrue(tool.parameters().stream().noneMatch(parameter -> "nested".equals(parameter.name())),
                         "a nested object's member is no call parameter"));
     }
 
@@ -97,18 +97,18 @@ class KitCallSendsTest {
 
         assertAll(
                 () -> assertFalse(KitCallSends.namesUnchanged(List.of(base), List.of(tool(
-                        "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
-                                + "\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"integer\"},"
-                                + "\"c\":{\"type\":\"string\"}},\"required\":[\"a\"]}"))),
+                                "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                                        + "\"a\":{\"type\":\"string\"},\"b\":{\"type\":\"integer\"},"
+                                        + "\"c\":{\"type\":\"string\"}},\"required\":[\"a\"]}"))),
                         "an added parameter is refused"),
                 () -> assertFalse(KitCallSends.namesUnchanged(List.of(base), List.of(tool(
-                        "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
-                                + "\"a\":{\"type\":\"string\"}},\"required\":[\"a\"]}"))),
+                                "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                                        + "\"a\":{\"type\":\"string\"}},\"required\":[\"a\"]}"))),
                         "a removed parameter is refused"),
                 () -> assertFalse(KitCallSends.namesUnchanged(List.of(base), List.of(tool(
-                        "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
-                                + "\"a\":{\"type\":\"string\"},\"renamed\":{\"type\":\"integer\"}},"
-                                + "\"required\":[\"a\"]}"))),
+                                "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
+                                        + "\"a\":{\"type\":\"string\"},\"renamed\":{\"type\":\"integer\"}},"
+                                        + "\"required\":[\"a\"]}"))),
                         "a renamed parameter is refused"));
     }
 
@@ -125,7 +125,7 @@ class KitCallSendsTest {
                 () -> assertTrue(KitCallSends.namesUnchanged(List.of(base), List.of(changed)),
                         "the same parameter names pass the rule"),
                 () -> assertTrue(sends.tools().getFirst().parameters().stream()
-                                .noneMatch(parameter -> parameter.name().equals("description")),
+                                .noneMatch(parameter -> "description".equals(parameter.name())),
                         "description is no parameter"));
     }
 }

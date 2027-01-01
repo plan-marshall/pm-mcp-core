@@ -11,6 +11,7 @@ package de.planmarshall.runtime.kit;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -140,7 +141,7 @@ public final class KitCallSends {
     }
 
     private static Map<String, ToolSends> byTool(List<KitTool> tools) {
-        var byName = new java.util.LinkedHashMap<String, ToolSends>();
+        var byName = new LinkedHashMap<String, ToolSends>();
         for (var tool : tools) {
             byName.put(tool.name(), derived(tool));
         }
@@ -163,7 +164,7 @@ public final class KitCallSends {
                 .forEach(name -> parameters.add(new Parameter(name, required.contains(name)))));
         var admitsUnnamed = schema.get("$ref").isPresent()
                 || schema.get("additionalProperties").map(value -> !(value instanceof JsonBoolean bool && !bool.value()))
-                        .orElse(true);
+                .orElse(true);
         return new ToolSends(tool.name(), parameters, admitsUnnamed);
     }
 

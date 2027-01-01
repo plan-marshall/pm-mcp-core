@@ -134,7 +134,7 @@ class KitIntakeConfirmationTest {
                 () -> assertTrue(shown.confirmationText().contains("not established for the artefact"),
                         "the confirmation says it is not established for the artefact"),
                 () -> assertFalse(KitLicence.builder().name("MIT").readFrom(LicenceReadFrom.ARTEFACT).build()
-                        .confirmationText().contains("not established"),
+                                .confirmationText().contains("not established"),
                         "a licence read from the artefact is established"));
     }
 

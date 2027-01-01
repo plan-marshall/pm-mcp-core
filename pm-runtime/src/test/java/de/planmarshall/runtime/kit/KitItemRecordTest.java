@@ -19,6 +19,7 @@ import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -121,9 +122,9 @@ class KitItemRecordTest {
         assertAll(
                 () -> assertEquals(remote.digests().get(KitDigests.TOOL_LIST), remote.sendsConfirmed(),
                         "a remote server holds the digest of its tool list"),
-                () -> org.junit.jupiter.api.Assertions.assertNull(local.sendsConfirmed(),
+                () -> assertNull(local.sendsConfirmed(),
                         "a local server has no sends_confirmed"),
-                () -> org.junit.jupiter.api.Assertions.assertNull(skill(id("b")).sendsConfirmed(),
+                () -> assertNull(skill(id("b")).sendsConfirmed(),
                         "a skill has no sends_confirmed"),
                 () -> assertThrows(KitRefusal.class, localWithDigest::build,
                         "a local server with sends_confirmed is refused"),

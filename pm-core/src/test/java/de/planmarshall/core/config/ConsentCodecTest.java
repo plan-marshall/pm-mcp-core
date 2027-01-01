@@ -19,6 +19,7 @@ import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
@@ -131,7 +132,7 @@ class ConsentCodecTest {
         var project = "p" + CoreGenerators.lowerCaseWords(3, 10).next();
         var updateKinds = List.of(ConsentKind.UPDATE_KIT_SKILL, ConsentKind.UPDATE_KIT_SERVER,
                 ConsentKind.UPDATE_PROJECT_SKILL, ConsentKind.INSTALL_RELEASE, ConsentKind.CHECK_KIT_UPDATES);
-        var consents = new java.util.ArrayList<Consent>();
+        var consents = new ArrayList<Consent>();
         updateKinds.forEach(kind -> consents.add(kind.projectScoped()
                 ? Consent.project(kind, project, granted, Consent.Channel.CLI, null)
                 : Consent.machine(kind, granted, Consent.Channel.CLI, null)));

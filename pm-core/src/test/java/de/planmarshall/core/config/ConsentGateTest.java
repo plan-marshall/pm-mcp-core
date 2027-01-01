@@ -185,10 +185,10 @@ class ConsentGateTest {
                                 ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null),
                         "update_kit_skill with a project is refused"),
                 () -> assertEquals(PROJECT, gate.answer(ConsentGate.Request.project(ConsentKind.UPDATE_PROJECT_SKILL,
-                        PROJECT), ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null).toRecord().projectId(),
+                                PROJECT), ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null).toRecord().projectId(),
                         "update_project_skill records its project"),
                 () -> assertNull(gate.answer(ConsentGate.Request.machine(ConsentKind.UPDATE_KIT_SKILL),
-                        ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null).toRecord().projectId(),
+                                ConsentGate.Answer.YES_REMEMBER, Consent.Channel.CLI, null).toRecord().projectId(),
                         "update_kit_skill records no project"));
     }
 

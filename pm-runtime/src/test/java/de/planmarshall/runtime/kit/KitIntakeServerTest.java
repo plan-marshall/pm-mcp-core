@@ -12,18 +12,20 @@ package de.planmarshall.runtime.kit;
 import static de.planmarshall.runtime.kit.KitItemFixtures.id;
 import static de.planmarshall.runtime.kit.KitItemFixtures.tool;
 import static de.planmarshall.runtime.kit.KitItemFixtures.word;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.easymock.EasyMock.eq;
 import static org.easymock.EasyMock.expect;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.isNull;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -130,11 +132,11 @@ class KitIntakeServerTest {
         var sends = waiting.intake().callSends().orElseThrow();
         var tool = sends.tools().getFirst();
         assertAll(
-                () -> assertEquals(java.net.URI.create(location).getHost(), sends.host(),
+                () -> assertEquals(URI.create(location).getHost(), sends.host(),
                         "the confirmation names the host of the URL"),
                 () -> assertEquals("navigate", tool.tool(), "the tool is named by its fetched name"),
                 () -> assertEquals(List.of(new KitCallSends.Parameter("depth", false),
-                        new KitCallSends.Parameter("url", true)), tool.parameters(),
+                                new KitCallSends.Parameter("url", true)), tool.parameters(),
                         "each parameter is named with its required mark"));
         fixture.verifyPorts();
     }
@@ -171,8 +173,7 @@ class KitIntakeServerTest {
                         firstItem.sendsConfirmed(), "the first digest is recorded"),
                 () -> assertEquals(againWaiting.intake().digests().get(KitDigests.TOOL_LIST),
                         secondItem.sendsConfirmed(), "the new digest is recorded"),
-                () -> assertFalse(firstItem.sendsConfirmed().equals(secondItem.sendsConfirmed()),
-                        "the two lists have different digests"));
+                () -> assertNotEquals(firstItem.sendsConfirmed(), secondItem.sendsConfirmed(), "the two lists have different digests"));
         fixture.verifyPorts();
     }
 
