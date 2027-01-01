@@ -105,7 +105,8 @@ operator confirms with the revisions the operator saw.
 in the closed form of `kit-registry.schema.json`, which `KitRegistryCodec` reads and writes. A machine without the file
 has the registry at revision 0.
 
-Every change names the revision the operator saw. The store takes the lock, reads the file again and compares: the first
+An operator's change names the revision the operator saw; a refusal through `refuse` re-reads after a conflict and
+writes only while its predicate accepts the entry. The store takes the lock, reads the file again and compares: the first
 change wins, and a later one is refused with a `SettingsConflict` that carries the current document. `KitDocumentFile`
 holds this transaction for both stores of the kit, and reads a new document back before it replaces the file, so a store
 never writes what it would refuse to read.
@@ -117,7 +118,10 @@ never writes what it would refuse to read.
 |`add` |Records an item the operator confirmed, and drops a decision about a shipped item of the id that the release no
 longer has. `name_taken` if a shipped or a registered item has the id.
 |`update` |Replaces a registered item of the same kind. `item_unknown`; `name_taken` for an item of the other kind.
-|`changeStatus` |Changes the status alone; the recorded pin stays in use. `item_unknown`.
+|`changeStatus` |Changes the status alone for an operator; the recorded pin stays in use. `item_unknown`; a `refused`
+status is refused with `IllegalArgumentException` because a refusal is written through `refuse`.
+|`refuse` |Marks an item `refused` with its reason when the predicate still accepts the entry; a conflict re-reads and
+re-applies the predicate; an already refused item is not written again. Without the replacement check.
 |`switchOff`, `replace`, `restore` |Switches an item of the release off, replaces it, or takes that back. `item_unknown`;
 `replacement_invalid` unless the replacing item is usable, not hidden, and has the same `provides`; `name_taken` while a
 registered item of the shipped id is hidden.
@@ -128,7 +132,8 @@ projects and epics that have it switched on.
 The store does not check that one item alone holds a `provides`; the levels of the selection do
 (link:../../../pm-core/doc/developer/core-kit.adoc#_the_levels[Core Kit Developer Guide § The Levels]).
 
-An `update` or `changeStatus` that would leave a replacement without a fitting item is refused `replacement_invalid` too.
+An `update` that would leave a replacement without a fitting item is refused `replacement_invalid` too; `refuse` is the
+one write that sets `refused` without that check.
 
 The store sees neither the projects nor the credentials. `KitItemUsers` answers who uses an item; it is asked under the
 kit's lock and must take none itself. `Removed.credentialKey()` names the server's credential, `mcp-<server_id>`, and the
@@ -341,7 +346,8 @@ operator labels the item alone. The labels of the author's frontmatter stand bes
 
 === The Confirmation
 
-`KitIntakeRecorder` is the only writer outside the intake area, and it confirms one intake at a time: the composition
+`KitIntakeRecorder` is the only writer outside the intake area for a confirmation (a read, comparison or start that
+refuses an item writes the status `refused`), and it confirms one intake at a time: the composition
 holds one driver per base. A case that is suspicious and carries no reason of an acceptance is `screening_unresolved`.
 It reads the vocabulary and the registry again and
 refuses with `label_unknown`, `ecosystem_not_on_machine`, `name_taken`, `replacement_invalid` or `provides_conflict`; a
@@ -486,6 +492,32 @@ proxy. That installation is owed to
 `plan-marshall-mcp` (`doc/plans/owed-outside.adoc`); until it is made, no destination class takes the operator's route.
 The selector opens no connection and is no destination class
 (link:../adr/runtime-kit/009-the-operators-proxy-is-the-default-proxy-selector-of-the-jvm.adoc[ADR runtime-kit/009]).
+
+== The Refusal of a Registered Item
+
+`KitRegistryStore.refuse(id, reason, stillChecked)` is the one checked refusal write: it marks a registered item
+`refused` without the replacement check, writes only while `stillChecked` accepts the entry as it stands, re-reads after
+a `SettingsConflict`, and leaves an already refused item untouched. `KitIntake` lets an unchanged refused skill or
+server reach the confirmation again; the confirmation records `active` (link:../adr/runtime-kit/020-a-refusal-is-one-checked-write-and-the-intake-is-the-way-back.adoc[ADR runtime-kit/020]).
+
+`KitSkillRead.read(id)` reads the machine skill directory with `KitLevelOne.read` and `check` and compares the digests
+with the recorded ones; it answers `Served(item, cleanedFiles)` or `Refused(reason, report)` with `content_changed` or
+the first level-1 reason. A refusal writes through `KitRegistryStore.refuse` with the entry's digests as the check; an
+unreadable directory refuses with `file_unreadable` and writes nothing, a missing directory or file counts as changed.
+`KitIntakeRecorder.commit` keeps a marker under `kit/intake-in-progress/<item_id>` with the writer's pid and an
+exclusive lock between its registry write and its file move; the read writes no refusal in that window while the
+marker's lock is held, and a marker whose lock is free is stale
+(link:../adr/runtime-kit/021-the-read-of-a-registered-skill-refuses-it-and-yields-to-an-intake.adoc[ADR runtime-kit/021]).
+
+`KitToolComparison.compare(server, offered)` compares each recorded tool by name (description, input schema, output
+schema, annotations by JSON value; added tools and another member order are no change). A change prepares one
+`kit_tools_changed` audit record with a transaction id in `kit/registry.json.audit-intent.prepared` under the
+registry's lock before the refusal and promotes it to `kit/registry.json.audit-intent` after the registry write
+committed, also before the next registry change after a crash; it hands it over after the refusal and retries an owed
+hand-over at the start of the next comparison when the sink refused it (link:../adr/runtime-kit/022-the-tool-comparison-compares-recorded-tools-by-value-and-audits-the-change.adoc[ADR runtime-kit/022]).
+`KitProgramRefusal` implements the upstream port: every registered server of the template and pin that is not already
+refused becomes `program_unverified` (link:../adr/runtime-kit/023-the-kit-implements-the-program-refusal-port.adoc[ADR runtime-kit/023]).
+`KitNeedsOperator(registry, origin)` contributes the kind `kit_refused` for the machine or one project.
 
 == Specification Tracing
 

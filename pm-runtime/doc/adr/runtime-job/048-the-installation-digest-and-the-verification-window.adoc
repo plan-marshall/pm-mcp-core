@@ -1,0 +1,61 @@
+= ADR runtime-job/048: The installation digest and the verification window
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-30
+
+== Context
+
+A local upstream MCP server is started from a template whose `package` pin names a SHA-256 digest of an executable file
+or of a package installation. `UpstreamServerLauncher.start` evaluated the template and hashed no file, so the program
+on disk could change behind tool descriptions that still read as the intake recorded them. The specification leaves
+open the bound of the walk, what a special file and an unreadable directory below the prefix do, which encoding stands
+behind "byte order", and what remains between the check and the spawn. The operator also fixed two closed rules: a
+package whose installation prefix is a shared directory is refused before a file is read, and an `argv` element after
+the first that names an existing regular file outside the pin is refused.
+
+== Decision
+
+`InstallationDigest` in `runtime.job` computes the digest public to other packages:
+
+* an executable is the SHA-256 of the file behind `argv[0]` with links resolved;
+* a package lists every regular file and symbolic link below its installation prefix (the directory that holds the
+  file's directory, links resolved), in unsigned UTF-8 byte order of the relative paths, the path with `/` separators,
+  a zero byte, the SHA-256 of the file's content or of the link's target text in lowercase hexadecimal, and a line feed;
+  a link is never followed;
+* the walk is bounded at `MAX_ENTRIES = 100_000` visited entries; exceeding it is `bounds_exceeded`;
+* a special file below the prefix is `special_file`; an unreadable file or directory is `unreadable`;
+* the shared prefixes are the closed list in `InstallationDigest`: `/`, `/bin`, `/sbin`, `/lib`, `/lib64`, `/usr`,
+  `/usr/local`, `/etc`, `/opt`, `/var`, `/tmp`, `/dev`, `/run`, the user's home and every directory above it, and the
+  home's shared installation directories `~/.local`, `~/.local/bin`, `~/.local/sbin`, `~/.local/share`, `~/.local/lib`,
+  `~/.cargo`, `~/.rustup`, `~/.nvm`, `~/.pyenv`, `~/.npm-global`.
+
+The launcher verifies after the template's verdict and before the spawn, only for a start that is not a reused instance.
+A missing file, unreadable file or unreadable directory, a digest difference, a relative or bare `argv[0]` and a shared
+prefix all throw `UpstreamRefusal.programUnverified`; the message of a shared prefix says to install the server in a
+directory of its own or to pin the single executable. Each `argv` element after the first is resolved against the
+working directory of the start; when it names an existing regular file whose real path lies outside the pin (the
+executable itself or below the package prefix), the start is refused with a message that names the file and says to
+start the server by the start script of its installation.
+
+What remains between the check and the spawn is the unavoidable rename/replace window: the filesystem offers no atomic
+"verify and exec". Every new start re-checks; a reused running instance is no start and is not re-checked.
+
+== Alternatives Considered
+
+Hash only the executable file of a package:: Not taken. A dependency below the installation prefix is part of what runs.
+
+Follow symbolic links during the walk:: Not taken. A link to a directory outside the prefix would pull unrelated files
+into the digest or loop.
+
+== Source
+
+* PLAN-KIT-20 deliverable 4
+* link:../../../../doc/specification/domain-extensions/08-catalogue-records.adoc#server-template-pin[Domain Extensions § What the pin covers]
+* link:../../../../doc/specification/job-runtime/01-pipeline-and-subprocesses.adoc#local-upstream-servers[Job Runtime § Local Upstream MCP Servers]
+* `InstallationDigest.java`, `UpstreamServerLauncher.java`
