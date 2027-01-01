@@ -662,6 +662,21 @@ class ArgumentCheckTest {
         }
 
         @Test
+        @DisplayName("the root path alias is accepted beside discovered module ids")
+        void rootPathAliasAcceptedWithoutBeingInModules() throws Exception {
+            Files.writeString(fixture.root.resolve("package.json"), "{\"name\":\"app\"}");
+            var request = new JobRequest(fixture.project, fixture.root.toString(), Set.of(fixture.worktree),
+                    Set.of("app"), new HostToolBuild("module-tests", "."));
+
+            var stage = ArgumentCheck.check(withNpmTemplate(), JobEnrolmentFixture.NO_DEFAULTS, request);
+
+            var passed = assertInstanceOf(VerifyNotResolvePipeline.Stage.Passed.class, stage,
+                    "the path alias passes the check");
+            assertEquals(List.of("run", "test"), ((ArgumentCheck.Arguments) passed.value()).arguments(),
+                    "the path alias omits the group");
+        }
+
+        @Test
         @DisplayName("the root package is recognised by the module id discovery derives from its name")
         void rootPackageSanitizedModuleIds() throws Exception {
             assertRootModuleId("@scope/app", "scope-app");

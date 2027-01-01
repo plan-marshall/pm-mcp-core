@@ -1055,10 +1055,11 @@ class TreeSetupJobTest {
                 () -> assertEquals("npm:module-tests@child", member.budgetKey(),
                         "the member job record names the module"),
                 () -> assertEquals(2, calls.size(), "the two npm jobs record their arguments"),
-                () -> assertTrue(calls.stream().anyMatch(line -> line.startsWith("run test ")
-                                && !line.contains("--workspace")),
+                () -> assertTrue(calls.stream().anyMatch(line -> (line.equals("run test")
+                                || line.startsWith("run test ")) && !line.contains("--workspace")),
                         "the root job ran without the workspace flag"),
-                () -> assertTrue(calls.stream().anyMatch(line -> line.startsWith("run test --workspace child ")),
+                () -> assertTrue(calls.stream().anyMatch(line -> line.equals("run test --workspace child")
+                                || line.startsWith("run test --workspace child ")),
                         "the member job keeps the workspace flag"));
     }
 

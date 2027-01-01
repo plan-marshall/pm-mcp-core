@@ -74,7 +74,8 @@ from `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `bun.lockb`, or the tool named b
 `package.json` when it is not npm. The field is read only in the form of a bounded npm package name with an optional
 version after a non-leading `@`, so `@pnpm/exe@9` is `@pnpm/exe`; any other text answers `another package manager`
 without repeating it. `inspectInWorkspace(workingDirectory, workspaceRoot)` walks up to the workspace root and resolves
-a declared member or a `pnpm-workspace.yaml` member to its owner; `pnpm-workspace.yaml` is read up to 1 MiB and its
+a declared member or a `pnpm-workspace.yaml` member to its owner; a root `pnpm-workspace.yaml` marks the package as
+pnpm's even without a lockfile, is read up to 1 MiB and its
 `packages` globs decide which subfolders are its members, with brace expansion and pattern length bounded (a pattern
 beyond the bound is `Unchecked`; an unknown form such as `[ab]` or `+(a|b)` in `package.json` is `Unchecked` where its
 owner belongs to another manager and changes nothing where the owner is npm's, while a `pnpm-workspace.yaml` pattern

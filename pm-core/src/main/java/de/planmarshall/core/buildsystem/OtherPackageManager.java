@@ -76,6 +76,10 @@ public class OtherPackageManager {
 
     private static final int MAX_PATTERN_EXPANSIONS = 256;
 
+    private static final int MAX_TOTAL_PATTERN_EXPANSIONS = 512;
+
+    private static final int MAX_WORKSPACE_PATTERNS = 64;
+
     private static final int MAX_REASON_TEXT = 64;
 
     private enum WorkspaceMatch {
@@ -187,11 +191,68 @@ public class OtherPackageManager {
                 return new Inspection.Other(lockfile.getValue());
             }
         }
+        var pnpmWorkspace = packageDirectory.resolve(PNPM_WORKSPACE);
+        if (present(pnpmWorkspace)) {
+            var workspace = pnpmWorkspaceInspection(pnpmWorkspace, workspaceRoot);
+            if (workspace.isPresent()) {
+                return workspace.get();
+            }
+        }
         return switch (readPackageJson(packageDirectory, workspaceRoot)) {
             case DescriptorRead.Missing _ -> new Inspection.Npm();
             case DescriptorRead.Unchecked(String reason) -> new Inspection.Unchecked(reason);
             case DescriptorRead.Read(var descriptor) -> declaredManager(descriptor);
         };
+    }
+
+    private static Optional<Inspection> pnpmWorkspaceInspection(Path workspaceFile, Path boundary) {
+        try {
+            if (!Files.isRegularFile(workspaceFile)) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not a regular file"));
+            }
+            var real = workspaceFile.toRealPath();
+            var root = boundary.toAbsolutePath().normalize().toRealPath();
+            if (!real.startsWith(root)) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml resolves outside the workspace"));
+            }
+            var bytes = readBounded(real);
+            if (bytes.length > MAX_PACKAGE_JSON_BYTES) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is larger than 1 MiB"));
+            }
+            var yaml = new String(bytes, StandardCharsets.UTF_8);
+            if (yaml.isBlank()) {
+                return Optional.empty();
+            }
+            var loaded = new Yaml(new SafeConstructor(yamlOptions())).load(yaml);
+            if (!(loaded instanceof Map<?, ?> mapping)) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not a mapping"));
+            }
+            if (mapping.containsKey("packages")
+                    && (!(mapping.get("packages") instanceof List<?> packages)
+                    || !packages.stream().allMatch(String.class::isInstance))) {
+                return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml packages is not a list of strings"));
+            }
+            return Optional.of(new Inspection.Other(PNPM));
+        } catch (IOException _) {
+            return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml cannot be read"));
+        } catch (YAMLException | IllegalArgumentException _) {
+            return Optional.of(new Inspection.Unchecked("pnpm-workspace.yaml is not valid YAML"));
+        }
+    }
+
+    private static byte[] readBounded(Path file) throws IOException {
+        try (var stream = Files.newInputStream(file)) {
+            return stream.readNBytes((int) MAX_PACKAGE_JSON_BYTES + 1);
+        }
+    }
+
+    private static LoaderOptions yamlOptions() {
+        var options = new LoaderOptions();
+        options.setAllowDuplicateKeys(false);
+        options.setMaxAliasesForCollections(0);
+        options.setAllowRecursiveKeys(false);
+        options.setCodePointLimit((int) MAX_PACKAGE_JSON_BYTES);
+        return options;
     }
 
     /**
@@ -297,19 +358,15 @@ public class OtherPackageManager {
             if (!real.startsWith(root)) {
                 return new Owner.Unchecked("pnpm-workspace.yaml resolves outside the workspace");
             }
-            if (Files.size(real) > MAX_PACKAGE_JSON_BYTES) {
+            var bytes = readBounded(real);
+            if (bytes.length > MAX_PACKAGE_JSON_BYTES) {
                 return new Owner.Unchecked("pnpm-workspace.yaml is larger than 1 MiB");
             }
-            var options = new LoaderOptions();
-            options.setAllowDuplicateKeys(false);
-            options.setMaxAliasesForCollections(0);
-            options.setAllowRecursiveKeys(false);
-            options.setCodePointLimit((int) MAX_PACKAGE_JSON_BYTES);
-            var yaml = new String(Files.readAllBytes(real), StandardCharsets.UTF_8);
+            var yaml = new String(bytes, StandardCharsets.UTF_8);
             if (yaml.isBlank()) {
                 return new Owner.Missing();
             }
-            var loaded = new Yaml(new SafeConstructor(options)).load(yaml);
+            var loaded = new Yaml(new SafeConstructor(yamlOptions())).load(yaml);
             return pnpmOwner(loaded, member, owner);
         } catch (IOException _) {
             return new Owner.Unchecked("pnpm-workspace.yaml cannot be read");
@@ -351,10 +408,11 @@ public class OtherPackageManager {
             if (!real.startsWith(root)) {
                 return new DescriptorRead.Unchecked("package.json resolves outside the workspace");
             }
-            if (Files.size(real) > MAX_PACKAGE_JSON_BYTES) {
+            var bytes = readBounded(real);
+            if (bytes.length > MAX_PACKAGE_JSON_BYTES) {
                 return new DescriptorRead.Unchecked("package.json is larger than 1 MiB");
             }
-            return new DescriptorRead.Read(PackageJsonParser.parse(Files.readAllBytes(real), PACKAGE_JSON));
+            return new DescriptorRead.Read(PackageJsonParser.parse(bytes, PACKAGE_JSON));
         } catch (IOException _) {
             return new DescriptorRead.Unchecked("package.json cannot be read");
         } catch (DescriptorParseException e) {
@@ -406,12 +464,18 @@ public class OtherPackageManager {
         var bounded = new StringBuilder(limit + 3);
         for (var index = 0; index < limit; index++) {
             var character = text.charAt(index);
-            bounded.append(character < 0x20 || character == 0x7f ? '?' : character);
+            bounded.append(unsafeReasonCharacter(character) ? '?' : character);
         }
         if (text.length() > MAX_REASON_TEXT) {
             bounded.append("...");
         }
         return bounded.toString();
+    }
+
+    private static boolean unsafeReasonCharacter(char character) {
+        var type = Character.getType(character);
+        return Character.isISOControl(character) || type == Character.FORMAT || type == Character.LINE_SEPARATOR
+                || type == Character.PARAGRAPH_SEPARATOR;
     }
 
     private static Inspection declaredManager(PackageJsonDescriptor descriptor) {
@@ -446,9 +510,13 @@ public class OtherPackageManager {
         if (relative.getNameCount() == 0) {
             return WorkspaceMatch.NOT_MATCHED;
         }
+        if (globs.size() > MAX_WORKSPACE_PATTERNS) {
+            return WorkspaceMatch.TOO_LARGE;
+        }
         var path = new ArrayList<String>();
         relative.forEach(part -> path.add(part.toString()));
         var matched = false;
+        var expansionBudget = new int[] {MAX_TOTAL_PATTERN_EXPANSIONS};
         for (var raw : globs) {
             if (raw != null && !raw.isBlank()) {
                 var pattern = raw.strip();
@@ -467,7 +535,7 @@ public class OtherPackageManager {
                 if (hasUnknownForm(normalized)) {
                     return WorkspaceMatch.UNKNOWN_FORM;
                 }
-                switch (matchesPattern(normalized, path)) {
+                switch (matchesPattern(normalized, path, expansionBudget)) {
                     case MATCHED -> matched = !excluded;
                     case NOT_MATCHED -> {
                         // another pattern may still match
@@ -501,6 +569,15 @@ public class OtherPackageManager {
                     || character == '|') {
                 return true;
             }
+            if (character == '{') {
+                var close = pattern.indexOf('}', index + 1);
+                if (close > index + 1) {
+                    var body = pattern.substring(index + 1, close);
+                    if (!body.contains(",") && body.contains("..")) {
+                        return true;
+                    }
+                }
+            }
         }
         return false;
     }
@@ -516,11 +593,16 @@ public class OtherPackageManager {
         return normalized;
     }
 
-    private static WorkspaceMatch matchesPattern(String pattern, List<String> path) {
-        var expansions = expandBraces(pattern);
+    private static WorkspaceMatch matchesPattern(String pattern, List<String> path, int[] expansionBudget) {
+        if (expansionBudget[0] <= 0) {
+            return WorkspaceMatch.TOO_LARGE;
+        }
+        var limit = Math.min(MAX_PATTERN_EXPANSIONS, expansionBudget[0]);
+        var expansions = expandBraces(pattern, limit);
         if (expansions.isEmpty()) {
             return WorkspaceMatch.TOO_LARGE;
         }
+        expansionBudget[0] -= expansions.get().size();
         for (var expanded : expansions.get()) {
             if (matchesSegments(expanded.split("/", -1), path)) {
                 return WorkspaceMatch.MATCHED;
@@ -572,15 +654,15 @@ public class OtherPackageManager {
         }
     }
 
-    private static Optional<List<String>> expandBraces(String pattern) {
+    private static Optional<List<String>> expandBraces(String pattern, int limit) {
         var result = new ArrayList<String>();
-        return expand(pattern, result) ? Optional.of(result) : Optional.empty();
+        return expand(pattern, result, limit) ? Optional.of(result) : Optional.empty();
     }
 
-    private static boolean expand(String pattern, List<String> result) {
+    private static boolean expand(String pattern, List<String> result, int limit) {
         var open = pattern.indexOf('{');
         if (open < 0) {
-            if (result.size() >= MAX_PATTERN_EXPANSIONS) {
+            if (result.size() >= limit) {
                 return false;
             }
             result.add(pattern);
@@ -604,7 +686,7 @@ public class OtherPackageManager {
             }
         }
         if (close < 0) {
-            if (result.size() >= MAX_PATTERN_EXPANSIONS) {
+            if (result.size() >= limit) {
                 return false;
             }
             result.add(pattern);
@@ -618,7 +700,7 @@ public class OtherPackageManager {
         ends.add(close);
         for (var index = 0; index < starts.size(); index++) {
             var option = pattern.substring(starts.get(index) + 1, ends.get(index));
-            if (!expand(pattern.substring(0, open) + option + pattern.substring(close + 1), result)) {
+            if (!expand(pattern.substring(0, open) + option + pattern.substring(close + 1), result, limit)) {
                 return false;
             }
         }
@@ -627,6 +709,9 @@ public class OtherPackageManager {
 
     private static boolean hasPackageIndicator(Path directory) {
         if (present(directory.resolve(PACKAGE_JSON))) {
+            return true;
+        }
+        if (present(directory.resolve(PNPM_WORKSPACE))) {
             return true;
         }
         for (var lockfile : LOCKFILES) {

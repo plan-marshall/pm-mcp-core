@@ -274,12 +274,13 @@ class ArgumentCheck {
             source = fallback.get().source();
             template = fallback.get().template();
         }
+        var omitGroup = buildSystem == BuildSystem.NPM && module != null && isRootPackage(treeRoot, module);
         if (module != null) {
             var rejected = rejectedBuildArgument(module);
             if (rejected.isPresent()) {
                 return refused(Reason.ARGUMENT_REJECTED, "the module " + rejected.get());
             }
-            if (!modules.contains(module)) {
+            if (!modules.contains(module) && !omitGroup) {
                 return refused(Reason.ARGUMENT_REJECTED, "the module is not a discovered module of the project");
             }
             if (template.elements().stream().noneMatch(Argv.ModuleGroup.class::isInstance)) {
@@ -288,7 +289,6 @@ class ArgumentCheck {
                                 .formatted(verb, buildSystem.wireName()));
             }
         }
-        var omitGroup = buildSystem == BuildSystem.NPM && module != null && isRootPackage(treeRoot, module);
         return VerifyNotResolvePipeline.Stage.passed(new Arguments(arguments(template, module, omitGroup), source));
     }
 

@@ -331,7 +331,7 @@ class OtherPackageManagerTest {
 
     // Contract: the pattern forms the check treats as unknown (ADR core-buildsystem/004, build-system guide).
     @ParameterizedTest(name = "{0}")
-    @CsvSource({"packages/[ab]", "packages/+(a|b)"})
+    @CsvSource({"packages/[ab]", "packages/+(a|b)", "packages/{1..3}"})
     @DisplayName("an unknown workspace pattern form under another manager is reported unchecked")
     void unknownPatternUnderAnotherManagerIsUnchecked(String pattern, @TempDir Path root) throws Exception {
         Files.writeString(root.resolve("pnpm-lock.yaml"), "");
@@ -421,7 +421,54 @@ class OtherPackageManagerTest {
                         "the reason still says the member occurs twice"));
     }
 
+    @Test
+    @DisplayName("a root pnpm-workspace.yaml marks the package as pnpm's")
+    void rootPnpmWorkspaceIsPnpm(@TempDir Path root) throws Exception {
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages:\n  - 'packages/*'\n");
+        Files.writeString(root.resolve("package.json"), "{}");
+
+        assertEquals(new Other("pnpm"), OtherPackageManager.inspect(root),
+                "a root pnpm workspace names pnpm");
+    }
+
+    @Test
+    @DisplayName("a workspace with more patterns than the bound is reported unchecked")
+    void tooManyWorkspacePatternsIsUnchecked(@TempDir Path root) throws Exception {
+        var yaml = new StringBuilder("packages:\n");
+        for (var index = 0; index < 65; index++) {
+            yaml.append("  - 'packages/p").append(index).append("'\n");
+        }
+        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        Files.writeString(root.resolve("pnpm-workspace.yaml"), yaml.toString());
+        var child = Files.createDirectories(root.resolve("packages/p1"));
+        Files.writeString(child.resolve("package.json"), "{}");
+
+        assertInstanceOf(Unchecked.class, OtherPackageManager.inspectInWorkspace(child, root),
+                "too many workspace patterns cannot be checked");
+    }
+
+    @Test
+    @DisplayName("duplicate member text replaces Unicode line breaks and format characters")
+    void duplicateMemberUnicodeSeparatorsAreSanitized(@TempDir Path packageRoot) throws Exception {
+        var name = "a\u2028b\u2029c\u0085d\u202Ee";
+        var escaped = jsonEscaped(name);
+        Files.writeString(packageRoot.resolve("package.json"),
+                "{\"" + escaped + "\":1,\"" + escaped + "\":2}");
+
+        var inspection = assertInstanceOf(Unchecked.class, OtherPackageManager.inspect(packageRoot),
+                "a Unicode separator duplicate cannot be checked");
+
+        assertAll(
+                () -> assertFalse(inspection.reason().contains("\u2028"), "the reason has no line separator"),
+                () -> assertFalse(inspection.reason().contains("\u2029"), "the reason has no paragraph separator"),
+                () -> assertFalse(inspection.reason().contains("\u0085"), "the reason has no next-line control"),
+                () -> assertFalse(inspection.reason().contains("\u202E"), "the reason has no bidi format character"),
+                () -> assertTrue(inspection.reason().contains("occurs twice"),
+                        "the reason still says the member occurs twice"));
+    }
+
     private static String jsonEscaped(String text) {
-        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r")
+                .replace("\u0085", "\\u0085").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
     }
 }
