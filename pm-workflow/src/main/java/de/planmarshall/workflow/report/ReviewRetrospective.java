@@ -103,8 +103,9 @@ class ReviewRetrospective {
 
     /** @return the reviews of the plan; empty for a plan without a pull request */
     static Optional<Part> examine(ReportWindow window, QualityInputs inputs) {
-        var requests = inputs.reviews().pullRequests().orElse(List.of());
-        if (requests.isEmpty()) {
+        var reading = inputs.reviews().pullRequests();
+        var requests = reading.orElse(List.of());
+        if (reading.partial() || requests.isEmpty()) {
             return Optional.empty();
         }
         var enabled = enabled(inputs);

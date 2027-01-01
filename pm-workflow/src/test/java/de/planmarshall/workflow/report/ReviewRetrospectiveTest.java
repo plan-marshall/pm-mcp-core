@@ -260,15 +260,13 @@ class ReviewRetrospectiveTest {
                 StoreReading.read(List.of(review(1, BOT, State.PARTICIPATED, merged))),
                 StoreReading.partial(List.of(new PullRequest(1, merged, true)), "refused_line"),
                 StoreReading.read(List.of()));
-        var section = section(inputs);
+        var report = engine().report(inputs);
 
         assertAll(
-                () -> assertEquals(Deficit.UNASSESSABLE, deficit(section),
-                        "a partial pull request list cannot assess the deficit"),
-                () -> assertTrue(section.pullRequests().getFirst().bypasses().isEmpty(),
-                        "a partial pull request list calls no bypass"),
+                () -> assertTrue(report.reviewRetrospective() == null,
+                        "a partial pull request list yields no review section"),
                 () -> assertEquals(List.of(new Missing(plan.planId(), "refused_line")),
-                        engine().report(inputs).reviewMissing(),
+                        report.reviewMissing(),
                         "the partial reading is named in the missing review list"));
     }
 
