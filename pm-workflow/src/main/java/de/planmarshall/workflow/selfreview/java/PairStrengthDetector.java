@@ -72,7 +72,8 @@ public final class PairStrengthDetector implements Detector {
             guards.stream()
                     .filter(other -> other.source().equals(weaker.source())
                             && other.guard().kind() == weaker.guard().kind()
-                            && other.guard().strength().isStrongerForm(weaker.guard().strength()))
+                            && other.guard().strength().isStrongerForm(weaker.guard().strength())
+                            && other.guard().strength().operands().equals(weaker.guard().strength().operands()))
                     .findFirst()
                     .ifPresent(stronger -> found.add(SurfaceCandidate.atHead(DETECTOR, weaker.source().path(),
                             weaker.guard().lines(), weaker.guard().subject(),

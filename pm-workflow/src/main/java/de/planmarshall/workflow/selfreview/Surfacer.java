@@ -52,7 +52,7 @@ public interface Surfacer {
 
     /**
      * @param file a file of a content class the surfacer covers
-     * @return the symbols whose declaration differs between the two contents of the file
+     * @return the symbols the change declares, changes or removes, a changed body of a member included
      */
     List<DeclaredSymbol> changedSymbols(ChangedContent file);
 

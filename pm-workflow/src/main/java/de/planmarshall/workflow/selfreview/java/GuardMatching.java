@@ -71,6 +71,11 @@ final class GuardMatching {
     /** For an added guard in or beside a block, the identities of the members of the base it answers for. */
     private final Map<Placed, List<String>> answered = new IdentityHashMap<>();
 
+    /** The normalized body of each member, read once. */
+    private final Map<Member, String> bodyValues = new IdentityHashMap<>();
+    private int bodyComparisons;
+    private int computedBodies;
+
     /**
      * Matches the guards of a footprint.
      *
@@ -108,6 +113,16 @@ final class GuardMatching {
     /** @return the guards of the head that the base did not have */
     List<Placed> added() {
         return List.copyOf(added);
+    }
+
+    /** @return how many body comparisons the search made */
+    int bodyComparisons() {
+        return bodyComparisons;
+    }
+
+    /** @return how many member bodies were read and normalized */
+    int computedBodies() {
+        return computedBodies;
     }
 
     private List<Guard> guardsAtHead(SourcePair source) {
@@ -235,29 +250,41 @@ final class GuardMatching {
         }
         var stays = placed.source().atHead(guard.member());
         if (stays.isEmpty()) {
-            return take(added.stream().filter(other -> becameMember(placed, other)).toList())
-                    || inCallers(placed, false);
+            var match = added.stream().filter(other -> becameMember(placed, other)).findFirst();
+            if (match.isPresent()) {
+                added.remove(match.get());
+                return true;
+            }
+            return inCallers(placed, false);
         }
         return stays.stream().anyMatch(member -> inCalled(placed, member)) || inCallers(placed, true);
     }
 
     /**
-     * Whether a member is the old one at another place: a new one of its name in another type, or a new one of another
-     * name that has the old body or is called where the old one was. Nothing calls a block, so it is none of the second
-     * kind. Equal guards alone say nothing.
+     * Whether a member is the old one at another place: a new one of its name in another type that the old body, a
+     * caller of the old one or the same parameter types connect to it, and for a test its body alone; or a new one of
+     * another name that has the old body or is called where the old one was. Nothing calls a block, so it is none of
+     * the second kind. Equal guards alone say nothing.
      */
     private boolean becameMember(Placed placed, Placed other) {
         var guard = placed.guard();
+        var old = guard.member();
         var member = other.guard().member();
         if (!other.source().isNew(member)) {
             return false;
         }
-        if (member.name().equals(guard.member().name())) {
-            return same(guard, other.guard());
+        if (member.name().equals(old.name())) {
+            if (!same(guard, other.guard())) {
+                return false;
+            }
+            if (guard.kind() == GuardKind.TEST_METHOD) {
+                return hasBodyOf(placed, other);
+            }
+            return hasBodyOf(placed, other) || isCalledInstead(old, member) || types(old).equals(types(member));
         }
-        return !isBlock(member) && !isBlock(guard.member())
+        return !isBlock(member) && !isBlock(old)
                 && (guard.kind() == GuardKind.TEST_METHOD || sameAfterRename(guard, other.guard()))
-                && (hasBodyOf(placed, other) || isCalledInstead(guard.member(), member));
+                && (hasBodyOf(placed, other) || isCalledInstead(old, member));
     }
 
     /**
@@ -375,13 +402,32 @@ final class GuardMatching {
         return renamed(subject, names(member), without).equals(renamed(subject, List.of(), List.of()));
     }
 
-    private static boolean hasBodyOf(Placed placed, Placed other) {
+    private boolean hasBodyOf(Placed placed, Placed other) {
         var base = placed.source().base();
         var head = other.source().head();
-        var member = other.guard().member();
-        return base != null && head != null && GuardConstructs.text(head.body(member)).equals(
-                renamed(GuardConstructs.text(base.body(placed.guard().member())), names(placed.guard().member()),
-                        names(member)));
+        if (base == null || head == null) {
+            return false;
+        }
+        bodyComparisons++;
+        return bodyValue(base, placed.guard().member()).equals(bodyValue(head, other.guard().member()));
+    }
+
+    /** The body of a member with its parameters in the order of their declaration, read and normalized once. */
+    private String bodyValue(JavaSource side, Member member) {
+        var cached = bodyValues.get(member);
+        if (cached != null) {
+            return cached;
+        }
+        computedBodies++;
+        var tokens = side.body(member);
+        var parameters = names(member);
+        var value = IntStream.range(0, tokens.size()).mapToObj(index -> {
+            var token = tokens.get(index);
+            var position = token.kind() == Kind.IDENTIFIER ? parameters.indexOf(token.text()) : -1;
+            return position >= 0 && isVariable(tokens, index) ? "$" + position : token.text();
+        }).collect(Collectors.joining(" "));
+        bodyValues.put(member, value);
+        return value;
     }
 
     /** Whether a member that called the old one at the base calls the new one at the head. */
@@ -393,14 +439,6 @@ final class GuardMatching {
 
     private boolean calls(Member called, @Nullable JavaSource side, Member caller) {
         return side != null && !memberCalls.of(called, side, caller).isEmpty();
-    }
-
-    private boolean take(List<Placed> places) {
-        if (places.isEmpty()) {
-            return false;
-        }
-        added.remove(places.getFirst());
-        return true;
     }
 
     /**

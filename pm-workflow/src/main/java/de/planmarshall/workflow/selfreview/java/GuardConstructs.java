@@ -205,14 +205,21 @@ class GuardConstructs {
         /** The expression a comparison with {@code null} checks; empty when the condition is another one. */
         private static List<Token> nullChecked(List<Token> part) {
             var size = part.size();
-            if (size > 3 && part.get(size - 1).is("null") && part.get(size - 2).is("=") && part.get(size - 3).is("=")) {
-                var checked = part.subList(0, size - 3);
-                return checked.stream().anyMatch(token -> token.is("&") || token.is("!")) ? List.of() : checked;
+            if (size <= 3) {
+                return List.of();
             }
-            if (size > 3 && part.get(0).is("null") && part.get(1).is("=") && part.get(2).is("=")) {
-                return part.subList(3, size);
+            if (part.get(size - 1).is("null") && part.get(size - 2).is("=") && part.get(size - 3).is("=")) {
+                return checked(part.subList(0, size - 3));
+            }
+            if (part.get(0).is("null") && part.get(1).is("=") && part.get(2).is("=")) {
+                return checked(part.subList(3, size));
             }
             return List.of();
+        }
+
+        /** What is compared with {@code null}, unless a connective or a negation makes the condition more. */
+        private static List<Token> checked(List<Token> expression) {
+            return expression.stream().anyMatch(token -> token.is("&") || token.is("!")) ? List.of() : expression;
         }
 
         private void readCatch(int index, int close) {
