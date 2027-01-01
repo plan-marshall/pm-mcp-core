@@ -20,12 +20,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
+import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection;
 import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection.Npm;
 import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection.Other;
 import de.planmarshall.core.buildsystem.OtherPackageManager.Inspection.Unchecked;
@@ -142,87 +146,49 @@ class OtherPackageManagerTest {
                         "An empty directory yields no manager name"));
     }
 
-    @Test
-    @DisplayName("a subfolder of a pnpm project resolves to the pnpm package root")
-    void subfolderResolvesToAncestorPackage(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("resolutionCases")
+    @DisplayName("a workspace member or subfolder resolves to its package manager")
+    void workspaceResolutionCases(String scenario, String rootPackageJson, String rootWorkspaceYaml,
+            String childPackageJson, Inspection expected, @TempDir Path root) throws Exception {
+        if (rootPackageJson != null) {
+            Files.writeString(root.resolve("package.json"), rootPackageJson);
+        }
         Files.writeString(root.resolve("pnpm-lock.yaml"), "");
+        if (rootWorkspaceYaml != null) {
+            Files.writeString(root.resolve("pnpm-workspace.yaml"), rootWorkspaceYaml);
+        }
         var child = Files.createDirectories(root.resolve("packages/child"));
+        if (childPackageJson != null) {
+            Files.writeString(child.resolve("package.json"), childPackageJson);
+        }
 
-        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
-                "The subfolder resolves to the pnpm package root");
+        assertEquals(expected, OtherPackageManager.inspectInWorkspace(child, root),
+                "the member resolves to its package manager");
     }
 
-    @Test
-    @DisplayName("an independent npm subpackage does not inherit an ancestor lockfile")
-    void independentSubpackageKeepsItsOwnManager(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
-
-        assertEquals(new Npm(), OtherPackageManager.inspectInWorkspace(child, root),
-                "The independent npm subpackage is npm's own");
-    }
-
-    @Test
-    @DisplayName("a declared workspace member resolves to the workspace root manager")
-    void workspaceMemberResolvesToWorkspaceRoot(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/*\"]}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
-
-        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
-                "The declared workspace member resolves to pnpm");
-    }
-
-    @Test
-    @DisplayName("a workspace member retains its own other-manager refusal")
-    void workspaceMemberKeepsItsOwnRefusal(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("package.json"), "{\"workspaces\":[\"packages/*\"]}");
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{\"packageManager\":\"yarn@4.1.0\"}");
-
-        assertEquals(new Other("yarn"), OtherPackageManager.inspectInWorkspace(child, root),
-                "The member's own yarn declaration is preserved");
-    }
-
-    @Test
-    @DisplayName("a pnpm workspace file resolves the member to the pnpm root")
-    void pnpmWorkspaceFileResolvesMember(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages:\n  - 'packages/*'\n");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
-
-        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
-                "The pnpm workspace file owns its declared member");
-    }
-
-    @Test
-    @DisplayName("a pnpm workspace indentless list resolves the member")
-    void pnpmWorkspaceIndentlessListResolvesMember(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages:\n- 'packages/*'\n");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
-
-        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
-                "The indentless pnpm list owns its declared member");
-    }
-
-    @Test
-    @DisplayName("a pnpm workspace flow list with braces resolves the member")
-    void pnpmWorkspaceFlowListWithBracesResolvesMember(@TempDir Path root) throws Exception {
-        Files.writeString(root.resolve("pnpm-lock.yaml"), "");
-        Files.writeString(root.resolve("pnpm-workspace.yaml"), "packages: ['packages/{child,other}']\n");
-        var child = Files.createDirectories(root.resolve("packages/child"));
-        Files.writeString(child.resolve("package.json"), "{\"scripts\":{\"test\":\"jest\"}}");
-
-        assertEquals(new Other("pnpm"), OtherPackageManager.inspectInWorkspace(child, root),
-                "The flow-list brace pattern owns its member");
+    private static Stream<Arguments> resolutionCases() {
+        return Stream.of(
+                Arguments.of("a subfolder of a pnpm project settles on the pnpm root",
+                        "{\"scripts\":{\"test\":\"jest\"}}", null, null, new Other("pnpm")),
+                Arguments.of("an independent npm subpackage keeps its own manager",
+                        "{\"scripts\":{\"test\":\"jest\"}}", null,
+                        "{\"scripts\":{\"test\":\"jest\"}}", new Npm()),
+                Arguments.of("a declared workspace member resolves to the workspace root",
+                        "{\"workspaces\":[\"packages/*\"]}", null,
+                        "{\"scripts\":{\"test\":\"jest\"}}", new Other("pnpm")),
+                Arguments.of("a workspace member keeps its own other-manager refusal",
+                        "{\"workspaces\":[\"packages/*\"]}", null,
+                        "{\"packageManager\":\"yarn@4.1.0\"}", new Other("yarn")),
+                Arguments.of("a pnpm workspace file resolves the member to its root", null,
+                        "packages:\n  - 'packages/*'\n",
+                        "{\"scripts\":{\"test\":\"jest\"}}", new Other("pnpm")),
+                Arguments.of("a pnpm workspace indentless list resolves the member", null,
+                        "packages:\n- 'packages/*'\n",
+                        "{\"scripts\":{\"test\":\"jest\"}}", new Other("pnpm")),
+                Arguments.of("a pnpm workspace flow list with braces resolves the member", null,
+                        "packages: ['packages/{child,other}']\n",
+                        "{\"scripts\":{\"test\":\"jest\"}}", new Other("pnpm")));
     }
 
     @Test
