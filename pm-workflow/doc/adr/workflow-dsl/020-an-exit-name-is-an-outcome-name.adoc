@@ -1,0 +1,47 @@
+= ADR 020: An Exit Name Is an Outcome Name and Refuses the Reserved Keywords
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-01
+
+== Context
+
+The specification refuses a reserved keyword as the name of an outcome and names an exit as one. The parser of the
+product held an exit name against `stepped_out`, its form and a repetition alone, so `exit: consult` or `exit: job`
+passed while the shared workflow core refused both as `dsl.reserved-word`. The reader of the dialect compares the two
+parsers on the same units, and only the format version stays a difference between them.
+
+== Decision
+
+* `UnitFrontmatterReader` refuses a reserved keyword of `ReservedKeywords.ALL` as the name of an exit with
+  `RefusalRule.RESERVED_KEYWORD`, at the line and column of the name.
+* `stepped_out` keeps its own refusal as the implicit control exit and is never declared.
+* The shared set `ReservedKeywords.ALL` stays the one definition of the reserved keywords; the frontmatter reader and
+  the parser refuse the same words.
+
+== Alternatives Considered
+
+* *Check the exit name in the projection of the dialect only.* Not taken: the parser of the product must refuse the
+  same unit, and the frontmatter is read before the core sees the text.
+* *Accept a reserved keyword as an exit name.* Not taken: the outcome id of an exit is shared with outcomes, routed by
+  the call sites and read by the specification, and the specification refuses reserved keywords as outcomes.
+
+== Consequences
+
+* An exit named with a reserved keyword is refused by the parser of the product and by the core at the same place and
+  under the same `RefusalRule`, with a message naming the word.
+* The tests hold the refusal of `consult` and `job` as exits in the frontmatter reader and compare both parsers.
+* The reserved-keyword catalogue gains the exit as a place a unit must not use a reserved keyword in.
+
+== Source
+
+* link:../../../../doc/specification/workflow-dsl/01-grammar.adoc#dsl-reserved-keywords[Workflow DSL § Reserved
+  Keywords]
+* link:../../developer/workflow-dsl.adoc#unit-frontmatter[Workflow DSL Developer Guide § The Unit Frontmatter]
+* PLAN-SE-09 landing, finding L1-1
+* Pull request `feat(dialect): refuse the characters and exit names of the core (D2)` (PLAN-SE-10)

@@ -14,9 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -28,12 +30,15 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import de.cuioss.workflow.dsl.Parsed;
 import de.cuioss.workflow.dsl.UnitParser;
+import de.cuioss.workflow.spi.Finding;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.RefusalRule;
@@ -312,6 +317,92 @@ class PlanUnitReaderTest {
                     () -> assertEquals("read",
                             place(PlanUnitReader.read(mutation.resource(), mutation.text(), UnitOrigin.PROJECT)),
                             "a project unit names its revision"));
+        }
+    }
+
+    @Nested
+    @DisplayName("on the characters and the exit names both parsers refuse")
+    class RefusedText {
+
+        private static final String DESCRIPTION_PREFIX = "---\nname: Demo\ndescription: ab";
+        private static final String DESCRIPTION_SUFFIX = "cd\ntype: workflow\nicon: workflow.default\n"
+                + "modification_date: 2026-01-15\nversion: 0.1.0\nauthor: plan-marshall\n---\n"
+                + "workflow demo version 1 format 1\nscope plan\nstart demo.end\n"
+                + "state demo.end terminal done success\n";
+        private static final String COMMENT_SUFFIX = "\n# ab";
+
+        static Stream<Arguments> hiddenCharacters() {
+            return Stream.of(
+                    Arguments.of("control", "\u0007"),
+                    Arguments.of("format", "\u202E"),
+                    Arguments.of("line separator", "\u2028"),
+                    Arguments.of("paragraph separator", "\u2029"),
+                    Arguments.of("no-break space", "\u00A0"),
+                    Arguments.of("private use", "\uE000"),
+                    Arguments.of("unassigned", "\u0378"),
+                    Arguments.of("lone surrogate", "\uD800"));
+        }
+
+        @ParameterizedTest(name = "{0} in a description")
+        @MethodSource("hiddenCharacters")
+        @DisplayName("refuses a hidden character in a frontmatter description at the same place as the core")
+        void refusesHiddenInDescription(String kind, String character) {
+            var text = DESCRIPTION_PREFIX + character + DESCRIPTION_SUFFIX;
+
+            assertRefusedAt(text, "fixture.pmwf", 3, 16, RefusalRule.FRONTMATTER,
+                    "U+%04X".formatted(character.codePointAt(0)));
+        }
+
+        @ParameterizedTest(name = "{0} in a comment")
+        @MethodSource("hiddenCharacters")
+        @DisplayName("refuses a hidden character in a comment at the same place as the core")
+        void refusesHiddenInComment(String kind, String character) {
+            var text = DESCRIPTION_PREFIX + "cd" + DESCRIPTION_SUFFIX + COMMENT_SUFFIX + character + "cd\n";
+
+            assertRefusedAt(text, "fixture.pmwf", 15, 5, RefusalRule.STRUCTURE,
+                    "U+%04X".formatted(character.codePointAt(0)));
+        }
+
+        @ParameterizedTest(name = "exit {0}")
+        @ValueSource(strings = {"consult", "job"})
+        @DisplayName("refuses an exit named with a reserved word at the same place and rule as the core")
+        void refusesReservedExit(String name) {
+            var text = "---\nname: Demo\ndescription: demo\ntype: workflow\nicon: workflow.default\nexit: " + name
+                    + "\nmodification_date: 2026-01-15\nversion: 0.1.0\nauthor: plan-marshall\n---\n"
+                    + "workflow demo version 1 format 1\nscope plan\nstart demo.end\n"
+                    + "state demo.end terminal done success\n";
+
+            assertRefusedAt(text, "fixture.pmwf", 6, 7, RefusalRule.RESERVED_KEYWORD, name);
+        }
+
+        private static void assertRefusedAt(String text, String resource, int line, int column, RefusalRule rule,
+                String messagePart) {
+            var parser = assertInstanceOf(ParseResult.Refused.class,
+                    WorkflowParser.parse(resource, text, UnitOrigin.PROJECT), "the parser refuses the text");
+            var reader = assertInstanceOf(ParseResult.Refused.class,
+                    PlanUnitReader.read(resource, text, UnitOrigin.PROJECT), "the reader refuses the text");
+            var core = assertInstanceOf(Parsed.Refused.class,
+                    UnitParser.parse(resource, text, PlanDialect.create()), "the core refuses the text");
+            var coreFinding = core.findings().stream()
+                    .min(Comparator.comparingInt(Finding::line).thenComparingInt(Finding::column)).orElseThrow();
+
+            assertAll(
+                    () -> assertEquals(rule, parser.diagnostic().rule(), "the parser names the rule"),
+                    () -> assertEquals(List.of(line, column),
+                            List.of(parser.diagnostic().line(), parser.diagnostic().column()),
+                            "the parser names the place"),
+                    () -> assertTrue(parser.diagnostic().message().contains(messagePart),
+                            "the parser's message names the character"),
+                    () -> assertEquals(rule, reader.diagnostic().rule(), "the reader names the same rule"),
+                    () -> assertEquals(List.of(line, column),
+                            List.of(reader.diagnostic().line(), reader.diagnostic().column()),
+                            "the reader names the same place"),
+                    () -> assertEquals(Optional.of(rule), PlanRules.refusalRule(coreFinding.rule()),
+                            "the core names the same rule"),
+                    () -> assertEquals(List.of(line, column), List.of(coreFinding.line(), coreFinding.column()),
+                            "the core names the same place"),
+                    () -> assertTrue(coreFinding.message().contains(messagePart),
+                            "the core's message names the character"));
         }
     }
 

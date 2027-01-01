@@ -492,7 +492,7 @@ class UnitFrontmatterReaderTest {
         private static final List<String> FIELDS = List.of("name", "description", "author", "entry_description",
                 "exit_description");
 
-        /** The characters the decision refuses beside the ISO control characters, with their category. */
+        /** The characters the decision refuses alongside the ISO control characters, with their category. */
         private static final List<String[]> CHARACTERS = List.of(
                 new String[]{"bidi override", "\u202E"},
                 new String[]{"zero width space", "\u200B"},
@@ -500,7 +500,11 @@ class UnitFrontmatterReaderTest {
                 new String[]{"line separator", "\u2028"},
                 new String[]{"paragraph separator", "\u2029"},
                 new String[]{"supplementary language tag", "\uDB40\uDC01"},
-                new String[]{"control", "\u0007"});
+                new String[]{"control", "\u0007"},
+                new String[]{"no-break space", "\u00A0"},
+                new String[]{"private use", "\uE000"},
+                new String[]{"unassigned", "\u0378"},
+                new String[]{"lone surrogate", "\uD800"});
 
         static Stream<Arguments> refusedCharacters() {
             var arguments = Stream.<Arguments>builder();
@@ -535,6 +539,26 @@ class UnitFrontmatterReaderTest {
         static Stream<Arguments> acceptedLetters() {
             return FIELDS.stream().flatMap(field -> Stream.of("a", "\u00E4").map(letter ->
                     Arguments.of(field, letter)));
+        }
+
+        @Test
+        @DisplayName("refuses a reserved keyword as the name of an exit under RESERVED_KEYWORD at the name")
+        void refusesReservedExit() {
+            for (var name : List.of("consult", "job")) {
+                var line = "exit: " + name;
+                var lines = appended(line);
+                var diagnostic = refuse(unit(lines));
+
+                assertAll(
+                        () -> assertEquals(RefusalRule.RESERVED_KEYWORD, diagnostic.rule(),
+                                "a reserved exit is refused under RESERVED_KEYWORD"),
+                        () -> assertEquals(APPENDED_LINE, diagnostic.line(),
+                                "the refusal names the line of the exit"),
+                        () -> assertEquals(7, diagnostic.column(),
+                                "the refusal points at the name of the exit"),
+                        () -> assertTrue(diagnostic.message().contains(name),
+                                "the refusal names the reserved word"));
+            }
         }
 
         @ParameterizedTest(name = "{0} with {1}")

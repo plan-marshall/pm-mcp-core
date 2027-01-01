@@ -1,9 +1,9 @@
-= ADR 007: The Frontmatter Refuses Format, Line and Paragraph Separators and Is Bounded
+= ADR 007: The Unit Text Refuses the Hidden Characters of the Core and the Frontmatter Is Bounded
 :nofooter:
 
 == Status
 
-Accepted
+Accepted (amended 2027-01-01: the rule takes the characters of the shared workflow core and covers comments)
 
 == Date
 
@@ -19,10 +19,18 @@ lines although it reads only the frontmatter, and it echoed an unknown key, an u
 version into a refusal message without a bound, so a repository cloned from an untrusted source could place a very
 large unit whose frontmatter is never closed and whose text is echoed back at length.
 
+The shared workflow core refuses a wider set of characters in the frontmatter and in a comment of the body: a space
+other than the blank, a character of private use, a character that is not assigned and half a surrogate pair beside
+the control, format, line and paragraph characters. The two readers must refuse the same characters at the same place.
+
 == Decision
 
-* `UnitFrontmatterReader` refuses a control character, a format character (category Cf), a line separator (Zl) and a
-  paragraph separator (Zp) on every frontmatter line. The refusal names the category, the code point and the line.
+* `UnitFrontmatterReader` and `WorkflowLexer` refuse the same characters of the shared workflow core
+  (`HiddenCharacters`): a control character, a format character (category Cf), a line separator (Zl), a paragraph
+  separator (Zp), a space other than the blank, a character of private use, a character that is not assigned and half
+  a surrogate pair. The frontmatter reader refuses one on every frontmatter line; the lexer refuses one in a comment
+  and in the JSON of an `instance` line as well. The refusal names the category, the code point and the place of the
+  character.
 * A frontmatter holds at most `UnitFrontmatterReader.MAX_FRONTMATTER_LINES` (200) lines, its two `---` delimiters
   included; a frontmatter that does not close within them is refused at the first line past the cap.
 * The text a refusal echoes from the source is cut at `UnitFrontmatterReader.MAX_ECHO_LENGTH` (80) characters and
@@ -31,8 +39,8 @@ large unit whose frontmatter is never closed and whose text is echoed back at le
 * `UnitFrontmatterReader.isPlain` stays the one definition of the plain-scalar rule that `WorkflowPrinter` calls; it
   decides the YAML form only, not which characters are admitted.
 
-Rationale: the frontmatter is a display surface for the operator, and a unit may come from a clone the operator does
-not trust.
+Rationale: the frontmatter and the comments are display surfaces for the operator, and a unit may come from a clone
+the operator does not trust; the dialect and the shared core must refuse the same texts.
 
 == Alternatives Considered
 
@@ -42,21 +50,25 @@ not trust.
   `workflow.unit`).
 * *Quote a refused value instead of refusing it.* Not taken: the closed frontmatter admits the escapes `\"` and `\\`
   only, so no escape can carry the character, and a quoted value would still display it.
+* *Keep the smaller set of the reader of the product.* Not taken: the core refuses the wider set, and the dialect must
+  read the same texts as the parser of the product (PLAN-SE-10, deliverable 2).
 
 == Consequences
 
-* A unit whose frontmatter carries one of the characters cannot be written at all; a project unit that wants the
-  character in a display value must leave it out.
+* A unit whose frontmatter or comment carries one of the characters cannot be written at all; a project unit that
+  wants the character in a display value must leave it out.
 * `WorkflowPrinter` writes a value the reader's `isPlain` refuses double-quoted and the reader reads it back
   unchanged; the printer never needs an escape for a refused character because such a value never enters a tree.
 * `UnitFrontmatterReaderTest` covers every refused category in every field, with its CRLF twin, and the cap, the echo
-  bound and the head read. `WorkflowParserRefusalTest` covers one malformed fixture per category.
+  bound and the head read. `PlanUnitReaderTest` compares the parser of the product and the core on every category in a
+  description and in a comment. `WorkflowParserRefusalTest` covers one malformed fixture per category.
 * The three numbers are stated in the module's limits resource and the code reads them from it; changing one means
   changing the resource.
 
 == Source
 
 * Pull request `fix(workflow): harden the unit frontmatter reader and the project unit loader` (PLAN-81)
+* Pull request `feat(dialect): refuse the characters and exit names of the core (D2)` (PLAN-SE-10)
 * link:../../../../doc/specification/workflow-dsl/01-grammar.adoc#unit-frontmatter[Workflow DSL § Unit Frontmatter]
 * link:../../developer/workflow-dsl.adoc#unit-frontmatter[Workflow DSL Developer Guide § The Unit Frontmatter]
 * link:004-instance-header-json-kept-as-a-string.adoc[ADR 004 of `workflow.dsl`], link:005-frontmatter-read-by-its-own-line-parser.adoc[ADR 005 of `workflow.dsl`]

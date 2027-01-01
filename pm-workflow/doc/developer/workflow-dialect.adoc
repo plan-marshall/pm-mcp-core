@@ -204,7 +204,7 @@ an older and `plan.format-newer` for a newer format.
 
 |`call_arg`
 |Text format of the core
-|`Projection` refuses a reserved word as the name.
+|The core refuses a reserved word as the name before `Projection` is reached.
 
 |`call_value`
 |Text format of the core; clause `declare`
@@ -342,7 +342,7 @@ there.
 
 |`state_id`
 |Text format of the core
-|`Projection` refuses a reserved word as a segment.
+|The core refuses a reserved word as a segment before `Projection` is reached.
 
 |`primitive_id`
 |Text format of the core; clauses and step kinds
@@ -424,8 +424,10 @@ core in any case: the dialect answers through `OtherFormat`, with the rule `plan
 `STRUCTURE`; `UnitValidation` decides the two formats from the number it read. `PlanUnitReaderTest` pins the
 difference: for format 2 the parser reads the line and the core refuses it with `plan.format-newer`, and for format 0
 both refuse, the core with `plan.format-outdated`. Every other production the parser of the product reads has its
-place in the dialect: `text` is a type of an input, a placeholder is admitted by the predicate of `Words.Builder`, and
-the id of a link, its suffix and the name of an entry are held against no reserved word.
+place in the dialect: `text` is a type of an input, a placeholder is admitted by the predicate of `Words.Builder`, the
+id of a link, its suffix and the name of an entry are held against no reserved word, the hidden characters of the
+core are refused by both the frontmatter reader and the lexer, and an exit named with a reserved word is refused by
+both at the same place and under `RESERVED_KEYWORD`.
 
 == Reading a Unit
 

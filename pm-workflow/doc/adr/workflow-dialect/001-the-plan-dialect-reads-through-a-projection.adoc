@@ -52,7 +52,9 @@ live that the core leaves to a dialect, what a rule is called outwards, and what
   an input; a placeholder in the id of a link is admitted by the predicate of `Words.Builder` for every identifier of
   the parser; the id of a link, its suffix and the name of an entry are held against no reserved word, so `consult` is
   reserved with the others and `Projection` keeps refusing a reserved word where the product does and the core does
-  not. The dialect names the abort terminals of `PlanVocabulary.ABORT_TERMINALS` through
+  not. The hidden characters of the core are refused by `UnitFrontmatterReader` and `WorkflowLexer` too, comments
+  included, and an exit name refuses the reserved keywords of `ReservedKeywords.ALL`; the dialect names the abort
+  terminals of `PlanVocabulary.ABORT_TERMINALS` through
   `Dialect.Builder.enteredByClient`, as `PlanExemptions.engineEntered` does.
 * One pinned acceptance difference from the parser of the product stays and is pinned in `PlanUnitReaderTest`: the core refuses a unit
   whose format is not 1 in any case, and the dialect gives the finding through `Dialect.Builder.otherFormat` —

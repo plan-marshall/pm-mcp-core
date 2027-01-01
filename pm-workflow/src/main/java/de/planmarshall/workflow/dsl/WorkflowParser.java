@@ -319,6 +319,10 @@ public final class WorkflowParser {
     private InstanceHeader parseInstance() {
         var line = nextLine();
         var keyword = line.next("the keyword 'instance'");
+        if (line.hasNext() && line.peek().kind() == Token.Kind.INVALID && line.peek().text().startsWith("U+")) {
+            throw refuse(RefusalRule.STRUCTURE, line.peek(),
+                    "the instance line holds the hidden character '%s'", line.peek().text());
+        }
         if (!line.hasNext() || line.peek().kind() != Token.Kind.JSON) {
             throw refuse(RefusalRule.INSTANCE_HEADER, keyword, "the instance line carries no JSON object");
         }
