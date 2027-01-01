@@ -72,6 +72,9 @@ final class KitIntakeFixture {
     boolean nextStoreWriteFails;
     /** The writes that still succeed before the one that fails. */
     int storeWritesBeforeTheFailure;
+    /** Another writer's change run once just before the next store write takes its lock; {@code null} for none. */
+    @Nullable
+    Runnable beforeStoreWrite;
     /** What another writer does right after a credential was deleted, once. */
     @Nullable
     Runnable afterCredentialDelete;
@@ -113,6 +116,11 @@ final class KitIntakeFixture {
                 nextStoreWriteFails = false;
                 beforeStoreWriteFails.run();
                 throw new UncheckedIOException(new IOException(word()));
+            }
+            var otherWriter = beforeStoreWrite;
+            if (otherWriter != null) {
+                beforeStoreWrite = null;
+                otherWriter.run();
             }
             return fileLocks.openTransaction();
         }).anyTimes();

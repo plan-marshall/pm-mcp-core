@@ -184,10 +184,34 @@ class KitIntakeCheckTest {
                 () -> assertEquals(Outcome.FAILED, outcome(report, otherHost), "a pin on another host fails"),
                 () -> assertEquals(Outcome.FAILED, outcome(report, notHttps), "a pin that is no HTTPS address fails"),
                 () -> assertEquals(before, fixture.registry.read().revision(), "a malformed pin writes nothing"));
-        var failure = report.entries().stream().filter(entry -> entry.item().id().equals(otherHost)).findFirst()
-                .orElseThrow().finding().failure();
-        assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failure.reasonCode(),
-                "a pin on another host is malformed_response");
+        assertAll(
+                () -> assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failureOf(report, otherHost),
+                        "a pin on another host is malformed_response"),
+                () -> assertEquals(ReleaseLookup.MALFORMED_RESPONSE, failureOf(report, notHttps),
+                        "a pin that is no HTTPS address is malformed_response"));
+    }
+
+    private static String failureOf(KitCheckReport report, String id) {
+        return report.entries().stream().filter(entry -> entry.item().id().equals(id)).findFirst().orElseThrow()
+                .finding().failure().reasonCode();
+    }
+
+    @Test
+    @DisplayName("a registry that moved meanwhile is read again and update_available is recorded")
+    void registryMovedMeanwhile() {
+        var id = id("m");
+        var pinUrl = root.resolve("/" + word() + ".zip");
+        archiveOn(id, root.resolve("/" + word() + ".zip"), KitReleaseUrl.of(root.resolve(
+                releasesWithPin("/" + word(), Duration.ofDays(1), pinUrl, KitItemFixtures.digest()))));
+        fixture.beforeStoreWrite = () -> {
+            var current = fixture.registry.read();
+            fixture.registry.changeStatus(id, KitStatus.active(), current.revision());
+        };
+
+        fixture.start().check();
+
+        assertEquals(KitStatus.State.UPDATE_AVAILABLE, recorded(id).status().state(),
+                "the status is recorded after reading the registry again");
     }
 
     @Test

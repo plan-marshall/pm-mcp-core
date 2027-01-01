@@ -77,6 +77,11 @@ class KitCallSendsTest {
         var bareObject = KitCallSends.of("https://a.example/", List.of(tool("{\"type\":\"object\"}")));
         var openObject = KitCallSends.of("https://a.example/",
                 List.of(tool("{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}")));
+        var patterned = KitCallSends.of("https://a.example/", List.of(tool(
+                "{\"type\":\"object\",\"additionalProperties\":false,\"patternProperties\":{"
+                        + "\"^x-\":{\"type\":\"string\"}}}")));
+        var composed = KitCallSends.of("https://a.example/", List.of(tool(
+                "{\"allOf\":[{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}]}")));
 
         assertAll(
                 () -> assertTrue(byReference.tools().getFirst().admitsUnnamed(),
@@ -85,6 +90,10 @@ class KitCallSendsTest {
                         "a bare object admits unnamed members"),
                 () -> assertTrue(openObject.tools().getFirst().admitsUnnamed(),
                         "an open object admits unnamed members beside the named ones"),
+                () -> assertTrue(patterned.tools().getFirst().admitsUnnamed(),
+                        "patternProperties admit unnamed members"),
+                () -> assertTrue(composed.tools().getFirst().admitsUnnamed(),
+                        "a composed schema admits members it does not name"),
                 () -> assertEquals(List.of(new KitCallSends.Parameter("a", false)),
                         openObject.tools().getFirst().parameters(), "the named parameters stay listed"));
     }

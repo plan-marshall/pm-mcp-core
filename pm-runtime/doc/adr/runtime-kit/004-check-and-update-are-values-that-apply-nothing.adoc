@@ -3,7 +3,7 @@
 
 == Status
 
-Accepted.
+Accepted, amended by ADR runtime-kit/024 (`kit check` records `update_available` for a newer release with a pin).
 
 == Date
 
@@ -11,7 +11,8 @@ Accepted.
 
 == Context
 
-`kit check` reports a newer commit or release per item and the age of the recorded pin, read-only; `kit update` shows the
+`kit check` reports a newer commit or release per item and the age of the recorded pin, never applying an update by
+itself (ADR runtime-kit/024 makes it record `update_available` for a newer release with a pin); `kit update` shows the
 change of a new pin as a diff against the recorded digests, and only the operator's confirmation replaces the item (Kits
 § The Machine Registry). `ReleaseLookup` looks a release up; the commit of a git source is looked up by a bounded
 operation of the providers. A failed lookup is never "no newer release" (ADR-019).

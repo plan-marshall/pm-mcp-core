@@ -233,7 +233,9 @@ class ReleaseLookupTest {
                 documentWithPin(word(), now.plus(Duration.ofDays(1)),
                         "https://" + word() + ".example/other.zip", sha),
                 documentWithPin(word(), now.plus(Duration.ofDays(1)), "http://" + host + "/other.zip", sha),
-                documentWithPin(word(), now.plus(Duration.ofDays(1)), root.resolve("/other.zip").toString(), "abc"));
+                documentWithPin(word(), now.plus(Duration.ofDays(1)), root.resolve("/other.zip").toString(), "abc"),
+                documentWithPin(word(), now.minus(Duration.ofDays(1)),
+                        "https://" + word() + ".example/other.zip", sha));
 
         for (var document : cases) {
             var path = "/" + word();

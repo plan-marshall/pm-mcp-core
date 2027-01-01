@@ -28,9 +28,10 @@ import de.planmarshall.core.role.corpus.JsonValue.JsonObject;
  * and from no statement of the server.
  * <p>
  * Only top-level members of the schema's {@code properties} count as call parameters; a nested object contributes its
- * own name and not its children's names. A schema that carries {@code $ref} or does not declare
- * {@code additionalProperties: false} admits members it does not name: {@link ToolSends#admitsUnnamed()} is
- * {@code true} and the tool is shown as such, never as an empty parameter list.
+ * own name and not its children's names. A schema that carries {@code $ref}, {@code patternProperties} or a composed
+ * keyword ({@code allOf}, {@code anyOf}, {@code oneOf}), or that does not declare {@code additionalProperties: false},
+ * admits members it does not name: {@link ToolSends#admitsUnnamed()} is {@code true} and the tool is shown as such,
+ * never as an empty parameter list.
  *
  * @since 0.1
  */
@@ -163,6 +164,10 @@ public final class KitCallSends {
         properties.ifPresent(object -> object.members().keySet()
                 .forEach(name -> parameters.add(new Parameter(name, required.contains(name)))));
         var admitsUnnamed = schema.get("$ref").isPresent()
+                || schema.get("patternProperties").isPresent()
+                || schema.get("allOf").isPresent()
+                || schema.get("anyOf").isPresent()
+                || schema.get("oneOf").isPresent()
                 || schema.get("additionalProperties").map(value -> !(value instanceof JsonBoolean bool && !bool.value()))
                 .orElse(true);
         return new ToolSends(tool.name(), parameters, admitsUnnamed);

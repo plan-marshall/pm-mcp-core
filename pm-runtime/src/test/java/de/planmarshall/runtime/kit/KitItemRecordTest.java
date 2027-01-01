@@ -139,6 +139,12 @@ class KitItemRecordTest {
         var longest = "a" + "b".repeat(15);
 
         assertAll(
+                () -> assertFalse(KitGrammar.SERVER_ID.matcher("a").matches(),
+                        "the server_id grammar refuses one character"),
+                () -> assertTrue(KitGrammar.SERVER_ID.matcher(shortest).matches(),
+                        "the server_id grammar admits two characters"),
+                () -> assertTrue(KitGrammar.SERVER_ID.matcher(longest).matches(),
+                        "the server_id grammar admits sixteen characters"),
                 () -> assertThrows(KitRefusal.class, () -> server("a", KitSourceKind.TEMPLATE),
                         "a server id of one character is refused"),
                 () -> assertEquals(shortest, server(shortest, KitSourceKind.TEMPLATE).id(),

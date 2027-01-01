@@ -21,8 +21,9 @@ parameter names of every recorded tool are unchanged.
 * `KitCallSends` in `runtime.kit` derives the value from `KitTool.inputSchema`: the host of the remote server's URL and
   per tool its `ToolSends(tool, parameters, admitsUnnamed)` with `Parameter(name, required)`. Only top-level members of
   the schema's `properties` count as call parameters; a nested object contributes its own name and not its children's
-  names. A schema that carries `$ref` or that does not declare `additionalProperties: false` admits members it does not
-  name: `admitsUnnamed` is `true` and the tool is shown as such, never as an empty parameter list. The value is derived
+  names. A schema that carries `$ref`, `patternProperties` or a composed keyword (`allOf`, `anyOf`, `oneOf`), or that
+  does not declare `additionalProperties: false`, admits members it does not name: `admitsUnnamed` is `true` and the
+  tool is shown as such, never as an empty parameter list. The value is derived
   from the recorded schemas alone; no sentence of the server is parsed.
   `KitIntakeCase.callSends()` exposes it to the confirmation of a remote server.
 * `KitItemRecord` gains the `@Nullable String sendsConfirmed` member, the digest of the tool list whose parameter names

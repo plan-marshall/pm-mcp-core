@@ -243,17 +243,22 @@ time bound covers the redirect chain and an active deadline closes a stalled bod
 
 == The Release Lookup
 
-`ReleaseLookup.lookup(Request)` takes `Request(URI releaseUrl, Instant recordedAt)` and answers
-a `Result`: `Newer(release, recordedPinAge)`, `None(recordedPinAge)` or `Failed(reasonCode, detail)`. The release
+`ReleaseLookup.lookup(Request)` takes `Request(URI releaseUrl, Instant recordedAt, URI sourceLocation)` and answers
+a `Result`: `Newer(release, recordedPinAge, pin)`, `None(recordedPinAge)` or `Failed(reasonCode, detail)`. The release
 document is a JSON object with two required string members: `latest_release` names the source's latest release, and
-`published` is the instant of its publication in ISO 8601. The release is `Newer` only if `published` is after
+`published` is the instant of its publication in ISO 8601; it may carry the optional member `pin` with `url` and
+`sha256`, where the address is an HTTPS address on the host of `sourceLocation` and the SHA-256 is the release's pin,
+and any other pin is `malformed_response`. The release is `Newer` only if `published` is after
 `recordedAt`; one published before the pin or at its instant is `None`, whatever its name, and no two names are compared
 (link:../adr/runtime-kit/011-a-release-is-newer-only-if-published-after-the-pin.adoc[ADR runtime-kit/011]). A body that
 is no such document is `malformed_response`, an unreachable source or an unsuccessful status is `unreachable`, and a
 read time bound above one day is `time_bound_invalid` before any request
 (link:../adr/runtime-kit/012-the-release-lookup-takes-the-time-bound-of-a-download.adoc[ADR runtime-kit/012]).
 The URL is the one the registry records for the item (`KitSource.releaseUrl`); `KitIntake.check()` looks up only items
-that record one, and nothing derives an address from an item's location. The answer body is
+that record one, and nothing derives an address from an item's location. A newer release with a pin records the item's
+status `update_available` with it through `KitRegistryStore.changeStatus`, re-reading where the registry moved
+meanwhile and leaving a refused item as it is (link:../adr/runtime-kit/024-a-release-pin-is-read-and-the-check-records-update-available.adoc[ADR
+runtime-kit/024]). The answer body is
 read bounded to `JsonDocument.MAX_BYTES` with an active read deadline, so an oversized or stalled answer is a failure
 rather than a heap or wait risk. The age of the recorded pin is measured against the lookup's clock.
 
@@ -284,7 +289,9 @@ what is recorded and installed.
 
 |`check(Path)` |Level 1 on a directory that is not registered, with the report an intake gives. Writes nothing.
 
-|`check()` |The release lookup of every registered item that records a release URL, as a `KitCheckReport`.
+|`check()` |The release lookup of every registered item that records a release URL, as a `KitCheckReport`; a
+newer release with a pin records `update_available` with it through `KitRegistryStore.changeStatus` and writes nothing
+else.
 |===
 
 === Fetch and Digests

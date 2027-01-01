@@ -152,7 +152,7 @@ class ConsentGateTest {
     void rememberedStandingKindHasNoPlainYes(ConsentKind kind) {
         var request = kind.projectScoped() ? ConsentGate.Request.project(kind, PROJECT)
                 : ConsentGate.Request.machine(kind);
-        // the provider's transcription consent is the entry bound to its provider, the others are machine entries
+        // the provider's transcription consent carries its binding; the others are machine or project entries
         var gate = kind == ConsentKind.TRANSCRIBE_PROVIDER
                 ? gate(Consent.transcribeProvider(new Consent.ProviderBinding(
                         CoreGenerators.lowerCaseWords(4, 10).next(),

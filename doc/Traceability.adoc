@@ -5030,7 +5030,7 @@ link:../pm-core/doc/adr/core-kit/013-every-label-carries-its-source-and-a-match-
 link:../pm-core/doc/adr/core-kit/017-a-detected-technology-is-never-an-introduced-one.adoc[ADR core-kit/017]
 
 Implementation (the release pin of `kit check`, what a licence was read from, what a call to a remote server sends and
-the two-character `server_id`: `ReleaseLookup` reads the optional `pin` on the recorded source's host and
+the two-to-sixteen-character `server_id`: `ReleaseLookup` reads the optional `pin` on the recorded source's host and
 `KitIntake.check()` records `update_available` through `KitRegistryStore.changeStatus`; `LicenceReadFrom` and
 `KitLicence.readFrom` carry what the licence was read from with its confirmation sentence; `KitCallSends` derives the
 host and the parameter names with the required ones marked from the input schemas, `KitItemRecord.sendsConfirmed` holds

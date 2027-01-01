@@ -26,9 +26,9 @@ import java.util.Optional;
  * A consent covers its kind and never a wider one, so a remembered {@link #SCAN_HARNESSES} runs no login or model probe.
  * <p>
  * A {@link #standing() standing} kind allows no action of a state but something the runtime does later, for as long as
- * the entry is stored: a method of transcription, workers and builds without enforced egress, or an unattended update
- * or release upgrade. It is offered with {@code yes_remember} and {@code no} only, and an automatic onboarding run never
- * lists it.
+ * the entry is stored: a method of transcription, workers and builds without enforced egress, an unattended update, a
+ * release upgrade or the daily lookup of newer releases. It is offered with {@code yes_remember} and {@code no} only,
+ * and an automatic onboarding run never lists it.
  *
  * @since 0.1
  */

@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import de.cuioss.test.generator.junit.EnableGeneratorController;
@@ -110,6 +111,7 @@ class KitIntakeServerTest {
                 () -> assertEquals(listDigest, item.source().pin(), "the tool list's digest is the pin"),
                 () -> assertEquals(listDigest, item.sendsConfirmed(),
                         "the record holds the digest of the confirmed list"),
+                () -> assertNull(item.licence(), "an item without a stated licence records none"),
                 () -> assertEquals(List.of(navigate), item.server().tools(), "the fetched tools are recorded"),
                 () -> assertTrue(item.server().authenticated(), "the server is recorded as authenticated"),
                 () -> assertFalse(waiting.toString().contains(secret), "the wait never shows the credential"),

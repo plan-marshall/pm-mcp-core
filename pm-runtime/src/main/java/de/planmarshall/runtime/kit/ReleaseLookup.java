@@ -44,9 +44,11 @@ import de.planmarshall.core.profile.ProfileRefusal;
  * <p>
  * The address is the one the registry records for the item ({@link KitSource#releaseUrlValue()}): the operator stated it
  * when the item was added, and nothing derives it. The release document is a JSON object with the string members
- * {@code latest_release} and {@code published}, an ISO-8601 instant, both required. A release is newer exactly when it was
- * published after the recorded pin was recorded; the names of two releases are never compared, so an older release, or the
- * recorded one under another name, is no newer release (PM-SKILL-6).
+ * {@code latest_release} and {@code published}, an ISO-8601 instant, both required, and the optional member {@code pin}
+ * with {@code url} and {@code sha256}: a valid pin is an HTTPS address on the host of the item's recorded source and a
+ * SHA-256, and any other pin is {@code malformed_response}. A release is newer exactly when it was published after the
+ * recorded pin was recorded; the names of two releases are never compared, so an older release, or the recorded one
+ * under another name, is no newer release (PM-SKILL-6).
  * <p>
  * A lookup that failed is {@link #UNREACHABLE}, {@link #MALFORMED_RESPONSE} or {@link #TIME_BOUND_INVALID}, never "no
  * newer release" (ADR-019). A time bound above {@link ArchiveFetcher.Source.Limits#MAX_TIME_BOUND} is refused before
@@ -373,19 +375,19 @@ public final class ReleaseLookup {
             if (published.isEmpty()) {
                 return new Result.Failed(MALFORMED_RESPONSE, "the answer names no instant of publication");
             }
+            var pinNode = root.member("pin").filter(node -> !node.isNull());
+            Optional<Pin> parsedPin = Optional.empty();
+            if (pinNode.isPresent()) {
+                parsedPin = pin(pinNode.get(), request.sourceLocation());
+                if (parsedPin.isEmpty()) {
+                    return new Result.Failed(MALFORMED_RESPONSE, "the release's pin is not a valid pin");
+                }
+            }
             var age = recordedPinAge(request.recordedAt());
             if (!published.get().isAfter(request.recordedAt())) {
                 return new Result.None(age);
             }
-            var pinNode = root.member("pin").filter(node -> !node.isNull());
-            if (pinNode.isPresent()) {
-                var pin = pin(pinNode.get(), request.sourceLocation());
-                if (pin.isEmpty()) {
-                    return new Result.Failed(MALFORMED_RESPONSE, "the release's pin is not a valid pin");
-                }
-                return new Result.Newer(latest.get(), age, pin.get());
-            }
-            return new Result.Newer(latest.get(), age, null);
+            return new Result.Newer(latest.get(), age, parsedPin.orElse(null));
         } catch (ProfileRefusal _) {
             return new Result.Failed(MALFORMED_RESPONSE, "the answer is no JSON release document");
         }
