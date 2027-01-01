@@ -689,7 +689,7 @@ class QualityChainTest {
                 .steps(StoreReading.partial(QualityFixtures.steps(plan), "refused_line")).build());
 
         assertAll(() -> assertTrue(chain.steps().stream()
-                        .allMatch(step -> step.presence() == Presence.INDETERMINATE),
+                                .allMatch(step -> step.presence() == Presence.INDETERMINATE),
                         "no step presence is told from a part"),
                 () -> assertEquals(State.UNMEASURABLE, chain.coverage().state(), "coverage is not measured"),
                 () -> assertEquals("refused_line", chain.unattributed().withheldReason(),

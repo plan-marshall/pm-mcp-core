@@ -27,6 +27,7 @@ import static de.planmarshall.workflow.report.QualityFixtures.withFindings;
 import static de.planmarshall.workflow.report.QualityFixtures.withStep;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -162,9 +163,9 @@ class ReviewRetrospectiveTest {
                 StoreReading.read(List.of(new PullRequest(1, merged, true))), StoreReading.read(List.of()));
         var section = section(withFindings(partial,
                 resolved(FindingSourceKind.REVIEW, Resolution.FIXED).botKind(OTHER_BOT).build()));
-        var readable = section.reviewers().stream().filter(row -> row.botKind().equals(OTHER_BOT))
+        var readable = section.reviewers().stream().filter(row -> OTHER_BOT.equals(row.botKind()))
                 .findFirst().orElseThrow();
-        var silent = section.reviewers().stream().filter(row -> row.botKind().equals(BOT))
+        var silent = section.reviewers().stream().filter(row -> BOT.equals(row.botKind()))
                 .findFirst().orElseThrow();
 
         assertAll(() -> assertEquals(ReportCount.floor(1, 2).over(1, 1), section.coverage(),
@@ -263,7 +264,7 @@ class ReviewRetrospectiveTest {
         var report = engine().report(inputs);
 
         assertAll(
-                () -> assertTrue(report.reviewRetrospective() == null,
+                () -> assertNull(report.reviewRetrospective(),
                         "a partial pull request list yields no review section"),
                 () -> assertEquals(List.of(new Missing(plan.planId(), "refused_line")),
                         report.reviewMissing(),

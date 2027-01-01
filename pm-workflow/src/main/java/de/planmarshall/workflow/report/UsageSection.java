@@ -80,7 +80,7 @@ class UsageSection {
             for (var spendClass : SpendClass.values()) {
                 for (var outcome : Outcome.values()) {
                     perSpendClass.add(new SpendClassRow(population, spendClass, outcome, total(own.stream()
-                            .filter(row -> row.spendClass() == spendClass && row.outcome() == outcome).toList(),
+                                    .filter(row -> row.spendClass() == spendClass && row.outcome() == outcome).toList(),
                             partialRows)));
                 }
             }

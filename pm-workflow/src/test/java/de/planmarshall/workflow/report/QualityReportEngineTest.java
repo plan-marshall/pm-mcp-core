@@ -218,7 +218,7 @@ class QualityReportEngineTest {
         assertAll(() -> assertEquals(new Populations(List.of(), List.of(plan.planId())), report.populations(),
                         "the plan is in the indeterminate population"),
                 () -> assertTrue(report.qualityChain().steps().stream()
-                        .allMatch(step -> step.presence() == Presence.INDETERMINATE),
+                                .allMatch(step -> step.presence() == Presence.INDETERMINATE),
                         "no presence can be told from a part"),
                 () -> assertEquals(State.UNMEASURABLE, report.qualityChain().coverage().state(),
                         "and nothing is said about its coverage"));
