@@ -383,6 +383,92 @@ class PyprojectOutputParserTest extends ParsedBuildPortedTest {
         assertAll("the title gates the ruff module",
                 () -> assertEquals(List.of(), build.diagnostics(), "A location without a title is no ruff finding"),
                 () -> assertEquals(ExaminedPopulation.of(List.of("mod_a")), build.examinedPopulation(),
-                        "Only the pytest module is examined"));
+                        "Only the pytest module is examined"),
+                () -> assertFalse(build.everyFailureFiled(), "An unknown title leaves no completeness evidence"));
+    }
+
+    @Test
+    @DisplayName("the recorded syntax-error logs give a located ruff finding in both forms")
+    void recordedSyntaxErrorGivesLocatedFindingInBothForms() {
+        // Contract: the recorded logs of ruff 0.17.8 under recorded/ruff, named by the README beside them.
+        ParsedBuild full = PyprojectOutputParser.parse(
+                BuildLogFixtures.read("recorded/ruff", "ruff-0.17.8-syntax-full.log"));
+        ParsedBuild concise = PyprojectOutputParser.parse(
+                BuildLogFixtures.read("recorded/ruff", "ruff-0.17.8-syntax-concise.log"));
+
+        assertAll("the recorded syntax-error logs",
+                () -> assertEquals(List.of("src/broken.py:1:13"), places(full),
+                        "The full form names the file, line and column"),
+                () -> assertEquals(List.of("src/broken.py:1:13"), places(concise),
+                        "The concise form names the file, line and column"),
+                () -> assertTrue(full.diagnostics().getFirst().message().startsWith("invalid-syntax:"),
+                        "The full form keeps the title message"),
+                () -> assertTrue(concise.diagnostics().getFirst().message().startsWith("invalid-syntax:"),
+                        "The concise form keeps the title message"),
+                () -> assertTrue(full.everyFailureFiled(), "The syntax count agrees with the finding"),
+                () -> assertTrue(concise.everyFailureFiled(), "The concise syntax count agrees with the finding"));
+    }
+
+    @Test
+    @DisplayName("the recorded preview logs give located findings for rule names, .pyi and pyproject.toml")
+    void recordedPreviewRuleNamesGiveLocatedFindingsInBothForms() {
+        // Contract: the recorded logs of ruff 0.17.8 under recorded/ruff, named by the README beside them.
+        ParsedBuild full = PyprojectOutputParser.parse(
+                BuildLogFixtures.read("recorded/ruff", "ruff-0.17.8-preview-full.log"));
+        ParsedBuild concise = PyprojectOutputParser.parse(
+                BuildLogFixtures.read("recorded/ruff", "ruff-0.17.8-preview-concise.log"));
+
+        assertAll("the recorded preview logs",
+                () -> assertEquals(List.of("src/main.py:1:8", "src/types.pyi:1:20", "pyproject.toml:8:1"),
+                        places(full), "The full form names the Python, stub and project places"),
+                () -> assertEquals(places(full), places(concise),
+                        "The concise form names the same places"),
+                () -> assertEquals(full.diagnostics(), concise.diagnostics(),
+                        "Both forms file the same titled diagnostics"),
+                () -> assertTrue(full.everyFailureFiled(), "The full preview count agrees with the findings"),
+                () -> assertTrue(concise.everyFailureFiled(), "The concise preview count agrees with the findings"));
+    }
+
+    @Test
+    @DisplayName("a source excerpt line is never read as a concise ruff row")
+    void excerptLineIsNeverAConciseRow() {
+        ParsedBuild build = PyprojectOutputParser.parse("""
+                src/main.py:1:8: F401 [*] `os` imported but unused
+                12 | src/main.py:1:8: F401 [*] `os` imported but unused
+                Found 1 error.
+                """);
+
+        assertAll("the excerpt line",
+                () -> assertEquals(List.of("src/main.py:1:8"), places(build),
+                        "Only the concise row files a diagnostic"),
+                () -> assertTrue(build.everyFailureFiled(), "The count agrees with the one concise row"));
+    }
+
+    @Test
+    @DisplayName("a full-form place whose title the parser does not know takes completeness away")
+    void unknownPlaceTitleDropsCompleteness() {
+        ParsedBuild build = PyprojectOutputParser.parse("""
+                F401 [*] `os` imported but unused
+                 --> src/main.py:1:8
+                  |
+                1 | import os
+                mystery title here
+                 --> src/other.py:2:1
+                  |
+                2 | import sys
+                Found 1 error.
+                """);
+
+        assertAll("an unknown place title",
+                () -> assertEquals(List.of("src/main.py:1:8"), places(build),
+                        "Only the known title files a diagnostic"),
+                () -> assertFalse(build.everyFailureFiled(),
+                        "The unknown place leaves no completeness evidence"));
+    }
+
+    private static List<String> places(ParsedBuild build) {
+        return build.diagnostics().stream()
+                .map(diagnostic -> diagnostic.file() + ":" + diagnostic.line() + ":" + diagnostic.column())
+                .toList();
     }
 }

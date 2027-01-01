@@ -202,6 +202,20 @@ class BuildLogBoundsTest {
     }
 
     @Test
+    @DisplayName("a hostile ruff place line of arrows and blanks at the limit returns inside the bound")
+    void boundsTheRuffFullPlaceLine() {
+        var hostile = "-->" + fit(" ", LIMIT - 3);
+        PyprojectOutputParser.parse("F401 [*] `os` imported but unused\n");
+
+        var parsed = assertTimeoutPreemptively(HOSTILE_BOUND,
+                () -> PyprojectOutputParser.parse(
+                        "F401 [*] `os` imported but unused\n" + (hostile + "\n").repeat(LINES_AT_THE_LIMIT)),
+                "a long ruff place line is parsed inside the bound");
+
+        assertTrue(parsed.diagnostics().isEmpty(), "the hostile place line locates no diagnostic");
+    }
+
+    @Test
     @DisplayName("a hostile pytest summary line returns inside the bound")
     void boundsThePytestSummaryPattern() {
         var hostile = fit("passed ", LONG_LINE);
