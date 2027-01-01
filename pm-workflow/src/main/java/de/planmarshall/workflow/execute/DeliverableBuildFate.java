@@ -98,8 +98,8 @@ public class DeliverableBuildFate {
 
         /**
          * @throws NullPointerException     if a required component is {@code null}
-         * @throws IllegalArgumentException if neither a job outcome nor a scope end state is given, or the scope end
-         *                                  state is no end state of a build
+         * @throws IllegalArgumentException if neither a job outcome nor a scope end state is given, the scope end state
+         *                                  is no end state of a build, or a gate kind is given without its build system
          */
         public Input {
             Objects.requireNonNull(deliverableId, "deliverableId");
@@ -197,9 +197,9 @@ public class DeliverableBuildFate {
     }
 
     /**
-     * Whether the ledger lacks the row of the job: the job did not succeed, the gate has a name, and the latest row
-     * of the gate for the tree is neither the job's own row (the same end, covering its modules) nor a proof that a
-     * failed row would hide.
+     * Whether the ledger lacks the row of the job: the job did not succeed, the gate has a name, and for no required
+     * module is the latest row of the gate and build system for the tree the job's own row (the same end, covering
+     * that module); a proof that a failed row would hide keeps a failed job from owing one.
      */
     private static boolean owesRow(Outcome jobOutcome, boolean proven, List<ChangeLedgerRecord> rows, Input input) {
         if (jobOutcome == Outcome.SUCCEEDED || input.gateKind() == null) {

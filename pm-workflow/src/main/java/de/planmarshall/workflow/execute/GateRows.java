@@ -37,28 +37,6 @@ import de.planmarshall.core.store.JsonlStoreFile;
 class GateRows {
 
     /**
-     * The latest row of a gate for a single build system, when it was recorded for the same measured tree and covers
-     * the modules of the run. An older row never stands in for a latest one that does not match. A hash that was not
-     * measured equals no other.
-     *
-     * @param rows        the readable rows of the ledger, in ledger order
-     * @param gateKind    the gate; {@code null} has no row
-     * @param worktreeSha the working-tree hash of the run
-     * @param modules     the modules of the run; empty for the whole tree
-     * @param buildSystem the build system that ran the gate
-     * @return the row, or empty
-     */
-    static Optional<ChangeLedgerRecord> latestCovering(List<ChangeLedgerRecord> rows, @Nullable String gateKind,
-            String worktreeSha, List<String> modules, String buildSystem) {
-        var required = modules.stream()
-                .map(module -> new GateJobs.RequiredModule(module, buildSystem))
-                .toList();
-        return latestRows(rows, gateKind, worktreeSha, required, Set.of(buildSystem))
-                .filter(found -> found.size() == 1)
-                .map(List::getFirst);
-    }
-
-    /**
      * For each required module the latest row of that gate and build system that covers it, with the modules of both
      * build systems read together. A required set that is empty asks for one whole-tree row of every build system
      * named. An absent row for any job answers empty.

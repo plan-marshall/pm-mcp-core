@@ -227,8 +227,9 @@ the two could disagree.
 The risk the amendment above accepts is a limit and stays one: what the project's own `lint` script or the configuration
 of a tool leaves out (`eslint src`, an `ignores` entry of ESLint, an `exclude` of `tsconfig.json`) is not seen.
 
-A footprint that mixes build systems stayed with the log under that amendment; the amendment of 2027-01-01 asks each
-run for the footprint modules of its own build system alone. The amendment takes rows away, with one exception,
+Under that amendment a footprint that mixes build systems stayed with the log, because one command of one build system
+cannot have covered the other; the amendment of 2027-01-01 asks each run for the footprint modules of its own build
+system alone. The amendment takes rows away, with one exception,
 the coincidence of labels every reading of the log has: a command of another build system whose scope names another
 module was refused by its scope before, and is now read by its log. Where that log names a label of the footprint by
 chance, as a Maven module `src` does beside an npm module whose tests lie in `src`, its row is stamped.

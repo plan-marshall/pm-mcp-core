@@ -85,14 +85,15 @@ class GateRowsTest {
         var newerOther = row("maven", Outcome.FAILED, List.of(otherModule), sha);
         var npmRow = row("npm", Outcome.FAILED, List.of(mavenModule), sha);
 
-        var found = GateRows.latestCovering(List.of(mavenRow, newerOther, npmRow), GATE, sha,
-                List.of(mavenModule), "maven");
+        var found = GateRows.latestRows(List.of(mavenRow, newerOther, npmRow), GATE, sha,
+                List.of(new RequiredModule(mavenModule, "maven")), Set.of("maven"));
 
         assertAll("the latest covering row",
                 () -> assertTrue(found.isPresent(), "the maven row covers its module"),
-                () -> assertEquals(Outcome.SUCCEEDED, found.orElseThrow().outcome(),
+                () -> assertEquals(1, found.orElseThrow().size(), "one covering row is found"),
+                () -> assertEquals(Outcome.SUCCEEDED, found.orElseThrow().getFirst().outcome(),
                         "the red row of another module changes nothing"),
-                () -> assertEquals("maven", found.orElseThrow().buildSystem(),
+                () -> assertEquals("maven", found.orElseThrow().getFirst().buildSystem(),
                         "the row of another build system changes nothing"));
     }
 
