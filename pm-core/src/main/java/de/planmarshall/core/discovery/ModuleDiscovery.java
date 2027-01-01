@@ -218,28 +218,12 @@ public final class ModuleDiscovery {
     }
 
     /**
-     * Derives the module id discovery assigns to the project root for a declared package name beside the given module
-     * ids: the sanitized name, or the suffixed id discovery gives the root at path {@code "."} when another module
-     * already holds that base.
-     *
-     * @param packageName the declared name of the root package, or {@code "root"} when it declares none
-     * @param moduleIds   the discovered module ids of the project
-     * @return the module id of the root module
+     * @param moduleId the module id
+     * @return whether the id has the suffixed form discovery assigns to a colliding module
      */
-    public static String rootModuleId(String packageName, Set<String> moduleIds) {
-        Objects.requireNonNull(packageName, "packageName");
-        Objects.requireNonNull(moduleIds, "moduleIds");
-        var base = sanitize(packageName);
-        if (!moduleIds.contains(base) || !SUFFIXED_ID.matcher(base).matches()) {
-            return base;
-        }
-        for (var counter = 1; counter <= moduleIds.size() + 1; counter++) {
-            var candidate = suffixed(base, ROOT, counter);
-            if (moduleIds.contains(candidate)) {
-                return candidate;
-            }
-        }
-        return base;
+    public static boolean hasCollisionSuffix(String moduleId) {
+        Objects.requireNonNull(moduleId, "moduleId");
+        return SUFFIXED_ID.matcher(moduleId).matches();
     }
 
     static DiscoveryOutcome discover(WorkspaceRoots roots, Path projectRoot, IgnoredPathSource ignoredPaths,

@@ -157,9 +157,9 @@ class ArgumentCheck {
         }
         return switch (request.target()) {
             case WrapperBuild(var wrapper, var verb, var module) -> build(enrolment, defaults, buildSystem(wrapper),
-                    verb, module, request.modules(), root, workingDirectory);
+                    verb, module, request.modules(), root, workingDirectory, request.rootModuleId());
             case HostToolBuild(var verb, var module) -> build(enrolment, defaults, BuildSystem.NPM, verb, module,
-                    request.modules(), root, workingDirectory);
+                    request.modules(), root, workingDirectory, request.rootModuleId());
             case HostToolCall call -> hostToolCall(enrolment, call);
             case ProjectScriptCall call -> projectScript(enrolment, call);
         };
@@ -260,7 +260,7 @@ class ArgumentCheck {
 
     private static VerifyNotResolvePipeline.Stage<Arguments> build(ProjectEnrolment enrolment,
             DefaultTemplates defaults, BuildSystem buildSystem, String verb, @Nullable String module,
-            Set<String> modules, Path treeRoot, Path workingDirectory) {
+            Set<String> modules, Path treeRoot, Path workingDirectory, @Nullable String rootModuleId) {
         var enrolled = Optional.ofNullable(enrolment.build().canonicalTemplates().get(buildSystem))
                 .map(templates -> templates.get(verb));
         TemplateSource source;
@@ -283,7 +283,7 @@ class ArgumentCheck {
             if (rejected.isPresent()) {
                 return refused(Reason.ARGUMENT_REJECTED, "the module " + rejected.get());
             }
-            if (buildSystem == BuildSystem.NPM && isRootPackage(treeRoot, module, modules)) {
+            if (buildSystem == BuildSystem.NPM && isRootPackage(treeRoot, module, rootModuleId)) {
                 if (!sameDirectory(treeRoot, workingDirectory)) {
                     return refused(Reason.ARGUMENT_REJECTED,
                             "the root package of npm is run only at the tree root");
@@ -310,15 +310,19 @@ class ArgumentCheck {
         }
     }
 
-    private static boolean isRootPackage(Path treeRoot, String module, Set<String> modules) {
+    private static boolean isRootPackage(Path treeRoot, String module, @Nullable String rootModuleId) {
         if (".".equals(module) || "./".equals(module)) {
             return true;
         }
-        var name = OtherPackageManager.packageName(treeRoot, treeRoot).orElse("root");
-        if (ModuleDiscovery.rootModuleId(name, modules).equals(module)) {
-            return true;
+        if (rootModuleId != null) {
+            return rootModuleId.equals(module);
         }
-        return name.equals(module) && !modules.contains(name);
+        var name = OtherPackageManager.packageName(treeRoot, treeRoot).orElse("root");
+        var derived = ModuleDiscovery.moduleId(name);
+        if (ModuleDiscovery.hasCollisionSuffix(name) || ModuleDiscovery.hasCollisionSuffix(derived)) {
+            return false;
+        }
+        return name.equals(module) || derived.equals(module);
     }
 
     private static List<String> arguments(Argv template, @Nullable String module, boolean omitGroup) {

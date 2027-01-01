@@ -156,9 +156,10 @@ bundle paths as its real path does.
 (`fact-module-discovery.schema.json`). The module id is derived by `ModuleDiscovery.moduleId(String)`, which replaces
 characters outside `[A-Za-z0-9_.-]`, strips leading `-`, prefixes `module-` when the id is empty or starts with a
 character other than an ASCII letter or digit, and truncates to 57 characters; the runtime's argument check calls it to
-recognise an npm root package by that id. `ModuleDiscovery.rootModuleId(String, Set)` resolves the root's own identity
-beside the discovered module ids, returning the suffixed id discovery assigns at path `.` when a member already holds
-the sanitized base, so a collided root is told apart from the member. Its `modules` are the Axis A projection
+recognise an npm root package by that id. `ModuleDiscovery.hasCollisionSuffix(String)` tells whether an id has the
+suffixed form discovery assigns to a colliding module; the runtime's argument check takes the root's own identity from
+the module at path `.` in the request (`JobRequest.rootModuleId`) and uses the name-derived aliases only when the caller
+supplied none and the derived id has no collision suffix. Its `modules` are the Axis A projection
 `DiscoveredModuleFacts`: the module id,
 its path, its packaging, its declared dependencies, its build systems, whether it has a test directory, the
 module-relative paths that exist in it, its coordinate per build system, the module id its declared `<parent>`
