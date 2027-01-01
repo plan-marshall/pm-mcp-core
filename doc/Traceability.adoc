@@ -8619,7 +8619,7 @@ link:../pm-workflow/src/test/java/de/planmarshall/workflow/plan/ComposedUnitsGen
 link:../pm-workflow/src/test/java/de/planmarshall/workflow/verify/PrimitiveActionTest.java[PrimitiveActionTest]
 
 Documentation (the workflow language as a dialect of the shared workflow core): link:../pm-workflow/doc/developer/workflow-dialect.adoc[Plan Dialect Developer Guide],
-link:../pm-workflow/doc/developer/workflow-dialect.adoc#gaps[§ Productions without a Place],
+link:../pm-workflow/doc/developer/workflow-dialect.adoc#gaps[§ A Unit of Another Format],
 link:../pm-workflow/doc/adr/workflow-dialect/001-the-plan-dialect-reads-through-a-projection.adoc[ADR workflow-dialect/001],
 link:adr/038-pm-workflow-stands-on-the-shared-workflow-core.adoc[ADR 038]
 
