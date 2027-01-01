@@ -2339,9 +2339,9 @@ Items whose recipient repository has no package for them. The operator names the
 |`plan-marshall-mcp` (`pm-mcp-server`, the state representation and the link endpoints)
 |none
 
-|The free alternative of a refused start in the entry's options and the fixed-identifier flag
-|PLAN-CL-128 deliverable 4(c) (`StartGate.Refused.alternative`, `StartGate.RecheckInput.fixedIdentifier`; State Catalogue 09, `start.ready`)
-|A `Refused` with `plan_id_taken` carries the free alternative in `alternative()` beside the detail naming the identifier, the cause and the alternative; the assembly writes it as the proposal of the entry (`options`) and leaves the refusal in `commit_refused` until the next `create`, and a `create` without `plan_slug` takes what is shown. The assembly sets `RecheckInput.fixedIdentifier` for a recipe's or a pull request's identifier (a recipe plan is refused without an alternative by `RecipeStart` and its prefix), and never for a changeable one; an epic-row start keeps `fromEpicRow(true)` and takes none
+|The free alternative of a refused start in the entry's options and the identifier mutability
+|PLAN-CL-128 deliverable 4(c) (`StartGate.Refused.alternative`, `StartGate.RecheckInput.mutability`; State Catalogue 09, `start.ready`)
+|A `Refused` with `plan_id_taken` carries the free alternative in `alternative()` beside the detail naming the identifier, the cause and the alternative; the assembly writes it as the proposal of the entry (`options`) and leaves the refusal in `commit_refused` until the next `create`, and a `create` without `plan_slug` takes what is shown. The assembly sets `RecheckInput.mutability` to `FIXED` for a recipe's or a pull request's identifier and `CHANGEABLE` otherwise; a recipe plan is refused without an alternative by `RecipeStart`, and an epic-row start keeps `fromEpicRow(true)` and takes none
 |`plan-marshall-mcp` (`pm-mcp-server`)
 |none
 |===

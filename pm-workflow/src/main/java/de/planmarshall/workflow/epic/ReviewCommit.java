@@ -355,6 +355,7 @@ public final class ReviewCommit {
             if (refusal.isPresent()) {
                 throw new IllegalStateException(refusal.get().wireName());
             }
+            requireStoredRevisionMatches(draft);
             var findings = promotionFindings(draft, view);
             if (!findings.isEmpty()) {
                 throw new IllegalStateException(NOT_READY + ": " + findings);
@@ -446,6 +447,13 @@ public final class ReviewCommit {
             throw new IllegalStateException("The queue row conflicts with the promotion: " + row.planId());
         }
         writeRegister(item, disposition, now, draft.register());
+    }
+
+    private void requireStoredRevisionMatches(ReviewDraft draft) {
+        var stored = drafts.read();
+        if (stored.isPresent() && stored.get().revision() != draft.revision()) {
+            throw new SettingsConflict(drafts.store(), draft.revision(), stored.get().revision(), stored.get());
+        }
     }
 
     private void requireStoredDraftMatches(ReviewDraft draft, Instant now) {

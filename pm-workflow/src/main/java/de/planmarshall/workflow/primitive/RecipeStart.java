@@ -405,11 +405,13 @@ public class RecipeStart {
     /**
      * The creation was refused and nothing was written.
      *
-     * @param reason the cause code
-     * @param detail the detail the caller reads; {@code null} when the reason is enough
+     * @param reason      the cause code
+     * @param detail      the detail the caller reads; {@code null} when the reason is enough
+     * @param alternative the free alternative a gate refusal offered, or {@code null}
      * @since 0.1
      */
-    public record CreationRefused(String reason, @Nullable String detail) implements CreationResult {
+    public record CreationRefused(String reason, @Nullable String detail,
+    @Nullable String alternative) implements CreationResult {
 
         /** @throws NullPointerException if the reason is {@code null} */
         public CreationRefused {
@@ -438,15 +440,15 @@ public class RecipeStart {
         var entry = registry.offered(input.activeDomains()).stream()
                 .filter(candidate -> candidate.recipeKey().equals(input.recipeKey())).findFirst();
         if (entry.isEmpty()) {
-            return new CreationRefused(RECIPE_GONE, input.recipeKey());
+            return new CreationRefused(RECIPE_GONE, input.recipeKey(), null);
         }
         if (!digest(entry.get()).equals(input.recipeDigest())) {
-            return new CreationRefused(RECIPE_CHANGED, input.recipeKey());
+            return new CreationRefused(RECIPE_CHANGED, input.recipeKey(), null);
         }
         var planId = planId(input.recipeKey(), input.at());
         var location = input.planLocation().locate(planId);
         if (location != PlanLocationPort.Location.FREE) {
-            return new CreationRefused(PLAN_ID_TAKEN, StartGate.takenDetail(planId, location));
+            return new CreationRefused(PLAN_ID_TAKEN, StartGate.takenDetail(planId, location), null);
         }
         var gateRefusal = gateRefusal(input.gate());
         if (gateRefusal != null) {
@@ -457,12 +459,12 @@ public class RecipeStart {
             var validation = validateParameters(entry.get().descriptor().parametersSchemaText().orElseThrow(),
                     params, input.optionLists());
             if (validation.violation() != null) {
-                return new CreationRefused(validation.violation().reason(), validation.violation().detail());
+                return new CreationRefused(validation.violation().reason(), validation.violation().detail(), null);
             }
             params = validation.params();
         } else if (!isBlankObject(params)) {
             return new CreationRefused(INVALID_LINK_ARGS,
-                    "the recipe takes no parameters, but recipe_params is non-empty");
+                    "the recipe takes no parameters, but recipe_params is non-empty", null);
         }
         return creationOutcome(port.create(RecipePlanCreationPort.Request.builder().entryId(input.entryId())
                 .recipeKey(input.recipeKey()).params(params).planId(planId).title(input.title()).build()));
@@ -478,23 +480,23 @@ public class RecipeStart {
     private static Optional<CreationRefused> titleRefusal(String title) {
         var length = title.codePointCount(0, title.length());
         if (length == 0 || title.isBlank()) {
-            return Optional.of(new CreationRefused(INVALID_TITLE, "the plan title is empty"));
+            return Optional.of(new CreationRefused(INVALID_TITLE, "the plan title is empty", null));
         }
         if (title.indexOf('\n') >= 0 || title.indexOf('\r') >= 0) {
-            return Optional.of(new CreationRefused(INVALID_TITLE, "the plan title must be one line"));
+            return Optional.of(new CreationRefused(INVALID_TITLE, "the plan title must be one line", null));
         }
         if (length > MAX_TITLE_LENGTH) {
             return Optional.of(new CreationRefused(INVALID_TITLE,
-                    "the plan title holds %d characters, at most %d".formatted(length, MAX_TITLE_LENGTH)));
+                    "the plan title holds %d characters, at most %d".formatted(length, MAX_TITLE_LENGTH), null));
         }
         return Optional.empty();
     }
 
     private static @Nullable CreationRefused gateRefusal(StartGate.Decision gate) {
         return switch (gate) {
-            case StartGate.Refused(var reason, var file, var detail, _) -> {
+            case StartGate.Refused(var reason, var file, var detail, var alternative) -> {
                 var refusalDetail = detail != null ? detail : file;
-                yield new CreationRefused(reason, refusalDetail);
+                yield new CreationRefused(reason, refusalDetail, alternative);
             }
             case StartGate.Ready _, StartGate.FollowUp _ -> null;
         };
@@ -503,7 +505,7 @@ public class RecipeStart {
     private static CreationResult creationOutcome(RecipePlanCreationPort.Outcome outcome) {
         return switch (outcome) {
             case RecipePlanCreationPort.Created(var createdPlanId) -> new Created(createdPlanId);
-            case RecipePlanCreationPort.Refused(var reason, var detail) -> new CreationRefused(reason, detail);
+            case RecipePlanCreationPort.Refused(var reason, var detail) -> new CreationRefused(reason, detail, null);
         };
     }
 

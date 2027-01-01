@@ -12,6 +12,7 @@ package de.planmarshall.core.config;
 import java.io.Serial;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -101,8 +102,8 @@ public final class SettingsConflict extends RuntimeException {
         return currentRevision;
     }
 
-    /** @return the current value of the setting, typed by the store that refused; {@code null} when absent */
-    public @Nullable Object currentValue() {
-        return currentValue;
+    /** @return the current value of the setting, typed by the store that refused; empty when absent */
+    public Optional<Object> currentValue() {
+        return Optional.ofNullable(currentValue);
     }
 }

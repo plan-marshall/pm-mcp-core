@@ -50,6 +50,7 @@ import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.workflow.primitive.StartGate.Act;
 import de.planmarshall.workflow.primitive.StartGate.ConfigFacts;
 import de.planmarshall.workflow.primitive.StartGate.ConfigState;
+import de.planmarshall.workflow.primitive.StartGate.IdentifierMutability;
 import de.planmarshall.workflow.primitive.StartGate.Integration;
 import de.planmarshall.workflow.primitive.StartGate.LifecycleState;
 import de.planmarshall.workflow.primitive.StartGate.ProjectFacts;
@@ -86,7 +87,8 @@ class StartGateTest {
     private static RecheckInput.RecheckInputBuilder recheck() {
         return RecheckInput.builder().act(Act.START_PLAN).onboarding(complete()).project(readyProject())
                 .config(ConfigFacts.clean()).planId("plan-one").planLocation(StartPortDoubles.everyIdFree())
-                .epicQueueRows(StartPortDoubles.noRows()).fromEpicRow(false).epicRowLaunchable(true)
+                .epicQueueRows(StartPortDoubles.noRows()).fromEpicRow(false)
+                .mutability(StartGate.IdentifierMutability.CHANGEABLE).epicRowLaunchable(true)
                 .lifecycle(LifecycleState.ADMITTED)
                 .manifest(SourceManifest.empty()).missingSourceIds(Set.of()).localChangesEmpty(false)
                 .landing("landing.pull-request");
@@ -388,8 +390,8 @@ class StartGateTest {
                 .andReturn(PlanLocationPort.Location.LIVE).anyTimes();
         replay(location);
 
-        var fixed = refused(StartGate.recheck(recheck().planId("plan-taken").fixedIdentifier(true)
-                .planLocation(location).build()));
+        var fixed = refused(StartGate.recheck(recheck().planId("plan-taken")
+                .mutability(StartGate.IdentifierMutability.FIXED).planLocation(location).build()));
         var row = refused(StartGate.recheck(recheck().planId("plan-taken").fromEpicRow(true)
                 .planLocation(location).build()));
         var recipe = refused(StartGate.recheck(recheck().planId("recipe-cleanup-2026-12-31-00-00-00")

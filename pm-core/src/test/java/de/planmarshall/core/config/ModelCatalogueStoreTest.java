@@ -133,7 +133,7 @@ class ModelCatalogueStoreTest {
 
         assertAll(
                 () -> assertEquals(1L, conflict.currentRevision(), "the conflict names the current revision"),
-                () -> assertInstanceOf(ModelCatalogueStore.Snapshot.class, conflict.currentValue(),
+                () -> assertInstanceOf(ModelCatalogueStore.Snapshot.class, conflict.currentValue().orElseThrow(),
                         "the conflict carries the current snapshot"),
                 () -> assertTrue(store.read().allows(HARNESS, MODEL), "the stored model is untouched"),
                 () -> assertFalse(store.read().allows(HARNESS, FAST_MODEL), "the stale model is not stored"));

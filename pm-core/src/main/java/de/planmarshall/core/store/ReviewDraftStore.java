@@ -110,11 +110,12 @@ public final class ReviewDraftStore {
             transaction.acquire(scope.lockKey());
             recover(transaction);
             var current = readStored();
-            var currentRevision = current.map(ReviewDraft::revision).orElse(0L);
+            var lastIssued = lastIssuedRevision();
+            var currentRevision = current.map(ReviewDraft::revision).orElse(lastIssued);
             if (currentRevision != revision) {
                 throw new SettingsConflict(store(), revision, currentRevision, current.orElse(null));
             }
-            var next = nextRevision(Math.max(currentRevision, lastIssuedRevision()));
+            var next = nextRevision(Math.max(currentRevision, lastIssued));
             var written = withRevision(draft, next);
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
@@ -122,6 +123,17 @@ public final class ReviewDraftStore {
             scopeTransaction.replace(REVISION_FILE_NAME, Long.toString(next).getBytes(StandardCharsets.UTF_8));
             scopeTransaction.commit();
             return written;
+        }
+    }
+
+    /**
+     * @return the revision of the stored draft, or the durable last revision while no draft exists
+     */
+    public long currentRevision() {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            recover(transaction);
+            return readStored().map(ReviewDraft::revision).orElseGet(this::lastIssuedRevision);
         }
     }
 

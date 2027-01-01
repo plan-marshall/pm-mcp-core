@@ -185,7 +185,7 @@ class MachineSettingsStatesTest {
 
         assertAll(
                 () -> assertEquals(SettingsConflict.ERROR_CODE, conflict.code(), "The refusal carries the conflict code"),
-                () -> assertNotNull(conflict.currentValue(), "The refusal names the current entries"));
+                () -> assertNotNull(conflict.currentValue().orElseThrow(), "The refusal names the current entries"));
     }
 
     @Test
@@ -334,7 +334,7 @@ class MachineSettingsStatesTest {
                 () -> assertTrue(first.transition().succeeded(), "The first re-check did what it says"),
                 () -> assertTrue(recorded.providers().providers().get(Provider.GITHUB).available(),
                         "The first re-check recorded the provider"),
-                () -> assertEquals(recorded.providers(), conflict.currentValue(),
+                () -> assertEquals(recorded.providers(), conflict.currentValue().orElseThrow(),
                         "The refusal names the current provider defaults"),
                 () -> assertEquals(revision + 1, conflict.currentRevision(),
                         "The refusal names the revision the document holds"),

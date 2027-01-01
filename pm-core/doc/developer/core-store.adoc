@@ -5092,7 +5092,9 @@ revision)` and `delete` run through `ScopeTransaction` under the epic lock so th
 sidecar cover the draft. A write names the revision it was made on (0 for the first write of a draft); another
 revision is refused `SettingsConflict` carrying the current revision and the current draft, and nothing is written.
 The stored draft carries the assigned revision, and a durable counter `decomposition-revision` written in the same
-transaction survives deletion, so a new draft continues after the last revision any draft of the epic held.
+transaction survives deletion, so a new draft continues after the last revision any draft of the epic held;
+`currentRevision()` names the stored revision or the durable counter while none exists, and `committedMatches(draft)`
+compares the last deleted draft's SHA-256 (`decomposition-committed`) with an agreed draft for the commit's resume.
 Every free text — including the declared surfaces — is checked through `LedgerTextCheck` (the hidden-character table
 with no exception) before a write.
 link:../adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR core-store/185]:
@@ -5122,7 +5124,8 @@ draft row with `section_text` added. `ReviewDraftCodec` reads and writes the doc
 `ScopeTransaction` on the epic lock, checking every free text through `LedgerTextCheck` before a write. Its
 `write(draft, revision)` names the revision the write was made on and returns the draft at its assigned revision; a
 stale revision is refused `SettingsConflict` with the current revision and the current draft, and the durable
-`review-revision` counter beside the draft survives deletion so a later draft never takes an earlier revision. The
+`review-revision` counter beside the draft survives deletion so a later draft never takes an earlier revision; while no
+draft exists, write compares against that durable counter (as `currentRevision()` reports it). The
 pure writes of the draft (`withProposal`, `withDisposition`, `accept`, `acceptRemaining`) raise its revision.
 `recover(transaction)` rolls a pending epic journal forward under the caller's lock and refuses while the journal stays
 open after recovery (for example after deferred audit delivery); `delete()` recovers first and reports a draft absent

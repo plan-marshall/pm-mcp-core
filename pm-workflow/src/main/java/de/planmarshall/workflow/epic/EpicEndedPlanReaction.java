@@ -333,7 +333,7 @@ public final class EpicEndedPlanReaction {
             if (open.isPresent()) {
                 return new Proposed(outcome, sameProposal(open.get(), proposal));
             }
-            drafts.write(proposal, 0L);
+            drafts.write(proposal, drafts.currentRevision());
             return new Proposed(outcome, true);
         }
     }

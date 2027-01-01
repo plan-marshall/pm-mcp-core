@@ -669,7 +669,7 @@ class ReviewCommitTest {
                         "the refusal names the committed revision"),
                 () -> assertEquals(written.revision(), refusal.currentRevision(),
                         "the refusal names the stored revision"),
-                () -> assertEquals(written, refusal.currentValue(), "the refusal carries the stored draft"),
+                () -> assertEquals(written, refusal.currentValue().orElseThrow(), "the refusal carries the stored draft"),
                 () -> assertArrayEquals(before, Files.readAllBytes(registerStore.store()),
                         "the register is unchanged"),
                 () -> assertEquals(written, drafts.read().orElseThrow(), "the saved draft stays available"));

@@ -598,8 +598,8 @@ class DecompositionCommitTest {
         EpicSpec.write(cleanLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
         EpicSpec.write(crashLedger.resolve("spec.md"), Map.of(staged, PARSED, dropped, PARSED));
         var sections = new LinkedHashMap<String, String>();
-        sections.put(planA, PARSED);
-        sections.put(planB, PARSED);
+        sections.put(planA, PARSED + "\n");
+        sections.put(planB, PARSED + "\n");
         sections.put(staged, PARSED);
         sections.put(dropped, PARSED);
         var draft = draft(intent(), List.of(row(planA, null, FILE_D), row(planB, null, FILE_E)),
@@ -718,7 +718,7 @@ class DecompositionCommitTest {
         assertAll("the conflict",
                 () -> assertEquals(agreed.revision(), conflict.expectedRevision(), "the agreement revision is named"),
                 () -> assertEquals(edited.revision(), conflict.currentRevision(), "the current revision is named"),
-                () -> assertEquals(edited, conflict.currentValue(), "the current draft is carried"),
+                () -> assertEquals(edited, conflict.currentValue().orElseThrow(), "the current draft is carried"),
                 () -> assertEquals(ledgerBefore.keySet(), ledgerSnapshot().keySet(), "no ledger file is created"),
                 () -> assertEquals(Optional.of(edited), drafts.read(), "the current draft stays stored"));
         for (var path : ledgerBefore.keySet()) {

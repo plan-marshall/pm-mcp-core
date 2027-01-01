@@ -134,7 +134,7 @@ class MachineSettingsWritersTest {
         assertAll(
                 () -> assertEquals(SettingsConflict.ERROR_CODE, conflict.code(), "The refusal carries the conflict code"),
                 () -> assertEquals(SettingsConflict.HTTP_STATUS, conflict.status(), "The refusal carries status 409"),
-                () -> assertEquals(DocumentsMode.COPY, conflict.currentValue(), "The refusal names the current mode"),
+                () -> assertEquals(DocumentsMode.COPY, conflict.currentValue().orElseThrow(), "The refusal names the current mode"),
                 () -> assertEquals(DocumentsMode.COPY, store.read().documentsMode(),
                         "The refused change must not overwrite the first one"));
     }
@@ -159,7 +159,7 @@ class MachineSettingsWritersTest {
                 "A change against the consumed revision is refused");
 
         assertAll(
-                () -> assertEquals(accepted, conflict.currentValue(), "The refusal names the current durations"),
+                () -> assertEquals(accepted, conflict.currentValue().orElseThrow(), "The refusal names the current durations"),
                 () -> assertEquals(accepted, store.read().cleanup(), "The refused change must not overwrite"),
                 () -> assertEquals(revision + 1, store.read().revision(), "Only one write advances the revision"));
     }
@@ -249,7 +249,7 @@ class MachineSettingsWritersTest {
         assertAll(
                 () -> assertEquals(SettingsConflict.ERROR_CODE, conflict.code(), "The refusal carries the conflict code"),
                 () -> assertEquals(SettingsConflict.HTTP_STATUS, conflict.status(), "The refusal carries status 409"),
-                () -> assertEquals(accepted, conflict.currentValue(), "The refusal names the current defaults"),
+                () -> assertEquals(accepted, conflict.currentValue().orElseThrow(), "The refusal names the current defaults"),
                 () -> assertEquals(accepted, store.read().planDefaults(),
                         "The refused change must not overwrite the first one"),
                 () -> assertEquals(revision + 1, store.read().revision(), "Only one write advances the revision"));

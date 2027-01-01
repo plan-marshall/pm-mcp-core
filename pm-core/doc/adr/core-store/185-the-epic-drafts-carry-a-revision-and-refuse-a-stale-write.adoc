@@ -62,6 +62,10 @@ The two schema files changed in place and their new SHA-256 digests are:
 * Every writer of the drafts must name the revision it read; `DecompositionDraftStore.write` and
   `ReviewDraftStore.write` return the draft at its assigned revision.
 * The two schema pins change to the digests above, and a later shape change under version 1 changes this ADR's pin.
+* No reader for a draft without `revision` is kept: the product is before its first release (the spec's settled point
+  for deliverables 1 to 3), so a draft written before this change is not resumed across the upgrade.
+* A store write while no draft exists compares against the durable counter, so a stale revision-zero write cannot
+  resurrect an earlier draft; `currentRevision()` reports that revision for a fresh draft.
 
 == Source
 

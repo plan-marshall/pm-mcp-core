@@ -12,6 +12,7 @@ package de.planmarshall.workflow.epic;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -200,6 +201,7 @@ public final class DecompositionCommit {
         Objects.requireNonNull(view, "view");
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
+            drafts.recover(transaction);
             var stored = drafts.read();
             if (stored.isPresent() && stored.get().revision() != draft.revision()) {
                 throw new SettingsConflict(drafts.store(), draft.revision(), stored.get().revision(), stored.get());
@@ -207,7 +209,7 @@ public final class DecompositionCommit {
             var current = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
                     EpicHeader.FORMAT_VERSION));
             if (stored.isEmpty()) {
-                if (!allApplied(draft, current)) {
+                if (!drafts.committedMatches(draft) || !allApplied(draft, current)) {
                     throw new IllegalStateException("No saved decomposition draft exists for the commit");
                 }
                 return current;
@@ -238,6 +240,9 @@ public final class DecompositionCommit {
     }
 
     private boolean allApplied(DecompositionDraft draft, EpicHeader current) {
+        if (draft.rows().isEmpty()) {
+            return false;
+        }
         var intent = draft.intent() != null ? draft.intent() : current.intent();
         if (intent == null || !intent.equals(current.intent())) {
             return false;
@@ -256,13 +261,13 @@ public final class DecompositionCommit {
                 return false;
             }
             var committed = existing.get();
-            if (row.replaces() == null && differs(committed, row)) {
+            if (committed.status() != EpicQueueRow.Status.STAGED || !sameFields(committed, row)) {
                 return false;
             }
-            if (row.replaces() != null && !sameFields(committed, row)) {
+            if (row.replaces() == null && !Objects.equals(committed.origin(), row.origin())) {
                 return false;
             }
-            if (row.origin() != null && !Objects.equals(committed.origin(), row.origin())) {
+            if (row.replaces() != null && row.origin() != null && !Objects.equals(committed.origin(), row.origin())) {
                 return false;
             }
         }
@@ -274,11 +279,20 @@ public final class DecompositionCommit {
         }
         var sections = EpicSpec.read(specFile);
         for (var entry : draft.sections().entrySet()) {
-            if (!entry.getValue().equals(sections.get(entry.getKey()))) {
+            if (!canonicalSection(entry.getValue()).equals(sections.get(entry.getKey()))) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static String canonicalSection(String sectionText) {
+        var lines = sectionText.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        var to = lines.length;
+        while (to > 0 && lines[to - 1].isBlank()) {
+            to--;
+        }
+        return String.join("\n", Arrays.copyOfRange(lines, 0, to));
     }
 
     private void validateRows(DecompositionDraft draft) {

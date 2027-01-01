@@ -127,7 +127,7 @@ class ExplorerStoreTest {
                 () -> assertEquals(0L, conflict.expectedRevision(), "The change's revision is carried"),
                 () -> assertEquals(1L, conflict.currentRevision(), "The document's revision is carried"),
                 () -> assertEquals(List.of(project),
-                        ((ExplorerStore.Snapshot) conflict.currentValue()).favourites(),
+                        ((ExplorerStore.Snapshot) conflict.currentValue().orElseThrow()).favourites(),
                         "The current value is the document's favourites"),
                 () -> assertEquals(List.of(project), store.read().favourites(),
                         "The stale proposal is not written"));

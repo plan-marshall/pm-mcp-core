@@ -207,7 +207,7 @@ class ReviewDraftStoreTest {
                 () -> assertEquals(SettingsConflict.ERROR_CODE, conflict.code(), "the refusal code is conflict"),
                 () -> assertEquals(0L, conflict.expectedRevision(), "the conflict names the stale revision"),
                 () -> assertEquals(1L, conflict.currentRevision(), "the conflict names the current revision"),
-                () -> assertEquals(written, conflict.currentValue(), "the conflict carries the current draft"),
+                () -> assertEquals(written, conflict.currentValue().orElseThrow(), "the conflict carries the current draft"),
                 () -> assertEquals(Optional.of(written), store.read(), "the first draft stays unchanged"));
     }
 
@@ -216,12 +216,15 @@ class ReviewDraftStoreTest {
     void aNewDraftAfterACommitNeverReusesARevision() {
         var old = store.write(draft(), 0L);
         assertTrue(store.delete(), "the first draft is deleted");
-
-        var fresh = store.write(draft(), 0L);
+        var resurrected = assertThrows(SettingsConflict.class, () -> store.write(draft(), 0L),
+                "a revision-zero write after a deleted draft is refused");
+        var fresh = store.write(draft(), old.revision());
         var stale = assertThrows(SettingsConflict.class, () -> store.write(draft(), old.revision()),
                 "a stale act of the old draft is refused");
 
         assertAll("the fresh draft",
+                () -> assertEquals(0L, resurrected.expectedRevision(), "the stale write named revision zero"),
+                () -> assertEquals(1L, resurrected.currentRevision(), "the conflict names the durable revision"),
                 () -> assertEquals(2L, fresh.revision(), "the new draft continues after the old revision"),
                 () -> assertEquals(1L, stale.expectedRevision(), "the stale act names the old revision"),
                 () -> assertEquals(2L, stale.currentRevision(), "the conflict names the new revision"));

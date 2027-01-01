@@ -36,10 +36,13 @@ class OperatorLinksTest {
     void findsConsentKindLink() {
         // The link id with its consent kind is the contract of a multi-consent state.
         var linkId = "yes:model_advice";
+        var other = LinkSpec.builder().rel(LinkRelation.NEXT).idPattern("no:model_advice").form(LinkForm.NOOP)
+                .freeParams(List.of()).guard(null).action(new LinkAction.ExecutePrimitive("catalogue.consent"))
+                .transitions(List.of()).location(new SourceLocation("catalogue.pmwf", 2, 1)).build();
         var link = LinkSpec.builder().rel(LinkRelation.NEXT).idPattern(linkId).form(LinkForm.NOOP)
                 .freeParams(List.of()).guard(null).action(new LinkAction.ExecutePrimitive("catalogue.consent"))
                 .transitions(List.of()).location(new SourceLocation("catalogue.pmwf", 1, 1)).build();
-        var links = new StateBehavior.InteractiveLinks(List.of(link));
+        var links = new StateBehavior.InteractiveLinks(List.of(other, link));
         var act = new EngineEvent.OperatorAct("catalogue.consent", linkId, Map.of());
 
         var found = OperatorLinks.linkOf(links, act);

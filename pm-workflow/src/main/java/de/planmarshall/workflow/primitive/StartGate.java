@@ -86,8 +86,8 @@ public class StartGate {
     /** The greatest length of an identifier. */
     private static final int MAX_LENGTH = 64;
 
-    /** The greatest number the free alternative searches before giving up. */
-    private static final int MAX_ALTERNATIVE_NUMBER = 999;
+    /** The greatest number of free alternatives searched before the refusal offers none. */
+    private static final int MAX_ALTERNATIVE_ATTEMPTS = 999;
 
     /** The candidate plan id equals a non-terminal queue row of an epic. */
     public static final String EPIC_POINTER_MISMATCH = "epic_pointer_mismatch";
@@ -115,6 +115,18 @@ public class StartGate {
 
     /** The project's landing in force is {@code landing.files}, which does not commit. */
     public static final String LANDING_NOT_COMMITTING = "landing_not_committing";
+
+    /**
+     * Whether the start's identifier can be changed by the operator, so a free alternative may be offered.
+     *
+     * @since 0.1
+     */
+    public enum IdentifierMutability {
+        /** The operator may change the identifier. */
+        CHANGEABLE,
+        /** The identifier cannot be changed: a recipe's, a pull request's, an epic row's. */
+        FIXED
+    }
 
     /**
      * The operator's requested start.
@@ -488,15 +500,17 @@ public class StartGate {
     /**
      * Derives the first free alternative from a taken identifier: a short number behind the name, inside the grammar
      * of an identifier (at most eight hyphen-separated parts and 64 characters, so the end of a long name gives way),
-     * free by the same tests as the first. An identifier that cannot be changed (a recipe's, a pull request's, that of
-     * an epic's row) or a place that cannot be read gets none.
+     * free by the same tests as the first; numbers 1 to 999 are tried, and after 999 taken candidates the refusal offers
+     * none. An identifier that cannot be changed (a recipe's, a pull request's, that of an epic's row) or a place that
+     * cannot be read gets none.
      */
     private static Optional<String> freeAlternative(String identifier, RecheckInput input) {
-        if (input.fixedIdentifier() || input.fromEpicRow() || identifier.startsWith(RecipeStart.PLAN_ID_PREFIX)) {
+        if (input.mutability() == IdentifierMutability.FIXED || input.fromEpicRow()
+                || identifier.startsWith(RecipeStart.PLAN_ID_PREFIX)) {
             return Optional.empty();
         }
         var waiting = input.epicQueueRows().nonTerminalPlanIds();
-        for (var number = 1; number <= MAX_ALTERNATIVE_NUMBER; number++) {
+        for (var number = 1; number <= MAX_ALTERNATIVE_ATTEMPTS; number++) {
             var candidate = candidate(identifier, number);
             if (candidate.isEmpty()) {
                 return Optional.empty();
@@ -572,7 +586,7 @@ public class StartGate {
      * @param planLocation      the plan-location port
      * @param epicQueueRows     the non-terminal epic-row port
      * @param fromEpicRow       whether the plan starts from an epic row
-     * @param fixedIdentifier   whether the identifier cannot be changed (a recipe's, a pull request's, an epic row's)
+     * @param mutability        whether the identifier can be changed; a fixed identifier gets no free alternative
      * @param epicRowLaunchable whether the epic row is still launchable; read only for an epic-row start
      * @param lifecycle         the lifecycle gate's fact
      * @param manifest          the entry's source manifest
@@ -586,8 +600,8 @@ public class StartGate {
     @Builder
     public record RecheckInput(Act act, MachineOnboarding onboarding, ProjectFacts project, ConfigFacts config,
     boolean fromLocalChanges, @Nullable String planId, PlanLocationPort planLocation,
-    EpicQueueRowPort epicQueueRows, boolean fromEpicRow, boolean fixedIdentifier, boolean epicRowLaunchable,
-    LifecycleState lifecycle,
+    EpicQueueRowPort epicQueueRows, boolean fromEpicRow, IdentifierMutability mutability,
+    boolean epicRowLaunchable, LifecycleState lifecycle,
     SourceManifest manifest, Set<String> missingSourceIds, @Nullable String lessonRefusal,
     @Nullable String prHeadRefusal, boolean localChangesEmpty, String landing) {
 
@@ -604,6 +618,7 @@ public class StartGate {
             Objects.requireNonNull(config, "config");
             Objects.requireNonNull(planLocation, "planLocation");
             Objects.requireNonNull(epicQueueRows, "epicQueueRows");
+            Objects.requireNonNull(mutability, "mutability");
             Objects.requireNonNull(lifecycle, "lifecycle");
             Objects.requireNonNull(manifest, "manifest");
             missingSourceIds = Set.copyOf(Objects.requireNonNull(missingSourceIds, "missingSourceIds"));

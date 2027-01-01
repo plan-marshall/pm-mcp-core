@@ -484,9 +484,11 @@ the intent (or the committed intent when the draft carries none), the workstream
 `decomposing` to `active` with the first agreed row; the new and amended rows through `EpicQueueStore` (idempotent: a
 row equal to the draft's is read as written); the dropped staged rows as `retired`; the sections through `EpicSpec`;
 and the draft's deletion last, all under one epic lock transaction. The agreed draft names the `revision` the operator
-agreed to; the commit reads the stored draft itself under the lock, refuses a stored draft of another revision with
-`SettingsConflict` (nothing written, the draft kept) and writes the stored one. When the draft is already deleted the
-commit reads a ledger that holds the agreed draft as done. It refuses a draft that fails any
+agreed to; the commit recovers the epic-scope journal and reads the stored draft itself under the lock, refuses a
+stored draft of another revision with `SettingsConflict` (nothing written, the draft kept) and writes the stored one.
+When the draft is already deleted the commit reads the ledger that holds the agreed draft as done, after checking the
+deletion marker `decomposition-committed` against the agreed draft and that every row is still `staged` with its
+fields and origin and the sections are in canonical form. It refuses a draft that fails any
 `DecompositionChecks` check or is not ready, and any change to a non-staged row, before the first write.
 `decomposeAgainRefusal` answers `epic_ended` through `EpicActGuard` on an ended epic, `project_released` before it in a
 released project, and `firstDecompositionCommitted` answers whether the first agreement has been written; the stored
@@ -619,10 +621,10 @@ already promoted to, and any existing queue row not owned by the promoted item. 
 while a promotion fails; the failing promotion stays a disposition the operator corrects.
 
 Before the first write the commit recovers the epic scope's pending journal under the epic lock, so a journaled newer
-draft is applied before the binding check. It then requires the saved draft to carry the committed draft's revision,
-refusing another one with `SettingsConflict` carrying the current revision and the current draft (never clearing a
-newer saved revision, and no longer an `IllegalStateException`); a missing saved draft passes only when every
-disposition is already applied (the crash-after-delete resume). The preflight validates every disposition before any
+draft is applied before the binding check. It then requires the saved draft to carry the committed draft's revision
+before the promotion readiness checks, refusing another one with `SettingsConflict` carrying the current revision and
+the current draft (never clearing a newer saved revision, and no longer an `IllegalStateException`); a missing saved
+draft passes only when every disposition is already applied (the crash-after-delete resume). The preflight validates every disposition before any
 write: an item must exist and be either already its target in its expected register (the reviewed register for
 register-preserving dispositions, `watches` for a `move_to_watches` retry) or unchanged since its own disposition was
 taken (its version, the SHA-256 of the record as written, equal to the draft item's `reviewed_version`, and still in the

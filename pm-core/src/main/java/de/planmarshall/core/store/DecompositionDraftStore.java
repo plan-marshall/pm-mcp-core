@@ -13,7 +13,10 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
@@ -23,6 +26,7 @@ import org.jspecify.annotations.Nullable;
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.text.LedgerTextCheck;
 
 /**
@@ -46,6 +50,9 @@ public final class DecompositionDraftStore {
 
     /** The durable counter of the last revision a draft of the epic held, below the epic's machine directory. */
     public static final String REVISION_FILE_NAME = "decomposition-revision";
+
+    /** The SHA-256 of the last deleted draft document, below the epic's machine directory. */
+    public static final String COMMITTED_FILE_NAME = "decomposition-committed";
 
     private final JournalScope scope;
     private final LockManager lockManager;
@@ -103,12 +110,14 @@ public final class DecompositionDraftStore {
         requireNoHiddenCharacters(draft);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
+            recover(transaction);
             var current = readStored();
-            var currentRevision = current.map(DecompositionDraft::revision).orElse(0L);
+            var lastIssued = lastIssuedRevision();
+            var currentRevision = current.map(DecompositionDraft::revision).orElse(lastIssued);
             if (currentRevision != revision) {
                 throw new SettingsConflict(store(), revision, currentRevision, current.orElse(null));
             }
-            var next = nextRevision(Math.max(currentRevision, lastIssuedRevision()));
+            var next = nextRevision(Math.max(currentRevision, lastIssued));
             var written = withRevision(draft, next);
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
@@ -116,6 +125,57 @@ public final class DecompositionDraftStore {
             scopeTransaction.replace(REVISION_FILE_NAME, Long.toString(next).getBytes(StandardCharsets.UTF_8));
             scopeTransaction.commit();
             return written;
+        }
+    }
+
+    /**
+     * @return the revision of the stored draft, or the durable last revision while no draft exists
+     */
+    public long currentRevision() {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            recover(transaction);
+            return readStored().map(DecompositionDraft::revision).orElseGet(this::lastIssuedRevision);
+        }
+    }
+
+    /**
+     * Recovers a pending journal of the epic scope under the transaction that already holds the epic lock, and refuses
+     * while a journal stays open after recovery.
+     *
+     * @param transaction the transaction holding the epic lock
+     * @throws NullPointerException if the transaction is {@code null}
+     * @throws StoreRefusal         if the journal is unreadable, holds an invariant violation, or stays open
+     * @throws UncheckedIOException if a file of the scope cannot be read or written
+     */
+    public void recover(LockTransaction transaction) {
+        Objects.requireNonNull(transaction, "transaction");
+        if (JournalRecovery.recover(transaction, scope, auditSink) instanceof JournalRecovery.InvariantViolation
+                violation) {
+            throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
+                    "the journal of the decomposition draft could not be rolled forward: " + violation.stores(), null);
+        }
+        if (Files.exists(scope.journalFile(), LinkOption.NOFOLLOW_LINKS)) {
+            throw StoreRefusal.unreadable(scope.journalFile(), TransactionJournal.FORMAT_VERSION,
+                    "the journal of the decomposition draft is still open after recovery", null);
+        }
+    }
+
+    /**
+     * @param draft an agreed decomposition draft
+     * @return whether the last deletion of a draft deleted exactly this draft's document
+     */
+    public boolean committedMatches(DecompositionDraft draft) {
+        Objects.requireNonNull(draft, "draft");
+        var file = scope.pathBase().resolve(COMMITTED_FILE_NAME).toAbsolutePath().normalize();
+        try {
+            if (!Files.exists(file)) {
+                return false;
+            }
+            var expected = Files.readString(file, StandardCharsets.UTF_8).trim();
+            return expected.equals(StoreDigest.of(DecompositionDraftCodec.write(draft)).sha256());
+        } catch (IOException e) {
+            throw new UncheckedIOException("The committed decomposition draft marker cannot be read: " + file, e);
         }
     }
 
@@ -178,14 +238,34 @@ public final class DecompositionDraftStore {
     public boolean delete() {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
-            if (!Files.exists(store())) {
+            recover(transaction);
+            if (!exists()) {
                 return false;
+            }
+            final byte[] document;
+            try {
+                document = Files.readAllBytes(store());
+            } catch (IOException e) {
+                throw new UncheckedIOException("The decomposition draft cannot be read for deletion: " + store(), e);
             }
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
+            scopeTransaction.replace(COMMITTED_FILE_NAME,
+                    StoreDigest.of(document).sha256().getBytes(StandardCharsets.UTF_8));
             scopeTransaction.delete(FILE_NAME);
             scopeTransaction.commit();
             return true;
+        }
+    }
+
+    private boolean exists() {
+        try {
+            Files.readAttributes(store(), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            return true;
+        } catch (NoSuchFileException _) {
+            return false;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Decomposition draft existence cannot be read: " + store(), e);
         }
     }
 

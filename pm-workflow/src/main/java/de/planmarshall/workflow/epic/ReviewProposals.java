@@ -199,7 +199,7 @@ public final class ReviewProposals {
                 return new Accepted(stored);
             }
             var draft = write(register, items, stored, checked.accepted());
-            var written = drafts.write(draft, stored == null ? 0L : stored.revision());
+            var written = drafts.write(draft, stored == null ? drafts.currentRevision() : stored.revision());
             return new Accepted(written);
         }
     }

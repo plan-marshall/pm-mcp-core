@@ -25,9 +25,10 @@ injected port or a caller-held transaction.
   through the shipped `SetupGate` (`machine_not_onboarded`), the project's readiness (`project_not_ready`), the team
   configuration state (`config_dirty`, `config_invalid`, `format_outdated`, `format_newer`), and on the re-check the
   identifier free through `PlanLocationPort` (`plan_id_taken`, the tombstone `deleted` included; a changeable taken
-  identifier carries a free alternative in `Refused.alternative` and in the detail, derived as a short number behind the
-  name inside the slug grammar, at most eight parts and 64 characters, and free by the same port and waiting-row tests,
-  skipped when taken too; a fixed identifier, an epic-row start, a recipe identifier and an unreadable place get none),
+  identifier (`IdentifierMutability.CHANGEABLE`) carries a free alternative in `Refused.alternative` and in the detail,
+  derived as a short number behind the name inside the slug grammar, at most eight parts and 64 characters, and free by
+  the same port and waiting-row tests, skipped when taken too; a fixed identifier, an epic-row start, a recipe
+  identifier and an unreadable place get none),
   the lifecycle fact
   (`lifecycle_closed`), the epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the launchability
   fact of an epic-row start (`row_not_launchable`, which the assembly's `start.launch` maps to `held`), the stored and
@@ -147,8 +148,8 @@ called chat's proposal carried to its caller through `chat.carried`) show it.
 == Ports in `core.spi`
 
 `PlanLocationPort` reads a plan's location and answers it: `FREE`, or `LIVE`, `ARCHIVED`, `DELETED` (a tombstone) or
-`UNREADABLE`, each refused `plan_id_taken` with the id and the location in the detail and, for a changeable identifier,
-the free alternative (`Refused.alternative`, link:../adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR
+`UNREADABLE`, each refused `plan_id_taken` with the id and the location in the detail and, for a changeable identifier at
+a readable place, the free alternative (`Refused.alternative`, link:../adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR
 workflow-primitive/003]); `EpicQueueRowPort` reads the non-terminal queue
 row ids of the project's epics; `GrantCheckPort` asks whether a cross-repository read is granted (its request carries
 the target, the access and either a plan id or, for a start's source, an entry id); `ProviderReadPort` returns the
