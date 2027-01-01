@@ -57,6 +57,7 @@ import de.planmarshall.core.store.EpicQueueRow.DeclaredSurface;
 @UtilityClass
 public class DecompositionDraftCodec {
 
+    private static final String FIELD_REVISION = "revision";
     private static final String FIELD_RUN = "run";
     private static final String FIELD_INSTRUCTION = "instruction";
     private static final String FIELD_INTENT = "intent";
@@ -82,8 +83,9 @@ public class DecompositionDraftCodec {
     private static final String UNDECLARED_VALUE = "'%s' has the undeclared value '%s'";
 
     /** The members of the draft, in the order of the schema. */
-    public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_RUN, FIELD_INSTRUCTION, FIELD_INTENT,
-            FIELD_ROWS, FIELD_SECTIONS, FIELD_WORKSTREAMS, FIELD_DROPPED, FIELD_OPERATOR_DROPPED, FIELD_UPDATED_AT);
+    public static final List<String> MEMBERS = List.of(FIELD_FORMAT_VERSION, FIELD_REVISION, FIELD_RUN, FIELD_INSTRUCTION,
+            FIELD_INTENT, FIELD_ROWS, FIELD_SECTIONS, FIELD_WORKSTREAMS, FIELD_DROPPED, FIELD_OPERATOR_DROPPED,
+            FIELD_UPDATED_AT);
 
     /** The members the draft requires: every member. */
     public static final List<String> REQUIRED = MEMBERS;
@@ -109,6 +111,7 @@ public class DecompositionDraftCodec {
         try (var generator = StrictJson.factory().createGenerator(out, JsonEncoding.UTF8)) {
             generator.writeStartObject();
             generator.writeNumberField(FIELD_FORMAT_VERSION, DecompositionDraft.FORMAT_VERSION);
+            generator.writeNumberField(FIELD_REVISION, draft.revision());
             generator.writeStringField(FIELD_RUN, draft.run().wireName());
             writeNullable(generator, FIELD_INSTRUCTION, draft.instruction());
             if (draft.intent() == null) {
@@ -155,6 +158,7 @@ public class DecompositionDraftCodec {
             var field = nextField(parser, seen);
             switch (field) {
                 case FIELD_FORMAT_VERSION -> draft.formatVersion(DecompositionDraft.FORMAT_VERSION);
+                case FIELD_REVISION -> draft.revision(StrictJson.integer(parser, field));
                 case FIELD_RUN -> draft.run(run(string(parser, field)));
                 case FIELD_INSTRUCTION -> draft.instruction(nullableString(parser, field).orElse(null));
                 case FIELD_INTENT -> draft.intent(parser.currentToken() == JsonToken.VALUE_NULL ? null

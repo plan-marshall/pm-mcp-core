@@ -12,6 +12,7 @@ package de.planmarshall.core.config;
 import java.io.Serial;
 import java.nio.file.Path;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A change of a recorded setting refused because the document changed since the caller read it (CLI &amp; Security §
@@ -48,20 +49,20 @@ public final class SettingsConflict extends RuntimeException {
     private final long currentRevision;
 
     /** The current value of the setting; not serializable, so it is not kept across serialization. */
-    private final transient Object currentValue;
+    private final transient @Nullable Object currentValue;
 
     /**
      * @param file            the refused document
      * @param expectedRevision the revision the change named
      * @param currentRevision  the revision the document holds
-     * @param currentValue     the current value of the setting
+     * @param currentValue     the current value of the setting; {@code null} when the document does not exist
      */
-    public SettingsConflict(Path file, long expectedRevision, long currentRevision, Object currentValue) {
+    public SettingsConflict(Path file, long expectedRevision, long currentRevision, @Nullable Object currentValue) {
         super(message(file, expectedRevision, currentRevision));
         this.file = file;
         this.expectedRevision = expectedRevision;
         this.currentRevision = currentRevision;
-        this.currentValue = Objects.requireNonNull(currentValue, "currentValue");
+        this.currentValue = currentValue;
     }
 
     /** Validates the revision pair and renders the refusal's message before the constructor's call to {@code super}. */
@@ -100,8 +101,8 @@ public final class SettingsConflict extends RuntimeException {
         return currentRevision;
     }
 
-    /** @return the current value of the setting, typed by the store that refused */
-    public Object currentValue() {
+    /** @return the current value of the setting, typed by the store that refused; {@code null} when absent */
+    public @Nullable Object currentValue() {
         return currentValue;
     }
 }

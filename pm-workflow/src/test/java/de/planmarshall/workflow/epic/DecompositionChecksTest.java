@@ -382,13 +382,13 @@ class DecompositionChecksTest {
         replay(auditSink);
         var store = new DecompositionDraftStore(scope, locks, auditSink,
                 Clock.fixed(AT, ZoneOffset.UTC));
-        store.write(draft);
+        var written = store.write(draft, 0L);
         var broken = draft(intent("plan-without-row"), List.of(), Map.of(),
                 List.of(new Workstream("ws-one", WORKSTREAM_TITLE, 1)));
 
         DecompositionChecks.check(broken, context(broken, null));
 
-        assertEquals(Optional.of(draft), store.read(), "the stored draft is untouched by the checks");
+        assertEquals(Optional.of(written), store.read(), "the stored draft is untouched by the checks");
     }
 
     @Test
@@ -423,6 +423,9 @@ class DecompositionChecksTest {
                         "the refusal is invalid_link_args"),
                 () -> assertEquals(DecompositionSubmits.DECOMPOSITION_NOT_READY, refused.reason(),
                         "the detail is decomposition_not_ready"),
-                () -> assertEquals(valid, accepted.draft(), "the accepted closing submit keeps the draft"));
+                () -> assertEquals(valid.revision() + 1, accepted.draft().revision(),
+                        "the accepted closing submit raises the revision"),
+                () -> assertEquals(valid.rows(), accepted.draft().rows(),
+                        "the accepted closing submit keeps the draft's rows"));
     }
 }

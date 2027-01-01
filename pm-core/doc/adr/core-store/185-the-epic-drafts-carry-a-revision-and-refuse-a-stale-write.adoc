@@ -1,0 +1,74 @@
+= ADR 185: The Epic Drafts Carry a Revision and Refuse a Stale Write
+:nofooter:
+
+== Status
+
+Accepted
+
+== Date
+
+2027-01-01
+
+== Context
+
+Two clients and the drafting role write the decomposition draft and the review draft of an epic at the same time. The
+two documents of `epics/<epic_id>/decomposition.json` and `epics/<epic_id>/review.json` (Store Schemas § Epic Drafts)
+carried `updated_at` but no revision, so a write from a client that had read an older state overwrote the first write
+without a word. The settings, the explorer and the plan overrides already refuse a stale write with `SettingsConflict`
+and carry the current revision and value.
+
+A new draft also begins after a commit deletes the old one. A new draft that restarted at revision 1 would let a client
+left open over the old draft pass its revision to the new one; the revision must therefore never be reused by a later
+draft of the same epic.
+
+== Decision
+
+Both drafts carry a whole-number `revision` in their schema, record and codec, under format version 1 in place (R13).
+Every write raises it, and a write names the revision it was made on.
+
+* `DecompositionDraftStore.write(DecompositionDraft, long)` and `ReviewDraftStore.write(ReviewDraft, long)` compare the
+  named revision with the stored draft under the epic lock. Another revision is refused `SettingsConflict` carrying the
+  current revision and the current draft, and nothing is written. A first write names `0`, the absent draft's revision.
+* A durable revision counter beside each draft (`decomposition-revision`, `review-revision`) is written in the same
+  epic scope transaction and survives the draft's deletion, so a later draft continues after the last revision any
+  draft of the epic held. The `SettingsConflict` of a document that does not exist carries a `null` current value.
+* The pure writes of `ReviewDraft` and `DecompositionSubmits` raise the returned draft's revision, and `ReviewProposals`
+  and the operator's dispositions write at the next revision.
+* `DecompositionCommit` reads the stored draft under its lock and refuses a stored draft of another revision than the
+  agreed one with `SettingsConflict`; when the draft is already deleted it reads a ledger that holds the agreed draft as
+  done. `ReviewCommit` refuses a draft that is not the stored one with `SettingsConflict` instead of
+  `IllegalStateException`, and keeps its resume.
+* `EpicEndedPlanReaction.proposal` recognises its own waiting proposal by the content it proposes, not by the revision
+  or the instant.
+
+The two schema files changed in place and their new SHA-256 digests are:
+
+* `decomposition-draft.schema.json`: `58ab7091adcec41f8efc743d4e3440f43a6d463462fd335a4d86be31be799427`
+* `review-draft.schema.json`: `ede16150f833e08458b4acb138bee93cb1b358ebeb154d5bc24c48d050355903`
+
+== Alternatives Considered
+
+1. *Use the instant of the last write as the revision.* _Rejected_: two writes may share one instant, so the first valid
+   act would not be distinguishable from a stale one.
+2. *Restart a new draft at revision 1.* _Rejected_: a client left open over the committed draft would pass the new
+   draft's check, which is the very collision the revision exists to refuse.
+3. *Read old drafts without a revision for compatibility.* _Rejected_: the product is before its first release, so no
+   reader for an older shape is kept (R13).
+
+== Consequences
+
+* A stale act on either draft is refused `conflict` with the current revision and the draft it collided with, so a
+  client can show the collision and offer the act again.
+* Every writer of the drafts must name the revision it read; `DecompositionDraftStore.write` and
+  `ReviewDraftStore.write` return the draft at its assigned revision.
+* The two schema pins change to the digests above, and a later shape change under version 1 changes this ADR's pin.
+
+== Source
+
+* Staged spec `.plan/orchestrator/pm-mcp-core-closure/plans/PLAN-CL-128-an-act-names-the-revision-it-was-made-on.md`,
+  deliverables 1 and 3
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#epic-drafts[Store Schemas § Epic Drafts]
+* `pm-core/src/main/java/de/planmarshall/core/store/DecompositionDraft.java`, `DecompositionDraftStore.java`,
+  `ReviewDraft.java`, `ReviewDraftStore.java`,
+  `pm-core/src/main/resources/de/planmarshall/core/store/decomposition-draft.schema.json`,
+  `pm-core/src/main/resources/de/planmarshall/core/store/review-draft.schema.json`

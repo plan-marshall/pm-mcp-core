@@ -70,6 +70,7 @@ class DecompositionDraftSchemaParityTest {
         var claim = CoreGenerators.lowerCaseWords(3, 12).next();
         return DecompositionDraft.builder()
                 .formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .revision(Generators.integers(0, 1_000_000).next())
                 .run(Run.FIRST)
                 .instruction(Generators.letterStrings(10, 40).next())
                 .intent(CoreGenerators.epicIntents().next())
@@ -265,6 +266,7 @@ class DecompositionDraftSchemaParityTest {
     private static DecompositionDraft.DecompositionDraftBuilder copyOf(DecompositionDraft draft) {
         return DecompositionDraft.builder()
                 .formatVersion(draft.formatVersion())
+                .revision(draft.revision())
                 .run(draft.run())
                 .instruction(draft.instruction())
                 .intent(draft.intent())

@@ -34,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraft.Run;
@@ -116,11 +117,12 @@ class DecompositionDraftStoreTest {
         assertEquals(Optional.empty(), store.read(), "an absent draft reads as empty");
         assertEquals(file().toAbsolutePath().normalize(), store.store(), "the store names the draft's file");
 
-        store.write(draft);
+        var written = store.write(draft, 0L);
 
         var restarted = new DecompositionDraftStore(scope, locks, auditSink, CLOCK);
         assertAll("the restart",
-                () -> assertEquals(Optional.of(draft), restarted.read(), "the restarted store reads the draft back"),
+                () -> assertEquals(1L, written.revision(), "the first write takes revision one"),
+                () -> assertEquals(Optional.of(written), restarted.read(), "the restarted store reads the draft back"),
                 () -> assertTrue(Files.exists(file()), "the draft file exists after the write"),
                 () -> assertTrue(DigestSidecar.load(scope.sidecarFile()).stores().containsKey("decomposition.json"),
                         "the epic scope digest sidecar covers the draft"));
@@ -130,18 +132,58 @@ class DecompositionDraftStoreTest {
     @DisplayName("a draft rewrite replaces the previous draft")
     void rewriteReplaces() {
         var draft = draft();
-        store.write(draft);
+        var written = store.write(draft, 0L);
         var again = DecompositionDraft.builder()
-                .formatVersion(draft.formatVersion()).run(Run.AGAIN)
+                .formatVersion(written.formatVersion()).revision(written.revision()).run(Run.AGAIN)
                 .instruction(Generators.letterStrings(5, 30).next())
-                .intent(draft.intent()).rows(draft.rows()).sections(draft.sections())
-                .workstreams(draft.workstreams()).dropped(draft.dropped())
-                .operatorDropped(draft.operatorDropped())
-                .updatedAt(draft.updatedAt().plusSeconds(Generators.longs(1, 1_000).next())).build();
+                .intent(written.intent()).rows(written.rows()).sections(written.sections())
+                .workstreams(written.workstreams()).dropped(written.dropped())
+                .operatorDropped(written.operatorDropped())
+                .updatedAt(written.updatedAt().plusSeconds(Generators.longs(1, 1_000).next())).build();
 
-        store.write(again);
+        var rewritten = store.write(again, written.revision());
 
-        assertEquals(Optional.of(again), store.read(), "the rewritten draft is the one read");
+        assertAll("the rewrite",
+                () -> assertEquals(2L, rewritten.revision(), "the second write raises the revision"),
+                () -> assertEquals(Optional.of(rewritten), store.read(), "the rewritten draft is the one read"));
+    }
+
+    @Test
+    @DisplayName("two writes from the same revision leave the first and refuse the second as conflict")
+    void staleWriteIsRefusedAsConflict() {
+        var first = draft();
+        var written = store.write(first, 0L);
+        var stale = DecompositionDraft.builder()
+                .formatVersion(first.formatVersion()).revision(first.revision()).run(Run.AGAIN)
+                .instruction(Generators.letterStrings(5, 30).next())
+                .intent(first.intent()).rows(first.rows()).sections(first.sections())
+                .workstreams(first.workstreams()).dropped(first.dropped())
+                .operatorDropped(first.operatorDropped()).updatedAt(first.updatedAt()).build();
+
+        var conflict = assertThrows(SettingsConflict.class, () -> store.write(stale, 0L),
+                "the stale write is refused conflict");
+
+        assertAll("the conflict",
+                () -> assertEquals(SettingsConflict.ERROR_CODE, conflict.code(), "the refusal code is conflict"),
+                () -> assertEquals(0L, conflict.expectedRevision(), "the conflict names the stale revision"),
+                () -> assertEquals(1L, conflict.currentRevision(), "the conflict names the current revision"),
+                () -> assertEquals(Optional.of(written), store.read(), "the first draft stays unchanged"));
+    }
+
+    @Test
+    @DisplayName("a draft made after a commit never takes up an earlier draft's revision")
+    void aNewDraftAfterACommitNeverReusesARevision() {
+        var old = store.write(draft(), 0L);
+        assertTrue(store.delete(), "the first draft is deleted");
+
+        var fresh = store.write(draft(), 0L);
+        var stale = assertThrows(SettingsConflict.class, () -> store.write(draft(), old.revision()),
+                "a stale act of the old draft is refused");
+
+        assertAll("the fresh draft",
+                () -> assertEquals(2L, fresh.revision(), "the new draft continues after the old revision"),
+                () -> assertEquals(1L, stale.expectedRevision(), "the stale act names the old revision"),
+                () -> assertEquals(2L, stale.currentRevision(), "the conflict names the new revision"));
     }
 
     @Test
@@ -164,7 +206,7 @@ class DecompositionDraftStoreTest {
                 .workstreams(draft.workstreams()).dropped(draft.dropped())
                 .operatorDropped(draft.operatorDropped()).updatedAt(draft.updatedAt()).build();
 
-        var refusal = assertThrows(IllegalArgumentException.class, () -> store.write(withHidden),
+        var refusal = assertThrows(IllegalArgumentException.class, () -> store.write(withHidden, 0L),
                 "a hidden character is refused");
 
         assertAll("the hidden-character refusal",
@@ -188,7 +230,7 @@ class DecompositionDraftStoreTest {
                 .sections(draft.sections()).workstreams(draft.workstreams()).dropped(draft.dropped())
                 .operatorDropped(draft.operatorDropped()).updatedAt(draft.updatedAt()).build();
 
-        var refusal = assertThrows(IllegalArgumentException.class, () -> store.write(withHidden),
+        var refusal = assertThrows(IllegalArgumentException.class, () -> store.write(withHidden, 0L),
                 "a hidden character in a surface is refused");
 
         assertAll("the surface hidden-character refusal",
@@ -199,7 +241,7 @@ class DecompositionDraftStoreTest {
     @Test
     @DisplayName("the draft is gone after the ledger write")
     void deleteRemovesTheDraft() {
-        store.write(draft());
+        store.write(draft(), 0L);
 
         var existed = store.delete();
 

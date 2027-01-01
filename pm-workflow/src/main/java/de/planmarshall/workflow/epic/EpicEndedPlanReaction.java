@@ -331,11 +331,26 @@ public final class EpicEndedPlanReaction {
             transaction.acquire(epicLock);
             var open = drafts.read();
             if (open.isPresent()) {
-                return new Proposed(outcome, open.get().equals(proposal));
+                return new Proposed(outcome, sameProposal(open.get(), proposal));
             }
-            drafts.write(proposal);
+            drafts.write(proposal, 0L);
             return new Proposed(outcome, true);
         }
+    }
+
+    /**
+     * @return whether two drafts propose the same decomposition, whatever their revision and instant are
+     */
+    private static boolean sameProposal(DecompositionDraft first, DecompositionDraft second) {
+        return first.formatVersion() == second.formatVersion()
+                && first.run() == second.run()
+                && Objects.equals(first.instruction(), second.instruction())
+                && Objects.equals(first.intent(), second.intent())
+                && first.rows().equals(second.rows())
+                && first.sections().equals(second.sections())
+                && first.workstreams().equals(second.workstreams())
+                && first.dropped().equals(second.dropped())
+                && first.operatorDropped().equals(second.operatorDropped());
     }
 
     // ---------------------------------------------------------------- a plan that ended without landing

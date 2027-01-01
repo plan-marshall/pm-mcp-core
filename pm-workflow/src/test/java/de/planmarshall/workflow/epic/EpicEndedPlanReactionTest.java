@@ -356,7 +356,8 @@ class EpicEndedPlanReactionTest {
         }
 
         private DecompositionDraft proposal(List<Row> rows, List<String> dropped) {
-            return DecompositionDraft.builder().formatVersion(DecompositionDraft.FORMAT_VERSION).run(Run.RECUT)
+            return DecompositionDraft.builder().formatVersion(DecompositionDraft.FORMAT_VERSION).revision(1L)
+                    .run(Run.RECUT)
                     .instruction(null).intent(null).rows(rows).sections(Map.of()).workstreams(List.of())
                     .dropped(dropped).operatorDropped(List.of()).updatedAt(AT).build();
         }
@@ -430,12 +431,32 @@ class EpicEndedPlanReactionTest {
         }
 
         @Test
+        @DisplayName("that is repeated after a restart with another revision and instant still finds its own proposal")
+        void repeatedProposalIsRecognisedByContent() {
+            stage(planA, Status.STAGED, List.of(), FILE_A);
+            stage(planB, Status.STAGED, List.of(), FILE_B);
+            var drop = proposal(List.of(rowOf(committed(planA))), List.of(planB));
+            var first = reaction().proposal(drop, view);
+            var sameContent = DecompositionDraft.builder()
+                    .formatVersion(drop.formatVersion()).revision(drop.revision() + 5L).run(drop.run())
+                    .instruction(drop.instruction()).intent(drop.intent()).rows(drop.rows())
+                    .sections(drop.sections()).workstreams(drop.workstreams()).dropped(drop.dropped())
+                    .operatorDropped(drop.operatorDropped()).updatedAt(drop.updatedAt().plusSeconds(7)).build();
+
+            var second = reaction().proposal(sameContent, view);
+
+            assertAll("the repeated proposal",
+                    () -> assertTrue(first.waitsForReview(), "the first proposal waits in the draft store"),
+                    () -> assertTrue(second.waitsForReview(), "the restarted proposal is recognised by content"));
+        }
+
+        @Test
         @DisplayName("that needs the review is not saved over another open draft")
         void openDraftIsKept() {
             stage(planA, Status.STAGED, List.of(), FILE_A);
             stage(planB, Status.STAGED, List.of(), FILE_B);
             var open = proposal(List.of(rowOf(committed(planB))), List.of(planA));
-            drafts.write(open);
+            drafts.write(open, 0L);
             var drop = proposal(List.of(rowOf(committed(planA))), List.of(planB));
 
             var result = reaction().proposal(drop, view);

@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -19,6 +20,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.text.LedgerTextCheck;
@@ -42,6 +44,8 @@ public final class DecompositionDraftStore {
     /** The name of the draft document below the epic's machine directory. */
     public static final String FILE_NAME = "decomposition.json";
 
+    /** The durable counter of the last revision a draft of the epic held, below the epic's machine directory. */
+    public static final String REVISION_FILE_NAME = "decomposition-revision";
 
     private final JournalScope scope;
     private final LockManager lockManager;
@@ -84,22 +88,85 @@ public final class DecompositionDraftStore {
     }
 
     /**
-     * Writes the draft in one scope transaction on the epic lock.
+     * Writes the draft in one scope transaction on the epic lock at the revision after the one the write names.
      *
-     * @param draft the draft to write
+     * @param draft    the draft to write; its revision is replaced by the assigned one
+     * @param revision the revision the write was made on; 0 for the first write of a draft
+     * @return the draft as written, at its assigned revision
+     * @throws SettingsConflict        if the stored draft holds another revision than {@code revision}, carrying the
+     *                                 current revision and the current draft
      * @throws IllegalArgumentException if a free text of the draft holds a hidden character
      * @throws UncheckedIOException     if the directory or the journal cannot be written
      */
-    public void write(DecompositionDraft draft) {
+    public DecompositionDraft write(DecompositionDraft draft, long revision) {
         Objects.requireNonNull(draft, "draft");
         requireNoHiddenCharacters(draft);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
+            var current = readStored();
+            var currentRevision = current.map(DecompositionDraft::revision).orElse(0L);
+            if (currentRevision != revision) {
+                throw new SettingsConflict(store(), revision, currentRevision, current.orElse(null));
+            }
+            var next = nextRevision(Math.max(currentRevision, lastIssuedRevision()));
+            var written = withRevision(draft, next);
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
-            scopeTransaction.replace(FILE_NAME, DecompositionDraftCodec.write(draft));
+            scopeTransaction.replace(FILE_NAME, DecompositionDraftCodec.write(written));
+            scopeTransaction.replace(REVISION_FILE_NAME, Long.toString(next).getBytes(StandardCharsets.UTF_8));
             scopeTransaction.commit();
+            return written;
         }
+    }
+
+    private Optional<DecompositionDraft> readStored() {
+        return StoreSnapshot.read(store()).content()
+                .map(document -> DecompositionDraftCodec.read(store(), document));
+    }
+
+    private long lastIssuedRevision() {
+        var file = scope.pathBase().resolve(REVISION_FILE_NAME).toAbsolutePath().normalize();
+        try {
+            if (!Files.exists(file)) {
+                return 0L;
+            }
+            var text = Files.readString(file, StandardCharsets.UTF_8).trim();
+            var value = Long.parseLong(text);
+            if (value < 0) {
+                throw StoreRefusal.unreadable(file, DecompositionDraft.FORMAT_VERSION,
+                        "the revision counter is negative: " + value, null);
+            }
+            return value;
+        } catch (IOException e) {
+            throw new UncheckedIOException("The decomposition draft revision counter cannot be read: " + file, e);
+        } catch (NumberFormatException e) {
+            throw StoreRefusal.unreadable(file, DecompositionDraft.FORMAT_VERSION,
+                    "the revision counter is unreadable", e);
+        }
+    }
+
+    private static long nextRevision(long current) {
+        try {
+            return Math.addExact(current, 1L);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("'revision' cannot advance beyond " + current, e);
+        }
+    }
+
+    private static DecompositionDraft withRevision(DecompositionDraft draft, long revision) {
+        return DecompositionDraft.builder()
+                .formatVersion(draft.formatVersion())
+                .revision(revision)
+                .run(draft.run())
+                .instruction(draft.instruction())
+                .intent(draft.intent())
+                .rows(draft.rows())
+                .sections(draft.sections())
+                .workstreams(draft.workstreams())
+                .dropped(draft.dropped())
+                .operatorDropped(draft.operatorDropped())
+                .updatedAt(draft.updatedAt())
+                .build();
     }
 
     /**
