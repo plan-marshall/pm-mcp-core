@@ -95,7 +95,10 @@ public interface NeedsOperatorSource {
         /** Cleanup is due. */
         CLEANUP_DUE("cleanup_due"),
         /** The disk of the machine store or of a project is short of space. */
-        DISK_SHORT("disk_short");
+        DISK_SHORT("disk_short"),
+
+        /** A refused kit item needs the operator. */
+        KIT_REFUSED("kit_refused");
 
         private final String wireName;
 

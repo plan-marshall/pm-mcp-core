@@ -50,7 +50,10 @@ public final class UpstreamRefusal extends RuntimeException {
          * the server could not be told of the egress proxy that admits those hosts. {@code HTTP_PROXY} alone does
          * not satisfy it: the proxy serves {@code CONNECT} alone.
          */
-        PROXY_NOT_ALLOWLISTED("proxy_not_allowlisted");
+        PROXY_NOT_ALLOWLISTED("proxy_not_allowlisted"),
+
+        /** The program on disk is not what the template's pin names, or cannot be verified. */
+        PROGRAM_UNVERIFIED("program_unverified");
 
         private final String code;
 
@@ -131,6 +134,17 @@ public final class UpstreamRefusal extends RuntimeException {
     public static UpstreamRefusal proxyNotAllowlisted(TemplateRef template) {
         return new UpstreamRefusal(Reason.PROXY_NOT_ALLOWLISTED, template,
                 "the record names egress_hosts and its env allowlist does not name HTTPS_PROXY");
+    }
+
+    /**
+     * @param template the item's reference
+     * @param detail   why the program could not be verified
+     * @return the refusal of a program that is not what the template's pin names
+     * @throws NullPointerException     if an argument is {@code null}
+     * @throws IllegalArgumentException if the detail is empty
+     */
+    public static UpstreamRefusal programUnverified(TemplateRef template, String detail) {
+        return new UpstreamRefusal(Reason.PROGRAM_UNVERIFIED, template, detail);
     }
 
     /** @return why the launch was refused */

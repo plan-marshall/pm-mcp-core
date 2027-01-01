@@ -55,7 +55,7 @@ import de.planmarshall.runtime.workspace.WorktreeRemovals;
  * worktree removal through the removal seam, and a worker generation that ended before a start began is remembered,
  * within a bound, so the late start is refused instead of running unowned.
  * <p>
- * Contract literals that stay: the fixture MCP script with its {@code /bin/sh} shell and argument, and the directory
+ * Contract literals that stay: the fixture MCP script and argument, and the directory
  * name {@code worker} of the worker fixture's runtime base. The template ids,
  * versions, generation ids, worktree names and the bound of the memory are generated.
  */

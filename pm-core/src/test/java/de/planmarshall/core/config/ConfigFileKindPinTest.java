@@ -234,7 +234,7 @@ class ConfigFileKindPinTest {
                         "7497a2a6406fc2e3d7a4fec04edb0e7591824443a32b1e680b9927387473ecff"));
         pins.put("de/planmarshall/core/catalogue/server-template-v1.schema.json",
                 Pin.unversioned("a server-template record is a type plus validator, not a versioned file kind",
-                        "0ac0859fada2d51cb352d6028d658fbe56160c4cb573318981951edda3228221"));
+                        "aebb53c71da485c4ade3228cf7ba77362d029a79908056a6f819415fa8c700b5"));
         pins.put("de/planmarshall/core/config/config-build-map.schema.json",
                 Pin.of("9350122fc1cabee3e7d3dc598767be3aadb647fc64b46125ab60f331c9b9d70f"));
         pins.put("de/planmarshall/core/config/config-domains.schema.json",

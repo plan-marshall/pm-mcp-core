@@ -11,12 +11,15 @@ package de.planmarshall.runtime.test;
 
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.capture;
+import static org.easymock.EasyMock.createMock;
 import static org.easymock.EasyMock.createNiceMock;
 import static org.easymock.EasyMock.expectLastCall;
 import static org.easymock.EasyMock.getCurrentArguments;
 import static org.easymock.EasyMock.newCapture;
 import static org.easymock.EasyMock.replay;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
@@ -49,6 +52,20 @@ public class AuditSinkDoubles {
     /** @return an EasyMock sink that accepts and discards every append */
     public static AuditSink capturing() {
         return capturing(newCapture(CaptureType.ALL));
+    }
+
+    /**
+     * @param captured the capture of the appends the sink accepts after the refusal
+     * @return an EasyMock sink that refuses its first append and captures every later one
+     */
+    public static AuditSink refusing(Capture<AuditEvent> captured) {
+        AuditSink sink = createMock(AuditSink.class);
+        sink.append(anyObject(AuditEvent.class));
+        expectLastCall().andThrow(new UncheckedIOException(new IOException("the audit log cannot be written")));
+        sink.append(capture(captured));
+        expectLastCall().anyTimes();
+        replay(sink);
+        return sink;
     }
 
     /**

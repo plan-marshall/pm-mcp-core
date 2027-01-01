@@ -26,12 +26,16 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import de.cuioss.test.generator.Generators;
 import de.cuioss.test.generator.junit.EnableGeneratorController;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -47,6 +51,7 @@ import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 
 import de.planmarshall.core.catalogue.ServerTemplate.State;
+import de.planmarshall.core.catalogue.TemplateRef;
 import de.planmarshall.runtime.job.FakePmExec;
 import de.planmarshall.runtime.job.ProcessGroupSignals;
 import de.planmarshall.runtime.job.ProcessGroupSignals.Signal;
@@ -595,6 +600,63 @@ class UpstreamServerRegistryTest {
                 () -> assertFalse(quiet, "the drain reports that the process did not end"),
                 () -> assertTrue(remaining.contains(instance.id()),
                         "terminateRemaining names the instance it terminated"));
+    }
+
+    private Process mockedProcess(boolean aliveAfterSigkill) throws InterruptedException {
+        Process process = createMock(Process.class);
+        var pid = Generators.longs(10_000L, 99_999L).next();
+        expect(process.getInputStream()).andReturn(new ByteArrayInputStream(new byte[0])).anyTimes();
+        expect(process.getOutputStream()).andReturn(new ByteArrayOutputStream()).anyTimes();
+        expect(process.pid()).andReturn(pid).anyTimes();
+        expect(process.isAlive()).andReturn(aliveAfterSigkill).anyTimes();
+        expect(process.destroyForcibly()).andReturn(process).anyTimes();
+        expect(process.waitFor(anyObject(Duration.class))).andReturn(!aliveAfterSigkill).anyTimes();
+        expect(process.onExit()).andReturn(new CompletableFuture<Process>()).anyTimes();
+        replay(process);
+        return process;
+    }
+
+    private UpstreamServerInstance registeredMockInstance(Process process) {
+        var owner = UpstreamServerOwner.worker(UpstreamFixture.workerId());
+        var reference = TemplateRef.parse(UpstreamFixture.templateId() + "@" + UpstreamFixture.version());
+        var pin = UpstreamFixture.digest();
+        var start = pool.registry.beginStart(owner);
+        var claim = (UpstreamServerRegistry.Claim.Leader) pool.registry.claim(owner, reference, pin, start);
+        pool.registry.endStart(start);
+        var id = UpstreamServerInstance.newId();
+        var instance = new UpstreamServerInstance(id, reference, owner,
+                new UpstreamServerInstance.ProcessBinding(process, pool.termination, null),
+                new UpstreamServerInstance.IdleSettings(pool.clock, null, pool.clock),
+                () -> pool.registry.activeEnded(id), () -> pool.registry.processExited(id));
+        pool.registry.register(instance, claim.reservation());
+        return instance;
+    }
+
+    @Test
+    @DisplayName("a leader that outlives SIGKILL is named failed and not terminated")
+    void leaderOutlivingSigkillIsFailed() throws Exception {
+        recordingSignals();
+        var instance = registeredMockInstance(mockedProcess(true));
+
+        var refusal = assertThrows(IncompleteTerminationException.class, pool.registry::terminateRemaining,
+                "a leader that outlives SIGKILL is not terminated");
+
+        assertAll("The outliving leader",
+                () -> assertTrue(refusal.getMessage().contains(instance.id()),
+                        "the failed leader is named in the refusal"),
+                () -> assertFalse(refusal.terminated().contains(instance.id()),
+                        "the outliving leader is not named terminated"));
+    }
+
+    @Test
+    @DisplayName("a leader that exits is named terminated")
+    void exitingLeaderIsTerminated() throws Exception {
+        recordingSignals();
+        var instance = registeredMockInstance(mockedProcess(false));
+
+        var terminated = pool.registry.terminateRemaining();
+
+        assertTrue(terminated.contains(instance.id()), "the exited leader is named terminated");
     }
 
     @Test

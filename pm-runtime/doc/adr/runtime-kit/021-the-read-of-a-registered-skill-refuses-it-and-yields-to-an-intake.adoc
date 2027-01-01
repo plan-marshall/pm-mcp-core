@@ -1,0 +1,57 @@
+= ADR runtime-kit/021: The read of a registered skill refuses it and yields to an intake
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-30
+
+== Context
+
+A registered skill becomes `refused` when a read finds that it no longer passes its validation: a changed, missing or
+added file, or content that the level 1 rules of the running release refuse. The read writes under `locks/kit.lock`
+like every other registry write. `KitIntakeRecorder.commit` writes the registry before it moves the files into the
+machine skill directory, so a read between those two steps would see the old files against the new digests and refuse
+the item just updated.
+
+== Decision
+
+`KitSkillRead` in `runtime.kit` reads the machine skill directory (`KitIntakeRecorder.skillDirectory`) with
+`KitLevelOne.read` and `check`, compares the digests as `CheckoutSkills.sameContent` does, and serves the cleaned files
+or refuses with the reason of the first finding of `KitLevelOneReport` (`content_changed` for a changed, missing or
+added file).
+
+* (a) A refusal calls `KitRegistryStore.refuse` with a predicate that requires the entry still to hold the digests that
+  were refused. A revision conflict makes `refuse` read again; a held lock waits. The read refuses either way when it
+  no longer matches.
+* (b) An unreadable directory refuses the read with `file_unreadable` and writes no status. A missing directory or file
+  counts as changed and writes `refused`.
+* (c) `KitIntakeRecorder.commit` writes a per-item marker under `kit/intake-in-progress/` holding the writer's pid
+  before its registry write, holds an exclusive lock on the marker until it removes the marker after the files moved
+  and a failure was taken back. `KitSkillRead` writes no refusal while the marker's lock is held; a marker whose lock
+  is free (an ended process, or a marker whose deletion failed after the confirmation ended) is stale and ignored. The
+  refusal predicate re-checks that the files still differ (or level 1 still refuses) from the entry.
+* (d) A refusal stores `KitStatus.refused(reason)`, which drops the new pin an `update_available` status held; the
+  update names the pin again.
+
+== Alternatives Considered
+
+Hold `locks/kit.lock` across the intake's registry write and file move:: Not taken. The registry store owns its lock
+transaction, and the intake would need a second transaction nested in it.
+
+Read the files before the registry entry:: Not taken. The entry's digests are the yardstick; reading them first still
+leaves the same window.
+
+== Consequences
+
+The caller that serves `skill://pm/ext/` (owed outside) calls `KitSkillRead` before serving and supplies the adapter of
+the `SkillRules` port. A refused item is in no bound set and no task kit until `kit update` replaces it.
+
+== Source
+
+* PLAN-KIT-20 deliverable 2
+* link:../../../../doc/specification/kits/01-items-and-registry.adoc#kit-registry[Kits § The Machine Registry]
+* `KitSkillRead.java`, `KitIntakeRecorder.java`

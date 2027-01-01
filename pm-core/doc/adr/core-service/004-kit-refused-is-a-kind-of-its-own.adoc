@@ -1,0 +1,40 @@
+= ADR core-service/004: `kit_refused` is a kind of its own
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2026-12-30
+
+== Context
+
+A refused kit item needs the operator: the item is offered to no task until the operator starts an intake that replaces
+it or restores it. The closed list of the kinds of what needs the operator (`NeedsOperatorSource.Kind`) had no such
+kind.
+
+== Decision
+
+`NeedsOperatorSource.Kind.KIT_REFUSED` (`kit_refused`) is added after `disk_short`. `NeedsOperator.fitsScope` restricts
+it to the machine and project scopes. `KitNeedsOperator` in `runtime.kit` contributes one entry per scope while at least
+one refused item has that origin: an item of origin `machine` counts for the machine, a skill of origin
+`project:<project_id>` for its project; active and `update_available` items count nothing. The act that opens the intake
+is owed outside.
+
+== Alternatives Considered
+
+Count refused items under `condition` or `setup`:: Not taken. The specification names `kit_refused` as its own kind,
+and a refused item is a durable kit state, not a transient condition or setup wait.
+
+== Consequences
+
+The summary for the machine and a project shows `kit_refused` until the operator's act replaces the item. The producer is
+a store-owner source like the hold and disk sources.
+
+== Source
+
+* PLAN-KIT-20 deliverable 5
+* Runtime & Interaction Model Specification, What Needs the Operator (in `plan-marshall-documentation`)
+* `NeedsOperatorSource.java`, `NeedsOperator.java`, `KitNeedsOperator.java`
