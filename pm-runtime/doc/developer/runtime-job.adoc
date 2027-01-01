@@ -956,17 +956,18 @@ its row names that module and no other: the row states the scope and `FreshnessG
 state is a divergence. A whole-tree run without filter or skip property is stamped as before. `test` is no canonical
 verb: `module-tests` is the gate that carries a module's tests, and the ledger's closed `gate_kind` set holds no `test`
 (ADR `core-build/015`, amended 2026-12-24).
-The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`). For a gate that claims tests the
-log has to name every module of the footprint. For a gate that claims none, as `quality-gate`, the scope of the command
-decides in place of the log, on one condition: the build system of the job, the first part of its budget key
-(`BuildOutputParser.buildSystem`), is the one the footprint modules belong to, `npm` for modules that are all of the npm
-family and `pyproject` for modules that are all of the Python family. A command that names no module then covers the
-whole footprint, and one scoped to a module covers that module, and only where the row states that scope. For every
-other build system the log is asked as well, and one that names no module of the footprint withholds the row: a passing
-`maven:quality-gate` over npm modules alone gets no fresh row, and a red one whose failures all stand on the base gets a
-failed `build` row and no `baseline_red` one, because no tool looked at a module of the footprint (ADR
+The step applies the examined-population check (`FootprintLabels`/`PopulationCheck`) to the footprint modules of the
+run's own build system, and the test-scope divergence to those modules as well. For a gate that claims tests the log
+has to name every one of those modules. For a gate that claims none, as `quality-gate`, the scope of the command decides
+in place of the log where the build system of the job, the first part of its budget key (`BuildOutputParser.buildSystem`),
+is the one of those modules, `npm` for modules that are all of the npm family and `pyproject` for modules that are all of
+the Python family: a command that names no module covers them all, and one scoped to a module covers that module, and
+only where the row states that scope. A run whose build system has no module in the footprint gets its row where its log
+names an examined module, or for a gate without tests of npm or Python by the scope of its command (ADR
 link:../../../pm-core/doc/adr/core-build/019-the-examined-population-and-the-artifact-pattern-table.adoc[`core-build/019`],
-amendments of 2026-12-27 and 2026-12-28).
+amendments of 2026-12-27, 2026-12-28 and 2027-01-01). The step writes the build system of the job in the row of a
+canonical gate and matches an already present row on it, so two jobs of one gate at one tree each keep their row (ADR
+link:../../../pm-core/doc/adr/core-build/026-a-gate-may-consist-of-several-jobs.adoc[`core-build/026`]).
 The step then applies the side-state filter, the
 uncovered-changes join with the report-staleness flag derived from the coverage report's modification time against the
 job's start, and `BaselineVerdictEngine`; it counts the diagnostics whose path lies outside the worktree root into
@@ -1009,9 +1010,9 @@ gate is a `baseline_red` row of the same `worktree_sha` that covers the modules 
 would accept (the fingerprints of the row `BaselineRedRow.fromVerdict` builds, not a second computation): the same
 failures and a subset of them write nothing, while a second red of the same tree with another base failure, and a
 debt-only red after a diagnostic red, append their own row in the same lock transaction, because the merge barrier
-reads the union of the rows. `FreshnessGate` reads the latest row alone, so a module-scoped row appended after a
-whole-tree row leaves a whole-tree requirement stale until the gate runs again, which fails closed (ADR
-`runtime-job/033`, amended 2026-12-23). `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Failing tests that the
+reads the union of the rows. `FreshnessGate` reads, for each required module, the latest row of its gate and build
+system that covers it, so a module-scoped row of another module or build system changes nothing for it and a later red
+row that covers it wins (ADR `runtime-job/033`, amended 2026-12-23; ADR `core-build/026`). `UNKNOWN` or `PARTIAL` gate coverage cannot stamp a fresh row. Failing tests that the
 baseline does not prove withhold baseline attribution and record the failed build row. The failing tests of the run are
 the measured count, or, where the parser measured none, the failing tests the summaries of the run state, added up: such a log is cut or ambiguous, the scope of a summary is not in its line, and a class summary beside the summary of a whole run is then not taken for the same tests, so the step asks for more proof rather than for less; a summary the parser dropped as a duplicate of another, equal to it in the first 100 characters of its message, is not among them (`TestCountSummaries.statedFailing`);
 the report names which of the two it read. The baseline proves them by test and not by line

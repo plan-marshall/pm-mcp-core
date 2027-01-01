@@ -88,6 +88,11 @@ public class FootprintLabels {
         BuildFamily(String buildSystem) {
             this.buildSystem = buildSystem;
         }
+
+        /** @return the id of the build system whose modules are of this family */
+        public String buildSystem() {
+            return buildSystem;
+        }
     }
 
     /**
@@ -310,6 +315,17 @@ public class FootprintLabels {
         }
         return COMMAND_SCOPED.stream()
                 .anyMatch(family -> family.buildSystem.equals(buildSystem) && families.equals(EnumSet.of(family)));
+    }
+
+    /**
+     * Whether the build system is one whose family a gate without tests is decided by the scope of its command alone.
+     *
+     * @param buildSystem the id of the build system that ran the command
+     * @return whether the build system is the one of the npm or of the Python family
+     */
+    public static boolean isCommandScopedBuildSystem(String buildSystem) {
+        Objects.requireNonNull(buildSystem, "buildSystem");
+        return COMMAND_SCOPED.stream().anyMatch(family -> family.buildSystem.equals(buildSystem));
     }
 
     /**
