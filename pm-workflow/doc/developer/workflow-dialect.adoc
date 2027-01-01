@@ -13,7 +13,7 @@ Package `de.planmarshall.workflow.dialect` states the workflow language of the p
 workflow core `de.cuioss:workflow-core` (link:../../../doc/adr/038-pm-workflow-stands-on-the-shared-workflow-core.adoc[ADR 038]).
 The core reads, prints and verifies a unit text for any dialect; the dialect names the words, clauses, step kinds,
 guard atoms and actions of one language. With the plan dialect the core reads every unit of the test resources;
-the productions it has no place for are listed under xref:#gaps[Productions without a Place].
+the pinned acceptance difference from the parser of the product is named under xref:#gaps[A Unit of Another Format].
 
 The package reads only. No caller of the product uses it: the parser, printer and verifier of the product
 (link:workflow-dsl.adoc[Workflow DSL], link:workflow-verify.adoc[Workflow Verify]) stay in force beside it. It is the
@@ -31,9 +31,9 @@ registries of the product declare. The core refuses no part of either.
 |Words
 |`PlanWords.words()`
 |The scopes of `WorkflowScope`, the unit types of `UnitType`, the relations of `LinkRelation` with their default
-forms, the outcome class `stepped_out`, the frontmatter keys, the input types `commit_message`, `path` and
-`list<path>`, the parameter types `secret` and `schema`, the placeholder `entity`, and the reserved keywords of
-`ReservedKeywords` that the core does not reserve itself.
+forms, the outcome class `stepped_out`, the frontmatter keys, the input types `text`, `commit_message`, `path` and
+`list<path>`, the parameter types `secret` and `schema`, the placeholder predicate that admits every identifier of the
+parser of the product, and the reserved keywords of `ReservedKeywords` that the core does not reserve itself.
 
 |Options
 |`PlanWords.options()`
@@ -63,6 +63,16 @@ alias; `result` with the dotted argument
 |`PrimitiveAction`
 |With the registries, one action per registered `Primitive`, read once from the `PrimitiveRegistry`: its free
 parameters (`@FreeParam`), its outcomes and whether it bounds a cycle.
+
+|Finding for another format
+|`PlanDialect`
+|`OtherFormat` with one rule id for an older and one for a newer format: `plan.format-outdated` and
+`plan.format-newer`, at the format number of the header line.
+
+|States entered by the client
+|`PlanDialect`
+|`EnteredByClient` answers yes for the abort terminals of `PlanVocabulary.ABORT_TERMINALS` (`plan.aborted` and
+`epic.aborted`), which the engine enters without a route.
 |===
 
 A step, an atom and an action are declared, not run: `enter`, `on`, `evaluate` and `run` throw
@@ -84,7 +94,8 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`workflow_header`
 |Text format of the core; clause `derived_from` (`PlanClause.DERIVED_FROM`, header line)
-|The core reads id, version and format; a format other than 1 has no place (gap 2).
+|The core reads id, version and format; a format other than 1 gets the dialect's finding: `plan.format-outdated` for
+an older and `plan.format-newer` for a newer format.
 
 |`scope_decl`
 |Word: scope (`PlanWords`)
@@ -120,11 +131,11 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`entry_decl`
 |Text format of the core
-|`Unit.entries`; the place of the keyword is read from the text.
+|`Unit.entries`; each entry carries its place in `EntryDeclaration.location`.
 
 |`entry_name`
 |Text format of the core
-|A reserved word as the name is refused by the core; `consult` stays the dialect's exception (ADR workflow-dialect/001).
+|The core holds the name against no reserved word, as the parser of the product does; any word stands there.
 
 |`migrate_decl`
 |Text format of the core
@@ -199,8 +210,9 @@ grammar. "Text format of the core" means that the core reads the production with
 |`ArgValue.Reference`, which `Projection` requires to be `slot.<name>`.
 
 |`input_type`
-|Core types; words: input types `commit_message`, `path`, `list<path>`
-|`text[…]` has no place (gap 1). The typed frontmatter comes from `UnitFrontmatterReader`.
+|Core types; words: input types `text`, `commit_message`, `path`, `list<path>`
+|`text[<low>..<high>]` is such an input type; the core hands its bounds over unread, and `UnitFrontmatterReader`
+checks them. The typed frontmatter comes from `UnitFrontmatterReader`.
 
 |`question_clause`
 |Step kind `question` (`PlanStepKind`)
@@ -224,11 +236,12 @@ grammar. "Text format of the core" means that the core reads the production with
 
 |`link_id_pattern`
 |Text format of the core
-|A reserved word as the id or its suffix is refused by the core; `consult` stays the dialect's exception (ADR workflow-dialect/001).
+|The core holds the id and its suffix against no reserved word, as the parser of the product does; any word stands
+there.
 
 |`entity_placeholder`
-|Word: placeholder `entity`
-|Another placeholder has no place (gap 3).
+|Placeholders: the predicate of `Words.Builder`
+|Every identifier the parser of the product admits, as in `detour:<other>`.
 
 |`param_list`
 |Text format of the core
@@ -398,30 +411,16 @@ verbatim clause above the scope, whose JSON `InstanceHeaderReader` reads. `front
 own fields; the typed frontmatter of the tree is the one `UnitFrontmatterReader` reads, the one owner of its rules.
 
 [#gaps]
-=== Productions without a Place
+=== A Unit of Another Format
 
-Three productions have no place in a dialect of the core today. They are reported as
-https://github.com/cuioss/cui-workflow/issues/73[cuioss/cui-workflow#73] and not built around; no unit of the test
-resources writes one. `PlanUnitReaderTest` pins each: the parser of the product reads the line, the core refuses it.
-The reserved-word and list-default gaps closed with the current workflow-core snapshot.
-
-[cols="1,3,2"]
-|===
-|Gap |Production |Rule of the core
-
-|1
-|`input_type: text[low..high]`: `text` is a keyword of the core and no type of an input.
-|`dsl.unknown-word`
-
-|2
-|A format other than 1 on the header line: the parser of the product reads the number, and `UnitValidation` answers
-an older and a newer format differently.
-|`dsl.format-version`
-
-|3
-|A placeholder other than `<entity>` in the id of a link: the parser of the product admits any identifier.
-|`dsl.unknown-word`
-|===
+One pinned acceptance difference from the parser of the product stays. A unit whose header names a format other than 1 is refused by the
+core in any case: the dialect answers through `OtherFormat`, with the rule `plan.format-outdated` for an older and
+`plan.format-newer` for a newer format. The parser of the product reads a newer format and refuses an older one as
+`STRUCTURE`; `UnitValidation` decides the two formats from the number it read. `PlanUnitReaderTest` pins the
+difference: for format 2 the parser reads the line and the core refuses it with `plan.format-newer`, and for format 0
+both refuse, the core with `plan.format-outdated`. Every other production the parser of the product reads has its
+place in the dialect: `text` is a type of an input, a placeholder is admitted by the predicate of `Words.Builder`, and
+the id of a link, its suffix and the name of an entry are held against no reserved word.
 
 == Reading a Unit
 
@@ -462,6 +461,10 @@ ids of the core:
 |`DUPLICATE_ID`
 |===
 
+The findings of the dialect for another format, `plan.format-outdated` and `plan.format-newer`, are not mapped to a
+`RefusalRule`: `PlanUnitReader` reports them as `STRUCTURE`, and `PlanUnitReader.refusingRule` names the dialect's rule
+id.
+
 === Places
 
 For every unit of the test resources the reader names the line and the column the parser names. For a text outside
@@ -476,7 +479,8 @@ them two limits hold while the bridge stands:
 
 Where the core keeps no place, or reads two texts alike, `Projection` reads the text again: the name of a link
 parameter, the lines of a call, a reserved word within a line, parentheses around a route guard, and an empty pair
-of parentheses after an action or an atom, which the core reads as no argument and the product refuses.
+of parentheses after an action or an atom, which the core reads as no argument and the product refuses. The place of
+an entry is its `EntryDeclaration.location`, never searched for in the lines.
 
 == Printing a Unit
 
@@ -510,7 +514,8 @@ for the input `actions` that is not of its type, after composition pruned the ac
 |For every unit below `src/test/resources` that is not below `dsl/malformed`, listed from the directories: the
 reader builds the tree of the parser, places included, and prints the text of the printer. For each malformed unit:
 both refuse it at the same place, by the same rule, with the rule of the core beside it. For each line of
-`Mutations`: both agree, or the line is a gap. Without one clause the comparison fails.
+`Mutations`: both agree, or the line is the pinned difference of another format. Without one clause the comparison
+fails.
 
 |`PlanDialectTest`, `PlanWordsTest`, `PrimitiveActionTest`
 |The parts of the dialect.

@@ -86,6 +86,14 @@ defects, found by the analysis of its landing and by two review threads opened a
 * The same ordinal defect existed in the decomposition path (`DecompositionChecks.toQueueRow` builds the row before any
   length check). The row's bound of 69 characters closed it there as well (PLAN-CL-76 deliverable 2 (d)).
 
+== Amendment (2027-01-01, PLAN-CL-128)
+
+The review draft now carries a `revision` (link:../../../../pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc[ADR
+core-store/185]). `ReviewCommit` requires the saved draft to have the committed draft's revision and refuses another one
+with `SettingsConflict` carrying the current revision and the current draft, instead of the earlier "the saved review
+draft differs" `IllegalStateException`. Its resume after deletion, per-item reviewed-version guard, row-before-register
+order and the other refusals stay as decided here.
+
 == Source
 
 PLAN-CL-79 deliverable 6, from the landing analysis of PLAN-CL-11 (defects M1, M2 and m2) and the review threads of

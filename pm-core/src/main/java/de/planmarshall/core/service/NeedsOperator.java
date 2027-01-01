@@ -213,6 +213,7 @@ public final class NeedsOperator {
     private static boolean fitsScope(ScopeType scope, NeedsOperatorSource.Kind kind) {
         return switch (kind) {
             case CREDENTIAL, BUNDLE_DRIFT, CLEANUP_DUE -> scope == ScopeType.MACHINE;
+            case KIT_REFUSED -> scope == ScopeType.MACHINE || scope == ScopeType.PROJECT;
             case DECISION, WAIVER_REQUEST, LANDING_FAILED, FINDINGS -> scope != ScopeType.MACHINE;
             default -> true;
         };

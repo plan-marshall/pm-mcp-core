@@ -3,10 +3,11 @@
   "$id": "https://cuioss.de/plan-marshall-mcp/schemas/review-draft.json",
   "title": "EpicReviewDraft",
   "type": "object",
-  "required": ["format_version", "register", "items", "updated_at"],
+  "required": ["format_version", "revision", "register", "items", "updated_at"],
   "additionalProperties": false,
   "properties": {
     "format_version": { "type": "integer", "const": 1 },
+    "revision": { "type": "integer", "minimum": 0, "description": "The draft's revision, raised by every write; a write names the revision it was made on and an older one is refused conflict." },
     "register": { "type": "string", "enum": ["findings", "watches"] },
     "items": {
       "type": "array",

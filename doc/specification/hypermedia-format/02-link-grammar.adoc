@@ -188,7 +188,7 @@ A parameter of type `schema[<schema_name>]` takes a JSON object as its value; th
 |`submit:intent` of the `decompose` entity (`intent:schema[epic-intent]`)
 
 |`question-answer`
-|The operator's answer to one decision: the `revision` it answers and per part the chosen `branch_key` values or the `value`, the operator's own words, and a note, or for the whole decision `none_fits` (where offered) or `later`; the channel and device are taken from the request, never from the body; definition in link:../model-work/06-envelopes-questions-deadlines.adoc#decision-structure[Model Work Specification, The Decision Structure]
+|The operator's answer to one decision: `revision`; and either `parts[]`, each with its `question_id` and its `branch_keys[]` (always a list, with one entry for a part of the type `one`) or its `value`, its `own_words` and its `note`, or, for the whole decision and instead of `parts`, `none_fits: true` or `later: true`; the channel, the device and the kind of an answer are derived by the runtime and never sent; a part is named by its `question_id`, because a stored part has no `part_key`; definition in link:../model-work/06-envelopes-questions-deadlines.adoc#decision-structure[Model Work Specification, The Decision Structure]
 |The body of the answer endpoint of the local API, from either client (link:../../../../plan-marshall-documentation/doc/specification/runtime-model/01-processes-and-transport.adoc#local-api[Runtime & Interaction Model Specification, Local API]); never a model-facing link
 
 |`vote-answer`

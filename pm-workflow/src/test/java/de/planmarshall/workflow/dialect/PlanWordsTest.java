@@ -51,10 +51,11 @@ class PlanWordsTest {
     }
 
     @Test
-    @DisplayName("names the unit types, relations with their forms, and the outcome class of the product")
+    @DisplayName("names the unit types, relations, outcome class, input types and placeholders of the product")
     void namesTheWordsOfTheLanguage() {
         var words = PlanWords.words();
 
+        // The words and identifiers are the contract of the workflow language of the product.
         assertAll(
                 () -> assertEquals(Set.of("workflow", "recipe", "subworkflow", "system", "task", "instance"),
                         words.unitTypes(), "the six unit types of the product"),
@@ -63,27 +64,30 @@ class PlanWordsTest {
                 () -> assertEquals(Form.SUBMIT, words.forms().get("submit"), "a submit link submits"),
                 () -> assertEquals(Form.NOOP, words.forms().get("next"), "a next link sends nothing"),
                 () -> assertEquals(Set.of("stepped_out"), words.outcomeClasses(), "the outcome class of the dialect"),
-                () -> assertEquals(Set.of("commit_message", "path", "list<path>"), words.inputTypes(),
-                        "the slot-bound input types"),
+                () -> assertEquals(Set.of("commit_message", "path", "list<path>", "text"), words.inputTypes(),
+                        "the registered input types"),
                 () -> assertEquals(Set.of("secret", "schema"), words.parameterTypes(), "the parameter types of the dialect"),
                 () -> assertTrue(words.placeholders().test("entity"), "the entity placeholder is named"),
-                () -> assertFalse(words.placeholders().test("other"), "another placeholder is not named"),
+                () -> assertTrue(words.placeholders().test("other"), "any identifier is a placeholder"),
+                () -> assertTrue(words.placeholders().test("state"), "a reserved word is an identifier"),
+                () -> assertFalse(words.placeholders().test("Other"), "an uppercase word is no identifier"),
+                () -> assertFalse(words.placeholders().test("other.x"), "a dotted word is no identifier"),
                 () -> assertTrue(words.frontmatterKeys().containsAll(List.of("name", "icon", "reads_config",
                         "input_default", "slot_type", "signature")), "the frontmatter keys of the product"));
     }
 
     @Test
-    @DisplayName("reserves the keywords of the product the core does not reserve itself, but not a link id")
+    @DisplayName("reserves the keywords of the product the core does not reserve itself, consult included")
     void reservesTheKeywordsOfTheProduct() {
         var reserved = PlanWords.words().reserved();
 
         assertAll(
                 () -> assertTrue(reserved.contains("job"), "a keyword of the product is reserved"),
-                () -> assertFalse(reserved.contains("consult"), "a word written as a link id is not"),
+                () -> assertTrue(reserved.contains("consult"), "consult is reserved like every other keyword"),
                 () -> assertFalse(reserved.contains("state"), "a keyword of the core is not repeated"),
                 () -> assertTrue(ReservedKeywords.ALL.containsAll(reserved), "nothing else is reserved"),
-                () -> assertTrue(ReservedKeywords.ALL.stream().allMatch(word -> reserved.contains(word)
-                                || Keywords.ALL.contains(word) || PlanWords.RESERVED_OUTSIDE_LINK_IDS.contains(word)),
+                () -> assertTrue(ReservedKeywords.ALL.stream()
+                                .allMatch(word -> reserved.contains(word) || Keywords.ALL.contains(word)),
                         "every keyword is reserved by one of the two"));
     }
 

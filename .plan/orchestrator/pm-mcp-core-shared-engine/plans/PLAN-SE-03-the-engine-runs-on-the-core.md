@@ -64,15 +64,15 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: `StateHold.holdsAt` gets the subject as it was when the step began, and is asked at every state a step enters except the one `resume` goes on from.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b StateHold.java:24-46; Passage.java:224-264
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b StateHold.java:24-46; Passage.java:224-264
 - OBSERVED: A step of the core returns the instance and the effects, and no list of the states it passed.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Step.java:47-149
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Step.java:47-149
 - OBSERVED: `Runtime.of` takes a fixed set of verified units.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Runtime.java:63
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Runtime.java:63
 - OBSERVED: pm writes ENTERED, LEFT, CALLED and RETURNED lines within one advance, LEFT with the outcome and the reason.
-  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: StatePassage.java: LEFT 143, CALLED 159, ENTERED 181, RETURNED 357
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: StatePassage.java: LEFT 143, CALLED 159, ENTERED 181, RETURNED 357
 - OBSERVED: `Step.Held` carries a reason for a call the resolver declined and none for any other hold; `Step.Unsettled` has a closed cause; an undecided guard of an act is `Step.Refused` with `GUARD_UNDECIDED`, and one on a route `Step.Unsettled`.
-  - verdict: corroborated | checked_at: 9799d9192 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Step.java:84-182; Passage.java:182-193,315-328,367-370
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Step.java:84-182; Passage.java:182-193,315-328,367-370
 
 ## Expected Surface
 

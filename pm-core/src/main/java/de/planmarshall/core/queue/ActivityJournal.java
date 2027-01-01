@@ -171,6 +171,7 @@ public final class ActivityJournal {
      */
     public void appendNext(String queueTaskId, IntFunction<ActivityEntry> entry) {
         appendNext(queueTaskId, entry, entries -> {
+        }, _ -> {
         });
     }
 
@@ -187,9 +188,29 @@ public final class ActivityJournal {
      */
     public void appendNext(String queueTaskId, IntFunction<ActivityEntry> entry,
             Consumer<List<ActivityEntry>> observer) {
+        appendNext(queueTaskId, entry, observer, _ -> {
+        });
+    }
+
+    /**
+     * Appends one entry as {@link #appendNext(String, IntFunction, Consumer)}, and calls the commit signal once the
+     * write has succeeded, before the transaction releases its locks: a lock cleanup that fails after the write does
+     * not undo the signal, so a retry resumes behind the written entry. When the journal is over its bound, a
+     * compaction rewrite can drop a text entry that the kept entries no longer hold, so the signal reports the write's
+     * result and not that every written entry survives the bound.
+     *
+     * @param queueTaskId  the task whose journal receives the entry
+     * @param entry        builds the entry from its assigned sequence
+     * @param observer     reads the entries of the journal as they stand with the new one
+     * @param onCommitted  receives the entry the write attempted to hold, before lock cleanup
+     * @throws java.io.UncheckedIOException if the journal cannot be read or written
+     */
+    public void appendNext(String queueTaskId, IntFunction<ActivityEntry> entry,
+            Consumer<List<ActivityEntry>> observer, Consumer<ActivityEntry> onCommitted) {
         var file = journalPath(queueTaskId);
         Objects.requireNonNull(entry, ENTRY_LABEL);
         Objects.requireNonNull(observer, "observer");
+        Objects.requireNonNull(onCommitted, "onCommitted");
         try {
             Files.createDirectories(file.getParent());
         } catch (IOException e) {
@@ -216,6 +237,7 @@ public final class ActivityJournal {
             } else {
                 appendLine(file, ActivityEntryCodec.write(built));
             }
+            onCommitted.accept(built);
         } catch (IOException e) {
             throw new UncheckedIOException("Activity journal cannot be written: " + file, e);
         }

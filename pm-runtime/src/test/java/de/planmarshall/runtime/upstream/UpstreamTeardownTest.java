@@ -72,7 +72,7 @@ import de.planmarshall.runtime.worker.WorkerTimers;
  * fails after its spawn ends the whole process group. Each path has its matched control.
  * <p>
  * Contract literals that stay: the signal names, the errno {@code 1} ({@code EPERM}) of a refused signal, the fixture
- * MCP script with its {@code /bin/sh} shell, argument and methods, the sleep tool and its {@code 60} seconds, the
+ * MCP script with its argument and methods, the sleep tool and its {@code 60} seconds, the
  * variable name {@code HTTPS_PROXY} and the file name of the helper's process id. The template ids, versions, worker
  * ids are generated; the directory name {@code worktree} below the generated project root is a fixture literal.
  */

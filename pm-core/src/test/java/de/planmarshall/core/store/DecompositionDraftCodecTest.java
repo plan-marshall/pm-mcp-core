@@ -41,7 +41,7 @@ class DecompositionDraftCodecTest {
 
     /** A valid draft document of one row; the literals are the wire format of the schema file. */
     private static String document(String originMember) {
-        return "{\"format_version\":1,\"run\":\"first\",\"instruction\":null,\"intent\":null,"
+        return "{\"format_version\":1,\"revision\":3,\"run\":\"first\",\"instruction\":null,\"intent\":null,"
                 + "\"rows\":[{\"plan_id\":\"plan-1\",\"replaces\":null,\"workstream_id\":null,\"prerequisites\":[],"
                 + "\"declared_surface\":{\"paths\":[\"pm-core/src/main\"],\"modules\":[\"pm-core\"]},"
                 + "\"spec_section\":\"plan-1\",\"done_when\":\"The row round-trips\",\"edited_by_operator\":false"

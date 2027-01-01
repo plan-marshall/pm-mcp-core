@@ -36,6 +36,9 @@ public record KitLevelOneReport(List<Finding> findings) {
     /** A stage of the ingestion validator would change the text, or a link leaves the skill. */
     public static final String CONTENT_REFUSED = "content_refused";
 
+    /** The files on disk are no longer the digests the registry recorded. */
+    public static final String CONTENT_CHANGED = "content_changed";
+
     /** The skill rule checker has a finding. */
     public static final String RULE_VIOLATION = "rule_violation";
 

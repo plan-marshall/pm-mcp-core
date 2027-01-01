@@ -298,7 +298,7 @@ authorization header before its credential and an
 open private-key block, from the start of its `BEGIN` line, are held back, and so is an escape sequence a later piece can still complete
 (`BuildLogText.incompleteEscapeStart`). So no part of a secret the redactor recognises is stored or announced, however the pieces cut it
 (link:../adr/workflow-chat/003-the-reply-streams-through-a-carry-over-masking-window-and-is-bounded-to-64-kib.adoc[ADR
-workflow-chat/003]). Each released piece is announced as `delta` and goes on from the pieces before; a derived step (`chat.step.tool_call`, `chat.step.tool_result`, `chat.step.file_changed`)
+workflow-chat/003]). Each released piece is announced as `delta` with `offset`, the length of the text announced before the piece in UTF-16 code units, so the pieces laid at their offsets in any order give the whole text; a derived step (`chat.step.tool_call`, `chat.step.tool_result`, `chat.step.file_changed`)
 becomes a step message key of the turn and is announced as `progress`, never the tool's or the model's words; a
 reference the reply names is collected through `referenced` and stored on the turn only at the submit
 (<<_the_act_a_reply_names>>). At the end, the submitted reply replaces the pieces
@@ -314,7 +314,7 @@ reason. In each of these cases the held rest is left out, because it may be the 
 clearing the text and steps of the attempt and announcing the turn again; a later reply never reuses an abandoned
 streaming turn. The entry points are serialized: a terminal state is persisted and the reply marked finished before
 its completion is announced; whatever arrives after the end changes nothing. A stop the port refuses throws and leaves the
-turn streaming. `ChatReplyMaskingTest` covers what a reply shows of a secret, and `ChatReplyTest` covers the order of the pieces, the split secret and a long URL
+turn streaming. `ChatReplyMaskingTest` covers what a reply shows of a secret, and `ChatReplyTest` covers the order and offsets of the pieces, the split secret and a long URL
 credential in the turn and the announcement, the step message keys, the recorded reference, the submitted reply
 replacing the pieces, the stop port asserted with EasyMock, the two failure reasons, the bound at and beyond
 64 KiB on both paths, and the restart.

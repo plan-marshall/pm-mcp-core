@@ -149,6 +149,7 @@ class LedgerTextCheckTest {
         var store = new DecompositionDraftStore(scope, new RecordingLockManager(), auditSink, clock);
         var draft = DecompositionDraft.builder()
                 .formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .revision(0L)
                 .run(Run.FIRST)
                 .instruction("bad \u200B text")
                 .intent(CoreGenerators.epicIntents().next())
@@ -160,7 +161,7 @@ class LedgerTextCheckTest {
                 .updatedAt(baseTime)
                 .build();
 
-        var thrown = assertThrows(IllegalArgumentException.class, () -> store.write(draft),
+        var thrown = assertThrows(IllegalArgumentException.class, () -> store.write(draft, 0L),
                 "The hidden text is refused by the writer");
 
         assertAll("Nothing is written by the refusing writer",

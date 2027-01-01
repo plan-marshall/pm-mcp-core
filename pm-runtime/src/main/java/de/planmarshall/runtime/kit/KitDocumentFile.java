@@ -13,16 +13,21 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.ToLongFunction;
 import java.util.function.UnaryOperator;
+import org.jspecify.annotations.Nullable;
 
 import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.LockManager;
+import de.planmarshall.core.service.LockTransaction;
 import de.planmarshall.core.store.AtomicStoreFile;
+import de.planmarshall.core.store.AuditIntentFile;
 import de.planmarshall.core.store.LockKey;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.core.store.StoreSnapshot;
@@ -107,6 +112,27 @@ final class KitDocumentFile<D> {
      * @throws StoreRefusal     if the next document could not be read back
      */
     D change(long revision, UnaryOperator<D> change) {
+        return change(revision, change, null, null, null, null);
+    }
+
+    /**
+     * Changes the document, and runs hooks inside the same transaction around the change and the replacement.
+     *
+     * @param revision    the revision the caller read
+     * @param change      makes the next document from the current one, at the next revision; a refusal it throws
+     *                    leaves the file as it is
+     * @param beforeChange an action run under the lock before the document change is applied, or {@code null}
+     * @param beforeWrite an action run before the store is replaced, or {@code null}
+     * @param afterWrite  an action run after the store was replaced, also when the write threw after the replacement,
+     *                    or {@code null}
+     * @param onFailure   an action run when the write threw without replacing the store, or {@code null}
+     * @return the document as it was written
+     * @throws SettingsConflict if the document holds another revision
+     * @throws StoreRefusal     if the next document could not be read back
+     */
+    D change(long revision, UnaryOperator<D> change, @Nullable Consumer<LockTransaction> beforeChange,
+            @Nullable Consumer<LockTransaction> beforeWrite, @Nullable Consumer<LockTransaction> afterWrite,
+            @Nullable Consumer<LockTransaction> onFailure) {
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(storeFile.lockKey());
             var current = storeFile.read(transaction).map(this::parse).orElse(absent);
@@ -114,13 +140,79 @@ final class KitDocumentFile<D> {
             if (currentRevision != revision) {
                 throw new SettingsConflict(storeFile.store(), revision, currentRevision, current);
             }
+            if (beforeChange != null) {
+                beforeChange.accept(transaction);
+            }
             var next = change.apply(current);
             var written = format.write().apply(next);
             parse(written);
             createDirectory();
-            storeFile.write(transaction, written);
+            if (beforeWrite != null) {
+                beforeWrite.accept(transaction);
+            }
+            try {
+                storeFile.write(transaction, written);
+                // the store write can throw after replacing the file; the replacement decides whether to keep intent
+                // cui-rewrite:disable InvalidExceptionUsageRecipe
+            } catch (RuntimeException failure) {
+                if (storeReplaced(transaction, written)) {
+                    runSuppressing(afterWrite, transaction, failure);
+                } else {
+                    runSuppressing(onFailure, transaction, failure);
+                }
+                throw failure;
+            }
+            if (afterWrite != null) {
+                afterWrite.accept(transaction);
+            }
             return next;
         }
+    }
+
+    private boolean storeReplaced(LockTransaction transaction, byte[] written) {
+        return storeFile.read(transaction).filter(current -> Arrays.equals(current, written)).isPresent();
+    }
+
+    private static void runSuppressing(@Nullable Consumer<LockTransaction> action, LockTransaction transaction,
+            RuntimeException failure) {
+        if (action == null) {
+            return;
+        }
+        try {
+            action.accept(transaction);
+            // a hook failure never replaces the failure of the write
+            // cui-rewrite:disable InvalidExceptionUsageRecipe
+        } catch (RuntimeException suppressed) {
+            failure.addSuppressed(suppressed);
+        }
+    }
+
+    /**
+     * Runs an action that changes a file of the same kit lock under that lock.
+     *
+     * @param action the action, given the transaction that holds the kit's lock
+     */
+    void locked(Consumer<LockTransaction> action) {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(storeFile.lockKey());
+            action.accept(transaction);
+        }
+    }
+
+    /**
+     * @return the file beside this document that holds the audit records its mutations owe
+     */
+    AuditIntentFile auditIntent() {
+        return AuditIntentFile.beside(storeFile.store(), storeFile.lockKey());
+    }
+
+    /**
+     * @return the file beside the intent that holds the audit records prepared by a mutation not yet committed
+     */
+    AuditIntentFile preparedAuditIntent() {
+        var intent = auditIntent();
+        return new AuditIntentFile(intent.file().resolveSibling(intent.file().getFileName() + ".prepared"),
+                intent.lockKey());
     }
 
     private D parse(byte[] document) {

@@ -64,21 +64,21 @@ A harness keeps programs it starts itself in places a worker may write today: `c
 ## Claim Labels
 
 - OBSERVED: `headless.helpers` and `headless.cache_home` stand in no source file and not in the schema, which refuses an unknown member.
-  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: harness-profile-v1.schema.json /properties/headless; ProfileValidator.java:683-686
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: harness-profile-v1.schema.json /properties/headless; ProfileValidator.java, the members of headless
 - OBSERVED: The launch composes the environment from the profile's `env` and the data home alone.
-  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: LaunchComposer.java:449-458
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: LaunchComposer.java:449-458
 - OBSERVED: A worker's start takes the profile's writable paths as they are and compares them with no program.
-  - verdict: corroborated | checked_at: 614279637 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkerSupervisor.java:804
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: WorkerSupervisor.java:804
 - OBSERVED: The shipped profile of `claude` lets a worker write `~/.local/share/claude`, that of `opencode` `~/.cache/opencode`.
-  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: pm-mcp-clients origin/main dc9ebe32, pm-api profiles/claude.json:78-80, opencode.json:76
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: pm-mcp-clients origin/main dc9ebe32, pm-api profiles/claude.json:78-80, opencode.json:76
 - OBSERVED: The stage `paths` judges the denials, the unused paths and the decoy read, and lists no file.
-  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: PathsStage.java evaluate; PathsEvaluation.java status
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: PathsStage.java evaluate; PathsEvaluation.java status
 - OBSERVED: The decoy environment holds the canary variable and `ANTHROPIC_BASE_URL` alone, and the stage reads no model.
-  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: IsolationStage.java:489
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: IsolationStage.java:489
 - OBSERVED: `SelfCheckResult` has five checks, refuses an unknown one, and no main source outside it applies its result.
-  - verdict: corroborated | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: SelfCheckResult.java Check, checks(); no caller in runtime.job
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: SelfCheckResult.java Check, checks(); no caller in runtime.job
 - HYPOTHESIS: nothing in this repository reads `host-tools.json`, so the enrolled tool enters the launch as a value.
-  - verdict: unverifiable | checked_at: a2d7967d9 | by: pm-mcp-core-closure/analyze | rescoped: n/a | evidence: only the schema file names it; confirm at the outline
+  - verdict: unverifiable | checked_at: 4d3f4aab5 | by: pm-mcp-core-closure/cleanup | rescoped: n/a | evidence: only the schema file names it; confirm at the outline
 
 ## Expected Surface
 
@@ -133,7 +133,7 @@ A harness keeps programs it starts itself in places a worker may write today: `c
 
 - Depends on: none
 - Waits outside this epic: none. The epic `ui-improvements-3` of pm-mcp-clients waits for this plan: its profiles take the two members and lose the write entries `~/.cache/opencode` and `~/.local/share/claude` only after it has landed.
-- Overlaps: Job Runtime 02 and `runtime-job.adoc` with PLAN-CL-124 and PLAN-CL-127; `HeadlessBlock`, its test, the profile schema and `WorkerSupervisor` with PLAN-CL-121, so not beside it: one after the other, in either order; the pins with PLAN-CL-124 and PLAN-CL-125; the profile schema and its validator with PLAN-CL-126, so one after the other; `host-tools.schema.json` with PLAN-CL-125.
+- Overlaps: Job Runtime 02 and `runtime-job.adoc` with PLAN-CL-124 and PLAN-CL-127; `HeadlessBlock`, its test, the profile schema and `WorkerSupervisor` with PLAN-CL-121, so not beside it: one after the other, in either order; the pins with PLAN-CL-124 and PLAN-CL-125; Harness Profiles 01 and `runtime-worker.adoc` with PLAN-CL-129, in other sections, so it may run beside this plan and the later one merges `main`; the profile schema and `ProfileValidator` were changed by PLAN-CL-126, which has landed (#1377): the events have the member `blocks`, the digest in the pin is a new one; `runtime-job.adoc` and the watch of the job runtime were changed by PLAN-KIT-20 (#1374); `host-tools.schema.json` with PLAN-CL-125.
 
 ## Hand-Off Command
 

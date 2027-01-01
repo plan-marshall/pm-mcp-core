@@ -9,10 +9,12 @@
  */
 package de.planmarshall.workflow.primitive;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 
 import lombok.Builder;
@@ -75,6 +77,31 @@ public class StartGate {
     /** The candidate plan id already names a live, archived or deleted plan. */
     public static final String PLAN_ID_TAKEN = "plan_id_taken";
 
+    /** The grammar of a plan slug: at most eight parts and 64 characters. */
+    private static final Pattern SLUG = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+){0,7}$");
+
+    /** A lesson-like shape a derived plan identifier must never take. */
+    private static final Pattern LESSON_SHAPE = Pattern.compile("^\\d{4}-\\d{2}-\\d{2}-\\d{2}-\\d{3,}$");
+
+    /** A UUID shape a derived plan identifier must never take. */
+    private static final Pattern UUID_SHAPE =
+            Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+
+    /** A bare hex shape a derived plan identifier must never take. */
+    private static final Pattern HEX_SHAPE = Pattern.compile("^[0-9a-f]{12,}$");
+
+    /** The entry form a derived plan identifier must never take. */
+    private static final Pattern ENTRY_SHAPE = Pattern.compile("^ent-[0-9a-f]{8,32}$");
+
+    /** The greatest number of hyphen-separated parts of an identifier. */
+    private static final int MAX_PARTS = 8;
+
+    /** The greatest length of an identifier. */
+    private static final int MAX_LENGTH = 64;
+
+    /** The greatest number of free alternatives searched before the refusal offers none. */
+    private static final int MAX_ALTERNATIVE_ATTEMPTS = 999;
+
     /** The candidate plan id equals a non-terminal queue row of an epic. */
     public static final String EPIC_POINTER_MISMATCH = "epic_pointer_mismatch";
 
@@ -101,6 +128,18 @@ public class StartGate {
 
     /** The project's landing in force is {@code landing.files}, which does not commit. */
     public static final String LANDING_NOT_COMMITTING = "landing_not_committing";
+
+    /**
+     * Whether the start's identifier can be changed by the operator, so a free alternative may be offered.
+     *
+     * @since 0.1
+     */
+    public enum IdentifierMutability {
+        /** The operator may change the identifier. */
+        CHANGEABLE,
+        /** The identifier cannot be changed: a recipe's, a pull request's, an epic row's. */
+        FIXED
+    }
 
     /**
      * The operator's requested start.
@@ -265,13 +304,16 @@ public class StartGate {
     /**
      * The start or the re-check is refused with its reason.
      *
-     * @param reason  the closed reason code
-     * @param file    the configuration file the refusal names; {@code null} where the cause names none
-     * @param detail  the detail the operator or the caller reads; {@code null} where the reason is enough
+     * @param reason      the closed reason code
+     * @param file        the configuration file the refusal names; {@code null} where the cause names none
+     * @param detail      the detail the operator or the caller reads; {@code null} where the reason is enough
+     * @param alternative for {@link #PLAN_ID_TAKEN} of a changeable identifier, a free alternative the server
+     *                    derived from the identifier; {@code null} otherwise
      * @since 0.1
      */
     @Builder
-    public record Refused(String reason, @Nullable String file, @Nullable String detail) implements Decision {
+    public record Refused(String reason, @Nullable String file, @Nullable String detail,
+    @Nullable String alternative) implements Decision {
 
         /** @throws NullPointerException if the reason is {@code null} */
         public Refused {
@@ -350,12 +392,38 @@ public class StartGate {
             return projectAndConfig;
         }
         var identifier = input.planId();
-        if (identifier != null) {
-            var location = input.planLocation().locate(identifier);
-            if (location != PlanLocationPort.Location.FREE) {
-                return Refused.builder().reason(PLAN_ID_TAKEN).detail(takenDetail(identifier, location)).build();
-            }
+        var identifierRefusal = identifierRefusal(input, identifier);
+        if (identifierRefusal != null) {
+            return identifierRefusal;
         }
+        var queueRefusal = queueRefusal(input, identifier);
+        if (queueRefusal != null) {
+            return queueRefusal;
+        }
+        var inputRefusal = inputRefusal(input);
+        if (inputRefusal != null) {
+            return inputRefusal;
+        }
+        return projectAndConfig;
+    }
+
+    @Nullable
+    private static Refused identifierRefusal(RecheckInput input, @Nullable String identifier) {
+        if (identifier == null) {
+            return null;
+        }
+        var location = input.planLocation().locate(identifier);
+        if (location == PlanLocationPort.Location.FREE) {
+            return null;
+        }
+        var alternative = location == PlanLocationPort.Location.UNREADABLE ? null
+                : freeAlternative(identifier, input).orElse(null);
+        return Refused.builder().reason(PLAN_ID_TAKEN)
+                .detail(takenDetail(identifier, location, alternative)).alternative(alternative).build();
+    }
+
+    @Nullable
+    private static Refused queueRefusal(RecheckInput input, @Nullable String identifier) {
         if (input.lifecycle() == LifecycleState.LIFECYCLE_CLOSED) {
             return Refused.builder().reason(LIFECYCLE_CLOSED).build();
         }
@@ -366,6 +434,11 @@ public class StartGate {
         if (input.fromEpicRow() && !input.epicRowLaunchable()) {
             return Refused.builder().reason(ROW_NOT_LAUNCHABLE).build();
         }
+        return null;
+    }
+
+    @Nullable
+    private static Refused inputRefusal(RecheckInput input) {
         var sources = sourceRefusal(input.manifest(), input.missingSourceIds());
         if (sources.isPresent()) {
             return sources.get();
@@ -376,11 +449,7 @@ public class StartGate {
         if (input.prHeadRefusal() != null) {
             return Refused.builder().reason(input.prHeadRefusal()).detail("pull_request").build();
         }
-        var localChanges = localChangesRefusal(input);
-        if (localChanges != null) {
-            return localChanges;
-        }
-        return projectAndConfig;
+        return localChangesRefusal(input);
     }
 
     @Nullable
@@ -455,6 +524,85 @@ public class StartGate {
     }
 
     /**
+     * @param planId      the taken plan id
+     * @param location    where it was found
+     * @param alternative the free alternative, or {@code null} when none was derived
+     * @return the detail of {@link #PLAN_ID_TAKEN} naming the alternative when one exists
+     */
+    static String takenDetail(String planId, PlanLocationPort.Location location, @Nullable String alternative) {
+        var detail = takenDetail(planId, location);
+        return alternative == null ? detail : detail + "; free: " + alternative;
+    }
+
+    /**
+     * Derives the first free alternative from a taken identifier: a short number behind the name, inside the slug
+     * grammar (at most eight hyphen-separated parts and 64 characters, so the end of a long name gives way),
+     * free by the same tests as the first; numbers 1 to 999 are tried, and after 999 taken candidates the refusal offers
+     * none. An identifier that cannot be changed (a recipe's, a pull request's, that of an epic's row; {@link
+     * IdentifierMutability#FIXED}) or a place that cannot be read gets none.
+     */
+    private static Optional<String> freeAlternative(String identifier, RecheckInput input) {
+        if (input.mutability() == IdentifierMutability.FIXED || input.fromEpicRow()) {
+            return Optional.empty();
+        }
+        var waiting = input.epicQueueRows().nonTerminalPlanIds();
+        for (var number = 1; number <= MAX_ALTERNATIVE_ATTEMPTS; number++) {
+            var candidate = candidate(identifier, number);
+            if (candidate.isEmpty()) {
+                return Optional.empty();
+            }
+            var location = input.planLocation().locate(candidate.get());
+            if (location == PlanLocationPort.Location.UNREADABLE) {
+                return Optional.empty();
+            }
+            if (location == PlanLocationPort.Location.FREE && !waiting.contains(candidate.get())) {
+                return candidate;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> candidate(String identifier, int number) {
+        var suffix = "-" + number;
+        var parts = new ArrayList<String>();
+        for (var part : identifier.split("-", -1)) {
+            if (!part.isEmpty()) {
+                parts.add(part);
+            }
+        }
+        while (parts.size() > MAX_PARTS - 1) {
+            parts.removeLast();
+        }
+        if (parts.isEmpty()) {
+            return Optional.empty();
+        }
+        var base = String.join("-", parts);
+        var maxBase = MAX_LENGTH - suffix.length();
+        if (base.length() > maxBase) {
+            base = base.substring(0, maxBase);
+        }
+        while (base.endsWith("-")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        if (base.isEmpty()) {
+            return Optional.empty();
+        }
+        var candidate = base + suffix;
+        return offerable(candidate) ? Optional.of(candidate) : Optional.empty();
+    }
+
+    private static boolean offerable(String candidate) {
+        return SLUG.matcher(candidate).matches()
+                && !candidate.startsWith("baseline-")
+                && !candidate.startsWith("agent-")
+                && !candidate.startsWith("execution-context")
+                && !LESSON_SHAPE.matcher(candidate).matches()
+                && !UUID_SHAPE.matcher(candidate).matches()
+                && !HEX_SHAPE.matcher(candidate).matches()
+                && !ENTRY_SHAPE.matcher(candidate).matches();
+    }
+
+    /**
      * Maps a lesson's resolution to the re-check's refusal reason, from the shipped refusals of
      * {@code LessonStore.claim}: {@code RETIRED}, {@code CLAIMED}, and every resolution state that is not
      * {@code found}. No new refusal state is added.
@@ -490,6 +638,7 @@ public class StartGate {
      * @param planLocation      the plan-location port
      * @param epicQueueRows     the non-terminal epic-row port
      * @param fromEpicRow       whether the plan starts from an epic row
+     * @param mutability        whether the identifier can be changed; a fixed identifier gets no free alternative
      * @param epicRowLaunchable whether the epic row is still launchable; read only for an epic-row start
      * @param lifecycle         the lifecycle gate's fact
      * @param manifest          the entry's source manifest
@@ -503,7 +652,8 @@ public class StartGate {
     @Builder
     public record RecheckInput(Act act, MachineOnboarding onboarding, ProjectFacts project, ConfigFacts config,
     boolean fromLocalChanges, @Nullable String planId, PlanLocationPort planLocation,
-    EpicQueueRowPort epicQueueRows, boolean fromEpicRow, boolean epicRowLaunchable, LifecycleState lifecycle,
+    EpicQueueRowPort epicQueueRows, boolean fromEpicRow, IdentifierMutability mutability,
+    boolean epicRowLaunchable, LifecycleState lifecycle,
     SourceManifest manifest, Set<String> missingSourceIds, @Nullable String lessonRefusal,
     @Nullable String prHeadRefusal, boolean localChangesEmpty, String landing) {
 
@@ -520,6 +670,7 @@ public class StartGate {
             Objects.requireNonNull(config, "config");
             Objects.requireNonNull(planLocation, "planLocation");
             Objects.requireNonNull(epicQueueRows, "epicQueueRows");
+            Objects.requireNonNull(mutability, "mutability");
             Objects.requireNonNull(lifecycle, "lifecycle");
             Objects.requireNonNull(manifest, "manifest");
             missingSourceIds = Set.copyOf(Objects.requireNonNull(missingSourceIds, "missingSourceIds"));

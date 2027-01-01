@@ -1046,6 +1046,16 @@ settlement runs `CHANGE_LEDGER_ROW` regardless of a failed `WORKER_QUEUE_TASK` o
 failed `FATE` still skips every later step including cleanup); the runner logs each skipped step as
 `PM_RUNTIME-169` and the recovery names the skipped steps in its failure report (ADR `runtime-job/037`).
 
+== The Installation Digest
+
+`InstallationDigest` computes the digest of what a local upstream server template's pin names, usable from other
+packages: `executable(file)` hashes the file with links resolved; `packageInstallation(prefix)` lists every regular
+file and symbolic link below the prefix, in unsigned UTF-8 byte order of the relative paths, the path, a zero byte, the
+SHA-256 of the file's content or of the link's target text in lowercase hexadecimal, and a line feed. Links are never
+followed; the walk is bounded at 100,000 entries; a special file, an unreadable file or directory, and a shared
+installation prefix (the closed list of `InstallationDigest.isSharedPrefix`) are refused with a closed reason
+(link:../adr/runtime-job/048-the-installation-digest-and-the-verification-window.adoc[ADR runtime-job/048]).
+
 == Specification Tracing
 
 _Requirements:_ link:{req}/06-execution.adoc#PM-EXEC-1[PM-EXEC-1], link:{req}/06-execution.adoc#PM-EXEC-2[PM-EXEC-2], link:{req}/06-execution.adoc#PM-EXEC-3[PM-EXEC-3], link:{req}/06-execution.adoc#PM-EXEC-4[PM-EXEC-4], link:{req}/08-security.adoc#PM-SEC-2[PM-SEC-2], link:{req}/12-testing.adoc#PM-TEST-5[PM-TEST-5]

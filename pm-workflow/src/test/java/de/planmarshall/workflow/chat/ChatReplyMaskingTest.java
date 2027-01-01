@@ -9,6 +9,7 @@
  */
 package de.planmarshall.workflow.chat;
 
+import static org.easymock.EasyMock.anyInt;
 import static org.easymock.EasyMock.anyObject;
 import static org.easymock.EasyMock.anyString;
 import static org.easymock.EasyMock.createNiceMock;
@@ -71,7 +72,7 @@ class ChatReplyMaskingTest {
         ChatReplyStopPort stopPort = createNiceMock(ChatReplyStopPort.class);
         expect(stopPort.stop(anyObject())).andReturn(new StopResult.Stopped()).anyTimes();
         ChatReply.Events events = createNiceMock(ChatReply.Events.class);
-        events.delta(anyObject(), anyObject(), anyString());
+        events.delta(anyObject(), anyObject(), anyString(), anyInt());
         expectLastCall().andAnswer(() -> deltas.add((String) getCurrentArguments()[2])).anyTimes();
         ChatActReference.OfferedActs offered = createNiceMock(ChatActReference.OfferedActs.class);
         replay(stopPort, events, offered);

@@ -45,6 +45,10 @@ import de.planmarshall.core.testing.assertions.SchemaPins.Pin;
  * <li>{@code de/planmarshall/core/store/review-draft.schema.json}: adds the disposition's {@code trigger} and the drafted
  * row's shape under {@code format_version: 1} per standing rule R13 — decided by ADR
  * {@code pm-core/doc/adr/core-store/121-the-review-draft-carries-the-watch-trigger-and-the-drafted-row-with-its-section-text.adoc}.</li>
+ * <li>{@code de/planmarshall/core/store/decomposition-draft.schema.json} and {@code review-draft.schema.json}: add the
+ * required {@code revision} under {@code format_version: 1} per standing rule R13 — decided by ADR
+ * {@code pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc}, for
+ * PLAN-CL-128 deliverables 1 and 3.</li>
  * <li>{@code de/planmarshall/core/role/qualification/qualification-record.schema.json}: drops the required
  * {@code missed_sources} in place under {@code format_version: 1}; no record of the old shape is shipped, because the
  * daemon does not grade yet. The two schemas of the corpus sources left {@code pm-core} for the repository
@@ -233,7 +237,7 @@ class ConfigFileKindPinTest {
                         "2901ca7066088f41d614ff5fd9ef0cb636a1dd285cc056856831c21aba0c15d7"));
         pins.put("de/planmarshall/core/catalogue/server-template-v1.schema.json",
                 Pin.unversioned("a server-template record is a type plus validator, not a versioned file kind",
-                        "0ac0859fada2d51cb352d6028d658fbe56160c4cb573318981951edda3228221"));
+                        "aebb53c71da485c4ade3228cf7ba77362d029a79908056a6f819415fa8c700b5"));
         pins.put("de/planmarshall/core/config/config-build-map.schema.json",
                 Pin.of("9350122fc1cabee3e7d3dc598767be3aadb647fc64b46125ab60f331c9b9d70f"));
         pins.put("de/planmarshall/core/config/config-domains.schema.json",
@@ -269,8 +273,9 @@ class ConfigFileKindPinTest {
                 Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version",
                         "8fcb517bd0b0ce190ebe7ade29abd3614b437c0a68b524f334c51f259a5e44bb"));
         pins.put("de/planmarshall/core/profile/harness-profile-v1.schema.json",
-                Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version",
-                        "7eb888ddcfc28e8bb0f0b9d7e3b8f46981f2260b7822a155cf99959c5b0bad1f"));
+                Pin.unversioned("a harness profile is a published contract pinned by schema_version, not format_version;"
+                        + " amended by ADR core-profile/030",
+                        "d57dac85464ff512df28f57acfe5335ccbf51aff51ecd491a2a52a6838e472c3"));
         pins.put("de/planmarshall/core/queue/activity-entry.schema.json",
                 Pin.changed("pm-core/doc/adr/core-queue/015-the-call-id-is-an-optional-member-left-out-when-absent.adoc",
                         "280cc03652a95bf17ebfa32d2bd84ef5e240477f6119c7a1403624a43a9c192a"));
@@ -328,8 +333,8 @@ class ConfigFileKindPinTest {
                 Pin.changed("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
                         "58cdd5e9966753881c4a1b19b61ed43582a03d53b63774f3270ae1ce5f776d8f"));
         pins.put("de/planmarshall/core/store/decomposition-draft.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
-                        "ab9aedf43c096be17b08b75a94391d26b5ed2dbbf5d878fcc2d8a527288401bf"));
+                Pin.changed("pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc",
+                        "58ab7091adcec41f8efc743d4e3440f43a6d463462fd335a4d86be31be799427"));
         pins.put("de/planmarshall/core/store/derived-facts.schema.json",
                 Pin.of("53cc6189d71c9b03bb4fbae6d07cead818fc5bd40e17e6431790f0183ec8bf41"));
         pins.put("de/planmarshall/core/store/epic-intent-v1.schema.json",
@@ -424,8 +429,8 @@ class ConfigFileKindPinTest {
         pins.put("de/planmarshall/core/store/merge-queue.schema.json",
                 Pin.of("459e215be12db62bf8c22da288b2866ed31601f9e0b90cf33e6bc91493eafc47"));
         pins.put("de/planmarshall/core/store/review-draft.schema.json",
-                Pin.changed("pm-core/doc/adr/core-store/157-the-chat-origin-is-one-closed-object-on-every-record-a-chat-led-to.adoc",
-                        "0b8fd6f46931ffbc9e98a5571cf83c905977ea97a156a1bebebe0a28844694dc"));
+                Pin.changed("pm-core/doc/adr/core-store/185-the-epic-drafts-carry-a-revision-and-refuse-a-stale-write.adoc",
+                        "ede16150f833e08458b4acb138bee93cb1b358ebeb154d5bc24c48d050355903"));
         pins.put("de/planmarshall/core/store/sanity-dependencies.schema.json",
                 Pin.of("196ff69b16b928fa58e780a8e172017e8fa4451af2c4bf1e40c1e1699739134e"));
         pins.put("de/planmarshall/core/store/sanity-markers.schema.json",

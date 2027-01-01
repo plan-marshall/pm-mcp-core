@@ -12,6 +12,9 @@ package de.planmarshall.runtime.start;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 
 /**
  * A component that joins the {@link RuntimeDrain}: jobs, workers, the LSP pool and the web listener
@@ -38,10 +41,66 @@ import java.util.List;
  */
 public interface DrainParticipant {
 
+    /** The closed kind of a piece of work a participant still runs. */
+    enum Kind {
+
+        /** A job of the job runner. */
+        JOB("job"),
+        /** A queue task a worker holds. */
+        TASK("task"),
+        /** A local upstream MCP server instance. */
+        SERVER("server");
+
+        private final String wireName;
+
+        Kind(String wireName) {
+            this.wireName = wireName;
+        }
+
+        /** @return the wire name of the kind */
+        public String wireName() {
+            return wireName;
+        }
+    }
+
+    /**
+     * One piece of work that still runs during the drain: its kind, its id and, where it has one, its scope. It names
+     * no command line and no path.
+     *
+     * @param kind  the kind of the work
+     * @param id    the id of the work: a job id, a queue task id or a server instance id
+     * @param scope the scope the work belongs to, or {@code null} where it has none or it is not nameable without a
+     *              path
+     * @since 0.1
+     */
+    record Running(Kind kind, String id, @Nullable String scope) {
+
+        /**
+         * @throws NullPointerException     if the kind or the id is {@code null}
+         * @throws IllegalArgumentException if the id is blank
+         */
+        public Running {
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(id, "id");
+            if (id.isBlank()) {
+                throw new IllegalArgumentException("A running work id is not blank");
+            }
+        }
+    }
+
     /**
      * @return the name of the participant in the log and in the drain outcome
      */
     String name();
+
+    /**
+     * Reads what of this participant still runs, for the draining status and the drain's announcements: per item its
+     * kind, its id and its scope where it has one, never a command line or a path. An empty answer means the
+     * participant cannot be read; it makes the list incomplete and holds no drain up.
+     *
+     * @return the running work, or empty when the participant cannot be read
+     */
+    Optional<List<Running>> running();
 
     /**
      * Stops admitting new work: no job is admitted and no task offered any more.

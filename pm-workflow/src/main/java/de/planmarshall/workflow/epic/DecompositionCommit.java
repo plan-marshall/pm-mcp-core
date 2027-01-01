@@ -9,9 +9,15 @@
  */
 package de.planmarshall.workflow.epic;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,18 +27,22 @@ import java.util.Optional;
 
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.store.DecompositionDraft;
 import de.planmarshall.core.store.DecompositionDraft.Row;
 import de.planmarshall.core.store.DecompositionDraftStore;
 import de.planmarshall.core.store.EpicHeader;
+import de.planmarshall.core.store.EpicHeaderCodec;
 import de.planmarshall.core.store.EpicHeaderStore;
 import de.planmarshall.core.store.EpicQueueRow;
+import de.planmarshall.core.store.EpicQueueRowCodec;
 import de.planmarshall.core.store.EpicQueueStore;
 import de.planmarshall.core.store.EpicSpec;
 import de.planmarshall.core.store.JournalScope;
 import de.planmarshall.core.store.LockKey;
+import de.planmarshall.core.store.StoreDigest;
 import de.planmarshall.core.store.StoreRefusal;
 import de.planmarshall.workflow.task.PlanActRefusal;
 
@@ -181,12 +191,17 @@ public final class DecompositionCommit {
 
     /**
      * Commits the agreed draft to the ledger and deletes the draft last. The whole commit runs under one epic lock
-     * transaction, and the draft must pass every {@link DecompositionChecks} check and the ready condition.
+     * transaction. The revision the operator agreed to is {@code draft.revision()}; the draft is read from the store
+     * itself, and a stored draft of another revision is refused {@link SettingsConflict} with nothing written and the
+     * draft left as it is. A repeated commit whose draft is already deleted and whose ledger holds the agreed draft is
+     * read as done.
      *
-     * @param draft the agreed decomposition draft
+     * @param draft the agreed decomposition draft, naming the revision the operator agreed to
      * @param view  the workspace the declared surfaces resolve against
      * @return the header as written
-     * @throws IllegalStateException if a check fails, the draft is not ready, the epic is ended, or a row is not staged
+     * @throws SettingsConflict     if the stored draft holds another revision than the agreed one
+     * @throws IllegalStateException if a check fails, the draft is not ready, the epic is ended, a row is not staged or
+     *                               no stored draft exists and the ledger does not hold the agreed draft
      * @throws StoreRefusal          if the header or a row is absent or unreadable
      */
     public EpicHeader commit(DecompositionDraft draft, WorkspaceView view) {
@@ -194,30 +209,143 @@ public final class DecompositionCommit {
         Objects.requireNonNull(view, "view");
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(epicLock);
+            drafts.recover(transaction);
+            var stored = drafts.read();
+            if (stored.isPresent() && stored.get().revision() != draft.revision()) {
+                throw new SettingsConflict(drafts.store(), draft.revision(), stored.get().revision(), stored.get());
+            }
             var current = headers.read().orElseThrow(() -> StoreRefusal.absent(headers.store(),
                     EpicHeader.FORMAT_VERSION));
-            var checks = DecompositionChecks.check(draft,
+            if (stored.isEmpty()) {
+                if (!drafts.committedMatches(draft, ledgerWitness(current, draft)) || !allApplied(draft, current)) {
+                    throw new IllegalStateException("No saved decomposition draft exists for the commit");
+                }
+                return current;
+            }
+            var agreed = stored.get();
+            var checks = DecompositionChecks.check(agreed,
                     new DecompositionChecks.Context(epicLock.id(), current, queue.list().rows(), view));
             if (!checks.agreeOffered()) {
                 throw new IllegalStateException(DecompositionSubmits.DECOMPOSITION_NOT_READY + ": "
                         + checks.findings());
             }
-            validateRows(draft);
-            validateSections(draft);
+            validateRows(agreed);
+            validateSections(agreed);
             var now = clock.instant();
-            var written = writeHeader(draft);
+            var written = writeHeader(agreed);
             after(Step.HEADER);
-            writeRows(draft, now);
+            writeRows(agreed, now);
             after(Step.QUEUE_ROWS);
-            dropRows(draft, now);
+            dropRows(agreed, now);
             PrerequisiteHolds.lift(queue, now);
             after(Step.DROPPED_ROWS);
-            writeSections(draft);
+            writeSections(agreed);
             after(Step.SECTIONS);
-            drafts.delete();
+            drafts.delete(ledgerWitness(written, agreed));
             after(Step.DRAFT_DELETE);
             return written;
         }
+    }
+
+    private String ledgerWitness(EpicHeader header, DecompositionDraft draft) {
+        var bytes = new ByteArrayOutputStream();
+        bytes.writeBytes(EpicHeaderCodec.write(header));
+        for (var planId : witnessPlanIds(draft)) {
+            var row = queue.read(planId);
+            if (row.isPresent()) {
+                bytes.writeBytes(EpicQueueRowCodec.write(row.get()));
+            } else {
+                bytes.write(0);
+            }
+        }
+        try {
+            if (Files.exists(specFile)) {
+                bytes.writeBytes(Files.readAllBytes(specFile));
+            }
+        } catch (IOException e) {
+            throw new UncheckedIOException("The epic specification cannot be read for the commit witness: " + specFile, e);
+        }
+        return StoreDigest.of(bytes.toByteArray()).sha256();
+    }
+
+    private static List<String> witnessPlanIds(DecompositionDraft draft) {
+        var planIds = new ArrayList<String>();
+        for (var row : draft.rows()) {
+            planIds.add(row.planId());
+        }
+        planIds.addAll(draft.dropped());
+        return planIds;
+    }
+
+    private boolean allApplied(DecompositionDraft draft, EpicHeader current) {
+        if (draft.rows().isEmpty() || !headerApplied(draft, current)) {
+            return false;
+        }
+        for (var row : draft.rows()) {
+            if (!rowApplied(row)) {
+                return false;
+            }
+        }
+        for (var planId : draft.dropped()) {
+            if (!droppedApplied(planId)) {
+                return false;
+            }
+        }
+        return sectionsApplied(draft);
+    }
+
+    private static boolean headerApplied(DecompositionDraft draft, EpicHeader current) {
+        var intent = draft.intent() != null ? draft.intent() : current.intent();
+        if (intent == null || !intent.equals(current.intent())) {
+            return false;
+        }
+        if (!mergedWorkstreams(current.workstreams(), draft.workstreams()).equals(current.workstreams())) {
+            return false;
+        }
+        return current.lifecycle() == EpicHeader.Lifecycle.ACTIVE;
+    }
+
+    private boolean rowApplied(Row row) {
+        var existing = queue.read(row.planId());
+        if (existing.isEmpty()) {
+            return false;
+        }
+        var committed = existing.get();
+        if (committed.status() != EpicQueueRow.Status.STAGED || !sameFields(committed, row)) {
+            return false;
+        }
+        return originApplied(row, committed);
+    }
+
+    private static boolean originApplied(Row row, EpicQueueRow committed) {
+        if (row.replaces() == null) {
+            return Objects.equals(committed.origin(), row.origin());
+        }
+        return row.origin() == null || Objects.equals(committed.origin(), row.origin());
+    }
+
+    private boolean droppedApplied(String planId) {
+        var existing = queue.read(planId);
+        return existing.isPresent() && existing.get().status() == EpicQueueRow.Status.RETIRED;
+    }
+
+    private boolean sectionsApplied(DecompositionDraft draft) {
+        var sections = EpicSpec.read(specFile);
+        for (var entry : draft.sections().entrySet()) {
+            if (!canonicalSection(entry.getValue()).equals(sections.get(entry.getKey()))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static String canonicalSection(String sectionText) {
+        var lines = sectionText.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
+        var to = lines.length;
+        while (to > 0 && lines[to - 1].isBlank()) {
+            to--;
+        }
+        return String.join("\n", Arrays.copyOfRange(lines, 0, to));
     }
 
     private void validateRows(DecompositionDraft draft) {

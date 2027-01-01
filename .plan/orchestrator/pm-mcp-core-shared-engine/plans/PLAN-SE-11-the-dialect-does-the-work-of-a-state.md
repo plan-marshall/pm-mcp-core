@@ -63,12 +63,13 @@ One pull request. One commit per deliverable, unless one says otherwise. Each de
 ## Claim Labels
 
 - OBSERVED: A step of the core returns the instance and the effects, and no list of the states it passed.
-  - verdict: corroborated | checked_at: e53ca6935 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Step.java:47-149
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Step.java:47-149
 - OBSERVED: `PrimitiveAction.run`, `PlanAtom.evaluate`, `PlanStepKind.enter` and `PlanStepKind.on` throw, because PLAN-SE-01 wrote them for reading (`landings/PLAN-SE-01.md`).
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: PlanAtom.java:122; PlanStepKind.java:159,164; PrimitiveAction.java:95
 - OBSERVED: The core asks the input resolver, for each input it binds that the call leaves out or writes as a name, first whether it declines and then for the value, and holds the value against the type; a value of another type ends the step `Unsettled`.
-  - verdict: corroborated | checked_at: 9799d9192 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b Passage.java:358-390; CallsCheck.java isOwed, fits, binds; CallBinding.java resolve, resolveSlot, validate
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b Passage.java:358-390; CallsCheck.java isOwed, fits, binds; CallBinding.java resolve, resolveSlot, validate
 - OBSERVED: The core takes the grant of a `GuardClause` as one more term of an `and` with the expression, and a `NotHeld` without a declared reason key as a fault.
-  - verdict: corroborated | checked_at: 9799d9192 | by: pm-mcp-core-shared-engine/analyze | rescoped: n/a | evidence: cui-workflow@60b736b GuardDecision.java of, clause, all; GuardEvaluator.java evaluate(GuardSpec, GuardFacts)
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-shared-engine/cleanup | rescoped: n/a | evidence: cui-workflow@60b736b GuardDecision.java of, clause, all; GuardEvaluator.java evaluate(GuardSpec, GuardFacts)
 
 ## Expected Surface
 

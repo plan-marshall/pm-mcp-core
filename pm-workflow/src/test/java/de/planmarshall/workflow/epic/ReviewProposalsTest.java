@@ -285,9 +285,9 @@ class ReviewProposalsTest {
     void submitKeepsDispositionsAndAddsNewOpenItems() {
         var decided = openFinding();
         var reviewed = EpicRegisterItemCodec.version(decided);
-        var before = new ReviewDraft(ReviewDraft.FORMAT_VERSION, Register.FINDINGS,
+        var before = new ReviewDraft(ReviewDraft.FORMAT_VERSION, 0L, Register.FINDINGS,
                 List.of(new Item(decided.itemId(), null, Disposition.keep(), reviewed, null)), at.minusSeconds(1));
-        drafts.write(before);
+        drafts.write(before, 0L);
         var later = openFinding();
 
         var result = proposals().submit(Register.FINDINGS, List.of(proposal(later, PROMOTE)));
@@ -489,14 +489,14 @@ class ReviewProposalsTest {
         var keep = openFinding();
         var drop = openFinding();
         var reason = text(10, 60);
-        var draft = new ReviewDraft(ReviewDraft.FORMAT_VERSION, Register.FINDINGS, List.of(
+        var draft = new ReviewDraft(ReviewDraft.FORMAT_VERSION, 0L, Register.FINDINGS, List.of(
                         new Item(keep.itemId(), null, Disposition.keep(), EpicRegisterItemCodec.version(keep), null),
                         new Item(drop.itemId(), null, Disposition.drop(reason), EpicRegisterItemCodec.version(drop), null)),
                 at);
-        drafts.write(draft);
+        var written = drafts.write(draft, 0L);
         var view = new WorkspaceView(Set.of(), Map.of(), Set.of());
 
-        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(draft, view);
+        new ReviewCommit(ledgerDirectory, scope, locks, auditSink, clock, null, false).commit(written, view);
 
         assertAll("the finished review",
                 () -> assertEquals(State.KEPT, registerStore.item(keep.itemId()).orElseThrow().state(),

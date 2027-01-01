@@ -11,6 +11,7 @@ package de.planmarshall.core.store;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.NoSuchFileException;
@@ -22,6 +23,7 @@ import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
+import de.planmarshall.core.config.SettingsConflict;
 import de.planmarshall.core.service.AuditSink;
 import de.planmarshall.core.service.LockManager;
 import de.planmarshall.core.service.LockTransaction;
@@ -47,6 +49,8 @@ public final class ReviewDraftStore {
     /** The name of the review draft document below the epic's machine directory. */
     public static final String FILE_NAME = "review.json";
 
+    /** The durable counter of the last revision a review draft of the epic held, below the machine directory. */
+    public static final String REVISION_FILE_NAME = "review-revision";
 
     private final JournalScope scope;
     private final LockManager lockManager;
@@ -89,22 +93,86 @@ public final class ReviewDraftStore {
     }
 
     /**
-     * Writes the draft in one scope transaction on the epic lock.
+     * Writes the draft in one scope transaction on the epic lock at the revision after the one the write names.
      *
-     * @param draft the draft to write
+     * @param draft    the draft to write; its revision is replaced by the assigned one
+     * @param revision the revision the write was made on; 0 for the first write of a draft
+     * @return the draft as written, at its assigned revision
+     * @throws SettingsConflict        if the stored draft holds another revision than {@code revision}, carrying the
+     *                                 current revision and the current draft
      * @throws IllegalArgumentException if a free text of the draft holds a hidden character
      * @throws UncheckedIOException     if the directory or the journal cannot be written
      */
-    public void write(ReviewDraft draft) {
+    public ReviewDraft write(ReviewDraft draft, long revision) {
         Objects.requireNonNull(draft, "draft");
         requireNoHiddenCharacters(draft);
         try (var transaction = lockManager.openTransaction()) {
             transaction.acquire(scope.lockKey());
+            recover(transaction);
+            var current = readStored();
+            var lastIssued = lastIssuedRevision();
+            var currentRevision = current.map(ReviewDraft::revision).orElse(lastIssued);
+            if (currentRevision != revision) {
+                throw new SettingsConflict(store(), revision, currentRevision, current.orElse(null));
+            }
+            var next = nextRevision(Math.max(currentRevision, lastIssued));
+            var written = withRevision(draft, next);
             ensureDirectory();
             var scopeTransaction = ScopeTransaction.open(transaction, scope, auditSink, clock);
-            scopeTransaction.replace(FILE_NAME, ReviewDraftCodec.write(draft));
+            scopeTransaction.replace(FILE_NAME, ReviewDraftCodec.write(written));
+            scopeTransaction.replace(REVISION_FILE_NAME, Long.toString(next).getBytes(StandardCharsets.UTF_8));
             scopeTransaction.commit();
+            return written;
         }
+    }
+
+    /**
+     * @return the revision of the stored draft, or the durable last revision while no draft exists
+     */
+    public long currentRevision() {
+        try (var transaction = lockManager.openTransaction()) {
+            transaction.acquire(scope.lockKey());
+            recover(transaction);
+            return readStored().map(ReviewDraft::revision).orElseGet(this::lastIssuedRevision);
+        }
+    }
+
+    private Optional<ReviewDraft> readStored() {
+        return StoreSnapshot.read(store()).content()
+                .map(document -> ReviewDraftCodec.read(store(), document));
+    }
+
+    private long lastIssuedRevision() {
+        var file = scope.pathBase().resolve(REVISION_FILE_NAME).toAbsolutePath().normalize();
+        try {
+            if (!Files.exists(file)) {
+                return 0L;
+            }
+            var text = Files.readString(file, StandardCharsets.UTF_8).trim();
+            var value = Long.parseLong(text);
+            if (value < 0) {
+                throw StoreRefusal.unreadable(file, ReviewDraft.FORMAT_VERSION,
+                        "the revision counter is negative: " + value, null);
+            }
+            return value;
+        } catch (IOException e) {
+            throw new UncheckedIOException("The review draft revision counter cannot be read: " + file, e);
+        } catch (NumberFormatException e) {
+            throw StoreRefusal.unreadable(file, ReviewDraft.FORMAT_VERSION,
+                    "the revision counter is unreadable", e);
+        }
+    }
+
+    private static long nextRevision(long current) {
+        try {
+            return Math.addExact(current, 1L);
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("'revision' cannot advance beyond " + current, e);
+        }
+    }
+
+    private static ReviewDraft withRevision(ReviewDraft draft, long revision) {
+        return draft.toBuilder().revision(revision).build();
     }
 
     /**

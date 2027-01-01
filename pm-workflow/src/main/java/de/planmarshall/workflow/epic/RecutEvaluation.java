@@ -347,6 +347,7 @@ public final class RecutEvaluation {
         }
         return DecompositionDraft.builder()
                 .formatVersion(DecompositionDraft.FORMAT_VERSION)
+                .revision(proposal.revision())
                 .run(Run.RECUT)
                 .instruction(proposal.instruction())
                 .intent(null)

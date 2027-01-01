@@ -95,7 +95,7 @@ class NeedsOperatorTest {
                 () -> assertTrue(summary.available(), "every source answered, summary is available"),
                 () -> assertEquals(closedOrder(), summary.entries().stream().map(Entry::kind).toList(),
                         "the summary lists every kind in closed order"),
-                () -> assertEquals(15L, summary.total(), "the total sums the counts of all kinds"));
+                () -> assertEquals(16L, summary.total(), "the total sums the counts of all kinds"));
         verify(first, second);
     }
 
@@ -160,6 +160,23 @@ class NeedsOperatorTest {
             assertEquals(kinds, summary.entries().stream().map(Entry::kind).toList(),
                     "each of the four scopes lists the kinds in closed order");
         }
+    }
+
+    @Test
+    @DisplayName("a refused kit item counts for the machine and the project alone")
+    void kitRefusedCountsForMachineAndProject() {
+        var source = repeatedSource(entry(Kind.KIT_REFUSED, 1, null));
+
+        var machine = NeedsOperator.summarize(ScopeType.MACHINE, List.of(source));
+        var project = NeedsOperator.summarize(ScopeType.PROJECT, List.of(source));
+        var plan = NeedsOperator.summarize(ScopeType.PLAN, List.of(source));
+
+        assertAll("kit_refused has its scopes",
+                () -> assertEquals(List.of(Kind.KIT_REFUSED),
+                        machine.entries().stream().map(Entry::kind).toList(), "the machine keeps kit_refused"),
+                () -> assertEquals(List.of(Kind.KIT_REFUSED),
+                        project.entries().stream().map(Entry::kind).toList(), "the project keeps kit_refused"),
+                () -> assertTrue(plan.entries().isEmpty(), "a plan has no kit_refused"));
     }
 
     @Test

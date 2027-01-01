@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 import de.planmarshall.core.role.RoleForm;
 import de.planmarshall.runtime.start.DrainParticipant;
@@ -48,6 +49,17 @@ public final class WorkerDrainParticipant implements DrainParticipant {
     @Override
     public String name() {
         return PARTICIPANT_NAME;
+    }
+
+    @Override
+    public Optional<List<Running>> running() {
+        var items = new ArrayList<Running>();
+        for (var generation : supervisor.generations()) {
+            if (!generation.terminal() && generation.leasedTask() != null) {
+                items.add(new Running(Kind.TASK, generation.leasedTask(), generation.planId()));
+            }
+        }
+        return Optional.of(List.copyOf(items));
     }
 
     @Override

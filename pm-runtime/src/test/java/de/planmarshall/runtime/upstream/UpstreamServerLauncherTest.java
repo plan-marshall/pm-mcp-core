@@ -248,9 +248,9 @@ class UpstreamServerLauncherTest {
         var initialize = UpstreamFixture.request(instance, "initialize");
         var arguments = UpstreamFixture.resultText(UpstreamFixture.request(instance, "fixture/argv"), "argv");
         var environment = UpstreamFixture.environment(UpstreamFixture.request(instance, "fixture/env"));
-        // Contract: /bin/sh is the program of the fixture template, the first element of its argument vector
+        // Contract: the program is the first element of the fixture template's argument vector
         var confinement = pool.confinement.forUpstreamServer(pool.enrolment,
-                new UpstreamServerScope(instance.id(), "/bin/sh", null), List.of());
+                new UpstreamServerScope(instance.id(), spec.argv().getFirst(), null), List.of());
         var expectedLaunch = new ArrayList<>(confinement.launcherArguments());
         expectedLaunch.add("--");
         expectedLaunch.addAll(spec.argv());
@@ -310,7 +310,7 @@ class UpstreamServerLauncherTest {
         UpstreamFixture.request(instance, "fixture/ping");
 
         var expected = pool.confinement.forUpstreamServer(pool.enrolment,
-                new UpstreamServerScope(instance.id(), "/bin/sh", worktree), List.of(secret));
+                new UpstreamServerScope(instance.id(), spec.argv().getFirst(), worktree), List.of(secret));
         var expectedLaunch = new ArrayList<>(expected.launcherArguments());
         expectedLaunch.add("--");
         expectedLaunch.addAll(spec.argv());
