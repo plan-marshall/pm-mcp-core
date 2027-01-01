@@ -17,7 +17,7 @@ Plan parameters:
 
 - R06 developer documentation: `core-store.adoc`, `core-build.adoc`, `runtime-job.adoc`, `runtime-enrolment.adoc`. ADRs: a new one in `core-store` (the templates of a package in the enrolment), which names the new digest where a schema changes; the ADR of PLAN-AR-38 on the gate of several jobs amended.
 - **Read the skills first (R20).** Those the deliverables name; say in the first progress note which you read.
-- **Verify first.** Every claim below was read again at `main` `04f9c027c` (2026-12-31), after PLAN-AR-37 (#1376) and PLAN-CL-122 (#1379, #1380) had landed. Re-read them at your start. PLAN-AR-38 and PLAN-AR-41 change files of this plan and have to be on `main`; re-read them there.
+- **Verify first.** Every claim below was read again at `main` `4d3f4aab5` (2027-01-01), after PLAN-AR-37 (#1376), PLAN-AR-39 (#1375) and PLAN-CL-122 (#1379, #1380) had landed. Re-read them at your start. PLAN-AR-38 and PLAN-AR-41 change files of this plan and have to be on `main`; re-read them there.
 
 ## Objective
 
@@ -68,13 +68,13 @@ Five deliverables, one commit per concern, in this order. The single statement o
 ## Claim Labels
 
 - OBSERVED: a command of npm without a module covers every module of the footprint — read at `FootprintLabels.evaluateCommandScope`.
-  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 6e1fbab64, where the claim was read, and 04f9c027c
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 04f9c027c and 4d3f4aab5
 - OBSERVED: no source names `package_templates`, and the enrolment holds canonical and discovery templates alone — read at `EnrolmentPolicy.java` and by a search.
-  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: searched at 04f9c027c: only documents name it; #1376 and #1380 changed no member of the enrolment
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 04f9c027c and 4d3f4aab5; only documents name package_templates
 - OBSERVED: Domain Extensions 08 counts a package that no `workspaces` glob above it names as standalone, while the Module Set Rule makes a package below a root package that does not name it no module — read at both sections and at `ModuleDiscovery.exclusion`.
-  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the section is unchanged since #1363; #1376 changed another bullet of it
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: both sections unchanged; #1374 changed another part of the file
 - OBSERVED: `TreePreparation` keeps a run apart by the tree and the step, a step names its build system alone, and `needOf` reads the descriptor and the lockfiles at the root of the tree — read at `Place`, `Step.Install` and `needOf`.
-  - verdict: corroborated | checked_at: 04f9c027c | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 6e1fbab64, where the claim was read, and 04f9c027c
+  - verdict: corroborated | checked_at: 4d3f4aab5 | by: pm-mcp-core-architecture/cleanup | rescoped: n/a | evidence: the files read are unchanged between 04f9c027c and 4d3f4aab5
 
 ## Expected Surface
 
