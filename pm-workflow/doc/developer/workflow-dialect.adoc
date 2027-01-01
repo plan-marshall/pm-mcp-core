@@ -64,6 +64,11 @@ alias; `result` with the dotted argument
 |With the registries, one action per registered `Primitive`, read once from the `PrimitiveRegistry`: its free
 parameters (`@FreeParam`), its outcomes and whether it bounds a cycle.
 
+|Spelling
+|`PlanSpelling`
+|`Dialect.Builder.spelling`: the tokens of a clause, those of the body of a step kind and the argument of a type of the
+dialect, written as `WorkflowPrinter` writes them, so that texts that differ in blanks alone print as one text.
+
 |Finding for another format
 |`PlanDialect`
 |`OtherFormat` with one rule id for an older and one for a newer format: `plan.format-outdated` and
@@ -484,11 +489,14 @@ an entry is its `EntryDeclaration.location`, never searched for in the lines.
 
 == Printing a Unit
 
-`PlanUnitReader.print` prints with `UnitPrinter` of the core. The core prints a unit as it was read, and
+`PlanUnitReader.print` prints with `UnitPrinter` of the core. The core prints a unit in the order of its text, and
 `WorkflowPrinter` prints it in the order of the grammar, so `Canonical` first sorts the frontmatter fields by the
 field table of the product, the header clauses into `result`, `declare`, `decide`, and joins a guard whose first
-term is a guard of the same operator, because the tree of the product keeps no parentheses there. The printed text
-then equals the text of `WorkflowPrinter` for every unit of the test resources.
+term is a guard of the same operator, because the tree of the product keeps no parentheses there. The dialect sets
+`Dialect.Builder.spelling` with `PlanSpelling`: it writes the tokens of a clause, those of the body of a step kind and
+the argument of a type of the dialect as `WorkflowPrinter` writes them, and leaves the columns of the tokens as they
+were read. The printed text then equals the text of `WorkflowPrinter` for every unit of the test resources and for
+every line of `Mutations` that both parsers read.
 
 == The Generic Rules over the Units of the Product
 
@@ -512,10 +520,10 @@ for the input `actions` that is not of its type, after composition pruned the ac
 
 |`PlanUnitReaderTest`
 |For every unit below `src/test/resources` that is not below `dsl/malformed`, listed from the directories: the
-reader builds the tree of the parser, places included, and prints the text of the printer. For each malformed unit:
-both refuse it at the same place, by the same rule, with the rule of the core beside it. For each line of
-`Mutations`: both agree, or the line is the pinned difference of another format. Without one clause the comparison
-fails.
+reader builds the tree of the parser, places included, and prints the text of the printer; every printed text is read
+back by the core. For each malformed unit: both refuse it at the same place, by the same rule, with the rule of the
+core beside it. For each line of `Mutations`: both agree, or the line is the pinned difference of another format.
+Without one clause the comparison fails.
 
 |`PlanDialectTest`, `PlanWordsTest`, `PrimitiveActionTest`
 |The parts of the dialect.

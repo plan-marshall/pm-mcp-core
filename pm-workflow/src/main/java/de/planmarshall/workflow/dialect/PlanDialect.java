@@ -29,9 +29,10 @@ import de.planmarshall.workflow.verify.check.PlanVocabulary;
  * The plan dialect: the one value that tells the shared workflow core what the workflow language of the product adds
  * to the text format of the core (PM-IMPL-5).
  * <p>
- * It is assembled from parts, so that a test can build it without one of them and see what then fails. The subject
- * and the effect of the dialect are {@link Object} until the engine runs on the core; reading, verifying and printing
- * a unit ask for neither.
+ * It is assembled from parts, so that a test can build it without one of them and see what then fails. It sets the
+ * spelling of {@link PlanSpelling}, so the core writes the tokens it does not read as the printer of the product does.
+ * The subject and the effect of the dialect are {@link Object} until the engine runs on the core; reading, verifying
+ * and printing a unit ask for neither.
  *
  * @since 0.1
  */
@@ -75,6 +76,7 @@ public class PlanDialect {
         var builder = Dialect.<Object, Object>builder()
                 .words(PlanWords.words())
                 .options(PlanWords.options())
+                .spelling(PlanSpelling.INSTANCE)
                 .otherFormat(PlanDialect::otherFormat)
                 .enteredByClient((unit, state) -> PlanVocabulary.ABORT_TERMINALS.contains(state.id()));
         clauses.forEach(builder::clause);

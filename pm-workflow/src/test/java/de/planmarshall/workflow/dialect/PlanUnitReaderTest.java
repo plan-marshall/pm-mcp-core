@@ -32,6 +32,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
+import de.cuioss.workflow.dsl.Parsed;
+import de.cuioss.workflow.dsl.UnitParser;
 import de.planmarshall.workflow.ast.UnitOrigin;
 import de.planmarshall.workflow.dsl.ParseResult;
 import de.planmarshall.workflow.dsl.RefusalRule;
@@ -272,6 +274,29 @@ class PlanUnitReaderTest {
                     () -> assertEquals(Optional.of(Mutations.GAPS.get(mutation.written())),
                             PlanUnitReader.refusingRule(mutation.resource(), text, UnitOrigin.PROJECT),
                             "the rule by which the core refuses"));
+        }
+
+        @Test
+        @DisplayName("reads every printed text back into the text it printed")
+        void printedTextReadsBack() {
+            var texts = new ArrayList<String[]>();
+            for (var resource : UnitFiles.readable()) {
+                texts.add(new String[]{resource, UnitFiles.read(resource)});
+            }
+            for (var mutation : Mutations.agreed()) {
+                texts.add(new String[]{mutation.resource(), mutation.text()});
+            }
+
+            assertAll(texts.stream().map(text -> () -> {
+                var printed = PlanUnitReader.print(text[0], text[1]);
+                if (printed.isPresent()) {
+                    var reparsed = assertInstanceOf(Parsed.Ready.class,
+                            UnitParser.parse(text[0], printed.get(), PlanDialect.create()),
+                            "the printed text is read by the core");
+                    assertEquals(printed, PlanUnitReader.print(text[0], printed.get()),
+                            "the printed text reads back to itself");
+                }
+            }));
         }
 
         @Test

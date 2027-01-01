@@ -45,7 +45,9 @@ live that the core leaves to a dialect, what a rule is called outwards, and what
 * A finding of the dialect is named `plan.<rule>` after the `RefusalRule` of the product. Outwards a refusal keeps
   the `RefusalRule`: `PlanRules` maps the rule ids of the core, so no caller sees a rule id of the core.
 * The core prints a unit as it was read, the printer of the product in the order of the grammar. `Canonical` brings
-  a unit into that order before the core prints it; the text is then the one `WorkflowPrinter` writes.
+  a unit into that order before the core prints it, and the dialect sets `Dialect.Builder.spelling` with `PlanSpelling`
+  so the tokens of a clause, those of a step body and the argument of a type of the dialect are written as
+  `WorkflowPrinter` writes them; the text is then the one `WorkflowPrinter` writes.
 * The dialect holds the words the core frees free, and takes the findings the core leaves to it. `text` is a type of
   an input; a placeholder in the id of a link is admitted by the predicate of `Words.Builder` for every identifier of
   the parser; the id of a link, its suffix and the name of an entry are held against no reserved word, so `consult` is

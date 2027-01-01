@@ -8601,6 +8601,7 @@ link:../pm-core/doc/developer/core-spi.adoc#_the_contract_of_a_primitive[Develop
 
 Implementation (the workflow language as a dialect of the shared workflow core `de.cuioss:workflow-core`, reading only and used by no caller of the product yet: the words, options, clauses, step kinds, guard atoms and declared actions of the dialect; the reader that returns the result of the parser through a projection of the core's unit onto the tree of a unit, with the refusal rule of the product kept outwards; the printing in the order of the grammar; and the generic rules of the core over units of the product; running a step or an action on the core is not implemented yet): link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanDialect.java[PlanDialect],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanWords.java[PlanWords],
+link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanSpelling.java[PlanSpelling],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanClause.java[PlanClause],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanStepKind.java[PlanStepKind],
 link:../pm-workflow/src/main/java/de/planmarshall/workflow/dialect/PlanAtom.java[PlanAtom],
