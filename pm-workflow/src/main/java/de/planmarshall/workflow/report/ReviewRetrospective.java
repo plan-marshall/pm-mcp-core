@@ -89,13 +89,16 @@ class ReviewRetrospective {
     /** @return why the plan has no review section; empty when it has one */
     static Optional<String> missing(QualityInputs inputs) {
         var reading = inputs.reviews().pullRequests();
-        if (!reading.orElse(List.of()).isEmpty()) {
-            return Optional.empty();
-        }
         if (reading.content() == null) {
             return Optional.of(Objects.requireNonNullElse(reading.missing(), NO_PULL_REQUEST));
         }
-        return Optional.of(Objects.requireNonNullElse(reading.partialReason(), NO_PULL_REQUEST));
+        if (reading.partial()) {
+            return Optional.of(Objects.requireNonNullElse(reading.partialReason(), NO_PULL_REQUEST));
+        }
+        if (reading.content().isEmpty()) {
+            return Optional.of(NO_PULL_REQUEST);
+        }
+        return Optional.empty();
     }
 
     /** @return the reviews of the plan; empty for a plan without a pull request */
@@ -219,7 +222,8 @@ class ReviewRetrospective {
     private static Deficit deficit(QualityInputs inputs, List<String> reviewed) {
         var participation = inputs.reviews().participation();
         var rosterReading = inputs.reviews().roster();
-        if (!participation.complete() || !rosterReading.complete()) {
+        if (!participation.complete() || !rosterReading.complete()
+                || !inputs.reviews().pullRequests().complete()) {
             return Deficit.UNASSESSABLE;
         }
         var roster = rosterReading.content();
@@ -308,7 +312,8 @@ class ReviewRetrospective {
         var roster = knownRoster(inputs).orElse(null);
         var participation = inputs.reviews().participation();
         var waivers = inputs.reviews().waivers();
-        if (merged == null || roster == null || !participation.complete() || !waivers.complete()) {
+        if (merged == null || roster == null || !participation.complete() || !waivers.complete()
+                || !inputs.reviews().pullRequests().complete()) {
             return List.of();
         }
         return roster.required().stream().sorted()

@@ -254,6 +254,25 @@ class ReviewRetrospectiveTest {
     }
 
     @Test
+    @DisplayName("treats a pull request reading in part as unread, with its reason")
+    void partialPullRequests() {
+        var inputs = QualityFixtures.withReviews(plan, StoreReading.read(ROSTER),
+                StoreReading.read(List.of(review(1, BOT, State.PARTICIPATED, merged))),
+                StoreReading.partial(List.of(new PullRequest(1, merged, true)), "refused_line"),
+                StoreReading.read(List.of()));
+        var section = section(inputs);
+
+        assertAll(
+                () -> assertEquals(Deficit.UNASSESSABLE, deficit(section),
+                        "a partial pull request list cannot assess the deficit"),
+                () -> assertTrue(section.pullRequests().getFirst().bypasses().isEmpty(),
+                        "a partial pull request list calls no bypass"),
+                () -> assertEquals(List.of(new Missing(plan.planId(), "refused_line")),
+                        engine().report(inputs).reviewMissing(),
+                        "the partial reading is named in the missing review list"));
+    }
+
+    @Test
     @DisplayName("has a row for each reviewer of the roster, also for one that never came")
     void reviewers() {
         var inputs = withFindings(reviewed(plan, ROSTER, List.of(new PullRequest(1, null, true),

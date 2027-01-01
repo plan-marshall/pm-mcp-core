@@ -72,7 +72,8 @@ helper. `SecurityGuardRemoved` blames the removed lines at the base, so the dete
 * Which call of a pair is the stronger one depends on the condition. A guard that throws when a text matches refuses
   more with the wider call (`contains` before `startsWith`); one that throws unless it matches refuses more with the
   narrower one. The pair counts only for the same variables, literals, negations and comparisons beside the call, in
-  their order; the parts of an `&&` and the two sides of an equality can change places. `strip().isEmpty()` is
+  their order; the parts of an `&&` and the two sides of an equality can change places. A pair also requires the same
+  subject operands: two guards on different subjects are no pair. `strip().isEmpty()` is
   `isBlank()`; `trim().isEmpty()` is a form of its own, because `trim` removes other characters than `isBlank` matches
   and neither refuses everything the other one does.
 * An equal guard in an unrelated member hides nothing: a move counts only where the old body, a call or, for a member
