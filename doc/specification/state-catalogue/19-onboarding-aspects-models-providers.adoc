@@ -27,7 +27,7 @@ Run for the machine from `onboard.models`, and for a project from its onboarding
 |`machine`; `workspace` in a project's run
 |`operator_wait`
 |`onboard.models`, `project.models` (entry state).
-|Two consents in one state, each answered on its own and each shown with its tokens: `probe_harness_models` (run the model probes of the enrolled harnesses) and `model_advice` (a task of the steward), optional.
+|Two consents in one state, each answered on its own and each shown with its tokens: `probe_harness_models` (run the model probes of the enrolled harnesses) and `model_advice` (a task of the steward), optional. Each consent offers its own links with the kind behind the colon: `yes:probe_harness_models`, `yes_remember:probe_harness_models`, `no:probe_harness_models`, and `yes:model_advice`, `yes_remember:model_advice`, `no:model_advice`.
 |`yes` to the probes -> `catalogue.models` (the advice's answer kept); `no` to the probes stays.
 |link:../store-schemas/12-machine-stores.adoc#consent[Store Schemas Specification, Consent Before Acting]
 
@@ -43,7 +43,7 @@ Run for the machine from `onboard.models`, and for a project from its onboarding
 |`machine`; `workspace` in a project's run
 |`job`
 |`catalogue.models` (`advice`).
-|`job llm catalogue-advice role steward`: on the default harness, which models suit which kind of work, with their limits and a recommendation (link:../model-work/01-roles-and-configuration.adoc#steward-role[Model Work Specification, Steward Role]).
+|`job llm catalogue-advice role steward`: on the default harness, which models suit which kind of work, with their limits and a recommendation (link:../model-work/01-roles-and-configuration.adoc#steward-role[Model Work Specification, Steward Role]). The operator cannot leave this task: it ends by its own time limit, and the next state offers what is needed.
 |`submitted` -> `catalogue.select` (the recommendation preselected); `infeasible`, `lost` -> `catalogue.select` (without a recommendation).
 |link:../model-work/01-roles-and-configuration.adoc#steward-role[Model Work Specification, Steward Role]
 
@@ -109,7 +109,7 @@ Run for the machine from `onboard.assign-roles`, and for a project from its onbo
 |`machine`; `workspace` in a project's run
 |`job`
 |`roles.consent` (`yes`, `yes_remember`).
-|`job llm role-proposal role steward`: departures from the defaults, each with its reason, never a replacement of the advisory.
+|`job llm role-proposal role steward`: departures from the defaults, each with its reason, never a replacement of the advisory. The operator cannot leave this task: it ends by its own time limit, and the next state offers what is needed.
 |`submitted` -> `roles.review` (the departures marked); `infeasible`, `lost` -> `roles.review` (unchanged).
 |link:../model-work/01-roles-and-configuration.adoc#steward-role[Model Work Specification, Steward Role]
 
@@ -141,7 +141,7 @@ Run for the machine from `onboard.assign-roles`, and for a project from its onbo
 |`machine`
 |`operator_wait`
 |`roles.speech` (`allow`).
-|Consent kinds `transcribe_browser`, `transcribe_provider` (each answered alone with `yes_remember` or `no`), and `scan_speech_model` (`yes`, `yes_remember`, or `no`), one per chosen method; a method answered `no` is not allowed.
+|Consent kinds `transcribe_browser`, `transcribe_provider` (each answered alone with `yes_remember` or `no`), and `scan_speech_model` (`yes`, `yes_remember`, or `no`), one per chosen method; each offers its own links with the kind behind the colon (`yes:<kind>`, `yes_remember:<kind>`, `no:<kind>`, for example `yes:transcribe_browser`, `yes_remember:transcribe_browser`, `no:transcribe_browser`); a method answered `no` is not allowed.
 |`answered` -> `roles.speech-check` where the local model is consented and not yet checked, else `roles.speech-write`.
 |link:../store-schemas/12-machine-stores.adoc#consent[Store Schemas Specification, Consent Before Acting]
 

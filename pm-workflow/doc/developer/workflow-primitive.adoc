@@ -24,7 +24,11 @@ injected port or a caller-held transaction.
   before its first write (`recheck`). It decides `ready` or `refused{reason}` from facts: the machine's onboarding
   through the shipped `SetupGate` (`machine_not_onboarded`), the project's readiness (`project_not_ready`), the team
   configuration state (`config_dirty`, `config_invalid`, `format_outdated`, `format_newer`), and on the re-check the
-  identifier free through `PlanLocationPort` (`plan_id_taken`, the tombstone `deleted` included), the lifecycle fact
+  identifier free through `PlanLocationPort` (`plan_id_taken`, the tombstone `deleted` included; a changeable taken
+  identifier carries a free alternative in `Refused.alternative` and in the detail, derived as a short number behind the
+  name inside the slug grammar, at most eight parts and 64 characters, and free by the same port and waiting-row tests,
+  skipped when taken too; a fixed identifier, an epic-row start, a recipe identifier and an unreadable place get none),
+  the lifecycle fact
   (`lifecycle_closed`), the epic pointer through `EpicQueueRowPort` (`epic_pointer_mismatch`), the launchability
   fact of an epic-row start (`row_not_launchable`, which the assembly's `start.launch` maps to `held`), the stored and
   screened sources, the unclaimed lesson (mapped from `LessonStore.claim`'s refusals), the pull request head, the
@@ -143,7 +147,9 @@ called chat's proposal carried to its caller through `chat.carried`) show it.
 == Ports in `core.spi`
 
 `PlanLocationPort` reads a plan's location and answers it: `FREE`, or `LIVE`, `ARCHIVED`, `DELETED` (a tombstone) or
-`UNREADABLE`, each refused `plan_id_taken` with the id and the location in the detail; `EpicQueueRowPort` reads the non-terminal queue
+`UNREADABLE`, each refused `plan_id_taken` with the id and the location in the detail and, for a changeable identifier,
+the free alternative (`Refused.alternative`, link:../adr/workflow-primitive/003-the-refused-start-names-a-free-alternative.adoc[ADR
+workflow-primitive/003]); `EpicQueueRowPort` reads the non-terminal queue
 row ids of the project's epics; `GrantCheckPort` asks whether a cross-repository read is granted (its request carries
 the target, the access and either a plan id or, for a start's source, an entry id); `ProviderReadPort` returns the
 issue view, the pull-request view and the credential identity as data. The assembly wires the adapters; the ports
@@ -205,9 +211,9 @@ instant)` renders `recipe-{recipe_key}-{yyyy-mm-dd-hh-mm-ss}` in UTC and pins th
 malformed id are refused. `create(input, registry, port)` re-checks the recipe digest over the descriptor and workflow
 text (gone `recipe_gone`, changed `recipe_changed`), the recipe's offer under the active domains (`recipe_gone` for a
 domain recipe whose domain is not active), the title as one non-blank line of at most 200 characters (`invalid_title`),
-the free plan id through `PlanLocationPort` (`plan_id_taken`), the
-`StartGate` decision and the parameters (with schema defaults applied); each refusal returns `CreationRefused` with
-its cause and calls no port. When all hold it calls `core.spi.RecipePlanCreationPort.create` once with the entry id,
+the free plan id through `PlanLocationPort` (`plan_id_taken`, without an alternative because the recipe's id cannot be
+changed), the `StartGate` decision and the parameters (with schema defaults applied); each refusal returns
+`CreationRefused` with its cause and calls no port. When all hold it calls `core.spi.RecipePlanCreationPort.create` once with the entry id,
 key, parameters, derived id and title.
 
 == Failure Modes

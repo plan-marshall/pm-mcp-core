@@ -49,7 +49,9 @@ record of a reconciliation whose store is no journaled store.
 (link:../adr/workflow-start/001-create-scope-is-an-ordered-write-completed-by-reconcilers.adoc[ADR workflow-start/001]):
 
 . *The re-checks* (`StartGate.recheck`), before any write. A refusal is the outcome `Refused`: nothing is written and
-  nothing is reported. A plan of an epic whose queue holds no row of it is refused here too, with an
+  nothing is reported, and a `plan_id_taken` refusal carries the free alternative of a changeable identifier for the
+  assembly to make the entry's proposal (none for a recipe's, a pull request's, an epic row's or an unreadable place,
+  and the server-started plan from an epic row takes none). A plan of an epic whose queue holds no row of it is refused here too, with an
   `IllegalStateException`: no reconciler could complete such a plan. They carry the lifecycle admission, so the sequence calls no gate of its own.
 . *The new scope*, the authoritative write, one transaction of the plan scope under the workspace and the plan lock.
   Before its first file the sources of the entry, read under that lock, pass the gate's rule once more
