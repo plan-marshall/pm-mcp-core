@@ -68,7 +68,8 @@ class PairStrengthDetectorTest {
         var head = "class A {\nvoid read(String name) {\nif (name.isBlank()) throw x;\n}\n"
                 + "void write(String title) {\nif (title.isEmpty()) throw x;\n}\n}\n";
 
-        assertTrue(detector.detect(surface("class A {\n}\n", head)).isEmpty(), "the subjects differ");
+        assertTrue(detector.detect(surface("class A {\n}\n", head)).isEmpty(),
+                "the two guards have different subjects");
     }
 
     @Test

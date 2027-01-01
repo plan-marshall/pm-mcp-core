@@ -1116,10 +1116,10 @@ class SelfReviewRoundTest {
         void bothCodeReadings() {
             var tasks = Set.of("review-requirement", "review-code:1", "review-code:2");
             var lost = new RoundClosing(tasks, Map.of("review-requirement", RoundOutcome.CLEAN,
-                    "review-code:2", RoundOutcome.CLEAN), "attempts_spent", List.of(), List.of(), Set.of(), BASE,
+                            "review-code:2", RoundOutcome.CLEAN), "attempts_spent", List.of(), List.of(), Set.of(), BASE,
                     HEAD, Instant.EPOCH);
             var both = new RoundClosing(tasks, Map.of("review-requirement", RoundOutcome.CLEAN,
-                    "review-code:1", RoundOutcome.CLEAN, "review-code:2", RoundOutcome.CLEAN), null, List.of(),
+                            "review-code:1", RoundOutcome.CLEAN, "review-code:2", RoundOutcome.CLEAN), null, List.of(),
                     List.of(), Set.of(), BASE, HEAD, Instant.EPOCH);
 
             var missing = full.close(lost, lines());
@@ -1140,8 +1140,8 @@ class SelfReviewRoundTest {
         void reasonForm() {
             var thrown = assertThrows(IllegalArgumentException.class,
                     () -> new RoundClosing(TASKS, Map.of("review-requirement", RoundOutcome.CLEAN,
-                            "review-code", RoundOutcome.CLEAN), "Not A Reason", List.of(), List.of(), Set.of(), BASE,
-                            HEAD, Instant.EPOCH));
+                                    "review-code", RoundOutcome.CLEAN), "Not A Reason", List.of(), List.of(), Set.of(), BASE,
+                            HEAD, Instant.EPOCH), "the reason form is refused at hand-in");
 
             assertEquals("not a reason: Not A Reason", thrown.getMessage(), "the reason form is named at hand-in");
         }
@@ -1203,7 +1203,7 @@ class SelfReviewRoundTest {
         void nonBlockingFindingKeepsOpen() {
             var soft = finding("A.java", 2).toBuilder().blocking(false).build();
             var closing = new RoundClosing(TASKS, Map.of("review-requirement", RoundOutcome.CLEAN,
-                    "review-code", RoundOutcome.FINDINGS), null, List.of(soft), List.of(), Set.of(), BASE, HEAD,
+                            "review-code", RoundOutcome.FINDINGS), null, List.of(soft), List.of(), Set.of(), BASE, HEAD,
                     Instant.EPOCH);
 
             var round = full.close(closing, lines());
@@ -1279,7 +1279,7 @@ class SelfReviewRoundTest {
             var second = full.close(closing(RoundOutcome.FINDINGS, again), lines(first));
             var seeded = finding("A.java", 3);
             var third = full.close(new RoundClosing(TASKS, Map.of("review-requirement", RoundOutcome.CLEAN,
-                    "review-code", RoundOutcome.FINDINGS), null, List.of(again, seeded, finding(null, null)),
+                            "review-code", RoundOutcome.FINDINGS), null, List.of(again, seeded, finding(null, null)),
                     List.of("two contradictions"), Set.of(Objects.requireNonNull(seeded.introducedBy()).commitSha()),
                     BASE, HEAD, Instant.EPOCH), lines(first, second));
 
@@ -1314,7 +1314,7 @@ class SelfReviewRoundTest {
         void storable() {
             var note = "n".repeat(SelfReviewRoundRecord.MAX_NOTE);
             var closing = new RoundClosing(TASKS, Map.of("review-requirement", RoundOutcome.CLEAN,
-                    "review-code", RoundOutcome.CLEAN), null, List.of(finding(null, 5)),
+                            "review-code", RoundOutcome.CLEAN), null, List.of(finding(null, 5)),
                     List.of(note + "x", " "), Set.of(), BASE, HEAD, Instant.EPOCH);
 
             var round = full.close(closing, lines());

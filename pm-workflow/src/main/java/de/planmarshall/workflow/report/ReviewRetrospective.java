@@ -105,7 +105,7 @@ class ReviewRetrospective {
         return Optional.of(Part.builder().isLedgerRead(inputs.findings().content() != null).plan(plan)
                 .pullRequests(requests.stream().map(request -> pullRequest(request, inputs)).toList())
                 .reviewers(reviewers).escapes(hasRoster ? escapes(enabled, inputs, plan.gateVerdict())
-                        : withoutRoster(inputs))
+                : withoutRoster(inputs))
                 .notEscapes(hasRoster ? shares(enabled, inputs, QualityChain::isReleased)
                         : withoutRoster(inputs))
                 .versions(enabled.stream().flatMap(bot -> versions(bot, reviews(bot, inputs), findings(bot, inputs),

@@ -204,7 +204,7 @@ class InstrumentCensusTest {
     @DisplayName("tell unread waivers from a merge without a review")
     void unreadWaivers() {
         var reviews = new QualityInputs.Reviews(StoreReading.read(
-                new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of())),
+                        new QualityInputs.Roster(Set.of(QualityFixtures.BOT), Set.of())),
                 StoreReading.read(List.of()), StoreReading.read(List.of(new PullRequest(1, QualityFixtures.sha(),
                         true))), StoreReading.missing("no_waivers"));
 

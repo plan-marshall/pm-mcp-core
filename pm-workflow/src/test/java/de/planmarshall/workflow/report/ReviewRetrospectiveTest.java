@@ -150,7 +150,7 @@ class ReviewRetrospectiveTest {
                 () -> assertEquals(ReportCount.measured(0, 2, ZeroReason.STARVED).over(1, 1),
                         section.plans().getFirst().coverage(), "it counts for no coverage"),
                 () -> assertEquals(ReportCount.measured(1, 1, ZeroReason.FIRED), reviewer.findings(),
-                        "its findings stay"),
+                        "its findings stay with the reviewer"),
                 () -> assertEquals(List.of(1), reviewer.pullRequests(), "and its pull request stays named"));
     }
 
