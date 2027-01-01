@@ -1,0 +1,71 @@
+= ADR core-build/026: A gate may consist of several jobs
+:nofooter:
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-01
+
+== Context
+
+A gate was fresh only when one run covered every module of the realized footprint. A Maven run names no npm package
+and an npm run no Maven module, so a footprint across two build systems never got a fresh gate: nothing failed, but
+the plan could not reach its commit. The settlement asked every run for every module of the footprint, and the
+freshness gate read the latest row of a notation alone, whatever build system wrote it.
+
+== Decision
+
+* `GateJobs.jobs(requiredModules, buildSystems)` is the one pure function that names the jobs of a gate from the
+  required modules (each with its build system) and the project's build systems: one job per build system present in
+  the required modules. A required whole tree asks for one whole-tree job of every build system the caller names; an
+  input that names none yields no job and is not fresh. The freshness gate and its caller read the same function.
+* `FreshnessGate.Input` carries each required module with its build system and the project's build systems. For each
+  job it reads the latest row of that gate and build system that covers the required module (a module-scoped row covers
+  its modules; a whole-tree row covers every module of its build system). A later red row that covers the module wins,
+  and a row of another build system or another module changes nothing for it. The gate is fresh when every required
+  module is; each row is checked against the live tree by itself, and a `baseline_red` basis of any job makes the
+  whole gate `baseline_red`.
+* A `missing_module_build` verdict carries the `GateJobs.Job` it lacks: the build system and the modules without a row.
+* `ChangeLedgerRowStep` asks a run for the footprint modules of its own build system in the population check and in the
+  test-scope divergence. A run whose build system has no module in the footprint gets its row where its log names an
+  examined module, or for a gate without tests of npm or Python by the scope of its command. The checks for a row that
+  is already there match the build system too, so two jobs of one gate at one tree each keep their row.
+* `GateRows` of `pm-workflow` follows the same rule with `GateJobs`; `VerifySweepVerdict` and `DeliverableBuildFate`
+  name the build system of their step and read the rows per required module.
+* The ruff parser change of deliverable 6 rides in this plan: rule-name titles (`invalid-syntax:`, a preview rule name
+  such as `unused-import:`), `.pyi` and `pyproject.toml` places, no source-excerpt line as a concise row, and an unknown
+  full-form title drops the completeness evidence. The full-form place parser is linear, and its two polynomial
+  patterns and their `java:S8786` suppressions are gone.
+
+== Alternatives Considered
+
+Reading one latest row of a notation regardless of build system: Not taken. It keeps a Maven row from making npm
+modules fresh, and lets a newer scoped row of another module hide earlier whole-tree evidence for a module it does not
+cover.
+
+Keeping the whole-footprint demand and starting one multi-job run: Not taken. A gate consists of jobs of different
+build systems that each judge their own part.
+
+Adding the build system to the freshness gate alone while the ledger row lacks it: Not taken. The reader of a row
+could not tell the build systems apart (ADR `core-store/186`).
+
+== Consequences
+
+* A footprint across build systems needs one row per build system; each alone reports `missing_module_build` naming
+  the other job.
+* `FreshnessVerdict` carries the missing job; `FreshnessGate.Input` carries the build systems, and the assembly's
+  adapter of `plan-marshall-mcp` supplies the build system of each module and the build systems of the project
+  (`doc/plans/owed-outside.adoc`).
+* Two jobs of one gate at one tree write two rows, and the checks for an already-present row no longer collapse them.
+
+== Source
+
+* PLAN-AR-38 deliverables 1 to 6
+* link:../../../../doc/specification/job-runtime/03-parsers-and-gates.adoc#_gate_honesty_verification[Job Runtime § Gate Honesty Verification, items 1 to 3]
+* link:../../../../doc/specification/phase-workflows/03-q-gate-and-execute.adoc#worktree-freshness-gate[Phase Workflows § Worktree Freshness Gate]
+* link:../../../../doc/specification/store-schemas/04-epic-and-change-ledger.adoc#_change_ledger_record_change_ledger_jsonl[Store Schemas § Change Ledger Record, Build Rows]
+* `GateJobs.java`, `FreshnessGate.java`, `FreshnessVerdict.java`, `ChangeLedgerRowStep.java`, `GateRows.java`,
+  `DeliverableBuildFate.java`, `VerifySweepVerdict.java`, `PyprojectOutputParser.java`

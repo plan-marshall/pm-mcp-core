@@ -4,7 +4,9 @@
 
 == Status
 
-Accepted.
+Accepted. Superseded in the part that says a newer module-scoped row hides an older wider row (the Decision and the
+second Alternative) by ADR `core-build/026`: for each required module the gate reads the latest row of its gate and
+build system that covers it, so a row of another module or build system changes nothing for it.
 
 == Date
 
@@ -22,9 +24,9 @@ wider footprint — must not silently pass a fresh gate from an older, wider row
 `FreshnessGate.Input.requiredModules` is mandatory. A notation with no entry requires whole-tree evidence, the same as
 an entry with an empty set: `FreshnessGate.covers` accepts a module-scoped row only when the row's `modules` contain
 every required module, and only a whole-tree row (empty `modules`) satisfies an unknown or empty footprint scope. The
-gate reads only the latest `build` or `baseline_red` row of the notation and answers `MISSING_MODULE_BUILD` when that
-row does not cover the required footprint; it never falls back to an older wider row. That reverse direction is the
-intended fail-closed answer.
+gate reads the latest `build` or `baseline_red` row of the notation that covers the required module (see ADR
+`core-build/026` for the per-module reading and the build system) and answers `MISSING_MODULE_BUILD` naming the build
+system and the modules when no such row exists.
 
 == Alternatives Considered
 

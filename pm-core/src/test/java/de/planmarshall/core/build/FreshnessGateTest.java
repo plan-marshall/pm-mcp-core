@@ -113,14 +113,21 @@ class FreshnessGateTest {
 
     private static ChangeLedgerRecord buildRow(String notation, Outcome outcome, String worktreeSha, String head,
             List<String> dirtyPaths) {
+        return buildRow(notation, "maven", outcome, worktreeSha, head, dirtyPaths, List.of());
+    }
+
+    private static ChangeLedgerRecord buildRow(String notation, String buildSystem, Outcome outcome,
+            String worktreeSha, String head, List<String> dirtyPaths, List<String> modules) {
         return ChangeLedgerRecord.builder()
                 .kind(Kind.BUILD)
                 .worktreeSha(worktreeSha)
                 .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
                 .gateKind(notation)
+                .buildSystem(buildSystem)
                 .outcome(outcome)
                 .head(head)
                 .dirtyPaths(dirtyPaths)
+                .modules(modules)
                 .recordedAt(randomInstant())
                 .build();
     }
@@ -132,6 +139,7 @@ class FreshnessGateTest {
                 .registeredNotations(REGISTERED)
                 .requiredNotations(Set.of(QUALITY_GATE))
                 .requiredModules(Map.of())
+                .buildSystems(Set.of("maven"))
                 .buildNotNecessary(false)
                 .liveWorktreeSha(liveWorktreeSha)
                 .routePrecedence(buildMap())
@@ -207,18 +215,21 @@ class FreshnessGateTest {
         var runtime = name("mb");
         var scopedRow = ChangeLedgerRecord.builder()
                 .kind(Kind.BUILD).worktreeSha(sha).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
-                .gateKind("module-tests").outcome(Outcome.SUCCEEDED).modules(List.of(core))
+                .gateKind("module-tests").buildSystem("maven").outcome(Outcome.SUCCEEDED).modules(List.of(core))
                 .head(sha1()).dirtyPaths(List.of()).recordedAt(randomInstant()).build();
         var wholeTreeRow = scopedRow.toBuilder().modules(List.of()).build();
         var requiredBoth = baseInput(List.of(scopedRow), sha)
                 .requiredNotations(Set.of("module-tests"))
-                .requiredModules(Map.of("module-tests", Set.of(core, runtime))).build();
+                .requiredModules(Map.of("module-tests", Set.of(new GateJobs.RequiredModule(core, "maven"),
+                        new GateJobs.RequiredModule(runtime, "maven")))).build();
         var requiredCore = baseInput(List.of(scopedRow), sha)
                 .requiredNotations(Set.of("module-tests"))
-                .requiredModules(Map.of("module-tests", Set.of(core))).build();
+                .requiredModules(Map.of("module-tests", Set.of(new GateJobs.RequiredModule(core, "maven"))))
+                .build();
         var wholeTree = baseInput(List.of(wholeTreeRow), sha)
                 .requiredNotations(Set.of("module-tests"))
-                .requiredModules(Map.of("module-tests", Set.of(core, runtime))).build();
+                .requiredModules(Map.of("module-tests", Set.of(new GateJobs.RequiredModule(core, "maven"),
+                        new GateJobs.RequiredModule(runtime, "maven")))).build();
         var wholeTreeOnly = baseInput(List.of(scopedRow), sha)
                 .requiredNotations(Set.of("module-tests"))
                 .requiredModules(Map.of("module-tests", Set.of())).build();
@@ -245,7 +256,8 @@ class FreshnessGateTest {
         var sha = sha256();
         var scopedRow = ChangeLedgerRecord.builder()
                 .kind(Kind.BUILD).worktreeSha(sha).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
-                .gateKind(QUALITY_GATE).outcome(Outcome.SUCCEEDED).modules(List.of(name("ma")))
+                .gateKind(QUALITY_GATE).buildSystem("maven").outcome(Outcome.SUCCEEDED)
+                .modules(List.of(name("ma")))
                 .head(sha1()).dirtyPaths(List.of()).recordedAt(randomInstant()).build();
         var wholeTreeRow = scopedRow.toBuilder().modules(List.of()).build();
         var scopedInput = baseInput(List.of(scopedRow), sha).build();
@@ -264,22 +276,107 @@ class FreshnessGateTest {
     }
 
     @Test
-    @DisplayName("pin test: a newer module-scoped success hides an older whole-tree success for a wider footprint")
-    void newerModuleScopedSuccessDoesNotFallBackToOlderWholeTree() {
+    @DisplayName("a newer row of another module changes nothing for a module the whole-tree row covers")
+    void newerScopedRowOfAnotherModuleChangesNothing() {
         var sha = sha256();
         var core = name("ma");
+        var other = name("mb");
         var wholeTreeRow = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha, sha1(), List.of());
         var scopedRow = ChangeLedgerRecord.builder()
                 .kind(Kind.BUILD).worktreeSha(sha).worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
-                .gateKind(QUALITY_GATE).outcome(Outcome.SUCCEEDED).modules(List.of(core))
+                .gateKind(QUALITY_GATE).buildSystem("maven").outcome(Outcome.SUCCEEDED).modules(List.of(core))
                 .head(sha1()).dirtyPaths(List.of()).recordedAt(randomInstant()).build();
         var input = baseInput(List.of(wholeTreeRow, scopedRow), sha)
-                .requiredModules(Map.of(QUALITY_GATE, Set.of(core, name("mb")))).build();
+                .requiredModules(Map.of(QUALITY_GATE, Set.of(new GateJobs.RequiredModule(core, "maven"),
+                        new GateJobs.RequiredModule(other, "maven")))).build();
 
         var verdict = FreshnessGate.evaluate(input);
 
-        assertAll("newer scoped success hides older whole-tree success",
-                () -> assertEquals(Status.STALE, verdict.status(), "the older whole-tree row is not used"),
+        assertAll("per-module latest covering row",
+                () -> assertEquals(Status.FRESH, verdict.status(), "the earlier whole-tree row still covers"),
+                () -> assertEquals(Basis.WORKTREE_SHA_MATCH, verdict.basis(), "basis is worktree_sha_match"));
+    }
+
+    @Test
+    @DisplayName("two build systems need two rows: together fresh, each alone missing the other")
+    void twoBuildSystemsMakeTheGateFreshTogether() {
+        var sha = sha256();
+        var mavenModule = name("ma");
+        var npmModule = name("mb");
+        var mavenRow = buildRow(QUALITY_GATE, "maven", Outcome.SUCCEEDED, sha, sha1(), List.of(),
+                List.of(mavenModule));
+        var npmRow = buildRow(QUALITY_GATE, "npm", Outcome.SUCCEEDED, sha, sha1(), List.of(),
+                List.of(npmModule));
+        var required = Map.of(QUALITY_GATE, Set.of(new GateJobs.RequiredModule(mavenModule, "maven"),
+                new GateJobs.RequiredModule(npmModule, "npm")));
+        var both = baseInput(List.of(mavenRow, npmRow), sha).requiredModules(required)
+                .buildSystems(Set.of("maven", "npm")).build();
+        var mavenOnly = baseInput(List.of(mavenRow), sha).requiredModules(required)
+                .buildSystems(Set.of("maven", "npm")).build();
+        var npmOnly = baseInput(List.of(npmRow), sha).requiredModules(required)
+                .buildSystems(Set.of("maven", "npm")).build();
+        var reversed = baseInput(List.of(npmRow, mavenRow), sha).requiredModules(required)
+                .buildSystems(Set.of("maven", "npm")).build();
+
+        assertAll("a gate of two build systems",
+                () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(both).status(),
+                        "both rows make the gate fresh"),
+                () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(reversed).status(),
+                        "order of the rows does not matter"),
+                () -> assertEquals(Status.STALE, FreshnessGate.evaluate(mavenOnly).status(),
+                        "a maven row alone is stale"),
+                () -> assertEquals("npm", FreshnessGate.evaluate(mavenOnly).missingJob().buildSystem(),
+                        "the missing job names npm"),
+                () -> assertEquals(Set.of(npmModule), FreshnessGate.evaluate(mavenOnly).missingJob().modules(),
+                        "the missing job names the npm module"),
+                () -> assertEquals("maven", FreshnessGate.evaluate(npmOnly).missingJob().buildSystem(),
+                        "the missing job names maven"),
+                () -> assertEquals(Set.of(mavenModule), FreshnessGate.evaluate(npmOnly).missingJob().modules(),
+                        "the missing job names the maven module"));
+    }
+
+    @Test
+    @DisplayName("a later red of the gate makes it stale, a red of a module the plan did not change does not")
+    void laterRedOfTheGateAndRedOfAnotherModule() {
+        var sha = sha256();
+        var mavenModule = name("ma");
+        var npmModule = name("mb");
+        var changedOther = name("mc");
+        var mavenRow = buildRow(QUALITY_GATE, "maven", Outcome.SUCCEEDED, sha, sha1(), List.of(),
+                List.of(mavenModule));
+        var npmRow = buildRow(QUALITY_GATE, "npm", Outcome.SUCCEEDED, sha, sha1(), List.of(),
+                List.of(npmModule));
+        var redNpm = buildRow(QUALITY_GATE, "npm", Outcome.FAILED, sha, sha1(), List.of(),
+                List.of(npmModule));
+        var redOther = buildRow(QUALITY_GATE, "npm", Outcome.FAILED, sha, sha1(), List.of(),
+                List.of(changedOther));
+        var required = Map.of(QUALITY_GATE, Set.of(new GateJobs.RequiredModule(mavenModule, "maven"),
+                new GateJobs.RequiredModule(npmModule, "npm")));
+        var red = baseInput(List.of(mavenRow, npmRow, redNpm), sha).requiredModules(required)
+                .buildSystems(Set.of("maven", "npm")).build();
+        var unrelatedRed = baseInput(List.of(mavenRow, npmRow, redOther), sha).requiredModules(required)
+                .buildSystems(Set.of("maven", "npm")).build();
+
+        assertAll("later red rows",
+                () -> assertEquals(Status.STALE, FreshnessGate.evaluate(red).status(),
+                        "a red npm run makes the gate stale"),
+                () -> assertEquals(Reason.LAST_BUILD_FAILED, FreshnessGate.evaluate(red).reason(),
+                        "the reason is last_build_failed"),
+                () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(unrelatedRed).status(),
+                        "a red run of an unchanged module changes nothing"));
+    }
+
+    @Test
+    @DisplayName("a whole-tree requirement over no named build system is not fresh")
+    void wholeTreeWithoutBuildSystemsIsNotFresh() {
+        var sha = sha256();
+        var row = buildRow(QUALITY_GATE, Outcome.SUCCEEDED, sha, sha1(), List.of());
+        var input = baseInput(List.of(row), sha).buildSystems(Set.of()).build();
+
+        var verdict = FreshnessGate.evaluate(input);
+
+        assertAll("no named build system",
+                () -> assertEquals(Status.STALE, verdict.status(), "the gate is not fresh"),
                 () -> assertEquals(Reason.MISSING_MODULE_BUILD, verdict.reason(),
                         "the reason is missing_module_build"));
     }
@@ -289,7 +386,8 @@ class FreshnessGateTest {
     void baselineRedMissingScopeReportsMissingModuleBuild() {
         var sha = sha256();
         var row = BaselineRedRow.row(BaselineRedRow.RowSpec.builder()
-                        .gateKind("verify").worktreeSha(sha).modules(List.of(name("ma"))).mergeBase(sha1())
+                        .gateKind("verify").worktreeSha(sha).modules(List.of(name("ma")))
+                        .buildSystem("maven").mergeBase(sha1())
                         .baseCommit(sha1()).proofSource(ProofSource.CI_BASE_RESULT).recordedAt(randomInstant()).build(),
                 List.of(new Diagnostic(name("s") + "/" + name("c") + ".java", Generators.integers(1, 5000).next(), null,
                         CoreGenerators.lowerCaseWords(2, 6).next(), Category.COMPILATION_ERROR, Severity.ERROR,
@@ -397,6 +495,7 @@ class FreshnessGateTest {
                     .worktreeSha(sha256())
                     .worktreeShaVersion(ChangeLedgerRecord.WORKTREE_SHA_VERSION)
                     .gateKind(QUALITY_GATE)
+                    .buildSystem("maven")
                     .outcome(Outcome.SUCCEEDED)
                     .expect(ChangeLedgerRecord.Expect.RED)
                     .head(sha1())
@@ -415,6 +514,7 @@ class FreshnessGateTest {
                             .exitCode(128)
                             .build())
                     .gateKind(QUALITY_GATE)
+                    .buildSystem("maven")
                     .outcome(Outcome.SUCCEEDED)
                     .head(sha1())
                     .recordedAt(randomInstant())
