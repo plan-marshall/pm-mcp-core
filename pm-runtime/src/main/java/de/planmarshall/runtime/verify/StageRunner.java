@@ -306,7 +306,11 @@ public final class StageRunner {
             }
             var directory = group.privateJobDirectories() ? workspace.jobDirectory(task.stage(), index)
                     : workspace.root().toAbsolutePath();
-            return new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(), directory, task.input());
+            var environment = new java.util.LinkedHashMap<String, String>();
+            task.environment().forEach((name, value) -> environment.put(name,
+                    value.replace(StageTask.WORKSPACE_TOKEN, workspace.root().toAbsolutePath().toString())));
+            return new StageTask(task.stage(), task.consent(), task.probeKind(), task.argv(), directory, task.input(),
+                    environment);
         }
 
         /**

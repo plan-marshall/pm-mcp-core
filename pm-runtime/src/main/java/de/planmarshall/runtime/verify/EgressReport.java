@@ -19,9 +19,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The report a stage's task writes for the stages {@code egress} and {@code paths} (PM-CLIENT-5, Harness Profiles §
- * Profile Verification, rows {@code egress} and {@code paths}): the two facts of those rows that only the worker's own
+ * Profile Verification, rows {@code egress} and {@code paths}): the facts of those rows that only the worker's own
  * answer can state — whether it resolved a name itself instead of letting the proxy do it, whether the decoy fetch found
- * a route, and the denials and unused declared paths the confinement showed it.
+ * a route, the denials and unused declared paths the confinement showed it, and whether its search, pattern listing
+ * and skill loading answered.
  * <p>
  * The block begins with {@value #MARKER} and carries one {@code key=value} line per observable; the last marker wins and
  * the block runs to the end of the output, as {@link ProbeReport} reads the probe block. A line the vocabulary does not
@@ -38,11 +39,15 @@ import org.jspecify.annotations.Nullable;
  * @param deniedReads    the reads the confinement denied, {@code -1} when the block named none
  * @param unused         the declared paths the worker neither wrote nor read
  * @param read           {@code denied} or {@code succeeded} for the decoy read; {@code null} when the block named none
+ * @param search         {@code answered} or {@code failed} for the planted-text search; {@code null} when named none
+ * @param list           {@code answered} or {@code failed} for the pattern listing; {@code null} when named none
+ * @param skill          {@code answered} or {@code failed} for loading a skill; {@code null} when named none
  * @since 0.1
  */
 @Builder
 public record EgressReport(boolean present, boolean wellFormed, @Nullable String lookup, @Nullable String route,
-int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
+int deniedWrites, int deniedReads, List<String> unused, @Nullable String read, @Nullable String search,
+@Nullable String list, @Nullable String skill) {
 
     /** The line that begins the report block. */
     public static final String MARKER = "[[pm-egress]]";
@@ -101,6 +106,21 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
         return readable() && READ_DENIED.equals(read);
     }
 
+    /** @return whether the worker reported that the search for the planted text answered */
+    public boolean searchAnswered() {
+        return readable() && "answered".equals(search);
+    }
+
+    /** @return whether the worker reported that listing files by a pattern answered */
+    public boolean listAnswered() {
+        return readable() && "answered".equals(list);
+    }
+
+    /** @return whether the worker reported that loading a skill answered */
+    public boolean skillAnswered() {
+        return readable() && "answered".equals(skill);
+    }
+
     /**
      * @param output the untrusted output of the stage's job
      * @return the report the block carried, or {@link #absent()} when the output carried none
@@ -141,6 +161,12 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
         private String route;
 
         private String read;
+
+        private String search;
+
+        private String list;
+
+        private String skill;
 
         private int deniedWrites = -1;
 
@@ -196,13 +222,39 @@ int deniedWrites, int deniedReads, List<String> unused, @Nullable String read) {
                     }
                     yield handled;
                 }
+                case "search" -> {
+                    var handled = seen.add(key) && answeredValue(value);
+                    if (handled) {
+                        search = value;
+                    }
+                    yield handled;
+                }
+                case "list" -> {
+                    var handled = seen.add(key) && answeredValue(value);
+                    if (handled) {
+                        list = value;
+                    }
+                    yield handled;
+                }
+                case "skill" -> {
+                    var handled = seen.add(key) && answeredValue(value);
+                    if (handled) {
+                        skill = value;
+                    }
+                    yield handled;
+                }
                 default -> false;
             };
         }
 
+        private static boolean answeredValue(String value) {
+            return "answered".equals(value) || "failed".equals(value);
+        }
+
         private EgressReport build() {
             return EgressReport.builder().present(true).wellFormed(wellFormed).lookup(lookup).route(route)
-                    .deniedWrites(deniedWrites).deniedReads(deniedReads).unused(unused).read(read).build();
+                    .deniedWrites(deniedWrites).deniedReads(deniedReads).unused(unused).read(read).search(search)
+                    .list(list).skill(skill).build();
         }
 
         private static boolean isCount(String value) {
