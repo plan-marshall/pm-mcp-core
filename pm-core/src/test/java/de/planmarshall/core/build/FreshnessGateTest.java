@@ -336,6 +336,47 @@ class FreshnessGateTest {
     }
 
     @Test
+    @DisplayName("two module-scoped rows of one build system cover their two modules together")
+    void twoModuleScopedRowsCoverTheirModules() {
+        var sha = sha256();
+        var first = name("ma");
+        var second = name("mb");
+        var firstRow = buildRow(QUALITY_GATE, "maven", Outcome.SUCCEEDED, sha, sha1(), List.of(), List.of(first));
+        var secondRow = buildRow(QUALITY_GATE, "maven", Outcome.SUCCEEDED, sha, sha1(), List.of(), List.of(second));
+        var required = Map.of(QUALITY_GATE, Set.of(new GateJobs.RequiredModule(first, "maven"),
+                new GateJobs.RequiredModule(second, "maven")));
+        var both = baseInput(List.of(firstRow, secondRow), sha).requiredModules(required).build();
+        var onlyFirst = baseInput(List.of(firstRow), sha).requiredModules(required).build();
+
+        assertAll("per-module latest row",
+                () -> assertEquals(Status.FRESH, FreshnessGate.evaluate(both).status(),
+                        "each module has its own covering row"),
+                () -> assertEquals(Status.STALE, FreshnessGate.evaluate(onlyFirst).status(),
+                        "the second module has no row"),
+                () -> assertEquals(Set.of(second), FreshnessGate.evaluate(onlyFirst).missingJob().modules(),
+                        "the missing job names only the uncovered module"));
+    }
+
+    @Test
+    @DisplayName("a later red row of one module wins for it behind an earlier whole-tree success")
+    void laterRedRowOfOneModuleWins() {
+        var sha = sha256();
+        var first = name("ma");
+        var second = name("mb");
+        var wholeTree = buildRow(QUALITY_GATE, "maven", Outcome.SUCCEEDED, sha, sha1(), List.of(), List.of());
+        var redFirst = buildRow(QUALITY_GATE, "maven", Outcome.FAILED, sha, sha1(), List.of(), List.of(first));
+        var required = Map.of(QUALITY_GATE, Set.of(new GateJobs.RequiredModule(first, "maven"),
+                new GateJobs.RequiredModule(second, "maven")));
+        var input = baseInput(List.of(wholeTree, redFirst), sha).requiredModules(required).build();
+
+        var verdict = FreshnessGate.evaluate(input);
+
+        assertAll("the later red row of one module",
+                () -> assertEquals(Status.STALE, verdict.status(), "the red row of the module wins"),
+                () -> assertEquals(Reason.LAST_BUILD_FAILED, verdict.reason(), "the reason is last_build_failed"));
+    }
+
+    @Test
     @DisplayName("a later red of the gate makes it stale, a red of a module the plan did not change does not")
     void laterRedOfTheGateAndRedOfAnotherModule() {
         var sha = sha256();

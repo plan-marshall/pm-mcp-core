@@ -771,7 +771,7 @@ the build system that ran it is the one of those footprint modules (`FootprintLa
 modules that are all of the npm family, or `pyproject` over modules that are all of the Python family. The step reads
 the build system from the budget key of the job (`BuildOutputParser.buildSystem`). Then:
 
-* a command that names no module covers every module of the footprint;
+* a command that names no module covers every footprint module of its own build system;
 * the scope is compared with the module paths as they stand: a footprint with a path that starts or ends with a blank is
   left to the log, and a scope with such a blank leaves the population unknown, because `web` and `web` behind a blank
   are two directories;
@@ -1032,11 +1032,11 @@ and path changes (link:../adr/core-build/020-the-build-neutral-freshness-gate-an
 When `buildNotNecessary` holds, the verdict is `EXEMPT`. `GateJobs.jobs(requiredModules, buildSystems)` names the jobs of
 a gate from the required modules (each with its build system) and the project's build systems: one job per build system,
 and for a whole-tree requirement one whole-tree job of every build system the caller names (none named is not fresh).
-The gate and its caller read the same function. For each job the gate reads the latest row of that gate and build
-system that covers the module (a module-scoped row covers its modules, a whole-tree row every module of its build
+The gate and its caller read the same function. For each required module the gate reads the latest row of that gate
+and build system that covers it (a module-scoped row covers its modules, a whole-tree row every module of its build
 system); a later red row that covers it wins, and a row of another build system or another module changes nothing for
 it. The gate is fresh when every required module is, and each row is checked against the live tree by itself. When
-`worktree_sha` matches live, a job is `FRESH` (`worktree_sha_match`); on mismatch it stays `FRESH`
+`worktree_sha` matches live, a module is `FRESH` (`worktree_sha_match`); on mismatch it stays `FRESH`
 (`build_neutral_since_build`) only when every path across `diffPathsSinceHead ∪ dirtyPathsNow ∪ latest.dirtyPaths()`
 routes as `BuildClass.NONE` through `RoutePrecedence`, and otherwise returns `STALE` (`tree_modified_since_build` naming
 the modifying paths, while `last_build_failed` and other stale reasons keep precedence) or `UNDECIDABLE`
