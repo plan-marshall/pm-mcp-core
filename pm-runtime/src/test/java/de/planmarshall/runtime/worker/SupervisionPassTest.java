@@ -1559,8 +1559,8 @@ class SupervisionPassTest {
     }
 
     @Test
-    @DisplayName("a completion that throws after its attempt end was appended appends no second end on the retry")
-    void aCompletionThatThrowsAfterTheAppendAppendsTheEndOnce() throws Exception {
+    @DisplayName("a completion whose end signal report fails appends the end once and ends the generation")
+    void aCompletionWhoseReportFailsEndsTheGenerationOnce() throws Exception {
         var failure = Generators.letterStrings(8, 24).next();
         // At the threshold of edit_churn, so the attempt end's own append raises the signal and its report
         // throws once — after the journal committed the entry.
@@ -1582,23 +1582,19 @@ class SupervisionPassTest {
 
         var ends = attemptEnds(journal.entries(task));
         assertAll(
-                () -> assertEquals(1, endsAfterTheFailure.size(), "the failed completion appended the end"),
-                () -> assertFalse(terminalAfterTheFailure, "the failed completion leaves the generation"),
+                () -> assertEquals(1, endsAfterTheFailure.size(), "the failed report appended the end"),
+                () -> assertTrue(terminalAfterTheFailure, "the failed report still ends the generation"),
                 () -> assertTrue(supervisor.generation(generation.generationId()).orElseThrow().terminal(),
-                        "the retry ends the generation"),
+                        "the retry keeps the generation terminal"),
                 () -> assertEquals(1, ends.size(), "the retry appends no second attempt end"),
                 // The wire name of the drain's attempt end is the contract the journal records.
                 () -> assertEquals("drain", ends.getFirst().end(), "the one attempt end keeps the requested drain"));
-        LogAsserts.assertSingleLogMessagePresentContaining(TestLogLevel.WARN,
-                RuntimeLogMessages.WARN.WORKER_ADVANCE_FAILED.resolveIdentifierString());
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure);
     }
 
     @ParameterizedTest
     @MethodSource("alwaysFailingReports")
     @DisplayName("a pending report that always throws still lets a settled job append its attempt end")
     void aPendingReportThatAlwaysThrowsStillAppendsTheSettledEnd(RuntimeException reportFailure) throws Exception {
-        var failure = reportFailure.getMessage();
         writeRunning(generation, ProcessHandle.current().pid());
         lease();
         calls.callHeartbeat(generation.generationId(), fixture.clock.instant());
@@ -1613,15 +1609,16 @@ class SupervisionPassTest {
 
         pass.run();
         var endsAfterCompletion = attemptEnds(journal.entries(task));
+        var terminalAfterCompletion = supervisor.generation(generation.generationId()).orElseThrow().terminal();
         pass.run();
 
         assertAll("a settled job with a pending report that keeps failing",
                 () -> assertEquals(1, endsAfterCompletion.size(), "the completion appends the attempt end"),
                 () -> assertEquals("drain", endsAfterCompletion.getFirst().end(),
                         "the attempt end names the requested drain"),
+                () -> assertTrue(terminalAfterCompletion, "the generation becomes terminal"),
                 () -> assertEquals(1, attemptEnds(journal.entries(task)).size(),
                         "the repeated completion appends no second attempt end"));
-        LogAsserts.assertLogMessagePresentContaining(TestLogLevel.WARN, failure);
     }
 
     private static Stream<RuntimeException> alwaysFailingReports() {
