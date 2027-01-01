@@ -50,9 +50,9 @@ class KitLicenceTest {
 
         assertAll(
                 () -> assertTrue(fromSource.confirmationText().contains("not established for the artefact"),
-                        "a source repository licence is not established"),
+                        "a source licence is not established for the artefact"),
                 () -> assertFalse(fromSource.establishedForArtefact(),
-                        "a source repository licence is not established for the artefact"),
+                        "a source licence is not established for the artefact"),
                 () -> assertFalse(fromArtefact.confirmationText().contains("not established"),
                         "an artefact licence is established"),
                 () -> assertTrue(fromArtefact.establishedForArtefact(),

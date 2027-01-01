@@ -241,7 +241,8 @@ class ReleaseLookupTest {
             var result = lookup().lookup(request(path, now));
             assertAll("a malformed pin",
                     () -> assertEquals(ReleaseLookup.MALFORMED_RESPONSE,
-                            assertInstanceOf(ReleaseLookup.Result.Failed.class, result, "the lookup fails")
+                            assertInstanceOf(ReleaseLookup.Result.Failed.class, result,
+                                    "the lookup failed for the malformed pin")
                                     .reasonCode(),
                             "a malformed pin is malformed_response"));
         }

@@ -59,7 +59,7 @@ class KitCallSendsTest {
         var tool = sends.tools().getFirst();
         assertAll(
                 () -> assertEquals(host, sends.host(), "the host of the address is shown"),
-                () -> assertEquals("open", tool.tool(), "the tool is named"),
+                () -> assertEquals("open", tool.tool(), "the tool is named by its fetched name"),
                 () -> assertEquals(List.of(new KitCallSends.Parameter("url", true),
                                 new KitCallSends.Parameter("depth", false),
                                 new KitCallSends.Parameter("filter", false)),

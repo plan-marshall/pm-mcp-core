@@ -132,7 +132,7 @@ class KitIntakeServerTest {
         assertAll(
                 () -> assertEquals(java.net.URI.create(location).getHost(), sends.host(),
                         "the confirmation names the host of the URL"),
-                () -> assertEquals("navigate", tool.tool(), "the tool is named"),
+                () -> assertEquals("navigate", tool.tool(), "the tool is named by its fetched name"),
                 () -> assertEquals(List.of(new KitCallSends.Parameter("depth", false),
                         new KitCallSends.Parameter("url", true)), tool.parameters(),
                         "each parameter is named with its required mark"));
@@ -149,6 +149,7 @@ class KitIntakeServerTest {
                 .build();
         fixture.secrets.put(account(), secret);
         expectLastCall().times(2);
+        expect(fixture.users.usersOf(serverId)).andReturn(List.of());
         expect(fixture.connector.tools(eq(KitSourceKind.REMOTE), eq(location), eq(secret)))
                 .andReturn(new Fetch.Done<>(List.of(first)))
                 .andReturn(new Fetch.Done<>(List.of(second)));

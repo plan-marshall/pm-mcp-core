@@ -118,13 +118,15 @@ public final class ReleaseLookup {
     }
 
     /**
-     * One release lookup: the release URL the operator stated when the item was added, and when its pin was recorded.
+     * One release lookup: the release URL the operator stated when the item was added, when its pin was recorded and
+     * the address of the recorded source, whose host a release pin must share.
      *
-     * @param releaseUrl the HTTPS URL of the source's release document, as the registry records it
-     * @param recordedAt when the pin was recorded
+     * @param releaseUrl     the HTTPS URL of the source's release document, as the registry records it
+     * @param recordedAt     when the pin was recorded
+     * @param sourceLocation the address of the item's recorded source
      * @since 0.1
      */
-    public record Request(URI releaseUrl, Instant recordedAt) {
+    public record Request(URI releaseUrl, Instant recordedAt, URI sourceLocation) {
 
         /**
          * @throws NullPointerException if a component is {@code null}
@@ -132,6 +134,25 @@ public final class ReleaseLookup {
         public Request {
             Objects.requireNonNull(releaseUrl, "releaseUrl");
             Objects.requireNonNull(recordedAt, "recordedAt");
+            Objects.requireNonNull(sourceLocation, "sourceLocation");
+        }
+    }
+
+    /**
+     * The pin of a newer release: the release in the form of the item's source.
+     *
+     * @param url    the HTTPS address of the release on the host of the recorded source
+     * @param sha256 the SHA-256 of the release
+     * @since 0.1
+     */
+    public record Pin(URI url, String sha256) {
+
+        /**
+         * @throws NullPointerException if a component is {@code null}
+         */
+        public Pin {
+            Objects.requireNonNull(url, "url");
+            Objects.requireNonNull(sha256, "sha256");
         }
     }
 
@@ -147,16 +168,22 @@ public final class ReleaseLookup {
          *
          * @param release         the release the source names as latest
          * @param recordedPinAge  how old the recorded pin is
+         * @param pin             the pin the release names, or {@code null} where it names none
          * @since 0.1
          */
-        record Newer(String release, Duration recordedPinAge) implements Result {
+        record Newer(String release, Duration recordedPinAge, @Nullable Pin pin) implements Result {
 
             /**
-             * @throws NullPointerException if a component is {@code null}
+             * @throws NullPointerException if a component that is never absent is {@code null}
              */
             public Newer {
                 Objects.requireNonNull(release, "release");
                 Objects.requireNonNull(recordedPinAge, "recordedPinAge");
+            }
+
+            /** @return the pin the release names; empty where it names none */
+            public Optional<Pin> pinValue() {
+                return Optional.ofNullable(pin);
             }
         }
 
@@ -347,12 +374,41 @@ public final class ReleaseLookup {
                 return new Result.Failed(MALFORMED_RESPONSE, "the answer names no instant of publication");
             }
             var age = recordedPinAge(request.recordedAt());
-            return published.get().isAfter(request.recordedAt())
-                    ? new Result.Newer(latest.get(), age)
-                    : new Result.None(age);
+            if (!published.get().isAfter(request.recordedAt())) {
+                return new Result.None(age);
+            }
+            var pinNode = root.member("pin").filter(node -> !node.isNull());
+            if (pinNode.isPresent()) {
+                var pin = pin(pinNode.get(), request.sourceLocation());
+                if (pin.isEmpty()) {
+                    return new Result.Failed(MALFORMED_RESPONSE, "the release's pin is not a valid pin");
+                }
+                return new Result.Newer(latest.get(), age, pin.get());
+            }
+            return new Result.Newer(latest.get(), age, null);
         } catch (ProfileRefusal _) {
             return new Result.Failed(MALFORMED_RESPONSE, "the answer is no JSON release document");
         }
+    }
+
+    /** Reads the optional pin: an HTTPS address on the recorded source's host and a SHA-256. */
+    private static Optional<Pin> pin(JsonNode node, URI sourceLocation) {
+        if (!node.isObject()) {
+            return Optional.empty();
+        }
+        var url = node.member("url").flatMap(JsonNode::text);
+        var sha256 = node.member("sha256").flatMap(JsonNode::text);
+        if (url.isEmpty() || sha256.isEmpty()) {
+            return Optional.empty();
+        }
+        var address = KitGrammar.httpsUrl(url.get());
+        var sourceHost = sourceLocation.getHost();
+        if (address.isEmpty() || sourceHost == null
+                || !sourceHost.equalsIgnoreCase(address.get().getHost())
+                || !KitGrammar.DIGEST.matcher(sha256.get()).matches()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Pin(address.get(), sha256.get()));
     }
 
     private static Optional<Instant> instant(String text) {

@@ -1,0 +1,49 @@
+= ADR runtime-kit/024: A Release Pin Is Read and the Check Records `update_available`
+
+== Status
+
+Accepted.
+
+== Date
+
+2027-01-01.
+
+== Context
+
+Kits § The Machine Registry (`#kit-release-pin`) lets the release document carry the optional member `pin`, the new
+release in the form of the item's source: `url`, an HTTPS address on the host of the item's recorded source, and
+`sha256`. A newer release with a `pin` makes the item `update_available` with it; one without is reported only; a `pin`
+on another host is `malformed_response`. `ReleaseLookup` read `latest_release` and `published` alone, and `kit check`
+was described as read-only although the status `update_available` exists and no other act records it.
+
+== Decision
+
+* `ReleaseLookup.Request` carries the recorded source's address beside the release URL and the recorded instant.
+  `ReleaseLookup.Result.Newer` carries an optional `ReleaseLookup.Pin` (`url`, `sha256`).
+* The release document's `pin` is read as an object with string members `url` and `sha256`. The `url` must be an HTTPS
+  address on the host of the item's recorded source and the `sha256` a SHA-256; any other shape, another host or a
+  non-HTTPS address is `malformed_response` and writes nothing. An absent `pin` leaves the result without one.
+* `KitIntake.check()` records the status through `KitRegistryStore.changeStatus` for a newer release with a pin: the new
+  source keeps the recorded source's kind and subpath, takes the pin's `url` as its location and its `sha256` as its
+  pin. It re-reads the registry and retries where the revision moved meanwhile (`SettingsConflict`) and leaves a
+  `refused` item as it is; it writes no other status and never applies an update by itself.
+* The specification's sentence that calls the check read-only is corrected in place: the check writes this one status
+  and nothing else.
+
+== Alternatives Considered
+
+1. *Write `update_available` only in an operator act.* _Not taken_ — the specification names `kit check` as the act that
+   records it, and the daily lookup of PLAN-KIT-24 uses the same write.
+2. *Compare release names or versions.* _Not taken_ — a release is newer only when published after the recorded pin;
+   the ADR runtime-kit/011 stands.
+
+== Consequences
+
+* A pin on another host or a non-HTTPS address fails the lookup before anything is written; the item keeps its status.
+* The unattended update of PLAN-KIT-24 reads the pin from the status this check records.
+
+== Source
+
+Plan PLAN-KIT-21 deliverable 2;
+link:../../../../doc/specification/kits/01-items-and-registry.adoc#kit-release-pin[Kits § The Machine Registry, The
+pin of the release].

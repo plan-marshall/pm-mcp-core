@@ -163,7 +163,7 @@ class KitRegistrySchemaParityTest {
         assertNotEquals(valid, broken, "the case must change the valid registry");
 
         assertFalse(violations(SCHEMA, JsonValue.parse(broken.getBytes(UTF_8))).isEmpty(),
-                "the schema refuses a one-character server id in the credential key");
+                "the schema refuses a one-character server id");
     }
 
     @Test
