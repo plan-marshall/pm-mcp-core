@@ -593,8 +593,8 @@ class WorkerActivityPumpTest {
         var log = base.resolve("worker.log");
         var body = Generators.letterStrings(12, 30).next();
         var after = Generators.letterStrings(4, 12).next();
-        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"-----BEGIN PRIVATE \"},"
-                + "{\"type\":\"text\",\"text\":\"KEY----- " + body + " -----END PRIVATE KEY----- " + after
+        append(log, "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"-----BEGIN PRIVATE \\u001b[\"},"
+                + "{\"type\":\"text\",\"text\":\"0mKEY----- " + body + " -----END PRIVATE KEY----- " + after
                 + "\"}]}}");
         var pump = blockPump(journal, null);
 

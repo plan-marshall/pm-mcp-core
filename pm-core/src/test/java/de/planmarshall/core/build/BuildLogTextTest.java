@@ -64,6 +64,15 @@ class BuildLogTextTest {
     }
 
     @Test
+    @DisplayName("an escape sequence split across two parts is removed from both (the sequences: contract)")
+    void stripsAnsiEscapeSplitAcrossParts() {
+        var stripped = BuildLogText.stripAnsiParts(List.of("before \u001B[", "0mafter", " plain"));
+
+        assertEquals(List.of("before ", "after", " plain"), stripped,
+                "the split escape is removed from both parts");
+    }
+
+    @Test
     @DisplayName("names where an escape begins that more text can still complete (the sequences: contract)")
     void namesTheIncompleteEscape() {
         assertAll("an escape at the end of a text",

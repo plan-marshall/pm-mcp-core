@@ -1032,6 +1032,43 @@ public class SecretRedactor {
     public static List<String> redactKeyBlockParts(List<String> parts, boolean open) {
         var normalized = parts.stream().map(part -> INVISIBLE.matcher(part).replaceAll("")).toList();
         var ranges = keyBlockRanges(String.join("", normalized), open);
+        return applyRanges(normalized, ranges);
+    }
+
+    /**
+     * Redacts ordered parts of one text together, so a credential shape split across two parts is masked and an ANSI
+     * escape sequence split across two parts is removed, while every part keeps its own characters besides its masked
+     * spans. The key-block spans are taken from the joined text starting in the given open state; the remaining
+     * credential shapes are found in the same joined text, and their masked spans are mapped back to the parts.
+     *
+     * @param parts the ordered raw parts of one text
+     * @param open  whether a key block was open before the first part
+     * @return the redacted parts in order; the same count as {@code parts}
+     */
+    public static List<String> redactTextParts(List<String> parts, boolean open) {
+        var stripped = BuildLogText.stripAnsiParts(parts);
+        var normalized = stripped.stream().map(part -> INVISIBLE.matcher(part).replaceAll("")).toList();
+        if (normalized.isEmpty()) {
+            return List.of();
+        }
+        var joined = String.join("", normalized);
+        if (joined.isEmpty()) {
+            return normalized;
+        }
+        var preMasked = maskKeyBlockRanges(joined, 0, keyBlockRanges(joined, open));
+        var redacted = redactText(preMasked).orElse(preMasked);
+        if (redacted.equals(joined)) {
+            return normalized;
+        }
+        if (joined.contains(REDACTED)) {
+            return maskAllParts(normalized);
+        }
+        return redactionSpans(joined, redacted)
+                .map(spans -> applyRanges(normalized, spans))
+                .orElseGet(() -> maskAllParts(normalized));
+    }
+
+    private static List<String> applyRanges(List<String> normalized, List<Span> ranges) {
         var masked = new ArrayList<String>(normalized.size());
         var offset = 0;
         for (var part : normalized) {
@@ -1039,6 +1076,64 @@ public class SecretRedactor {
             offset += part.length();
         }
         return List.copyOf(masked);
+    }
+
+    private static List<String> maskAllParts(List<String> parts) {
+        return parts.stream().map(part -> {
+            if (part.isEmpty()) {
+                return part;
+            }
+            var out = new StringBuilder(part.length());
+            appendMasked(out, part, 0, part.length());
+            return out.toString();
+        }).toList();
+    }
+
+    /** The spans of {@code joined} that {@code redacted} replaced, when their alignment is unambiguous. */
+    private static Optional<List<Span>> redactionSpans(String joined, String redacted) {
+        var segments = redacted.split(Pattern.quote(REDACTED), -1);
+        if (segments.length < 2 || segments.length > 1_024 || !joined.startsWith(segments[0])) {
+            return Optional.empty();
+        }
+        var solutions = new ArrayList<List<Span>>(2);
+        alignRedacted(joined, segments, 1, segments[0].length(), new ArrayList<>(), solutions);
+        return solutions.size() == 1 ? Optional.of(solutions.getFirst()) : Optional.empty();
+    }
+
+    private static void alignRedacted(String joined, String[] segments, int index, int cursor,
+            List<Span> masked, List<List<Span>> solutions) {
+        if (solutions.size() >= 2) {
+            return;
+        }
+        var segment = segments[index];
+        if (index == segments.length - 1) {
+            var at = joined.length() - segment.length();
+            if (at < cursor || !joined.regionMatches(at, segment, 0, segment.length())) {
+                return;
+            }
+            var spans = new ArrayList<>(masked);
+            if (at > cursor) {
+                spans.add(new Span(cursor, at));
+            }
+            solutions.add(List.copyOf(spans));
+            return;
+        }
+        if (segment.isEmpty()) {
+            alignRedacted(joined, segments, index + 1, cursor, masked, solutions);
+            return;
+        }
+        var at = joined.indexOf(segment, cursor);
+        while (at >= 0) {
+            var spans = new ArrayList<>(masked);
+            if (at > cursor) {
+                spans.add(new Span(cursor, at));
+            }
+            alignRedacted(joined, segments, index + 1, at + segment.length(), spans, solutions);
+            if (solutions.size() >= 2) {
+                return;
+            }
+            at = joined.indexOf(segment, at + 1);
+        }
     }
 
     /** The key-block spans of a text in one left-to-right pass, starting inside a block when {@code open}. */

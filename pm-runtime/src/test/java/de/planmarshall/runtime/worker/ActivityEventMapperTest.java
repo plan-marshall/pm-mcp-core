@@ -585,6 +585,45 @@ class ActivityEventMapperTest {
     }
 
     @Test
+    @DisplayName("a credential split across two text blocks is masked in both (the secrets: contract)")
+    void credentialSplitAcrossTextBlocksIsMasked() {
+        var secret = Generators.letterStrings(12, 30).next();
+        var after = Generators.letterStrings(4, 12).next();
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"password=\"},"
+                + "{\"type\":\"text\",\"text\":\"\\\"" + secret + "\\\" " + after + "\"}]}}";
+        var mapper = blockMapper();
+
+        var mapped = mapper.map(line);
+
+        assertAll("a credential assignment split across two blocks",
+                () -> assertEquals(2, mapped.size(), "the line gives both text entries"),
+                () -> assertFalse(mapped.getFirst().text().contains(secret), "the first block leaks no secret"),
+                () -> assertFalse(mapped.get(1).text().contains(secret), "the second block masks the value"),
+                () -> assertEquals("\"" + SecretRedactor.REDACTED + "\" " + after, mapped.get(1).text(),
+                        "the text behind the secret stays"),
+                () -> assertTrue(mapper.wholeText(line).orElseThrow().contains(secret),
+                        "the reply text stays unmasked"));
+    }
+
+    @Test
+    @DisplayName("an escape split across two text blocks is removed inside a key marker (ANSI: contract)")
+    void escapeSplitAcrossTextBlocksIsRemovedFromMarker() {
+        var body = Generators.letterStrings(12, 30).next();
+        var after = Generators.letterStrings(4, 12).next();
+        var line = "{\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"-----BEGIN PRIVATE \\u001b[\"},"
+                + "{\"type\":\"text\",\"text\":\"0mKEY----- " + body + " -----END PRIVATE KEY----- " + after
+                + "\"}]}}";
+
+        var mapped = blockMapper().map(line);
+
+        assertAll("an escape split across two blocks inside a key marker",
+                () -> assertEquals(2, mapped.size(), "the line gives both text entries"),
+                () -> assertFalse(String.valueOf(mapped).contains(body), "the key body is masked"),
+                () -> assertEquals(SecretRedactor.REDACTED + " " + after, mapped.get(1).text(),
+                        "the text behind the end marker stays"));
+    }
+
+    @Test
     @DisplayName("the paths of the changed files of a line are read in the order of the line")
     void changedPathsOfBlocks() {
         var other = "src/" + Generators.letterStrings(1, 12).next() + ".java";

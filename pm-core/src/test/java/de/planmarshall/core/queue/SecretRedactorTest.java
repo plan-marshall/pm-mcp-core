@@ -874,6 +874,27 @@ class SecretRedactorTest {
     }
 
     @Test
+    @DisplayName("the key-block and credential spans of several parts are read joined (the secrets: contract)")
+    void redactTextPartsMaskAcrossParts() {
+        var secret = Generators.letterStrings(12, 20).next();
+        var after = Generators.letterStrings(4, 10).next();
+        var credential = SecretRedactor.redactTextParts(List.of("password=", "\"" + secret + "\" " + after), false);
+        var unsignedEscape = SecretRedactor.redactTextParts(List.of("-----BEGIN PRIVATE \u001B[",
+                "0mKEY----- body -----END PRIVATE KEY----- " + after), false);
+        var literalMarker = SecretRedactor.redactTextParts(List.of("[redacted] password=" + secret), false);
+
+        assertAll("redacting ordered parts together",
+                () -> assertEquals(List.of("password=", "\"" + SecretRedactor.REDACTED + "\" " + after),
+                        credential, "a credential split across parts is masked"),
+                () -> assertEquals(List.of(SecretRedactor.REDACTED, SecretRedactor.REDACTED + " " + after),
+                        unsignedEscape, "an escape split across parts is removed inside the marker"),
+                () -> assertEquals(List.of("one", " two"), SecretRedactor.redactTextParts(List.of("one", " two"), false),
+                        "plain parts stay unchanged"),
+                () -> assertFalse(literalMarker.getFirst().contains(secret),
+                        "a literal marker takes the conservative whole-part mask"));
+    }
+
+    @Test
     @DisplayName("an end marker that begins in the dashes of the begin marker closes no block (the PEM markers: contract)")
     void overlappingMarkersLeaveTheBlockOpen() {
         var overlapping = "-----BEGIN PRIVATE KEY-----END PRIVATE KEY-----";

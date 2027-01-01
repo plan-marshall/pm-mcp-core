@@ -129,9 +129,9 @@ public final class ActivityEventMapper {
     /**
      * Maps one line as {@link #map(String)}, for a line that follows a text which left a key block open
      * ({@code SecretRedactor.leavesKeyBlockOpen}): a text is masked up to the end of that block before anything else
-     * is masked in it or cut from it, so what follows the block in the same text stays. The key-block spans are found
-     * in the joined text of the blocks of one line, in their order, so a marker split across two blocks still masks
-     * its body.
+     * is masked in it or cut from it, so what follows the block in the same text stays. The text blocks of one line
+     * are redacted together, in their order, so a marker, a credential shape or an escape sequence split across two
+     * blocks still masks its value or is removed.
      *
      * @param line         one line of the output stream; {@code null} or blank maps to nothing
      * @param keyBlockOpen whether an earlier text of the same attempt left a key block open
@@ -185,8 +185,8 @@ public final class ActivityEventMapper {
     }
 
     /**
-     * The key-block-masked text of every text block of the line, in the order of the blocks, so a marker split over
-     * two blocks still masks the body.
+     * The redacted text of every text block of the line, in the order of the blocks, masked together so a marker or
+     * credential split over two blocks still masks its value and an escape split over two blocks is removed.
      */
     private Map<JsonNode, String> blockTexts(JsonNode elements, boolean keyBlockOpen) {
         var textDeclaration = mapping.kinds().get(ActivityEntry.Kind.TEXT);
@@ -198,16 +198,15 @@ public final class ActivityEventMapper {
                 continue;
             }
             resolve(element, textDeclaration.textPointer()).flatMap(JsonNode::text)
-                    .map(BuildLogText::stripAnsi)
                     .ifPresent(text -> {
                         elementsWithText.add(element);
                         parts.add(text);
                     });
         }
-        var masked = SecretRedactor.redactKeyBlockParts(parts, keyBlockOpen);
+        var redacted = SecretRedactor.redactTextParts(parts, keyBlockOpen);
         var byElement = new IdentityHashMap<JsonNode, String>();
         for (var index = 0; index < elementsWithText.size(); index++) {
-            byElement.put(elementsWithText.get(index), masked.get(index));
+            byElement.put(elementsWithText.get(index), redacted.get(index));
         }
         return byElement;
     }
@@ -217,9 +216,9 @@ public final class ActivityEventMapper {
         var kinds = mapping.kindsOf(kindValue);
         var textDeclaration = mapping.kinds().get(ActivityEntry.Kind.TEXT);
         var keyBlocked = kinds.contains(ActivityEntry.Kind.TEXT)
-                ? reportedText(root, textDeclaration).map(BuildLogText::stripAnsi)
-                .map(text -> SecretRedactor.redactKeyBlockParts(List.of(text), keyBlockOpen).getFirst())
-                .orElse(null)
+                ? reportedText(root, textDeclaration)
+                        .map(text -> SecretRedactor.redactTextParts(List.of(text), keyBlockOpen).getFirst())
+                        .orElse(null)
                 : null;
         var admitted = new ArrayList<Admitted>();
         for (var kind : kinds) {
@@ -386,11 +385,11 @@ public final class ActivityEventMapper {
         return resolve(root, declaration.textPointer()).flatMap(JsonNode::text);
     }
 
-    private static Optional<Mapped> text(@Nullable String keyBlocked) {
-        if (keyBlocked == null) {
+    private static Optional<Mapped> text(@Nullable String redactedText) {
+        if (redactedText == null) {
             return Optional.empty();
         }
-        var text = masked(keyBlocked);
+        var text = redactedText;
         var codePoints = text.codePointCount(0, text.length());
         var truncated = codePoints > ActivityEntry.TEXT_BOUND;
         var cut = truncated
